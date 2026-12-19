@@ -26,15 +26,19 @@ function button(text: string, onClick: () => void, cls = 'btn'): HTMLButtonEleme
   return b;
 }
 
-/** A row of toggle buttons; the one matching `current` is pressed. */
-function segmented<T>(title: string, options: [T, string][], current: T, pick: (v: T) => void): HTMLElement {
-  const row = el('div', 'seg');
-  for (const [v, label] of options) {
-    const b = button(label, () => pick(v), `btn${v === current ? ' on' : ''}`);
-    b.setAttribute('aria-pressed', String(v === current));
-    row.append(b);
-  }
-  return el('div', 'field', '', [el('div', 'field-title', title), row]);
+/** A row of toggle buttons, built once; set() presses the one matching a value. */
+function segmented<T>(title: string, options: [T, string][], pick: (v: T) => void): { node: HTMLElement; set(v: T): void } {
+  const buttons = options.map(([v, label]) => ({ v, b: button(label, () => pick(v)) }));
+  const node = el('div', 'field', '', [el('div', 'field-title', title), el('div', 'seg', '', buttons.map((x) => x.b))]);
+  return {
+    node,
+    set(current: T): void {
+      for (const { v, b } of buttons) {
+        b.classList.toggle('on', v === current);
+        b.setAttribute('aria-pressed', String(v === current));
+      }
+    },
+  };
 }
 
 const dot = (c: LatencyColor): HTMLElement => el('span', `dot dot-${c}`);
@@ -74,42 +78,55 @@ export interface LobbyHandlers {
   onStart(): void;
 }
 
+/**
+ * The lobby. Its controls are built once and updated in place, so a click is never lost to a
+ * rebuild; only the slot cards (which hold no buttons) are re-created, and only when they change.
+ */
 export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: LobbyModel): void } {
   const qr = el('img', 'qr');
   qr.alt = 'QR code to join';
   const code = el('div', 'room-code', '\u2026');
   const url = el('div', 'url', 'Creating room\u2026');
   const join = el('div', 'join', '', [el('div', 'field-title', 'Scan to join'), qr, url, el('div', 'field-title', 'Room'), code]);
-  const right = el('div', 'setup');
-  const root = el('div', 'panel lobby', '', [join, right]);
+
+  const cards = el('div', 'slots');
+  const bench = el('div', 'bench');
+  const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['versus', 'Versus'], ['doubles', 'Doubles']], h.onMode);
+  const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
+  const length = segmented<1 | 2 | 3>('Length', [[1, '1 game'], [2, '3 games'], [3, '5 games']], h.onLength);
+  const start = button('Start match', h.onStart, 'btn primary big');
+  const reason = el('div', 'reason');
+  const setup = el('div', 'setup', '', [
+    cards, bench, mode.node, ai.node, length.node, start, reason,
+    el('div', 'hint', 'No phone? Press K to add a keyboard player \u2014 Space / Enter to swing.'),
+  ]);
+  const root = el('div', 'panel lobby', '', [join, setup]);
+  let cardsKey = '';
 
   function update(m: LobbyModel): void {
-    if (m.qr) qr.src = m.qr;
+    if (m.qr && qr.src !== m.qr) qr.src = m.qr;
     qr.hidden = !m.qr;
     code.textContent = m.room ?? '\u2026';
     url.textContent = m.url ?? 'Creating room\u2026';
 
-    const cards = el('div', 'slots');
-    for (const s of m.slots) {
-      const card = el('div', `slot slot-${s.kind}${s.connected ? '' : ' gone'}`, '', [
-        el('div', 'slot-team', `${s.team === 0 ? 'A' : 'B'} \u00b7 P${s.slot + 1}`),
-        el('div', 'slot-name', s.label, s.kind === 'human' ? [dot(s.latency)] : []),
-      ]);
-      card.style.borderColor = TEAM_COLORS[s.team];
-      cards.append(card);
+    const key = JSON.stringify(m.slots);
+    if (key !== cardsKey) {
+      cardsKey = key;
+      cards.replaceChildren(...m.slots.map((s) => {
+        const card = el('div', `slot slot-${s.kind}${s.connected ? '' : ' gone'}`, '', [
+          el('div', 'slot-team', `${s.team === 0 ? 'A' : 'B'} \u00b7 P${s.slot + 1}`),
+          el('div', 'slot-name', s.label, s.kind === 'human' ? [dot(s.latency)] : []),
+        ]);
+        card.style.borderColor = TEAM_COLORS[s.team];
+        return card;
+      }));
     }
-    const start = button('Start match', h.onStart, 'btn primary big');
+    bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
+    mode.set(m.mode);
+    ai.set(m.difficulty);
+    length.set(m.gamesToWin);
     start.disabled = !m.canStart.ok;
-    right.replaceChildren(
-      cards,
-      el('div', 'bench', m.bench.length ? `Bench: ${m.bench.join(', ')}` : ''),
-      segmented<Mode>('Mode', [['solo', 'Solo'], ['versus', 'Versus'], ['doubles', 'Doubles']], m.mode, h.onMode),
-      segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], m.difficulty, h.onDifficulty),
-      segmented<1 | 2 | 3>('Length', [[1, '1 game'], [2, '3 games'], [3, '5 games']], m.gamesToWin, h.onLength),
-      start,
-      el('div', 'reason', m.canStart.ok ? '' : (m.canStart.reason ?? '')),
-      el('div', 'hint', 'No phone? Press K to add a keyboard player \u2014 Space / Enter to swing.'),
-    );
+    reason.textContent = m.canStart.ok ? '' : (m.canStart.reason ?? '');
   }
 
   return { root, update };

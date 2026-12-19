@@ -35,4 +35,18 @@ describe('PhoneClocks', () => {
     c.pong('p1', 1000, 6010, 1020); // a late pong for a removed phone is ignored
     expect(c.has('p1')).toBe(false);
   });
+
+  it('rtt is the median of the last 5 round trips, so one jittery sample does not flip the dot', () => {
+    const c = new PhoneClocks();
+    c.reset('p1');
+    for (const rtt of [40, 200, 45, 50, 300]) c.pong('p1', 1000, 6000, 1000 + rtt);
+    expect(c.rtt('p1')).toBe(50);
+    c.pong('p1', 1000, 6000, 1170); // window is now 200, 45, 50, 300, 170
+    expect(c.rtt('p1')).toBe(170);
+    c.reset('p1');
+    c.pong('p1', 0, 0, 30);
+    c.pong('p1', 0, 0, 80);
+    expect(c.rtt('p1')).toBe(55); // even count: mean of the middle two
+  });
 });
+
