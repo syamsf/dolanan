@@ -63,6 +63,18 @@ describe('resolveHit', () => {
     expect(late!.target.x).toBeGreaterThan(0);
   });
 
+  it('centre-line hitter aims by world-x forehand side for each team', () => {
+    // dt > 0 (late) sends the ball toward s; s comes from the swing side near x = 0.
+    const t0Fore = resolveHit(base({ dt: 0.12, hitPos: v3(0, 1, 11), team: 0, expectedSide: 'fore' }), createRng(1))!;
+    const t0Back = resolveHit(base({ dt: 0.12, hitPos: v3(0, 1, 11), team: 0, expectedSide: 'back' }), createRng(1))!;
+    const t1Fore = resolveHit(base({ dt: 0.12, hitPos: v3(0, 1, -11), team: 1, expectedSide: 'fore' }), createRng(1))!;
+    const t1Back = resolveHit(base({ dt: 0.12, hitPos: v3(0, 1, -11), team: 1, expectedSide: 'back' }), createRng(1))!;
+    expect(t0Fore.target.x).toBeGreaterThan(0);
+    expect(t0Back.target.x).toBeLessThan(0);
+    expect(t1Fore.target.x).toBeLessThan(0);
+    expect(t1Back.target.x).toBeGreaterThan(0);
+  });
+
   it('targets the opponent half for both teams', () => {
     expect(resolveHit(base({ team: 0 }), createRng(1))!.target.z).toBeLessThan(0);
     expect(resolveHit(base({ team: 1, hitPos: v3(-1, 1, -11) }), createRng(1))!.target.z).toBeGreaterThan(0);
@@ -92,6 +104,45 @@ describe('resolveHit', () => {
         expect(first?.type, `${shot} team ${team}`).toBe('bounce');
         expect(isInCourt(first!.pos, team === 0 ? 1 : 0, 'singles'), `${shot} team ${team}`).toBe(true);
       }
+    }
+  });
+
+  it('good shots from right at the net clear it and land in, for both teams', () => {
+    for (const team of [0, 1] as const) {
+      const z = team === 0 ? 0.3 : -0.3;
+      for (const shot of ['flat', 'topspin', 'slice', 'lob'] as const) {
+        for (const y of [0.3, 0.5, 0.7]) {
+          for (const dt of [-0.12, 0.1]) {
+            const r = resolveHit(base({ shot, team, dt, power: 0.6, hitPos: v3(0.8, y, z) }), createRng(2))!;
+            expect(r.quality).toBe('good');
+            const { first } = flight(r.launch);
+            const label = `${shot} team ${team} y ${y} dt ${dt}`;
+            expect(first?.type, label).toBe('bounce');
+            expect(isInCourt(first!.pos, team === 0 ? 1 : 0, 'singles'), label).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('seeded sweep: perfect/good shots from anywhere land in the opponent court', () => {
+    const rng = createRng(2024);
+    const shots = ['flat', 'topspin', 'slice', 'lob'] as const;
+    for (let i = 0; i < 200; i++) {
+      const team = (i % 2) as 0 | 1;
+      const mode = i % 4 < 2 ? 'singles' : 'doubles';
+      const hw = mode === 'singles' ? COURT.singlesHalfWidth : COURT.doublesHalfWidth;
+      const zAbs = i % 5 === 0 ? 0.1 + rng() * 2 : 1 + rng() * 13;
+      const hitPos = v3((rng() * 2 - 1) * hw, 0.3 + rng() * 1.5, team === 0 ? zAbs : -zAbs);
+      const dt = (rng() * 2 - 1) * 0.15;
+      const power = rng() * 0.9;
+      const shot = shots[(i >> 1) % 4];
+      const input = base({ shot, team, mode, hitPos, dt, power, expectedSide: rng() < 0.5 ? 'fore' : 'back' });
+      const r = resolveHit(input, rng)!;
+      const { first } = flight(r.launch);
+      const label = JSON.stringify({ i, shot, team, mode, hitPos, dt, power });
+      expect(first?.type, label).toBe('bounce');
+      expect(isInCourt(first!.pos, team === 0 ? 1 : 0, mode), label).toBe(true);
     }
   });
 

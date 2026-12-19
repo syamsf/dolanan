@@ -66,7 +66,11 @@ export function resolveHit(h: HitInput, rng: Rng): HitResult | null {
   }
 
   const halfWidth = h.mode === 'singles' ? COURT.singlesHalfWidth : COURT.doublesHalfWidth;
-  const s = Math.abs(h.hitPos.x) < 0.5 ? (h.expectedSide === 'fore' ? 1 : -1) : Math.sign(h.hitPos.x);
+  // Near the centre line, use the hitter's swing side in world x: team 0 faces −z
+  // so its forehand is +x; team 1 faces +z so its forehand is −x.
+  const foreSign = h.team === 0 ? 1 : -1;
+  const s =
+    Math.abs(h.hitPos.x) < 0.5 ? (h.expectedSide === 'fore' ? foreSign : -foreSign) : Math.sign(h.hitPos.x);
   let x = s * clamp(h.dt / 0.15, -1, 1) * (halfWidth - 0.6);
 
   const [d0, d1] = DEPTH[h.shot];
@@ -134,8 +138,6 @@ const SOLVE = {
   minSpeed: 1,
   maxSpeed: 70,
   maxTime: 6,
-  /** Hitters closer to the net than this just hit the target. */
-  nearNet: 0.5,
 } as const;
 
 interface Flight {
@@ -146,6 +148,8 @@ interface Flight {
   /** Height above the required net-crossing height, or null if it never crossed. */
   crossMargin: number | null;
   apex: number;
+  /** Set by solveSpeed: the net ruled out every speed that would land on target. */
+  netBlocked: boolean;
 }
 
 function makeBall(from: Vec3, ux: number, uz: number, elev: number, speed: number, spin: number): Ball {
@@ -174,7 +178,7 @@ function fly(ball: Ball, from: Vec3, clearance: number): Flight {
     reach = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
     return true;
   });
-  return { ball, reach, net, crossMargin, apex };
+  return { ball, reach, net, crossMargin, apex, netBlocked: false };
 }
 
 /** Bisect speed at a fixed elevation so the first bounce is `dist` away. */
@@ -192,14 +196,18 @@ function solveSpeed(
   let hi: number = SOLVE.maxSpeed;
   let best = at(hi);
   if (!best.net && best.reach < dist) return best; // cannot reach even at max speed
+  let sawNet = best.net;
   for (let i = 0; i < SOLVE.maxInner; i++) {
     const mid = (lo + hi) / 2;
     const f = at(mid);
+    sawNet ||= f.net;
     if (Math.abs(f.reach - dist) < Math.abs(best.reach - dist)) best = f;
     if (!f.net && Math.abs(f.reach - dist) < SOLVE.innerTol) return f;
     if (f.net || f.reach < dist) lo = mid;
     else hi = mid;
   }
+  // Slow enough to land on target means too slow to clear the net at this elevation.
+  best.netBlocked = sawNet && Math.abs(best.reach - dist) > SOLVE.landTol;
   return best;
 }
 
@@ -212,14 +220,13 @@ function solveShape(from: Vec3, target: Vec3, shape: Shape): Ball {
   const clearance = 'clearance' in shape ? shape.clearance : COURT.ballRadius;
   const speedFor = (elev: number) => solveSpeed(from, ux, uz, dist, elev, shape.spin, clearance);
 
+  // A shot that never crosses the net has no clearance to meet: just hit the target.
   const crossesNet = Math.sign(from.z) !== Math.sign(target.z);
-  if ('clearance' in shape && (!crossesNet || Math.abs(from.z) < SOLVE.nearNet)) {
-    return speedFor(0).ball;
-  }
+  if ('clearance' in shape && !crossesNet) return speedFor(0).ball;
 
   // Signed shape error: positive means the elevation is too high.
   const shapeErr = (f: Flight): number => {
-    if (f.net || f.reach < dist - SOLVE.landTol) return -Infinity; // too low / cannot reach
+    if (f.net || f.netBlocked || f.reach < dist - SOLVE.landTol) return -Infinity; // too low / cannot reach
     if ('apex' in shape) return f.apex - shape.apex;
     return f.crossMargin ?? -Infinity;
   };
@@ -230,7 +237,8 @@ function solveShape(from: Vec3, target: Vec3, shape: Shape): Ball {
   };
 
   let lo = 'apex' in shape ? 0.2 : -0.7;
-  let hi = 'apex' in shape ? 1.4 : 1.2;
+  // Up to ~86° so hitters right at the net can still rise over it.
+  let hi = 'apex' in shape ? 1.4 : 1.5;
   let best: Flight | null = null;
   for (let i = 0; i < SOLVE.maxOuter; i++) {
     const f = speedFor((lo + hi) / 2);
