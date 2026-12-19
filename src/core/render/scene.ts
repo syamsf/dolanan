@@ -1,4 +1,4 @@
-import { Color, PCFShadowMap, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D } from 'three';
+import { Color, PCFShadowMap, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D, type Light, type LightShadow } from 'three';
 import type { CameraPose, GameEvent, GameScene, GameView, SoundCue } from '../game.ts';
 import type { Vec3 } from '../vec.ts';
 import { PlayerMesh } from './player.ts';
@@ -9,6 +9,7 @@ const SLOTS = 4;
 function disposeTree(root: Object3D): void {
   root.traverse((o) => {
     const m = o as Mesh;
+    (o as Light & { shadow?: LightShadow }).shadow?.dispose();
     m.geometry?.dispose();
     const mats: Material[] = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
     for (const mat of mats) {

@@ -1,4 +1,4 @@
-# Phone Tennis
+# Phone Games
 
 Tennis and badminton games that run in the browser on your laptop. Phones are the rackets:
 swing your phone and the player on screen swings. Up to four people can play, and the AI fills any empty
@@ -41,11 +41,14 @@ one.
 | --- | --- |
 | Space | Swing (first keyboard player) |
 | Enter | Swing (second keyboard player) |
-| ArrowUp + swing | Lob |
-| ArrowDown + swing | Slice |
-| Shift + swing | Topspin |
+| ArrowUp + swing | Lob (tennis only) |
+| ArrowDown + swing | Slice (tennis only) |
+| Shift + swing | Topspin (tennis only) |
 
-On a serve, the same key tosses the ball and then hits it.
+- **Tennis serve.** The same key tosses the ball and then hits it.
+- **Badminton.** One press serves, and it is always a long serve (the keyboard swing has a fixed
+  power). Later presses return the shuttle. The shot comes from the contact height, and the
+  lob, slice and topspin keys do nothing.
 
 ## Demo mode
 
@@ -55,16 +58,28 @@ after each one. Click once on the page to enable sound.
 
 ## How shots work
 
+Both games: timing sets quality. A well-timed hit shows NICE! and is cleaner; a mistimed one
+shows EARLY, LATE or WRONG SIDE. Swing power sets speed and depth: a harder swing is faster and
+deeper, and a soft one is slower and shorter.
+
+### Tennis
+
 - **Point the screen to aim.** Where the phone's screen faces when you hit the ball decides
   whether it goes left, square or right of the TV. Holding the phone still facing the TV keeps
-  your aim centred. Timing still sets quality: a well-timed hit shows NICE! and is cleaner;
-  a mistimed one shows EARLY, LATE or WRONG SIDE. Keyboard players and older app versions
-  still aim by timing. After the phone sleeps or a match ends, hold it still with the screen
-  facing the TV for a moment before the first shot.
-- **Swing power sets speed and depth.** A harder swing is faster and deeper, and a soft one is
-  slower and shorter.
+  your aim centred. Keyboard players and older app versions still aim by timing. After the
+  phone sleeps or a match ends, hold it still with the screen facing the TV for a moment before
+  the first shot.
 - **Tilt picks the shot type.** Tilt the screen up for a lob, down for a slice. Held level, a
   gentle swing is a flat shot and a hard swing is topspin.
+- **Serve.** Flick the phone up to toss the ball, then swing.
+
+### Badminton
+
+- **Swing height picks the shot.** Overhead: a hard swing is a smash, a soft one a clear.
+  Waist height: a drive. Underhand: a hard swing is a lift, a soft one a net drop.
+- **Direction comes from your timing.** Early goes cross-court, late goes down the line. Screen
+  direction and tilt are not used.
+- **Serve.** Just swing: there is no toss.
 
 ## Phones
 
