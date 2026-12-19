@@ -1,0 +1,127 @@
+import type { Difficulty } from './types.ts';
+
+export type Mode = 'solo' | 'versus' | 'doubles'; // solo/versus map to MatchConfig mode 'singles'
+
+export interface LobbyPlayer {
+  clientId: string;
+  name: string;
+  slot: number; // -1 = benched
+  connected: boolean;
+  ready: boolean; // the phone is calibrated and can swing
+}
+
+export class Lobby {
+  mode: Mode = 'solo';
+  difficulty: Difficulty = 'normal';
+  gamesToWin: 1 | 2 | 3 = 2;
+  private roster: LobbyPlayer[] = []; // join order
+
+  /** Slots a human may occupy in the current mode. */
+  private assignable(): number[] {
+    if (this.mode === 'solo') return [0];
+    return this.activeSlots();
+  }
+
+  activeSlots(): number[] {
+    return this.mode === 'doubles' ? [0, 1, 2, 3] : [0, 2];
+  }
+
+  private holder(slot: number): LobbyPlayer | undefined {
+    return this.roster.find((p) => p.slot === slot);
+  }
+
+  private fallbackName(p: LobbyPlayer): string {
+    const n = p.slot >= 0 ? p.slot + 1 : this.bench().indexOf(p) + 1;
+    return `Player ${n}`;
+  }
+
+  join(clientId: string, name: string): LobbyPlayer {
+    const trimmed = name.trim();
+    const existing = this.roster.find((p) => p.clientId === clientId);
+    if (existing) {
+      existing.connected = true;
+      existing.ready = false; // a rejoin must say `ready` again
+      if (trimmed) existing.name = trimmed;
+      return existing;
+    }
+    const slot = this.assignable().find((s) => !this.holder(s)) ?? -1;
+    const player: LobbyPlayer = { clientId, name: trimmed, slot, connected: true, ready: false };
+    this.roster.push(player);
+    if (!trimmed) player.name = this.fallbackName(player);
+    return player;
+  }
+
+  leave(clientId: string): void {
+    const p = this.roster.find((q) => q.clientId === clientId);
+    if (p) {
+      p.connected = false;
+      p.ready = false;
+    }
+  }
+
+  setReady(clientId: string, ready: boolean): void {
+    const p = this.roster.find((q) => q.clientId === clientId);
+    if (p) p.ready = ready;
+  }
+
+  /** Forget a player entirely (a phone that left the lobby); the first benched player takes the freed slot. */
+  remove(clientId: string): void {
+    const i = this.roster.findIndex((q) => q.clientId === clientId);
+    if (i < 0) return;
+    const [gone] = this.roster.splice(i, 1);
+    if (gone.slot < 0 || !this.assignable().includes(gone.slot)) return;
+    const next = this.bench()[0];
+    if (next) next.slot = gone.slot;
+  }
+
+  pickTeam(clientId: string, team: 0 | 1): boolean {
+    const p = this.roster.find((q) => q.clientId === clientId);
+    if (!p) return false;
+    if (p.slot >= 0 && (p.slot < 2 ? 0 : 1) === team) return true;
+    const free = this.assignable().find((s) => (s < 2 ? 0 : 1) === team && !this.holder(s));
+    if (free === undefined) return false;
+    p.slot = free;
+    return true;
+  }
+
+  setMode(mode: Mode): void {
+    this.mode = mode;
+    // Keep humans in slot order first, then the bench in join order.
+    const ordered = [...this.roster].sort((a, b) => {
+      const ka = a.slot >= 0 ? a.slot : Infinity;
+      const kb = b.slot >= 0 ? b.slot : Infinity;
+      return ka - kb;
+    });
+    const slots = this.assignable();
+    ordered.forEach((p, i) => {
+      p.slot = i < slots.length ? slots[i] : -1;
+    });
+  }
+
+  players(): LobbyPlayer[] {
+    return [...this.roster];
+  }
+
+  slotController(slot: number): 'human' | 'ai' {
+    return this.holder(slot) ? 'human' : 'ai';
+  }
+
+  bench(): LobbyPlayer[] {
+    return this.roster.filter((p) => p.slot < 0);
+  }
+
+  canStart(): { ok: boolean; reason?: string } {
+    const connected = this.roster.filter((p) => p.connected);
+    if (connected.length === 0) return { ok: false, reason: 'Scan the QR code to join' };
+    if (this.mode === 'solo') {
+      const ok = connected.length === 1 && connected[0].slot === 0;
+      if (!ok) return { ok, reason: 'Solo is for one player — pick Versus or Doubles' };
+    } else if (this.mode === 'versus') {
+      const ok = [0, 2].every((s) => this.holder(s)?.connected);
+      if (!ok) return { ok, reason: 'Versus needs two phones' };
+    }
+    const waiting = connected.find((p) => p.slot >= 0 && !p.ready);
+    if (waiting) return { ok: false, reason: `Waiting for ${waiting.name} to finish setup` };
+    return { ok: true };
+  }
+}

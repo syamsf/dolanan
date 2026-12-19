@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { Lobby } from '../../src/core/lobby.ts';
+
+describe('Lobby', () => {
+  it('first phone gets slot 0, second slot 2 in singles', () => {
+    const l = new Lobby();
+    l.setMode('versus');
+    expect(l.join('c1', 'A').slot).toBe(0);
+    expect(l.join('c2', 'B').slot).toBe(2);
+    expect(l.activeSlots()).toEqual([0, 2]);
+  });
+
+  it('rejoin with same clientId keeps slot and reconnects', () => {
+    const l = new Lobby();
+    l.join('c1', 'A');
+    l.leave('c1');
+    const gone = l.players().find((p) => p.clientId === 'c1')!;
+    expect(gone.connected).toBe(false);
+    expect(gone.slot).toBe(0);
+    const back = l.join('c1', 'A');
+    expect(back.slot).toBe(0);
+    expect(back.connected).toBe(true);
+    expect(l.players()).toHaveLength(1);
+  });
+
+  it('pickTeam moves to the other team when a slot is free, refuses when full', () => {
+    const l = new Lobby();
+    l.setMode('doubles');
+    l.join('c1', 'A');
+    expect(l.pickTeam('c1', 1)).toBe(true);
+    expect(l.players()[0].slot).toBe(2);
+    l.join('c2', 'B'); // slot 0
+    l.join('c3', 'C'); // slot 1
+    expect(l.pickTeam('c2', 1)).toBe(true); // slot 3
+    expect(l.pickTeam('c3', 1)).toBe(false); // team 1 full
+    expect(l.players().find((p) => p.clientId === 'c3')!.slot).toBe(1);
+  });
+
+  it('switching doubles → solo with 3 humans benches extras and canStart is false with the solo reason', () => {
+    const l = new Lobby();
+    l.setMode('doubles');
+    l.join('c1', 'A');
+    l.join('c2', 'B');
+    l.join('c3', 'C');
+    l.setMode('solo');
+    expect(l.players().find((p) => p.clientId === 'c1')!.slot).toBe(0);
+    expect(l.bench().map((p) => p.clientId)).toEqual(['c2', 'c3']);
+    expect(l.canStart()).toEqual({
+      ok: false,
+      reason: 'Solo is for one player — pick Versus or Doubles',
+    });
+  });
+
+  it('doubles with 1 human: slotController is ai for the 3 others', () => {
+    const l = new Lobby();
+    l.setMode('doubles');
+    l.join('c1', 'A');
+    l.setReady('c1', true);
+    expect(l.slotController(0)).toBe('human');
+    expect([1, 2, 3].map((s) => l.slotController(s))).toEqual(['ai', 'ai', 'ai']);
+    expect(l.canStart().ok).toBe(true);
+  });
+
+  it('canStart reasons', () => {
+    const l = new Lobby();
+    expect(l.canStart().reason).toBe('Scan the QR code to join');
+    l.join('c1', 'A');
+    l.setReady('c1', true);
+    expect(l.canStart()).toEqual({ ok: true });
+    l.setMode('versus');
+    expect(l.canStart().reason).toBe('Versus needs two phones');
+    l.join('c2', 'B');
+    l.setReady('c2', true);
+    expect(l.canStart().ok).toBe(true);
+    l.setMode('solo');
+    expect(l.canStart().reason).toBe('Solo is for one player — pick Versus or Doubles');
+  });
+
+  it('uses a Player N fallback name when the name is empty', () => {
+    const l = new Lobby();
+    l.setMode('versus');
+    expect(l.join('c1', '  ').name).toBe('Player 1');
+    expect(l.join('c2', '').name).toBe('Player 3');
+    expect(l.join('c3', ' ').name).toBe('Player 1'); // first bench position
+  });
+
+  it('remove frees the slot and promotes the first benched player into it', () => {
+    const l = new Lobby();
+    l.join('c1', 'A'); // solo: slot 0
+    l.join('c2', 'B'); // bench
+    l.leave('c1');
+    l.remove('c1');
+    expect(l.players().map((p) => p.clientId)).toEqual(['c2']);
+    expect(l.players()[0].slot).toBe(0);
+    l.setReady('c2', true);
+    expect(l.canStart()).toEqual({ ok: true });
+  });
+
+  it('remove of an unknown client is a no-op', () => {
+    const l = new Lobby();
+    l.join('c1', 'A');
+    l.remove('nope');
+    expect(l.players()).toHaveLength(1);
+  });
+
+  it('a removed player rejoining is a new player in the first free slot', () => {
+    const l = new Lobby();
+    l.setMode('versus');
+    l.join('c1', 'A'); // 0
+    l.join('c2', 'B'); // 2
+    l.remove('c1');
+    expect(l.slotController(0)).toBe('ai');
+    expect(l.join('c1', 'A').slot).toBe(0);
+  });
+});
+
+describe('Lobby ready handshake', () => {
+  it('tracks ready per player and resets on leave and rejoin', () => {
+    const l = new Lobby();
+    expect(l.join('c1', 'A').ready).toBe(false);
+    l.setReady('c1', true);
+    expect(l.players()[0].ready).toBe(true);
+    l.join('c1', 'A');
+    expect(l.players()[0].ready).toBe(false);
+    l.setReady('c1', true);
+    l.leave('c1');
+    expect(l.players()[0].ready).toBe(false);
+  });
+  it('versus start waits for every seated player to be ready', () => {
+    const l = new Lobby();
+    l.setMode('versus');
+    l.join('c1', 'Ann');
+    l.join('c2', 'Bo');
+    l.setReady('c1', true);
+    expect(l.canStart()).toEqual({ ok: false, reason: 'Waiting for Bo to finish setup' });
+    l.setReady('c2', true);
+    expect(l.canStart()).toEqual({ ok: true });
+  });
+  it('existing reasons win, and a benched unready player does not block', () => {
+    const l = new Lobby();
+    l.setMode('versus');
+    l.join('c1', 'Ann');
+    expect(l.canStart().reason).toBe('Versus needs two phones');
+    l.join('c2', 'Bo');
+    l.join('c3', 'Cy'); // benched
+    l.setReady('c1', true);
+    l.setReady('c2', true);
+    expect(l.canStart()).toEqual({ ok: true });
+  });
+});

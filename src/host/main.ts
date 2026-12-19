@@ -1,16 +1,16 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
-import type { MatchConfig, MatchEvent, PlayerInput } from '../sim/match.ts';
-import { Sfx } from './audio.ts';
-import { PhoneClocks } from './clocks.ts';
-import { cameraFor, joinUrl, latencyColor, lobbyState, matchConfigFrom, slotCards, timingText } from './helpers.ts';
-import { bindKeyboard } from './keyboard.ts';
-import { Lobby, type LobbyPlayer } from './lobby.ts';
-import { HostNet, KEYBOARD_PREFIX } from './net.ts';
-import { GameRenderer } from './render/scene.ts';
-import { MatchSession, TEAM_NAME } from './session.ts';
-import { Hud, lobbyView, messageView, resultsView, titleView, type LobbyModel } from './ui.ts';
+import type { MatchConfig, MatchEvent, PlayerInput } from '../games/tennis/match.ts';
+import { Sfx } from '../core/audio.ts';
+import { PhoneClocks } from '../core/clocks.ts';
+import { cameraFor, joinUrl, latencyColor, lobbyState, matchConfigFrom, slotCards, timingText } from '../core/helpers.ts';
+import { bindKeyboard } from '../core/keyboard.ts';
+import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
+import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
+import { GameRenderer } from '../core/render/scene.ts';
+import { MatchSession, TEAM_NAME } from '../core/session.ts';
+import { Hud, lobbyView, messageView, resultsView, titleView, type LobbyModel } from '../core/ui.ts';
 
 type ScreenName = 'title' | 'lobby' | 'match' | 'results';
 
