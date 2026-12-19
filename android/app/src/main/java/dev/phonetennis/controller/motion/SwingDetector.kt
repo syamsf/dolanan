@@ -2,9 +2,9 @@ package dev.phonetennis.controller.motion
 
 import kotlin.math.acos
 
-data class Calibration(val neutralGrav: Vec3, val foreAxis: Vec3)
+data class Calibration(val neutralGrav: Vec3, val foreAxis: Vec3, val forwardDeg: Double? = null)
 
-data class DetectedSwing(val t: Double, val power: Double, val side: String, val shot: String)
+data class DetectedSwing(val t: Double, val power: Double, val side: String, val shot: String, val contact: Quat? = null)
 
 object SwingConfig {
     const val START_DPS = 250.0
@@ -39,7 +39,22 @@ internal fun signedTilt(gPre: Vec3, neutral: Vec3): Double {
 }
 
 class SwingDetector(private val cal: Calibration) {
-    private class Active(val startT: Double, val startGrav: Vec3, var peak: Double, var peakSample: MotionSample)
+    private class Active(
+        val startT: Double,
+        val startGrav: Vec3,
+        var peak: Double,
+        var peakSample: MotionSample,
+        var q: Quat?,
+        var lastT: Double,
+        var contact: Quat?,
+    )
+
+    /** Advances the integrated orientation through s; no-op without a seed. */
+    private fun advance(a: Active, s: MotionSample) {
+        val q = a.q
+        if (q != null) a.q = integrateGyro(q, s, s.t - a.lastT)
+        a.lastT = s.t
+    }
 
     private val history = ArrayDeque<MotionSample>()
     private var active: Active? = null
@@ -67,9 +82,11 @@ class SwingDetector(private val cal: Calibration) {
             if (needRelease && mag < SwingConfig.START_DPS) needRelease = false
             val a = active
             if (a != null) {
+                advance(a, s)
                 if (mag > a.peak) {
                     a.peak = mag
                     a.peakSample = s
+                    a.contact = a.q
                 }
                 if (mag < 0.6 * a.peak) {
                     out = finish(a)
@@ -81,7 +98,16 @@ class SwingDetector(private val cal: Calibration) {
                 }
             } else if (mag >= SwingConfig.START_DPS && s.t >= blockedUntil && !needRelease) {
                 val pre = history.filter { it.t >= s.t - SwingConfig.PRE_MS && it.t < s.t }
-                active = Active(s.t, avgGrav(pre.ifEmpty { listOf(s) }), mag, s)
+                val na = Active(s.t, avgGrav(pre.ifEmpty { listOf(s) }), mag, s, null, s.t, null)
+                val window = pre + s
+                val seed = window.indexOfFirst { it.rot != null }
+                if (seed >= 0) {
+                    na.q = window[seed].rot
+                    na.lastT = window[seed].t
+                    for (i in seed + 1 until window.size) advance(na, window[i])
+                    na.contact = na.q
+                }
+                active = na
             }
         }
 
@@ -102,7 +128,7 @@ class SwingDetector(private val cal: Calibration) {
             else -> "flat"
         }
         blockedUntil = a.peakSample.t + SwingConfig.REFRACTORY_MS
-        return DetectedSwing(a.peakSample.t, power, side, shot)
+        return DetectedSwing(a.peakSample.t, power, side, shot, a.contact)
     }
 }
 
@@ -123,6 +149,6 @@ class Calibrator {
         if (peakMag < SwingConfig.START_DPS || neutral.isEmpty()) return null
         val r = rotVec(p)
         val l = r.length()
-        return Calibration(avgGrav(neutral), Vec3(r.x / l, r.y / l, r.z / l))
+        return Calibration(avgGrav(neutral), Vec3(r.x / l, r.y / l, r.z / l), forwardFromHold(neutral.mapNotNull { it.rot }))
     }
 }

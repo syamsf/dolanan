@@ -76,4 +76,22 @@ class SwingDetectorTest {
         val second = trace(1200.0, FORE, 200, UP, 1000)
         assertEquals(1, second.mapNotNull { d.push(it) }.size)
     }
+
+    @Test fun contactOrientationComesFromIntegratedGyroNotTheStaleFusedReading() {
+        val samples = trace(peakDps = 1000.0, axis = Vec3(0.0, -1.0, 0.0), durationMs = 200, grav = UP)
+            .map { it.copy(rot = facing(0.0)) }
+        val r = run(samples)
+        assertEquals(1, r.size)
+        val yaw = faceYaw(r[0].contact!!, 0.0)!!
+        assertTrue("yaw $yaw", yaw in 45.0..60.0)
+    }
+
+    @Test fun noRotationVectorMeansSwingsWithoutAim() {
+        val r = run(trace(1200.0, FORE, 200, UP))
+        assertEquals(1, r.size)
+        assertEquals(null, r[0].contact)
+        assertEquals("fore", r[0].side)
+        assertEquals(1.0, r[0].power, 0.0)
+        assertEquals("topspin", r[0].shot)
+    }
 }

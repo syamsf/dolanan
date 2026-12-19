@@ -9,19 +9,20 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import java.util.UUID
 
-/** Calibration as a flat JSON array: neutral x,y,z then forehand axis x,y,z. */
+/** Calibration as a flat JSON array: neutral x,y,z, forehand axis x,y,z, then optional forward heading. */
 fun encodeCalibration(c: Calibration): String = JsonArray(
     listOf(c.neutralGrav.x, c.neutralGrav.y, c.neutralGrav.z, c.foreAxis.x, c.foreAxis.y, c.foreAxis.z)
+        .plus(listOfNotNull(c.forwardDeg))
         .map { JsonPrimitive(it) },
 ).toString()
 
 fun decodeCalibration(s: String?): Calibration? {
     if (s == null) return null
     val arr = try { Json.parseToJsonElement(s) as? JsonArray } catch (_: Exception) { null } ?: return null
-    if (arr.size != 6) return null
+    if (arr.size != 6 && arr.size != 7) return null
     val v = arr.map { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.doubleOrNull ?: return null }
     if (v.any { !it.isFinite() }) return null
-    return Calibration(Vec3(v[0], v[1], v[2]), Vec3(v[3], v[4], v[5]))
+    return Calibration(Vec3(v[0], v[1], v[2]), Vec3(v[3], v[4], v[5]), v.getOrNull(6))
 }
 
 class Prefs(context: Context) {

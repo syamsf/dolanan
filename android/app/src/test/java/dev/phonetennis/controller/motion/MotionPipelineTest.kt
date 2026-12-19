@@ -59,4 +59,39 @@ class MotionPipelineTest {
         val again = flick().map { it.copy(t = it.t + 2000) }.flatMap { p.push(it, true) }
         assertEquals(1, again.count { it is PhoneMsg.ServeReady })
     }
+
+    private fun aimTrace() =
+        trace(1000.0, Vec3(0.0, -1.0, 0.0), 200, UP).map { it.copy(rot = facing(0.0)) }
+
+    private fun swingsOf(p: MotionPipeline, samples: List<MotionSample>) =
+        samples.flatMap { p.push(it, false) }.filterIsInstance<PhoneMsg.Swing>()
+
+    @Test fun swingCarriesAimFromTheFaceAtContact() {
+        val r = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0)) { false }, aimTrace())
+        assertEquals(1, r.size)
+        assertTrue("aim ${r[0].aim}", r[0].aim!! in 45.0..60.0)
+    }
+
+    @Test fun noForwardMeansNoAim() {
+        val r = swingsOf(MotionPipeline(CAL) { false }, aimTrace())
+        assertEquals(1, r.size)
+        assertEquals(null, r[0].aim)
+    }
+
+    @Test fun leftHandedSwapsSideButNotAim() {
+        val a = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0)) { false }, aimTrace())[0]
+        val b = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0)) { true }, aimTrace())[0]
+        assertEquals(a.aim!!, b.aim!!, 1e-9)
+        assertTrue(a.side != b.side)
+    }
+
+    @Test fun observeRecentresBetweenPoints() {
+        val p = MotionPipeline(CAL.copy(forwardDeg = 0.0)) { false }
+        var t = 0
+        while (t < 600) { p.observe(mk(t.toDouble(), FORE, 0.0, UP).copy(rot = facing(20.0))); t += 10 }
+        val swing = trace(1000.0, Vec3(0.0, 0.0, 1.0), 200, UP, t0 = 600).map { it.copy(rot = facing(20.0)) }
+        val r = swingsOf(p, swing)
+        assertEquals(1, r.size)
+        assertEquals(10.0, r[0].aim!!, 1.5)
+    }
 }

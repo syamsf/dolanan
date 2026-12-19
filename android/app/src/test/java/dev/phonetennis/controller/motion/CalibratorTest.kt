@@ -46,4 +46,21 @@ class CalibratorTest {
     @Test fun angleBetweenZeroVectorIsZero() {
         assertEquals(0.0, angleBetween(Vec3(0.0, 0.0, 0.0), Vec3(1.0, 0.0, 0.0)), 0.0)
     }
+
+    @Test fun forwardComesFromNeutralRotation() {
+        val c = Calibrator()
+        c.pushNeutral(sample(0.0, 0.0).copy(rot = facing(12.0)))
+        c.pushNeutral(sample(10.0, 0.0).copy(rot = facing(12.0)))
+        c.pushForehand(sample(20.0, 1000.0))
+        assertEquals(12.0, c.result()!!.forwardDeg!!, 0.5)
+    }
+
+    @Test fun noRotationMeansNullForward() {
+        val c = Calibrator()
+        c.pushNeutral(sample(0.0, 0.0))
+        c.pushForehand(sample(20.0, 1000.0))
+        val r = c.result()
+        assertNotNull(r)
+        assertNull(r!!.forwardDeg)
+    }
 }
