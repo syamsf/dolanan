@@ -19,6 +19,8 @@ import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.scan.Scanner
 import dev.phonetennis.controller.sensors.SensorSource
 import dev.phonetennis.controller.session.PhoneSession
+import dev.phonetennis.controller.session.PromptTracker
+import dev.phonetennis.controller.session.calibrationActive
 import dev.phonetennis.controller.session.UiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,10 +74,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var pipeline: MotionPipeline? = prefs.calibration?.let(::newPipeline)
     @Volatile private var setupRun: SetupRun? = null
     @Volatile private var foreground = true
-    private var lastPrompt = false
+    private val prompts = PromptTracker()
+    private val pipelineLock = Any()
+    private var sensorsOn = false
 
     init {
-        viewModelScope.launch { session.ui.collect { refreshSensors() } }
+        viewModelScope.launch {
+            session.ui.collect { u ->
+                if (u !is UiState.Waiting && _recalibrating.value) _recalibrating.value = false
+                // Rearm on every prompt change the sensor thread may not see (paused, dropped, results).
+                if (u !is UiState.Match) rearm(false)
+                refreshSensors()
+            }
+        }
         viewModelScope.launch { _recalibrating.collect { refreshSensors() } }
         viewModelScope.launch { session.hits.collect { haptics.hit(it.quality) } }
     }
@@ -162,10 +173,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @Synchronized
     private fun refreshSensors() {
         val u = session.ui.value
-        val calibrating = u is UiState.NeedsCalibration || _recalibrating.value
+        val calibrating = calibrationActive(u, _recalibrating.value)
         if (calibrating && setupRun == null) startOver()
         if (!calibrating) setupRun = null
         val active = foreground && (calibrating || u is UiState.Waiting || u is UiState.Match)
+        if (active && !sensorsOn) prompts.restart()
+        sensorsOn = active
         if (active) sensors.start() else sensors.stop()
     }
 
@@ -180,15 +193,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         setupRun?.let { return setupStep(it, s) }
         val u = session.ui.value
         val prompt = u is UiState.Match && u.state.prompt == "serve"
-        val p = pipeline ?: return
-        if (prompt != lastPrompt) {
-            lastPrompt = prompt
-            p.onPromptChanged(prompt)
+        val out = synchronized(pipelineLock) {
+            val p = pipeline ?: return
+            if (prompts.shouldRearm(prompt)) p.onPromptChanged(false)
+            if (u !is UiState.Match) return
+            p.push(s, prompt)
         }
-        if (u !is UiState.Match) return
-        for (m in p.push(s, prompt)) {
+        for (m in out) {
             session.send(m)
             if (m is PhoneMsg.ServeReady) haptics.toss()
+        }
+    }
+
+    private fun rearm(prompt: Boolean) {
+        synchronized(pipelineLock) {
+            if (prompts.shouldRearm(prompt)) pipeline?.onPromptChanged(false)
         }
     }
 
@@ -211,8 +230,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (setupRun !== run) return
         setupRun = null
         prefs.calibration = c
-        pipeline = newPipeline(c)
-        lastPrompt = false
+        synchronized(pipelineLock) { pipeline = newPipeline(c) }
+        prompts.restart()
         session.calibrated(c)
         _recalibrating.value = false
     }

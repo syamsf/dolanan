@@ -18,6 +18,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import dev.phonetennis.controller.protocol.ToPhone
 import dev.phonetennis.controller.session.UiState
+import dev.phonetennis.controller.session.calibrationActive
 import dev.phonetennis.controller.ui.CenteredMessage
 import dev.phonetennis.controller.ui.FatalScreen
 import dev.phonetennis.controller.ui.JoinScreen
@@ -66,14 +67,14 @@ class MainActivity : ComponentActivity() {
         if (u is UiState.Waiting) { lastWaiting = u.state; wasWaiting = true }
         if (u is UiState.Join || u is UiState.Fatal) wasWaiting = false
 
-        val keepOn = u is UiState.NeedsCalibration || u is UiState.Waiting || u is UiState.Match || recal
+        val keepOn = u is UiState.NeedsCalibration || u is UiState.Waiting || u is UiState.Match
         LaunchedEffect(keepOn) {
             if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
         when {
-            u is UiState.NeedsCalibration || (recal && u is UiState.Waiting) -> SetupScreen(vm)
+            calibrationActive(u, recal) -> SetupScreen(vm)
             u is UiState.Join -> JoinScreen(vm, u.error)
             u is UiState.Connecting -> CenteredMessage("Connecting…")
             u is UiState.Reconnecting ->

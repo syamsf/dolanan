@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.dp
 val Court = Color(0xFF0E2B20)
 val CourtLight = Color(0xFF17402F)
 val Ball = Color(0xFFD9F24A)
-val TeamA = Color(0xFFFF8A5B)
-val TeamB = Color(0xFF5BC0FF)
+val TeamA = Color(0xFFFF7A3D)
+val TeamB = Color(0xFF3D8BFF)
 val Good = Color(0xFF4ADE80)
 val Warn = Color(0xFFFBBF24)
 
