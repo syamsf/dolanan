@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitest/config';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+import { relayPlugin } from './server/plugin.ts';
 import { resolve } from 'node:path';
 
 export default defineConfig({
-  plugins: [basicSsl()],
+  plugins: [basicSsl(), relayPlugin()],
   server: { host: true },
   build: {
     rolldownOptions: {

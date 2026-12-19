@@ -1,0 +1,112 @@
+import { describe, it, expect } from 'vitest';
+import { Relay, makeRoomCode, type Conn } from '../../server/relay';
+
+class FakeConn implements Conn {
+  sent: any[] = [];
+  closed = false;
+  constructor(public id: string) {}
+  send(data: string) { this.sent.push(JSON.parse(data)); }
+  close() { this.closed = true; }
+  last() { return this.sent[this.sent.length - 1]; }
+}
+
+const join = (r: Relay, c: Conn, room: string, clientId: string, name = 'Ann') =>
+  r.onMessage(c, JSON.stringify({ type: 'join', room, name, clientId }));
+
+function setup() {
+  const relay = new Relay({ makeCode: () => 'ABCD' });
+  const host = new FakeConn('h');
+  relay.onConnect(host);
+  relay.onMessage(host, JSON.stringify({ type: 'host' }));
+  return { relay, host };
+}
+
+describe('Relay', () => {
+  it('host gets a room code', () => {
+    const relay = new Relay();
+    const host = new FakeConn('h');
+    relay.onConnect(host);
+    relay.onMessage(host, '{"type":"host"}');
+    expect(host.last().type).toBe('roomCreated');
+    expect(host.last().room).toMatch(/^[A-HJ-NP-Z]{4}$/);
+    expect(makeRoomCode()).toMatch(/^[A-HJ-NP-Z]{4}$/);
+  });
+
+  it('phone joins and host is told', () => {
+    const { relay, host } = setup();
+    const p = new FakeConn('p1');
+    relay.onConnect(p);
+    join(relay, p, 'ABCD', 'c1');
+    expect(p.last()).toEqual({ type: 'joined', room: 'ABCD' });
+    expect(host.last()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann' });
+  });
+
+  it('wrong room code', () => {
+    const { relay } = setup();
+    const p = new FakeConn('p1');
+    relay.onConnect(p);
+    join(relay, p, 'ZZZZ', 'c1');
+    expect(p.last()).toEqual({ type: 'error', reason: 'noRoom' });
+  });
+
+  it('fifth distinct phone is refused but a rejoin is not', () => {
+    const { relay, host } = setup();
+    const ps = [1, 2, 3, 4, 5].map((i) => new FakeConn('p' + i));
+    ps.forEach((p, i) => { relay.onConnect(p); join(relay, p, 'ABCD', 'c' + (i + 1)); });
+    for (let i = 0; i < 4; i++) expect(ps[i].last().type).toBe('joined');
+    expect(ps[4].last()).toEqual({ type: 'error', reason: 'full' });
+    const again = new FakeConn('p1b');
+    relay.onConnect(again);
+    join(relay, again, 'ABCD', 'c1');
+    expect(again.last()).toEqual({ type: 'joined', room: 'ABCD' });
+    expect(host.last().type).toBe('phoneJoined');
+    // old connection no longer routes
+    relay.onClose(ps[0]);
+    expect(host.last().type).toBe('phoneJoined');
+  });
+
+  it('swing forwarded to host', () => {
+    const { relay, host } = setup();
+    const p = new FakeConn('p1');
+    relay.onConnect(p);
+    join(relay, p, 'ABCD', 'c1');
+    const swing = { type: 'swing', t: 5, power: 0.5, side: 'fore', shot: 'flat' };
+    relay.onMessage(p, JSON.stringify(swing));
+    expect(host.last()).toEqual({ type: 'fromPhone', clientId: 'c1', msg: swing });
+  });
+
+  it("toPhone '*' reaches every phone unwrapped", () => {
+    const { relay, host } = setup();
+    const a = new FakeConn('a'), b = new FakeConn('b');
+    [a, b].forEach((p, i) => { relay.onConnect(p); join(relay, p, 'ABCD', 'c' + i); });
+    const msg = { type: 'hit', quality: 'good' };
+    relay.onMessage(host, JSON.stringify({ type: 'toPhone', clientId: '*', msg }));
+    expect(a.last()).toEqual(msg);
+    expect(b.last()).toEqual(msg);
+    relay.onMessage(host, JSON.stringify({ type: 'toPhone', clientId: 'c1', msg: { type: 'hit', quality: 'weak' } }));
+    expect(b.last()).toEqual({ type: 'hit', quality: 'weak' });
+    expect(a.last()).toEqual(msg);
+  });
+
+  it('phone close -> phoneLeft; host close -> hostLeft to phones and room deleted', () => {
+    const { relay, host } = setup();
+    const a = new FakeConn('a'), b = new FakeConn('b');
+    [a, b].forEach((p, i) => { relay.onConnect(p); join(relay, p, 'ABCD', 'c' + i); });
+    relay.onClose(a);
+    expect(host.last()).toEqual({ type: 'phoneLeft', clientId: 'c0' });
+    relay.onClose(host);
+    expect(b.last()).toEqual({ type: 'error', reason: 'hostLeft' });
+    expect(relay.roomCount()).toBe(0);
+  });
+
+  it('garbage -> badMessage, relay keeps working', () => {
+    const { relay, host } = setup();
+    const p = new FakeConn('p1');
+    relay.onConnect(p);
+    relay.onMessage(p, 'not json');
+    expect(p.last()).toEqual({ type: 'error', reason: 'badMessage' });
+    join(relay, p, 'ABCD', 'c1');
+    expect(p.last().type).toBe('joined');
+    expect(host.last().type).toBe('phoneJoined');
+  });
+});
