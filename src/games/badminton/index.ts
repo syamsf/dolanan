@@ -1,5 +1,6 @@
-import type { GameRules } from '../../core/game.ts';
+import type { Game, GameRules } from '../../core/game.ts';
 import { BadmintonMatch } from './match.ts';
+import { createBadmintonScene } from './render/scene.ts';
 
 /** Everything but the scene. `cfg.length` is the points to win (rally scoring, win by 2). */
 export const badmintonRules: GameRules = {
@@ -11,3 +12,5 @@ export const badmintonRules: GameRules = {
   serve: 'swing',
   createMatch: (c) => new BadmintonMatch(c),
 };
+
+export const badminton: Game = { ...badmintonRules, createScene: createBadmintonScene };
