@@ -1,7 +1,7 @@
 package dev.phonetennis.controller.motion
 
 /** t in ms on the phone clock; a, b, g are rotation rates in deg/s (alpha=z, beta=x, gamma=y). */
-data class MotionSample(val t: Double, val a: Double, val b: Double, val g: Double, val grav: Vec3)
+data class MotionSample(val t: Double, val a: Double, val b: Double, val g: Double, val grav: Vec3, val rot: Quat? = null)
 
 private const val RAD_TO_DEG = 180.0 / Math.PI
 

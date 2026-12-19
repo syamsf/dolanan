@@ -35,3 +35,9 @@ fun trace(
     while (t < s + durationMs + 100) { out.add(mk(t.toDouble(), axis, 0.0, grav)); t += 10 }
     return out
 }
+
+/** Screen facing the TV (world +Y), turned right by yawRightDeg and tilted screen-up by tiltUpDeg. */
+fun facing(yawRightDeg: Double, tiltUpDeg: Double = 0.0): Quat =
+    Quat.axisAngle(Vec3(0.0, 0.0, 1.0), -yawRightDeg) *
+        Quat.axisAngle(Vec3(1.0, 0.0, 0.0), tiltUpDeg - 90.0) *
+        Quat.axisAngle(Vec3(0.0, 0.0, 1.0), 180.0)
