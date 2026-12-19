@@ -106,6 +106,17 @@ describe('slotCards', () => {
   });
 });
 
+describe('slotCards ready', () => {
+  it('reports ready for humans and true for AI/empty/off', () => {
+    const l = new Lobby();
+    l.setMode('versus');
+    l.join('c1', 'Ann');
+    expect(slotCards(l, () => null).map((c) => c.ready)).toEqual([false, true, true, true]);
+    l.setReady('c1', true);
+    expect(slotCards(l, () => null)[0].ready).toBe(true);
+  });
+});
+
 describe('lobbyState', () => {
   it('carries the slot and team, and a bench banner for benched phones', () => {
     expect(lobbyState(2)).toEqual({ type: 'state', screen: 'lobby', slot: 2, team: 1, score: '', prompt: null, banner: null });

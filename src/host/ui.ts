@@ -116,6 +116,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
         const card = el('div', `slot slot-${s.kind}${s.connected ? '' : ' gone'}`, '', [
           el('div', 'slot-team', `${s.team === 0 ? 'A' : 'B'} \u00b7 P${s.slot + 1}`),
           el('div', 'slot-name', s.label, s.kind === 'human' ? [dot(s.latency)] : []),
+          ...(s.kind === 'human' && !s.ready ? [el('div', 'slot-setup', 'Setting up\u2026')] : []),
         ]);
         card.style.borderColor = TEAM_COLORS[s.team];
         return card;

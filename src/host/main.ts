@@ -183,8 +183,15 @@ function phoneJoined(clientId: string, name: string): void {
     clocks.reset(clientId);
     ping(clientId);
   }
-  if (screen === 'match' && p.slot >= 0) session.joined(p.slot, p.name);
+  if (isKeyboard(clientId)) readyUp(clientId); // keyboard players need no setup
   changed();
+}
+
+/** A player is ready to swing: gate the lobby start, or resume a paused match for a seated slot. */
+function readyUp(clientId: string): void {
+  lobby.setReady(clientId, true);
+  const p = findPlayer(clientId);
+  if (screen === 'match' && p && p.slot >= 0) session.joined(p.slot, p.name);
 }
 
 function phoneLeft(clientId: string): void {
@@ -210,6 +217,11 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     const before = latencyColor(clocks.rtt(clientId));
     clocks.pong(clientId, msg.h0, msg.p, now);
     if (screen === 'lobby' && latencyColor(clocks.rtt(clientId)) !== before) changed();
+    return;
+  }
+  if (msg.type === 'ready') {
+    readyUp(clientId);
+    changed();
     return;
   }
   if (msg.type === 'pickTeam') {

@@ -52,6 +52,7 @@ export interface SlotCard {
   label: string;
   kind: 'human' | 'ai' | 'empty' | 'off';
   connected: boolean;
+  ready: boolean;
   latency: LatencyColor;
 }
 
@@ -61,11 +62,11 @@ export function slotCards(lobby: Lobby, rttOf: (clientId: string) => number | nu
   return [0, 1, 2, 3].map((slot) => {
     const team = slot < 2 ? 0 : 1;
     const p = lobby.players().find((q) => q.slot === slot);
-    if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, latency: latencyColor(rttOf(p.clientId)) };
+    if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)) };
     const on = active.includes(slot);
     const ai = on && (lobby.mode === 'doubles' || (lobby.mode === 'solo' && slot === 2));
     const kind = !on ? 'off' : ai ? 'ai' : 'empty';
-    return { slot, team, label: kind === 'off' ? '\u2014' : ai ? 'AI' : 'Empty', kind, connected: true, latency: 'none' };
+    return { slot, team, label: kind === 'off' ? '\u2014' : ai ? 'AI' : 'Empty', kind, connected: true, ready: true, latency: 'none' };
   });
 }
 

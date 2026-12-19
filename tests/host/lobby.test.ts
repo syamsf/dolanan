@@ -55,6 +55,7 @@ describe('Lobby', () => {
     const l = new Lobby();
     l.setMode('doubles');
     l.join('c1', 'A');
+    l.setReady('c1', true);
     expect(l.slotController(0)).toBe('human');
     expect([1, 2, 3].map((s) => l.slotController(s))).toEqual(['ai', 'ai', 'ai']);
     expect(l.canStart().ok).toBe(true);
@@ -64,10 +65,12 @@ describe('Lobby', () => {
     const l = new Lobby();
     expect(l.canStart().reason).toBe('Scan the QR code to join');
     l.join('c1', 'A');
+    l.setReady('c1', true);
     expect(l.canStart()).toEqual({ ok: true });
     l.setMode('versus');
     expect(l.canStart().reason).toBe('Versus needs two phones');
     l.join('c2', 'B');
+    l.setReady('c2', true);
     expect(l.canStart().ok).toBe(true);
     l.setMode('solo');
     expect(l.canStart().reason).toBe('Solo is for one player — pick Versus or Doubles');
@@ -89,6 +92,7 @@ describe('Lobby', () => {
     l.remove('c1');
     expect(l.players().map((p) => p.clientId)).toEqual(['c2']);
     expect(l.players()[0].slot).toBe(0);
+    l.setReady('c2', true);
     expect(l.canStart()).toEqual({ ok: true });
   });
 
@@ -107,5 +111,40 @@ describe('Lobby', () => {
     l.remove('c1');
     expect(l.slotController(0)).toBe('ai');
     expect(l.join('c1', 'A').slot).toBe(0);
+  });
+});
+
+describe('Lobby ready handshake', () => {
+  it('tracks ready per player and resets on leave and rejoin', () => {
+    const l = new Lobby();
+    expect(l.join('c1', 'A').ready).toBe(false);
+    l.setReady('c1', true);
+    expect(l.players()[0].ready).toBe(true);
+    l.join('c1', 'A');
+    expect(l.players()[0].ready).toBe(false);
+    l.setReady('c1', true);
+    l.leave('c1');
+    expect(l.players()[0].ready).toBe(false);
+  });
+  it('versus start waits for every seated player to be ready', () => {
+    const l = new Lobby();
+    l.setMode('versus');
+    l.join('c1', 'Ann');
+    l.join('c2', 'Bo');
+    l.setReady('c1', true);
+    expect(l.canStart()).toEqual({ ok: false, reason: 'Waiting for Bo to finish setup' });
+    l.setReady('c2', true);
+    expect(l.canStart()).toEqual({ ok: true });
+  });
+  it('existing reasons win, and a benched unready player does not block', () => {
+    const l = new Lobby();
+    l.setMode('versus');
+    l.join('c1', 'Ann');
+    expect(l.canStart().reason).toBe('Versus needs two phones');
+    l.join('c2', 'Bo');
+    l.join('c3', 'Cy'); // benched
+    l.setReady('c1', true);
+    l.setReady('c2', true);
+    expect(l.canStart()).toEqual({ ok: true });
   });
 });
