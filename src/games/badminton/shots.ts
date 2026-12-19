@@ -12,13 +12,13 @@ export const POWER = { smash: 0.6, lift: 0.5, serveLong: 0.6 } as const;
 export const HEIGHT = { overhead: 2.2, underhand: 1.0, smashMin: 2.0 } as const;
 /** Launch speed caps, m/s. */
 export const CAP: Record<BShot, number> = {
-  smash: 45,
-  drive: 30,
-  clear: 28,
-  lift: 28,
-  drop: 12,
+  smash: 65,
+  drive: 35,
+  clear: 55,
+  lift: 50,
+  drop: 18,
   serveShort: 12,
-  serveLong: 28,
+  serveLong: 40,
 };
 export const BHIT = { window: 0.25, perfect: 0.06, good: 0.15 } as const;
 

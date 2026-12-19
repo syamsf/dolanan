@@ -44,16 +44,14 @@ function measure(l: Shuttle) {
 }
 
 describe('solveShuttle', () => {
-  // From the brief's contact points (4 m behind the net) the speed caps limit reach: a clear
-  // only reaches the near end of its zone, a lift falls short of its zone and a drop only lands
-  // 1.1 m past the net. These are the farthest targets that still meet every check.
-  const cases: [BShot, number, number][] = [
-    ['smash', 3.0, -1.5], ['smash', 4.0, 0.5], ['smash', 5.0, 1.5],
-    ['clear', 5.6, -1.5], ['clear', 5.6, 0.5], ['clear', 5.6, 1.5],
-    ['drive', 3.5, -1.5], ['drive', 4.5, 0.5], ['drive', 5.5, 1.5],
-    ['lift', 4.0, -1.5], ['lift', 4.4, 0.5], ['lift', 4.0, 1.5],
-    ['drop', 1.1, 0.5], ['drop', 1.1, 1.0], ['drop', 1.2, 0.5],
-  ];
+  const zoneCases: [BShot, number, number][] = [];
+  for (const shot of ['smash', 'clear', 'drive', 'lift', 'drop'] as const) {
+    for (const p of [0, 0.5, 1]) {
+      const [d0, d1] = ZONE[shot];
+      for (const tx of [-1.5, 1.0]) zoneCases.push([shot, d0 + (d1 - d0) * p, tx]);
+    }
+  }
+  const cases = zoneCases;
   it.each(cases)('%s to depth %s, x %s', (shot, depth, tx) => {
     const target = v3(tx, 0, -depth);
     const launch = solveShuttle(v3(0.5, HEIGHTS[shot], 4.0), target, shot);
@@ -70,7 +68,7 @@ describe('solveShuttle', () => {
   });
 
   it('a target beyond the speed cap gets the cap, not a crash', () => {
-    const launch = solveShuttle(v3(0.5, 0.5, 4), v3(0, 0, -6.4), 'lift');
+    const launch = solveShuttle(v3(0.5, 0.5, 4), v3(0, 0, -30), 'lift');
     expect(Math.hypot(launch.vel.x, launch.vel.y, launch.vel.z)).toBeLessThanOrEqual(CAP.lift + 1e-6);
     expect(launch.vel.z).toBeLessThan(0);
   });
