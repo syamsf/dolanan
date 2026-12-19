@@ -24,16 +24,21 @@ private fun validPort(s: String): Int? {
     return s.toInt().takeIf { it in 1..65535 }
 }
 
-private fun query(uri: URI): Map<String, String> =
+private fun query(uri: URI): Map<String, String>? = try {
     (uri.rawQuery ?: "").split('&').filter { it.contains('=') }.associate {
         val (k, v) = it.split('=', limit = 2)
         k to java.net.URLDecoder.decode(v, "UTF-8")
     }
+} catch (_: IllegalArgumentException) {
+    null
+}
 
 fun parseJoinLink(text: String): JoinTarget? {
-    val uri = try { URI(text.trim()) } catch (_: Exception) { return null }
-    val q = query(uri)
-    return when (uri.scheme) {
+    val uri = try { URI(text.trim()) } catch (_: java.net.URISyntaxException) { return null }
+    val scheme = uri.scheme
+    if (scheme != "http" && scheme != "phonetennis") return null
+    val q = query(uri) ?: return null
+    return when (scheme) {
         "http" -> {
             val host = uri.host ?: return null
             if (uri.port !in 1..65535 || uri.path != "/join" || !HOST.matches(host)) return null

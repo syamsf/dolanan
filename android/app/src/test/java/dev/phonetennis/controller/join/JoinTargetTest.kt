@@ -32,6 +32,9 @@ class JoinTargetTest {
             "http://192.168.1.20:5173/join?room=ABC",
             "phonetennis://join?host=10.0.0.5&port=0&room=ABCD",
             "hello",
+            "http://1.2.3.4:5173/join?room=%ZZ",
+            "http://1.2.3.4:5173/join?room=%",
+            "phonetennis://join?host=1.2.3.4&port=5173&room=%E0%A4%A",
         )
         for (s in bad) assertNull(s, parseJoinLink(s))
     }
