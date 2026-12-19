@@ -1,10 +1,11 @@
 import type { HostToPhone } from '../shared/protocol.ts';
 import { Match, type MatchConfig, type MatchEvent, type MatchView, type PlayerInput } from '../games/tennis/match.ts';
+import { TEAM_NAME } from './game.ts';
 import { Takeover } from './takeover.ts';
 
 export type PhoneState = Extract<HostToPhone, { type: 'state' }>;
 
-export const TEAM_NAME = ['Team A', 'Team B'] as const;
+export { TEAM_NAME };
 
 const teamOf = (slot: number): 0 | 1 => (slot < 2 ? 0 : 1);
 

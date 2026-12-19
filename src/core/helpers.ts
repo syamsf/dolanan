@@ -1,6 +1,5 @@
 import type { HostToPhone } from '../shared/protocol.ts';
 import type { MatchConfig } from '../games/tennis/match.ts';
-import type { Quality, Timing } from '../games/tennis/shot.ts';
 import type { Lobby, Mode } from './lobby.ts';
 
 const isLoopback = (h: string): boolean => h === 'localhost' || h.startsWith('127.') || h === '::1' || h === '[::1]';
@@ -21,14 +20,6 @@ export type LatencyColor = 'green' | 'yellow' | 'red' | 'none';
 export function latencyColor(rttMs: number | null): LatencyColor {
   if (rttMs === null) return 'none';
   return rttMs < 60 ? 'green' : rttMs < 150 ? 'yellow' : 'red';
-}
-
-/** The label shown above a hitter. An on-time swing is only weak when it was on the wrong side. */
-export function timingText(quality: Quality, timing: Timing): string {
-  if (quality === 'perfect') return 'NICE!';
-  if (timing === 'early') return 'EARLY';
-  if (timing === 'late') return 'LATE';
-  return 'WRONG SIDE';
 }
 
 export function matchConfigFrom(lobby: Lobby, seed: number): MatchConfig {

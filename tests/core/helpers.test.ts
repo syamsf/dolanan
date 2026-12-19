@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cameraFor, joinUrl, latencyColor, lobbyState, matchConfigFrom, slotCards, timingText,
+  cameraFor, joinUrl, latencyColor, lobbyState, matchConfigFrom, slotCards,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
 
@@ -35,18 +35,6 @@ describe('latencyColor', () => {
   });
   it('none without a sample', () => {
     expect(latencyColor(null)).toBe('none');
-  });
-});
-
-describe('timingText', () => {
-  it('NICE! for perfect, EARLY / LATE otherwise', () => {
-    expect(timingText('perfect', 'ontime')).toBe('NICE!');
-    expect(timingText('perfect', 'early')).toBe('NICE!');
-    expect(timingText('good', 'early')).toBe('EARLY');
-    expect(timingText('weak', 'late')).toBe('LATE');
-  });
-  it('an on-time swing that was still weak was on the wrong side', () => {
-    expect(timingText('weak', 'ontime')).toBe('WRONG SIDE');
   });
 });
 

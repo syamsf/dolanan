@@ -1,0 +1,83 @@
+import { TEAM_NAME, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput as CoreInput } from '../../core/game.ts';
+import type { ShotType } from '../../shared/protocol.ts';
+import { Match, type MatchEvent, type MatchView, type PlayerInput } from './match.ts';
+import type { Quality, Timing } from './shot.ts';
+
+/** The label shown above a hitter. An on-time swing is only weak when it was on the wrong side. */
+export function timingText(quality: Quality, timing: Timing): string {
+  if (quality === 'perfect') return 'NICE!';
+  if (timing === 'early') return 'EARLY';
+  if (timing === 'late') return 'LATE';
+  return 'WRONG SIDE';
+}
+
+const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
+
+function toTennisInput(i: CoreInput): PlayerInput {
+  if (i.kind === 'serveReady') return i;
+  const shot: ShotType = i.shot !== undefined && SHOTS.includes(i.shot) ? (i.shot as ShotType) : 'flat';
+  return { kind: 'swing', ageSec: i.ageSec, arrivedMs: i.arrivedMs, power: i.power, side: i.side, shot, aim: i.aim };
+}
+
+function toGameEvents(e: MatchEvent): GameEvent[] {
+  switch (e.type) {
+    case 'hit': {
+      const power = e.serve && e.quality === 'perfect';
+      const hit: GameEvent = { type: 'hit', slot: e.slot, quality: e.quality, label: power ? 'POWER SERVE' : timingText(e.quality, e.timing) };
+      return power ? [hit, { type: 'fx', name: 'powerServe' }] : [hit];
+    }
+    case 'swingMissed': return [e];
+    case 'bounce': return [{ type: 'fx', name: 'bounce', pos: e.pos, data: { inside: e.inside } }];
+    case 'net': return [{ type: 'fx', name: 'net' }];
+    case 'fault': return [{ type: 'toast', text: e.n === 1 ? 'Fault' : 'Double fault' }];
+    case 'let': return [{ type: 'toast', text: 'Let' }];
+    case 'game': return [{ type: 'toast', text: `Game ${TEAM_NAME[e.team]}` }];
+    case 'point': return [{ type: 'point', team: e.team }];
+    case 'match': return [{ type: 'match', team: e.team }];
+  }
+}
+
+function toGameView(v: MatchView): GameView {
+  const waiting = v.phase === 'serveWait';
+  return {
+    phase: v.phase,
+    serveWaitSlot: waiting ? v.serverSlot : null,
+    atServeBoundary: waiting,
+    paused: v.paused,
+    players: v.players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner })),
+    scoreLabel: `${v.gamesLabel}  ${v.pointLabel}`,
+    hudScore: [v.gamesLabel, v.pointLabel],
+    resultLabel: v.gamesLabel,
+    winner: v.score.winner,
+    scene: v,
+  };
+}
+
+/** Tennis behind the game-neutral match interface. `cfg.length` is the games needed to win. */
+export function tennisMatch(cfg: GameConfig): GameMatch {
+  const m = new Match({
+    mode: cfg.mode,
+    gamesToWin: cfg.length as 1 | 2 | 3,
+    controllers: cfg.controllers,
+    difficulty: cfg.difficulty,
+    seed: cfg.seed,
+  });
+  return {
+    get view() { return toGameView(m.view); },
+    input: (slot, i) => m.input(slot, toTennisInput(i)),
+    step: (dt, nowMs) => m.step(dt, nowMs).flatMap(toGameEvents),
+    setPaused: (p) => m.setPaused(p),
+    setController: (slot, c) => m.setController(slot, c),
+  };
+}
+
+/** Everything but the scene, which Task 5 adds to complete `tennis`. */
+export const tennisRules: GameRules = {
+  id: 'tennis',
+  name: 'Tennis',
+  lengths: [{ value: 1, label: '1 game' }, { value: 2, label: '3 games' }, { value: 3, label: '5 games' }],
+  defaultLength: 2,
+  lengthTitle: 'Games',
+  serve: 'toss',
+  createMatch: tennisMatch,
+};
