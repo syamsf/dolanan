@@ -39,17 +39,17 @@ describe('resolveHit', () => {
 
   it('aim maps to +x for both teams', () => {
     for (const team of [0, 1] as const) {
-      const r = resolveHit(base({ dt: 0, aim: 15, team }), createRng(1));
+      const r = resolveHit(base({ dt: 0, aim: AIM.fullDeg / 2, team }), createRng(1));
       expect(r!.target.x).toBeCloseTo(0.5 * (COURT.singlesHalfWidth - 0.6));
     }
   });
 
   it('aim clamps at AIM.fullDeg', () => {
     const x = (aim: number) => resolveHit(base({ dt: 0, aim }), createRng(1))!.target.x;
-    expect(AIM.fullDeg).toBe(30);
-    expect(x(60)).toBeCloseTo(COURT.singlesHalfWidth - 0.6);
-    expect(x(30)).toBeCloseTo(x(60));
-    expect(x(-60)).toBeCloseTo(-x(60));
+    expect(AIM.fullDeg).toBe(50);
+    expect(x(80)).toBeCloseTo(COURT.singlesHalfWidth - 0.6);
+    expect(x(50)).toBeCloseTo(x(80));
+    expect(x(-80)).toBeCloseTo(-x(80));
   });
 
   it('aim replaces timing aim, including the centre-line branch', () => {

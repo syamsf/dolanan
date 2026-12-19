@@ -26,4 +26,14 @@ class QuatTest {
         for (i in 0 until 100) q = integrateGyro(q, MotionSample(i * 10.0, 0.0, 0.0, -90.0, UP), 10.0)
         assertEquals(90.0, headingDeg(q.rotate(Vec3(0.0, 0.0, 1.0))), 0.5)
     }
+
+    @Test fun averageQuatMeansNearbyHeadingsAndIgnoresSign() {
+        val a = facing(10.0)
+        val b = facing(20.0)
+        val negB = Quat(-b.w, -b.x, -b.y, -b.z)
+        val zHead = { q: Quat -> headingDeg(q.rotate(Vec3(0.0, 0.0, 1.0))) }
+        assertEquals(15.0, zHead(averageQuat(listOf(a, b))!!), 0.1)
+        assertEquals(15.0, zHead(averageQuat(listOf(a, negB))!!), 0.1)
+        assertEquals(null, averageQuat(emptyList()))
+    }
 }

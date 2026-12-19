@@ -12,10 +12,16 @@ object AimConfig {
     const val STILL_DPS = 30.0
     const val STILL_MS = 500.0
     const val RECENTER_TILT_DEG = 30.0
-    const val RECENTER_YAW_DEG = 40.0
-    const val RECENTER_FRACTION = 0.5
+    const val RECENTER_YAW_DEG = 20.0
+    const val RECENTER_FRACTION = 0.1
     const val SEND_CLAMP_DEG = 90.0
     const val GAP_MS = 200.0
+    /** The contact face is averaged over samples within this many ms of the peak. */
+    const val CONTACT_WINDOW_MS = 20.0
+    /** After a sensor restart in a match, forward comes from the mean face of this many forehands. */
+    const val ANCHOR_SWINGS = 3
+    /** Those forehands must agree: mean resultant length of their face directions at least this. */
+    const val ANCHOR_AGREEMENT = 0.7
 }
 
 /** World heading, clockwise from world +Y seen from above; larger is further right. */
@@ -64,20 +70,29 @@ fun forwardFromHold(qs: List<Quat>): Double? {
  * sensor activation in which it was measured. A gap in samples drops the anchor; the first still upright
  * hold then measures forward afresh.
  */
-class AimTracker(forwardDeg: Double?, private val neutralGrav: Vec3, anchoredAt: Double? = null) {
+class AimTracker(forwardDeg: Double?, anchoredAt: Double? = null) {
     var forwardDeg: Double? = forwardDeg
         private set
-    private var anchored = forwardDeg != null && anchoredAt != null
+    var anchored = forwardDeg != null && anchoredAt != null
+        private set
     private var lastT: Double? = anchoredAt
     private var stillSince: Double? = null
     private var lastNudge = Double.NEGATIVE_INFINITY
 
-    fun observe(s: MotionSample) {
+    private val swingFaces = ArrayList<Vec3>()
+
+    /**
+     * Re-centres forward while the phone is still and upright. A still hold may also set forward
+     * when unanchored, but only where [allowStillAnchor] says the player faces the TV (the waiting
+     * screen); in a match forward is learnt from forehands instead, see [learnSwing].
+     */
+    fun observe(s: MotionSample, allowStillAnchor: Boolean = true) {
         val prev = lastT
         if (prev == null || s.t - prev > AimConfig.GAP_MS) {
             anchored = false
             stillSince = null
             lastNudge = Double.NEGATIVE_INFINITY
+            swingFaces.clear()
         }
         lastT = s.t
         val rot = s.rot
@@ -87,11 +102,11 @@ class AimTracker(forwardDeg: Double?, private val neutralGrav: Vec3, anchoredAt:
         }
         val since = stillSince ?: s.t.also { stillSince = it }
         if (s.t - since < AimConfig.STILL_MS || s.t - lastNudge < AimConfig.STILL_MS) return
-        if (angleBetween(s.grav, neutralGrav) > AimConfig.RECENTER_TILT_DEG) return
+        val screen = rot.rotate(Vec3(0.0, 0.0, 1.0))
+        if (sqrt(screen.x * screen.x + screen.y * screen.y) < UPRIGHT_HORIZONTAL) return
         val fwd = forwardDeg
         if (!anchored || fwd == null) {
-            val screen = rot.rotate(Vec3(0.0, 0.0, 1.0))
-            if (sqrt(screen.x * screen.x + screen.y * screen.y) < AimConfig.MIN_HORIZONTAL) return
+            if (!allowStillAnchor) return
             forwardDeg = headingDeg(Vec3(screen.x, screen.y, 0.0))
             anchored = true
             lastNudge = s.t
@@ -103,10 +118,54 @@ class AimTracker(forwardDeg: Double?, private val neutralGrav: Vec3, anchoredAt:
         lastNudge = s.t
     }
 
+    /** While unanchored, sets forward from the mean screen direction of the first forehands. */
+    fun learnSwing(contact: Quat?, forehand: Boolean) {
+        if (anchored || !forehand || contact == null) return
+        val z = contact.rotate(Vec3(0.0, 0.0, 1.0))
+        val h = sqrt(z.x * z.x + z.y * z.y)
+        if (h < AimConfig.MIN_HORIZONTAL) return
+        swingFaces.add(Vec3(z.x / h, z.y / h, 0.0))
+        if (swingFaces.size < AimConfig.ANCHOR_SWINGS) return
+        val sum = Vec3(swingFaces.sumOf { it.x }, swingFaces.sumOf { it.y }, 0.0)
+        val agree = sum.length() / swingFaces.size
+        swingFaces.clear()
+        if (agree < AimConfig.ANCHOR_AGREEMENT) return
+        forwardDeg = headingDeg(sum)
+        anchored = true
+    }
+
+    /** One-line diagnostics of a contact orientation for the debug log. */
+    fun describe(contact: Quat?): String {
+        val state = "anchored=$anchored fwd=${fmt(forwardDeg)}"
+        val q = contact ?: return "$state contact=none"
+        val z = q.rotate(Vec3(0.0, 0.0, 1.0))
+        return "$state zHeading=${fmt(headingDeg(z))} zHoriz=${fmt(sqrt(z.x * z.x + z.y * z.y))}"
+    }
+
     fun aimAt(contact: Quat?): Double? {
         if (!anchored) return null
         val fwd = forwardDeg ?: return null
         val q = contact ?: return null
         return faceYaw(q, fwd)?.coerceIn(-AimConfig.SEND_CLAMP_DEG, AimConfig.SEND_CLAMP_DEG)
     }
+}
+
+private fun fmt(d: Double?): String = if (d == null) "none" else "%.1f".format(java.util.Locale.ROOT, d)
+
+/** Screen within RECENTER_TILT_DEG of upright: its normal's horizontal part at least this long. */
+private val UPRIGHT_HORIZONTAL = cos(Math.toRadians(AimConfig.RECENTER_TILT_DEG))
+
+/**
+ * The phone is still and its screen is roughly upright (facing horizontally), from the rotation
+ * vector when there is one, else from gravity. Gates the calibration hold.
+ */
+fun steadyUpright(s: MotionSample): Boolean {
+    if (Vec3(s.b, s.g, s.a).length() >= AimConfig.STILL_DPS) return false
+    val rot = s.rot
+    if (rot != null) {
+        val z = rot.rotate(Vec3(0.0, 0.0, 1.0))
+        return sqrt(z.x * z.x + z.y * z.y) >= UPRIGHT_HORIZONTAL
+    }
+    val g = s.grav.length()
+    return g > 0 && abs(s.grav.z) / g <= sin(Math.toRadians(AimConfig.RECENTER_TILT_DEG))
 }

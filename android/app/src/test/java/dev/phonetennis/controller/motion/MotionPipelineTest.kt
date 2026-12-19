@@ -102,6 +102,6 @@ class MotionPipelineTest {
         val swing = trace(1000.0, Vec3(0.0, 0.0, 1.0), 200, UP, t0 = 600).map { it.copy(rot = facing(20.0)) }
         val r = swingsOf(p, swing)
         assertEquals(1, r.size)
-        assertEquals(10.0, r[0].aim!!, 1.5)
+        assertEquals(18.0, r[0].aim!!, 1.5) // one 10% nudge toward the held 20°
     }
 }

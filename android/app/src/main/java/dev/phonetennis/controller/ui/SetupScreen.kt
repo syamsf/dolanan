@@ -18,7 +18,7 @@ fun SetupScreen(vm: AppViewModel) {
             style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
         )
         Text(
-            if (p.holding) "Keep the phone steady for a second" else "Swing it like you're hitting the ball",
+            if (p.holding) "Turn the screen to face the TV and hold still. The phone buzzes when it's done." else "Swing it like you're hitting the ball",
             textAlign = TextAlign.Center,
         )
         if (p.hint) Text("Didn't catch that — swing a bit harder", color = Warn, textAlign = TextAlign.Center)

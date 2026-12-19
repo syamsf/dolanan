@@ -104,8 +104,9 @@ Pick one:
 ### Play
 
 1. **Calibrate.** The first time, the Setup screen asks you to hold the phone still like a
-   racket with the screen facing the TV, then to swing a forehand. If it says "Didn't catch
-   that", swing a bit harder.
+   racket with the screen facing the TV. Turn the screen toward the TV and keep still: the phone
+   buzzes once the hold is captured. Then swing a forehand. If it says "Didn't catch that",
+   swing a bit harder.
    While waiting for a match you can tap **Recalibrate**.
 2. **Pick a team** with the Team A and Team B buttons on the waiting screen.
 3. **Swing** to hit the ball. Each ball gets one judged swing.

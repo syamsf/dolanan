@@ -3,7 +3,7 @@ import { Match, TOSS_BACKDATE_MAX, type MatchConfig, type MatchEvent } from '../
 import { TOSS } from '../../src/sim/serve.ts';
 import { PHYS, simulate } from '../../src/sim/ball.ts';
 import { MOVE, predictContact, type Contact } from '../../src/sim/players.ts';
-import { SPEED_CAP } from '../../src/sim/shot.ts';
+import { AIM, SPEED_CAP } from '../../src/sim/shot.ts';
 import { dist2D } from '../../src/sim/vec.ts';
 
 const STEP = 1 / 60;
@@ -72,7 +72,7 @@ const contactTime = (m: Match, slot: number): number => contact(m, slot).at;
 describe('match', () => {
   it('a phone swing with aim steers the ball for team 1 too', () => {
     const vx = (aim: number): number => {
-      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 6 }); // slot 2 is team 1; seed chosen so the contact is not at the court edge, where aim 30 would still point inward
+      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 6 }); // slot 2 is team 1; seed chosen so the contact is not at the court edge, where full aim would still point inward
       const ev: MatchEvent[] = [];
       expect(untilOwner(m, 2, ev)).toBe(true);
       // Right after the serve the receiver's contact isn't predictable yet: let the ball bounce in.
@@ -84,8 +84,8 @@ describe('match', () => {
       expect(hitsFrom(out, 2)).toHaveLength(1);
       return m.view.ball!.vel.x;
     };
-    expect(vx(30)).toBeGreaterThan(0);
-    expect(vx(-30)).toBeLessThan(0);
+    expect(vx(AIM.fullDeg)).toBeGreaterThan(0);
+    expect(vx(-AIM.fullDeg)).toBeLessThan(0);
   });
 
   it('AI vs AI singles match finishes', () => {

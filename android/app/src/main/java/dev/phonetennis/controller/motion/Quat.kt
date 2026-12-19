@@ -47,3 +47,14 @@ fun integrateGyro(q: Quat, s: MotionSample, dtMs: Double): Quat {
     if (rate == 0.0) return q
     return (q * Quat.axisAngle(omega, rate * dtMs / 1000.0)).normalized()
 }
+
+/** Mean of nearby orientations (sign-aligned component average, normalised); null if empty. */
+fun averageQuat(qs: List<Quat>): Quat? {
+    val r = qs.firstOrNull() ?: return null
+    var w = 0.0; var x = 0.0; var y = 0.0; var z = 0.0
+    for (q in qs) {
+        val sign = if (q.w * r.w + q.x * r.x + q.y * r.y + q.z * r.z < 0) -1.0 else 1.0
+        w += sign * q.w; x += sign * q.x; y += sign * q.y; z += sign * q.z
+    }
+    return Quat(w, x, y, z).normalized()
+}

@@ -17,7 +17,7 @@ export const SERVE_TIERS = {
 export const SPEED_CAP = { rally: 38, serve: 50 } as const;
 
 /** Racket-face aim: this many degrees of tilt sends the ball to the court edge. */
-export const AIM = { fullDeg: 30 } as const;
+export const AIM = { fullDeg: 50 } as const;
 
 export type Quality = 'perfect' | 'good' | 'weak';
 export type Timing = 'early' | 'ontime' | 'late';

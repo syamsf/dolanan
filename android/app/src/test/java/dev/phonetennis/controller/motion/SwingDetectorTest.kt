@@ -94,4 +94,25 @@ class SwingDetectorTest {
         assertEquals(1.0, r[0].power, 0.0)
         assertEquals("topspin", r[0].shot)
     }
+
+    @Test fun armComingBackWithinReturnWindowIsIgnored() {
+        val fore = trace(1200.0, FORE, 200, UP, 0) // peak at 400
+        val quickBack = trace(800.0, BACK, 200, UP, 700) // peak at 1100: 700 ms later
+        assertEquals(listOf("fore"), run(fore + quickBack).map { it.side })
+        val lateBack = trace(800.0, BACK, 200, UP, 1500) // peak at 1900: 1500 ms later
+        assertEquals(listOf("fore", "back"), run(fore + lateBack).map { it.side })
+    }
+
+    @Test fun faceTiltAtContactPicksLobAndSlice() {
+        // Roll about the screen normal keeps the face where it was; forehand axis = that roll.
+        val cal = Calibration(UP, Vec3(0.0, 0.0, 1.0))
+        fun shotWithFace(tiltUp: Double): String {
+            val d = SwingDetector(cal)
+            return trace(1000.0, Vec3(0.0, 0.0, 1.0), 200, UP).map { it.copy(rot = facing(0.0, tiltUp)) }
+                .mapNotNull { d.push(it) }.single().shot
+        }
+        assertEquals("lob", shotWithFace(35.0))
+        assertEquals("slice", shotWithFace(-35.0))
+        assertEquals("topspin", shotWithFace(0.0))
+    }
 }

@@ -8,6 +8,7 @@ import android.hardware.SensorManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
+import android.util.Log
 import dev.phonetennis.controller.motion.MotionSample
 import dev.phonetennis.controller.motion.SensorClock
 import dev.phonetennis.controller.motion.sampleFromAndroid
@@ -58,6 +59,11 @@ class SensorSource(context: Context, private val onSample: (MotionSample) -> Uni
         manager.registerListener(listener, gyro, SAMPLING_PERIOD_US, h)
         gravitySensor?.let { manager.registerListener(listener, it, SAMPLING_PERIOD_US, h) }
         rotationSensor?.let { manager.registerListener(listener, it, SAMPLING_PERIOD_US, h) }
+        Log.d(
+            "PhoneTennis",
+            "sensors on: gyro=${gyro.name} maxRange=${"%.0f".format(java.util.Locale.ROOT, Math.toDegrees(gyro.maximumRange.toDouble()))}dps " +
+                "rotation=${rotationSensor?.name ?: "none"}",
+        )
     }
 
     private companion object {

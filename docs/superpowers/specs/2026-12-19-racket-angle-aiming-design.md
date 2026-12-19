@@ -130,7 +130,9 @@ The `swing` message gets an optional field: `aim`, the face yaw in degrees, a nu
   `resolveHit`.
 - In `resolveHit`, when `aim` is present, the horizontal target is:
   - `x = clamp(aim / AIM.fullDeg, −1, 1) × (halfWidth − 0.6)`
-  - `AIM.fullDeg = 30`: ±30° reaches the full usable width.
+  - `AIM.fullDeg = 50`: ±50° reaches the full usable width. (Tuned from 30 after the first device
+    playtest, where most shots read beyond ±30°. The contact face is also averaged over ±20 ms around
+    the peak sample, `AimConfig.CONTACT_WINDOW_MS`, to cut sample-to-sample jitter.)
 - *(Builder's call, from the code.)* Both camera views (`solo` and `broadcast` in
   `render/scene.ts`) sit behind team 0 looking toward −z, so **the TV's right is +x for every
   player**. Everyone physically faces the TV, so "the ball goes where you point on the screen"
@@ -190,3 +192,24 @@ The `swing` message gets an optional field: `aim`, the face yaw in degrees, a nu
   unit-testable, with no Android types.
 - The exact wording beyond the one calibration line above, and any README phrasing.
 - How `aim` threads through `MotionPipeline` → `PhoneSession` → the swing message.
+
+## Playtest tuning (2026-12-19)
+
+Changes made after the first on-device sessions, from the per-swing debug log (`adb logcat -s PhoneTennis`):
+
+- The calibration hold no longer starts on the Recalibrate tap, when the phone is usually flat in the
+  hand. It starts once the phone is still and the screen is within 30° of upright, and a buzz marks
+  the end of the hold.
+- Re-centring and anchoring no longer compare tilt with the calibration hold. They require the screen
+  to be within 30° of upright (from the rotation vector). A flat hold had made anchoring impossible.
+- Swing detection starts at 400 °/s (was 250). Full power is reached at 1000 °/s (was 1200).
+- A swing that turns the opposite way within 1.2 s of the last one is treated as the arm coming back
+  and ignored.
+- The host's aim gain is `AIM.fullDeg = 50`. The contact face is averaged over ±20 ms around the peak.
+- Re-centring moves forward 10% toward a still pose within 20° (was 50% within 40°): forward had
+  wandered 30° between groups of shots.
+- In a match, after a sensor restart, forward is learnt from the mean screen direction of the first 3
+  forehands, which must agree. Still-hold anchoring is kept for the waiting screen only, because in play
+  it once locked onto the phone resting at the player's side, 100° off.
+- With a rotation vector, lob and slice come from the racket face's tilt at contact (±25°), not the
+  tilt at swing start, which mostly reflects the backswing.

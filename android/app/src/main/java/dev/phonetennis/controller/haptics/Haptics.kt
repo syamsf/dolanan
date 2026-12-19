@@ -28,4 +28,7 @@ class Haptics(context: Context) {
     }
 
     fun toss() = play(longArrayOf(0, 20))
+
+    /** Calibration hold captured: time to swing. */
+    fun ready() = play(longArrayOf(0, 120))
 }

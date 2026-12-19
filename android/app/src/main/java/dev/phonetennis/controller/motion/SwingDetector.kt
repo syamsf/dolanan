@@ -1,19 +1,34 @@
 package dev.phonetennis.controller.motion
 
+import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.asin
 
 data class Calibration(val neutralGrav: Vec3, val foreAxis: Vec3, val forwardDeg: Double? = null)
 
-data class DetectedSwing(val t: Double, val power: Double, val side: String, val shot: String, val contact: Quat? = null)
+data class DetectedSwing(
+    val t: Double, val power: Double, val side: String, val shot: String,
+    val contact: Quat? = null,
+    /** Peak rotation rate in deg/s (diagnostics). */
+    val peakDps: Double = 0.0,
+    /** Screen tilt at swing start vs the calibration hold, degrees, up positive (diagnostics). */
+    val tiltDeg: Double = 0.0,
+    /** Screen elevation at swing start: degrees the screen faces above the horizon (diagnostics). */
+    val elevDeg: Double = 0.0,
+    /** Racket face elevation at contact, degrees above the horizon; null without a rotation vector. */
+    val faceElevDeg: Double? = null,
+)
 
 object SwingConfig {
-    const val START_DPS = 250.0
-    const val FULL_DPS = 1200.0
+    const val START_DPS = 400.0
+    const val FULL_DPS = 1000.0
     const val REFRACTORY_MS = 350.0
     const val TILT_DEG = 25.0
     const val TOPSPIN_POWER = 0.75
     const val PRE_MS = 150.0
     const val TIMEOUT_MS = 1000.0
+    /** A swing turning the opposite way within this long of the last one is the arm coming back. */
+    const val RETURN_MS = 1200.0
 }
 
 /** Rotation vector in the detector's (b, g, a) space. */
@@ -38,6 +53,12 @@ internal fun signedTilt(gPre: Vec3, neutral: Vec3): Double {
     return if (dz > 0) deg else -deg
 }
 
+/** Degrees the racket face points above the horizon: the screen on a forehand, the back on a backhand. */
+internal fun faceElevation(contact: Quat, side: String): Double {
+    val face = contact.rotate(Vec3(0.0, 0.0, if (side == "fore") 1.0 else -1.0))
+    return Math.toDegrees(asin(face.z.coerceIn(-1.0, 1.0)))
+}
+
 class SwingDetector(private val cal: Calibration) {
     private class Active(
         val startT: Double,
@@ -47,18 +68,24 @@ class SwingDetector(private val cal: Calibration) {
         var q: Quat?,
         var lastT: Double,
         var contact: Quat?,
-    )
+    ) {
+        /** Integrated orientation at each sample, for averaging around the peak. */
+        val track = ArrayList<Pair<Double, Quat>>()
+    }
 
     /** Advances the integrated orientation through s; no-op without a seed. */
     private fun advance(a: Active, s: MotionSample) {
         val q = a.q
         if (q != null) a.q = integrateGyro(q, s, s.t - a.lastT)
         a.lastT = s.t
+        a.q?.let { a.track.add(s.t to it) }
     }
 
     private val history = ArrayDeque<MotionSample>()
     private var active: Active? = null
     private var blockedUntil = Double.NEGATIVE_INFINITY
+    private var lastAxis: Vec3? = null
+    private var lastPeakT = Double.NEGATIVE_INFINITY
     private var suppressedUntil = Double.NEGATIVE_INFINITY
 
     // After a timeout or suppression, the rotation must fall below startDps before a new swing can begin.
@@ -104,6 +131,7 @@ class SwingDetector(private val cal: Calibration) {
                 if (seed >= 0) {
                     na.q = window[seed].rot
                     na.lastT = window[seed].t
+                    na.track.add(na.lastT to na.q!!)
                     for (i in seed + 1 until window.size) advance(na, window[i])
                     na.contact = na.q
                 }
@@ -117,18 +145,32 @@ class SwingDetector(private val cal: Calibration) {
         return out
     }
 
-    private fun finish(a: Active): DetectedSwing {
+    private fun finish(a: Active): DetectedSwing? {
         val power = ((a.peak - SwingConfig.START_DPS) / (SwingConfig.FULL_DPS - SwingConfig.START_DPS)).coerceIn(0.0, 1.0)
         val side = if ((rotVec(a.peakSample) dot cal.foreAxis) > 0) "fore" else "back"
         val tilt = signedTilt(a.startGrav, cal.neutralGrav)
+        val peakT = a.peakSample.t
+        val near = a.track.filter { abs(it.first - peakT) <= AimConfig.CONTACT_WINDOW_MS }.map { it.second }
+        val contact = averageQuat(near) ?: a.contact
+        // With a rotation vector, the face's tilt at contact picks lob/slice; otherwise the screen
+        // tilt at swing start relative to the calibration hold, as before.
+        val faceElev = contact?.let { faceElevation(it, side) }
+        val lift = faceElev ?: tilt
         val shot = when {
-            tilt >= SwingConfig.TILT_DEG -> "lob"
-            tilt <= -SwingConfig.TILT_DEG -> "slice"
+            lift >= SwingConfig.TILT_DEG -> "lob"
+            lift <= -SwingConfig.TILT_DEG -> "slice"
             power >= SwingConfig.TOPSPIN_POWER -> "topspin"
             else -> "flat"
         }
         blockedUntil = a.peakSample.t + SwingConfig.REFRACTORY_MS
-        return DetectedSwing(a.peakSample.t, power, side, shot, a.contact)
+        val axis = rotVec(a.peakSample)
+        val prev = lastAxis
+        if (prev != null && a.peakSample.t - lastPeakT < SwingConfig.RETURN_MS && (axis dot prev) < 0) return null
+        lastAxis = axis
+        lastPeakT = a.peakSample.t
+        val g = a.startGrav.length()
+        val elev = if (g == 0.0) 0.0 else Math.toDegrees(asin((a.startGrav.z / g).coerceIn(-1.0, 1.0)))
+        return DetectedSwing(peakT, power, side, shot, contact, a.peak, tilt, elev, faceElev)
     }
 }
 
@@ -138,6 +180,9 @@ class Calibrator {
     private var peakMag = 0.0
 
     fun pushNeutral(s: MotionSample) { neutral.add(s) }
+
+    /** Restarts the hold, e.g. when the phone moves before it completes. */
+    fun clearNeutral() { neutral.clear() }
 
     fun pushForehand(s: MotionSample) {
         val m = rotVec(s).length()

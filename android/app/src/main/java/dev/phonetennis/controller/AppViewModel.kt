@@ -2,6 +2,7 @@ package dev.phonetennis.controller
 
 import android.app.Application
 import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.phonetennis.controller.haptics.Haptics
@@ -14,6 +15,7 @@ import dev.phonetennis.controller.motion.Calibration
 import dev.phonetennis.controller.motion.Calibrator
 import dev.phonetennis.controller.motion.MotionPipeline
 import dev.phonetennis.controller.motion.MotionSample
+import dev.phonetennis.controller.motion.steadyUpright
 import dev.phonetennis.controller.net.OkHttpConnector
 import dev.phonetennis.controller.prefs.Prefs
 import dev.phonetennis.controller.protocol.PhoneMsg
@@ -92,7 +94,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { session.hits.collect { haptics.hit(it.quality) } }
     }
 
-    private fun newPipeline(c: Calibration, anchoredAt: Double? = null) = MotionPipeline(c, { leftHandedNow }, anchoredAt)
+    private fun newPipeline(c: Calibration, anchoredAt: Double? = null) =
+        MotionPipeline(c, { leftHandedNow }, anchoredAt).also { p -> p.onDebug = { Log.d(LOG_TAG, it) } }
 
     // ---- form ----
 
@@ -187,6 +190,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private class SetupRun(val calibrator: Calibrator) {
         var t0 = Double.NaN
+        var holdDone = Double.NaN
         var firstSuccess = Double.NaN
     }
 
@@ -217,16 +221,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun setupStep(run: SetupRun, s: MotionSample) {
-        if (run.t0.isNaN()) run.t0 = s.t
-        val dt = s.t - run.t0
-        if (dt < HOLD_MS) { run.calibrator.pushNeutral(s); return }
-        if (_setup.value.holding) _setup.value = SetupProgress(holding = false)
+        if (run.holdDone.isNaN()) {
+            // The hold only counts once the phone is still with the screen upright (facing the TV),
+            // not from the tap on Recalibrate, when it is usually flat in the hand.
+            if (!steadyUpright(s)) {
+                run.t0 = Double.NaN
+                run.calibrator.clearNeutral()
+                return
+            }
+            if (run.t0.isNaN()) run.t0 = s.t
+            run.calibrator.pushNeutral(s)
+            if (s.t - run.t0 < HOLD_MS) return
+            run.holdDone = s.t
+            haptics.ready()
+            _setup.value = SetupProgress(holding = false)
+            return
+        }
         run.calibrator.pushForehand(s)
         val result = run.calibrator.result()
         if (result != null && run.firstSuccess.isNaN()) run.firstSuccess = s.t
         if (!run.firstSuccess.isNaN()) {
             if (s.t - run.firstSuccess >= PEAK_WINDOW_MS) finishSetup(run, run.calibrator.result() ?: result!!, s.t)
-        } else if (dt - HOLD_MS >= HINT_AFTER_MS && !_setup.value.hint) {
+        } else if (s.t - run.holdDone >= HINT_AFTER_MS && !_setup.value.hint) {
             _setup.value = SetupProgress(holding = false, hint = true)
         }
     }
@@ -248,6 +264,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val HOLD_MS = 1000.0
+        /** `adb logcat -s PhoneTennis` shows swings, aim and forward changes. */
+        const val LOG_TAG = "PhoneTennis"
         const val PEAK_WINDOW_MS = 600.0
         const val HINT_AFTER_MS = 5000.0
     }
