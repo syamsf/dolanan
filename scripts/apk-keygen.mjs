@@ -1,9 +1,10 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findJdk } from './jdk.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const storeFile = join(homedir(), '.config', 'phone-tennis', 'release.jks');
@@ -21,8 +22,14 @@ let password = '';
 for (const b of bytes) password += alphabet[b % alphabet.length];
 
 mkdirSync(dirname(storeFile), { recursive: true, mode: 0o700 });
-execFileSync(
-  'keytool',
+const jdk = findJdk();
+if (!jdk) {
+  console.error('No full JDK found for keytool; install JDK 17-21 or set JAVA_HOME');
+  process.exit(1);
+}
+const keytool = join(jdk, 'bin', process.platform === 'win32' ? 'keytool.exe' : 'keytool');
+const res = spawnSync(
+  keytool,
   [
     '-genkeypair', '-v',
     '-keystore', storeFile,
@@ -35,6 +42,12 @@ execFileSync(
   ],
   { stdio: ['ignore', 'ignore', 'inherit'] },
 );
+if (res.error || res.status !== 0) {
+  // Deliberately omits the argument list: it contains the passwords.
+  const why = res.error ? res.error.code ?? res.error.message : `exit status ${res.status}`;
+  console.error(`keytool failed (${why}) - no key was created`);
+  process.exit(1);
+}
 
 writeFileSync(
   propsFile,
