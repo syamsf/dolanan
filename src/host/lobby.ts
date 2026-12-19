@@ -54,6 +54,16 @@ export class Lobby {
     if (p) p.connected = false;
   }
 
+  /** Forget a player entirely (a phone that left the lobby); the first benched player takes the freed slot. */
+  remove(clientId: string): void {
+    const i = this.roster.findIndex((q) => q.clientId === clientId);
+    if (i < 0) return;
+    const [gone] = this.roster.splice(i, 1);
+    if (gone.slot < 0 || !this.assignable().includes(gone.slot)) return;
+    const next = this.bench()[0];
+    if (next) next.slot = gone.slot;
+  }
+
   pickTeam(clientId: string, team: 0 | 1): boolean {
     const p = this.roster.find((q) => q.clientId === clientId);
     if (!p) return false;

@@ -80,4 +80,32 @@ describe('Lobby', () => {
     expect(l.join('c2', '').name).toBe('Player 3');
     expect(l.join('c3', ' ').name).toBe('Player 1'); // first bench position
   });
+
+  it('remove frees the slot and promotes the first benched player into it', () => {
+    const l = new Lobby();
+    l.join('c1', 'A'); // solo: slot 0
+    l.join('c2', 'B'); // bench
+    l.leave('c1');
+    l.remove('c1');
+    expect(l.players().map((p) => p.clientId)).toEqual(['c2']);
+    expect(l.players()[0].slot).toBe(0);
+    expect(l.canStart()).toEqual({ ok: true });
+  });
+
+  it('remove of an unknown client is a no-op', () => {
+    const l = new Lobby();
+    l.join('c1', 'A');
+    l.remove('nope');
+    expect(l.players()).toHaveLength(1);
+  });
+
+  it('a removed player rejoining is a new player in the first free slot', () => {
+    const l = new Lobby();
+    l.setMode('versus');
+    l.join('c1', 'A'); // 0
+    l.join('c2', 'B'); // 2
+    l.remove('c1');
+    expect(l.slotController(0)).toBe('ai');
+    expect(l.join('c1', 'A').slot).toBe(0);
+  });
 });

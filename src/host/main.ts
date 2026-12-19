@@ -1,1 +1,345 @@
-export {};
+import './style.css';
+import QRCode from 'qrcode';
+import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
+import type { MatchConfig, MatchEvent, PlayerInput } from '../sim/match.ts';
+import { Sfx } from './audio.ts';
+import { PhoneClocks } from './clocks.ts';
+import { cameraFor, joinUrl, latencyColor, lobbyState, matchConfigFrom, slotCards, timingText } from './helpers.ts';
+import { bindKeyboard } from './keyboard.ts';
+import { Lobby, type LobbyPlayer } from './lobby.ts';
+import { HostNet, KEYBOARD_PREFIX } from './net.ts';
+import { GameRenderer } from './render/scene.ts';
+import { MatchSession, TEAM_NAME } from './session.ts';
+import { Hud, lobbyView, messageView, resultsView, titleView, type LobbyModel } from './ui.ts';
+
+type ScreenName = 'title' | 'lobby' | 'match' | 'results';
+
+const DEMO = new URLSearchParams(location.search).has('demo');
+const MAX_DT = 0.05;
+const PING_MS = 1000;
+const DEMO_RESTART_MS = 4000;
+const LABEL_HEIGHT = 2.4; // metres above the hitter's feet
+const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
+
+const stage = document.getElementById('stage')!;
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const layer = document.getElementById('screen')!;
+const renderer = new GameRenderer(canvas);
+new ResizeObserver(() => renderer.resize()).observe(stage);
+const hud = new Hud();
+document.getElementById('hud')!.append(hud.root);
+
+const sfx = new Sfx();
+const lobby = new Lobby();
+const clocks = new PhoneClocks();
+const net = new HostNet(onServer, () => show(messageView('Lost the connection to the server \u2014 reload the page')));
+
+let screen: ScreenName = 'title';
+/** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
+let session = aiSession();
+let live = false;
+let room: string | null = null;
+let url: string | null = null;
+let qr: string | null = null;
+let lobbyUi: ReturnType<typeof lobbyView> | null = null;
+const sentState = new Map<string, string>(); // last state JSON sent to each phone
+let pingId = 0;
+/** Timing labels in flight, each kept above its hitter. */
+let labels: { node: HTMLElement; slot: number }[] = [];
+
+function aiSession(): MatchSession {
+  const cfg: MatchConfig = { mode: 'doubles', gamesToWin: 3, controllers: {}, difficulty: 'hard', seed: Date.now() };
+  return new MatchSession(cfg, {});
+}
+
+function show(node: Node | null): void {
+  layer.replaceChildren(...(node ? [node] : []));
+}
+
+const isKeyboard = (clientId: string): boolean => clientId.startsWith(KEYBOARD_PREFIX);
+const findPlayer = (clientId: string): LobbyPlayer | undefined => lobby.players().find((p) => p.clientId === clientId);
+const slotOf = (clientId: string): number => findPlayer(clientId)?.slot ?? -1;
+
+// ---- screens ------------------------------------------------------------------
+
+function showTitle(): void {
+  screen = 'title';
+  renderer.setCamera('broadcast');
+  show(titleView(() => {
+    sfx.unlock();
+    net.connect();
+    net.send({ type: 'host' });
+    setInterval(pingAll, PING_MS);
+    showLobby();
+  }));
+}
+
+function showLobby(): void {
+  screen = 'lobby';
+  for (const p of lobby.players()) if (!p.connected) forget(p.clientId);
+  live = false;
+  session = aiSession();
+  renderer.setCamera('broadcast');
+  sfx.stopCrowd();
+  hud.hide();
+  lobbyUi = lobbyView({
+    onMode: (m) => { lobby.setMode(m); changed(); },
+    onDifficulty: (d) => { lobby.difficulty = d; changed(); },
+    onLength: (g) => { lobby.gamesToWin = g; changed(); },
+    onStart: startMatch,
+  });
+  show(lobbyUi.root);
+  changed();
+}
+
+function lobbyModel(): LobbyModel {
+  const slots = slotCards(lobby, (id) => (isKeyboard(id) ? null : clocks.rtt(id)));
+  return {
+    room, url, qr, slots,
+    mode: lobby.mode, difficulty: lobby.difficulty, gamesToWin: lobby.gamesToWin,
+    bench: lobby.bench().map((p) => p.name),
+    canStart: lobby.canStart(),
+  };
+}
+
+/** Something in the lobby changed: redraw it and tell the phones. */
+function changed(): void {
+  if (screen === 'lobby') lobbyUi?.update(lobbyModel());
+  pushStates();
+}
+
+function startMatch(): void {
+  if (!lobby.canStart().ok) return;
+  const names: Record<number, string> = {};
+  for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
+  session = new MatchSession(matchConfigFrom(lobby, Date.now()), names);
+  beginMatch(cameraFor(lobby.mode));
+}
+
+function beginMatch(camera: 'solo' | 'broadcast'): void {
+  live = true;
+  screen = 'match';
+  renderer.setCamera(camera);
+  show(null);
+  hud.show();
+  sfx.startCrowd();
+  pushStates();
+}
+
+function showResults(team: 0 | 1): void {
+  screen = 'results';
+  sfx.stopCrowd();
+  hud.setWaiting(null);
+  hud.clearToast();
+  show(resultsView(`${TEAM_NAME[team]} wins!`, session.view.gamesLabel, DEMO ? null : showLobby));
+  pushStates();
+  if (DEMO) setTimeout(startDemo, DEMO_RESTART_MS);
+}
+
+function startDemo(): void {
+  session = aiSession();
+  beginMatch('broadcast');
+}
+
+// ---- network ------------------------------------------------------------------
+
+function onServer(m: ServerToHost): void {
+  switch (m.type) {
+    case 'roomCreated':
+      room = m.room;
+      changed();
+      void fetch('/api/info')
+        .then((r) => r.json() as Promise<{ lanIp: string | null }>)
+        .catch(() => ({ lanIp: null }))
+        .then(async ({ lanIp }) => {
+          url = joinUrl(lanIp, location.hostname, location.port, m.room);
+          changed();
+          qr = await QRCode.toDataURL(url, { width: 280, margin: 1 });
+          changed();
+        });
+      break;
+    case 'phoneJoined':
+      phoneJoined(m.clientId, m.name);
+      break;
+    case 'phoneLeft':
+      phoneLeft(m.clientId);
+      break;
+    case 'fromPhone':
+      fromPhone(m.clientId, m.msg);
+      break;
+  }
+}
+
+function phoneJoined(clientId: string, name: string): void {
+  const p = lobby.join(clientId, name);
+  sentState.delete(clientId);
+  if (!isKeyboard(clientId)) {
+    clocks.reset(clientId);
+    ping(clientId);
+  }
+  if (screen === 'match' && p.slot >= 0) session.joined(p.slot, p.name);
+  changed();
+}
+
+function phoneLeft(clientId: string): void {
+  sentState.delete(clientId);
+  if (screen === 'lobby') {
+    forget(clientId);
+  } else {
+    lobby.leave(clientId);
+    const slot = slotOf(clientId);
+    if (screen === 'match' && slot >= 0) session.left(slot, performance.now());
+  }
+  changed();
+}
+
+function forget(clientId: string): void {
+  lobby.remove(clientId);
+  clocks.remove(clientId);
+}
+
+function fromPhone(clientId: string, msg: PhoneMsg): void {
+  const now = performance.now();
+  if (msg.type === 'pong') {
+    const before = latencyColor(clocks.rtt(clientId));
+    clocks.pong(clientId, msg.h0, msg.p, now);
+    if (screen === 'lobby' && latencyColor(clocks.rtt(clientId)) !== before) changed();
+    return;
+  }
+  if (msg.type === 'pickTeam') {
+    if (screen === 'lobby' && lobby.pickTeam(clientId, msg.team)) changed();
+    return;
+  }
+  if (msg.type === 'swing') {
+    const ageSec = clocks.ageSec(clientId, msg.t, now);
+    matchInput(clientId, { kind: 'swing', ageSec, power: msg.power, side: msg.side, shot: msg.shot });
+  } else if (msg.type === 'serveReady') {
+    matchInput(clientId, { kind: 'serveReady' });
+  }
+}
+
+function matchInput(clientId: string, i: PlayerInput): void {
+  const slot = slotOf(clientId);
+  if (screen === 'match' && slot >= 0) session.input(slot, i);
+}
+
+function ping(clientId: string): void {
+  net.toPhone(clientId, { type: 'ping', id: ++pingId, h0: performance.now() });
+}
+
+function pingAll(): void {
+  for (const p of lobby.players()) if (p.connected && !isKeyboard(p.clientId)) ping(p.clientId);
+}
+
+/** Send each phone its own `state` when it differs from what it last got. */
+function pushStates(): void {
+  if (screen === 'title') return;
+  const now = performance.now();
+  for (const p of lobby.players()) {
+    if (!p.connected || isKeyboard(p.clientId)) continue;
+    const slot = p.slot >= 0 ? p.slot : null;
+    const state = screen === 'lobby' ? lobbyState(slot) : session.phoneState(slot, now);
+    const json = JSON.stringify(state);
+    if (sentState.get(p.clientId) === json) continue;
+    sentState.set(p.clientId, json);
+    net.toPhone(p.clientId, state);
+  }
+}
+
+// ---- keyboard -----------------------------------------------------------------
+
+bindKeyboard(
+  (key, i) => matchInput(`${KEYBOARD_PREFIX}${key}`, i),
+  () => {
+    if (screen !== 'lobby') return;
+    const next = KEYBOARD_PLAYERS.find(([id]) => !findPlayer(id));
+    if (next) phoneJoined(next[0], next[1]);
+  },
+);
+
+// ---- loop -----------------------------------------------------------------------
+
+function onEvents(events: MatchEvent[]): void {
+  for (const e of events) {
+    switch (e.type) {
+      case 'hit': {
+        sfx.hit(e.quality);
+        labels.push({ node: hud.label(timingText(e.quality, e.timing), e.quality), slot: e.slot });
+        const phone = lobby.players().find((q) => q.slot === e.slot && q.connected);
+        if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality });
+        break;
+      }
+      case 'bounce':
+        sfx.bounce();
+        renderer.showBounce(e.pos);
+        break;
+      case 'net':
+        sfx.net();
+        break;
+      case 'fault':
+        hud.toast(e.n === 1 ? 'Fault' : 'Double fault');
+        break;
+      case 'let':
+        hud.toast('Let');
+        break;
+      case 'point':
+        sfx.cheer();
+        break;
+      case 'game':
+        hud.toast(`Game ${TEAM_NAME[e.team]}`);
+        break;
+      case 'match':
+        showResults(e.team);
+        break;
+    }
+  }
+}
+
+function updateHud(now: number): void {
+  const view = session.view;
+  labels = labels.filter((l) => l.node.isConnected);
+  for (const l of labels) {
+    const p = view.players.find((q) => q.slot === l.slot);
+    if (!p) continue;
+    const at = renderer.worldToScreen({ ...p.pos, y: LABEL_HEIGHT });
+    Hud.placeLabel(l.node, at.x, at.y);
+  }
+  hud.setScore(view.gamesLabel, view.pointLabel);
+  hud.setChips(
+    lobby.players()
+      .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
+      .map((p) => ({
+        name: p.name,
+        team: p.slot < 2 ? 0 : 1,
+        latency: latencyColor(isKeyboard(p.clientId) ? null : clocks.rtt(p.clientId)),
+        connected: p.connected,
+      })),
+  );
+  const wait = session.waitingFor(now);
+  hud.setWaiting(wait && `Waiting for ${wait.name}\u2026\nAI takes over in ${wait.secondsLeft} s`);
+}
+
+let last = performance.now();
+function frame(t: number): void {
+  requestAnimationFrame(frame);
+  const dt = Math.min(Math.max((t - last) / 1000, 0), MAX_DT);
+  last = t;
+  const now = performance.now();
+  const events = session.step(dt, now);
+  renderer.render(session.view, dt);
+  if (live) {
+    onEvents(events);
+    updateHud(now);
+    pushStates();
+  } else if (session.view.phase === 'matchOver') {
+    session = aiSession();
+  }
+}
+
+if (DEMO) {
+  window.addEventListener('pointerdown', () => { sfx.unlock(); sfx.startCrowd(); }, { once: true });
+  startDemo();
+} else {
+  showTitle();
+}
+requestAnimationFrame(frame);
