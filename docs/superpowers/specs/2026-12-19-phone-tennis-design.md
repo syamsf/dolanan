@@ -72,8 +72,10 @@ The user picked A.
 
 Three pieces, all served by one local Node process:
 
-1. **Server** (`server/`): Node with HTTPS and WebSocket (`ws`).
-   - Generates and caches a self-signed certificate on first run.
+1. **Server** (`server/`): a `ws` WebSocket relay, mounted inside the Vite dev
+   server as a Vite plugin (`configureServer`), so one process serves everything.
+   - HTTPS comes from `@vitejs/plugin-basic-ssl`, which creates and caches a
+     self-signed certificate.
    - Serves the host page and the controller page as static files.
    - Prints the LAN URL. The host page shows the same URL as a QR code.
    - Acts as a **relay only**: it manages rooms (a 4-letter code), assigns phones
@@ -168,21 +170,31 @@ murmur and cheer, phone vibration on hit (Android).
 
 ## Testing
 
-- Unit tests (`node:test`, no framework) for the pure modules: scoring state
+- Unit tests (Vitest) for the pure modules: scoring state
   machine, ball physics (bounce, net, in/out), hit-timing → direction mapping,
   swing detector (fed recorded or synthetic sensor traces), and room/slot
   management.
-- Simulation code lives in plain ES modules with no Three.js or DOM dependencies,
-  so it runs under Node.
+- Simulation code lives in plain TypeScript modules with no Three.js or DOM
+  dependencies, so it runs under Vitest in Node.
 - Manual playtest on a real phone over LAN for feel and latency.
 
-## Tech choices (builder's calls, stated)
+## Tech stack (agreed with the user)
 
-- Plain ES modules. No bundler. Three.js is served from `node_modules` through an
-  import map.
-- npm dependencies: `ws`, `three`, `selfsigned` (certificate generation), and
-  `qrcode` (QR generation, server-side as SVG or data URL).
-- One command: `npm start` starts HTTPS on port 8443 and prints the URL.
+- **TypeScript** everywhere: server, host and controller. The message protocol
+  types live in one shared module that all three import.
+- **Vite** as the build tool and dev server: multi-page (host and controller
+  entries), `server.host: true` for LAN access, `@vitejs/plugin-basic-ssl` for
+  HTTPS.
+- **Three.js** for rendering.
+- **`ws`** for the WebSocket relay, attached to Vite's HTTP server through a
+  plugin.
+- **Custom ball physics**, no physics engine.
+- **Vitest** for tests.
+- **`qrcode`** for the lobby QR code.
+- One command, `npm run dev`, starts everything and prints the LAN URL.
+- Considered and rejected: a Go backend (a second toolchain, protocol types
+  defined twice, two processes, for a relay that does almost no work), Unity or
+  Godot web export, Babylon.js, Socket.IO, WebRTC, and Rapier or cannon physics.
 
 ## Calls made after review (designer's calls, not user-confirmed)
 
