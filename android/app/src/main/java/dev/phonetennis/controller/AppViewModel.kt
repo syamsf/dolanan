@@ -1,0 +1,230 @@
+package dev.phonetennis.controller
+
+import android.app.Application
+import android.os.SystemClock
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.phonetennis.controller.haptics.Haptics
+import dev.phonetennis.controller.join.JoinTarget
+import dev.phonetennis.controller.join.normalizeRoom
+import dev.phonetennis.controller.join.parseAddress
+import dev.phonetennis.controller.join.parseJoinLink
+import dev.phonetennis.controller.motion.Calibration
+import dev.phonetennis.controller.motion.Calibrator
+import dev.phonetennis.controller.motion.MotionPipeline
+import dev.phonetennis.controller.motion.MotionSample
+import dev.phonetennis.controller.net.OkHttpConnector
+import dev.phonetennis.controller.prefs.Prefs
+import dev.phonetennis.controller.protocol.PhoneMsg
+import dev.phonetennis.controller.scan.Scanner
+import dev.phonetennis.controller.sensors.SensorSource
+import dev.phonetennis.controller.session.PhoneSession
+import dev.phonetennis.controller.session.UiState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+data class JoinForm(
+    val address: String = "",
+    val room: String = "",
+    val name: String = "",
+)
+
+/** Calibration progress shown on the Setup screen. */
+data class SetupProgress(val holding: Boolean = true, val hint: Boolean = false)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = Prefs(app)
+    private val haptics = Haptics(app)
+
+    val session = PhoneSession(
+        OkHttpConnector(),
+        { SystemClock.elapsedRealtimeNanos() / 1e6 },
+        viewModelScope,
+    )
+    val ui: StateFlow<UiState> = session.ui
+
+    private val sensors = SensorSource(app, ::onSample)
+    val hasGyroscope: Boolean = sensors.hasGyroscope
+
+    private val _form = MutableStateFlow(
+        JoinForm(address = prefs.lastAddress, name = prefs.name),
+    )
+    val form: StateFlow<JoinForm> = _form
+
+    private val _leftHanded = MutableStateFlow(prefs.leftHanded)
+    val leftHanded: StateFlow<Boolean> = _leftHanded
+    @Volatile private var leftHandedNow = prefs.leftHanded
+
+    private val _localError = MutableStateFlow<String?>(null)
+    val localError: StateFlow<String?> = _localError
+
+    private val _focusName = MutableStateFlow(0)
+    /** Increments when a deep link arrived without a saved name, so the name field takes focus. */
+    val focusName: StateFlow<Int> = _focusName
+
+    private val _recalibrating = MutableStateFlow(false)
+    val recalibrating: StateFlow<Boolean> = _recalibrating
+
+    private val _setup = MutableStateFlow(SetupProgress())
+    val setup: StateFlow<SetupProgress> = _setup
+
+    @Volatile private var pipeline: MotionPipeline? = prefs.calibration?.let(::newPipeline)
+    @Volatile private var setupRun: SetupRun? = null
+    @Volatile private var foreground = true
+    private var lastPrompt = false
+
+    init {
+        viewModelScope.launch { session.ui.collect { refreshSensors() } }
+        viewModelScope.launch { _recalibrating.collect { refreshSensors() } }
+        viewModelScope.launch { session.hits.collect { haptics.hit(it.quality) } }
+    }
+
+    private fun newPipeline(c: Calibration) = MotionPipeline(c) { leftHandedNow }
+
+    // ---- form ----
+
+    fun setAddress(v: String) { _form.value = _form.value.copy(address = v); _localError.value = null }
+    fun setRoom(v: String) { _form.value = _form.value.copy(room = v.uppercase().take(4)); _localError.value = null }
+    fun setName(v: String) { _form.value = _form.value.copy(name = v.take(20)); _localError.value = null }
+
+    fun setLeftHanded(v: Boolean) {
+        leftHandedNow = v
+        _leftHanded.value = v
+        prefs.leftHanded = v
+    }
+
+    fun join() {
+        val f = _form.value
+        val addr = parseAddress(f.address) ?: return fail("Enter the address like 192.168.1.5:5173")
+        val room = normalizeRoom(f.room) ?: return fail("The room code is 4 letters")
+        val name = f.name.trim()
+        if (name.isEmpty()) return fail("Enter your name")
+        _localError.value = null
+        prefs.name = name
+        prefs.lastAddress = "${addr.first}:${addr.second}"
+        session.join(JoinTarget(addr.first, addr.second, room), name, prefs.clientId, prefs.calibration)
+    }
+
+    private fun fail(text: String) { _localError.value = text }
+
+    fun scan(context: android.content.Context) {
+        Scanner.scan(
+            context,
+            onResult = { raw ->
+                val t = parseJoinLink(raw)
+                if (t == null) _localError.value = "That isn't a Phone Tennis code" else fillAndJoin(t)
+            },
+            onUnavailable = { _localError.value = "Scanner isn't available on this phone — enter the address and room by hand" },
+        )
+    }
+
+    fun handleLink(link: String?) {
+        link ?: return
+        val t = parseJoinLink(link)
+        if (t == null) { _localError.value = "That isn't a Phone Tennis code"; return }
+        fillAndJoin(t)
+    }
+
+    private fun fillAndJoin(t: JoinTarget) {
+        _form.value = _form.value.copy(address = "${t.host}:${t.port}", room = t.room ?: "")
+        if (_form.value.name.isNotBlank() && t.room != null) join() else _focusName.value += 1
+    }
+
+    fun leave() {
+        _recalibrating.value = false
+        session.leave()
+    }
+
+    // ---- lifecycle ----
+
+    fun onStop() {
+        foreground = false
+        session.pause()
+        refreshSensors()
+    }
+
+    fun onStart() {
+        foreground = true
+        session.resume()
+        refreshSensors()
+    }
+
+    // ---- calibration ----
+
+    fun recalibrate() { _recalibrating.value = true }
+
+    fun startOver() {
+        setupRun = SetupRun(Calibrator())
+        _setup.value = SetupProgress()
+    }
+
+    @Synchronized
+    private fun refreshSensors() {
+        val u = session.ui.value
+        val calibrating = u is UiState.NeedsCalibration || _recalibrating.value
+        if (calibrating && setupRun == null) startOver()
+        if (!calibrating) setupRun = null
+        val active = foreground && (calibrating || u is UiState.Waiting || u is UiState.Match)
+        if (active) sensors.start() else sensors.stop()
+    }
+
+    // ---- samples (sensor thread) ----
+
+    private class SetupRun(val calibrator: Calibrator) {
+        var t0 = Double.NaN
+        var firstSuccess = Double.NaN
+    }
+
+    private fun onSample(s: MotionSample) {
+        setupRun?.let { return setupStep(it, s) }
+        val u = session.ui.value
+        val prompt = u is UiState.Match && u.state.prompt == "serve"
+        val p = pipeline ?: return
+        if (prompt != lastPrompt) {
+            lastPrompt = prompt
+            p.onPromptChanged(prompt)
+        }
+        if (u !is UiState.Match) return
+        for (m in p.push(s, prompt)) {
+            session.send(m)
+            if (m is PhoneMsg.ServeReady) haptics.toss()
+        }
+    }
+
+    private fun setupStep(run: SetupRun, s: MotionSample) {
+        if (run.t0.isNaN()) run.t0 = s.t
+        val dt = s.t - run.t0
+        if (dt < HOLD_MS) { run.calibrator.pushNeutral(s); return }
+        if (_setup.value.holding) _setup.value = SetupProgress(holding = false)
+        run.calibrator.pushForehand(s)
+        val result = run.calibrator.result()
+        if (result != null && run.firstSuccess.isNaN()) run.firstSuccess = s.t
+        if (!run.firstSuccess.isNaN()) {
+            if (s.t - run.firstSuccess >= PEAK_WINDOW_MS) finishSetup(run, run.calibrator.result() ?: result!!)
+        } else if (dt - HOLD_MS >= HINT_AFTER_MS && !_setup.value.hint) {
+            _setup.value = SetupProgress(holding = false, hint = true)
+        }
+    }
+
+    private fun finishSetup(run: SetupRun, c: Calibration) {
+        if (setupRun !== run) return
+        setupRun = null
+        prefs.calibration = c
+        pipeline = newPipeline(c)
+        lastPrompt = false
+        session.calibrated(c)
+        _recalibrating.value = false
+    }
+
+    override fun onCleared() {
+        sensors.stop()
+        session.leave()
+    }
+
+    private companion object {
+        const val HOLD_MS = 1000.0
+        const val PEAK_WINDOW_MS = 600.0
+        const val HINT_AFTER_MS = 5000.0
+    }
+}

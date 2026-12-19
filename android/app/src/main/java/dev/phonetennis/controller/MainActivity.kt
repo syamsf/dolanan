@@ -1,18 +1,88 @@
 package dev.phonetennis.controller
 
+import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import dev.phonetennis.controller.protocol.ToPhone
+import dev.phonetennis.controller.session.UiState
+import dev.phonetennis.controller.ui.CenteredMessage
+import dev.phonetennis.controller.ui.FatalScreen
+import dev.phonetennis.controller.ui.JoinScreen
+import dev.phonetennis.controller.ui.MatchScreen
+import dev.phonetennis.controller.ui.ResultsScreen
+import dev.phonetennis.controller.ui.SetupScreen
+import dev.phonetennis.controller.ui.TennisTheme
+import dev.phonetennis.controller.ui.WaitingScreen
 
 class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme {
-                Text("Phone Tennis")
-            }
+        if (savedInstanceState == null) consumeLink(intent)
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = vm.onStart()
+            override fun onStop(owner: LifecycleOwner) = vm.onStop()
+        })
+        setContent { TennisTheme { Root() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeLink(intent)
+    }
+
+    private fun consumeLink(i: Intent?) {
+        if (i?.action == Intent.ACTION_VIEW) vm.handleLink(i.dataString)
+    }
+
+    @Composable
+    private fun Root() {
+        if (!vm.hasGyroscope) {
+            CenteredMessage("This phone has no gyroscope, so it can't be used as a racket")
+            return
+        }
+        val ui by vm.ui.collectAsState()
+        val recal by vm.recalibrating.collectAsState()
+        val form by vm.form.collectAsState()
+        var lastWaiting by remember { mutableStateOf<ToPhone.State?>(null) }
+        var wasWaiting by remember { mutableStateOf(false) }
+
+        val u = ui
+        if (u is UiState.Waiting) { lastWaiting = u.state; wasWaiting = true }
+        if (u is UiState.Join || u is UiState.Fatal) wasWaiting = false
+
+        val keepOn = u is UiState.NeedsCalibration || u is UiState.Waiting || u is UiState.Match || recal
+        LaunchedEffect(keepOn) {
+            if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        when {
+            u is UiState.NeedsCalibration || (recal && u is UiState.Waiting) -> SetupScreen(vm)
+            u is UiState.Join -> JoinScreen(vm, u.error)
+            u is UiState.Connecting -> CenteredMessage("Connecting…")
+            u is UiState.Reconnecting ->
+                if (wasWaiting) WaitingScreen(vm, lastWaiting, connected = false, name = form.name)
+                else CenteredMessage("Reconnecting…")
+            u is UiState.Waiting -> WaitingScreen(vm, u.state, connected = true, name = form.name)
+            u is UiState.Match -> MatchScreen(vm, u.state)
+            u is UiState.Results -> ResultsScreen(u.state)
+            u is UiState.Fatal -> FatalScreen(u.text, vm::leave)
         }
     }
 }
