@@ -2,7 +2,7 @@ import './style.css';
 import { parseJson } from '../shared/protocol.ts';
 import type { PhoneMsg, ServerToPhone } from '../shared/protocol.ts';
 import { chooseInputMode, type InputMode } from './input-mode.ts';
-import { angleBetween, toMotionSample, type RawMotion } from './motion.ts';
+import { angleBetween, RaiseTrigger, toMotionSample, type RawMotion } from './motion.ts';
 import { Calibrator, SwingDetector, type Calibration, type MotionSample } from './swing.ts';
 import {
   calibrateView, joinView, matchView, messageView, motionView, resultsView, waitingView,
@@ -40,7 +40,20 @@ let joinMsg: PhoneMsg | null = null;
 let sampleHandler: ((s: MotionSample) => void) | null = null;
 let detector: SwingDetector | null = null;
 let calibration: Calibration | null = null;
-let serveSent = false;
+const raise = new RaiseTrigger();
+const calTimers = new Set<ReturnType<typeof setTimeout>>();
+let enabling = false;
+const MAX_RETRIES = 3;
+
+function later(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
+  const h = setTimeout(() => { calTimers.delete(h); fn(); }, ms);
+  calTimers.add(h);
+  return h;
+}
+function clearCalTimers(): void {
+  for (const h of calTimers) clearTimeout(h);
+  calTimers.clear();
+}
 
 function show(kind: string, v: View): void {
   view = v;
@@ -49,7 +62,16 @@ function show(kind: string, v: View): void {
   if (lastState) v.update?.(lastState);
 }
 
+/** Player-initiated sends; a serveReady is deduplicated per prompt (tap plus raise). */
 function send(m: PhoneMsg): void {
+  if (m.type === 'serveReady') {
+    if (raise.alreadySent) return;
+    raise.markSent();
+  }
+  wire(m);
+}
+
+function wire(m: PhoneMsg): void {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
 }
 
@@ -83,6 +105,7 @@ function connect(): void {
 
 function fatal(text: string): void {
   phase = 'fatal';
+  clearCalTimers();
   sampleHandler = null;
   show('fatal', messageView(text, () => location.reload()));
 }
@@ -114,6 +137,7 @@ function showJoin(error = ''): void {
   show('join', joinView({
     room, name, error,
     onJoin(r, n) {
+      if (ws) return;
       if (r.length === 0) return showJoin('Enter the room code');
       room = r;
       name = n || 'Player';
@@ -129,6 +153,8 @@ function showMotion(note = ''): void {
 }
 
 async function enableMotion(): Promise<void> {
+  if (enabling) return;
+  enabling = true;
   const DME = (globalThis as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
   const hasMotionApi = DME !== undefined;
   let permission: 'granted' | 'denied' | 'not-needed' | 'error' = 'not-needed';
@@ -141,6 +167,7 @@ async function enableMotion(): Promise<void> {
   sampleHandler = () => { saw = true; };
   if (hasMotionApi) window.addEventListener('devicemotion', onDeviceMotion);
   await new Promise((r) => setTimeout(r, 1000));
+  if (phase === 'fatal') return;
   mode = chooseInputMode({ hasMotionApi, permission, sawSampleWithin1s: saw });
   sampleHandler = null;
   if (mode === 'motion') startCalibration();
@@ -153,40 +180,58 @@ function onDeviceMotion(e: DeviceMotionEvent): void {
   if (s) sampleHandler(s);
 }
 
+function useTouch(): void {
+  if (phase === 'fatal') return;
+  clearCalTimers();
+  sampleHandler = null;
+  mode = 'touch';
+  finishSetup();
+}
+
 function startCalibration(): void {
+  if (phase === 'fatal') return;
   phase = 'calibrate';
   const cal = new Calibrator();
-  const v = calibrateView('Hold your phone like a racket handle and keep still');
+  const v = calibrateView('Hold your phone like a racket handle and keep still', useTouch);
   show('calibrate', v);
   sampleHandler = (s) => cal.pushNeutral(s);
-  setTimeout(() => {
+  later(() => {
     v.setText?.('Now do one forehand swing');
     let done = false;
-    let settle: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+    let failures = 0;
     const finish = (): void => {
       const result = cal.result();
-      if (!result) return;
+      if (!result || phase !== 'calibrate') return;
       done = true;
-      clearTimeout(retry);
+      clearCalTimers();
       sampleHandler = null;
       calibration = result;
       detector = new SwingDetector(result);
       finishSetup();
     };
-    const retry = setTimeout(function again() {
+    const check = (): void => {
       if (done) return;
-      if (!cal.result()) v.setText?.('Didn\u2019t catch that \u2014 swing a bit harder');
-      setTimeout(again, FOREHAND_TIMEOUT_MS);
-    }, FOREHAND_TIMEOUT_MS);
+      if (cal.result()) return;
+      failures++;
+      if (failures >= MAX_RETRIES) return useTouch();
+      v.setText?.('Didn\u2019t catch that \u2014 swing a bit harder');
+      later(check, FOREHAND_TIMEOUT_MS);
+    };
+    later(check, FOREHAND_TIMEOUT_MS);
     sampleHandler = (s) => {
       if (done) return;
       cal.pushForehand(s);
-      if (!settle && cal.result()) settle = setTimeout(finish, FOREHAND_SETTLE_MS);
+      if (!settled && cal.result()) {
+        settled = true;
+        later(finish, FOREHAND_SETTLE_MS);
+      }
     };
   }, NEUTRAL_MS);
 }
 
 function finishSetup(): void {
+  if (phase === 'fatal') return;
   phase = 'play';
   if (mode === 'motion') sampleHandler = onPlaySample;
   render();
@@ -196,16 +241,15 @@ function onPlaySample(s: MotionSample): void {
   if (!detector || !calibration || lastState?.screen !== 'match') return;
   const swing = detector.push(s);
   if (swing) send({ type: 'swing', t: swing.t, power: swing.power, side: swing.side, shot: swing.shot });
-  if (lastState.prompt === 'serve' && !serveSent
-    && angleBetween(s.grav, calibration.neutralGrav) > SERVE_RAISE_DEG) {
-    serveSent = true;
-    send({ type: 'serveReady', t: s.t });
+  if (lastState.prompt === 'serve'
+    && raise.update(angleBetween(s.grav, calibration.neutralGrav), SERVE_RAISE_DEG)) {
+    wire({ type: 'serveReady', t: s.t });
   }
 }
 
 function onState(s: StateMsg): void {
   lastState = s;
-  if (s.prompt !== 'serve') serveSent = false;
+  if (s.prompt !== 'serve') raise.reset();
   if (phase === 'play') render();
 }
 

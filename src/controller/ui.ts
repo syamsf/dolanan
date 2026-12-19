@@ -58,15 +58,21 @@ export function joinView(o: {
 export function motionView(onEnable: () => void, note = ''): View {
   const kids: Node[] = [
     el('p', 'big', 'Use your phone as the racket'),
-    button('Enable motion', onEnable, 'primary'),
+    button('Enable motion', () => {
+      if (enable.disabled) return;
+      enable.disabled = true;
+      onEnable();
+    }, 'primary'),
   ];
+  const enable = kids[1] as HTMLButtonElement;
   if (note) kids.push(el('p', 'note', note));
   return { root: el('div', 'screen center', '', kids) };
 }
 
-export function calibrateView(text: string): View {
+export function calibrateView(text: string, onTouch: () => void): View {
   const p = el('p', 'big', text);
-  return { root: el('div', 'screen center', '', [el('h2', '', 'Calibrate'), p]), setText: (t) => { p.textContent = t; } };
+  const skip = button('Use touch controls', onTouch);
+  return { root: el('div', 'screen center', '', [el('h2', '', 'Calibrate'), p, skip]), setText: (t) => { p.textContent = t; } };
 }
 
 export function bannerNote(root: HTMLElement, text: string): void {
@@ -112,17 +118,24 @@ export function matchView(o: {
     const pad = el('div', 'pad', 'Tap to swing \u2022 swipe up: lob \u2022 down: slice');
     let t0 = 0;
     let y0 = 0;
-    pad.addEventListener('touchstart', (e) => {
+    let active: number | null = null;
+    pad.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary || active !== null) return;
       e.preventDefault();
+      active = e.pointerId;
       t0 = performance.now();
-      y0 = e.touches[0]!.clientY;
-    }, { passive: false });
-    pad.addEventListener('touchend', (e) => {
-      e.preventDefault();
-      const dy = e.changedTouches[0]!.clientY - y0;
-      const shot = classifyTouch(dy, performance.now() - t0);
+      y0 = e.clientY;
+      pad.setPointerCapture?.(e.pointerId);
+    });
+    pad.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== active) return;
+      active = null;
+      const shot = classifyTouch(e.clientY - y0, performance.now() - t0);
       o.send({ type: 'swing', t: t0, power: 0.7, side: 'auto', shot });
-    }, { passive: false });
+    });
+    pad.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === active) active = null;
+    });
     kids.push(pad);
   }
   const root = el('div', 'screen match', '', kids);

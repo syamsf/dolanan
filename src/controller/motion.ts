@@ -33,3 +33,34 @@ export function angleBetween(a: V, b: V): number {
   const cos = (a.x * b.x + a.y * b.y + a.z * b.z) / (la * lb);
   return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI;
 }
+
+/** Edge-triggered serve raise: fires once, and only after a sample below the threshold was seen. */
+export class RaiseTrigger {
+  private armed = false;
+  private sent = false;
+
+  reset(): void {
+    this.armed = false;
+    this.sent = false;
+  }
+
+  /** Mark the serve as sent by another route (a tap). */
+  markSent(): void {
+    this.sent = true;
+  }
+
+  get alreadySent(): boolean {
+    return this.sent;
+  }
+
+  update(angleDeg: number, thresholdDeg: number): boolean {
+    if (this.sent) return false;
+    if (angleDeg <= thresholdDeg) {
+      this.armed = true;
+      return false;
+    }
+    if (!this.armed) return false;
+    this.sent = true;
+    return true;
+  }
+}

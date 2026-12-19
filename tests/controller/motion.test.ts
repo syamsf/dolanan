@@ -34,3 +34,34 @@ describe('angleBetween', () => {
     expect(angleBetween({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 })).toBe(0);
   });
 });
+
+import { RaiseTrigger } from '../../src/controller/motion.ts';
+
+describe('RaiseTrigger', () => {
+  it('does not fire if already above threshold when the prompt appears', () => {
+    const r = new RaiseTrigger();
+    expect(r.update(80, 45)).toBe(false);
+    expect(r.update(90, 45)).toBe(false);
+  });
+  it('fires once after a below-threshold sample then a raise', () => {
+    const r = new RaiseTrigger();
+    expect(r.update(10, 45)).toBe(false);
+    expect(r.update(60, 45)).toBe(true);
+    expect(r.update(70, 45)).toBe(false);
+  });
+  it('a tap (markSent) blocks the raise', () => {
+    const r = new RaiseTrigger();
+    r.update(10, 45);
+    r.markSent();
+    expect(r.update(60, 45)).toBe(false);
+  });
+  it('reset re-arms for the next prompt', () => {
+    const r = new RaiseTrigger();
+    r.update(10, 45);
+    r.update(60, 45);
+    r.reset();
+    expect(r.update(60, 45)).toBe(false);
+    r.update(10, 45);
+    expect(r.update(60, 45)).toBe(true);
+  });
+});
