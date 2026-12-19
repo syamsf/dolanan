@@ -47,10 +47,10 @@ class PhoneSessionTest {
     private val cal = Calibration(Vec3(0.0, 0.0, 9.8), Vec3(0.0, 1.0, 0.0))
     private val ready = encode(PhoneMsg.Ready)
 
-    private fun TestScope.make(): Pair<PhoneSession, FakeConnector> {
+    private fun TestScope.make(clock: (() -> Double)? = null): Pair<PhoneSession, FakeConnector> {
         val c = FakeConnector()
         c.now = { currentTime }
-        return PhoneSession(c, { 555.0 }, backgroundScope) to c
+        return PhoneSession(c, clock ?: { currentTime.toDouble() }, backgroundScope) to c
     }
 
     @Test fun joinOpensUrlAndSendsJoin() = runTest {
@@ -89,7 +89,7 @@ class PhoneSessionTest {
         s.join(target, "Ann", "cid-1", cal)
         c.sockets[0].listener.onOpen()
         c.sockets[0].listener.onMessage("""{"type":"ping","id":7,"h0":100}""")
-        assertEquals(encode(PhoneMsg.Pong(7.0, 100.0, 555.0)), c.sockets[0].sent.last())
+        assertEquals(encode(PhoneMsg.Pong(7.0, 100.0, currentTime.toDouble())), c.sockets[0].sent.last())
     }
 
     @Test fun dropReconnectsOnScheduleAndRejoins() = runTest {
@@ -115,6 +115,23 @@ class PhoneSessionTest {
         sock.listener.onMessage(joined())
         assertEquals(ready, sock.sent.last())
         assertEquals(UiState.Waiting(null), s.ui.value)
+    }
+
+    @Test fun backoffMeasuredFromDropWhenAttemptsAreSlow() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage(joined())
+        c.sockets[0].listener.onClosed()
+        // each attempt fails 4000 ms after it was started
+        var guard = 0
+        while (c.sockets.size < 6 && guard++ < 1000) {
+            advanceTimeBy(100); runCurrent()
+            val i = c.sockets.size - 1
+            if (i >= 1 && !c.sockets[i].closed && currentTime - c.connectTimes[i] >= 4000) c.sockets[i].listener.onClosed()
+        }
+        // drop at 0: 1 s gaps while since-drop < 10 s (fails at 5000, 10000), then 3 s gaps
+        assertEquals(listOf(0L, 1000, 6000, 13000, 20000, 27000), c.connectTimes.take(6))
     }
 
     @Test fun fatalFullThenCloseNoRetry() = runTest {

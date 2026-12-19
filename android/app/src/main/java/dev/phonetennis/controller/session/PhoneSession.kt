@@ -48,7 +48,7 @@ class PhoneSession(
     private var generation = 0
     private var open = false
     private var retryJob: Job? = null
-    private var sinceDropMs = 0L
+    private var dropAtMs: Double? = null
     private var lastState: ToPhone.State? = null
 
     fun join(target: JoinTarget, name: String, clientId: String, calibration: Calibration?) = synchronized(lock) {
@@ -57,7 +57,7 @@ class PhoneSession(
         this.clientId = clientId
         this.calibration = calibration
         lastState = null
-        sinceDropMs = 0
+        dropAtMs = null
         _ui.value = UiState.Connecting
         connectLocked()
     }
@@ -81,7 +81,7 @@ class PhoneSession(
 
     fun resume() = synchronized(lock) {
         if (target == null || _ui.value is UiState.Fatal || socket != null || retryJob != null) return@synchronized
-        sinceDropMs = 0
+        dropAtMs = null
         _ui.value = UiState.Connecting
         connectLocked()
     }
@@ -128,8 +128,9 @@ class PhoneSession(
         teardownLocked()
         if (_ui.value is UiState.Fatal) return
         _ui.value = UiState.Reconnecting
-        val wait = reconnectDelayMs(sinceDropMs)
-        sinceDropMs += wait
+        val now = clockMs()
+        val dropAt = dropAtMs ?: now.also { dropAtMs = it }
+        val wait = reconnectDelayMs((now - dropAt).toLong())
         retryJob = scope.launch {
             delay(wait)
             synchronized(lock) { if (retryJob != null) connectLocked() }
@@ -145,7 +146,7 @@ class PhoneSession(
         when (val m = decodeToPhone(raw) ?: return) {
             is ToPhone.Ping -> sendLocked(PhoneMsg.Pong(m.id, m.h0, clockMs()))
             is ToPhone.Joined -> {
-                sinceDropMs = 0
+                dropAtMs = null
                 if (calibration != null) {
                     sendLocked(PhoneMsg.Ready)
                     _ui.value = UiState.Waiting(lastState)
