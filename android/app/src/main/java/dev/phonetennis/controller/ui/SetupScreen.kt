@@ -14,7 +14,7 @@ fun SetupScreen(vm: AppViewModel) {
     val p by vm.setup.collectAsState()
     Screen {
         Text(
-            if (p.holding) "Hold still like a racket" else "Now swing a forehand",
+            if (p.holding) "Hold still like a racket, screen facing the TV" else "Now swing a forehand",
             style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
         )
         Text(

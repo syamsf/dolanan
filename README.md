@@ -53,9 +53,11 @@ to enable sound.
 
 ## How shots work
 
-- **Timing steers the ball.** Where the ball is when you swing decides which way it goes
-  (early and late send it to opposite sides). A well-timed hit shows NICE! and is cleaner;
-  a mistimed one shows EARLY, LATE or WRONG SIDE.
+- **Point the screen to aim.** Where the phone's screen faces when you hit the ball decides
+  whether it goes left, square or right of the TV. Holding the phone still facing the TV keeps
+  your aim centred. Timing still sets quality: a well-timed hit shows NICE! and is cleaner;
+  a mistimed one shows EARLY, LATE or WRONG SIDE. Keyboard players and older app versions
+  still aim by timing.
 - **Swing power sets speed and depth.** A harder swing is faster and deeper, and a soft one is
   slower and shorter.
 - **Tilt picks the shot type.** Tilt the screen up for a lob, down for a slice. Held level, a
@@ -101,7 +103,8 @@ Pick one:
 ### Play
 
 1. **Calibrate.** The first time, the Setup screen asks you to hold the phone still like a
-   racket, then to swing a forehand. If it says "Didn't catch that", swing a bit harder.
+   racket with the screen facing the TV, then to swing a forehand. If it says "Didn't catch
+   that", swing a bit harder.
    While waiting for a match you can tap **Recalibrate**.
 2. **Pick a team** with the Team A and Team B buttons on the waiting screen.
 3. **Swing** to hit the ball. Each ball gets one judged swing.

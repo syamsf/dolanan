@@ -19,24 +19,29 @@ class SensorSource(context: Context, private val onSample: (MotionSample) -> Uni
     private val gravitySensor: Sensor? =
         manager.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
+    private val rotationSensor: Sensor? = manager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+
     val hasGyroscope: Boolean get() = gyro != null
 
     private var thread: HandlerThread? = null
     private var gravity: FloatArray? = null
+    private var rotation: FloatArray? = null
     private var base: SensorClock.Base? = null
 
     private val listener = object : SensorEventListener {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         override fun onSensorChanged(event: SensorEvent) {
-            if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
-                val g = gravity ?: return
-                val arrival = SystemClock.elapsedRealtimeNanos()
-                val b = base ?: SensorClock.chooseBase(event.timestamp, arrival).also { base = it }
-                onSample(
-                    sampleFromAndroid(SensorClock.eventMs(b, event.timestamp, arrival), event.values, g),
-                )
-            } else {
-                gravity = event.values.copyOf(3)
+            when (event.sensor.type) {
+                Sensor.TYPE_GYROSCOPE -> {
+                    val g = gravity ?: return
+                    val arrival = SystemClock.elapsedRealtimeNanos()
+                    val b = base ?: SensorClock.chooseBase(event.timestamp, arrival).also { base = it }
+                    onSample(
+                        sampleFromAndroid(SensorClock.eventMs(b, event.timestamp, arrival), event.values, g, rotation),
+                    )
+                }
+                Sensor.TYPE_GAME_ROTATION_VECTOR -> rotation = event.values.copyOf(minOf(4, event.values.size))
+                Sensor.TYPE_GRAVITY, Sensor.TYPE_ACCELEROMETER -> gravity = event.values.copyOf(3)
             }
         }
     }
@@ -48,9 +53,11 @@ class SensorSource(context: Context, private val onSample: (MotionSample) -> Uni
         thread = t
         base = null
         gravity = null
+        rotation = null
         val h = Handler(t.looper)
         manager.registerListener(listener, gyro, SAMPLING_PERIOD_US, h)
         gravitySensor?.let { manager.registerListener(listener, it, SAMPLING_PERIOD_US, h) }
+        rotationSensor?.let { manager.registerListener(listener, it, SAMPLING_PERIOD_US, h) }
     }
 
     private companion object {
