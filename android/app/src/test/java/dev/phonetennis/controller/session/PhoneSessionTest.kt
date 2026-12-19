@@ -87,12 +87,48 @@ class PhoneSessionTest {
         val (s, c) = make()
         s.join(target, "Ann", "cid-1", null)
         c.sockets[0].listener.onClosed()
-        assertEquals(UiState.Reconnecting, s.ui.value)
+        assertTrue(s.ui.value is UiState.Reconnecting)
         s.leave()
         advanceTimeBy(60_000)
         runCurrent()
         assertEquals(1, c.sockets.size)
         assertEquals(UiState.Join(null), s.ui.value)
+    }
+
+    @Test fun firstJoinThatNeverGetsInTurnsUnreachableAfterThreeTries() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        for (i in 1 until UNREACHABLE_AFTER) {
+            c.sockets.last().listener.onClosed()
+            assertEquals(UiState.Reconnecting("10.0.0.5:5173", unreachable = false), s.ui.value)
+            advanceTimeBy(1_000); runCurrent()
+        }
+        c.sockets.last().listener.onClosed()
+        assertEquals(UiState.Reconnecting("10.0.0.5:5173", unreachable = true), s.ui.value)
+    }
+
+    @Test fun dropsAfterGettingInNeverCountAsUnreachable() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage(joined())
+        repeat(UNREACHABLE_AFTER + 2) {
+            c.sockets.last().listener.onClosed()
+            assertEquals(UiState.Reconnecting("10.0.0.5:5173", unreachable = false), s.ui.value)
+            advanceTimeBy(1_000); runCurrent()
+        }
+    }
+
+    @Test fun newJoinResetsTheUnreachableCount() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        repeat(UNREACHABLE_AFTER) {
+            c.sockets.last().listener.onClosed()
+            advanceTimeBy(1_000); runCurrent()
+        }
+        s.join(JoinTarget("192.168.1.20", 5173, "ABCD"), "Ann", "cid-1", cal)
+        c.sockets.last().listener.onClosed()
+        assertEquals(UiState.Reconnecting("192.168.1.20:5173", unreachable = false), s.ui.value)
     }
 
     @Test fun joinedCalibratedSendsReadyAndWaits() = runTest {
@@ -130,7 +166,7 @@ class PhoneSessionTest {
         c.sockets[0].listener.onOpen()
         c.sockets[0].listener.onMessage(joined())
         c.sockets[0].listener.onClosed()
-        assertEquals(UiState.Reconnecting, s.ui.value)
+        assertTrue(s.ui.value is UiState.Reconnecting)
         // each attempt fails immediately; the 13th is left open
         var guard = 0
         while (c.sockets.size < 13 && guard++ < 100) {

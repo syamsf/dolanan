@@ -20,3 +20,8 @@ class PromptTracker {
 /** First-time calibration always runs; a recalibration only counts while the phone sits in Waiting. */
 fun calibrationActive(ui: UiState, recalibrating: Boolean): Boolean =
     ui is UiState.NeedsCalibration || (recalibrating && ui is UiState.Waiting)
+
+/** The hint under "Reconnecting…" once the laptop looks unreachable; null while still trying normally. */
+fun unreachableHint(u: UiState.Reconnecting): String? =
+    if (!u.unreachable) null
+    else "Can't reach the laptop at ${u.address}. Rescan the code on the laptop, and check this phone is on the same Wi-Fi."

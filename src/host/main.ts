@@ -18,6 +18,8 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 const MAX_DT = 0.05;
 const PING_MS = 1000;
 const DEMO_RESTART_MS = 4000;
+/** How often the lobby re-checks the laptop's LAN address, so a Wi-Fi switch can't leave a stale QR code. */
+const LAN_CHECK_MS = 5000;
 const LABEL_HEIGHT = 2.4; // metres above the hitter's feet
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
 
@@ -70,6 +72,7 @@ function showTitle(): void {
     net.connect();
     net.send({ type: 'host' });
     setInterval(pingAll, PING_MS);
+    setInterval(() => void refreshJoinUrl(), LAN_CHECK_MS);
     showLobby();
   }));
 }
@@ -148,19 +151,7 @@ function onServer(m: ServerToHost): void {
     case 'roomCreated':
       room = m.room;
       changed();
-      void fetch('/api/info')
-        .then((r) => r.json() as Promise<{ lanIp: string | null }>)
-        .catch(() => ({ lanIp: null }))
-        .then(async ({ lanIp }) => {
-          url = joinUrl(lanIp, location.hostname, location.port, m.room);
-          changed();
-          try {
-            qr = await QRCode.toDataURL(url, { width: 280, margin: 1 });
-            changed();
-          } catch (err) {
-            console.error('QR code failed; the join URL is still shown', err);
-          }
-        });
+      void refreshJoinUrl();
       break;
     case 'phoneJoined':
       if (isKeyboard(m.clientId)) break; // keyboard ids are the host's own; a phone can't claim one
@@ -173,6 +164,33 @@ function onServer(m: ServerToHost): void {
       if (isKeyboard(m.clientId)) break;
       fromPhone(m.clientId, m.msg);
       break;
+  }
+}
+
+/**
+ * Looks up the laptop's LAN address and rebuilds the join URL and QR code if it changed. Runs on
+ * room creation and every LAN_CHECK_MS, because the address is only known at lookup time: a laptop
+ * that hops Wi-Fi networks would otherwise keep showing a QR code for an address it no longer has.
+ */
+async function refreshJoinUrl(): Promise<void> {
+  const forRoom = room;
+  if (!forRoom) return;
+  const info = await fetch('/api/info')
+    .then((r) => r.json() as Promise<{ lanIp: string | null }>)
+    .catch(() => null);
+  if (!info && url) return; // a failed check keeps the code already on screen
+  const next = joinUrl(info?.lanIp ?? null, location.hostname, location.port, forRoom);
+  if (room !== forRoom || next === url) return; // a newer room took over, or nothing changed
+  url = next;
+  changed();
+  try {
+    const image = await QRCode.toDataURL(next, { width: 280, margin: 1 });
+    if (url === next) {
+      qr = image;
+      changed();
+    }
+  } catch (err) {
+    console.error('QR code failed; the join URL is still shown', err);
   }
 }
 

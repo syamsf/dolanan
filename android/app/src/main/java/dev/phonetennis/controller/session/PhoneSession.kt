@@ -50,6 +50,9 @@ class PhoneSession(
     private var retryJob: Job? = null
     private var dropAtMs: Double? = null
     private var lastState: ToPhone.State? = null
+    /** Drops since this join last got in; counts towards [UiState.Reconnecting.unreachable]. */
+    private var failedTries = 0
+    private var everJoined = false
 
     fun join(target: JoinTarget, name: String, clientId: String, calibration: Calibration?) = synchronized(lock) {
         teardownLocked()
@@ -59,6 +62,8 @@ class PhoneSession(
         this.calibration = calibration
         lastState = null
         dropAtMs = null
+        failedTries = 0
+        everJoined = false
         _ui.value = UiState.Connecting
         connectLocked()
     }
@@ -128,7 +133,12 @@ class PhoneSession(
     private fun droppedLocked() {
         teardownLocked()
         if (_ui.value is UiState.Fatal) return
-        _ui.value = UiState.Reconnecting
+        val t = target ?: return
+        failedTries++
+        _ui.value = UiState.Reconnecting(
+            address = "${t.host}:${t.port}",
+            unreachable = !everJoined && failedTries >= UNREACHABLE_AFTER,
+        )
         val now = clockMs()
         val dropAt = dropAtMs ?: now.also { dropAtMs = it }
         val wait = reconnectDelayMs((now - dropAt).toLong())
@@ -148,6 +158,8 @@ class PhoneSession(
             is ToPhone.Ping -> sendLocked(PhoneMsg.Pong(m.id, m.h0, clockMs()))
             is ToPhone.Joined -> {
                 dropAtMs = null
+                failedTries = 0
+                everJoined = true
                 if (calibration != null) {
                     sendLocked(PhoneMsg.Ready)
                     _ui.value = UiState.Waiting(lastState)

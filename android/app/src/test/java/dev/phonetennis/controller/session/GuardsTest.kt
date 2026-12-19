@@ -1,6 +1,7 @@
 package dev.phonetennis.controller.session
 
 import dev.phonetennis.controller.protocol.ToPhone
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,7 +31,14 @@ class GuardsTest {
         assertTrue(calibrationActive(UiState.Waiting(null), true))
         assertFalse(calibrationActive(UiState.Waiting(null), false))
         assertFalse(calibrationActive(UiState.Match(state), true))
-        assertFalse(calibrationActive(UiState.Reconnecting, true))
+        assertFalse(calibrationActive(UiState.Reconnecting("10.0.0.5:5173", false), true))
         assertFalse(calibrationActive(UiState.Connecting, true))
+    }
+
+    @Test fun unreachableHintNamesTheAddressOnlyOnceUnreachable() {
+        assertEquals(null, unreachableHint(UiState.Reconnecting("10.0.0.7:5199", unreachable = false)))
+        val hint = unreachableHint(UiState.Reconnecting("10.0.0.7:5199", unreachable = true))!!
+        assertTrue(hint.startsWith("Can't reach the laptop at 10.0.0.7:5199."))
+        assertTrue(hint.contains("Rescan the code"))
     }
 }

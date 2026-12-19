@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.background
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,7 +45,11 @@ private val scheme = darkColorScheme(
 
 @Composable
 fun TennisTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme) {
+        // Screens paint their own Court background instead of using a Surface, so without this
+        // any Text that doesn't pick a colour falls back to black on dark green.
+        CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+    }
 }
 
 @Composable
@@ -57,13 +63,22 @@ fun Screen(content: @Composable androidx.compose.foundation.layout.ColumnScope.(
 }
 
 @Composable
-fun CenteredMessage(text: String, onCancel: (() -> Unit)? = null) {
+fun CenteredMessage(text: String, detail: String? = null, onCancel: (() -> Unit)? = null) {
     Column(
         Modifier.fillMaxSize().background(Court).systemBarsPadding().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(text, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        if (detail != null) {
+            Text(
+                detail,
+                Modifier.padding(top = 12.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = Warn,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (onCancel != null) {
             androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp))
             androidx.compose.material3.Button(onClick = onCancel) { Text("Back to join") }

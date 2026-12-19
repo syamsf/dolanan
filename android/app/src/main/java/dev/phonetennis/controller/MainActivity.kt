@@ -20,6 +20,7 @@ import androidx.lifecycle.LifecycleOwner
 import dev.phonetennis.controller.protocol.ToPhone
 import dev.phonetennis.controller.session.UiState
 import dev.phonetennis.controller.session.calibrationActive
+import dev.phonetennis.controller.session.unreachableHint
 import dev.phonetennis.controller.ui.CenteredMessage
 import dev.phonetennis.controller.ui.FatalScreen
 import dev.phonetennis.controller.ui.JoinScreen
@@ -85,7 +86,7 @@ class MainActivity : ComponentActivity() {
             u is UiState.Connecting -> CenteredMessage("Connecting…", onCancel = vm::leave)
             u is UiState.Reconnecting ->
                 if (wasWaiting) WaitingScreen(vm, lastWaiting, connected = false, name = form.name)
-                else CenteredMessage("Reconnecting…", onCancel = vm::leave)
+                else CenteredMessage("Reconnecting…", detail = unreachableHint(u), onCancel = vm::leave)
             u is UiState.Waiting -> WaitingScreen(vm, u.state, connected = true, name = form.name)
             u is UiState.Match -> MatchScreen(vm, u.state)
             u is UiState.Results -> ResultsScreen(u.state)
