@@ -92,7 +92,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { session.hits.collect { haptics.hit(it.quality) } }
     }
 
-    private fun newPipeline(c: Calibration) = MotionPipeline(c) { leftHandedNow }
+    private fun newPipeline(c: Calibration, anchoredAt: Double? = null) = MotionPipeline(c, { leftHandedNow }, anchoredAt)
 
     // ---- form ----
 
@@ -225,17 +225,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val result = run.calibrator.result()
         if (result != null && run.firstSuccess.isNaN()) run.firstSuccess = s.t
         if (!run.firstSuccess.isNaN()) {
-            if (s.t - run.firstSuccess >= PEAK_WINDOW_MS) finishSetup(run, run.calibrator.result() ?: result!!)
+            if (s.t - run.firstSuccess >= PEAK_WINDOW_MS) finishSetup(run, run.calibrator.result() ?: result!!, s.t)
         } else if (dt - HOLD_MS >= HINT_AFTER_MS && !_setup.value.hint) {
             _setup.value = SetupProgress(holding = false, hint = true)
         }
     }
 
-    private fun finishSetup(run: SetupRun, c: Calibration) {
+    private fun finishSetup(run: SetupRun, c: Calibration, lastSampleT: Double) {
         if (setupRun !== run) return
         setupRun = null
         prefs.calibration = c
-        synchronized(pipelineLock) { pipeline = newPipeline(c) }
+        synchronized(pipelineLock) { pipeline = newPipeline(c, lastSampleT) }
         prompts.restart()
         session.calibrated(c)
         _recalibrating.value = false

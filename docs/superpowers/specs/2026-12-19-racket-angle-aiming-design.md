@@ -61,6 +61,10 @@ The setup screen already asks the player to "Hold still like a racket" and then 
 - If the phone has no game rotation vector sensor, there is no forward and the phone never sends
   aim. Those players keep timing aim (see "Fallbacks").
 
+*(Ruling after final review.)* The measured forward is only valid for the sensor activation in
+which it was taken (see "Automatic re-centring"). After the sensors restart, the first still
+upright hold sets forward afresh; until then shots use timing aim.
+
 ### Measuring at contact
 
 Contact is the swing's peak-rotation sample, the same moment already sent as the swing time `t`.
@@ -97,6 +101,13 @@ The game rotation vector has no compass, so its yaw slowly drifts. Rule:
 - Further still time keeps repeating the nudge, at most once per 500 ms.
 - A swing in progress, or a phone face-down or at the player's side (more than 40° off), never
   re-centres.
+
+- *(Ruling after final review.)* Forward is trusted only within one sensor activation. The
+  heading lives in the rotation vector's world frame, whose yaw reference can change whenever the
+  sensor restarts (app relaunch, screen off, after a match). A gap of more than 200 ms between
+  samples drops the anchor; until the first still upright hold (500 ms, within ±30° of neutral)
+  sets forward again, with no ±40° limit, shots use timing aim. A saved calibration forward does
+  not survive a restart.
 
 ### On the wire
 

@@ -15,6 +15,7 @@ object AimConfig {
     const val RECENTER_YAW_DEG = 40.0
     const val RECENTER_FRACTION = 0.5
     const val SEND_CLAMP_DEG = 90.0
+    const val GAP_MS = 200.0
 }
 
 /** World heading, clockwise from world +Y seen from above; larger is further right. */
@@ -56,23 +57,46 @@ fun forwardFromHold(qs: List<Quat>): Double? {
     return headingDeg(avg)
 }
 
-/** Holds the forward heading and nudges it toward the racket face while the phone rests in the neutral grip. */
-class AimTracker(forwardDeg: Double?, private val neutralGrav: Vec3) {
+/**
+ * Holds the forward heading and nudges it toward the racket face while the phone rests in the neutral grip.
+ * The heading lives in the rotation vector's world frame, whose yaw reference can change whenever the sensor
+ * restarts, so it is trusted only while anchored: [anchoredAt] is the phone time of the last sample of the
+ * sensor activation in which it was measured. A gap in samples drops the anchor; the first still upright
+ * hold then measures forward afresh.
+ */
+class AimTracker(forwardDeg: Double?, private val neutralGrav: Vec3, anchoredAt: Double? = null) {
     var forwardDeg: Double? = forwardDeg
         private set
+    private var anchored = forwardDeg != null && anchoredAt != null
+    private var lastT: Double? = anchoredAt
     private var stillSince: Double? = null
     private var lastNudge = Double.NEGATIVE_INFINITY
 
     fun observe(s: MotionSample) {
-        val fwd = forwardDeg
+        val prev = lastT
+        if (prev == null || s.t - prev > AimConfig.GAP_MS) {
+            anchored = false
+            stillSince = null
+            lastNudge = Double.NEGATIVE_INFINITY
+        }
+        lastT = s.t
         val rot = s.rot
-        if (Vec3(s.b, s.g, s.a).length() >= AimConfig.STILL_DPS || rot == null || fwd == null) {
+        if (Vec3(s.b, s.g, s.a).length() >= AimConfig.STILL_DPS || rot == null) {
             stillSince = s.t
             return
         }
         val since = stillSince ?: s.t.also { stillSince = it }
         if (s.t - since < AimConfig.STILL_MS || s.t - lastNudge < AimConfig.STILL_MS) return
         if (angleBetween(s.grav, neutralGrav) > AimConfig.RECENTER_TILT_DEG) return
+        val fwd = forwardDeg
+        if (!anchored || fwd == null) {
+            val screen = rot.rotate(Vec3(0.0, 0.0, 1.0))
+            if (sqrt(screen.x * screen.x + screen.y * screen.y) < AimConfig.MIN_HORIZONTAL) return
+            forwardDeg = headingDeg(Vec3(screen.x, screen.y, 0.0))
+            anchored = true
+            lastNudge = s.t
+            return
+        }
         val y = faceYaw(rot, fwd) ?: return
         if (abs(y) > AimConfig.RECENTER_YAW_DEG) return
         forwardDeg = wrapDeg(fwd + AimConfig.RECENTER_FRACTION * y)
@@ -80,6 +104,7 @@ class AimTracker(forwardDeg: Double?, private val neutralGrav: Vec3) {
     }
 
     fun aimAt(contact: Quat?): Double? {
+        if (!anchored) return null
         val fwd = forwardDeg ?: return null
         val q = contact ?: return null
         return faceYaw(q, fwd)?.coerceIn(-AimConfig.SEND_CLAMP_DEG, AimConfig.SEND_CLAMP_DEG)

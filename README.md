@@ -57,7 +57,8 @@ to enable sound.
   whether it goes left, square or right of the TV. Holding the phone still facing the TV keeps
   your aim centred. Timing still sets quality: a well-timed hit shows NICE! and is cleaner;
   a mistimed one shows EARLY, LATE or WRONG SIDE. Keyboard players and older app versions
-  still aim by timing.
+  still aim by timing. After the phone sleeps or a match ends, hold it still with the screen
+  facing the TV for a moment before the first shot.
 - **Swing power sets speed and depth.** A harder swing is faster and deeper, and a soft one is
   slower and shorter.
 - **Tilt picks the shot type.** Tilt the screen up for a lob, down for a slice. Held level, a

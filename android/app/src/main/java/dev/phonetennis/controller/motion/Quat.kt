@@ -36,7 +36,7 @@ data class Quat(val w: Double, val x: Double, val y: Double, val z: Double) {
 
         /** Android rotation vector (device to world); w is derived when the sensor omits it. */
         fun fromRotationVector(x: Double, y: Double, z: Double, w: Double?): Quat =
-            Quat(w ?: sqrt(max(0.0, 1 - x * x - y * y - z * z)), x, y, z)
+            Quat(w ?: sqrt(max(0.0, 1 - x * x - y * y - z * z)), x, y, z).normalized()
     }
 }
 

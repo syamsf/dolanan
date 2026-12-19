@@ -22,14 +22,14 @@ class MotionPipelineTest {
     }
 
     @Test fun flickWithServePromptEmitsOnlyServeReady() {
-        val p = MotionPipeline(CAL) { false }
+        val p = MotionPipeline(CAL, { false })
         val msgs = flick().flatMap { p.push(it, true) }
         assertEquals(1, msgs.size)
         assertTrue(msgs[0] is PhoneMsg.ServeReady)
     }
 
     @Test fun swingAfterFlickProducesSwing() {
-        val p = MotionPipeline(CAL) { false }
+        val p = MotionPipeline(CAL, { false })
         val msgs = flick().flatMap { p.push(it, true) } +
             trace(1200.0, FORE, 200, pose(95.0), 1000).flatMap { p.push(it, true) }
         assertEquals(2, msgs.size)
@@ -38,22 +38,22 @@ class MotionPipelineTest {
     }
 
     @Test fun swingWithoutServePromptIgnoresToss() {
-        val p = MotionPipeline(CAL) { false }
+        val p = MotionPipeline(CAL, { false })
         val msgs = flick().flatMap { p.push(it, false) }
         assertTrue(msgs.none { it is PhoneMsg.ServeReady })
     }
 
     @Test fun leftHandedFlipsForeToBack() {
-        val p = MotionPipeline(CAL) { true }
+        val p = MotionPipeline(CAL, { true })
         val msgs = trace(1200.0, FORE, 200, UP).flatMap { p.push(it, false) }
         assertEquals("back", (msgs.single() as PhoneMsg.Swing).side)
-        val q = MotionPipeline(CAL) { true }
+        val q = MotionPipeline(CAL, { true })
         val m2 = trace(1200.0, BACK, 200, UP).flatMap { q.push(it, false) }
         assertEquals("fore", (m2.single() as PhoneMsg.Swing).side)
     }
 
     @Test fun promptClearedResetsToss() {
-        val p = MotionPipeline(CAL) { false }
+        val p = MotionPipeline(CAL, { false })
         assertEquals(1, flick().flatMap { p.push(it, true) }.count { it is PhoneMsg.ServeReady })
         p.onPromptChanged(false)
         val again = flick().map { it.copy(t = it.t + 2000) }.flatMap { p.push(it, true) }
@@ -67,26 +67,36 @@ class MotionPipelineTest {
         samples.flatMap { p.push(it, false) }.filterIsInstance<PhoneMsg.Swing>()
 
     @Test fun swingCarriesAimFromTheFaceAtContact() {
-        val r = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0)) { false }, aimTrace())
+        val r = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0), anchoredAt = 0.0, leftHanded = { false }), aimTrace())
         assertEquals(1, r.size)
         assertTrue("aim ${r[0].aim}", r[0].aim!! in 45.0..60.0)
     }
 
     @Test fun noForwardMeansNoAim() {
-        val r = swingsOf(MotionPipeline(CAL) { false }, aimTrace())
+        val r = swingsOf(MotionPipeline(CAL, { false }), aimTrace())
         assertEquals(1, r.size)
         assertEquals(null, r[0].aim)
     }
 
+    @Test fun `pipeline from saved calibration needs a still hold before aim`() {
+        val cal = CAL.copy(forwardDeg = 0.0)
+        assertEquals(null, swingsOf(MotionPipeline(cal, { false }), aimTrace())[0].aim)
+        val p = MotionPipeline(cal, { false })
+        var t = 0
+        while (t < 600) { p.observe(mk(t.toDouble(), FORE, 0.0, UP).copy(rot = facing(0.0))); t += 10 }
+        val swing = trace(1000.0, Vec3(0.0, -1.0, 0.0), 200, UP, t0 = 600).map { it.copy(rot = facing(0.0)) }
+        assertTrue(swingsOf(p, swing)[0].aim != null)
+    }
+
     @Test fun leftHandedSwapsSideButNotAim() {
-        val a = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0)) { false }, aimTrace())[0]
-        val b = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0)) { true }, aimTrace())[0]
+        val a = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0), anchoredAt = 0.0, leftHanded = { false }), aimTrace())[0]
+        val b = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0), anchoredAt = 0.0, leftHanded = { true }), aimTrace())[0]
         assertEquals(a.aim!!, b.aim!!, 1e-9)
         assertTrue(a.side != b.side)
     }
 
     @Test fun observeRecentresBetweenPoints() {
-        val p = MotionPipeline(CAL.copy(forwardDeg = 0.0)) { false }
+        val p = MotionPipeline(CAL.copy(forwardDeg = 0.0), anchoredAt = 0.0, leftHanded = { false })
         var t = 0
         while (t < 600) { p.observe(mk(t.toDouble(), FORE, 0.0, UP).copy(rot = facing(20.0))); t += 10 }
         val swing = trace(1000.0, Vec3(0.0, 0.0, 1.0), 200, UP, t0 = 600).map { it.copy(rot = facing(20.0)) }

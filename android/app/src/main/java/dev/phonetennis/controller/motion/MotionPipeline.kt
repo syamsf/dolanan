@@ -2,13 +2,13 @@ package dev.phonetennis.controller.motion
 
 import dev.phonetennis.controller.protocol.PhoneMsg
 
-class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean) {
+class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, anchoredAt: Double? = null) {
     companion object {
         const val SUPPRESS_AFTER_TOSS_MS = 250.0
     }
 
     private val swings = SwingDetector(cal)
-    private val aim = AimTracker(cal.forwardDeg, cal.neutralGrav)
+    private val aim = AimTracker(cal.forwardDeg, cal.neutralGrav, anchoredAt)
     private val toss = TossDetector(cal.neutralGrav)
 
     /** Re-centres the aim forward while the phone rests; for the Waiting screen. */
