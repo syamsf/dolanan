@@ -51,28 +51,50 @@ export function servePosition(p: Player, side: ServeSide): Vec3 {
   return v3(serverX(p.team, side), 0, (p.team === 0 ? 1 : -1) * (COURT.halfLength + 0.5));
 }
 
+/**
+ * Predict where `p` can hit the ball. Meant to be called right after a hit, before
+ * the ball has bounced on the player's side: the first bounce there is treated as
+ * the ball's landing spot (out -> null) and the second bounce ends the search.
+ * 'front' players take the earliest reachable contact (volleys allowed); 'back' and
+ * 'single' players prefer the earliest reachable contact after the bounce.
+ */
 export function predictContact(ball: Ball, p: Player): Contact | null {
   const mode: CourtMode = p.role === 'single' ? 'singles' : 'doubles';
-  let contact: Contact | null = null;
+  let pre: Contact | null = null;
+  let post: Contact | null = null;
+  let bounces = 0;
   let outBounce = false;
   simulate(ball, LOOKAHEAD, (b, t, ev) => {
-    if (!contact && teamOfZ(b.pos.z) === p.team && b.pos.y >= MOVE.minHeight && b.pos.y <= MOVE.maxHeight) {
-      const need = Math.max(0, dist2D(p.pos, b.pos) - MOVE.reach);
-      if (need <= MOVE.speed * t) {
-        const fore = p.team === 0 ? b.pos.x >= p.pos.x : b.pos.x <= p.pos.x;
-        contact = { time: t, pos: { ...b.pos }, expectedSide: fore ? 'fore' : 'back' };
-      }
+    const slot = bounces === 0 ? 'pre' : 'post';
+    if (
+      (slot === 'pre' ? !pre : !post) &&
+      teamOfZ(b.pos.z) === p.team &&
+      b.pos.y >= MOVE.minHeight &&
+      b.pos.y <= MOVE.maxHeight &&
+      Math.max(0, dist2D(p.pos, b.pos) - MOVE.reach) <= MOVE.speed * t
+    ) {
+      const fore = p.team === 0 ? b.pos.x >= p.pos.x : b.pos.x <= p.pos.x;
+      const c: Contact = { time: t, pos: { ...b.pos }, expectedSide: fore ? 'fore' : 'back' };
+      if (slot === 'pre') pre = c;
+      else post = c;
     }
     for (const e of ev) {
       if (e.type === 'net') return true;
-      if (teamOfZ(e.pos.z) === p.team) {
-        outBounce = !isInCourt(e.pos, p.team, mode);
+      if (teamOfZ(e.pos.z) !== p.team) continue;
+      bounces++;
+      if (bounces === 1 && !isInCourt(e.pos, p.team, mode)) {
+        outBounce = true;
         return true;
       }
+      if (bounces >= 2) return true;
     }
     return false;
   });
-  return outBounce ? null : contact;
+  if (outBounce) return null;
+  const first = pre as Contact | null;
+  const second = post as Contact | null;
+  if (p.role === 'front') return first && second ? (first.time <= second.time ? first : second) : (first ?? second);
+  return second ?? first;
 }
 
 export function chooseOwner(

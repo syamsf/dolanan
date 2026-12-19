@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Ball } from '../../src/sim/ball.ts';
+import { simulate, type Ball } from '../../src/sim/ball.ts';
 import { solveLaunch } from '../../src/sim/shot.ts';
 import {
   MOVE,
@@ -54,10 +54,45 @@ describe('players', () => {
     expect(c!.expectedSide).toBe('fore');
   });
 
-  it('predictContact returns null for a ball landing out of reach', () => {
+  it('predictContact returns null for a ball landing in bounds but out of reach', () => {
     const p = createPlayers('singles')[0]!;
-    p.pos = v3(-4, 0, 11.5);
-    expect(predictContact(launch([5.4, 1, -10], [5.4, 0, 1]), p)).toBeNull();
+    p.pos = v3(-5.4, 0, 16);
+    const ball = launch([4, 1, -3], [4, 0, 1]);
+    expect(predictContact(ball, p)).toBeNull();
+    p.pos = v3(3.5, 0, 3);
+    expect(predictContact(ball, p)).not.toBeNull();
+  });
+
+  it('baseline single player contacts a deep groundstroke after the bounce', () => {
+    const p = createPlayers('singles')[0]!;
+    const ball = launch([0, 1, -10], [0, 0, 9]);
+    let bounceT = Infinity;
+    simulate(ball, 3, (_b, t, ev) => {
+      if (ev.some((e) => e.type === 'bounce' && e.pos.z > 0)) {
+        bounceT = t;
+        return true;
+      }
+    });
+    const c = predictContact(ball, p);
+    expect(c).not.toBeNull();
+    expect(c!.time).toBeGreaterThan(bounceT);
+    expect(c!.pos.y).toBeGreaterThanOrEqual(MOVE.minHeight);
+    expect(c!.pos.y).toBeLessThanOrEqual(MOVE.maxHeight);
+  });
+
+  it('front player near the net volleys before the bounce', () => {
+    const front = createPlayers('doubles')[1]!;
+    const ball = launch([0, 1, -10], [-1.5, 0, 6]);
+    let bounceT = Infinity;
+    simulate(ball, 3, (_b, t, ev) => {
+      if (ev.some((e) => e.type === 'bounce' && e.pos.z > 0)) {
+        bounceT = t;
+        return true;
+      }
+    });
+    const c = predictContact(ball, front);
+    expect(c).not.toBeNull();
+    expect(c!.time).toBeLessThan(bounceT);
   });
 
   it('predictContact lets out-balls go', () => {
