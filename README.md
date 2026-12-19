@@ -27,7 +27,7 @@ Press Start on the title screen to reach the lobby:
 - **QR code and room code.** Players join by scanning the code (see Phones below).
 - **Mode.** Solo (you against the AI), Versus (one player per side) or Doubles (up to four).
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
-- **Match length.** The number of games needed to win: 1, 2 or 3.
+- **Match length.** 1 game, 3 games or 5 games (first to win 1, 2 or 3 games).
 
 Each player card shows who is connected and a latency dot (green is good, red is laggy).
 
@@ -90,5 +90,5 @@ QR code in the lobby already points to it. It will be removed once the app exist
 ```
 npm test           # unit tests
 npm run typecheck  # TypeScript
-npm run build      # production build into dist/
+npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```
