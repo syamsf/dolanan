@@ -65,7 +65,7 @@ export interface LobbyModel {
   qr: string | null;
   mode: Mode;
   difficulty: Difficulty;
-  gamesToWin: 1 | 2 | 3;
+  length: number;
   slots: SlotCard[];
   bench: string[];
   canStart: { ok: boolean; reason?: string };
@@ -74,7 +74,7 @@ export interface LobbyModel {
 export interface LobbyHandlers {
   onMode(m: Mode): void;
   onDifficulty(d: Difficulty): void;
-  onLength(g: 1 | 2 | 3): void;
+  onLength(n: number): void;
   onStart(): void;
 }
 
@@ -93,7 +93,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   const bench = el('div', 'bench');
   const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['versus', 'Versus'], ['doubles', 'Doubles']], h.onMode);
   const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
-  const length = segmented<1 | 2 | 3>('Length', [[1, '1 game'], [2, '3 games'], [3, '5 games']], h.onLength);
+  const length = segmented<number>('Length', [[1, '1 game'], [2, '3 games'], [3, '5 games']], h.onLength);
   const start = button('Start match', h.onStart, 'btn primary big');
   const reason = el('div', 'reason');
   const setup = el('div', 'setup', '', [
@@ -125,7 +125,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
     mode.set(m.mode);
     ai.set(m.difficulty);
-    length.set(m.gamesToWin);
+    length.set(m.length);
     start.disabled = !m.canStart.ok;
     reason.textContent = m.canStart.ok ? '' : (m.canStart.reason ?? '');
   }

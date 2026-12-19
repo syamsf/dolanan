@@ -1,5 +1,5 @@
 import type { HostToPhone } from '../shared/protocol.ts';
-import type { MatchConfig } from '../games/tennis/match.ts';
+import type { GameConfig } from './game.ts';
 import type { Lobby, Mode } from './lobby.ts';
 
 const isLoopback = (h: string): boolean => h === 'localhost' || h.startsWith('127.') || h === '::1' || h === '[::1]';
@@ -22,12 +22,12 @@ export function latencyColor(rttMs: number | null): LatencyColor {
   return rttMs < 60 ? 'green' : rttMs < 150 ? 'yellow' : 'red';
 }
 
-export function matchConfigFrom(lobby: Lobby, seed: number): MatchConfig {
+export function gameConfigFrom(lobby: Lobby, seed: number): GameConfig {
   const controllers: Record<number, 'human' | 'ai'> = {};
   for (const s of lobby.activeSlots()) controllers[s] = lobby.slotController(s);
   return {
     mode: lobby.mode === 'doubles' ? 'doubles' : 'singles',
-    gamesToWin: lobby.gamesToWin,
+    length: lobby.length,
     controllers,
     difficulty: lobby.difficulty,
     seed,

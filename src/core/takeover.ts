@@ -1,11 +1,9 @@
-import type { Phase } from '../games/tennis/match.ts';
-
 export const TAKEOVER_MS = 10_000;
 
 /**
  * Who controls each human slot through disconnects. A human who leaves is awaited (the match
  * pauses) until they rejoin or the deadline passes, when the AI takes the slot. A phone that
- * (re)joins an AI-held slot gets it back at the next serveWait, never mid-point.
+ * (re)joins an AI-held slot gets it back at the next serve boundary, never mid-point.
  */
 export class Takeover {
   private readonly humans: Set<number>;
@@ -54,9 +52,9 @@ export class Takeover {
     return expired;
   }
 
-  /** In serveWait, pending slots return to their humans; returns those slots. */
-  promote(phase: Phase): number[] {
-    if (phase !== 'serveWait' || this.pending.size === 0) return [];
+  /** At a serve boundary, pending slots return to their humans; returns those slots. */
+  promote(atServeBoundary: boolean): number[] {
+    if (!atServeBoundary || this.pending.size === 0) return [];
     const back = [...this.pending];
     this.pending.clear();
     for (const s of back) this.humans.add(s);

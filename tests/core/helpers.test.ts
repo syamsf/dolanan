@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cameraFor, joinUrl, latencyColor, lobbyState, matchConfigFrom, slotCards,
+  cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
 
@@ -38,14 +38,14 @@ describe('latencyColor', () => {
   });
 });
 
-describe('matchConfigFrom', () => {
+describe('gameConfigFrom', () => {
   it('solo maps to singles with the phone in slot 0 and the AI in slot 2', () => {
     const l = new Lobby();
     l.join('c1', 'A');
     l.difficulty = 'hard';
-    l.gamesToWin = 3;
-    expect(matchConfigFrom(l, 42)).toEqual({
-      mode: 'singles', gamesToWin: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'hard', seed: 42,
+    l.length = 3;
+    expect(gameConfigFrom(l, 42)).toEqual({
+      mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'hard', seed: 42,
     });
   });
   it('versus maps to singles; doubles fills the empty slots with AI', () => {
@@ -53,10 +53,10 @@ describe('matchConfigFrom', () => {
     l.setMode('versus');
     l.join('c1', 'A');
     l.join('c2', 'B');
-    expect(matchConfigFrom(l, 1).mode).toBe('singles');
-    expect(matchConfigFrom(l, 1).controllers).toEqual({ 0: 'human', 2: 'human' });
+    expect(gameConfigFrom(l, 1).mode).toBe('singles');
+    expect(gameConfigFrom(l, 1).controllers).toEqual({ 0: 'human', 2: 'human' });
     l.setMode('doubles');
-    expect(matchConfigFrom(l, 1)).toMatchObject({
+    expect(gameConfigFrom(l, 1)).toMatchObject({
       mode: 'doubles', controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' },
     });
   });

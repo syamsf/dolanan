@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { MatchConfig } from '../../src/games/tennis/match.ts';
+import type { GameRules } from '../../src/core/game.ts';
+import { tennisRules } from '../../src/games/tennis/index.ts';
+import type { MatchView } from '../../src/games/tennis/match.ts';
 import { MatchSession } from '../../src/core/session.ts';
 
 const DT = 1 / 60;
 
 function solo(): MatchSession {
-  const cfg: MatchConfig = { mode: 'singles', gamesToWin: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 };
-  return new MatchSession(cfg, { 0: 'Ann' });
+  return new MatchSession(tennisRules, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 }, { 0: 'Ann' });
 }
+
+const tennis = (s: MatchSession): MatchView => s.view.scene as MatchView;
 
 /** Step the session from `from` ms for `sec` seconds; returns the end time. */
 function run(s: MatchSession, from: number, sec: number): number {
@@ -26,7 +29,7 @@ describe('MatchSession', () => {
     expect(s.phoneState(null)).toMatchObject({ slot: null, team: null, prompt: null, banner: 'Watching' });
     s.input(0, { kind: 'serveReady' });
     s.step(DT);
-    expect(s.view.phase).toBe('toss');
+    expect(tennis(s).phase).toBe('toss');
     expect(s.phoneState(0).prompt).toBeNull();
   });
 
@@ -37,15 +40,15 @@ describe('MatchSession', () => {
     expect(s.view.paused).toBe(true);
     expect(s.waitingFor()).toEqual({ name: 'Ann', secondsLeft: 10 });
     expect(s.phoneState(0)).toMatchObject({ screen: 'paused', banner: 'Waiting for Ann\u2026', prompt: null });
-    const t = s.view.score.servesTaken;
+    const t = tennis(s).score.servesTaken;
     run(s, 1000, 9.9);
     expect(s.view.paused).toBe(true);
-    expect(s.view.phase).toBe('serveWait');
+    expect(tennis(s).phase).toBe('serveWait');
     run(s, 10_900, 3);
     expect(s.view.paused).toBe(false);
     expect(s.isHuman(0)).toBe(false);
-    expect(s.view.phase).not.toBe('serveWait'); // the AI served
-    expect(s.view.score.servesTaken).toBe(t);
+    expect(tennis(s).phase).not.toBe('serveWait'); // the AI served
+    expect(tennis(s).score.servesTaken).toBe(t);
   });
 
   it('rejoining while awaited unpauses at once and keeps the human in control', () => {
@@ -64,11 +67,11 @@ describe('MatchSession', () => {
     s.left(0);
     let now = run(s, 0, 10.1);
     expect(s.isHuman(0)).toBe(false);
-    for (let i = 0; i < 600 && s.view.phase === 'serveWait'; i++) now = run(s, now, DT); // the AI tosses
+    for (let i = 0; i < 600 && tennis(s).phase === 'serveWait'; i++) now = run(s, now, DT); // the AI tosses
     s.joined(0, 'Ann');
     expect(s.phoneState(0).banner).toBe('You\u2019re back in at the next serve');
-    for (let i = 0; i < 6000 && s.view.phase !== 'serveWait'; i++) now = run(s, now, DT);
-    expect(s.view.phase).toBe('serveWait');
+    for (let i = 0; i < 6000 && tennis(s).phase !== 'serveWait'; i++) now = run(s, now, DT);
+    expect(tennis(s).phase).toBe('serveWait');
     now = run(s, now, DT);
     expect(s.isHuman(0)).toBe(true);
   });
@@ -90,5 +93,11 @@ describe('MatchSession', () => {
     run(s, 0, 5);
     expect(s.waitingFor()?.secondsLeft).toBe(5);
     expect(s.isHuman(0)).toBe(true);
+  });
+
+  it('asks a swing-serve game for serveSwing', () => {
+    const stub: GameRules = { ...tennisRules, id: 'stub', serve: 'swing' };
+    const s = new MatchSession(stub, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 }, { 0: 'Ann' });
+    expect(s.phoneState(0).prompt).toBe('serveSwing');
   });
 });

@@ -1,6 +1,5 @@
 import type { HostToPhone } from '../shared/protocol.ts';
-import { Match, type MatchConfig, type MatchEvent, type MatchView, type PlayerInput } from '../games/tennis/match.ts';
-import { TEAM_NAME } from './game.ts';
+import { TEAM_NAME, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput } from './game.ts';
 import { Takeover } from './takeover.ts';
 
 export type PhoneState = Extract<HostToPhone, { type: 'state' }>;
@@ -14,17 +13,17 @@ const teamOf = (slot: number): 0 | 1 => (slot < 2 ? 0 : 1);
  * pause → AI takeover → rejoin flow, and says what each phone should show.
  */
 export class MatchSession {
-  private readonly match: Match;
+  private readonly match: GameMatch;
   private readonly takeover: Takeover;
   private readonly slots: number[];
   private readonly names = new Map<number, string>();
-  private current: MatchView;
+  private current: GameView;
   /** Match time in ms: advances only while the loop runs, so a hidden tab doesn't burn the takeover wait. */
   private clock = 0;
 
   /** `names`: the human player in each slot. */
-  constructor(readonly cfg: MatchConfig, names: Record<number, string>) {
-    this.match = new Match(cfg);
+  constructor(private readonly game: Pick<GameRules, 'serve' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
+    this.match = game.createMatch(cfg);
     this.slots = cfg.mode === 'doubles' ? [0, 1, 2, 3] : [0, 2];
     const humans = this.slots.filter((s) => cfg.controllers[s] === 'human');
     this.takeover = new Takeover(humans);
@@ -32,7 +31,7 @@ export class MatchSession {
     this.current = this.match.view;
   }
 
-  get view(): MatchView {
+  get view(): GameView {
     return this.current;
   }
 
@@ -63,11 +62,11 @@ export class MatchSession {
     this.match.setPaused(this.takeover.paused);
   }
 
-  step(dt: number, nowMs?: number): MatchEvent[] {
+  step(dt: number, nowMs?: number): GameEvent[] {
     this.clock += dt * 1000;
     for (const s of this.takeover.tick(this.clock)) this.match.setController(s, 'ai');
     this.match.setPaused(this.takeover.paused);
-    for (const s of this.takeover.promote(this.current.phase)) this.match.setController(s, 'human');
+    for (const s of this.takeover.promote(this.current.atServeBoundary)) this.match.setController(s, 'human');
     const events = this.match.step(dt, nowMs);
     this.current = this.match.view;
     return events;
@@ -85,21 +84,21 @@ export class MatchSession {
     const v = this.current;
     const mine = slot !== null && this.inMatch(slot) ? slot : null;
     const team = mine === null ? null : teamOf(mine);
-    if (v.score.winner !== null) {
+    if (v.winner !== null) {
       return {
-        type: 'state', screen: 'results', slot: mine, team, score: v.gamesLabel,
-        prompt: null, banner: `${TEAM_NAME[v.score.winner]} wins!`,
+        type: 'state', screen: 'results', slot: mine, team, score: v.resultLabel,
+        prompt: null, banner: `${TEAM_NAME[v.winner]} wins!`,
       };
     }
     const wait = this.waitingFor();
-    const serve = !wait && mine !== null && v.phase === 'serveWait' && v.serverSlot === mine && this.isHuman(mine);
+    const serve = !wait && mine !== null && v.serveWaitSlot === mine && this.isHuman(mine);
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;
     else if (mine === null) banner = 'Watching';
     else if (this.takeover.isPending(mine)) banner = 'You\u2019re back in at the next serve';
     return {
       type: 'state', screen: wait ? 'paused' : 'match', slot: mine, team,
-      score: `${v.gamesLabel}  ${v.pointLabel}`, prompt: serve ? 'serve' : null, banner,
+      score: v.scoreLabel, prompt: serve ? (this.game.serve === 'toss' ? 'serve' : 'serveSwing') : null, banner,
     };
   }
 }

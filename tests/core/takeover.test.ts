@@ -21,7 +21,7 @@ describe('Takeover', () => {
     expect(t.paused).toBe(false);
     expect(t.isHuman(0)).toBe(true);
     expect(t.tick(20_000)).toEqual([]);
-    expect(t.promote('serveWait')).toEqual([]);
+    expect(t.promote(true)).toEqual([]);
   });
 
   it('rejoining after the takeover returns the slot to the human at the next serveWait only', () => {
@@ -30,11 +30,11 @@ describe('Takeover', () => {
     t.tick(10_000);
     t.rejoin(0);
     expect(t.isHuman(0)).toBe(false);
-    expect(t.promote('rally')).toEqual([]);
-    expect(t.promote('pointOver')).toEqual([]);
-    expect(t.promote('serveWait')).toEqual([0]);
+    expect(t.promote(false)).toEqual([]);
+    expect(t.promote(false)).toEqual([]);
+    expect(t.promote(true)).toEqual([0]);
     expect(t.isHuman(0)).toBe(true);
-    expect(t.promote('serveWait')).toEqual([]);
+    expect(t.promote(true)).toEqual([]);
   });
 
   it('stays paused while any player is still awaited', () => {
@@ -56,14 +56,14 @@ describe('Takeover', () => {
     t.rejoin(0);
     t.leave(0, 12_000);
     expect(t.paused).toBe(false);
-    expect(t.promote('serveWait')).toEqual([]);
+    expect(t.promote(true)).toEqual([]);
   });
 
   it('a new phone taking an AI slot mid-match becomes human at the next serveWait', () => {
     const t = new Takeover([0]);
     t.rejoin(1);
     expect(t.isPending(1)).toBe(true);
-    expect(t.promote('serveWait')).toEqual([1]);
+    expect(t.promote(true)).toEqual([1]);
   });
 
   it('a second leave of an awaited player keeps the original deadline', () => {

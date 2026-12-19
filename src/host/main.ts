@@ -1,16 +1,17 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
-import type { MatchConfig, MatchEvent, PlayerInput } from '../games/tennis/match.ts';
+import type { MatchView } from '../games/tennis/match.ts';
+import { TEAM_NAME, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
-import { cameraFor, joinUrl, latencyColor, lobbyState, matchConfigFrom, slotCards } from '../core/helpers.ts';
-import { timingText } from '../games/tennis/index.ts';
+import { cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards } from '../core/helpers.ts';
+import { tennisRules } from '../games/tennis/index.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
 import { GameRenderer } from '../core/render/scene.ts';
-import { MatchSession, TEAM_NAME } from '../core/session.ts';
+import { MatchSession } from '../core/session.ts';
 import { Hud, lobbyView, messageView, resultsView, titleView, type LobbyModel } from '../core/ui.ts';
 
 type ScreenName = 'title' | 'lobby' | 'match' | 'results';
@@ -52,8 +53,8 @@ let pingId = 0;
 let labels: { node: HTMLElement; slot: number }[] = [];
 
 function aiSession(): MatchSession {
-  const cfg: MatchConfig = { mode: 'doubles', gamesToWin: 3, controllers: {}, difficulty: 'hard', seed: Date.now() };
-  return new MatchSession(cfg, {});
+  const cfg: GameConfig = { mode: 'doubles', length: 3, controllers: {}, difficulty: 'hard', seed: Date.now() };
+  return new MatchSession(tennisRules, cfg, {});
 }
 
 function show(node: Node | null): void {
@@ -90,7 +91,7 @@ function showLobby(): void {
   lobbyUi = lobbyView({
     onMode: (m) => { lobby.setMode(m); changed(); },
     onDifficulty: (d) => { lobby.difficulty = d; changed(); },
-    onLength: (g) => { lobby.gamesToWin = g; changed(); },
+    onLength: (g) => { lobby.length = g; changed(); },
     onStart: startMatch,
   });
   show(lobbyUi.root);
@@ -101,7 +102,7 @@ function lobbyModel(): LobbyModel {
   const slots = slotCards(lobby, (id) => (isKeyboard(id) ? null : clocks.rtt(id)));
   return {
     room, url, qr, slots,
-    mode: lobby.mode, difficulty: lobby.difficulty, gamesToWin: lobby.gamesToWin,
+    mode: lobby.mode, difficulty: lobby.difficulty, length: lobby.length,
     bench: lobby.bench().map((p) => p.name),
     canStart: lobby.canStart(),
   };
@@ -117,7 +118,7 @@ function startMatch(): void {
   if (!lobby.canStart().ok) return;
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
-  session = new MatchSession(matchConfigFrom(lobby, Date.now()), names);
+  session = new MatchSession(tennisRules, gameConfigFrom(lobby, Date.now()), names);
   beginMatch(cameraFor(lobby.mode));
 }
 
@@ -136,7 +137,7 @@ function showResults(team: 0 | 1): void {
   sfx.stopCrowd();
   hud.setWaiting(null);
   hud.clearToast();
-  show(resultsView(`${TEAM_NAME[team]} wins!`, session.view.gamesLabel, DEMO ? null : showLobby));
+  show(resultsView(`${TEAM_NAME[team]} wins!`, session.view.resultLabel, DEMO ? null : showLobby));
   pushStates();
   if (DEMO) setTimeout(startDemo, DEMO_RESTART_MS);
 }
@@ -303,14 +304,12 @@ bindKeyboard(
 
 // ---- loop -----------------------------------------------------------------------
 
-function onEvents(events: MatchEvent[]): void {
+function onEvents(events: GameEvent[]): void {
   for (const e of events) {
     switch (e.type) {
       case 'hit': {
         sfx.hit(e.quality);
-        const power = e.serve && e.quality === 'perfect';
-        if (power) renderer.powerServe();
-        labels.push({ node: hud.label(power ? 'POWER SERVE' : timingText(e.quality, e.timing), e.quality), slot: e.slot });
+        labels.push({ node: hud.label(e.label, e.quality), slot: e.slot });
         const phone = lobby.players().find((q) => q.slot === e.slot && q.connected);
         if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality });
         break;
@@ -318,27 +317,24 @@ function onEvents(events: MatchEvent[]): void {
       case 'swingMissed':
         labels.push({ node: hud.label(MISSED_TEXT[e.why], 'weak'), slot: e.slot });
         break;
-      case 'bounce':
-        sfx.bounce();
-        renderer.showBounce(e.pos);
-        break;
-      case 'net':
-        sfx.net();
-        break;
-      case 'fault':
-        hud.toast(e.n === 1 ? 'Fault' : 'Double fault');
-        break;
-      case 'let':
-        hud.toast('Let');
+      case 'toast':
+        hud.toast(e.text);
         break;
       case 'point':
         sfx.cheer();
         break;
-      case 'game':
-        hud.toast(`Game ${TEAM_NAME[e.team]}`);
-        break;
       case 'match':
         showResults(e.team);
+        break;
+      case 'fx':
+        if (e.name === 'bounce' && e.pos) {
+          sfx.bounce();
+          renderer.showBounce(e.pos);
+        } else if (e.name === 'net') {
+          sfx.net();
+        } else if (e.name === 'powerServe') {
+          renderer.powerServe();
+        }
         break;
     }
   }
@@ -353,7 +349,7 @@ function updateHud(): void {
     const at = renderer.worldToScreen({ ...p.pos, y: LABEL_HEIGHT });
     Hud.placeLabel(l.node, at.x, at.y);
   }
-  hud.setScore(view.gamesLabel, view.pointLabel);
+  hud.setScore(...view.hudScore);
   hud.setChips(
     lobby.players()
       .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
@@ -375,12 +371,12 @@ function frame(t: number): void {
   const stepStart = last; // the host-clock time the sim is currently at
   last = t;
   const events = session.step(dt, stepStart);
-  renderer.render(session.view, dt);
+  renderer.render(session.view.scene as MatchView, dt);
   if (live) {
     onEvents(events);
     updateHud();
     pushStates();
-  } else if (session.view.phase === 'matchOver') {
+  } else if (session.view.winner !== null) {
     session = aiSession();
   }
 }

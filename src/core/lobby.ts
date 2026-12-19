@@ -1,6 +1,6 @@
 import type { Difficulty } from './types.ts';
 
-export type Mode = 'solo' | 'versus' | 'doubles'; // solo/versus map to MatchConfig mode 'singles'
+export type Mode = 'solo' | 'versus' | 'doubles'; // solo/versus map to GameConfig mode 'singles'
 
 export interface LobbyPlayer {
   clientId: string;
@@ -13,7 +13,8 @@ export interface LobbyPlayer {
 export class Lobby {
   mode: Mode = 'solo';
   difficulty: Difficulty = 'normal';
-  gamesToWin: 1 | 2 | 3 = 2;
+  gameId = 'tennis';
+  length = 2;
   private roster: LobbyPlayer[] = []; // join order
 
   /** Slots a human may occupy in the current mode. */
@@ -82,6 +83,11 @@ export class Lobby {
     if (free === undefined) return false;
     p.slot = free;
     return true;
+  }
+
+  setGame(id: string, defaultLength: number): void {
+    this.gameId = id;
+    this.length = defaultLength;
   }
 
   setMode(mode: Mode): void {

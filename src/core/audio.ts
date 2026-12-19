@@ -1,4 +1,4 @@
-import type { Quality } from '../games/tennis/shot.ts';
+import type { Quality } from './game.ts';
 
 const THUMP_HZ: Record<Quality, number> = { perfect: 180, good: 150, weak: 110 };
 const CROWD_GAIN = 0.035;

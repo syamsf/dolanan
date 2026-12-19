@@ -1,5 +1,5 @@
 import type { ShotType } from '../shared/protocol.ts';
-import type { PlayerInput } from '../games/tennis/match.ts';
+import type { PlayerInput } from './game.ts';
 
 const POWER = 0.7;
 
