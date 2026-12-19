@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { simulate, type Ball, type BallEvent } from '../../src/sim/ball.ts';
+import { COURT, isInCourt, isInServiceBox, serverX, type ServeSide } from '../../src/sim/court.ts';
+import { createRng } from '../../src/sim/rng.ts';
+import { resolveHit, resolveServe, solveLaunch, type HitInput } from '../../src/sim/shot.ts';
+import { dist2D, v3, type Vec3 } from '../../src/sim/vec.ts';
+
+const base = (over: Partial<HitInput> = {}): HitInput => ({
+  dt: 0,
+  power: 0.7,
+  side: 'auto',
+  expectedSide: 'fore',
+  shot: 'flat',
+  hitPos: v3(1, 1, 11),
+  team: 0,
+  mode: 'singles',
+  ...over,
+});
+
+/** Fly the ball until its first bounce or net touch. */
+function flight(b: Ball): { first: BallEvent | null; apex: number } {
+  let first: BallEvent | null = null;
+  let apex = b.pos.y;
+  simulate(b, 8, (s, _t, ev) => {
+    apex = Math.max(apex, s.pos.y);
+    if (ev.length > 0) {
+      first = ev[0];
+      return true;
+    }
+  });
+  return { first, apex };
+}
+
+describe('resolveHit', () => {
+  it('|dt| > 0.25 misses', () => {
+    expect(resolveHit(base({ dt: 0.26 }), createRng(1))).toBeNull();
+    expect(resolveHit(base({ dt: -0.26 }), createRng(1))).toBeNull();
+  });
+
+  it('quality bands', () => {
+    expect(resolveHit(base({ dt: 0.03 }), createRng(1))?.quality).toBe('perfect');
+    expect(resolveHit(base({ dt: 0.1 }), createRng(1))?.quality).toBe('good');
+    expect(resolveHit(base({ dt: 0.2 }), createRng(1))?.quality).toBe('weak');
+  });
+
+  it('timing labels', () => {
+    expect(resolveHit(base({ dt: -0.1 }), createRng(1))?.timing).toBe('early');
+    expect(resolveHit(base({ dt: 0.02 }), createRng(1))?.timing).toBe('ontime');
+    expect(resolveHit(base({ dt: 0.1 }), createRng(1))?.timing).toBe('late');
+  });
+
+  it('wrong side forces weak', () => {
+    const r = resolveHit(base({ dt: 0, side: 'back', expectedSide: 'fore' }), createRng(1));
+    expect(r?.quality).toBe('weak');
+    const ok = resolveHit(base({ dt: 0, side: 'fore', expectedSide: 'fore' }), createRng(1));
+    expect(ok?.quality).toBe('perfect');
+  });
+
+  it('early forehand from right side goes cross-court, late goes down the line', () => {
+    const early = resolveHit(base({ dt: -0.12, hitPos: v3(2, 1, 11) }), createRng(1));
+    expect(early!.target.x).toBeLessThan(0);
+    const late = resolveHit(base({ dt: 0.12, hitPos: v3(2, 1, 11) }), createRng(1));
+    expect(late!.target.x).toBeGreaterThan(0);
+  });
+
+  it('targets the opponent half for both teams', () => {
+    expect(resolveHit(base({ team: 0 }), createRng(1))!.target.z).toBeLessThan(0);
+    expect(resolveHit(base({ team: 1, hitPos: v3(-1, 1, -11) }), createRng(1))!.target.z).toBeGreaterThan(0);
+  });
+
+  it('weak-shot noise is deterministic with a seed', () => {
+    const a = resolveHit(base({ dt: 0.2 }), createRng(99))!;
+    const b = resolveHit(base({ dt: 0.2 }), createRng(99))!;
+    expect(a.target).toEqual(b.target);
+  });
+
+  it('perfect flat shot lands in the opponent court and clears the net', () => {
+    const r = resolveHit(base({ dt: 0 }), createRng(1))!;
+    expect(r.quality).toBe('perfect');
+    const { first } = flight(r.launch);
+    expect(first).not.toBeNull();
+    expect(first!.type).toBe('bounce');
+    expect(isInCourt(first!.pos, 1, 'singles')).toBe(true);
+  });
+
+  it('perfect shots of every type land in for both teams', () => {
+    for (const shot of ['flat', 'topspin', 'slice', 'lob'] as const) {
+      for (const team of [0, 1] as const) {
+        const z = team === 0 ? 11 : -11;
+        const r = resolveHit(base({ shot, team, hitPos: v3(-1.5, 0.9, z) }), createRng(3))!;
+        const { first } = flight(r.launch);
+        expect(first?.type, `${shot} team ${team}`).toBe('bounce');
+        expect(isInCourt(first!.pos, team === 0 ? 1 : 0, 'singles'), `${shot} team ${team}`).toBe(true);
+      }
+    }
+  });
+
+  it('lob apex above 5 m', () => {
+    const r = resolveHit(base({ shot: 'lob' }), createRng(1))!;
+    expect(flight(r.launch).apex).toBeGreaterThan(5);
+    expect(r.launch.spin).toBeCloseTo(0.3);
+  });
+});
+
+describe('solveLaunch', () => {
+  it('hits within 0.3 m of a target 20 m away', () => {
+    const from = v3(0, 1, 10);
+    const target = v3(2, 0, -9.9);
+    expect(dist2D(from, target)).toBeCloseTo(20, 0);
+    const { first } = flight(solveLaunch(from, target, 'flat'));
+    expect(first?.type).toBe('bounce');
+    expect(dist2D(first!.pos, target)).toBeLessThan(0.3);
+  });
+
+  it('topspin clears the net higher than flat', () => {
+    const from = v3(0, 1, 11);
+    const target = v3(0, 0, -9);
+    const crossing = (b: Ball): number => {
+      let y = NaN;
+      simulate(b, 8, (s) => {
+        if (s.pos.z <= 0) {
+          y = s.pos.y;
+          return true;
+        }
+      });
+      return y;
+    };
+    const flat = crossing(solveLaunch(from, target, 'flat'));
+    const top = crossing(solveLaunch(from, target, 'topspin'));
+    expect(flat).toBeGreaterThan(COURT.netCenter + 0.4);
+    expect(top).toBeGreaterThan(flat);
+  });
+});
+
+describe('resolveServe', () => {
+  it('misses when |dtFromApex| > 0.3', () => {
+    expect(resolveServe(0.31, 0.5, v3(1, 2.6, 12.2), 0, 'deuce', createRng(1))).toBeNull();
+  });
+
+  it('serve quality bands', () => {
+    const from = v3(1, 2.6, 12.2);
+    expect(resolveServe(0.05, 0.5, from, 0, 'deuce', createRng(1))?.quality).toBe('perfect');
+    expect(resolveServe(0.15, 0.5, from, 0, 'deuce', createRng(1))?.quality).toBe('good');
+    expect(resolveServe(0.25, 0.5, from, 0, 'deuce', createRng(1))?.quality).toBe('weak');
+  });
+
+  const cases: [0 | 1, ServeSide][] = [
+    [0, 'deuce'],
+    [0, 'ad'],
+    [1, 'deuce'],
+    [1, 'ad'],
+  ];
+  for (const [team, side] of cases) {
+    it(`perfect serve lands in the correct box (team ${team}, ${side})`, () => {
+      const z = team === 0 ? COURT.halfLength + 0.3 : -(COURT.halfLength + 0.3);
+      const from: Vec3 = v3(serverX(team, side), 2.6, z);
+      for (const power of [0, 0.5, 1]) {
+        const r = resolveServe(0, power, from, team, side, createRng(5))!;
+        expect(r.quality).toBe('perfect');
+        const { first } = flight(r.launch);
+        expect(first?.type).toBe('bounce');
+        const receiver: 0 | 1 = team === 0 ? 1 : 0;
+        expect(isInServiceBox(first!.pos, receiver, side), `power ${power}`).toBe(true);
+      }
+    });
+  }
+
+  it('harder serves are faster', () => {
+    const from = v3(1, 2.6, 12.2);
+    const soft = resolveServe(0, 0, from, 0, 'deuce', createRng(1))!;
+    const hard = resolveServe(0, 1, from, 0, 'deuce', createRng(1))!;
+    const speed = (b: Ball) => Math.hypot(b.vel.x, b.vel.y, b.vel.z);
+    expect(speed(hard.launch)).toBeGreaterThan(speed(soft.launch));
+  });
+});

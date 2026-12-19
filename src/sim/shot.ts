@@ -1,0 +1,244 @@
+import type { ShotType, SwingSide } from '../shared/protocol.ts';
+import { simulate, type Ball } from './ball.ts';
+import { COURT, netHeightAt, serverX, type CourtMode, type ServeSide } from './court.ts';
+import { gaussian, type Rng } from './rng.ts';
+import { v3, type Vec3 } from './vec.ts';
+
+export const HIT = { window: 0.25, perfect: 0.06, good: 0.15, transitGrace: 0.15 } as const;
+const SERVE = { window: 0.3, perfect: 0.08, good: 0.18, clearance: 0.3, noise: 0.8 } as const;
+
+export type Quality = 'perfect' | 'good' | 'weak';
+export type Timing = 'early' | 'ontime' | 'late';
+
+export interface HitInput {
+  /** swing time − ideal contact, s */
+  dt: number;
+  power: number;
+  side: SwingSide;
+  expectedSide: 'fore' | 'back';
+  shot: ShotType;
+  hitPos: Vec3;
+  team: 0 | 1;
+  mode: CourtMode;
+}
+
+export interface HitResult {
+  quality: Quality;
+  timing: Timing;
+  target: Vec3;
+  launch: Ball;
+}
+
+/** Flight shape: clear the net by `clearance` metres, or peak at `apex` metres. */
+type Shape = { clearance: number; spin: number } | { apex: number; spin: number };
+
+const SHAPES: Record<ShotType, Shape> = {
+  flat: { clearance: 0.6, spin: 0 },
+  topspin: { clearance: 1.0, spin: 1 },
+  slice: { clearance: 0.35, spin: -0.8 },
+  lob: { apex: 7.0, spin: 0.3 },
+};
+
+/** Depth past the net, as [power 0, power 1]. */
+const DEPTH: Record<ShotType, [number, number]> = {
+  flat: [6.0, 10.5],
+  topspin: [7.5, 11.0],
+  slice: [5.0, 9.0],
+  lob: [9.0, 11.2],
+};
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * clamp(t, 0, 1);
+
+function timingOf(dt: number, band: number): Timing {
+  return dt < -band ? 'early' : dt > band ? 'late' : 'ontime';
+}
+
+export function resolveHit(h: HitInput, rng: Rng): HitResult | null {
+  const ad = Math.abs(h.dt);
+  if (ad > HIT.window) return null;
+
+  let quality: Quality = ad <= HIT.perfect ? 'perfect' : ad <= HIT.good ? 'good' : 'weak';
+  let power = h.power;
+  if (h.side !== 'auto' && h.side !== h.expectedSide) {
+    quality = 'weak';
+    power *= 0.5;
+  }
+
+  const halfWidth = h.mode === 'singles' ? COURT.singlesHalfWidth : COURT.doublesHalfWidth;
+  const s = Math.abs(h.hitPos.x) < 0.5 ? (h.expectedSide === 'fore' ? 1 : -1) : Math.sign(h.hitPos.x);
+  let x = s * clamp(h.dt / 0.15, -1, 1) * (halfWidth - 0.6);
+
+  const [d0, d1] = DEPTH[h.shot];
+  let depth = lerp(d0, d1, power);
+  if (power > 0.9 && quality !== 'perfect') depth += 1.5;
+
+  if (quality === 'weak') {
+    x += gaussian(rng) * 1.2;
+    depth += gaussian(rng) * 1.0;
+  }
+
+  const target = v3(x, 0, h.team === 0 ? -depth : depth);
+  return {
+    quality,
+    timing: timingOf(h.dt, HIT.perfect),
+    target,
+    launch: solveShape(h.hitPos, target, SHAPES[h.shot]),
+  };
+}
+
+export function resolveServe(
+  dtFromApex: number,
+  power: number,
+  from: Vec3,
+  team: 0 | 1,
+  side: ServeSide,
+  rng: Rng,
+): HitResult | null {
+  const ad = Math.abs(dtFromApex);
+  if (ad > SERVE.window) return null;
+  const quality: Quality = ad <= SERVE.perfect ? 'perfect' : ad <= SERVE.good ? 'good' : 'weak';
+
+  const sign = -Math.sign(serverX(team, side));
+  let x = (sign * COURT.singlesHalfWidth) / 2;
+  const depth = lerp(COURT.serviceLine * 0.5, COURT.serviceLine - 0.4, power);
+  let z = team === 0 ? -depth : depth;
+  if (quality === 'weak') {
+    x += gaussian(rng) * SERVE.noise;
+    z += gaussian(rng) * SERVE.noise;
+  }
+
+  const target = v3(x, 0, z);
+  return {
+    quality,
+    timing: timingOf(dtFromApex, SERVE.perfect),
+    target,
+    launch: solveShape(from, target, { clearance: SERVE.clearance, spin: 0 }),
+  };
+}
+
+/** Find a launch whose first bounce lands on `target` with the shot's flight shape. */
+export function solveLaunch(from: Vec3, target: Vec3, shot: ShotType): Ball {
+  return solveShape(from, target, SHAPES[shot]);
+}
+
+// ---------------------------------------------------------------------------
+// Solver
+
+const SOLVE = {
+  maxOuter: 30,
+  maxInner: 24,
+  landTol: 0.2,
+  innerTol: 0.05,
+  shapeTol: 0.03,
+  minSpeed: 1,
+  maxSpeed: 70,
+  maxTime: 6,
+  /** Hitters closer to the net than this just hit the target. */
+  nearNet: 0.5,
+} as const;
+
+interface Flight {
+  ball: Ball;
+  /** Horizontal distance from `from` to the first bounce; shorter if the net stops it. */
+  reach: number;
+  net: boolean;
+  /** Height above the required net-crossing height, or null if it never crossed. */
+  crossMargin: number | null;
+  apex: number;
+}
+
+function makeBall(from: Vec3, ux: number, uz: number, elev: number, speed: number, spin: number): Ball {
+  const h = Math.cos(elev) * speed;
+  return { pos: { ...from }, vel: v3(h * ux, Math.sin(elev) * speed, h * uz), spin };
+}
+
+function fly(ball: Ball, from: Vec3, clearance: number): Flight {
+  let reach = Infinity;
+  let net = false;
+  let crossMargin: number | null = null;
+  let apex = ball.pos.y;
+  let prev = { ...ball.pos };
+  simulate(ball, SOLVE.maxTime, (b, _t, ev) => {
+    apex = Math.max(apex, b.pos.y);
+    if (crossMargin === null && prev.z !== 0 && Math.sign(b.pos.z) !== Math.sign(prev.z)) {
+      const f = prev.z / (prev.z - b.pos.z);
+      const cx = prev.x + (b.pos.x - prev.x) * f;
+      const cy = prev.y + (b.pos.y - prev.y) * f;
+      crossMargin = cy - (netHeightAt(cx) + clearance);
+    }
+    prev = { ...b.pos };
+    const e = ev[0];
+    if (!e) return false;
+    net = e.type === 'net';
+    reach = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
+    return true;
+  });
+  return { ball, reach, net, crossMargin, apex };
+}
+
+/** Bisect speed at a fixed elevation so the first bounce is `dist` away. */
+function solveSpeed(
+  from: Vec3,
+  ux: number,
+  uz: number,
+  dist: number,
+  elev: number,
+  spin: number,
+  clearance: number,
+): Flight {
+  const at = (speed: number) => fly(makeBall(from, ux, uz, elev, speed, spin), from, clearance);
+  let lo: number = SOLVE.minSpeed;
+  let hi: number = SOLVE.maxSpeed;
+  let best = at(hi);
+  if (!best.net && best.reach < dist) return best; // cannot reach even at max speed
+  for (let i = 0; i < SOLVE.maxInner; i++) {
+    const mid = (lo + hi) / 2;
+    const f = at(mid);
+    if (Math.abs(f.reach - dist) < Math.abs(best.reach - dist)) best = f;
+    if (!f.net && Math.abs(f.reach - dist) < SOLVE.innerTol) return f;
+    if (f.net || f.reach < dist) lo = mid;
+    else hi = mid;
+  }
+  return best;
+}
+
+function solveShape(from: Vec3, target: Vec3, shape: Shape): Ball {
+  const dx = target.x - from.x;
+  const dz = target.z - from.z;
+  const dist = Math.hypot(dx, dz);
+  const ux = dist > 1e-6 ? dx / dist : 0;
+  const uz = dist > 1e-6 ? dz / dist : from.z > 0 ? -1 : 1;
+  const clearance = 'clearance' in shape ? shape.clearance : COURT.ballRadius;
+  const speedFor = (elev: number) => solveSpeed(from, ux, uz, dist, elev, shape.spin, clearance);
+
+  const crossesNet = Math.sign(from.z) !== Math.sign(target.z);
+  if ('clearance' in shape && (!crossesNet || Math.abs(from.z) < SOLVE.nearNet)) {
+    return speedFor(0).ball;
+  }
+
+  // Signed shape error: positive means the elevation is too high.
+  const shapeErr = (f: Flight): number => {
+    if (f.net || f.reach < dist - SOLVE.landTol) return -Infinity; // too low / cannot reach
+    if ('apex' in shape) return f.apex - shape.apex;
+    return f.crossMargin ?? -Infinity;
+  };
+  const score = (f: Flight): number => {
+    const land = Math.abs(f.reach - dist);
+    const err = Math.abs(shapeErr(f));
+    return (f.net || land > SOLVE.landTol ? 1000 + land : 0) + (Number.isFinite(err) ? err : 100);
+  };
+
+  let lo = 'apex' in shape ? 0.2 : -0.7;
+  let hi = 'apex' in shape ? 1.4 : 1.2;
+  let best: Flight | null = null;
+  for (let i = 0; i < SOLVE.maxOuter; i++) {
+    const f = speedFor((lo + hi) / 2);
+    if (!best || score(f) < score(best)) best = f;
+    const err = shapeErr(f);
+    if (Math.abs(err) < SOLVE.shapeTol && score(f) < 1000) break;
+    if (err < 0) lo = (lo + hi) / 2;
+    else hi = (lo + hi) / 2;
+  }
+  return (best as Flight).ball;
+}
