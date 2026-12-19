@@ -1,5 +1,6 @@
-import { TEAM_NAME, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput as CoreInput } from '../../core/game.ts';
+import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput as CoreInput } from '../../core/game.ts';
 import type { ShotType } from '../../shared/protocol.ts';
+import { createTennisScene } from './render/scene.ts';
 import { Match, type MatchEvent, type MatchView, type PlayerInput } from './match.ts';
 import type { Quality, Timing } from './shot.ts';
 
@@ -71,7 +72,7 @@ export function tennisMatch(cfg: GameConfig): GameMatch {
   };
 }
 
-/** Everything but the scene, which Task 5 adds to complete `tennis`. */
+/** Everything but the scene. */
 export const tennisRules: GameRules = {
   id: 'tennis',
   name: 'Tennis',
@@ -81,3 +82,5 @@ export const tennisRules: GameRules = {
   serve: 'toss',
   createMatch: tennisMatch,
 };
+
+export const tennis: Game = { ...tennisRules, createScene: createTennisScene };

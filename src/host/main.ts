@@ -1,12 +1,11 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
-import type { MatchView } from '../games/tennis/match.ts';
 import { TEAM_NAME, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards } from '../core/helpers.ts';
-import { tennisRules } from '../games/tennis/index.ts';
+import { GAMES } from '../games/index.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
@@ -29,7 +28,9 @@ const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Spa
 const stage = document.getElementById('stage')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const layer = document.getElementById('screen')!;
+const game = GAMES[0]!;
 const renderer = new GameRenderer(canvas);
+renderer.setGame(game.createScene());
 new ResizeObserver(() => renderer.resize()).observe(stage);
 const hud = new Hud();
 document.getElementById('hud')!.append(hud.root);
@@ -54,7 +55,7 @@ let labels: { node: HTMLElement; slot: number }[] = [];
 
 function aiSession(): MatchSession {
   const cfg: GameConfig = { mode: 'doubles', length: 3, controllers: {}, difficulty: 'hard', seed: Date.now() };
-  return new MatchSession(tennisRules, cfg, {});
+  return new MatchSession(game, cfg, {});
 }
 
 function show(node: Node | null): void {
@@ -118,7 +119,7 @@ function startMatch(): void {
   if (!lobby.canStart().ok) return;
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
-  session = new MatchSession(tennisRules, gameConfigFrom(lobby, Date.now()), names);
+  session = new MatchSession(game, gameConfigFrom(lobby, Date.now()), names);
   beginMatch(cameraFor(lobby.mode));
 }
 
@@ -306,6 +307,7 @@ bindKeyboard(
 
 function onEvents(events: GameEvent[]): void {
   for (const e of events) {
+    renderer.onEvent(e);
     switch (e.type) {
       case 'hit': {
         sfx.hit(e.quality);
@@ -326,16 +328,11 @@ function onEvents(events: GameEvent[]): void {
       case 'match':
         showResults(e.team);
         break;
-      case 'fx':
-        if (e.name === 'bounce' && e.pos) {
-          sfx.bounce();
-          renderer.showBounce(e.pos);
-        } else if (e.name === 'net') {
-          sfx.net();
-        } else if (e.name === 'powerServe') {
-          renderer.powerServe();
-        }
+      case 'fx': {
+        const cue = renderer.sound(e);
+        if (cue) sfx[cue]();
         break;
+      }
     }
   }
 }
@@ -371,7 +368,7 @@ function frame(t: number): void {
   const stepStart = last; // the host-clock time the sim is currently at
   last = t;
   const events = session.step(dt, stepStart);
-  renderer.render(session.view.scene as MatchView, dt);
+  renderer.render(session.view, dt);
   if (live) {
     onEvents(events);
     updateHud();

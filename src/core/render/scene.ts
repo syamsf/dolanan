@@ -1,30 +1,18 @@
-import {
-  Color,
-  DirectionalLight,
-  HemisphereLight,
-  PCFShadowMap,
-  PerspectiveCamera,
-  Scene,
-  Vector3,
-  WebGLRenderer,
-} from 'three';
-import type { MatchView } from '../../games/tennis/match.ts';
+import { Color, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import type { CameraPose, GameEvent, GameScene, GameView, SoundCue } from '../game.ts';
 import type { Vec3 } from '../vec.ts';
-import { BallMesh } from '../../games/tennis/render/ball.ts';
-import { buildCourt } from '../../games/tennis/render/court.ts';
 import { PlayerMesh } from './player.ts';
 
-const CAMERAS = {
-  solo: { pos: new Vector3(0, 4.2, 18.5), look: new Vector3(0, 0, -4), fov: 50 },
-  broadcast: { pos: new Vector3(0, 22, 16), look: new Vector3(0, 0, -1), fov: 62 },
-} as const;
+const SLOTS = 4;
 
+/** The game-neutral shell: renderer, camera, player figures. The game supplies the world through its GameScene. */
 export class GameRenderer {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(50, 16 / 9, 0.1, 200);
-  private readonly players: PlayerMesh[] = [];
-  private readonly ball = new BallMesh();
+  private players: PlayerMesh[] = [];
+  private game: GameScene | null = null;
+  private kind: 'solo' | 'broadcast' = 'solo';
   private readonly scratch = new Vector3();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -32,42 +20,46 @@ export class GameRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.scene.background = new Color('#17202b');
+    this.resize();
+  }
 
-    this.scene.add(new HemisphereLight('#dfeaff', '#7a5a48', 1.6));
-    const sun = new DirectionalLight('#ffffff', 2.2);
-    sun.position.set(6, 16, 8);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const sc = sun.shadow.camera;
-    sc.left = -16;
-    sc.right = 16;
-    sc.top = 16;
-    sc.bottom = -16;
-    sc.near = 1;
-    sc.far = 50;
-    this.scene.add(sun);
-
-    this.scene.add(buildCourt(), this.ball.group);
-    for (let slot = 0; slot < 4; slot++) {
-      const p = new PlayerMesh(slot < 2 ? 0 : 1);
+  /** Swap in a game's scene: replaces the world and rebuilds the figures with its racket. Keeps the camera kind. */
+  setGame(scene: GameScene): void {
+    if (this.game) this.scene.remove(this.game.root);
+    for (const p of this.players) this.scene.remove(p.group);
+    this.game = scene;
+    this.scene.add(scene.root);
+    this.players = [];
+    for (let slot = 0; slot < SLOTS; slot++) {
+      const p = new PlayerMesh(slot < 2 ? 0 : 1, scene.racket());
       p.group.visible = false;
       this.players.push(p);
       this.scene.add(p.group);
     }
-    this.setCamera('solo');
-    this.resize();
+    this.setCamera(this.kind);
+  }
+
+  /** The current scene's sound for an event, if it has one. */
+  sound(e: GameEvent): SoundCue | null {
+    return this.game?.sound(e) ?? null;
+  }
+
+  onEvent(e: GameEvent): void {
+    this.game?.onEvent(e);
   }
 
   setCamera(kind: 'solo' | 'broadcast'): void {
-    const c = CAMERAS[kind];
-    this.camera.position.copy(c.pos);
+    this.kind = kind;
+    if (!this.game) return;
+    const c: CameraPose = this.game.cameras[kind];
+    this.camera.position.set(c.pos.x, c.pos.y, c.pos.z);
     this.camera.fov = c.fov;
     this.camera.updateProjectionMatrix();
-    this.camera.lookAt(c.look);
+    this.camera.lookAt(c.look.x, c.look.y, c.look.z);
     this.camera.updateMatrixWorld();
   }
 
-  render(view: MatchView, dt: number): void {
+  render(view: GameView, dt: number): void {
     const shown = new Set<number>();
     for (const p of view.players) {
       const m = this.players[p.slot];
@@ -81,16 +73,8 @@ export class GameRenderer {
       m.group.visible = false;
       m.reset();
     });
-    this.ball.update(view.ballVisible && view.ball ? view.ball.pos : null, dt);
+    this.game?.update(view.scene, dt);
     this.renderer.render(this.scene, this.camera);
-  }
-
-  powerServe(): void {
-    this.ball.powerServe();
-  }
-
-  showBounce(pos: Vec3): void {
-    this.ball.showBounce(pos);
   }
 
   worldToScreen(p: Vec3): { x: number; y: number } {

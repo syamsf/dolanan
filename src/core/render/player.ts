@@ -1,24 +1,11 @@
-import {
-  CapsuleGeometry,
-  CircleGeometry,
-  CylinderGeometry,
-  DoubleSide,
-  Group,
-  Mesh,
-  MeshLambertMaterial,
-  RingGeometry,
-  SphereGeometry,
-  TorusGeometry,
-} from 'three';
-import type { MatchView } from '../../games/tennis/match.ts';
+import { CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, RingGeometry, SphereGeometry, type Object3D } from 'three';
+import type { CorePlayerView } from '../game.ts';
 
 export const TEAM_COLORS = ['#ff7a3d', '#3d8bff'] as const;
 
 const REST_ANGLE = 0.25;
 const BACK_ANGLE = -1.4;
 const FOLLOW_ANGLE = 2.0;
-
-type PlayerView = MatchView['players'][number];
 
 export class PlayerMesh {
   readonly group = new Group();
@@ -30,11 +17,10 @@ export class PlayerMesh {
   private placed = false;
   private bobT = 0;
 
-  constructor(team: 0 | 1) {
+  constructor(team: 0 | 1, racket: Object3D) {
     const color = TEAM_COLORS[team];
     const mat = new MeshLambertMaterial({ color });
     const skin = new MeshLambertMaterial({ color: '#f1c9a5' });
-    const grip = new MeshLambertMaterial({ color: '#6b7078' });
 
     const torso = new Mesh(new CapsuleGeometry(0.28, 0.7, 6, 14), mat);
     torso.position.y = 0.95;
@@ -47,26 +33,7 @@ export class PlayerMesh {
     this.arm.position.set(0.36, 1.35, 0);
     const arm = new Mesh(new CylinderGeometry(0.06, 0.06, 0.55, 8), mat);
     arm.position.y = -0.27;
-    const racket = new Group();
-    racket.position.y = -0.55;
-    racket.rotation.x = -Math.PI / 2; // racket's +y points forward (-z)
-    const handle = new Mesh(new CylinderGeometry(0.035, 0.035, 0.4, 8), grip);
-    handle.position.y = 0.2;
-    // a big, light frame with a faint string face so the racket reads from the far camera
-    const frameMat = new MeshLambertMaterial({ color: '#f4f1e8', emissive: '#555248' });
-    const frame = new Mesh(new TorusGeometry(0.24, 0.03, 8, 28), frameMat);
-    frame.rotation.y = Math.PI / 2; // vertical face
-    frame.scale.y = 1.25;
-    frame.position.y = 0.66;
-    const strings = new Mesh(
-      new CircleGeometry(0.24, 24),
-      new MeshLambertMaterial({ color: '#ffffff', emissive: '#777777', transparent: true, opacity: 0.35, side: DoubleSide }),
-    );
-    strings.rotation.y = Math.PI / 2;
-    strings.scale.y = 1.25;
-    strings.position.y = 0.66;
-    racket.add(handle, frame, strings);
-    for (const m of [arm, handle, frame]) m.castShadow = true;
+    arm.castShadow = true;
     this.arm.add(arm, racket);
     this.body.add(this.arm);
     this.group.add(this.body);
@@ -93,7 +60,7 @@ export class PlayerMesh {
     this.arm.rotation.x = REST_ANGLE;
   }
 
-  update(p: PlayerView, dt: number): void {
+  update(p: CorePlayerView, dt: number): void {
     this.group.position.set(p.pos.x, 0, p.pos.z);
     const speed = this.placed && dt > 0 ? Math.hypot(p.pos.x - this.lastX, p.pos.z - this.lastZ) / dt : 0;
     this.lastX = p.pos.x;
