@@ -37,6 +37,7 @@ the joining changes below.
 ## Non-goals
 
 - iPhone support, and any cross-platform framework.
+- On-screen play buttons (touch mode). Phones without a gyroscope can't play.
 - Play Store publishing, accounts, internet access, analytics.
 - Gameplay changes beyond those listed. Serve power from swing timing and picking front/back in
   doubles are **deferred until after a playtest**.
@@ -153,11 +154,10 @@ clientId are remembered (DataStore or SharedPreferences).
   `join` with the right `v` then gets the usual field checks. The app shows "Update the app — ask the host for the
   latest APK", or "Update the laptop game" if the app's `v` is higher. The reply can carry the
   server's `v` so the app knows which side is old: `{type:'error', reason:'outdated', v: 2}`.
-- **New phone message `{type:'ready'}`**, sent when calibration finishes (or touch mode is
-  chosen).
+- **New phone message `{type:'ready'}`**, sent when calibration finishes.
   - **Ready lifecycle (my call):**
     - The host clears a player's `ready` when the phone leaves.
-    - The app saves its calibration (neutral gravity, forehand axis, input mode) with the other
+    - The app saves its calibration (neutral gravity, forehand axis) with the other
       preferences. After a rejoin or an app restart it sends `ready` as soon as it is joined,
       without recalibrating.
     - The waiting screen has a "Recalibrate" button. It sends nothing until the new calibration
@@ -192,18 +192,19 @@ clientId are remembered (DataStore or SharedPreferences).
   the detector was written for. No negation (Ruling P is moot).
 - **New: active-swing timeout.** If a swing has been active for 1000 ms without dropping below
   60% of its peak, it is finished at that point, so the detector can't get stuck.
-- **Calibration flow** unchanged: hold still for 1 s, then one forehand swing. After 3 misses
-  the app offers touch mode.
-- **Touch fallback (my call): kept.** Some budget phones have no gyroscope. With no
-  `TYPE_GYROSCOPE`, the app goes straight to touch mode: on-screen fore/back buttons plus a
-  serve button, the same as today's touch pad.
+- **Calibration flow** unchanged: hold still for 1 s, then one forehand swing. After a miss
+  it says "Didn't catch that — swing a bit harder" and keeps waiting. A "Start over" link
+  restarts calibration from the hold-still step.
+- **Motion only, no on-screen play buttons (user's decision).** Swinging and serving are done
+  only by moving the phone. A phone with no `TYPE_GYROSCOPE` sees "This phone has no gyroscope,
+  so it can't be used as a racket" on launch and can't join. The `auto` swing side stays in the
+  protocol because the host's keyboard players use it.
 - **Left-handed toggle:** a switch on the join and waiting screens, remembered between
   sessions. When on, the app flips the side it reports (fore ↔ back; `auto` unchanged) before
-  sending. This applies to motion swings and to the touch-mode fore/back buttons. Calibration
+  sending. Calibration
   still records the player's real forehand. The host keeps assuming the
   forehand is on +x for team 0, so the flip makes a lefty's forehand read correctly.
-- **Serve:** a raise past 45° from neutral, edge-triggered as today, or a tap on the serve
-  button. Sent once per prompt.
+- **Serve:** a raise past 45° from neutral, edge-triggered as today. Sent once per prompt.
 
 ### One swing per ball (host simulation change)
 
@@ -229,8 +230,8 @@ keyboard players too, though they swing only once anyway.
 │ address ____ │        │   ◯ ◯ ◯      │       │ [Team A][B]  │       │  RAISE TO    │
 │ room   ____  │        │ then swing a │       │ ☐ Left-handed│       │   SERVE      │
 │ name   ____  │        │  forehand    │       │ waiting for  │       │ (flash: NICE)│
-│ ☐ Left-handed│        │ [Use buttons]│       │ the host…    │       │ [buttons in  │
-│ [  Join  ]   │        └──────────────┘       └──────────────┘       │  touch mode] │
+│ ☐ Left-handed│        │ [Start over] │       │ the host…    │       │              │
+│ [  Join  ]   │        └──────────────┘       └──────────────┘       │              │
 └──────────────┘                                                      └──────────────┘
 ```
 
