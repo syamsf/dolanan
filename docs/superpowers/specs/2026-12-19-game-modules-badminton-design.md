@@ -26,7 +26,7 @@ Tennis stays as it is. The playtest tuning (c94be32) is committed and kept.
 
 - Renaming the Android app, its package or its "Phone Tennis" wording. A later rename can happen once there are more games.
 - Runtime-loaded or third-party plugins. Games are compiled into the one host app.
-- Face-angle aiming in badminton. The tennis playtest showed the face angle at contact doesn't follow the player's intent yet.
+- Face-angle or gyro aiming in badminton. The tennis playtest showed the face angle at contact doesn't follow the player's intent yet. This work only **logs** candidate aim signals (Android change 6), so a later piece of work can pick one from real data. No swappable aim source is built now.
 - Best-of-three badminton matches, player switching of ends, or hall/venue choice.
 - Any change to tennis rules, physics, feel or the tennis tests' expectations.
 
@@ -206,6 +206,12 @@ All tennis sim tests (`tests/sim/*`) move along and pass unmodified, apart from 
 3. **UI:** the match screen shows "Swing to serve" for `serveSwing`, and keeps today's toss wording for `serve`.
 4. **Version:** bump the protocol version constant to 3.
 5. **Tests:** unit tests for tip (overhead, level and underhand poses), the codec, and the serveSwing behaviour, meaning no `ServeReady` is ever emitted.
+6. **Aim-signal logging (log only; nothing is sent or used).** This prepares the next aim design. Each detected swing's debug line (logcat tag `PhoneTennis`) gains three horizontal directions, each in degrees relative to the current aim forward (+ = right, `none` when unanchored or the direction is too vertical to read). Each one comes from the orientation track the detector already integrates from the rotation-vector seed with the gyro:
+   - `faceAt`: the racket-face heading at contact. This is today's `faceYaw` reading, shown even when it is rejected (for example, beyond the ±75° limit).
+   - `travel`: the direction the phone's top is moving at contact, the horizontal heading of `ω_world × tip_world`. Here `ω_world` is the gyro rate rotated into world coordinates and `tip_world` is device +Y in world coordinates, both averaged over the same ±20 ms contact window.
+   - `follow`: where the phone's top points at the end of the follow-through: its horizontal heading at the last tracked sample before the swing finishes (rotation back below the start threshold), or at most 300 ms after the peak.
+   - Plus `tip` (elevation of the top at contact) and `tipEnd` (at the end of the follow-through).
+   - Unit tests cover each direction for synthetic swings turning left and right, and `none` for a vertical direction.
 
 ### Badminton module
 
@@ -325,6 +331,8 @@ Hard AI smashes most high shuttles. Easy AI mostly clears and lifts.
 - **Protocol:** v3 fixtures, `tip` leniency, and `serveSwing` validation.
 
 **Android:** tip from known poses, `serveSwing` arming, codec round trips. `./gradlew test lint` stays green.
+
+**On device, aim data:** with logcat recording, 5 firm forehands each aimed LEFT, MIDDLE and RIGHT in a badminton match. The log then shows which of `faceAt`, `travel` and `follow` separates the three groups. That result feeds a later aim design and is not part of this work's acceptance.
 
 **On device:** a short badminton check on the user's phone (Solo vs AI):
 - overhead hard, then soft
