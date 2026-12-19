@@ -63,8 +63,11 @@ const POINT_PAUSE = 1.5;
 const SWING_ANIM = 0.35;
 /** Rally states kept so a late-arriving human swing is judged where the ball was when it was swung. */
 const HISTORY_SEC = 0.6;
-/** A swing misses unless the ball is within MOVE.reach + this of the hitter (horizontally) ... */
-const REACH_SLACK = 1.0;
+/**
+ * A swing misses unless the ball is within MOVE.reach + this of the hitter (horizontally) ...
+ * Humans get more: they can't steer their player, and their ±0.15 s aiming band must stay usable.
+ */
+const REACH_SLACK = { human: 2.0, ai: 1.0 } as const;
 /** ... and within the hitting heights widened by this. */
 const HEIGHT_SLACK = 0.1;
 
@@ -125,8 +128,8 @@ function aiSwingPoint(
   return best;
 }
 
-const inReach = (hitter: Vec3, ball: Vec3): boolean =>
-  dist2D(hitter, ball) <= MOVE.reach + REACH_SLACK &&
+const inReach = (hitter: Vec3, ball: Vec3, slack: number): boolean =>
+  dist2D(hitter, ball) <= MOVE.reach + slack &&
   ball.y >= MOVE.minHeight - HEIGHT_SLACK &&
   ball.y <= MOVE.maxHeight + HEIGHT_SLACK;
 
@@ -407,7 +410,8 @@ export class Match {
     const ball = s.ball.pos;
     this.swingAt.set(p.slot, this.t);
     if (teamOfZ(ball.z) !== p.team) return; // ball hasn't crossed yet: too early, a miss
-    if (!inReach(s.pos[this.players.indexOf(p)]!, ball)) return; // nowhere near the ball: a miss
+    const slack = this.isAi(p.slot) ? REACH_SLACK.ai : REACH_SLACK.human;
+    if (!inReach(s.pos[this.players.indexOf(p)]!, ball, slack)) return; // nowhere near the ball: a miss
     const res = resolveHit(
       { dt, power, side, expectedSide: o.expectedSide, shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode },
       this.rng,
@@ -499,7 +503,7 @@ export class Match {
     }
     const ball = this.ball!.pos;
     const legal = this.phase === 'rally' && teamOfZ(ball.z) === p.team;
-    if (!legal || (a.deferred && !inReach(p.pos, ball))) {
+    if (!legal || (a.deferred && !inReach(p.pos, ball, REACH_SLACK.ai))) {
       a.deferred = true;
       return;
     }

@@ -161,12 +161,36 @@ describe('match', () => {
     let ballThen = { ...m.view.ball!.pos };
     simulate(m.view.ball!, swingAt - m.time, (b) => void (ballThen = { ...b.pos }));
     expect(ballThen.z).toBeGreaterThan(0); // on slot 0's side: only reach can rule it out
-    expect(dist2D(ballThen, me.target)).toBeGreaterThan(MOVE.reach + 1.5);
+    expect(dist2D(ballThen, me.target)).toBeGreaterThan(MOVE.reach + 2.5); // beyond even a human's reach
     while (m.time < swingAt) ev.push(...m.step(STEP));
     m.input(0, { kind: 'swing', ageSec: m.time - swingAt, power: 0.7, side: 'auto', shot: 'flat' });
     const rest = run(m, 10, isPoint);
     expect(hitsFrom(rest, 0)).toHaveLength(0);
     expect(rest.find(isPoint)).toMatchObject({ type: 'point', team: 1 });
+  });
+
+  it('a human may hit 0.14 s early from beyond the AI reach (human reach slack 2 m vs AI 1 m)', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'ai' }, seed: 3 });
+    const ev = humanServe(m, 0);
+    expect(untilOwner(m, 0, ev)).toBe(true);
+    const c = contact(m, 0);
+    const swingAt = c.at - 0.14;
+    let ballThen = { ...m.view.ball!.pos };
+    let velThen = { ...m.view.ball!.vel };
+    simulate(m.view.ball!, swingAt - m.time, (b) => {
+      ballThen = { ...b.pos };
+      velThen = { ...b.vel };
+    });
+    // A normal-speed rally ball (~20 m/s), 2–3 m from the hitter: out of an AI's reach, in a human's.
+    expect(Math.hypot(velThen.x, velThen.z)).toBeGreaterThan(15);
+    expect(Math.hypot(velThen.x, velThen.z)).toBeLessThan(25);
+    const d = dist2D(ballThen, m.view.players[0]!.target);
+    expect(d).toBeGreaterThan(MOVE.reach + 1.0);
+    expect(d).toBeLessThan(MOVE.reach + 2.0);
+    while (m.time < swingAt) ev.push(...m.step(STEP));
+    m.input(0, { kind: 'swing', ageSec: m.time - swingAt, power: 0.7, side: 'auto', shot: 'flat' });
+    const hit = run(m, STEP).find((e) => e.type === 'hit' && e.slot === 0);
+    expect(hit).toMatchObject({ type: 'hit', slot: 0, timing: 'early' });
   });
 
   it('swing after the point is over does nothing and does not throw', () => {
