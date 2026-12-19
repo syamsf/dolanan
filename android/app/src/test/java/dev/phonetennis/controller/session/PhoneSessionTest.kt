@@ -1,0 +1,221 @@
+package dev.phonetennis.controller.session
+
+import dev.phonetennis.controller.join.JoinTarget
+import dev.phonetennis.controller.motion.Calibration
+import dev.phonetennis.controller.motion.Vec3
+import dev.phonetennis.controller.net.WsConnector
+import dev.phonetennis.controller.net.WsHandle
+import dev.phonetennis.controller.net.WsListener
+import dev.phonetennis.controller.protocol.PhoneMsg
+import dev.phonetennis.controller.protocol.ToPhone
+import dev.phonetennis.controller.protocol.encode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class FakeSocket(val url: String, val listener: WsListener) : WsHandle {
+    val sent = mutableListOf<String>()
+    var closed = false
+    override fun send(text: String): Boolean { sent += text; return true }
+    override fun close() { closed = true }
+}
+
+private class FakeConnector : WsConnector {
+    val sockets = mutableListOf<FakeSocket>()
+    val connectTimes = mutableListOf<Long>()
+    var now: () -> Long = { 0L }
+    override fun connect(url: String, listener: WsListener): WsHandle {
+        connectTimes += now()
+        return FakeSocket(url, listener).also { sockets += it }
+    }
+}
+
+private fun joined(room: String = "ABCD") = """{"type":"joined","room":"$room"}"""
+private fun stateJson(screen: String) =
+    """{"type":"state","screen":"$screen","slot":0,"team":0,"score":"0-0","prompt":null,"banner":null}"""
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PhoneSessionTest {
+    private val target = JoinTarget("10.0.0.5", 5173, "ABCD")
+    private val cal = Calibration(Vec3(0.0, 0.0, 9.8), Vec3(0.0, 1.0, 0.0))
+    private val ready = encode(PhoneMsg.Ready)
+
+    private fun TestScope.make(): Pair<PhoneSession, FakeConnector> {
+        val c = FakeConnector()
+        c.now = { currentTime }
+        return PhoneSession(c, { 555.0 }, backgroundScope) to c
+    }
+
+    @Test fun joinOpensUrlAndSendsJoin() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", null)
+        assertEquals("ws://10.0.0.5:5173/ws", c.sockets[0].url)
+        assertEquals(UiState.Connecting, s.ui.value)
+        c.sockets[0].listener.onOpen()
+        assertEquals(listOf(encode(PhoneMsg.Join(2, "ABCD", "Ann", "cid-1"))), c.sockets[0].sent)
+        assertTrue(c.sockets[0].sent[0].contains("\"v\":2"))
+    }
+
+    @Test fun joinedCalibratedSendsReadyAndWaits() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage(joined())
+        assertEquals("""{"type":"ready"}""", c.sockets[0].sent.last())
+        assertEquals(UiState.Waiting(null), s.ui.value)
+    }
+
+    @Test fun joinedUncalibratedNeedsCalibrationThenReady() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", null)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage(joined())
+        assertEquals(UiState.NeedsCalibration, s.ui.value)
+        assertEquals(1, c.sockets[0].sent.size)
+        s.calibrated(cal)
+        assertEquals(ready, c.sockets[0].sent.last())
+        assertEquals(UiState.Waiting(null), s.ui.value)
+    }
+
+    @Test fun pingAnsweredWithPong() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage("""{"type":"ping","id":7,"h0":100}""")
+        assertEquals(encode(PhoneMsg.Pong(7.0, 100.0, 555.0)), c.sockets[0].sent.last())
+    }
+
+    @Test fun dropReconnectsOnScheduleAndRejoins() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage(joined())
+        c.sockets[0].listener.onClosed()
+        assertEquals(UiState.Reconnecting, s.ui.value)
+        // each attempt fails immediately; the 13th is left open
+        var guard = 0
+        while (c.sockets.size < 13 && guard++ < 100) {
+            advanceTimeBy(500); runCurrent()
+            val last = c.sockets.last()
+            if (c.sockets.size in 2..12 && !last.closed) last.listener.onClosed()
+        }
+        // attempts at 1000, 2000, ... 10000 then every 3000
+        assertEquals(listOf(0L, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 13000, 16000),
+            c.connectTimes.take(13))
+        val sock = c.sockets.last()
+        sock.listener.onOpen()
+        assertEquals(encode(PhoneMsg.Join(2, "ABCD", "Ann", "cid-1")), sock.sent[0])
+        sock.listener.onMessage(joined())
+        assertEquals(ready, sock.sent.last())
+        assertEquals(UiState.Waiting(null), s.ui.value)
+    }
+
+    @Test fun fatalFullThenCloseNoRetry() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage("""{"type":"error","reason":"full"}""")
+        c.sockets[0].listener.onClosed()
+        assertEquals(UiState.Fatal("This game already has 4 players"), s.ui.value)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(1, c.sockets.size)
+    }
+
+    @Test fun otherFatalTexts() = runTest {
+        val cases = mapOf(
+            """{"type":"error","reason":"noRoom"}""" to "Room not found — check the code on the big screen",
+            """{"type":"error","reason":"hostLeft"}""" to "Game closed on the big screen",
+            """{"type":"error","reason":"outdated","v":3}""" to "Update the app — ask the host for the latest APK",
+            """{"type":"error","reason":"outdated","v":1}""" to "Update the laptop game",
+            """{"type":"error","reason":"outdated"}""" to "Update the app — ask the host for the latest APK",
+        )
+        for ((json, text) in cases) {
+            val (s, c) = make()
+            s.join(target, "Ann", "cid-1", cal)
+            c.sockets[0].listener.onOpen()
+            c.sockets[0].listener.onMessage(json)
+            assertEquals(json, UiState.Fatal(text), s.ui.value)
+        }
+    }
+
+    @Test fun outdatedHostIsLaptopText() = runTest {
+        // v < PROTOCOL_VERSION means the laptop is old; v >= means the app is old
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage("""{"type":"error","reason":"outdated","v":1}""")
+        assertEquals(UiState.Fatal("Update the laptop game"), s.ui.value)
+    }
+
+    @Test fun badMessageIgnored() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage("""{"type":"error","reason":"badMessage"}""")
+        assertEquals(UiState.Connecting, s.ui.value)
+    }
+
+    @Test fun pauseClosesWithoutReconnectResumeRejoins() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage(joined())
+        s.pause()
+        assertTrue(c.sockets[0].closed)
+        c.sockets[0].listener.onClosed()
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(1, c.sockets.size)
+        s.resume()
+        assertEquals(2, c.sockets.size)
+        c.sockets[1].listener.onOpen()
+        assertEquals(encode(PhoneMsg.Join(2, "ABCD", "Ann", "cid-1")), c.sockets[1].sent[0])
+        c.sockets[1].listener.onMessage(joined())
+        assertEquals(ready, c.sockets[1].sent.last())
+    }
+
+    @Test fun stateRouting() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage(joined())
+        c.sockets[0].listener.onMessage(stateJson("paused"))
+        assertTrue(s.ui.value is UiState.Match)
+        c.sockets[0].listener.onMessage(stateJson("match"))
+        assertTrue(s.ui.value is UiState.Match)
+        c.sockets[0].listener.onMessage(stateJson("results"))
+        assertTrue(s.ui.value is UiState.Results)
+        c.sockets[0].listener.onMessage(stateJson("lobby"))
+        assertTrue(s.ui.value is UiState.Waiting)
+    }
+
+    @Test fun hitsAreEmitted() = runTest {
+        val (s, c) = make()
+        val got = mutableListOf<ToPhone.Hit>()
+        backgroundScope.launchCollect(s, got)
+        runCurrent()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage("""{"type":"hit","quality":"perfect"}""")
+        runCurrent()
+        assertEquals(listOf(ToPhone.Hit("perfect")), got)
+    }
+
+    @Test fun leaveReturnsToJoin() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        s.leave()
+        assertEquals(UiState.Join(null), s.ui.value)
+        assertTrue(c.sockets[0].closed)
+    }
+}
+
+private fun kotlinx.coroutines.CoroutineScope.launchCollect(s: PhoneSession, into: MutableList<ToPhone.Hit>) {
+    this.launch { s.hits.collect { into += it } }
+}
