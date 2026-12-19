@@ -28,12 +28,17 @@ export class HostNet {
       if (m && typeof m === 'object') this.onMsg(m);
     });
     // The relay drops the room with the host socket, so there is no reconnect: the page reloads.
-    ws.addEventListener('close', () => this.onClose());
+    ws.addEventListener('close', () => {
+      this.queue = [];
+      this.onClose();
+    });
   }
 
   send(m: HostMsg): void {
     const raw = JSON.stringify(m);
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(raw);
+    const state = this.ws?.readyState;
+    if (state === WebSocket.OPEN) this.ws!.send(raw);
+    else if (state === WebSocket.CLOSING || state === WebSocket.CLOSED) return; // nothing will deliver it
     else this.queue.push(raw);
   }
 

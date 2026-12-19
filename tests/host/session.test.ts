@@ -14,7 +14,7 @@ function run(s: MatchSession, from: number, sec: number): number {
   let now = from;
   for (let i = 0; i < Math.round(sec / DT); i++) {
     now += DT * 1000;
-    s.step(DT, now);
+    s.step(DT);
   }
   return now;
 }
@@ -22,21 +22,21 @@ function run(s: MatchSession, from: number, sec: number): number {
 describe('MatchSession', () => {
   it('prompts the human server in serveWait and starts the toss on serveReady', () => {
     const s = solo();
-    expect(s.phoneState(0, 0)).toMatchObject({ screen: 'match', slot: 0, team: 0, prompt: 'serve', banner: null });
-    expect(s.phoneState(null, 0)).toMatchObject({ slot: null, team: null, prompt: null, banner: 'Watching' });
+    expect(s.phoneState(0)).toMatchObject({ screen: 'match', slot: 0, team: 0, prompt: 'serve', banner: null });
+    expect(s.phoneState(null)).toMatchObject({ slot: null, team: null, prompt: null, banner: 'Watching' });
     s.input(0, { kind: 'serveReady' });
-    s.step(DT, 0);
+    s.step(DT);
     expect(s.view.phase).toBe('toss');
-    expect(s.phoneState(0, 0).prompt).toBeNull();
+    expect(s.phoneState(0).prompt).toBeNull();
   });
 
   it('a human leaving pauses with a waiting banner; after 10 s the AI takes over and play resumes', () => {
     const s = solo();
-    s.left(0, 1000);
-    s.step(DT, 1000);
+    s.left(0);
+    s.step(DT);
     expect(s.view.paused).toBe(true);
-    expect(s.waitingFor(1000)).toEqual({ name: 'Ann', secondsLeft: 10 });
-    expect(s.phoneState(0, 1000)).toMatchObject({ screen: 'paused', banner: 'Waiting for Ann\u2026', prompt: null });
+    expect(s.waitingFor()).toEqual({ name: 'Ann', secondsLeft: 10 });
+    expect(s.phoneState(0)).toMatchObject({ screen: 'paused', banner: 'Waiting for Ann\u2026', prompt: null });
     const t = s.view.score.servesTaken;
     run(s, 1000, 9.9);
     expect(s.view.paused).toBe(true);
@@ -50,23 +50,23 @@ describe('MatchSession', () => {
 
   it('rejoining while awaited unpauses at once and keeps the human in control', () => {
     const s = solo();
-    s.left(0, 0);
-    s.step(DT, 0);
+    s.left(0);
+    s.step(DT);
     s.joined(0, 'Ann');
-    s.step(DT, 20);
+    s.step(DT);
     expect(s.view.paused).toBe(false);
     expect(s.isHuman(0)).toBe(true);
-    expect(s.phoneState(0, 20).prompt).toBe('serve');
+    expect(s.phoneState(0).prompt).toBe('serve');
   });
 
   it('rejoining after the takeover hands the slot back at the next serveWait', () => {
     const s = solo();
-    s.left(0, 0);
+    s.left(0);
     let now = run(s, 0, 10.1);
     expect(s.isHuman(0)).toBe(false);
     for (let i = 0; i < 600 && s.view.phase === 'serveWait'; i++) now = run(s, now, DT); // the AI tosses
     s.joined(0, 'Ann');
-    expect(s.phoneState(0, now).banner).toBe('You\u2019re back in at the next serve');
+    expect(s.phoneState(0).banner).toBe('You\u2019re back in at the next serve');
     for (let i = 0; i < 6000 && s.view.phase !== 'serveWait'; i++) now = run(s, now, DT);
     expect(s.view.phase).toBe('serveWait');
     now = run(s, now, DT);
@@ -75,9 +75,20 @@ describe('MatchSession', () => {
 
   it('a phone in a slot outside the match is a spectator', () => {
     const s = solo();
-    s.left(1, 0);
-    s.step(DT, 0);
+    s.left(1);
+    s.step(DT);
     expect(s.view.paused).toBe(false);
-    expect(s.phoneState(1, 0)).toMatchObject({ slot: null, team: null, banner: 'Watching' });
+    expect(s.phoneState(1)).toMatchObject({ slot: null, team: null, banner: 'Watching' });
+  });
+
+  it('counts the takeover wait in match time, not wall time (a hidden tab freezes the loop)', () => {
+    const s = solo();
+    s.left(0);
+    s.step(DT);
+    // the tab is hidden for minutes: no steps run, so the wait must not shrink
+    expect(s.waitingFor()).toEqual({ name: 'Ann', secondsLeft: 10 });
+    run(s, 0, 5);
+    expect(s.waitingFor()?.secondsLeft).toBe(5);
+    expect(s.isHuman(0)).toBe(true);
   });
 });

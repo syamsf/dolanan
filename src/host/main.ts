@@ -154,17 +154,23 @@ function onServer(m: ServerToHost): void {
         .then(async ({ lanIp }) => {
           url = joinUrl(lanIp, location.hostname, location.port, m.room);
           changed();
-          qr = await QRCode.toDataURL(url, { width: 280, margin: 1 });
-          changed();
+          try {
+            qr = await QRCode.toDataURL(url, { width: 280, margin: 1 });
+            changed();
+          } catch (err) {
+            console.error('QR code failed; the join URL is still shown', err);
+          }
         });
       break;
     case 'phoneJoined':
+      if (isKeyboard(m.clientId)) break; // keyboard ids are the host's own; a phone can't claim one
       phoneJoined(m.clientId, m.name);
       break;
     case 'phoneLeft':
       phoneLeft(m.clientId);
       break;
     case 'fromPhone':
+      if (isKeyboard(m.clientId)) break;
       fromPhone(m.clientId, m.msg);
       break;
   }
@@ -188,7 +194,7 @@ function phoneLeft(clientId: string): void {
   } else {
     lobby.leave(clientId);
     const slot = slotOf(clientId);
-    if (screen === 'match' && slot >= 0) session.left(slot, performance.now());
+    if (screen === 'match' && slot >= 0) session.left(slot);
   }
   changed();
 }
@@ -234,11 +240,10 @@ function pingAll(): void {
 /** Send each phone its own `state` when it differs from what it last got. */
 function pushStates(): void {
   if (screen === 'title') return;
-  const now = performance.now();
   for (const p of lobby.players()) {
     if (!p.connected || isKeyboard(p.clientId)) continue;
     const slot = p.slot >= 0 ? p.slot : null;
-    const state = screen === 'lobby' ? lobbyState(slot) : session.phoneState(slot, now);
+    const state = screen === 'lobby' ? lobbyState(slot) : session.phoneState(slot);
     const json = JSON.stringify(state);
     if (sentState.get(p.clientId) === json) continue;
     sentState.set(p.clientId, json);
@@ -253,7 +258,13 @@ bindKeyboard(
   () => {
     if (screen !== 'lobby') return;
     const next = KEYBOARD_PLAYERS.find(([id]) => !findPlayer(id));
-    if (next) phoneJoined(next[0], next[1]);
+    if (!next) return;
+    const second = KEYBOARD_PLAYERS.some(([id]) => findPlayer(id));
+    phoneJoined(next[0], next[1]);
+    if (second && lobby.mode === 'doubles') {
+      lobby.pickTeam(next[0], 1); // the second keyboard player takes the other team
+      changed();
+    }
   },
 );
 
@@ -295,7 +306,7 @@ function onEvents(events: MatchEvent[]): void {
   }
 }
 
-function updateHud(now: number): void {
+function updateHud(): void {
   const view = session.view;
   labels = labels.filter((l) => l.node.isConnected);
   for (const l of labels) {
@@ -315,7 +326,7 @@ function updateHud(now: number): void {
         connected: p.connected,
       })),
   );
-  const wait = session.waitingFor(now);
+  const wait = session.waitingFor();
   hud.setWaiting(wait && `Waiting for ${wait.name}\u2026\nAI takes over in ${wait.secondsLeft} s`);
 }
 
@@ -324,12 +335,11 @@ function frame(t: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(Math.max((t - last) / 1000, 0), MAX_DT);
   last = t;
-  const now = performance.now();
-  const events = session.step(dt, now);
+  const events = session.step(dt);
   renderer.render(session.view, dt);
   if (live) {
     onEvents(events);
-    updateHud(now);
+    updateHud();
     pushStates();
   } else if (session.view.phase === 'matchOver') {
     session = aiSession();

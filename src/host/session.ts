@@ -18,6 +18,8 @@ export class MatchSession {
   private readonly slots: number[];
   private readonly names = new Map<number, string>();
   private current: MatchView;
+  /** Match time in ms: advances only while the loop runs, so a hidden tab doesn't burn the takeover wait. */
+  private clock = 0;
 
   /** `names`: the human player in each slot. */
   constructor(readonly cfg: MatchConfig, names: Record<number, string>) {
@@ -45,10 +47,10 @@ export class MatchSession {
     if (this.inMatch(slot)) this.match.input(slot, i);
   }
 
-  /** The phone holding `slot` disconnected at `now` (ms). */
-  left(slot: number, now: number): void {
+  /** The phone holding `slot` disconnected. */
+  left(slot: number): void {
     if (!this.inMatch(slot)) return;
-    this.takeover.leave(slot, now);
+    this.takeover.leave(slot, this.clock);
     this.match.setPaused(this.takeover.paused);
   }
 
@@ -60,8 +62,9 @@ export class MatchSession {
     this.match.setPaused(this.takeover.paused);
   }
 
-  step(dt: number, now: number): MatchEvent[] {
-    for (const s of this.takeover.tick(now)) this.match.setController(s, 'ai');
+  step(dt: number): MatchEvent[] {
+    this.clock += dt * 1000;
+    for (const s of this.takeover.tick(this.clock)) this.match.setController(s, 'ai');
     this.match.setPaused(this.takeover.paused);
     for (const s of this.takeover.promote(this.current.phase)) this.match.setController(s, 'human');
     const events = this.match.step(dt);
@@ -70,14 +73,14 @@ export class MatchSession {
   }
 
   /** The first player the match is paused for, and the seconds until the AI takes over. */
-  waitingFor(now: number): { name: string; secondsLeft: number } | null {
+  waitingFor(): { name: string; secondsLeft: number } | null {
     const w = this.takeover.waiting()[0];
     if (!w) return null;
-    return { name: this.names.get(w.slot) ?? 'player', secondsLeft: Math.max(0, Math.ceil((w.deadline - now) / 1000)) };
+    return { name: this.names.get(w.slot) ?? 'player', secondsLeft: Math.max(0, Math.ceil((w.deadline - this.clock) / 1000)) };
   }
 
   /** The `state` for the phone in `slot` (null: benched). */
-  phoneState(slot: number | null, now: number): PhoneState {
+  phoneState(slot: number | null): PhoneState {
     const v = this.current;
     const mine = slot !== null && this.inMatch(slot) ? slot : null;
     const team = mine === null ? null : teamOf(mine);
@@ -87,7 +90,7 @@ export class MatchSession {
         prompt: null, banner: `${TEAM_NAME[v.score.winner]} wins!`,
       };
     }
-    const wait = this.waitingFor(now);
+    const wait = this.waitingFor();
     const serve = !wait && mine !== null && v.phase === 'serveWait' && v.serverSlot === mine && this.isHuman(mine);
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;

@@ -87,9 +87,10 @@ export class Sfx {
 
   private noiseThrough(g: GainNode, f: { type: BiquadFilterType; freq: number; q?: number }, t: number, dur: number): void {
     const src = this.ctx!.createBufferSource();
-    src.buffer = this.noiseBuf;
+    const buf = this.noiseBuf!;
+    src.buffer = buf;
     src.connect(this.filter(f, g));
-    src.start(t, Math.random(), dur);
+    src.start(t, Math.random() * Math.max(0, buf.duration - dur), dur);
   }
 
   private noise(dur: number, gain: number, f: { type: BiquadFilterType; freq: number }): void {
