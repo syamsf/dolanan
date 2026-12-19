@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "apk": "node scripts/apk.mjs",
+    "apk:keygen": "node scripts/apk-keygen.mjs"
   },
   "dependencies": {
     "qrcode": "1.5.4",
