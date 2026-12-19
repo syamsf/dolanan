@@ -138,6 +138,12 @@ const SOLVE = {
   minSpeed: 1,
   maxSpeed: 70,
   maxTime: 6,
+  /** Non-lob shapes never peak higher than this; it wins over net clearance. */
+  maxApex: 8,
+  /** Clearance shrinks linearly within this distance of the net ... */
+  nearNetRamp: 3,
+  /** ... down to this fraction of the shape's clearance. */
+  minClearanceScale: 0.15,
 } as const;
 
 interface Flight {
@@ -217,7 +223,9 @@ function solveShape(from: Vec3, target: Vec3, shape: Shape): Ball {
   const dist = Math.hypot(dx, dz);
   const ux = dist > 1e-6 ? dx / dist : 0;
   const uz = dist > 1e-6 ? dz / dist : from.z > 0 ? -1 : 1;
-  const clearance = 'clearance' in shape ? shape.clearance : COURT.ballRadius;
+  // Volleys near the net only need a fraction of the shape's clearance.
+  const nearNetScale = clamp(Math.abs(from.z) / SOLVE.nearNetRamp, SOLVE.minClearanceScale, 1);
+  const clearance = 'clearance' in shape ? shape.clearance * nearNetScale : COURT.ballRadius;
   const speedFor = (elev: number) => solveSpeed(from, ux, uz, dist, elev, shape.spin, clearance);
 
   // A shot that never crosses the net has no clearance to meet: just hit the target.
@@ -228,12 +236,16 @@ function solveShape(from: Vec3, target: Vec3, shape: Shape): Ball {
   const shapeErr = (f: Flight): number => {
     if (f.net || f.netBlocked || f.reach < dist - SOLVE.landTol) return -Infinity; // too low / cannot reach
     if ('apex' in shape) return f.apex - shape.apex;
+    if (f.apex > SOLVE.maxApex) return f.apex - SOLVE.maxApex; // too high, whatever the clearance
     return f.crossMargin ?? -Infinity;
   };
+  // Lower is better. Priority: within the apex cap, then landing on target without
+  // touching the net, then matching the shape.
   const score = (f: Flight): number => {
     const land = Math.abs(f.reach - dist);
     const err = Math.abs(shapeErr(f));
-    return (f.net || land > SOLVE.landTol ? 1000 + land : 0) + (Number.isFinite(err) ? err : 100);
+    const overCap = !('apex' in shape) && f.apex > SOLVE.maxApex ? 10_000 + f.apex : 0;
+    return overCap + (f.net || land > SOLVE.landTol ? 1000 + land : 0) + (Number.isFinite(err) ? err : 100);
   };
 
   let lo = 'apex' in shape ? 0.2 : -0.7;

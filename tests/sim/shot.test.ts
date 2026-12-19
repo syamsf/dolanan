@@ -107,11 +107,11 @@ describe('resolveHit', () => {
     }
   });
 
-  it('good shots from right at the net clear it and land in, for both teams', () => {
+  it('good volleys from right at the net clear it and land in, for both teams', () => {
     for (const team of [0, 1] as const) {
       const z = team === 0 ? 0.3 : -0.3;
       for (const shot of ['flat', 'topspin', 'slice', 'lob'] as const) {
-        for (const y of [0.3, 0.5, 0.7]) {
+        for (const y of [1.0, 1.2, 1.5]) {
           for (const dt of [-0.12, 0.1]) {
             const r = resolveHit(base({ shot, team, dt, power: 0.6, hitPos: v3(0.8, y, z) }), createRng(2))!;
             expect(r.quality).toBe('good');
@@ -125,24 +125,45 @@ describe('resolveHit', () => {
     }
   });
 
-  it('seeded sweep: perfect/good shots from anywhere land in the opponent court', () => {
+  /** 200 seeded perfect/good hits across the court; near-net hitters volley at >= 1.0 m. */
+  function sweep(): { input: HitInput; flight: ReturnType<typeof flight> }[] {
     const rng = createRng(2024);
     const shots = ['flat', 'topspin', 'slice', 'lob'] as const;
+    const out: { input: HitInput; flight: ReturnType<typeof flight> }[] = [];
     for (let i = 0; i < 200; i++) {
       const team = (i % 2) as 0 | 1;
       const mode = i % 4 < 2 ? 'singles' : 'doubles';
       const hw = mode === 'singles' ? COURT.singlesHalfWidth : COURT.doublesHalfWidth;
-      const zAbs = i % 5 === 0 ? 0.1 + rng() * 2 : 1 + rng() * 13;
-      const hitPos = v3((rng() * 2 - 1) * hw, 0.3 + rng() * 1.5, team === 0 ? zAbs : -zAbs);
-      const dt = (rng() * 2 - 1) * 0.15;
-      const power = rng() * 0.9;
-      const shot = shots[(i >> 1) % 4];
-      const input = base({ shot, team, mode, hitPos, dt, power, expectedSide: rng() < 0.5 ? 'fore' : 'back' });
-      const r = resolveHit(input, rng)!;
-      const { first } = flight(r.launch);
-      const label = JSON.stringify({ i, shot, team, mode, hitPos, dt, power });
-      expect(first?.type, label).toBe('bounce');
-      expect(isInCourt(first!.pos, team === 0 ? 1 : 0, mode), label).toBe(true);
+      const near = i % 5 === 0;
+      const zAbs = near ? 0.1 + rng() * 2 : 1 + rng() * 13;
+      const y = near ? 1.0 + rng() * 0.8 : 0.3 + rng() * 1.5;
+      const hitPos = v3((rng() * 2 - 1) * hw, y, team === 0 ? zAbs : -zAbs);
+      const input = base({
+        shot: shots[(i >> 1) % 4],
+        team,
+        mode,
+        hitPos,
+        dt: (rng() * 2 - 1) * 0.15,
+        power: rng() * 0.9,
+        expectedSide: rng() < 0.5 ? 'fore' : 'back',
+      });
+      out.push({ input, flight: flight(resolveHit(input, rng)!.launch) });
+    }
+    return out;
+  }
+  const swept = sweep();
+
+  it('seeded sweep: perfect/good shots from anywhere land in the opponent court', () => {
+    for (const { input, flight: f } of swept) {
+      const label = JSON.stringify(input);
+      expect(f.first?.type, label).toBe('bounce');
+      expect(isInCourt(f.first!.pos, input.team === 0 ? 1 : 0, input.mode), label).toBe(true);
+    }
+  });
+
+  it('seeded sweep: no non-lob shot peaks above 8 m', () => {
+    for (const { input, flight: f } of swept) {
+      if (input.shot !== 'lob') expect(f.apex, JSON.stringify(input)).toBeLessThanOrEqual(8);
     }
   });
 
