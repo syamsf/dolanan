@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 // Swing and serve times come from the triggering sensor event, converted to that clock.
 // The host converts them to its own clock with its clock-offset estimate.
 
-const val PROTOCOL_VERSION = 2
+const val PROTOCOL_VERSION = 3
 
 private val SIDES = setOf("fore", "back", "auto")
 private val SHOTS = setOf("flat", "topspin", "lob", "slice")
@@ -30,7 +30,7 @@ sealed interface PhoneMsg {
     data class Join(val v: Int, val room: String, val name: String, val clientId: String) : PhoneMsg
 
     @Serializable @SerialName("swing")
-    data class Swing(val t: Double, val power: Double, val side: String, val shot: String, val aim: Double? = null) : PhoneMsg
+    data class Swing(val t: Double, val power: Double, val side: String, val shot: String, val aim: Double? = null, val tip: Double? = null) : PhoneMsg
 
     @Serializable @SerialName("serveReady")
     data class ServeReady(val t: Double) : PhoneMsg
@@ -53,7 +53,7 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
     val ok = when (m) {
         is PhoneMsg.Join -> ROOM.matches(m.room.trim().uppercase()) && CLIENT_ID.matches(m.clientId)
         is PhoneMsg.Swing -> m.power in 0.0..1.0 && m.side in SIDES && m.shot in SHOTS &&
-            (m.aim == null || m.aim in -90.0..90.0)
+            (m.aim == null || m.aim in -90.0..90.0) && (m.tip == null || m.tip in -90.0..90.0)
         is PhoneMsg.PickTeam -> m.team == 0 || m.team == 1
         is PhoneMsg.ServeReady, is PhoneMsg.Pong, PhoneMsg.Ready -> true
     }
@@ -91,7 +91,7 @@ fun decodeToPhone(raw: String): ToPhone? {
     val ok = when (m) {
         is ToPhone.State ->
             m.screen in SCREENS && (m.team == null || m.team == 0 || m.team == 1) &&
-                (m.prompt == null || m.prompt == "serve")
+                (m.prompt == null || m.prompt == "serve" || m.prompt == "serveSwing")
         is ToPhone.Hit -> m.quality in QUALITIES
         is ToPhone.Joined, is ToPhone.Error, is ToPhone.Ping -> true
     }

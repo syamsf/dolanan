@@ -197,10 +197,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun onSample(s: MotionSample) {
         setupRun?.let { return setupStep(it, s) }
         val u = session.ui.value
-        val prompt = u is UiState.Match && u.state.prompt == "serve"
+        val prompt = (u as? UiState.Match)?.state?.prompt
+        val serving = prompt == "serve"
         val out = synchronized(pipelineLock) {
             val p = pipeline ?: return
-            if (prompts.shouldRearm(prompt)) p.onPromptChanged(false)
+            if (prompts.shouldRearm(serving)) p.onPromptChanged(false)
             if (u is UiState.Waiting) {
                 p.observe(s)
                 return

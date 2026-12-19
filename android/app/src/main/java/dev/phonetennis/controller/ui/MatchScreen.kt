@@ -37,6 +37,12 @@ fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
                     style = MaterialTheme.typography.headlineMedium, color = Ball, textAlign = TextAlign.Center,
                 )
             }
+            if (state.prompt == "serveSwing") {
+                Text(
+                    "Swing to serve",
+                    style = MaterialTheme.typography.headlineMedium, color = Ball, textAlign = TextAlign.Center,
+                )
+            }
             state.banner?.let { Text(it, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center) }
         }
         Box(

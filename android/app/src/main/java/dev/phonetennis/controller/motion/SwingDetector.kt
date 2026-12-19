@@ -17,6 +17,8 @@ data class DetectedSwing(
     val elevDeg: Double = 0.0,
     /** Racket face elevation at contact, degrees above the horizon; null without a rotation vector. */
     val faceElevDeg: Double? = null,
+    /** Degrees the phone's top points above the horizon at contact (up on an overhead, down underhand); null without a rotation vector. */
+    val tipDeg: Double? = null,
 )
 
 object SwingConfig {
@@ -57,6 +59,12 @@ internal fun signedTilt(gPre: Vec3, neutral: Vec3): Double {
 internal fun faceElevation(contact: Quat, side: String): Double {
     val face = contact.rotate(Vec3(0.0, 0.0, if (side == "fore") 1.0 else -1.0))
     return Math.toDegrees(asin(face.z.coerceIn(-1.0, 1.0)))
+}
+
+/** Degrees the phone's top (device +Y) points above the horizon. */
+internal fun tipElevation(contact: Quat): Double {
+    val top = contact.rotate(Vec3(0.0, 1.0, 0.0))
+    return Math.toDegrees(asin(top.z.coerceIn(-1.0, 1.0)))
 }
 
 class SwingDetector(private val cal: Calibration) {
@@ -170,7 +178,7 @@ class SwingDetector(private val cal: Calibration) {
         lastPeakT = a.peakSample.t
         val g = a.startGrav.length()
         val elev = if (g == 0.0) 0.0 else Math.toDegrees(asin((a.startGrav.z / g).coerceIn(-1.0, 1.0)))
-        return DetectedSwing(peakT, power, side, shot, contact, a.peak, tilt, elev, faceElev)
+        return DetectedSwing(peakT, power, side, shot, contact, a.peak, tilt, elev, faceElev, contact?.let { tipElevation(it) })
     }
 }
 

@@ -115,4 +115,18 @@ class SwingDetectorTest {
         assertEquals("slice", shotWithFace(-35.0))
         assertEquals("topspin", shotWithFace(0.0))
     }
+
+    @Test fun tipFollowsThePhoneTop() {
+        // Spin about the top axis so the swing leaves device +Y where the seed pose put it.
+        val top = Vec3(0.0, 1.0, 0.0)
+        fun tipFor(deg: Double): Double {
+            val d = SwingDetector(Calibration(UP, top))
+            val seed = Quat.axisAngle(Vec3(1.0, 0.0, 0.0), deg)
+            return trace(1000.0, top, 200, UP).map { it.copy(rot = seed) }
+                .mapNotNull { d.push(it) }.single().tipDeg!!
+        }
+        assertEquals(90.0, tipFor(90.0), 3.0)
+        assertEquals(0.0, tipFor(0.0), 3.0)
+        assertEquals(-45.0, tipFor(-45.0), 3.0)
+    }
 }

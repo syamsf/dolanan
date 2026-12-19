@@ -6,6 +6,7 @@ import dev.phonetennis.controller.motion.Vec3
 import dev.phonetennis.controller.net.WsConnector
 import dev.phonetennis.controller.net.WsHandle
 import dev.phonetennis.controller.net.WsListener
+import dev.phonetennis.controller.protocol.PROTOCOL_VERSION
 import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.protocol.ToPhone
 import dev.phonetennis.controller.protocol.encode
@@ -59,8 +60,8 @@ class PhoneSessionTest {
         assertEquals("ws://10.0.0.5:5173/ws", c.sockets[0].url)
         assertEquals(UiState.Connecting, s.ui.value)
         c.sockets[0].listener.onOpen()
-        assertEquals(listOf(encode(PhoneMsg.Join(2, "ABCD", "Ann", "cid-1"))), c.sockets[0].sent)
-        assertTrue(c.sockets[0].sent[0].contains("\"v\":2"))
+        assertEquals(listOf(encode(PhoneMsg.Join(PROTOCOL_VERSION, "ABCD", "Ann", "cid-1"))), c.sockets[0].sent)
+        assertTrue(c.sockets[0].sent[0].contains("\"v\":3"))
     }
 
     @Test fun secondJoinClosesOldSocket() = runTest {
@@ -179,7 +180,7 @@ class PhoneSessionTest {
             c.connectTimes.take(13))
         val sock = c.sockets.last()
         sock.listener.onOpen()
-        assertEquals(encode(PhoneMsg.Join(2, "ABCD", "Ann", "cid-1")), sock.sent[0])
+        assertEquals(encode(PhoneMsg.Join(PROTOCOL_VERSION, "ABCD", "Ann", "cid-1")), sock.sent[0])
         sock.listener.onMessage(joined())
         assertEquals(ready, sock.sent.last())
         assertEquals(UiState.Waiting(null), s.ui.value)
@@ -260,7 +261,7 @@ class PhoneSessionTest {
         s.resume()
         assertEquals(2, c.sockets.size)
         c.sockets[1].listener.onOpen()
-        assertEquals(encode(PhoneMsg.Join(2, "ABCD", "Ann", "cid-1")), c.sockets[1].sent[0])
+        assertEquals(encode(PhoneMsg.Join(PROTOCOL_VERSION, "ABCD", "Ann", "cid-1")), c.sockets[1].sent[0])
         c.sockets[1].listener.onMessage(joined())
         assertEquals(ready, c.sockets[1].sent.last())
     }

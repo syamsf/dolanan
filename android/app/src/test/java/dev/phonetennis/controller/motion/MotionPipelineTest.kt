@@ -23,15 +23,15 @@ class MotionPipelineTest {
 
     @Test fun flickWithServePromptEmitsOnlyServeReady() {
         val p = MotionPipeline(CAL, { false })
-        val msgs = flick().flatMap { p.push(it, true) }
+        val msgs = flick().flatMap { p.push(it, "serve") }
         assertEquals(1, msgs.size)
         assertTrue(msgs[0] is PhoneMsg.ServeReady)
     }
 
     @Test fun swingAfterFlickProducesSwing() {
         val p = MotionPipeline(CAL, { false })
-        val msgs = flick().flatMap { p.push(it, true) } +
-            trace(1200.0, FORE, 200, pose(95.0), 1000).flatMap { p.push(it, true) }
+        val msgs = flick().flatMap { p.push(it, "serve") } +
+            trace(1200.0, FORE, 200, pose(95.0), 1000).flatMap { p.push(it, "serve") }
         assertEquals(2, msgs.size)
         assertTrue(msgs[0] is PhoneMsg.ServeReady)
         assertEquals("fore", (msgs[1] as PhoneMsg.Swing).side)
@@ -39,24 +39,24 @@ class MotionPipelineTest {
 
     @Test fun swingWithoutServePromptIgnoresToss() {
         val p = MotionPipeline(CAL, { false })
-        val msgs = flick().flatMap { p.push(it, false) }
+        val msgs = flick().flatMap { p.push(it, null) }
         assertTrue(msgs.none { it is PhoneMsg.ServeReady })
     }
 
     @Test fun leftHandedFlipsForeToBack() {
         val p = MotionPipeline(CAL, { true })
-        val msgs = trace(1200.0, FORE, 200, UP).flatMap { p.push(it, false) }
+        val msgs = trace(1200.0, FORE, 200, UP).flatMap { p.push(it, null) }
         assertEquals("back", (msgs.single() as PhoneMsg.Swing).side)
         val q = MotionPipeline(CAL, { true })
-        val m2 = trace(1200.0, BACK, 200, UP).flatMap { q.push(it, false) }
+        val m2 = trace(1200.0, BACK, 200, UP).flatMap { q.push(it, null) }
         assertEquals("fore", (m2.single() as PhoneMsg.Swing).side)
     }
 
     @Test fun promptClearedResetsToss() {
         val p = MotionPipeline(CAL, { false })
-        assertEquals(1, flick().flatMap { p.push(it, true) }.count { it is PhoneMsg.ServeReady })
+        assertEquals(1, flick().flatMap { p.push(it, "serve") }.count { it is PhoneMsg.ServeReady })
         p.onPromptChanged(false)
-        val again = flick().map { it.copy(t = it.t + 2000) }.flatMap { p.push(it, true) }
+        val again = flick().map { it.copy(t = it.t + 2000) }.flatMap { p.push(it, "serve") }
         assertEquals(1, again.count { it is PhoneMsg.ServeReady })
     }
 
@@ -64,7 +64,7 @@ class MotionPipelineTest {
         trace(1000.0, Vec3(0.0, -1.0, 0.0), 200, UP).map { it.copy(rot = facing(0.0)) }
 
     private fun swingsOf(p: MotionPipeline, samples: List<MotionSample>) =
-        samples.flatMap { p.push(it, false) }.filterIsInstance<PhoneMsg.Swing>()
+        samples.flatMap { p.push(it, null) }.filterIsInstance<PhoneMsg.Swing>()
 
     @Test fun swingCarriesAimFromTheFaceAtContact() {
         val r = swingsOf(MotionPipeline(CAL.copy(forwardDeg = 0.0), anchoredAt = 0.0, leftHanded = { false }), aimTrace())
@@ -103,5 +103,17 @@ class MotionPipelineTest {
         val r = swingsOf(p, swing)
         assertEquals(1, r.size)
         assertEquals(18.0, r[0].aim!!, 1.5) // one 10% nudge toward the held 20°
+    }
+
+    @Test fun serveSwingPromptNeverTosses() {
+        val swing = trace(1200.0, FORE, 200, pose(95.0), 1000)
+        val p = MotionPipeline(CAL, { false })
+        val msgs = (flick() + swing).flatMap { p.push(it, "serveSwing") }
+        assertEquals(0, msgs.count { it is PhoneMsg.ServeReady })
+        // The toss-shaped flick is itself a swing when nothing suppresses it; the real swing is last.
+        assertEquals(1.0, (msgs.last() as PhoneMsg.Swing).power, 0.0)
+        val q = MotionPipeline(CAL, { false })
+        val serve = (flick() + swing).flatMap { q.push(it, "serve") }
+        assertTrue(serve[0] is PhoneMsg.ServeReady)
     }
 }

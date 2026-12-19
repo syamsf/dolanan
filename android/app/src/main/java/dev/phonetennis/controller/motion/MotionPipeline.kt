@@ -32,21 +32,23 @@ class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, an
         }
     }
 
-    fun push(s: MotionSample, servePrompt: Boolean): List<PhoneMsg> {
+    fun push(s: MotionSample, prompt: String?): List<PhoneMsg> {
         val out = ArrayList<PhoneMsg>(1)
         track(s, allowStillAnchor = false)
-        if (servePrompt && toss.update(s)) {
+        if (prompt == "serve" && toss.update(s)) {
             out.add(PhoneMsg.ServeReady(s.t))
             swings.suppressUntil(s.t + SUPPRESS_AFTER_TOSS_MS)
         }
         swings.push(s)?.let {
             val side = if (leftHanded()) (if (it.side == "fore") "back" else "fore") else it.side
+            val tipDeg = it.tipDeg?.coerceIn(-90.0, 90.0)
             val aimDeg = aim.aimAt(it.contact)
             aim.learnSwing(it.contact, forehand = it.side == "fore")
-            out.add(PhoneMsg.Swing(it.t, it.power, side, it.shot, aimDeg))
+            out.add(PhoneMsg.Swing(it.t, it.power, side, it.shot, aimDeg, tipDeg))
             onDebug?.invoke(
                 "swing side=$side shot=${it.shot} power=${"%.2f".format(java.util.Locale.ROOT, it.power)} " +
                     "peak=${it.peakDps.toLong()}dps tilt=${"%.1f".format(java.util.Locale.ROOT, it.tiltDeg)} faceElev=${it.faceElevDeg?.let { e -> "%.1f".format(java.util.Locale.ROOT, e) } ?: "none"} elev=${"%.1f".format(java.util.Locale.ROOT, it.elevDeg)} aim=${aimDeg?.let { a -> "%.1f".format(java.util.Locale.ROOT, a) } ?: "none(timing)"} " +
+                    "tip=${tipDeg?.let { d -> "%.1f".format(java.util.Locale.ROOT, d) } ?: "none"} " +
                     aim.describe(it.contact),
             )
         }
