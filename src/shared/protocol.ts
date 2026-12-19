@@ -13,7 +13,7 @@ export const PROTOCOL_VERSION = 3;
 export type PhoneMsg =
   | { type: 'join'; v: number; room: string; name: string; clientId: string }
   | { type: 'ready' }
-  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number; /** racket-face tilt at contact, degrees, +up; absent = unknown */ tip?: number }
+  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number; /** elevation of the phone's top edge at contact, degrees, + = top pointing up, range [-90, 90]; absent = unknown */ tip?: number }
   | { type: 'serveReady'; t: number }
   | { type: 'pickTeam'; team: 0 | 1 }
   | { type: 'pong'; id: number; h0: number; p: number };

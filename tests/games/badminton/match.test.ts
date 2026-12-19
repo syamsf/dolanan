@@ -231,6 +231,21 @@ describe('badminton match', () => {
       expect(m.view.players.find((p) => p.slot === 2)!.owner).toBe(false);
     });
 
+    describe('the phone tip picks the shot, not the contact height', () => {
+      /** The ideal contact is at about 3 m, which the height fallback reads as an overhead swing. */
+      const hitWith = (tip: number | undefined, power: number): string => {
+        const { m, contact } = clearToHuman();
+        stepFor(m, contact);
+        m.input(2, { kind: 'swing', ageSec: 0, power, side: 'auto', tip });
+        const hit = stepFor(m, 0.1).find((e) => e.type === 'hit');
+        return hit && hit.type === 'hit' ? hit.label : 'none';
+      };
+
+      it('a hard overhead tip smashes', () => expect(hitWith(60, 0.9)).toBe('SMASH!'));
+      it('no tip falls back to height: overhead and hard is a smash', () => expect(hitWith(undefined, 0.9)).toBe('SMASH!'));
+      it('an underhand tip at overhead height is a lift, not a smash', () => expect(hitWith(-40, 0.9)).toBe('NICE!'));
+    });
+
     it('after the window: late', () => {
       const { m, contact } = clearToHuman();
       stepFor(m, contact + 0.3);

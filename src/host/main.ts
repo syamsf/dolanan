@@ -6,6 +6,7 @@ import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards } from '../core/helpers.ts';
 import { GAMES } from '../games/index.ts';
+import { phoneInput } from './phoneInput.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
@@ -56,7 +57,7 @@ let pingId = 0;
 let labels: { node: HTMLElement; slot: number }[] = [];
 
 function aiSession(): MatchSession {
-  const cfg: GameConfig = { mode: 'doubles', length: game.defaultLength, controllers: {}, difficulty: 'hard', seed: Date.now() };
+  const cfg: GameConfig = { mode: 'doubles', length: game.lengths[game.lengths.length - 1]!.value, controllers: {}, difficulty: 'hard', seed: Date.now() };
   return new MatchSession(game, cfg, {});
 }
 
@@ -266,11 +267,9 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     if (screen === 'lobby' && lobby.pickTeam(clientId, msg.team)) changed();
     return;
   }
-  if (msg.type === 'swing') {
-    const ageSec = clocks.ageSec(clientId, msg.t, now);
-    matchInput(clientId, { kind: 'swing', ageSec, arrivedMs: now, power: msg.power, side: msg.side, shot: msg.shot, aim: msg.aim });
-  } else if (msg.type === 'serveReady') {
-    matchInput(clientId, { kind: 'serveReady', ageSec: clocks.ageSec(clientId, msg.t, now), arrivedMs: now });
+  if (msg.type === 'swing' || msg.type === 'serveReady') {
+    const input = phoneInput(msg, clocks.ageSec(clientId, msg.t, now), now);
+    if (input) matchInput(clientId, input);
   }
 }
 
