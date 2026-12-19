@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { simulate, type Ball, type BallEvent } from '../../src/sim/ball.ts';
 import { COURT, isInCourt, isInServiceBox, serverX, type ServeSide } from '../../src/sim/court.ts';
 import { createRng } from '../../src/sim/rng.ts';
-import { resolveHit, resolveServe, solveLaunch, type HitInput } from '../../src/sim/shot.ts';
+import { SPEED_CAP, resolveHit, resolveServe, solveLaunch, type HitInput } from '../../src/sim/shot.ts';
 import { dist2D, v3, type Vec3 } from '../../src/sim/vec.ts';
 
 const base = (over: Partial<HitInput> = {}): HitInput => ({
@@ -167,6 +167,24 @@ describe('resolveHit', () => {
     }
   });
 
+  it('rally shots never launch faster than SPEED_CAP.rally, even put-aways from the net', () => {
+    const speed = (b: Ball) => Math.hypot(b.vel.x, b.vel.y, b.vel.z);
+    let fastest = 0;
+    for (const team of [0, 1] as const) {
+      for (const zAbs of [0.3, 1, 3, 8, 12]) {
+        for (const y of [0.5, 1.2, 2.0]) {
+          for (const shot of ['flat', 'topspin', 'slice', 'lob'] as const) {
+            const hitPos = v3(0.8, y, team === 0 ? zAbs : -zAbs);
+            const r = resolveHit(base({ shot, team, hitPos, power: 0.9, dt: 0.12 }), createRng(4))!;
+            fastest = Math.max(fastest, speed(r.launch));
+          }
+        }
+      }
+    }
+    expect(fastest).toBeLessThanOrEqual(SPEED_CAP.rally + 1e-9);
+    expect(fastest).toBeGreaterThan(SPEED_CAP.rally - 5); // the cap binds, it isn't just never reached
+  });
+
   it('lob apex above 5 m', () => {
     const r = resolveHit(base({ shot: 'lob' }), createRng(1))!;
     expect(flight(r.launch).apex).toBeGreaterThan(5);
@@ -236,6 +254,14 @@ describe('resolveServe', () => {
       }
     });
   }
+
+  it('serves never launch faster than SPEED_CAP.serve', () => {
+    const speed = (b: Ball) => Math.hypot(b.vel.x, b.vel.y, b.vel.z);
+    for (const y of [1.8, 2.7, 3.2]) {
+      const r = resolveServe(0, 1, v3(1, y, 12.2), 0, 'deuce', createRng(1))!;
+      expect(speed(r.launch)).toBeLessThanOrEqual(SPEED_CAP.serve + 1e-9);
+    }
+  });
 
   it('harder serves are faster', () => {
     const from = v3(1, 2.6, 12.2);

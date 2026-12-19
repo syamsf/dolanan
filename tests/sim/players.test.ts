@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { simulate, type Ball } from '../../src/sim/ball.ts';
 import { solveLaunch } from '../../src/sim/shot.ts';
 import {
+  FRONT_MIN_NET,
   MOVE,
   chooseOwner,
   createPlayers,
@@ -95,6 +96,48 @@ describe('players', () => {
     expect(c!.time).toBeLessThan(bounceT);
   });
 
+  it('front player never volleys within FRONT_MIN_NET of the net', () => {
+    const front = createPlayers('doubles')[1]!;
+    let found = 0;
+    for (const tx of [-3, -1.5, 0, 1.5, 3]) {
+      for (const tz of [2, 3, 4, 6, 8]) {
+        const c = predictContact(launch([0, 1, -10], [tx, 0, tz]), front);
+        if (!c) continue;
+        found++;
+        expect(Math.abs(c.pos.z), `target ${tx},${tz}`).toBeGreaterThanOrEqual(FRONT_MIN_NET);
+      }
+    }
+    expect(found).toBeGreaterThan(10);
+  });
+
+  it('noVolley (serve return) only allows contacts after the bounce', () => {
+    const front = createPlayers('doubles')[1]!;
+    const ball = launch([0, 1, -10], [-1.5, 0, 6]);
+    let bounceT = Infinity;
+    simulate(ball, 3, (_b, t, ev) => {
+      if (ev.some((e) => e.type === 'bounce' && e.pos.z > 0)) {
+        bounceT = t;
+        return true;
+      }
+    });
+    expect(predictContact(ball, front)!.time).toBeLessThan(bounceT); // volleys by default
+    expect(predictContact(ball, front, true)!.time).toBeGreaterThan(bounceT);
+  });
+
+  it('baseline player meets a groundstroke at or past the top of its bounce when it can', () => {
+    const p = createPlayers('singles')[0]!;
+    const ball = launch([0, 1, -10], [1, 0, 9]);
+    const c = predictContact(ball, p)!;
+    let vyAtContact = NaN;
+    simulate(ball, c.time + 1e-6, (b, t) => {
+      if (t >= c.time - 1e-9) {
+        vyAtContact = b.vel.y;
+        return true;
+      }
+    });
+    expect(vyAtContact).toBeLessThanOrEqual(0);
+  });
+
   it('predictContact lets out-balls go', () => {
     const p = createPlayers('singles')[0]!;
     expect(predictContact(launch([0, 1, -10], [0, 0, 13]), p)).toBeNull();
@@ -110,6 +153,14 @@ describe('players', () => {
   it('chooseOwner returns null when nobody can reach', () => {
     const team = createPlayers('doubles').filter((p) => p.team === 0);
     expect(chooseOwner(team, launch([0, 1, -10], [0, 0, -14]))).toBeNull();
+  });
+
+  it('movePlayers moves each player at its own speed', () => {
+    const ps = createPlayers('singles');
+    for (const p of ps) p.target = v3(0, 0, 0);
+    movePlayers(ps, 0.1, (p) => (p.slot === 0 ? 5 : 2));
+    expect(11.5 - ps[0]!.pos.z).toBeCloseTo(0.5);
+    expect(ps[1]!.pos.z + 11.5).toBeCloseTo(0.2);
   });
 
   it('movePlayers never exceeds MOVE.speed', () => {

@@ -34,6 +34,11 @@ describe('ai', () => {
     expect(plans('hard', 8).some((p) => p.shot === 'slice')).toBe(true);
   });
 
+  it('reaction delay and run speed per difficulty', () => {
+    expect([AI.easy.reaction, AI.normal.reaction, AI.hard.reaction]).toEqual([0.35, 0.22, 0.12]);
+    expect([AI.easy.speed, AI.normal.speed, AI.hard.speed]).toEqual([5.0, 5.8, 6.5]);
+  });
+
   it('planAiServe uses the difficulty power range, 0.8 s delay', () => {
     const rng = createRng(3);
     for (let i = 0; i < 100; i++) {

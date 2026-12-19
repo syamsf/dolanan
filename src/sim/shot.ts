@@ -6,6 +6,8 @@ import { v3, type Vec3 } from './vec.ts';
 
 export const HIT = { window: 0.25, perfect: 0.06, good: 0.15, transitGrace: 0.15 } as const;
 const SERVE = { window: 0.3, perfect: 0.08, good: 0.18, clearance: 0.3, noise: 0.8 } as const;
+/** Launch speed caps, m/s. */
+export const SPEED_CAP = { rally: 38, serve: 50 } as const;
 
 export type Quality = 'perfect' | 'good' | 'weak';
 export type Timing = 'early' | 'ontime' | 'late';
@@ -87,7 +89,7 @@ export function resolveHit(h: HitInput, rng: Rng): HitResult | null {
     quality,
     timing: timingOf(h.dt, HIT.perfect),
     target,
-    launch: solveShape(h.hitPos, target, SHAPES[h.shot]),
+    launch: solveShape(h.hitPos, target, SHAPES[h.shot], SPEED_CAP.rally),
   };
 }
 
@@ -117,13 +119,13 @@ export function resolveServe(
     quality,
     timing: timingOf(dtFromApex, SERVE.perfect),
     target,
-    launch: solveShape(from, target, { clearance: SERVE.clearance, spin: 0 }),
+    launch: solveShape(from, target, { clearance: SERVE.clearance, spin: 0 }, SPEED_CAP.serve),
   };
 }
 
 /** Find a launch whose first bounce lands on `target` with the shot's flight shape. */
 export function solveLaunch(from: Vec3, target: Vec3, shot: ShotType): Ball {
-  return solveShape(from, target, SHAPES[shot]);
+  return solveShape(from, target, SHAPES[shot], SPEED_CAP.rally);
 }
 
 // ---------------------------------------------------------------------------
@@ -136,7 +138,6 @@ const SOLVE = {
   innerTol: 0.05,
   shapeTol: 0.03,
   minSpeed: 1,
-  maxSpeed: 70,
   maxTime: 6,
   /** Non-lob shapes never peak higher than this; it wins over net clearance. */
   maxApex: 8,
@@ -196,10 +197,11 @@ function solveSpeed(
   elev: number,
   spin: number,
   clearance: number,
+  maxSpeed: number,
 ): Flight {
   const at = (speed: number) => fly(makeBall(from, ux, uz, elev, speed, spin), from, clearance);
   let lo: number = SOLVE.minSpeed;
-  let hi: number = SOLVE.maxSpeed;
+  let hi = maxSpeed;
   let best = at(hi);
   if (!best.net && best.reach < dist) return best; // cannot reach even at max speed
   let sawNet = best.net;
@@ -217,7 +219,7 @@ function solveSpeed(
   return best;
 }
 
-function solveShape(from: Vec3, target: Vec3, shape: Shape): Ball {
+function solveShape(from: Vec3, target: Vec3, shape: Shape, maxSpeed: number): Ball {
   const dx = target.x - from.x;
   const dz = target.z - from.z;
   const dist = Math.hypot(dx, dz);
@@ -226,7 +228,7 @@ function solveShape(from: Vec3, target: Vec3, shape: Shape): Ball {
   // Volleys near the net only need a fraction of the shape's clearance.
   const nearNetScale = clamp(Math.abs(from.z) / SOLVE.nearNetRamp, SOLVE.minClearanceScale, 1);
   const clearance = 'clearance' in shape ? shape.clearance * nearNetScale : COURT.ballRadius;
-  const speedFor = (elev: number) => solveSpeed(from, ux, uz, dist, elev, shape.spin, clearance);
+  const speedFor = (elev: number) => solveSpeed(from, ux, uz, dist, elev, shape.spin, clearance, maxSpeed);
 
   // A shot that never crosses the net has no clearance to meet: just hit the target.
   const crossesNet = Math.sign(from.z) !== Math.sign(target.z);

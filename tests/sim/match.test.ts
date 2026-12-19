@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Match, type MatchConfig, type MatchEvent } from '../../src/sim/match.ts';
-import { predictContact } from '../../src/sim/players.ts';
+import { simulate } from '../../src/sim/ball.ts';
+import { MOVE, predictContact, type Contact } from '../../src/sim/players.ts';
+import { SPEED_CAP } from '../../src/sim/shot.ts';
+import { dist2D } from '../../src/sim/vec.ts';
 
 const STEP = 1 / 60;
 
@@ -53,13 +56,14 @@ function untilOwner(m: Match, slot: number, ev: MatchEvent[], maxSec = 10, acros
   return false;
 }
 
-/** Absolute sim time at which `slot` is expected to make contact (same prediction the match latched). */
-function contactTime(m: Match, slot: number): number {
+/** `slot`'s expected contact (same prediction the match latched), with its absolute sim time. */
+function contact(m: Match, slot: number): Contact & { at: number } {
   const v = m.view;
   const c = predictContact(v.ball!, v.players.find((p) => p.slot === slot)!);
   expect(c).not.toBeNull();
-  return m.time + c!.time;
+  return { ...c!, at: m.time + c!.time };
 }
+const contactTime = (m: Match, slot: number): number => contact(m, slot).at;
 
 describe('match', () => {
   it('AI vs AI singles match finishes', () => {
@@ -68,6 +72,8 @@ describe('match', () => {
     expect(ev.some((e) => e.type === 'match')).toBe(true);
     const points = ev.filter((e) => e.type === 'point');
     expect(points.length).toBeGreaterThanOrEqual(4);
+    // AI reaction, run speed and the reach guard make the AI err: rallies stay short of endless.
+    expect(ev.filter((e) => e.type === 'hit').length / points.length).toBeLessThan(20);
     for (const p of points) expect(p.type === 'point' && p.reason).toBeTruthy();
     expect(m.view.score.winner).not.toBeNull();
     expect(m.view.phase).toBe('matchOver');
@@ -107,7 +113,9 @@ describe('match', () => {
     expect(hitsFrom(ev, 0)).toHaveLength(before);
     const point = rest.find(isPoint);
     expect(point).toMatchObject({ type: 'point', team: 1 });
-    expect(['doubleBounce', 'out']).toContain(point?.type === 'point' && point.reason);
+    // An unreturned ball that bounced in usually reaches the world edge (|z| > 30) before its
+    // second bounce, which the rules score as 'dead' (same winner).
+    expect(['doubleBounce', 'out', 'dead']).toContain(point?.type === 'point' && point.reason);
   });
 
   it('a late or stale swing (past the window) is ignored too', () => {
@@ -118,6 +126,44 @@ describe('match', () => {
     while (m.time < tc + 0.5) ev.push(...m.step(STEP));
     // Swung exactly on time, but the message arrives 0.5 s later: past window + transit grace.
     m.input(0, { kind: 'swing', ageSec: m.time - tc, power: 0.7, side: 'auto', shot: 'flat' });
+    const rest = run(m, 10, isPoint);
+    expect(hitsFrom(rest, 0)).toHaveLength(0);
+    expect(rest.find(isPoint)).toMatchObject({ type: 'point', team: 1 });
+  });
+
+  it('a human swing arriving within transitGrace is judged where the ball was when swung', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+    const ev = humanServe(m, 0);
+    expect(untilOwner(m, 0, ev)).toBe(true);
+    const c = contact(m, 0);
+    while (m.time < c.at + 0.12) ev.push(...m.step(STEP));
+    // Swung exactly at contact; the message arrives 0.12 s (or a frame more) later.
+    m.input(0, { kind: 'swing', ageSec: m.time - c.at, power: 0.7, side: 'auto', shot: 'flat' });
+    const after = run(m, STEP);
+    const hit = after.find((e) => e.type === 'hit' && e.slot === 0);
+    expect(hit).toBeDefined();
+    if (hit?.type !== 'hit') return;
+    expect(hit.quality).toBe('perfect');
+    expect(dist2D(hit.pos, c.pos)).toBeLessThan(1.5);
+    expect(Math.abs(hit.pos.y - c.pos.y)).toBeLessThan(0.5);
+    // Fast-forwarded to now: the ball is already well along its new flight, not back at the racket.
+    expect(dist2D(m.view.ball!.pos, hit.pos)).toBeGreaterThan(1);
+  });
+
+  it('a swing when the ball is out of the hitter\'s reach is a miss', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+    const ev = humanServe(m, 0);
+    expect(untilOwner(m, 0, ev)).toBe(true);
+    const c = contact(m, 0);
+    const me = m.view.players[0]!;
+    // 0.2 s early: inside the timing window (resolveHit would accept it), but where is the ball then?
+    const swingAt = c.at - 0.2;
+    let ballThen = { ...m.view.ball!.pos };
+    simulate(m.view.ball!, swingAt - m.time, (b) => void (ballThen = { ...b.pos }));
+    expect(ballThen.z).toBeGreaterThan(0); // on slot 0's side: only reach can rule it out
+    expect(dist2D(ballThen, me.target)).toBeGreaterThan(MOVE.reach + 1.5);
+    while (m.time < swingAt) ev.push(...m.step(STEP));
+    m.input(0, { kind: 'swing', ageSec: m.time - swingAt, power: 0.7, side: 'auto', shot: 'flat' });
     const rest = run(m, 10, isPoint);
     expect(hitsFrom(rest, 0)).toHaveLength(0);
     expect(rest.find(isPoint)).toMatchObject({ type: 'point', team: 1 });
@@ -211,8 +257,15 @@ describe('match', () => {
     });
     const servers = [m.view.serverSlot];
     let games = 0;
+    let hitsInPoint = 0;
+    let fastest = 0;
     for (let i = 0; i < 1800 / STEP && m.view.phase !== 'matchOver'; i++) {
       for (const e of m.step(STEP)) {
+        if (e.type === 'point') hitsInPoint = 0;
+        if (e.type === 'hit' && hitsInPoint++ > 0) {
+          const v = m.view.ball!.vel;
+          fastest = Math.max(fastest, Math.hypot(v.x, v.y, v.z));
+        }
         if (e.type === 'game') {
           games++;
           if (m.view.score.winner === null) servers.push(m.view.serverSlot);
@@ -222,6 +275,8 @@ describe('match', () => {
     expect(m.view.phase).toBe('matchOver');
     expect(games).toBeGreaterThanOrEqual(3);
     expect(servers.slice(0, 3)).toEqual([0, 2, 1]);
+    expect(fastest).toBeGreaterThan(0);
+    expect(fastest).toBeLessThanOrEqual(SPEED_CAP.rally + 1e-9); // no net-volley rockets
     if (games >= 4) expect(servers[3]).toBe(3);
   });
 });

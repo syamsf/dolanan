@@ -10,10 +10,11 @@ export interface AiSwingPlan {
   shot: ShotType;
 }
 
+/** `reaction`: seconds before an AI player starts moving to the ball; `speed`: its run speed, m/s. */
 export const AI = {
-  easy: { sigma: 0.12, power: [0.4, 0.6], aimProb: 0, lob: 0, slice: 0 },
-  normal: { sigma: 0.07, power: [0.5, 0.8], aimProb: 0.3, lob: 0.1, slice: 0.1 },
-  hard: { sigma: 0.035, power: [0.6, 0.95], aimProb: 0.7, lob: 0.15, slice: 0.2 },
+  easy: { sigma: 0.12, power: [0.4, 0.6], aimProb: 0, lob: 0, slice: 0, reaction: 0.35, speed: 5.0 },
+  normal: { sigma: 0.07, power: [0.5, 0.8], aimProb: 0.3, lob: 0.1, slice: 0.1, reaction: 0.22, speed: 5.8 },
+  hard: { sigma: 0.035, power: [0.6, 0.95], aimProb: 0.7, lob: 0.15, slice: 0.2, reaction: 0.12, speed: 6.5 },
 } as const;
 
 /** Above this the shot model adds depth to non-perfect shots, so the AI would hit long. */

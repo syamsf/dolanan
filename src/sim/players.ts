@@ -9,6 +9,8 @@ const FRONT_Z = 4.0;
 const PAIR_X = 1.5;
 const LOOKAHEAD = 3;
 const TIE = 0.05;
+/** Front players volley no closer to the net than this (|z|, m): flush-net volleys become unreturnable rockets. */
+export const FRONT_MIN_NET = 1.5;
 
 export interface Player {
   slot: number;
@@ -56,19 +58,24 @@ export function servePosition(p: Player, side: ServeSide): Vec3 {
  * the ball has bounced on the player's side: the first bounce there is treated as
  * the ball's landing spot (out -> null) and the second bounce ends the search.
  * 'front' players take the earliest reachable contact (volleys allowed); 'back' and
- * 'single' players prefer the earliest reachable contact after the bounce.
+ * 'single' players prefer a contact after the bounce: the first reachable one at or past the
+ * bounce's apex, else the earliest reachable one. `noVolley` (serve returns) allows only contacts
+ * after the bounce.
  */
-export function predictContact(ball: Ball, p: Player): Contact | null {
+export function predictContact(ball: Ball, p: Player, noVolley = false): Contact | null {
   const mode: CourtMode = p.role === 'single' ? 'singles' : 'doubles';
   let pre: Contact | null = null;
   let post: Contact | null = null;
+  /** First reachable post-bounce point at or past the bounce's apex: height barely changes with timing error there. */
+  let postTop: Contact | null = null;
   let bounces = 0;
   let outBounce = false;
   simulate(ball, LOOKAHEAD, (b, t, ev) => {
     const slot = bounces === 0 ? 'pre' : 'post';
     if (
-      (slot === 'pre' ? !pre : !post) &&
+      (slot === 'pre' ? !pre && !noVolley : !post || (!postTop && b.vel.y <= 0)) &&
       teamOfZ(b.pos.z) === p.team &&
+      (p.role !== 'front' || Math.abs(b.pos.z) >= FRONT_MIN_NET) &&
       b.pos.y >= MOVE.minHeight &&
       b.pos.y <= MOVE.maxHeight &&
       Math.max(0, dist2D(p.pos, b.pos) - MOVE.reach) <= MOVE.speed * t
@@ -76,7 +83,8 @@ export function predictContact(ball: Ball, p: Player): Contact | null {
       const fore = p.team === 0 ? b.pos.x >= p.pos.x : b.pos.x <= p.pos.x;
       const c: Contact = { time: t, pos: { ...b.pos }, expectedSide: fore ? 'fore' : 'back' };
       if (slot === 'pre') pre = c;
-      else post = c;
+      else if (!post) post = c;
+      if (slot === 'post' && b.vel.y <= 0) postTop = c;
     }
     for (const e of ev) {
       if (e.type === 'net') return true;
@@ -92,18 +100,20 @@ export function predictContact(ball: Ball, p: Player): Contact | null {
   });
   if (outBounce) return null;
   const first = pre as Contact | null;
-  const second = post as Contact | null;
+  const second = (postTop ?? post) as Contact | null;
   if (p.role === 'front') return first && second ? (first.time <= second.time ? first : second) : (first ?? second);
   return second ?? first;
 }
 
+/** The teammate with the earliest reachable contact (ties within TIE go to the nearer one). */
 export function chooseOwner(
   teamPlayers: Player[],
   ball: Ball,
+  noVolley = false,
 ): { player: Player; contact: Contact } | null {
   let best: { player: Player; contact: Contact } | null = null;
   for (const player of teamPlayers) {
-    const contact = predictContact(ball, player);
+    const contact = predictContact(ball, player, noVolley);
     if (!contact) continue;
     if (!best) {
       best = { player, contact };
@@ -116,10 +126,11 @@ export function chooseOwner(
   return best;
 }
 
-export function movePlayers(players: Player[], dt: number): void {
+/** Move each player toward its target at `speedOf(p)` m/s (default MOVE.speed). */
+export function movePlayers(players: Player[], dt: number, speedOf: (p: Player) => number = () => MOVE.speed): void {
   for (const p of players) {
     const d = dist2D(p.pos, p.target);
-    const step = MOVE.speed * dt;
+    const step = speedOf(p) * dt;
     if (d <= step) {
       p.pos.x = p.target.x;
       p.pos.z = p.target.z;
