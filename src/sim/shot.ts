@@ -16,6 +16,9 @@ export const SERVE_TIERS = {
 /** Launch speed caps, m/s. */
 export const SPEED_CAP = { rally: 38, serve: 50 } as const;
 
+/** Racket-face aim: this many degrees of tilt sends the ball to the court edge. */
+export const AIM = { fullDeg: 30 } as const;
+
 export type Quality = 'perfect' | 'good' | 'weak';
 export type Timing = 'early' | 'ontime' | 'late';
 
@@ -26,6 +29,8 @@ export interface HitInput {
   side: SwingSide;
   expectedSide: 'fore' | 'back';
   shot: ShotType;
+  /** racket-face angle, degrees, +right (+x for both teams); replaces the timing aim when set */
+  aim?: number;
   hitPos: Vec3;
   team: 0 | 1;
   mode: CourtMode;
@@ -77,10 +82,15 @@ export function resolveHit(h: HitInput, rng: Rng): HitResult | null {
   const halfWidth = h.mode === 'singles' ? COURT.singlesHalfWidth : COURT.doublesHalfWidth;
   // Near the centre line, use the hitter's swing side in world x: team 0 faces −z
   // so its forehand is +x; team 1 faces +z so its forehand is −x.
-  const foreSign = h.team === 0 ? 1 : -1;
-  const s =
-    Math.abs(h.hitPos.x) < 0.5 ? (h.expectedSide === 'fore' ? foreSign : -foreSign) : Math.sign(h.hitPos.x);
-  let x = s * clamp(h.dt / 0.15, -1, 1) * (halfWidth - 0.6);
+  let x: number;
+  if (h.aim !== undefined) {
+    x = clamp(h.aim / AIM.fullDeg, -1, 1) * (halfWidth - 0.6);
+  } else {
+    const foreSign = h.team === 0 ? 1 : -1;
+    const s =
+      Math.abs(h.hitPos.x) < 0.5 ? (h.expectedSide === 'fore' ? foreSign : -foreSign) : Math.sign(h.hitPos.x);
+    x = s * clamp(h.dt / 0.15, -1, 1) * (halfWidth - 0.6);
+  }
 
   const [d0, d1] = DEPTH[h.shot];
   let depth = lerp(d0, d1, power);

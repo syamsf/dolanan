@@ -249,7 +249,7 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   }
   if (msg.type === 'swing') {
     const ageSec = clocks.ageSec(clientId, msg.t, now);
-    matchInput(clientId, { kind: 'swing', ageSec, arrivedMs: now, power: msg.power, side: msg.side, shot: msg.shot });
+    matchInput(clientId, { kind: 'swing', ageSec, arrivedMs: now, power: msg.power, side: msg.side, shot: msg.shot, aim: msg.aim });
   } else if (msg.type === 'serveReady') {
     matchInput(clientId, { kind: 'serveReady', ageSec: clocks.ageSec(clientId, msg.t, now), arrivedMs: now });
   }

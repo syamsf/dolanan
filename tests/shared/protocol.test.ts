@@ -6,6 +6,15 @@ describe('protocol', () => {
     expect(parsePhoneMsg('{"type":"swing","t":12.5,"power":0.7,"side":"fore","shot":"lob"}'))
       .toEqual({ type: 'swing', t: 12.5, power: 0.7, side: 'fore', shot: 'lob' });
   });
+  it('keeps aim within +-90, drops it beyond, and omits the key when absent', () => {
+    const sw = (aim?: number) =>
+      parsePhoneMsg(JSON.stringify({ type: 'swing', t: 1, power: 0.5, side: 'fore', shot: 'flat', ...(aim === undefined ? {} : { aim }) }));
+    expect(sw(-90)).toMatchObject({ aim: -90 });
+    expect(sw(90)).toMatchObject({ aim: 90 });
+    expect(sw(90.5)).not.toBeNull();
+    expect(sw(90.5)).not.toHaveProperty('aim');
+    expect(sw()).not.toHaveProperty('aim');
+  });
   it('rejects bad json, unknown type, wrong field types, out-of-range power', () => {
     expect(parsePhoneMsg('nope')).toBeNull();
     expect(parsePhoneMsg('{"type":"hack"}')).toBeNull();

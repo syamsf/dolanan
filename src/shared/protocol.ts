@@ -13,7 +13,7 @@ export const PROTOCOL_VERSION = 2;
 export type PhoneMsg =
   | { type: 'join'; v: number; room: string; name: string; clientId: string }
   | { type: 'ready' }
-  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType }
+  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number }
   | { type: 'serveReady'; t: number }
   | { type: 'pickTeam'; team: 0 | 1 }
   | { type: 'pong'; id: number; h0: number; p: number };
@@ -117,7 +117,15 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
       if (!num(m.t) || !num(m.power) || m.power < 0 || m.power > 1) return null;
       if (!str(m.side) || !SIDES.includes(m.side)) return null;
       if (!str(m.shot) || !SHOTS.includes(m.shot)) return null;
-      return { type: 'swing', t: m.t, power: m.power, side: m.side as SwingSide, shot: m.shot as ShotType };
+      return {
+        type: 'swing',
+        t: m.t,
+        power: m.power,
+        side: m.side as SwingSide,
+        shot: m.shot as ShotType,
+        // Lenient: a bad aim is dropped, the swing still counts (timing decides the target).
+        ...(num(m.aim) && m.aim >= -90 && m.aim <= 90 ? { aim: m.aim } : {}),
+      };
     case 'ready':
       return { type: 'ready' };
     case 'serveReady':

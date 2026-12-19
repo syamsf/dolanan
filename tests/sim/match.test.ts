@@ -70,6 +70,24 @@ function contact(m: Match, slot: number): Contact & { at: number } {
 const contactTime = (m: Match, slot: number): number => contact(m, slot).at;
 
 describe('match', () => {
+  it('a phone swing with aim steers the ball for team 1 too', () => {
+    const vx = (aim: number): number => {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 6 }); // slot 2 is team 1; seed chosen so the contact is not at the court edge, where aim 30 would still point inward
+      const ev: MatchEvent[] = [];
+      expect(untilOwner(m, 2, ev)).toBe(true);
+      // Right after the serve the receiver's contact isn't predictable yet: let the ball bounce in.
+      while (predictContact(m.view.ball!, m.view.players.find((p) => p.slot === 2)!) === null) ev.push(...m.step(STEP));
+      const tc = contactTime(m, 2);
+      while (m.time < tc - 0.01) ev.push(...m.step(STEP));
+      m.input(2, { kind: 'swing', ageSec: m.time - tc, power: 0.7, side: 'auto', shot: 'flat', aim });
+      const out = run(m, 0.2, (e) => e.type === 'hit' && e.slot === 2);
+      expect(hitsFrom(out, 2)).toHaveLength(1);
+      return m.view.ball!.vel.x;
+    };
+    expect(vx(30)).toBeGreaterThan(0);
+    expect(vx(-30)).toBeLessThan(0);
+  });
+
   it('AI vs AI singles match finishes', () => {
     const m = match({ seed: 1 });
     const ev = run(m, 600, (e) => e.type === 'match');

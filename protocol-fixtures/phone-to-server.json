@@ -47,6 +47,39 @@
       }
     },
     {
+      "name": "swing aim right",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat",
+        "aim": 20
+      }
+    },
+    {
+      "name": "swing aim left",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "back",
+        "shot": "flat",
+        "aim": -35.5
+      }
+    },
+    {
+      "name": "swing aim edge",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat",
+        "aim": 90
+      }
+    },
+    {
       "name": "swing shot flat",
       "json": {
         "type": "swing",
@@ -133,6 +166,30 @@
     {
       "name": "clientId with spaces",
       "raw": "{\"type\": \"join\", \"v\": 2, \"room\": \"ABCD\", \"name\": \"A\", \"clientId\": \"a b\"}"
+    }
+  ],
+  "lenient": [
+    {
+      "name": "swing aim out of range",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"fore\", \"shot\": \"flat\", \"aim\": 120}",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat"
+      }
+    },
+    {
+      "name": "swing aim not a number",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"fore\", \"shot\": \"flat\", \"aim\": \"20\"}",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat"
+      }
     }
   ]
 }

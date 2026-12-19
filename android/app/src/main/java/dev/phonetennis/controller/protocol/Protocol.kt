@@ -30,7 +30,7 @@ sealed interface PhoneMsg {
     data class Join(val v: Int, val room: String, val name: String, val clientId: String) : PhoneMsg
 
     @Serializable @SerialName("swing")
-    data class Swing(val t: Double, val power: Double, val side: String, val shot: String) : PhoneMsg
+    data class Swing(val t: Double, val power: Double, val side: String, val shot: String, val aim: Double? = null) : PhoneMsg
 
     @Serializable @SerialName("serveReady")
     data class ServeReady(val t: Double) : PhoneMsg
@@ -52,7 +52,8 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
     val m = try { json.decodeFromString(PhoneMsg.serializer(), raw) } catch (_: IllegalArgumentException) { return null }
     val ok = when (m) {
         is PhoneMsg.Join -> ROOM.matches(m.room.trim().uppercase()) && CLIENT_ID.matches(m.clientId)
-        is PhoneMsg.Swing -> m.power in 0.0..1.0 && m.side in SIDES && m.shot in SHOTS
+        is PhoneMsg.Swing -> m.power in 0.0..1.0 && m.side in SIDES && m.shot in SHOTS &&
+            (m.aim == null || m.aim in -90.0..90.0)
         is PhoneMsg.PickTeam -> m.team == 0 || m.team == 1
         is PhoneMsg.ServeReady, is PhoneMsg.Pong, PhoneMsg.Ready -> true
     }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { simulate, type Ball, type BallEvent } from '../../src/sim/ball.ts';
 import { COURT, isInCourt, isInServiceBox, serverX, type ServeSide } from '../../src/sim/court.ts';
 import { createRng } from '../../src/sim/rng.ts';
-import { SERVE_TIERS, SPEED_CAP, resolveHit, resolveServe, solveLaunch, type HitInput } from '../../src/sim/shot.ts';
+import { AIM, SERVE_TIERS, SPEED_CAP, resolveHit, resolveServe, solveLaunch, type HitInput } from '../../src/sim/shot.ts';
 import { dist2D, v3, type Vec3 } from '../../src/sim/vec.ts';
 
 const base = (over: Partial<HitInput> = {}): HitInput => ({
@@ -35,6 +35,32 @@ describe('resolveHit', () => {
   it('|dt| > 0.25 misses', () => {
     expect(resolveHit(base({ dt: 0.26 }), createRng(1))).toBeNull();
     expect(resolveHit(base({ dt: -0.26 }), createRng(1))).toBeNull();
+  });
+
+  it('aim maps to +x for both teams', () => {
+    for (const team of [0, 1] as const) {
+      const r = resolveHit(base({ dt: 0, aim: 15, team }), createRng(1));
+      expect(r!.target.x).toBeCloseTo(0.5 * (COURT.singlesHalfWidth - 0.6));
+    }
+  });
+
+  it('aim clamps at AIM.fullDeg', () => {
+    const x = (aim: number) => resolveHit(base({ dt: 0, aim }), createRng(1))!.target.x;
+    expect(AIM.fullDeg).toBe(30);
+    expect(x(60)).toBeCloseTo(COURT.singlesHalfWidth - 0.6);
+    expect(x(30)).toBeCloseTo(x(60));
+    expect(x(-60)).toBeCloseTo(-x(60));
+  });
+
+  it('aim replaces timing aim, including the centre-line branch', () => {
+    const r = resolveHit(base({ hitPos: v3(0.2, 1, 11), dt: -0.12, aim: 0 }), createRng(1));
+    expect(r!.quality).toBe('good');
+    expect(r!.target.x).toBeCloseTo(0);
+  });
+
+  it('aim keeps the wrong-side penalty', () => {
+    const r = resolveHit(base({ dt: 0, side: 'back', expectedSide: 'fore', aim: 10 }), createRng(1));
+    expect(r?.quality).toBe('weak');
   });
 
   it('quality bands', () => {
