@@ -25,7 +25,7 @@ interface WsConnector {
 /** Production connector. Callbacks arrive on OkHttp threads; PhoneSession serializes them. */
 class OkHttpConnector : WsConnector {
     private val client = OkHttpClient.Builder()
-        .pingInterval(10, TimeUnit.SECONDS)
+        .pingInterval(3, TimeUnit.SECONDS)
         .connectTimeout(5, TimeUnit.SECONDS)
         .build()
 

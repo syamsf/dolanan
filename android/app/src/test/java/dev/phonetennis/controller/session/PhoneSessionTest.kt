@@ -63,6 +63,38 @@ class PhoneSessionTest {
         assertTrue(c.sockets[0].sent[0].contains("\"v\":2"))
     }
 
+    @Test fun secondJoinClosesOldSocket() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", null)
+        c.sockets[0].listener.onOpen()
+        s.join(JoinTarget("10.0.0.6", 5173, "WXYZ"), "Ann", "cid-1", null)
+        assertTrue(c.sockets[0].closed)
+        assertEquals(2, c.sockets.size)
+        assertTrue(!c.sockets[1].closed)
+        assertEquals("ws://10.0.0.6:5173/ws", c.sockets[1].url)
+    }
+
+    @Test fun leaveWhileConnectingClosesSocketAndReturnsToJoin() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", null)
+        assertEquals(UiState.Connecting, s.ui.value)
+        s.leave()
+        assertTrue(c.sockets[0].closed)
+        assertEquals(UiState.Join(null), s.ui.value)
+    }
+
+    @Test fun leaveWhileReconnectingStopsRetries() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", null)
+        c.sockets[0].listener.onClosed()
+        assertEquals(UiState.Reconnecting, s.ui.value)
+        s.leave()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1, c.sockets.size)
+        assertEquals(UiState.Join(null), s.ui.value)
+    }
+
     @Test fun joinedCalibratedSendsReadyAndWaits() = runTest {
         val (s, c) = make()
         s.join(target, "Ann", "cid-1", cal)

@@ -14,6 +14,14 @@ class JoinTargetTest {
     }
 
     @Test
+    fun httpLinkWithoutPortDefaultsTo80() {
+        assertEquals(
+            JoinTarget("192.168.1.20", 80, "ABCD"),
+            parseJoinLink("http://192.168.1.20/join?room=ABCD"),
+        )
+    }
+
+    @Test
     fun customSchemeLinkUppercasesRoom() {
         assertEquals(
             JoinTarget("10.0.0.5", 5173, "ABCD"),
@@ -25,7 +33,6 @@ class JoinTargetTest {
     fun badLinksRejected() {
         val bad = listOf(
             "https://192.168.1.20:5173/join?room=ABCD",
-            "http://192.168.1.20/join?room=ABCD",
             "http://192.168.1.20:0/join?room=ABCD",
             "http://192.168.1.20:70000/join?room=ABCD",
             "http://example.com:5173/other",

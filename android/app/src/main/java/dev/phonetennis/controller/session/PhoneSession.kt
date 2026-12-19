@@ -52,6 +52,7 @@ class PhoneSession(
     private var lastState: ToPhone.State? = null
 
     fun join(target: JoinTarget, name: String, clientId: String, calibration: Calibration?) = synchronized(lock) {
+        teardownLocked()
         this.target = target
         this.name = name
         this.clientId = clientId

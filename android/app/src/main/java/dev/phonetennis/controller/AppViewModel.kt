@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.phonetennis.controller.haptics.Haptics
 import dev.phonetennis.controller.join.JoinTarget
+import dev.phonetennis.controller.join.MAX_NAME_LENGTH
 import dev.phonetennis.controller.join.normalizeRoom
 import dev.phonetennis.controller.join.parseAddress
 import dev.phonetennis.controller.join.parseJoinLink
@@ -97,7 +98,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAddress(v: String) { _form.value = _form.value.copy(address = v); _localError.value = null }
     fun setRoom(v: String) { _form.value = _form.value.copy(room = v.uppercase().take(4)); _localError.value = null }
-    fun setName(v: String) { _form.value = _form.value.copy(name = v.take(20)); _localError.value = null }
+    fun setName(v: String) { _form.value = _form.value.copy(name = v.take(MAX_NAME_LENGTH)); _localError.value = null }
 
     fun setLeftHanded(v: Boolean) {
         leftHandedNow = v
@@ -109,7 +110,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val f = _form.value
         val addr = parseAddress(f.address) ?: return fail("Enter the address like 192.168.1.5:5173")
         val room = normalizeRoom(f.room) ?: return fail("The room code is 4 letters")
-        val name = f.name.trim()
+        val name = f.name.trim().take(MAX_NAME_LENGTH)
         if (name.isEmpty()) return fail("Enter your name")
         _localError.value = null
         prefs.name = name

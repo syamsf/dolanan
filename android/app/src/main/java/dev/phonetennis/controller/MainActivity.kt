@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
@@ -48,7 +49,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeLink(i: Intent?) {
-        if (i?.action == Intent.ACTION_VIEW) vm.handleLink(i.dataString)
+        if (i == null || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (i.action == Intent.ACTION_VIEW) vm.handleLink(i.dataString)
     }
 
     @Composable
@@ -67,6 +69,10 @@ class MainActivity : ComponentActivity() {
         if (u is UiState.Waiting) { lastWaiting = u.state; wasWaiting = true }
         if (u is UiState.Join || u is UiState.Fatal) wasWaiting = false
 
+        // Back leaves a join attempt that is not yet connected, instead of backgrounding a hung app.
+        val notYetJoined = u is UiState.Connecting || (u is UiState.Reconnecting && !wasWaiting)
+        BackHandler(enabled = notYetJoined) { vm.leave() }
+
         val keepOn = u is UiState.NeedsCalibration || u is UiState.Waiting || u is UiState.Match
         LaunchedEffect(keepOn) {
             if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -76,10 +82,10 @@ class MainActivity : ComponentActivity() {
         when {
             calibrationActive(u, recal) -> SetupScreen(vm)
             u is UiState.Join -> JoinScreen(vm, u.error)
-            u is UiState.Connecting -> CenteredMessage("Connecting…")
+            u is UiState.Connecting -> CenteredMessage("Connecting…", onCancel = vm::leave)
             u is UiState.Reconnecting ->
                 if (wasWaiting) WaitingScreen(vm, lastWaiting, connected = false, name = form.name)
-                else CenteredMessage("Reconnecting…")
+                else CenteredMessage("Reconnecting…", onCancel = vm::leave)
             u is UiState.Waiting -> WaitingScreen(vm, u.state, connected = true, name = form.name)
             u is UiState.Match -> MatchScreen(vm, u.state)
             u is UiState.Results -> ResultsScreen(u.state)

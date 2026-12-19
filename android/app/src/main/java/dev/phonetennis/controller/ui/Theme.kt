@@ -57,12 +57,16 @@ fun Screen(content: @Composable androidx.compose.foundation.layout.ColumnScope.(
 }
 
 @Composable
-fun CenteredMessage(text: String) {
+fun CenteredMessage(text: String, onCancel: (() -> Unit)? = null) {
     Column(
         Modifier.fillMaxSize().background(Court).systemBarsPadding().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(text, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        if (onCancel != null) {
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp))
+            androidx.compose.material3.Button(onClick = onCancel) { Text("Back to join") }
+        }
     }
 }

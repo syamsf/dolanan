@@ -49,8 +49,13 @@ class SensorSource(context: Context, private val onSample: (MotionSample) -> Uni
         base = null
         gravity = null
         val h = Handler(t.looper)
-        manager.registerListener(listener, gyro, SensorManager.SENSOR_DELAY_FASTEST, h)
-        gravitySensor?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_FASTEST, h) }
+        manager.registerListener(listener, gyro, SAMPLING_PERIOD_US, h)
+        gravitySensor?.let { manager.registerListener(listener, it, SAMPLING_PERIOD_US, h) }
+    }
+
+    private companion object {
+        /** 200 Hz. Explicit so debuggable builds on Android 12+ (which cap at 200 Hz without a permission) don't throw. */
+        const val SAMPLING_PERIOD_US = 5000
     }
 
     @Synchronized
