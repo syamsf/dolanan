@@ -5,6 +5,14 @@ import {
 import { Lobby } from '../../src/host/lobby.ts';
 
 describe('joinUrl', () => {
+  it('uses the page hostname when the host is opened on a real address (the QR must match what works)', () => {
+    expect(joinUrl('192.168.1.20', '10.0.0.5', '5173', 'ABCD')).toBe('https://10.0.0.5:5173/play/?room=ABCD');
+    expect(joinUrl('192.168.1.20', 'laptop.local', '5173', 'ABCD')).toBe('https://laptop.local:5173/play/?room=ABCD');
+  });
+  it.each(['localhost', '127.0.0.1', '127.1.2.3', '::1', '[::1]'])('falls back to the LAN IP on loopback (%s)', (h) => {
+    expect(joinUrl('192.168.1.20', h, '5173', 'ABCD')).toBe('https://192.168.1.20:5173/play/?room=ABCD');
+    expect(joinUrl(null, h, '5173', 'ABCD')).toBe(`https://${h}:5173/play/?room=ABCD`);
+  });
   it('uses the LAN IP, the page port and the room code', () => {
     expect(joinUrl('192.168.1.20', 'localhost', '5173', 'ABCD')).toBe('https://192.168.1.20:5173/play/?room=ABCD');
   });
@@ -12,7 +20,7 @@ describe('joinUrl', () => {
     expect(joinUrl(null, 'laptop.local', '5173', 'WXYZ')).toBe('https://laptop.local:5173/play/?room=WXYZ');
   });
   it('omits the colon when the page has no explicit port', () => {
-    expect(joinUrl('10.0.0.2', 'x', '', 'ABCD')).toBe('https://10.0.0.2/play/?room=ABCD');
+    expect(joinUrl('10.0.0.2', 'localhost', '', 'ABCD')).toBe('https://10.0.0.2/play/?room=ABCD');
   });
 });
 

@@ -218,7 +218,7 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   }
   if (msg.type === 'swing') {
     const ageSec = clocks.ageSec(clientId, msg.t, now);
-    matchInput(clientId, { kind: 'swing', ageSec, power: msg.power, side: msg.side, shot: msg.shot });
+    matchInput(clientId, { kind: 'swing', ageSec, arrivedMs: now, power: msg.power, side: msg.side, shot: msg.shot });
   } else if (msg.type === 'serveReady') {
     matchInput(clientId, { kind: 'serveReady' });
   }
@@ -259,10 +259,11 @@ bindKeyboard(
     if (screen !== 'lobby') return;
     const next = KEYBOARD_PLAYERS.find(([id]) => !findPlayer(id));
     if (!next) return;
-    const second = KEYBOARD_PLAYERS.some(([id]) => findPlayer(id));
+    const first = KEYBOARD_PLAYERS.map(([id]) => findPlayer(id)).find((q) => q);
     phoneJoined(next[0], next[1]);
-    if (second && lobby.mode === 'doubles') {
-      lobby.pickTeam(next[0], 1); // the second keyboard player takes the other team
+    if (first && lobby.mode === 'doubles') {
+      const firstTeam = first.slot >= 2 ? 1 : 0;
+      lobby.pickTeam(next[0], firstTeam === 0 ? 1 : 0); // the second keyboard player takes the other team
       changed();
     }
   },
@@ -334,8 +335,9 @@ let last = performance.now();
 function frame(t: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(Math.max((t - last) / 1000, 0), MAX_DT);
+  const stepStart = last; // the host-clock time the sim is currently at
   last = t;
-  const events = session.step(dt);
+  const events = session.step(dt, stepStart);
   renderer.render(session.view, dt);
   if (live) {
     onEvents(events);

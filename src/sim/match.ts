@@ -29,7 +29,7 @@ export interface MatchConfig {
 }
 
 export type PlayerInput =
-  | { kind: 'swing'; ageSec: number; power: number; side: SwingSide; shot: ShotType }
+  | { kind: 'swing'; ageSec: number; /** host clock (ms) when it arrived; see `step` */ arrivedMs?: number; power: number; side: SwingSide; shot: ShotType }
   | { kind: 'serveReady' };
 
 export type Phase = 'serveWait' | 'toss' | 'rally' | 'pointOver' | 'matchOver';
@@ -223,7 +223,11 @@ export class Match {
     if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + HIT.window) this.scheduleAi(o);
   }
 
-  step(dt: number): MatchEvent[] {
+  /**
+   * Advance by `dt`. `nowMs` is the host clock (ms) at the sim time this step starts from: an input
+   * stamped with `arrivedMs` is aged by the gap, so `ageSec` is measured against the sim time it is applied at.
+   */
+  step(dt: number, nowMs?: number): MatchEvent[] {
     if (this.paused) {
       this.queue = [];
       return [];
@@ -231,7 +235,12 @@ export class Match {
     const ev: MatchEvent[] = [];
     const queue = this.queue;
     this.queue = [];
-    for (const q of queue) this.applyInput(q.slot, q.i, ev);
+    for (const q of queue) {
+      const i = q.i;
+      if (i.kind === 'swing' && i.arrivedMs !== undefined && nowMs !== undefined) {
+        this.applyInput(q.slot, { ...i, ageSec: Math.max(0, i.ageSec + (nowMs - i.arrivedMs) / 1000) }, ev);
+      } else this.applyInput(q.slot, i, ev);
+    }
     this.acc += dt;
     while (this.acc >= PHYS.dt - 1e-9) {
       this.acc -= PHYS.dt;

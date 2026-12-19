@@ -131,6 +131,23 @@ describe('match', () => {
     expect(rest.find(isPoint)).toMatchObject({ type: 'point', team: 1 });
   });
 
+  it('an input is aged by the time between its arrival and the step it is applied in', () => {
+    const outcome = (age: number, arrivedMs?: number, nowMs?: number) => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      expect(untilOwner(m, 0, ev)).toBe(true);
+      const c = contact(m, 0);
+      while (m.time < c.at + 0.05) ev.push(...m.step(STEP));
+      m.input(0, { kind: 'swing', ageSec: age, arrivedMs, power: 0.7, side: 'auto', shot: 'flat' });
+      const out = m.step(STEP, nowMs);
+      return JSON.stringify(out.filter((e) => e.type === 'hit'));
+    };
+    const plain = outcome(0.08);
+    expect(outcome(0.05, 1000, 1030)).toBe(plain); // 0.05 + 0.03
+    expect(outcome(0.11, 1000, 970)).toBe(plain); // arrived 0.03 s after the sim's time: 0.11 - 0.03
+    expect(outcome(0.05, 1000, 1000)).not.toBe(plain);
+  });
+
   it('a human swing arriving within transitGrace is judged where the ball was when swung', () => {
     const m = match({ controllers: { 0: 'human', 2: 'ai' } });
     const ev = humanServe(m, 0);

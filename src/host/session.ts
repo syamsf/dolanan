@@ -62,12 +62,12 @@ export class MatchSession {
     this.match.setPaused(this.takeover.paused);
   }
 
-  step(dt: number): MatchEvent[] {
+  step(dt: number, nowMs?: number): MatchEvent[] {
     this.clock += dt * 1000;
     for (const s of this.takeover.tick(this.clock)) this.match.setController(s, 'ai');
     this.match.setPaused(this.takeover.paused);
     for (const s of this.takeover.promote(this.current.phase)) this.match.setController(s, 'human');
-    const events = this.match.step(dt);
+    const events = this.match.step(dt, nowMs);
     this.current = this.match.view;
     return events;
   }

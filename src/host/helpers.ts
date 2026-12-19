@@ -3,9 +3,14 @@ import type { MatchConfig } from '../sim/match.ts';
 import type { Quality, Timing } from '../sim/shot.ts';
 import type { Lobby, Mode } from './lobby.ts';
 
-/** The URL a phone opens to join `room` (the laptop's LAN address, the page's port). */
+const isLoopback = (h: string): boolean => h === 'localhost' || h.startsWith('127.') || h === '::1' || h === '[::1]';
+
+/**
+ * The URL a phone opens to join `room`: the address the host page was opened on, unless that is
+ * loopback (a phone can't reach it), in which case the laptop's LAN address.
+ */
 export function joinUrl(lanIp: string | null, hostname: string, port: string, room: string): string {
-  const host = lanIp ?? hostname;
+  const host = isLoopback(hostname) ? (lanIp ?? hostname) : hostname;
   return `https://${host}${port ? `:${port}` : ''}/play/?room=${room}`;
 }
 
