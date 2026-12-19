@@ -4,14 +4,15 @@ import type { Quality, Timing } from '../sim/shot.ts';
 import type { Lobby, Mode } from './lobby.ts';
 
 const isLoopback = (h: string): boolean => h === 'localhost' || h.startsWith('127.') || h === '::1' || h === '[::1]';
+const isIpv4 = (h: string): boolean => /^\d{1,3}(\.\d{1,3}){3}$/.test(h);
 
 /**
- * The URL a phone opens to join `room`: the address the host page was opened on, unless that is
- * loopback (a phone can't reach it), in which case the laptop's LAN address.
+ * The URL a phone opens to join `room` (the `/join` landing page, which hands over to the app). The
+ * host is the page's own address when that is a non-loopback IPv4 literal, else the laptop's LAN IP.
  */
 export function joinUrl(lanIp: string | null, hostname: string, port: string, room: string): string {
-  const host = isLoopback(hostname) ? (lanIp ?? hostname) : hostname;
-  return `https://${host}${port ? `:${port}` : ''}/play/?room=${room}`;
+  const host = isIpv4(hostname) && !isLoopback(hostname) ? hostname : (lanIp ?? hostname);
+  return `http://${host}${port ? `:${port}` : ''}/join?room=${room}`;
 }
 
 export type LatencyColor = 'green' | 'yellow' | 'red' | 'none';

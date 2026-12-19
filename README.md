@@ -16,9 +16,8 @@ npm install
 npm run dev
 ```
 
-The terminal prints a `Network` URL such as `https://192.168.1.20:5173/`. Open that URL in a
-browser on the laptop. The page uses a self-signed certificate, so the browser shows a warning
-the first time: choose Advanced, then continue to the site. You only need to do this once.
+The terminal prints a `Network` URL such as `http://192.168.1.20:5173/`. Open that URL in a
+browser on the laptop.
 
 ## The lobby
 
@@ -48,7 +47,7 @@ On a serve, the same key tosses the ball and then hits it.
 
 ## Demo mode
 
-Open the page with `?demo` added to the URL (for example `https://192.168.1.20:5173/?demo`) to
+Open the page with `?demo` added to the URL (for example `http://192.168.1.20:5173/?demo`) to
 watch the AI play a doubles match on its own, restarting after each one. Click once on the page
 to enable sound.
 
@@ -64,8 +63,8 @@ to enable sound.
 
 ## Phones
 
-An Android app is coming. Until then, a temporary browser controller lives at `/play/`; the
-QR code in the lobby already points to it. It will be removed once the app exists.
+Phones use the native Android app. Build it with `npm run apk`; the lobby QR code opens the
+`/join` page, which launches the app (or offers the APK at `/phone-tennis.apk`).
 
 ## Troubleshooting
 

@@ -1,6 +1,9 @@
+import { createReadStream, statSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
-import type { Plugin } from 'vite';
+import { join } from 'node:path';
+import type { Connect, Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { joinPageHtml } from './join-page.ts';
 import { Relay, type Conn } from './relay.ts';
 
 function lanIp(): string | null {
@@ -10,6 +13,53 @@ function lanIp(): string | null {
     }
   }
   return null;
+}
+
+const HOST_RE = /^[A-Za-z0-9.-]+(?::(\d{1,5}))?$/;
+
+/** The HTTP routes shared by the dev and preview servers. */
+function addRoutes(middlewares: Connect.Server, root: string): void {
+  const apkPath = join(root, 'dist-apk', 'phone-tennis.apk');
+  const apkExists = (): boolean => {
+    try { return statSync(apkPath).isFile(); } catch { return false; }
+  };
+
+  middlewares.use('/api/info', (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ lanIp: lanIp() }));
+  });
+
+  middlewares.use('/join', (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    const m = HOST_RE.exec(req.headers.host ?? '');
+    if (!m) {
+      res.statusCode = 400;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end('Bad Host header');
+      return;
+    }
+    const hostname = (req.headers.host ?? '').split(':')[0];
+    const port = m[1] ? Number(m[1]) : 80;
+    const raw = new URL(req.url ?? '/', 'http://x').searchParams.get('room')?.toUpperCase() ?? '';
+    const room = /^[A-Z]{4}$/.test(raw) ? raw : null;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end(joinPageHtml({ host: hostname, port, room, apk: apkExists() }));
+  });
+
+  middlewares.use('/phone-tennis.apk', (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    if (!apkExists()) {
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end('APK not built yet — run npm run apk');
+      return;
+    }
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="phone-tennis.apk"');
+    res.setHeader('Content-Length', String(statSync(apkPath).size));
+    createReadStream(apkPath).on('error', () => res.destroy()).pipe(res);
+  });
 }
 
 export interface RelayPluginOptions {
@@ -60,11 +110,10 @@ export function relayPlugin(opts: RelayPluginOptions = {}): Plugin {
       });
       httpServer.on('close', () => { clearInterval(heartbeat); wss.close(); });
 
-      server.middlewares.use('/api/info', (req, res, next) => {
-        if (req.method !== 'GET') return next();
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ lanIp: lanIp() }));
-      });
+      addRoutes(server.middlewares, server.config.root);
+    },
+    configurePreviewServer(server) {
+      addRoutes(server.middlewares, server.config.root);
     },
   };
 }

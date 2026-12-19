@@ -2,6 +2,9 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { createServer, type ViteDevServer } from 'vite';
 import { WebSocket } from 'ws';
 import { connect, type AddressInfo } from 'node:net';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { relayPlugin } from '../../server/plugin';
 
 function open(url: string): Promise<{ ws: WebSocket; next: () => Promise<any> }> {
@@ -108,5 +111,54 @@ describe('relayPlugin', () => {
     sockets.push(ok.ws);
     ok.ws.send(JSON.stringify({ type: 'host' }));
     expect((await ok.next()).type).toBe('roomCreated');
+  });
+
+  it('serves the /join landing page with the uppercased room', async () => {
+    const port = (server.httpServer!.address() as AddressInfo).port;
+    const res = await fetch(`http://127.0.0.1:${port}/join?room=abcd`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(await res.text()).toContain('room=ABCD');
+  });
+
+  it('answers 404 with a hint when the APK is not built', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pt-noapk-'));
+    const s = await createServer({
+      configFile: false, logLevel: 'silent', root,
+      plugins: [relayPlugin()], server: { host: '127.0.0.1', port: 0 },
+    });
+    await s.listen();
+    try {
+      const port = (s.httpServer!.address() as AddressInfo).port;
+      const res = await fetch(`http://127.0.0.1:${port}/phone-tennis.apk`);
+      expect(res.status).toBe(404);
+      expect(await res.text()).toContain('APK not built yet');
+    } finally {
+      await s.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('streams dist-apk/phone-tennis.apk with the Android package MIME type', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pt-apk-'));
+    mkdirSync(join(root, 'dist-apk'));
+    const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
+    writeFileSync(join(root, 'dist-apk', 'phone-tennis.apk'), bytes);
+    const s = await createServer({
+      configFile: false, logLevel: 'silent', root,
+      plugins: [relayPlugin()], server: { host: '127.0.0.1', port: 0 },
+    });
+    await s.listen();
+    try {
+      const port = (s.httpServer!.address() as AddressInfo).port;
+      const res = await fetch(`http://127.0.0.1:${port}/phone-tennis.apk`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/vnd.android.package-archive');
+      expect(res.headers.get('content-disposition')).toBe('attachment; filename="phone-tennis.apk"');
+      expect(Buffer.from(await res.arrayBuffer()).equals(bytes)).toBe(true);
+    } finally {
+      await s.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
