@@ -41,10 +41,11 @@ export type MatchEvent =
   /** `pos`: where racket met ball. */
   | { type: 'hit'; slot: number; quality: Quality; timing: Timing; pos: Vec3; serve: boolean }
   /**
-   * The owner's swing arrived after the ball had gone past and was ignored. `lag`: the swing itself
-   * was on time on the phone, so the network delivered it too late.
+   * A human owner's swing didn't count. `early`: before the timing window (ignored; the swing for
+   * this ball is still to come). `late`: after the window. `lag`: on time on the phone, but it
+   * arrived after the ball had gone past.
    */
-  | { type: 'lateSwing'; slot: number; lag: boolean }
+  | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   | { type: 'bounce'; pos: Vec3; inside: boolean }
   | { type: 'net' }
   | { type: 'fault'; n: 1 | 2 }
@@ -79,6 +80,9 @@ export const TOSS_BACKDATE_MAX = 0.3;
  * Humans get more: they can't steer their player, and their ±0.15 s aiming band must stay usable.
  */
 const REACH_SLACK = { human: 2.0, ai: 1.0 } as const;
+// A human swing inside the timing window strikes the ball at the latched contact (where the auto-run
+// put the player), not where the ball happened to be when swung: off-time swings on fast or wide
+// balls used to find the ball metres past the player and whiff. Timing still grades the shot.
 /** ... and within the hitting heights widened by this. */
 const HEIGHT_SLACK = 0.1;
 
@@ -175,6 +179,10 @@ export class Match {
   private aiSwing: AiSwing | null = null;
   /** An AI owner starts running to its contact only after its reaction time. */
   private pendingMove: { slot: number; at: number; target: Vec3 } | null = null;
+  /** A human's early (in-window) swing, struck when the ball reaches the contact. */
+  private pendingHuman: { slot: number; dt: number; power: number; side: SwingSide; shot: ShotType } | null = null;
+  /** Owners already told their swing was early for the current ball (stray motions repeat). */
+  private readonly warnedEarly = new Set<number>();
 
   // point over
   private pointAt = 0;
@@ -319,14 +327,43 @@ export class Match {
       if (this.attempted.has(slot)) return;
       this.attempted.add(slot);
       const onTime = Math.abs(swingTime - last.contactTime) <= HIT.window;
-      ev.push({ type: 'lateSwing', slot, lag: onTime });
+      ev.push({ type: 'swingMissed', slot, why: onTime ? 'lag' : 'late' });
       return;
     }
     if (this.phase !== 'rally' || !o || o.slot !== slot) return;
-    if (swingTime < o.contactTime - HIT.window) return; // before the hit window: ignored, attempt kept
+    const dt = swingTime - o.contactTime;
+    if (dt < -HIT.window) {
+      // Before the window: ignored and the attempt kept, so a stray motion doesn't cost the ball.
+      if (!this.warnedEarly.has(slot)) ev.push({ type: 'swingMissed', slot, why: 'early' });
+      this.warnedEarly.add(slot);
+      return;
+    }
     if (this.attempted.has(slot)) return; // one judged swing per ball
     this.attempted.add(slot);
-    this.tryHit(p, swingTime, swingTime - o.contactTime, i.power, i.side, i.shot, ev);
+    if (dt > HIT.window) {
+      ev.push({ type: 'swingMissed', slot, why: 'late' });
+      return;
+    }
+    this.swingAt.set(slot, this.t);
+    const swing = { slot, dt, power: i.power, side: i.side, shot: i.shot };
+    if (o.contactTime <= this.t) this.humanHit(swing, ev);
+    else this.pendingHuman = swing; // early: struck when the ball gets there
+  }
+
+  /** Strike a human's in-window swing at the latched contact: the ball and player as they were then. */
+  private humanHit(sw: NonNullable<Match['pendingHuman']>, ev: MatchEvent[]): void {
+    const o = this.owner;
+    const p = this.player(sw.slot);
+    if (!o || o.slot !== sw.slot || !p || this.isAi(sw.slot)) return;
+    const s = this.stateAt(o.contactTime);
+    const ball = s.ball.pos;
+    if (teamOfZ(ball.z) !== p.team) return; // can't happen for a latched contact; kept as a guard
+    if (!inReach(s.pos[this.players.indexOf(p)]!, ball, REACH_SLACK.human)) return; // the run fell short
+    const res = resolveHit(
+      { dt: sw.dt, power: sw.power, side: sw.side, expectedSide: o.expectedSide, shot: sw.shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode },
+      this.rng,
+    );
+    if (res) this.launch(p, res, s.t, ev, false);
   }
 
   private substep(ev: MatchEvent[]): void {
@@ -351,7 +388,12 @@ export class Match {
       }
       case 'rally':
         this.record();
-        this.fireAi(ev);
+        if (this.pendingHuman && this.owner && this.t >= this.owner.contactTime) {
+          const sw = this.pendingHuman;
+          this.pendingHuman = null;
+          this.humanHit(sw, ev);
+        }
+        if (this.phase === 'rally') this.fireAi(ev);
         if (this.phase === 'rally') this.advance(this.t, ev);
         break;
       case 'pointOver':
@@ -393,6 +435,8 @@ export class Match {
     this.owner = null;
     this.lastLatch = null;
     this.attempted.clear();
+    this.warnedEarly.clear();
+    this.pendingHuman = null;
     this.aiSwing = null;
     this.pendingMove = null;
     this.history = [];
@@ -471,6 +515,8 @@ export class Match {
     this.owner = null;
     this.lastLatch = null;
     this.attempted.clear();
+    this.warnedEarly.clear();
+    this.pendingHuman = null;
     this.pendingMove = null;
 
     const receivers = this.players.filter((q) => q.team !== p.team);

@@ -20,6 +20,7 @@ const PING_MS = 1000;
 const DEMO_RESTART_MS = 4000;
 /** How often the lobby re-checks the laptop's LAN address, so a Wi-Fi switch can't leave a stale QR code. */
 const LAN_CHECK_MS = 5000;
+const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
 const LABEL_HEIGHT = 2.4; // metres above the hitter's feet
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
 
@@ -313,8 +314,8 @@ function onEvents(events: MatchEvent[]): void {
         if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality });
         break;
       }
-      case 'lateSwing':
-        labels.push({ node: hud.label(e.lag ? 'Wi-Fi lag' : 'Too late', 'weak'), slot: e.slot });
+      case 'swingMissed':
+        labels.push({ node: hud.label(MISSED_TEXT[e.why], 'weak'), slot: e.slot });
         break;
       case 'bounce':
         sfx.bounce();

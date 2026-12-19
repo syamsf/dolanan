@@ -147,10 +147,10 @@ describe('match', () => {
       const out = run(m, STEP);
       m.input(0, swing); // a second late swing for the same ball says nothing more
       out.push(...run(m, STEP));
-      return out.filter((e) => e.type === 'lateSwing');
+      return out.filter((e) => e.type === 'swingMissed');
     };
-    expect(late((tc) => tc)).toEqual([{ type: 'lateSwing', slot: 0, lag: true }]); // on time, delivered late
-    expect(late((_, now) => now)).toEqual([{ type: 'lateSwing', slot: 0, lag: false }]); // really swung late
+    expect(late((tc) => tc)).toEqual([{ type: 'swingMissed', slot: 0, why: 'lag' }]); // on time, delivered late
+    expect(late((_, now) => now)).toEqual([{ type: 'swingMissed', slot: 0, why: 'late' }]); // really swung late
   });
 
   it('a late swing arriving after the point ended is still reported', () => {
@@ -161,7 +161,7 @@ describe('match', () => {
     ev.push(...run(m, 10, isPoint));
     expect(m.view.phase).toBe('pointOver');
     m.input(0, { kind: 'swing', ageSec: m.time - tc, power: 0.7, side: 'auto', shot: 'flat' });
-    expect(run(m, STEP).filter((e) => e.type === 'lateSwing')).toEqual([{ type: 'lateSwing', slot: 0, lag: true }]);
+    expect(run(m, STEP).filter((e) => e.type === 'swingMissed')).toEqual([{ type: 'swingMissed', slot: 0, why: 'lag' }]);
   });
 
   it('a lagging serveReady back-dates the toss to the flick, capped at TOSS_BACKDATE_MAX', () => {
@@ -201,10 +201,12 @@ describe('match', () => {
       const out = m.step(STEP, nowMs);
       return JSON.stringify(out.filter((e) => e.type === 'hit'));
     };
-    const plain = outcome(0.08);
-    expect(outcome(0.05, 1000, 1030)).toBe(plain); // 0.05 + 0.03
-    expect(outcome(0.11, 1000, 970)).toBe(plain); // arrived 0.03 s after the sim's time: 0.11 - 0.03
-    expect(outcome(0.05, 1000, 1000)).not.toBe(plain);
+    // Swung 0.10 s before the contact ('good', early); the hit is struck at the contact either way,
+    // so only the timing grade tells the ages apart.
+    const plain = outcome(0.15);
+    expect(outcome(0.12, 1000, 1030)).toBe(plain); // 0.12 + 0.03
+    expect(outcome(0.18, 1000, 970)).toBe(plain); // arrived 0.03 s after the sim's time: 0.18 - 0.03
+    expect(outcome(0.05, 1000, 1000)).not.toBe(plain); // 0.05: on the contact, 'perfect'
   });
 
   it('a human swing arriving within transitGrace is judged where the ball was when swung', () => {
@@ -226,26 +228,68 @@ describe('match', () => {
     expect(dist2D(m.view.ball!.pos, hit.pos)).toBeGreaterThan(1);
   });
 
-  it('a swing when the ball is out of the hitter\'s reach is a miss', () => {
+  it('an in-window swing strikes at the contact even when the ball was metres away when swung', () => {
+    for (const offset of [-0.2, 0.2]) {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      expect(untilOwner(m, 0, ev)).toBe(true);
+      const c = contact(m, 0);
+      const me = m.view.players[0]!;
+      const swingAt = c.at + offset;
+      let ballThen = { ...m.view.ball!.pos };
+      simulate(m.view.ball!, swingAt - m.time, (b) => void (ballThen = { ...b.pos }));
+      // Under the old rule this ball was out of reach when swung: a whiff.
+      expect(dist2D(ballThen, me.target)).toBeGreaterThan(MOVE.reach + 2.0);
+      while (m.time < swingAt) m.step(STEP);
+      m.input(0, { kind: 'swing', ageSec: m.time - swingAt, power: 0.7, side: 'auto', shot: 'flat' });
+      const out = run(m, 0.5, (e) => e.type === 'hit');
+      const hit = out.find((e) => e.type === 'hit' && e.slot === 0);
+      expect(hit).toMatchObject({ type: 'hit', slot: 0, quality: 'weak', timing: offset < 0 ? 'early' : 'late' });
+      if (hit?.type === 'hit') expect(dist2D(hit.pos, c.pos)).toBeLessThan(0.5); // struck where the ball was met
+    }
+  });
+
+  it('an early in-window swing waits for the ball: struck at the contact time, not before', () => {
     const m = match({ controllers: { 0: 'human', 2: 'ai' } });
     const ev = humanServe(m, 0);
     expect(untilOwner(m, 0, ev)).toBe(true);
     const c = contact(m, 0);
-    const me = m.view.players[0]!;
-    // 0.2 s early: inside the timing window (resolveHit would accept it), but where is the ball then?
-    const swingAt = c.at - 0.2;
-    let ballThen = { ...m.view.ball!.pos };
-    simulate(m.view.ball!, swingAt - m.time, (b) => void (ballThen = { ...b.pos }));
-    expect(ballThen.z).toBeGreaterThan(0); // on slot 0's side: only reach can rule it out
-    expect(dist2D(ballThen, me.target)).toBeGreaterThan(MOVE.reach + 2.5); // beyond even a human's reach
-    while (m.time < swingAt) ev.push(...m.step(STEP));
-    m.input(0, { kind: 'swing', ageSec: m.time - swingAt, power: 0.7, side: 'auto', shot: 'flat' });
-    const rest = run(m, 10, isPoint);
-    expect(hitsFrom(rest, 0)).toHaveLength(0);
-    expect(rest.find(isPoint)).toMatchObject({ type: 'point', team: 1 });
+    while (m.time < c.at - 0.2) m.step(STEP);
+    m.input(0, { kind: 'swing', ageSec: 0, power: 0.7, side: 'auto', shot: 'flat' });
+    let hitAt = -1;
+    for (let i = 0; i < 60 && hitAt < 0; i++) if (m.step(STEP).some((e) => e.type === 'hit' && e.slot === 0)) hitAt = m.time;
+    expect(hitAt).toBeGreaterThanOrEqual(c.at - STEP);
+    expect(hitAt).toBeLessThan(c.at + 2 * STEP);
   });
 
-  it('a human may hit 0.14 s early from beyond the AI reach (human reach slack 2 m vs AI 1 m)', () => {
+  it('a swing before the window says "early" once and keeps the attempt; one after it says "late"', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+    const ev = humanServe(m, 0);
+    expect(untilOwner(m, 0, ev)).toBe(true);
+    const c = contact(m, 0);
+    while (m.time < c.at - 0.5) m.step(STEP);
+    const swing = { kind: 'swing', ageSec: 0, power: 0.7, side: 'auto', shot: 'flat' } as const;
+    m.input(0, swing);
+    const early = run(m, STEP);
+    m.input(0, swing);
+    early.push(...run(m, STEP));
+    expect(early.filter((e) => e.type === 'swingMissed')).toEqual([{ type: 'swingMissed', slot: 0, why: 'early' }]);
+    while (m.time < c.at) m.step(STEP);
+    m.input(0, swing);
+    expect(run(m, STEP).some((e) => e.type === 'hit' && e.slot === 0)).toBe(true); // the attempt was kept
+
+    const m2 = match({ controllers: { 0: 'human', 2: 'ai' } });
+    const ev2 = humanServe(m2, 0);
+    expect(untilOwner(m2, 0, ev2)).toBe(true);
+    const c2 = contact(m2, 0);
+    while (m2.time < c2.at + 0.3) m2.step(STEP);
+    m2.input(0, swing); // 0.3 s late, arriving at once (within the transit grace)
+    const late = run(m2, STEP);
+    expect(late.filter((e) => e.type === 'swingMissed')).toEqual([{ type: 'swingMissed', slot: 0, why: 'late' }]);
+    expect(hitsFrom(late, 0)).toHaveLength(0);
+  });
+
+  it('a human hits 0.14 s early a ball that was 2–3 m away when swung (struck when it arrives)', () => {
     const m = match({ controllers: { 0: 'human', 2: 'ai' }, seed: 3 });
     const ev = humanServe(m, 0);
     expect(untilOwner(m, 0, ev)).toBe(true);
@@ -265,7 +309,7 @@ describe('match', () => {
     expect(d).toBeLessThan(MOVE.reach + 2.0);
     while (m.time < swingAt) ev.push(...m.step(STEP));
     m.input(0, { kind: 'swing', ageSec: m.time - swingAt, power: 0.7, side: 'auto', shot: 'flat' });
-    const hit = run(m, STEP).find((e) => e.type === 'hit' && e.slot === 0);
+    const hit = run(m, 0.3, (e) => e.type === 'hit').find((e) => e.type === 'hit' && e.slot === 0);
     expect(hit).toMatchObject({ type: 'hit', slot: 0, timing: 'early' });
   });
 

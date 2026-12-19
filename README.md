@@ -140,9 +140,10 @@ Pick one:
   that permanent with NetworkManager, set `wifi.powersave = 2` under `[connection]` in a file in
   `/etc/NetworkManager/conf.d/`. The app already keeps the phone's own Wi-Fi out of power save
   while it is on screen.
-- **The ball goes past without you running to it.** Movement is automatic: your player runs to
-  any ball they can reach. If the ball sails past, your swing most likely arrived late. See the
-  entry above.
+- **The ball goes past without you hitting it.** Movement is automatic: your player runs to any
+  ball they can reach. A swing up to a quarter of a second early or late still hits (just a
+  weaker shot). Outside that, your player shows why: "Too early", "Too late", or "Wi-Fi lag" (see
+  the entry above).
 
 ## Development
 
