@@ -23,7 +23,7 @@ export function relayPlugin(): Plugin {
       let nextId = 0;
 
       httpServer.on('upgrade', (req, socket, head) => {
-        const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+        const pathname = (req.url ?? '').split('?')[0];
         if (pathname !== '/ws') return; // leave Vite's own HMR upgrades alone
         wss.handleUpgrade(req, socket, head, (ws: WebSocket) => {
           const conn: Conn = {

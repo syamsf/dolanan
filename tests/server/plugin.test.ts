@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { createServer, type ViteDevServer } from 'vite';
 import { WebSocket } from 'ws';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { relayPlugin } from '../../server/plugin';
 
 function open(url: string): Promise<{ ws: WebSocket; next: () => Promise<any> }> {
@@ -54,5 +54,20 @@ describe('relayPlugin', () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/info`);
     const info = (await res.json()) as { lanIp: string | null };
     expect(info.lanIp === null || typeof info.lanIp === 'string').toBe(true);
+  });
+
+  it('survives a malformed upgrade URL', async () => {
+    const port = (server.httpServer!.address() as AddressInfo).port;
+    await new Promise<void>((resolve) => {
+      const sock = connect(port, '127.0.0.1', () => {
+        sock.write('GET //[ HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+        setTimeout(() => { sock.destroy(); resolve(); }, 100);
+      });
+      sock.on('error', () => {});
+    });
+    const ok = await open(`ws://127.0.0.1:${port}/ws`);
+    sockets.push(ok.ws);
+    ok.ws.send(JSON.stringify({ type: 'host' }));
+    expect((await ok.next()).type).toBe('roomCreated');
   });
 });

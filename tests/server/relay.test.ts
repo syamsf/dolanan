@@ -55,14 +55,17 @@ describe('Relay', () => {
     ps.forEach((p, i) => { relay.onConnect(p); join(relay, p, 'ABCD', 'c' + (i + 1)); });
     for (let i = 0; i < 4; i++) expect(ps[i].last().type).toBe('joined');
     expect(ps[4].last()).toEqual({ type: 'error', reason: 'full' });
+    const before = host.sent.length;
     const again = new FakeConn('p1b');
     relay.onConnect(again);
     join(relay, again, 'ABCD', 'c1');
     expect(again.last()).toEqual({ type: 'joined', room: 'ABCD' });
-    expect(host.last().type).toBe('phoneJoined');
-    // old connection no longer routes
+    expect(host.sent.length).toBe(before + 1);
+    expect(host.last()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann' });
+    expect(ps[0].closed).toBe(true);
+    // old connection closing does not announce phoneLeft
     relay.onClose(ps[0]);
-    expect(host.last().type).toBe('phoneJoined');
+    expect(host.sent.length).toBe(before + 1);
   });
 
   it('swing forwarded to host', () => {
