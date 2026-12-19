@@ -1,0 +1,98 @@
+package dev.phonetennis.controller.protocol
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+// Clock contract: phone times (Swing.t, ServeReady.t, Pong.p) are milliseconds on one
+// monotonic phone clock. On Android that is SystemClock.elapsedRealtimeNanos() / 1e6.
+// Swing and serve times come from the triggering sensor event, converted to that clock.
+// The host converts them to its own clock with its clock-offset estimate.
+
+const val PROTOCOL_VERSION = 2
+
+private val SIDES = setOf("fore", "back", "auto")
+private val SHOTS = setOf("flat", "topspin", "lob", "slice")
+private val SCREENS = setOf("lobby", "match", "paused", "results")
+private val QUALITIES = setOf("perfect", "good", "weak")
+private val CLIENT_ID = Regex("^[A-Za-z0-9-]{1,64}$")
+private val ROOM = Regex("^[A-Z]{4}$")
+
+private val json = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = true
+}
+
+// phone -> server
+@Serializable
+sealed interface PhoneMsg {
+    @Serializable @SerialName("join")
+    data class Join(val v: Int, val room: String, val name: String, val clientId: String) : PhoneMsg
+
+    @Serializable @SerialName("swing")
+    data class Swing(val t: Double, val power: Double, val side: String, val shot: String) : PhoneMsg
+
+    @Serializable @SerialName("serveReady")
+    data class ServeReady(val t: Double) : PhoneMsg
+
+    @Serializable @SerialName("pickTeam")
+    data class PickTeam(val team: Int) : PhoneMsg
+
+    @Serializable @SerialName("pong")
+    data class Pong(val id: Double, val h0: Double, val p: Double) : PhoneMsg
+
+    @Serializable @SerialName("ready")
+    data object Ready : PhoneMsg
+}
+
+fun encode(m: PhoneMsg): String = json.encodeToString(PhoneMsg.serializer(), m)
+
+/** Mirrors the server's validation; exists so the shared fixtures can be checked. */
+fun decodePhoneMsg(raw: String): PhoneMsg? {
+    val m = try { json.decodeFromString(PhoneMsg.serializer(), raw) } catch (_: IllegalArgumentException) { return null }
+    val ok = when (m) {
+        is PhoneMsg.Join -> ROOM.matches(m.room.trim().uppercase()) && CLIENT_ID.matches(m.clientId)
+        is PhoneMsg.Swing -> m.power in 0.0..1.0 && m.side in SIDES && m.shot in SHOTS
+        is PhoneMsg.PickTeam -> m.team == 0 || m.team == 1
+        is PhoneMsg.ServeReady, is PhoneMsg.Pong, PhoneMsg.Ready -> true
+    }
+    return if (ok) m else null
+}
+
+// server/host -> phone
+@Serializable
+sealed interface ToPhone {
+    @Serializable @SerialName("joined")
+    data class Joined(val room: String) : ToPhone
+
+    @Serializable @SerialName("error")
+    data class Error(val reason: String, val v: Int? = null) : ToPhone
+
+    @Serializable @SerialName("state")
+    data class State(
+        val screen: String,
+        val slot: Int?,
+        val team: Int?,
+        val score: String,
+        val prompt: String?,
+        val banner: String?,
+    ) : ToPhone
+
+    @Serializable @SerialName("hit")
+    data class Hit(val quality: String) : ToPhone
+
+    @Serializable @SerialName("ping")
+    data class Ping(val id: Double, val h0: Double) : ToPhone
+}
+
+fun decodeToPhone(raw: String): ToPhone? {
+    val m = try { json.decodeFromString(ToPhone.serializer(), raw) } catch (_: IllegalArgumentException) { return null }
+    val ok = when (m) {
+        is ToPhone.State ->
+            m.screen in SCREENS && (m.team == null || m.team == 0 || m.team == 1) &&
+                (m.prompt == null || m.prompt == "serve")
+        is ToPhone.Hit -> m.quality in QUALITIES
+        is ToPhone.Joined, is ToPhone.Error, is ToPhone.Ping -> true
+    }
+    return if (ok) m else null
+}

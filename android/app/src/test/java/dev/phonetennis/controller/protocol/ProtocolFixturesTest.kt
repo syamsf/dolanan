@@ -1,0 +1,87 @@
+package dev.phonetennis.controller.protocol
+
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProtocolFixturesTest {
+    private fun fixture(name: String): JsonObject =
+        Json.parseToJsonElement(File(System.getProperty("fixtures"), name).readText()).jsonObject
+
+    /** Normalises numbers so 2 and 2.0 compare equal. */
+    private fun norm(e: JsonElement): Any? = when (e) {
+        is JsonNull -> null
+        is JsonObject -> e.mapValues { norm(it.value) }
+        is JsonArray -> e.map { norm(it) }
+        is JsonPrimitive -> if (e.isString) e.content else e.content.toDoubleOrNull() ?: e.content
+    }
+
+    @Test
+    fun phoneToServerValidRoundTrip() {
+        val valid = fixture("phone-to-server.json")["valid"]!!.jsonArray
+        assertTrue(valid.isNotEmpty())
+        for (entry in valid) {
+            val name = entry.jsonObject["name"]!!.jsonPrimitive.content
+            val json = entry.jsonObject["json"]!!
+            val decoded = decodePhoneMsg(json.toString())
+            assertNotNull("decode $name", decoded)
+            val back = Json.parseToJsonElement(encode(decoded!!))
+            assertEquals("round trip $name", norm(json), norm(back))
+        }
+    }
+
+    @Test
+    fun phoneToServerInvalidRejected() {
+        for (entry in fixture("phone-to-server.json")["invalid"]!!.jsonArray) {
+            val name = entry.jsonObject["name"]!!.jsonPrimitive.content
+            val raw = entry.jsonObject["raw"]!!.jsonPrimitive.content
+            assertNull("reject $name", decodePhoneMsg(raw))
+        }
+    }
+
+    @Test
+    fun serverToPhoneValidDecode() {
+        val valid = fixture("server-to-phone.json")["valid"]!!.jsonArray
+        assertTrue(valid.isNotEmpty())
+        for (entry in valid) {
+            val name = entry.jsonObject["name"]!!.jsonPrimitive.content
+            assertNotNull("decode $name", decodeToPhone(entry.jsonObject["json"]!!.toString()))
+        }
+    }
+
+    @Test
+    fun serverToPhoneInvalidRejected() {
+        for (entry in fixture("server-to-phone.json")["invalid"]!!.jsonArray) {
+            val name = entry.jsonObject["name"]!!.jsonPrimitive.content
+            val raw = entry.jsonObject["raw"]!!.jsonPrimitive.content
+            assertNull("reject $name", decodeToPhone(raw))
+        }
+    }
+
+    @Test
+    fun outdatedErrorCarriesVersion() {
+        assertEquals(
+            ToPhone.Error("outdated", 2),
+            decodeToPhone("""{"type":"error","reason":"outdated","v":2}"""),
+        )
+    }
+
+    @Test
+    fun malformedAndUnknownRejected() {
+        assertNull(decodeToPhone("nope"))
+        assertNull(decodeToPhone("""{"type":"bogus"}"""))
+        assertNull(decodeToPhone("""{"type":"hit","quality":"great"}"""))
+    }
+}
