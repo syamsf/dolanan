@@ -327,21 +327,46 @@ describe('match', () => {
   describe('one swing per ball', () => {
     const swing = (m: Match, slot: number, ageSec = 0) =>
       m.input(slot, { kind: 'swing', ageSec, power: 0.7, side: 'auto', shot: 'flat' });
+    /** Server (slot 0, already readied and tossing) swings well before the apex (weak, slow serve a human receiver can reach). */
+    const humanServe2 = (m: Match, power = 0.3): MatchEvent[] => {
+      const ev: MatchEvent[] = [];
+      while (m.view.ball!.vel.y > 0) ev.push(...m.step(STEP));
+      m.input(0, { kind: 'swing', ageSec: 0.25, power, side: 'auto', shot: 'flat' });
+      ev.push(...run(m, STEP));
+      return ev;
+    };
 
-    it('a missed in-gate swing uses up the attempt for that ball', () => {
+    it('a swing before the hit window is ignored and the on-time swing still hits', () => {
       const m = match({ controllers: { 0: 'human', 2: 'ai' } });
       const ev = humanServe(m, 0);
       expect(untilOwner(m, 0, ev)).toBe(true);
       const tc = contactTime(m, 0);
       while (m.time < tc - 0.6) ev.push(...m.step(STEP));
-      swing(m, 0); // too early: misses
+      const before = hitsFrom(ev, 0).length; // the serve
+      swing(m, 0); // 0.6 s early: outside the window
       ev.push(...run(m, STEP));
-      while (m.time < tc) ev.push(...m.step(STEP));
-      const before = hitsFrom(ev, 0).length;
-      swing(m, 0); // on time, but the attempt is spent
-      const rest = run(m, 1);
-      expect(hitsFrom(rest, 0)).toHaveLength(0);
       expect(hitsFrom(ev, 0)).toHaveLength(before);
+      while (m.time < tc) ev.push(...m.step(STEP));
+      swing(m, 0);
+      expect(hitsFrom(run(m, STEP), 0)).toHaveLength(1);
+    });
+
+    it('an in-window swing that misses uses up the attempt for that ball', () => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      expect(untilOwner(m, 0, ev)).toBe(true);
+      const c = contact(m, 0);
+      const swingAt = c.at - 0.2; // inside the window, but the ball is out of reach then
+      let ballThen = { ...m.view.ball!.pos };
+      simulate(m.view.ball!, swingAt - m.time, (b) => void (ballThen = { ...b.pos }));
+      expect(dist2D(ballThen, m.view.players[0]!.target)).toBeGreaterThan(MOVE.reach + 2.5);
+      while (m.time < swingAt) ev.push(...m.step(STEP));
+      swing(m, 0, m.time - swingAt);
+      ev.push(...run(m, STEP));
+      expect(hitsFrom(ev, 0)).toHaveLength(1); // only the serve
+      while (m.time < c.at) ev.push(...m.step(STEP));
+      swing(m, 0); // on time, but the attempt is spent
+      expect(hitsFrom(run(m, 1), 0)).toHaveLength(0);
     });
 
     it('resets after a hit: the same player can swing at the return', () => {
@@ -360,33 +385,33 @@ describe('match', () => {
       expect(returns).toBe(2);
     });
 
-    it('swings outside the gate do not use up the attempt', () => {
+    it('an owner swing before contact - window does not use up the attempt', () => {
       const m = match({ controllers: { 0: 'human', 2: 'ai' } });
       const ev = humanServe(m, 0);
-      swing(m, 0); // slot 0 is not the owner of the ball it just served
-      ev.push(...run(m, STEP));
       expect(untilOwner(m, 0, ev)).toBe(true);
       const tc = contactTime(m, 0);
+      while (m.time < tc - 0.3) ev.push(...m.step(STEP));
+      swing(m, 0); // just before the window opens
+      ev.push(...run(m, STEP));
       while (m.time < tc) ev.push(...m.step(STEP));
       swing(m, 0);
       expect(hitsFrom(run(m, STEP), 0)).toHaveLength(1);
     });
 
-    it('a serve whiff does not block the later return swing', () => {
-      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+    it('a receiver swing during the serve (not the owner) does not block the return', () => {
+      const m = match({ controllers: { 0: 'human', 2: 'human' } });
       m.input(0, { kind: 'serveReady' });
       run(m, STEP);
-      swing(m, 0); // right at toss start: far from the apex, a whiff
-      const ev = run(m, STEP);
-      expect(hitsFrom(ev, 0)).toHaveLength(0);
-      ev.push(...run(m, 3, (e) => e.type === 'point'));
-      ev.length = 0;
-      const ev2 = humanServe(m, 0);
-      expect(untilOwner(m, 0, ev2)).toBe(true);
-      const tc = contactTime(m, 0);
-      while (m.time < tc) ev2.push(...m.step(STEP));
-      swing(m, 0);
-      expect(hitsFrom(run(m, STEP), 0)).toHaveLength(1);
+      swing(m, 2); // receiver swings during the toss: ignored
+      const ev = humanServe2(m);
+      swing(m, 2); // and again during the serve flight, before it owns the ball
+      ev.push(...run(m, STEP));
+      const c = predictContact(m.view.ball!, m.view.players.find((p) => p.slot === 2)!, true); // a serve return: no volley
+      expect(c).not.toBeNull();
+      const tc = m.time + c!.time;
+      while (m.time < tc) ev.push(...m.step(STEP));
+      swing(m, 2);
+      expect(hitsFrom(run(m, STEP), 2)).toHaveLength(1);
     });
 
     it('hit events carry the serve flag', () => {

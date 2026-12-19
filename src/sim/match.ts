@@ -302,6 +302,7 @@ export class Match {
     const o = this.owner;
     if (this.phase !== 'rally' || !o || o.slot !== slot) return;
     if (this.t > o.contactTime + HIT.window + HIT.transitGrace) return;
+    if (swingTime < o.contactTime - HIT.window) return; // before the hit window: ignored, attempt kept
     if (this.attempted.has(slot)) return; // one judged swing per ball
     this.attempted.add(slot);
     this.tryHit(p, swingTime, swingTime - o.contactTime, i.power, i.side, i.shot, ev);
