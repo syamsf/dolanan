@@ -132,6 +132,17 @@ Pick one:
 - **A phone shows a red latency dot.** Move closer to the router or switch the phone to the 5 GHz
   band. Swings are timestamped, so moderate lag is corrected, but a very laggy phone will feel
   late.
+- **Serves feel delayed, or "Wi-Fi lag" appears over your player.** Your swing was on time but
+  reached the laptop too late to count. The usual cause is Wi-Fi power saving on the laptop,
+  which holds incoming packets back for hundreds of milliseconds. On Linux, check it with
+  `iw dev <wifi-device> get power_save` and turn it off until the next reboot with
+  `sudo iw dev <wifi-device> set power_save off` (find the device name with `iw dev`). To make
+  that permanent with NetworkManager, set `wifi.powersave = 2` under `[connection]` in a file in
+  `/etc/NetworkManager/conf.d/`. The app already keeps the phone's own Wi-Fi out of power save
+  while it is on screen.
+- **The ball goes past without you running to it.** Movement is automatic: your player runs to
+  any ball they can reach. If the ball sails past, your swing most likely arrived late. See the
+  entry above.
 
 ## Development
 

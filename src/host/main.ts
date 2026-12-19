@@ -250,7 +250,7 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     const ageSec = clocks.ageSec(clientId, msg.t, now);
     matchInput(clientId, { kind: 'swing', ageSec, arrivedMs: now, power: msg.power, side: msg.side, shot: msg.shot });
   } else if (msg.type === 'serveReady') {
-    matchInput(clientId, { kind: 'serveReady' });
+    matchInput(clientId, { kind: 'serveReady', ageSec: clocks.ageSec(clientId, msg.t, now), arrivedMs: now });
   }
 }
 
@@ -313,6 +313,9 @@ function onEvents(events: MatchEvent[]): void {
         if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality });
         break;
       }
+      case 'lateSwing':
+        labels.push({ node: hud.label(e.lag ? 'Wi-Fi lag' : 'Too late', 'weak'), slot: e.slot });
+        break;
       case 'bounce':
         sfx.bounce();
         renderer.showBounce(e.pos);

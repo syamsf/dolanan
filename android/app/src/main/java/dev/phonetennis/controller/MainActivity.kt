@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import dev.phonetennis.controller.net.LowLatencyWifi
 import dev.phonetennis.controller.protocol.ToPhone
 import dev.phonetennis.controller.session.UiState
 import dev.phonetennis.controller.session.calibrationActive
@@ -32,13 +33,20 @@ import dev.phonetennis.controller.ui.WaitingScreen
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
+    private val wifi by lazy { LowLatencyWifi(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) consumeLink(intent)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = vm.onStart()
-            override fun onStop(owner: LifecycleOwner) = vm.onStop()
+            override fun onStart(owner: LifecycleOwner) {
+                wifi.acquire()
+                vm.onStart()
+            }
+            override fun onStop(owner: LifecycleOwner) {
+                vm.onStop()
+                wifi.release()
+            }
         })
         setContent { TennisTheme { Root() } }
     }

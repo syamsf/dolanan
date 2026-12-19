@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Match, type MatchConfig, type MatchEvent } from '../../src/sim/match.ts';
-import { simulate } from '../../src/sim/ball.ts';
+import { Match, TOSS_BACKDATE_MAX, type MatchConfig, type MatchEvent } from '../../src/sim/match.ts';
+import { TOSS } from '../../src/sim/serve.ts';
+import { PHYS, simulate } from '../../src/sim/ball.ts';
 import { MOVE, predictContact, type Contact } from '../../src/sim/players.ts';
 import { SPEED_CAP } from '../../src/sim/shot.ts';
 import { dist2D } from '../../src/sim/vec.ts';
@@ -132,6 +133,61 @@ describe('match', () => {
     const rest = run(m, 10, isPoint);
     expect(hitsFrom(rest, 0)).toHaveLength(0);
     expect(rest.find(isPoint)).toMatchObject({ type: 'point', team: 1 });
+  });
+
+  it('a swing dropped for arriving late is reported, as lag when it was on time on the phone', () => {
+    const late = (swungAt: (tc: number, now: number) => number) => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      expect(untilOwner(m, 0, ev)).toBe(true);
+      const tc = contactTime(m, 0);
+      while (m.time < tc + 0.5) m.step(STEP);
+      const swing = { kind: 'swing', ageSec: m.time - swungAt(tc, m.time), power: 0.7, side: 'auto', shot: 'flat' } as const;
+      m.input(0, swing);
+      const out = run(m, STEP);
+      m.input(0, swing); // a second late swing for the same ball says nothing more
+      out.push(...run(m, STEP));
+      return out.filter((e) => e.type === 'lateSwing');
+    };
+    expect(late((tc) => tc)).toEqual([{ type: 'lateSwing', slot: 0, lag: true }]); // on time, delivered late
+    expect(late((_, now) => now)).toEqual([{ type: 'lateSwing', slot: 0, lag: false }]); // really swung late
+  });
+
+  it('a late swing arriving after the point ended is still reported', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+    const ev = humanServe(m, 0);
+    expect(untilOwner(m, 0, ev)).toBe(true);
+    const tc = contactTime(m, 0);
+    ev.push(...run(m, 10, isPoint));
+    expect(m.view.phase).toBe('pointOver');
+    m.input(0, { kind: 'swing', ageSec: m.time - tc, power: 0.7, side: 'auto', shot: 'flat' });
+    expect(run(m, STEP).filter((e) => e.type === 'lateSwing')).toEqual([{ type: 'lateSwing', slot: 0, lag: true }]);
+  });
+
+  it('a lagging serveReady back-dates the toss to the flick, capped at TOSS_BACKDATE_MAX', () => {
+    const tossAge = (ageSec?: number) => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      run(m, 1);
+      m.input(0, { kind: 'serveReady', ageSec });
+      m.step(STEP);
+      expect(m.view.phase).toBe('toss');
+      return (TOSS.vy - m.view.ball!.vel.y) / PHYS.g; // seconds since the toss left the hand
+    };
+    const base = tossAge();
+    expect(tossAge(0.2) - base).toBeCloseTo(0.2, 2);
+    expect(tossAge(2) - base).toBeCloseTo(TOSS_BACKDATE_MAX, 2);
+  });
+
+  it('a back-dated toss judges the serve swing against the earlier apex', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+    run(m, 1);
+    m.input(0, { kind: 'serveReady', ageSec: 0.2 });
+    m.step(STEP);
+    // The apex now comes 0.2 s sooner: swinging when the ball tops out is still a perfect serve.
+    while (m.view.ball!.vel.y > 0) m.step(STEP);
+    m.input(0, { kind: 'swing', ageSec: 0, power: 0.6, side: 'auto', shot: 'flat' });
+    const hit = run(m, STEP).find((e) => e.type === 'hit');
+    expect(hit).toMatchObject({ type: 'hit', slot: 0, serve: true, quality: 'perfect' });
   });
 
   it('an input is aged by the time between its arrival and the step it is applied in', () => {

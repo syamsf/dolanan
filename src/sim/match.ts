@@ -30,7 +30,8 @@ export interface MatchConfig {
 
 export type PlayerInput =
   | { kind: 'swing'; ageSec: number; /** host clock (ms) when it arrived; see `step` */ arrivedMs?: number; power: number; side: SwingSide; shot: ShotType }
-  | { kind: 'serveReady' };
+  /** `ageSec`: how long ago the toss flick happened (network lag); the toss is back-dated by up to TOSS_BACKDATE_MAX. */
+  | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
 
 export type Phase = 'serveWait' | 'toss' | 'rally' | 'pointOver' | 'matchOver';
 
@@ -39,6 +40,11 @@ export type PointReason = 'out' | 'net' | 'doubleBounce' | 'doubleFault' | 'dead
 export type MatchEvent =
   /** `pos`: where racket met ball. */
   | { type: 'hit'; slot: number; quality: Quality; timing: Timing; pos: Vec3; serve: boolean }
+  /**
+   * The owner's swing arrived after the ball had gone past and was ignored. `lag`: the swing itself
+   * was on time on the phone, so the network delivered it too late.
+   */
+  | { type: 'lateSwing'; slot: number; lag: boolean }
   | { type: 'bounce'; pos: Vec3; inside: boolean }
   | { type: 'net' }
   | { type: 'fault'; n: 1 | 2 }
@@ -63,6 +69,11 @@ const POINT_PAUSE = 1.5;
 const SWING_ANIM = 0.35;
 /** Rally states kept so a late-arriving human swing is judged where the ball was when it was swung. */
 const HISTORY_SEC = 0.6;
+/**
+ * Most a toss is back-dated to the phone's flick time. Lag up to this keeps the toss in step with
+ * the player's hand; beyond it the toss starts late rather than appearing already near its apex.
+ */
+export const TOSS_BACKDATE_MAX = 0.3;
 /**
  * A swing misses unless the ball is within MOVE.reach + this of the hitter (horizontally) ...
  * Humans get more: they can't steer their player, and their ±0.15 s aiming band must stay usable.
@@ -157,6 +168,8 @@ export class Match {
 
   // since the last hit
   private owner: Latch | null = null;
+  /** The latest owner latch, kept past the point's end so a swing arriving late can still be named late. */
+  private lastLatch: Latch | null = null;
   /** Slots whose one judged swing for the current ball is spent (rally only; serves are exempt). */
   private attempted = new Set<number>();
   private aiSwing: AiSwing | null = null;
@@ -239,8 +252,8 @@ export class Match {
     this.queue = [];
     for (const q of queue) {
       const i = q.i;
-      if (i.kind === 'swing' && i.arrivedMs !== undefined && nowMs !== undefined) {
-        this.applyInput(q.slot, { ...i, ageSec: Math.max(0, i.ageSec + (nowMs - i.arrivedMs) / 1000) }, ev);
+      if (i.arrivedMs !== undefined && nowMs !== undefined) {
+        this.applyInput(q.slot, { ...i, ageSec: Math.max(0, (i.ageSec ?? 0) + (nowMs - i.arrivedMs) / 1000) }, ev);
       } else this.applyInput(q.slot, i, ev);
     }
     this.acc += dt;
@@ -290,7 +303,7 @@ export class Match {
     if (!p || this.isAi(slot)) return;
     const isServer = slot === this.score.serverSlot;
     if (this.phase === 'serveWait') {
-      if (isServer) this.startToss();
+      if (isServer) this.startToss(i.kind === 'serveReady' ? (i.ageSec ?? 0) : 0);
       return;
     }
     if (i.kind !== 'swing') return;
@@ -300,8 +313,16 @@ export class Match {
       return;
     }
     const o = this.owner;
+    const last = this.lastLatch;
+    if (last && last.slot === slot && this.t > last.contactTime + HIT.window + HIT.transitGrace) {
+      // Arrived after the ball went past (possibly after the point ended): ignored, but said so.
+      if (this.attempted.has(slot)) return;
+      this.attempted.add(slot);
+      const onTime = Math.abs(swingTime - last.contactTime) <= HIT.window;
+      ev.push({ type: 'lateSwing', slot, lag: onTime });
+      return;
+    }
     if (this.phase !== 'rally' || !o || o.slot !== slot) return;
-    if (this.t > o.contactTime + HIT.window + HIT.transitGrace) return;
     if (swingTime < o.contactTime - HIT.window) return; // before the hit window: ignored, attempt kept
     if (this.attempted.has(slot)) return; // one judged swing per ball
     this.attempted.add(slot);
@@ -370,6 +391,7 @@ export class Match {
     this.serveStruck = false;
     this.aiServer.clear();
     this.owner = null;
+    this.lastLatch = null;
     this.attempted.clear();
     this.aiSwing = null;
     this.pendingMove = null;
@@ -379,10 +401,12 @@ export class Match {
     this.ball.vel.y = 0; // resting in the hand
   }
 
-  private startToss(): void {
+  /** `ageSec`: how long ago the flick happened; the toss is back-dated so it matches the player's hand. */
+  private startToss(ageSec = 0): void {
     this.phase = 'toss';
-    this.tossStart = this.t;
-    this.ball = tossBall(this.server, 0);
+    const back = Math.min(Math.max(ageSec, 0), TOSS_BACKDATE_MAX);
+    this.tossStart = this.t - back;
+    this.ball = tossBall(this.server, back);
   }
 
   /** The server swings at `swingTime`: judged against the toss apex, struck from where the toss was then. */
@@ -445,6 +469,7 @@ export class Match {
     this.history = [];
     this.aiSwing = null;
     this.owner = null;
+    this.lastLatch = null;
     this.attempted.clear();
     this.pendingMove = null;
 
@@ -467,6 +492,7 @@ export class Match {
       contactZ: contact.pos.z,
     };
     this.owner = o;
+    this.lastLatch = o;
     const op = this.player(slot)!;
     const fore = op.team === 0 ? 1 : -1;
     const offset = (contact.expectedSide === 'fore' ? -fore : fore) * MOVE.reach;
