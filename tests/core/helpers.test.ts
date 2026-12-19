@@ -48,6 +48,16 @@ describe('gameConfigFrom', () => {
       mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'hard', seed: 42,
     });
   });
+  it('carries the length from the lobby after a game switch', () => {
+    const l = new Lobby();
+    l.join('c1', 'A');
+    l.setGame('badminton', 21);
+    expect(gameConfigFrom(l, 1).length).toBe(21);
+    l.length = 15;
+    expect(gameConfigFrom(l, 1).length).toBe(15);
+    l.setGame('tennis', 2);
+    expect(gameConfigFrom(l, 1).length).toBe(2);
+  });
   it('versus maps to singles; doubles fills the empty slots with AI', () => {
     const l = new Lobby();
     l.setMode('versus');

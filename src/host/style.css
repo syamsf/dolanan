@@ -64,3 +64,4 @@ h1 { margin: 0; font-size: 3rem; letter-spacing: 0.02em; }
 .toast { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); background: rgba(10, 14, 20, 0.8); padding: 10px 26px; border-radius: 12px; font-size: 2rem; font-weight: 800; }
 .wait { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(10, 14, 20, 0.9); padding: 24px 40px; border-radius: 16px; font-size: 2rem; font-weight: 700; text-align: center; white-space: pre-line; }
 .slot-setup { font-size: 0.8rem; opacity: 0.6; font-style: italic; }
+.seg-slot { display: contents; }

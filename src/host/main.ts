@@ -1,7 +1,7 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
-import { TEAM_NAME, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
+import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards } from '../core/helpers.ts';
@@ -15,7 +15,8 @@ import { Hud, lobbyView, messageView, resultsView, titleView, type LobbyModel } 
 
 type ScreenName = 'title' | 'lobby' | 'match' | 'results';
 
-const DEMO = new URLSearchParams(location.search).has('demo');
+const params = new URLSearchParams(location.search);
+const DEMO = params.has('demo');
 const MAX_DT = 0.05;
 const PING_MS = 1000;
 const DEMO_RESTART_MS = 4000;
@@ -28,7 +29,8 @@ const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Spa
 const stage = document.getElementById('stage')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const layer = document.getElementById('screen')!;
-const game = GAMES[0]!;
+/** The game on screen: the lobby's pick, or in demo mode `?demo=badminton` (anything else is tennis). */
+let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) : null) ?? GAMES[0]!;
 const renderer = new GameRenderer(canvas);
 renderer.setGame(game.createScene());
 new ResizeObserver(() => renderer.resize()).observe(stage);
@@ -54,7 +56,7 @@ let pingId = 0;
 let labels: { node: HTMLElement; slot: number }[] = [];
 
 function aiSession(): MatchSession {
-  const cfg: GameConfig = { mode: 'doubles', length: 3, controllers: {}, difficulty: 'hard', seed: Date.now() };
+  const cfg: GameConfig = { mode: 'doubles', length: game.defaultLength, controllers: {}, difficulty: 'hard', seed: Date.now() };
   return new MatchSession(game, cfg, {});
 }
 
@@ -92,6 +94,7 @@ function showLobby(): void {
   lobbyUi = lobbyView({
     onMode: (m) => { lobby.setMode(m); changed(); },
     onDifficulty: (d) => { lobby.difficulty = d; changed(); },
+    onGame: switchGame,
     onLength: (g) => { lobby.length = g; changed(); },
     onStart: startMatch,
   });
@@ -99,11 +102,24 @@ function showLobby(): void {
   changed();
 }
 
+/** The lobby picked another game: swap the scene and attract match, keep players, slots, mode and difficulty. */
+function switchGame(id: string): void {
+  const next = GAMES.find((g) => g.id === id);
+  if (!next || next.id === game.id) return;
+  game = next;
+  lobby.setGame(next.id, next.defaultLength);
+  renderer.setGame(next.createScene());
+  session = aiSession();
+  changed();
+}
+
 function lobbyModel(): LobbyModel {
   const slots = slotCards(lobby, (id) => (isKeyboard(id) ? null : clocks.rtt(id)));
   return {
     room, url, qr, slots,
-    mode: lobby.mode, difficulty: lobby.difficulty, length: lobby.length,
+    mode: lobby.mode, difficulty: lobby.difficulty,
+    games: GAMES.map((g) => ({ id: g.id, name: g.name })), gameId: game.id,
+    lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     bench: lobby.bench().map((p) => p.name),
     canStart: lobby.canStart(),
   };

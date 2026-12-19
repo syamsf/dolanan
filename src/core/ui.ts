@@ -47,7 +47,7 @@ const dot = (c: LatencyColor): HTMLElement => el('span', `dot dot-${c}`);
 
 export function titleView(onStart: () => void): HTMLElement {
   return el('div', 'panel title', '', [
-    el('h1', '', 'Phone Tennis'),
+    el('h1', '', 'Phone Games'),
     el('p', 'note', 'Your phone is the racket. Up to four players on one big screen.'),
     button('Start', onStart, 'btn primary big'),
   ]);
@@ -65,6 +65,10 @@ export interface LobbyModel {
   qr: string | null;
   mode: Mode;
   difficulty: Difficulty;
+  games: { id: string; name: string }[];
+  gameId: string;
+  lengths: { value: number; label: string }[];
+  lengthTitle?: string;
   length: number;
   slots: SlotCard[];
   bench: string[];
@@ -74,6 +78,7 @@ export interface LobbyModel {
 export interface LobbyHandlers {
   onMode(m: Mode): void;
   onDifficulty(d: Difficulty): void;
+  onGame(id: string): void;
   onLength(n: number): void;
   onStart(): void;
 }
@@ -93,15 +98,20 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   const bench = el('div', 'bench');
   const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['versus', 'Versus'], ['doubles', 'Doubles']], h.onMode);
   const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
-  const length = segmented<number>('Length', [[1, '1 game'], [2, '3 games'], [3, '5 games']], h.onLength);
+  const game = el('div', 'seg-slot');
+  const lengthSlot = el('div', 'seg-slot');
   const start = button('Start match', h.onStart, 'btn primary big');
   const reason = el('div', 'reason');
   const setup = el('div', 'setup', '', [
-    cards, bench, mode.node, ai.node, length.node, start, reason,
+    game, cards, bench, mode.node, ai.node, lengthSlot, start, reason,
     el('div', 'hint', 'No phone? Press K to add a keyboard player \u2014 Space / Enter to swing.'),
   ]);
   const root = el('div', 'panel lobby', '', [join, setup]);
   let cardsKey = '';
+  let gameKey = '';
+  let lengthKey = '';
+  let gameSeg: ReturnType<typeof segmented<string>> | null = null;
+  let lengthSeg: ReturnType<typeof segmented<number>> | null = null;
 
   function update(m: LobbyModel): void {
     if (m.qr && qr.src !== m.qr) qr.src = m.qr;
@@ -122,10 +132,24 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
         return card;
       }));
     }
+    // The game and length controls are rebuilt only when their options change, never per update.
+    const nextGameKey = JSON.stringify(m.games);
+    if (nextGameKey !== gameKey || !gameSeg) {
+      gameKey = nextGameKey;
+      gameSeg = segmented<string>('Game', m.games.map((g): [string, string] => [g.id, g.name]), h.onGame);
+      game.replaceChildren(gameSeg.node);
+    }
+    gameSeg.set(m.gameId);
+    const nextLengthKey = JSON.stringify([m.gameId, m.lengthTitle, m.lengths]);
+    if (nextLengthKey !== lengthKey || !lengthSeg) {
+      lengthKey = nextLengthKey;
+      lengthSeg = segmented<number>(m.lengthTitle ?? 'Length', m.lengths.map((l): [number, string] => [l.value, l.label]), h.onLength);
+      lengthSlot.replaceChildren(lengthSeg.node);
+    }
+    lengthSeg.set(m.length);
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
     mode.set(m.mode);
     ai.set(m.difficulty);
-    length.set(m.length);
     start.disabled = !m.canStart.ok;
     reason.textContent = m.canStart.ok ? '' : (m.canStart.reason ?? '');
   }

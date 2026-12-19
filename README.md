@@ -1,7 +1,7 @@
 # Phone Tennis
 
-A tennis game that runs in the browser on your laptop. Phones are the rackets: swing your
-phone and the player on screen swings. Up to four people can play, and the AI fills any empty
+Tennis and badminton games that run in the browser on your laptop. Phones are the rackets:
+swing your phone and the player on screen swings. Up to four people can play, and the AI fills any empty
 spot.
 
 ## Requirements
@@ -24,9 +24,11 @@ browser on the laptop. It is plain http, so there is no certificate warning.
 Press Start on the title screen to reach the lobby:
 
 - **QR code and room code.** Players join by scanning the code (see Phones below).
+- **Game.** Tennis or Badminton. The court behind the lobby changes with your pick.
 - **Mode.** Solo (you against the AI), Versus (one player per side) or Doubles (up to four).
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
-- **Match length.** 1 game, 3 games or 5 games (first to win 1, 2 or 3 games).
+- **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 11, 15 or 21
+  points (rally scoring, win by two).
 
 Each player card shows who is connected and a latency dot (green is good, red is laggy).
 
@@ -47,9 +49,9 @@ On a serve, the same key tosses the ball and then hits it.
 
 ## Demo mode
 
-Open the page with `?demo` added to the URL (for example `http://192.168.1.20:5173/?demo`) to
-watch the AI play a doubles match on its own, restarting after each one. Click once on the page
-to enable sound.
+Open the page with `?demo` added to the URL (for example `http://192.168.1.20:5173/?demo`), or
+`?demo=badminton` for badminton, to watch the AI play a doubles match on its own, restarting
+after each one. Click once on the page to enable sound.
 
 ## How shots work
 
@@ -110,9 +112,13 @@ Pick one:
    While waiting for a match you can tap **Recalibrate**.
 2. **Pick a team** with the Team A and Team B buttons on the waiting screen.
 3. **Swing** to hit the ball. Each ball gets one judged swing.
-4. **Serve.** The screen says "Flick up to toss, then swing". Flick the phone up to toss the
+4. **Tennis serve.** The screen says "Flick up to toss, then swing". Flick the phone up to toss the
    ball, then swing. Swinging at the top of the toss gives a POWER SERVE.
-5. **Left-handed.** The **Left-handed** switch is on the join screen and the waiting screen.
+5. **Badminton shots.** Your swing height picks the shot. Overhead: a hard swing is a smash,
+   a soft one a clear. Waist height: a drive. Underhand: a hard swing is a lift, a soft one a
+   net drop. Direction comes from your timing.
+6. **Badminton serve.** Just swing: there is no toss.
+7. **Left-handed.** The **Left-handed** switch is on the join screen and the waiting screen.
 
 ## Troubleshooting
 

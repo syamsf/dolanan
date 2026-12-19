@@ -1,9 +1,22 @@
-import { Color, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { Color, PCFShadowMap, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D } from 'three';
 import type { CameraPose, GameEvent, GameScene, GameView, SoundCue } from '../game.ts';
 import type { Vec3 } from '../vec.ts';
 import { PlayerMesh } from './player.ts';
 
 const SLOTS = 4;
+
+/** Frees the GPU resources of everything under `root`; a swapped-out scene is never drawn again. */
+function disposeTree(root: Object3D): void {
+  root.traverse((o) => {
+    const m = o as Mesh;
+    m.geometry?.dispose();
+    const mats: Material[] = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mat of mats) {
+      for (const v of Object.values(mat)) if (v instanceof Texture) v.dispose();
+      mat.dispose();
+    }
+  });
+}
 
 /** The game-neutral shell: renderer, camera, player figures. The game supplies the world through its GameScene. */
 export class GameRenderer {
@@ -25,8 +38,14 @@ export class GameRenderer {
 
   /** Swap in a game's scene: replaces the world and rebuilds the figures with its racket. Keeps the camera kind. */
   setGame(scene: GameScene): void {
-    if (this.game) this.scene.remove(this.game.root);
-    for (const p of this.players) this.scene.remove(p.group);
+    if (this.game) {
+      this.scene.remove(this.game.root);
+      disposeTree(this.game.root);
+    }
+    for (const p of this.players) {
+      this.scene.remove(p.group);
+      disposeTree(p.group);
+    }
     this.game = scene;
     this.scene.add(scene.root);
     this.players = [];

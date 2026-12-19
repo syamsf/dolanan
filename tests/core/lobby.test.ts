@@ -161,4 +161,12 @@ describe('Lobby ready handshake', () => {
     expect(l.mode).toBe('versus');
     expect(l.players().map((p) => p.slot)).toEqual([0, 2]);
   });
+
+  it('returns to the first game default length when switching back', () => {
+    const l = new Lobby();
+    l.setGame('badminton', 21);
+    l.setGame('tennis', 2);
+    expect(l.gameId).toBe('tennis');
+    expect(l.length).toBe(2);
+  });
 });
