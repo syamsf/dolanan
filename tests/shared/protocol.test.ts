@@ -21,4 +21,15 @@ describe('protocol', () => {
     expect(parseHostMsg('{"type":"toPhone","clientId":"*","msg":{"type":"ping","id":1,"h0":5}}'))
       .toEqual({ type: 'toPhone', clientId: '*', msg: { type: 'ping', id: 1, h0: 5 } });
   });
+
+  it('rejects clientIds that are not 1-64 of A-Za-z0-9-, and room codes that are not 4 letters', () => {
+    const j = (room: string, clientId: string) => JSON.stringify({ type: 'join', room, name: 'A', clientId });
+    expect(parsePhoneMsg(j('ABCD', '*'))).toBeNull();
+    expect(parsePhoneMsg(j('ABCD', 'a b'))).toBeNull();
+    expect(parsePhoneMsg(j('ABCD', 'x'.repeat(65)))).toBeNull();
+    expect(parsePhoneMsg(j('ABCD', 'x'.repeat(64)))).not.toBeNull();
+    expect(parsePhoneMsg(j('ABC', 'c1'))).toBeNull();
+    expect(parsePhoneMsg(j('AB1D', 'c1'))).toBeNull();
+    expect(parsePhoneMsg(j(' abcd ', 'c-1'))).toMatchObject({ room: 'ABCD', clientId: 'c-1' });
+  });
 });

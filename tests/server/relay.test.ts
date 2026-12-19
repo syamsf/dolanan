@@ -41,6 +41,35 @@ describe('Relay', () => {
     expect(host.last()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann' });
   });
 
+  it('a clientId of * is a badMessage', () => {
+    const { relay } = setup();
+    const p = new FakeConn('p1');
+    relay.onConnect(p);
+    join(relay, p, 'ABCD', '*');
+    expect(p.last()).toEqual({ type: 'error', reason: 'badMessage' });
+  });
+
+  it('a disconnected phone stops counting toward the limit; its clientId can rejoin normally', () => {
+    const { relay, host } = setup();
+    const ps = [1, 2, 3, 4].map((i) => new FakeConn('p' + i));
+    ps.forEach((p, i) => { relay.onConnect(p); join(relay, p, 'ABCD', 'c' + (i + 1)); });
+    relay.onClose(ps[0]);
+    expect(host.last()).toEqual({ type: 'phoneLeft', clientId: 'c1' });
+    const fresh = new FakeConn('p5');
+    relay.onConnect(fresh);
+    join(relay, fresh, 'ABCD', 'c5');
+    expect(fresh.last()).toEqual({ type: 'joined', room: 'ABCD' });
+    relay.onClose(fresh);
+    const back = new FakeConn('p1b');
+    relay.onConnect(back);
+    join(relay, back, 'ABCD', 'c1');
+    expect(back.last()).toEqual({ type: 'joined', room: 'ABCD' });
+    expect(host.last()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann' });
+    // host messages to the departed phone are dropped, not delivered to a stale connection
+    relay.onMessage(host, JSON.stringify({ type: 'toPhone', clientId: 'c5', msg: { type: 'hit', quality: 'good' } }));
+    expect(fresh.sent.filter((m) => m.type === 'hit')).toHaveLength(0);
+  });
+
   it('wrong room code', () => {
     const { relay } = setup();
     const p = new FakeConn('p1');

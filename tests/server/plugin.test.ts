@@ -56,6 +56,45 @@ describe('relayPlugin', () => {
     expect(info.lanIp === null || typeof info.lanIp === 'string').toBe(true);
   });
 
+  it('closes a socket that sends an oversized frame', async () => {
+    const port = (server.httpServer!.address() as AddressInfo).port;
+    const c = await open(`ws://127.0.0.1:${port}/ws`);
+    sockets.push(c.ws);
+    const closed = new Promise<number>((r) => c.ws.on('close', (code) => r(code)));
+    c.ws.send('x'.repeat(5000));
+    expect(await closed).toBe(1009);
+  });
+
+  it('terminates a phone that stops answering pings, so the host gets phoneLeft', async () => {
+    const hb = await createServer({
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [relayPlugin({ pingIntervalMs: 30, pongTimeoutMs: 120 })],
+      server: { host: '127.0.0.1', port: 0 },
+    });
+    await hb.listen();
+    try {
+      const port = (hb.httpServer!.address() as AddressInfo).port;
+      const host = await open(`ws://127.0.0.1:${port}/ws`);
+      sockets.push(host.ws);
+      host.ws.send(JSON.stringify({ type: 'host' }));
+      const { room } = await host.next();
+      const mute = await new Promise<WebSocket>((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { autoPong: false });
+        ws.on('error', reject);
+        ws.on('open', () => resolve(ws));
+      });
+      sockets.push(mute);
+      mute.send(JSON.stringify({ type: 'join', room, name: 'Ann', clientId: 'c1' }));
+      expect(await host.next()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann' });
+      expect(await host.next()).toEqual({ type: 'phoneLeft', clientId: 'c1' });
+      // the host answers pings (autoPong default) and is still connected
+      expect(host.ws.readyState).toBe(WebSocket.OPEN);
+    } finally {
+      await hb.close();
+    }
+  });
+
   it('survives a malformed upgrade URL', async () => {
     const port = (server.httpServer!.address() as AddressInfo).port;
     await new Promise<void>((resolve) => {

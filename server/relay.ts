@@ -69,7 +69,8 @@ export class Relay {
         room.phones.delete(clientId);
       }
     } else if (room.phones.get(member.clientId)?.conn === conn) {
-      // keep the clientId entry so the phone can rejoin
+      // forget the phone (the host keeps its own rejoin memory); a rejoin is a normal join
+      room.phones.delete(member.clientId);
       this.sendHost(room, { type: 'phoneLeft', clientId: member.clientId });
     }
   }

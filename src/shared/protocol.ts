@@ -47,6 +47,8 @@ const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
 
+const CLIENT_ID = /^[A-Za-z0-9-]{1,64}$/;
+
 type Obj = Record<string, unknown>;
 
 export function parseJson<T>(raw: string): T | null {
@@ -100,7 +102,7 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
     case 'join': {
       if (!str(m.room) || !str(m.name) || !str(m.clientId)) return null;
       const room = m.room.trim().toUpperCase();
-      if (!room || !m.clientId) return null;
+      if (!/^[A-Z]{4}$/.test(room) || !CLIENT_ID.test(m.clientId)) return null;
       return { type: 'join', room, name: m.name.trim().slice(0, 12), clientId: m.clientId };
     }
     case 'swing':
