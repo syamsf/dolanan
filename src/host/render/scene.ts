@@ -2,7 +2,7 @@ import {
   Color,
   DirectionalLight,
   HemisphereLight,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   Scene,
   Vector3,
@@ -25,11 +25,12 @@ export class GameRenderer {
   private readonly camera = new PerspectiveCamera(50, 16 / 9, 0.1, 200);
   private readonly players: PlayerMesh[] = [];
   private readonly ball = new BallMesh();
+  private readonly scratch = new Vector3();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.shadowMap.type = PCFShadowMap;
     this.scene.background = new Color('#17202b');
 
     this.scene.add(new HemisphereLight('#dfeaff', '#7a5a48', 1.6));
@@ -67,13 +68,19 @@ export class GameRenderer {
   }
 
   render(view: MatchView, dt: number): void {
-    for (const p of this.players) p.group.visible = false;
+    const shown = new Set<number>();
     for (const p of view.players) {
       const m = this.players[p.slot];
       if (!m) continue;
+      shown.add(p.slot);
       m.group.visible = true;
       m.update(p, dt);
     }
+    this.players.forEach((m, slot) => {
+      if (shown.has(slot)) return;
+      m.group.visible = false;
+      m.reset();
+    });
     this.ball.update(view.ballVisible && view.ball ? view.ball.pos : null, dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -84,7 +91,7 @@ export class GameRenderer {
 
   worldToScreen(p: Vec3): { x: number; y: number } {
     this.camera.updateMatrixWorld();
-    const v = new Vector3(p.x, p.y, p.z).project(this.camera);
+    const v = this.scratch.set(p.x, p.y, p.z).project(this.camera);
     return {
       x: (v.x * 0.5 + 0.5) * this.canvas.clientWidth,
       y: (-v.y * 0.5 + 0.5) * this.canvas.clientHeight,

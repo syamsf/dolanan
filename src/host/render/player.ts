@@ -1,6 +1,8 @@
 import {
   CapsuleGeometry,
+  CircleGeometry,
   CylinderGeometry,
+  DoubleSide,
   Group,
   Mesh,
   MeshLambertMaterial,
@@ -32,7 +34,7 @@ export class PlayerMesh {
     const color = TEAM_COLORS[team];
     const mat = new MeshLambertMaterial({ color });
     const skin = new MeshLambertMaterial({ color: '#f1c9a5' });
-    const dark = new MeshLambertMaterial({ color: '#23262b' });
+    const grip = new MeshLambertMaterial({ color: '#6b7078' });
 
     const torso = new Mesh(new CapsuleGeometry(0.28, 0.7, 6, 14), mat);
     torso.position.y = 0.95;
@@ -48,13 +50,22 @@ export class PlayerMesh {
     const racket = new Group();
     racket.position.y = -0.55;
     racket.rotation.x = -Math.PI / 2; // racket's +y points forward (-z)
-    const handle = new Mesh(new CylinderGeometry(0.025, 0.025, 0.35, 8), dark);
-    handle.position.y = 0.17;
-    const frame = new Mesh(new TorusGeometry(0.16, 0.018, 8, 24), new MeshLambertMaterial({ color }));
+    const handle = new Mesh(new CylinderGeometry(0.035, 0.035, 0.4, 8), grip);
+    handle.position.y = 0.2;
+    // a big, light frame with a faint string face so the racket reads from the far camera
+    const frameMat = new MeshLambertMaterial({ color: '#f4f1e8', emissive: '#555248' });
+    const frame = new Mesh(new TorusGeometry(0.24, 0.03, 8, 28), frameMat);
     frame.rotation.y = Math.PI / 2; // vertical face
-    frame.scale.y = 1.2;
-    frame.position.y = 0.52;
-    racket.add(handle, frame);
+    frame.scale.y = 1.25;
+    frame.position.y = 0.66;
+    const strings = new Mesh(
+      new CircleGeometry(0.24, 24),
+      new MeshLambertMaterial({ color: '#ffffff', emissive: '#777777', transparent: true, opacity: 0.35, side: DoubleSide }),
+    );
+    strings.rotation.y = Math.PI / 2;
+    strings.scale.y = 1.25;
+    strings.position.y = 0.66;
+    racket.add(handle, frame, strings);
     for (const m of [arm, handle, frame]) m.castShadow = true;
     this.arm.add(arm, racket);
     this.body.add(this.arm);
@@ -72,6 +83,14 @@ export class PlayerMesh {
 
     // team 0 plays from +z facing -z (the mesh's forward); team 1 faces +z
     this.body.rotation.y = team === 0 ? 0 : Math.PI;
+  }
+
+  /** Forget motion state (called while the slot is hidden) so a reshown player starts neutral. */
+  reset(): void {
+    this.placed = false;
+    this.bobT = 0;
+    this.body.position.y = 0;
+    this.arm.rotation.x = REST_ANGLE;
   }
 
   update(p: PlayerView, dt: number): void {

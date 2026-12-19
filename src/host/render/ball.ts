@@ -1,9 +1,9 @@
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, RingGeometry, SphereGeometry } from 'three';
 import type { Vec3 } from '../../sim/vec.ts';
 
-const RADIUS = 0.06; // twice the real radius, for readability
+const RADIUS = 0.08; // about 2.5x the real radius, for readability
 const RING_LIFE = 0.6;
-const SHADOW_HEIGHT = 6;
+const SHADOW_HEIGHT = 8; // a lob apexes near 7 m, so the shadow keeps fading up there
 
 export class BallMesh {
   readonly group = new Group();
@@ -12,7 +12,7 @@ export class BallMesh {
     new MeshLambertMaterial({ color: '#e8ff3a', emissive: '#6a7a10' }),
   );
   private readonly shadow = new Mesh(
-    new CircleGeometry(0.1, 20),
+    new CircleGeometry(0.12, 20),
     new MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.6, depthWrite: false }),
   );
   private readonly ring = new Mesh(
@@ -50,6 +50,8 @@ export class BallMesh {
 
   showBounce(pos: Vec3): void {
     this.ring.position.set(pos.x, 0.02, pos.z);
+    this.ring.scale.setScalar(1);
+    (this.ring.material as MeshBasicMaterial).opacity = 0.9;
     this.ringAge = 0;
     this.ring.visible = true;
   }

@@ -2,6 +2,7 @@ import {
   BoxGeometry,
   CanvasTexture,
   CylinderGeometry,
+  DoubleSide,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -69,7 +70,7 @@ export function buildCourt(): Group {
       color: '#222222',
       transparent: true,
       opacity: 0.85,
-      side: 2,
+      side: DoubleSide,
       depthWrite: false,
     }),
   );
