@@ -64,7 +64,7 @@ class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, an
                     "tip=${tipDeg?.let { d -> "%.1f".format(java.util.Locale.ROOT, d) } ?: "none"} " +
                     aim.describe(it.contact) +
                     " faceAt=${fmt(it.contact?.let { q -> aim.faceHeadingRaw(q) })} travel=${fmt(it.travel?.let { v -> aim.relHeading(v) })} " +
-                    "tip=${fmt(it.contact?.let { q -> aim.relHeading(q.rotate(Vec3(0.0, 1.0, 0.0))) })}",
+                    "tipDir=${fmt(it.contact?.let { q -> aim.relHeading(q.rotate(Vec3(0.0, 1.0, 0.0))) })}",
             )
             val end = it.trackEnd
             follow = if (end != null && onDebug != null) Follow(end, it.trackEndT, it.t) else null
