@@ -46,7 +46,7 @@
       "json": {
         "type": "error",
         "reason": "outdated",
-        "v": 2
+        "v": 3
       }
     },
     {
@@ -72,6 +72,19 @@
         "team": 1,
         "score": "15-30",
         "prompt": "serve",
+        "banner": "Match point"
+      }
+    },
+    {
+      "name": "state serveSwing",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 2,
+        "team": 1,
+        "score": "15-30",
+        "prompt": "serveSwing",
         "banner": "Match point"
       }
     },
@@ -119,6 +132,11 @@
       "name": "hit quality great",
       "from": "host",
       "raw": "{\"type\": \"hit\", \"quality\": \"great\"}"
+    },
+    {
+      "name": "state prompt toss",
+      "from": "host",
+      "raw": "{\"type\": \"state\", \"screen\": \"match\", \"slot\": 2, \"team\": 1, \"score\": \"15-30\", \"prompt\": \"toss\", \"banner\": \"Match point\"}"
     }
   ]
 }

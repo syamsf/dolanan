@@ -21,10 +21,19 @@ describe('protocol', () => {
     expect(parsePhoneMsg('{"type":"swing","t":"x","power":0.5,"side":"fore","shot":"flat"}')).toBeNull();
     expect(parsePhoneMsg('{"type":"swing","t":1,"power":1.5,"side":"fore","shot":"flat"}')).toBeNull();
   });
+  it('keeps swing tip within [-90, 90] and drops it outside', () => {
+    const swing = (tip: number) =>
+      `{"type":"swing","t":1,"power":0.5,"side":"fore","shot":"flat","tip":${tip}}`;
+    expect(parsePhoneMsg(swing(-90))).toMatchObject({ tip: -90 });
+    expect(parsePhoneMsg(swing(90))).toMatchObject({ tip: 90 });
+    const dropped = parsePhoneMsg(swing(90.5));
+    expect(dropped).not.toBeNull();
+    expect(dropped).not.toHaveProperty('tip');
+  });
   it('trims and limits join name to 12 chars, rejects empty room', () => {
-    expect(parsePhoneMsg('{"type":"join","v":2,"room":"ABCD","name":"  Alexandria the Great ","clientId":"c1"}'))
-      .toEqual({ type: 'join', v: 2, room: 'ABCD', name: 'Alexandria t', clientId: 'c1' });
-    expect(parsePhoneMsg('{"type":"join","v":2,"room":"","name":"A","clientId":"c1"}')).toBeNull();
+    expect(parsePhoneMsg('{"type":"join","v":3,"room":"ABCD","name":"  Alexandria the Great ","clientId":"c1"}'))
+      .toEqual({ type: 'join', v: 3, room: 'ABCD', name: 'Alexandria t', clientId: 'c1' });
+    expect(parsePhoneMsg('{"type":"join","v":3,"room":"","name":"A","clientId":"c1"}')).toBeNull();
   });
   it('parses host toPhone with "*" target', () => {
     expect(parseHostMsg('{"type":"toPhone","clientId":"*","msg":{"type":"ping","id":1,"h0":5}}'))
@@ -32,7 +41,7 @@ describe('protocol', () => {
   });
 
   it('rejects clientIds that are not 1-64 of A-Za-z0-9-, and room codes that are not 4 letters', () => {
-    const j = (room: string, clientId: string) => JSON.stringify({ type: 'join', v: 2, room, name: 'A', clientId });
+    const j = (room: string, clientId: string) => JSON.stringify({ type: 'join', v: 3, room, name: 'A', clientId });
     expect(parsePhoneMsg(j('ABCD', '*'))).toBeNull();
     expect(parsePhoneMsg(j('ABCD', 'a b'))).toBeNull();
     expect(parsePhoneMsg(j('ABCD', 'x'.repeat(65)))).toBeNull();
@@ -44,8 +53,8 @@ describe('protocol', () => {
 
   it('parses ready, keeps join v, requires join v', () => {
     expect(parsePhoneMsg('{"type":"ready"}')).toEqual({ type: 'ready' });
-    expect(parsePhoneMsg('{"type":"join","v":2,"room":"ABCD","name":"A","clientId":"c1"}'))
-      .toMatchObject({ v: 2 });
+    expect(parsePhoneMsg('{"type":"join","v":3,"room":"ABCD","name":"A","clientId":"c1"}'))
+      .toMatchObject({ v: 3 });
     expect(parsePhoneMsg('{"type":"join","room":"ABCD","name":"A","clientId":"c1"}')).toBeNull();
   });
 });

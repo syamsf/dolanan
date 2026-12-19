@@ -2,7 +2,7 @@ export type ShotType = 'flat' | 'topspin' | 'lob' | 'slice';
 export type SwingSide = 'fore' | 'back' | 'auto';
 export type Screen = 'lobby' | 'match' | 'paused' | 'results';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 // Clock contract: phone times (swing.t, serveReady.t, pong.p) are milliseconds on one
 // monotonic phone clock. On Android that is SystemClock.elapsedRealtimeNanos() / 1e6.
@@ -13,7 +13,7 @@ export const PROTOCOL_VERSION = 2;
 export type PhoneMsg =
   | { type: 'join'; v: number; room: string; name: string; clientId: string }
   | { type: 'ready' }
-  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number }
+  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number; /** racket-face tilt at contact, degrees, +up; absent = unknown */ tip?: number }
   | { type: 'serveReady'; t: number }
   | { type: 'pickTeam'; team: 0 | 1 }
   | { type: 'pong'; id: number; h0: number; p: number };
@@ -26,7 +26,7 @@ export type HostToPhone =
       slot: number | null;
       team: 0 | 1 | null;
       score: string;
-      prompt: 'serve' | null;
+      prompt: 'serve' | 'serveSwing' | null;
       banner: string | null;
     }
   | { type: 'hit'; quality: 'perfect' | 'good' | 'weak' }
@@ -85,7 +85,7 @@ function hostToPhone(v: unknown): HostToPhone | null {
         !(m.slot === null || num(m.slot)) ||
         !(m.team === null || m.team === 0 || m.team === 1) ||
         !str(m.score) ||
-        !(m.prompt === null || m.prompt === 'serve') ||
+        !(m.prompt === null || m.prompt === 'serve' || m.prompt === 'serveSwing') ||
         !(m.banner === null || str(m.banner))
       ) return null;
       return {
@@ -125,6 +125,8 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
         shot: m.shot as ShotType,
         // Lenient: a bad aim is dropped, the swing still counts (timing decides the target).
         ...(num(m.aim) && m.aim >= -90 && m.aim <= 90 ? { aim: m.aim } : {}),
+        // Lenient: same for tip.
+        ...(num(m.tip) && m.tip >= -90 && m.tip <= 90 ? { tip: m.tip } : {}),
       };
     case 'ready':
       return { type: 'ready' };

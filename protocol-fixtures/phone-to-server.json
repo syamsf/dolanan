@@ -4,7 +4,7 @@
       "name": "join",
       "json": {
         "type": "join",
-        "v": 2,
+        "v": 3,
         "room": "ABCD",
         "name": "Ann",
         "clientId": "c1"
@@ -77,6 +77,28 @@
         "side": "fore",
         "shot": "flat",
         "aim": 90
+      }
+    },
+    {
+      "name": "swing tip up",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat",
+        "tip": 60
+      }
+    },
+    {
+      "name": "swing tip down",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat",
+        "tip": -45.5
       }
     },
     {
@@ -161,11 +183,11 @@
     },
     {
       "name": "room AB1",
-      "raw": "{\"type\": \"join\", \"v\": 2, \"room\": \"AB1\", \"name\": \"A\", \"clientId\": \"c1\"}"
+      "raw": "{\"type\": \"join\", \"v\": 3, \"room\": \"AB1\", \"name\": \"A\", \"clientId\": \"c1\"}"
     },
     {
       "name": "clientId with spaces",
-      "raw": "{\"type\": \"join\", \"v\": 2, \"room\": \"ABCD\", \"name\": \"A\", \"clientId\": \"a b\"}"
+      "raw": "{\"type\": \"join\", \"v\": 3, \"room\": \"ABCD\", \"name\": \"A\", \"clientId\": \"a b\"}"
     }
   ],
   "lenient": [
@@ -183,6 +205,28 @@
     {
       "name": "swing aim not a number",
       "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"fore\", \"shot\": \"flat\", \"aim\": \"20\"}",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat"
+      }
+    },
+    {
+      "name": "swing tip out of range",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"fore\", \"shot\": \"flat\", \"tip\": 95}",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat"
+      }
+    },
+    {
+      "name": "swing tip not a number",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"fore\", \"shot\": \"flat\", \"tip\": \"60\"}",
       "json": {
         "type": "swing",
         "t": 1234.5,
