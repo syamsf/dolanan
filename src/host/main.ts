@@ -288,7 +288,9 @@ function onEvents(events: MatchEvent[]): void {
     switch (e.type) {
       case 'hit': {
         sfx.hit(e.quality);
-        labels.push({ node: hud.label(timingText(e.quality, e.timing), e.quality), slot: e.slot });
+        const power = e.serve && e.quality === 'perfect';
+        if (power) renderer.powerServe();
+        labels.push({ node: hud.label(power ? 'POWER SERVE' : timingText(e.quality, e.timing), e.quality), slot: e.slot });
         const phone = lobby.players().find((q) => q.slot === e.slot && q.connected);
         if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality });
         break;

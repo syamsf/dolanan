@@ -85,6 +85,10 @@ export class GameRenderer {
     this.renderer.render(this.scene, this.camera);
   }
 
+  powerServe(): void {
+    this.ball.powerServe();
+  }
+
   showBounce(pos: Vec3): void {
     this.ball.showBounce(pos);
   }

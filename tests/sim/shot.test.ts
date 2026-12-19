@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { simulate, type Ball, type BallEvent } from '../../src/sim/ball.ts';
 import { COURT, isInCourt, isInServiceBox, serverX, type ServeSide } from '../../src/sim/court.ts';
 import { createRng } from '../../src/sim/rng.ts';
-import { SPEED_CAP, resolveHit, resolveServe, solveLaunch, type HitInput } from '../../src/sim/shot.ts';
+import { SERVE_TIERS, SPEED_CAP, resolveHit, resolveServe, solveLaunch, type HitInput } from '../../src/sim/shot.ts';
 import { dist2D, v3, type Vec3 } from '../../src/sim/vec.ts';
 
 const base = (over: Partial<HitInput> = {}): HitInput => ({
@@ -269,5 +269,46 @@ describe('resolveServe', () => {
     const hard = resolveServe(0, 1, from, 0, 'deuce', createRng(1))!;
     const speed = (b: Ball) => Math.hypot(b.vel.x, b.vel.y, b.vel.z);
     expect(speed(hard.launch)).toBeGreaterThan(speed(soft.launch));
+  });
+});
+
+describe('serve speed tiers', () => {
+  const from = v3(serverX(0, 'deuce'), 2.66, COURT.halfLength + 0.3);
+  const speedAt = (dt: number, power: number) => {
+    const r = resolveServe(dt, power, from, 0, 'deuce', createRng(7))!;
+    return { r, speed: Math.hypot(r.launch.vel.x, r.launch.vel.y, r.launch.vel.z) };
+  };
+
+  it('exports the tier table', () => {
+    expect(SERVE_TIERS.perfect).toEqual({ clearance: 0.05, cap: 50 });
+    expect(SERVE_TIERS.good).toEqual({ clearance: 0.3, cap: 38 });
+    expect(SERVE_TIERS.weak).toEqual({ clearance: 0.6, cap: 28 });
+  });
+
+  it('power 0.9: perfect > good > weak', () => {
+    const p = speedAt(0, 0.9).speed;
+    const g = speedAt(0.15, 0.9).speed;
+    const w = speedAt(0.25, 0.9).speed;
+    expect(p).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(w);
+    expect(p).toBeLessThanOrEqual(50);
+    expect(p).toBeGreaterThanOrEqual(40);
+  });
+
+  it('power 0.3: perfect >= good >= weak', () => {
+    const p = speedAt(0, 0.3).speed;
+    const g = speedAt(0.15, 0.3).speed;
+    const w = speedAt(0.25, 0.3).speed;
+    expect(p).toBeGreaterThanOrEqual(g);
+    expect(g).toBeGreaterThanOrEqual(w);
+  });
+
+  it('perfect and good serves bounce inside the receiver service box', () => {
+    for (const dt of [0, 0.15]) {
+      const { r } = speedAt(dt, 0.9);
+      const { first } = flight(r.launch);
+      expect(first?.type).toBe('bounce');
+      expect(isInServiceBox(first!.pos, 1, 'deuce'), `dt ${dt}`).toBe(true);
+    }
   });
 });

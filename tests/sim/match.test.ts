@@ -30,13 +30,16 @@ function match(over: Partial<MatchConfig>): Match {
   });
 }
 
-/** Human serve: serveReady, then a swing at the toss apex (ball vertical velocity crosses zero). */
-function humanServe(m: Match, slot: number, power = 0.6): MatchEvent[] {
+/**
+ * Human serve: serveReady, then a swing near the toss apex (ball vertical velocity crosses zero).
+ * `ageSec` makes it a slightly early swing ('good' band): a perfect serve is fast enough to be an ace.
+ */
+function humanServe(m: Match, slot: number, power = 0.6, ageSec = 0.12): MatchEvent[] {
   m.input(slot, { kind: 'serveReady' });
   const ev = run(m, STEP);
   expect(m.view.phase).toBe('toss');
   while (m.view.ball!.vel.y > 0) ev.push(...m.step(STEP));
-  m.input(slot, { kind: 'swing', ageSec: 0, power, side: 'auto', shot: 'flat' });
+  m.input(slot, { kind: 'swing', ageSec, power, side: 'auto', shot: 'flat' });
   ev.push(...run(m, STEP));
   return ev;
 }
@@ -319,5 +322,79 @@ describe('match', () => {
     expect(fastest).toBeGreaterThan(0);
     expect(fastest).toBeLessThanOrEqual(SPEED_CAP.rally + 1e-9); // no net-volley rockets
     if (games >= 4) expect(servers[3]).toBe(3);
+  });
+
+  describe('one swing per ball', () => {
+    const swing = (m: Match, slot: number, ageSec = 0) =>
+      m.input(slot, { kind: 'swing', ageSec, power: 0.7, side: 'auto', shot: 'flat' });
+
+    it('a missed in-gate swing uses up the attempt for that ball', () => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      expect(untilOwner(m, 0, ev)).toBe(true);
+      const tc = contactTime(m, 0);
+      while (m.time < tc - 0.6) ev.push(...m.step(STEP));
+      swing(m, 0); // too early: misses
+      ev.push(...run(m, STEP));
+      while (m.time < tc) ev.push(...m.step(STEP));
+      const before = hitsFrom(ev, 0).length;
+      swing(m, 0); // on time, but the attempt is spent
+      const rest = run(m, 1);
+      expect(hitsFrom(rest, 0)).toHaveLength(0);
+      expect(hitsFrom(ev, 0)).toHaveLength(before);
+    });
+
+    it('resets after a hit: the same player can swing at the return', () => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      let returns = 0;
+      for (let k = 0; k < 2; k++) {
+        if (!untilOwner(m, 0, ev)) break;
+        const tc = contactTime(m, 0);
+        while (m.time < tc) ev.push(...m.step(STEP));
+        swing(m, 0);
+        const e = run(m, STEP);
+        ev.push(...e);
+        if (hitsFrom(e, 0).length > 0) returns++;
+      }
+      expect(returns).toBe(2);
+    });
+
+    it('swings outside the gate do not use up the attempt', () => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      swing(m, 0); // slot 0 is not the owner of the ball it just served
+      ev.push(...run(m, STEP));
+      expect(untilOwner(m, 0, ev)).toBe(true);
+      const tc = contactTime(m, 0);
+      while (m.time < tc) ev.push(...m.step(STEP));
+      swing(m, 0);
+      expect(hitsFrom(run(m, STEP), 0)).toHaveLength(1);
+    });
+
+    it('a serve whiff does not block the later return swing', () => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      m.input(0, { kind: 'serveReady' });
+      run(m, STEP);
+      swing(m, 0); // right at toss start: far from the apex, a whiff
+      const ev = run(m, STEP);
+      expect(hitsFrom(ev, 0)).toHaveLength(0);
+      ev.push(...run(m, 3, (e) => e.type === 'point'));
+      ev.length = 0;
+      const ev2 = humanServe(m, 0);
+      expect(untilOwner(m, 0, ev2)).toBe(true);
+      const tc = contactTime(m, 0);
+      while (m.time < tc) ev2.push(...m.step(STEP));
+      swing(m, 0);
+      expect(hitsFrom(run(m, STEP), 0)).toHaveLength(1);
+    });
+
+    it('hit events carry the serve flag', () => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      expect(ev.find((e) => e.type === 'hit' && e.slot === 0)).toMatchObject({ serve: true });
+      ev.push(...run(m, 6, (e) => e.type === 'hit' && e.slot === 2));
+      expect(ev.find((e) => e.type === 'hit' && e.slot === 2)).toMatchObject({ serve: false });
+    });
   });
 });

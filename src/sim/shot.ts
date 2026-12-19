@@ -5,7 +5,14 @@ import { gaussian, type Rng } from './rng.ts';
 import { v3, type Vec3 } from './vec.ts';
 
 export const HIT = { window: 0.25, perfect: 0.06, good: 0.15, transitGrace: 0.15 } as const;
-const SERVE = { window: 0.3, perfect: 0.08, good: 0.18, clearance: 0.3, noise: 0.8 } as const;
+const SERVE = { window: 0.3, perfect: 0.08, good: 0.18, noise: 0.8 } as const;
+
+/** Serve flight by timing quality: a flatter path and a higher speed cap reward a well-timed toss. */
+export const SERVE_TIERS = {
+  perfect: { clearance: 0.05, cap: 50 },
+  good: { clearance: 0.3, cap: 38 },
+  weak: { clearance: 0.6, cap: 28 },
+} as const;
 /** Launch speed caps, m/s. */
 export const SPEED_CAP = { rally: 38, serve: 50 } as const;
 
@@ -114,12 +121,13 @@ export function resolveServe(
     z += gaussian(rng) * SERVE.noise;
   }
 
+  const tier = SERVE_TIERS[quality];
   const target = v3(x, 0, z);
   return {
     quality,
     timing: timingOf(dtFromApex, SERVE.perfect),
     target,
-    launch: solveShape(from, target, { clearance: SERVE.clearance, spin: 0 }, SPEED_CAP.serve),
+    launch: solveShape(from, target, { clearance: tier.clearance, spin: 0 }, tier.cap),
   };
 }
 

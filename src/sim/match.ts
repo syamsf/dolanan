@@ -38,7 +38,7 @@ export type PointReason = 'out' | 'net' | 'doubleBounce' | 'doubleFault' | 'dead
 
 export type MatchEvent =
   /** `pos`: where racket met ball. */
-  | { type: 'hit'; slot: number; quality: Quality; timing: Timing; pos: Vec3 }
+  | { type: 'hit'; slot: number; quality: Quality; timing: Timing; pos: Vec3; serve: boolean }
   | { type: 'bounce'; pos: Vec3; inside: boolean }
   | { type: 'net' }
   | { type: 'fault'; n: 1 | 2 }
@@ -157,6 +157,8 @@ export class Match {
 
   // since the last hit
   private owner: Latch | null = null;
+  /** Slots whose one judged swing for the current ball is spent (rally only; serves are exempt). */
+  private attempted = new Set<number>();
   private aiSwing: AiSwing | null = null;
   /** An AI owner starts running to its contact only after its reaction time. */
   private pendingMove: { slot: number; at: number; target: Vec3 } | null = null;
@@ -300,6 +302,8 @@ export class Match {
     const o = this.owner;
     if (this.phase !== 'rally' || !o || o.slot !== slot) return;
     if (this.t > o.contactTime + HIT.window + HIT.transitGrace) return;
+    if (this.attempted.has(slot)) return; // one judged swing per ball
+    this.attempted.add(slot);
     this.tryHit(p, swingTime, swingTime - o.contactTime, i.power, i.side, i.shot, ev);
   }
 
@@ -365,6 +369,7 @@ export class Match {
     this.serveStruck = false;
     this.aiServer.clear();
     this.owner = null;
+    this.attempted.clear();
     this.aiSwing = null;
     this.pendingMove = null;
     this.history = [];
@@ -434,11 +439,12 @@ export class Match {
    */
   private launch(p: Player, res: HitResult, hitTime: number, ev: MatchEvent[], serve: boolean): void {
     this.ball = res.launch;
-    ev.push({ type: 'hit', slot: p.slot, quality: res.quality, timing: res.timing, pos: { ...res.launch.pos } });
+    ev.push({ type: 'hit', slot: p.slot, quality: res.quality, timing: res.timing, pos: { ...res.launch.pos }, serve });
     this.flight.launch(p.team, hitTime, this.ball, serve ? serveSide(this.score) : null);
     this.history = [];
     this.aiSwing = null;
     this.owner = null;
+    this.attempted.clear();
     this.pendingMove = null;
 
     const receivers = this.players.filter((q) => q.team !== p.team);
