@@ -1,0 +1,79 @@
+package dev.phonetennis.controller.motion
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private fun run(samples: List<MotionSample>): List<DetectedSwing> {
+    val d = SwingDetector(CAL)
+    return samples.mapNotNull { d.push(it) }
+}
+
+private fun tilted(deg: Double) = pose(45 + deg)
+
+class SwingDetectorTest {
+    @Test fun noSwingBelowThreshold() {
+        assertEquals(emptyList<DetectedSwing>(), run(trace(200.0, FORE, 200, UP)))
+    }
+
+    @Test fun forehandPeak1200GivesOneSwingPower1SideFore() {
+        val r = run(trace(1200.0, FORE, 200, UP))
+        assertEquals(1, r.size)
+        assertEquals(1.0, r[0].power, 0.0)
+        assertEquals("fore", r[0].side)
+        assertEquals(400.0, r[0].t, 0.0)
+    }
+
+    @Test fun oppositeAxisGivesBack() {
+        val r = run(trace(1200.0, BACK, 200, UP))
+        assertEquals(1, r.size)
+        assertEquals("back", r[0].side)
+    }
+
+    @Test fun powerScales() {
+        assertEquals(0.5, run(trace(725.0, FORE, 200, UP))[0].power, 0.05)
+    }
+
+    @Test fun doublePeakWithin350msCountsOnce() {
+        val a = trace(1200.0, FORE, 200, UP, 0).filter { it.t <= 450 }
+        val b = trace(1200.0, FORE, 200, UP, 300, 100).filter { it.t > 450 }
+        assertEquals(listOf(500.0), run(trace(1200.0, FORE, 200, UP, 300, 100)).map { it.t })
+        assertEquals(1, run(a + b).size)
+    }
+
+    @Test fun twoSwings500msApartCountTwice() {
+        val a = trace(1200.0, FORE, 200, UP, 0)
+        val b = trace(1200.0, FORE, 200, UP, 500)
+        assertEquals(2, run((a + b).sortedBy { it.t }).size)
+    }
+
+    @Test fun shotTypeFollowsTiltAndPower() {
+        assertEquals("lob", run(trace(1200.0, FORE, 200, tilted(40.0)))[0].shot)
+        assertEquals("slice", run(trace(1200.0, FORE, 200, tilted(-40.0)))[0].shot)
+        assertEquals("topspin", run(trace(1200.0, FORE, 200, UP))[0].shot)
+        assertEquals("flat", run(trace(600.0, FORE, 200, UP))[0].shot)
+    }
+
+    @Test fun heldRotationTimesOutWithExactlyOneSwing() {
+        val t0 = 300.0
+        val samples = ArrayList<MotionSample>()
+        var t = 0.0
+        while (t < t0) { samples.add(mk(t, FORE, 0.0, UP)); t += 10 }
+        while (t <= t0 + 1200) { samples.add(mk(t, FORE, 700.0, UP)); t += 10 }
+        while (t <= t0 + 1500) { samples.add(mk(t, FORE, 0.0, UP)); t += 10 }
+        val d = SwingDetector(CAL)
+        val out = ArrayList<Pair<Double, DetectedSwing>>()
+        samples.forEach { s -> d.push(s)?.let { out.add(s.t to it) } }
+        assertEquals(1, out.size)
+        assertTrue(out[0].first <= t0 + 1000)
+    }
+
+    @Test fun swingDuringSuppressionIsDroppedAndDetectorNotStuck() {
+        val d = SwingDetector(CAL)
+        d.suppressUntil(700.0)
+        val first = trace(1200.0, FORE, 200, UP, 0) // swing 300..500
+        assertEquals(0, first.mapNotNull { d.push(it) }.size)
+        val second = trace(1200.0, FORE, 200, UP, 1000)
+        assertEquals(1, second.mapNotNull { d.push(it) }.size)
+    }
+}

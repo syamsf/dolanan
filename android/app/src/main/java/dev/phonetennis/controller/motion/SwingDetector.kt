@@ -1,0 +1,128 @@
+package dev.phonetennis.controller.motion
+
+import kotlin.math.acos
+
+data class Calibration(val neutralGrav: Vec3, val foreAxis: Vec3)
+
+data class DetectedSwing(val t: Double, val power: Double, val side: String, val shot: String)
+
+object SwingConfig {
+    const val START_DPS = 250.0
+    const val FULL_DPS = 1200.0
+    const val REFRACTORY_MS = 350.0
+    const val TILT_DEG = 25.0
+    const val TOPSPIN_POWER = 0.75
+    const val PRE_MS = 150.0
+    const val TIMEOUT_MS = 1000.0
+}
+
+/** Rotation vector in the detector's (b, g, a) space. */
+private fun rotVec(s: MotionSample) = Vec3(s.b, s.g, s.a)
+
+private fun avgGrav(samples: List<MotionSample>): Vec3 {
+    var x = 0.0; var y = 0.0; var z = 0.0
+    for (s in samples) { x += s.grav.x; y += s.grav.y; z += s.grav.z }
+    val n = samples.size
+    return Vec3(x / n, y / n, z / n)
+}
+
+/** Signed tilt in degrees of gPre relative to neutral; positive = screen facing more up. */
+internal fun signedTilt(gPre: Vec3, neutral: Vec3): Double {
+    val lp = gPre.length()
+    val ln = neutral.length()
+    if (lp == 0.0 || ln == 0.0) return 0.0
+    val dz = gPre.z / lp - neutral.z / ln
+    if (dz == 0.0) return 0.0
+    val cos = ((gPre dot neutral) / (lp * ln)).coerceIn(-1.0, 1.0)
+    val deg = Math.toDegrees(acos(cos))
+    return if (dz > 0) deg else -deg
+}
+
+class SwingDetector(private val cal: Calibration) {
+    private class Active(val startT: Double, val startGrav: Vec3, var peak: Double, var peakSample: MotionSample)
+
+    private val history = ArrayDeque<MotionSample>()
+    private var active: Active? = null
+    private var blockedUntil = Double.NEGATIVE_INFINITY
+    private var suppressedUntil = Double.NEGATIVE_INFINITY
+
+    // After a timeout or suppression, the rotation must fall below startDps before a new swing can begin.
+    private var needRelease = false
+
+    /** Drops any swing in progress and ignores swings that start before tMs. */
+    fun suppressUntil(tMs: Double) {
+        suppressedUntil = maxOf(suppressedUntil, tMs)
+        active = null
+        needRelease = true
+    }
+
+    fun push(s: MotionSample): DetectedSwing? {
+        val mag = rotVec(s).length()
+        var out: DetectedSwing? = null
+
+        if (s.t < suppressedUntil) {
+            active = null
+            needRelease = mag >= SwingConfig.START_DPS
+        } else {
+            if (needRelease && mag < SwingConfig.START_DPS) needRelease = false
+            val a = active
+            if (a != null) {
+                if (mag > a.peak) {
+                    a.peak = mag
+                    a.peakSample = s
+                }
+                if (mag < 0.6 * a.peak) {
+                    out = finish(a)
+                    active = null
+                } else if (s.t - a.startT >= SwingConfig.TIMEOUT_MS) {
+                    out = finish(a)
+                    active = null
+                    needRelease = true
+                }
+            } else if (mag >= SwingConfig.START_DPS && s.t >= blockedUntil && !needRelease) {
+                val pre = history.filter { it.t >= s.t - SwingConfig.PRE_MS && it.t < s.t }
+                active = Active(s.t, avgGrav(pre.ifEmpty { listOf(s) }), mag, s)
+            }
+        }
+
+        history.addLast(s)
+        val cutoff = s.t - SwingConfig.PRE_MS
+        while (history.isNotEmpty() && history.first().t < cutoff) history.removeFirst()
+        return out
+    }
+
+    private fun finish(a: Active): DetectedSwing {
+        val power = ((a.peak - SwingConfig.START_DPS) / (SwingConfig.FULL_DPS - SwingConfig.START_DPS)).coerceIn(0.0, 1.0)
+        val side = if ((rotVec(a.peakSample) dot cal.foreAxis) > 0) "fore" else "back"
+        val tilt = signedTilt(a.startGrav, cal.neutralGrav)
+        val shot = when {
+            tilt >= SwingConfig.TILT_DEG -> "lob"
+            tilt <= -SwingConfig.TILT_DEG -> "slice"
+            power >= SwingConfig.TOPSPIN_POWER -> "topspin"
+            else -> "flat"
+        }
+        blockedUntil = a.peakSample.t + SwingConfig.REFRACTORY_MS
+        return DetectedSwing(a.peakSample.t, power, side, shot)
+    }
+}
+
+class Calibrator {
+    private val neutral = ArrayList<MotionSample>()
+    private var peak: MotionSample? = null
+    private var peakMag = 0.0
+
+    fun pushNeutral(s: MotionSample) { neutral.add(s) }
+
+    fun pushForehand(s: MotionSample) {
+        val m = rotVec(s).length()
+        if (m > peakMag) { peakMag = m; peak = s }
+    }
+
+    fun result(): Calibration? {
+        val p = peak ?: return null
+        if (peakMag < SwingConfig.START_DPS || neutral.isEmpty()) return null
+        val r = rotVec(p)
+        val l = r.length()
+        return Calibration(avgGrav(neutral), Vec3(r.x / l, r.y / l, r.z / l))
+    }
+}
