@@ -39,8 +39,8 @@ the joining changes below.
 - iPhone support, and any cross-platform framework.
 - On-screen play buttons (touch mode). Phones without a gyroscope can't play.
 - Play Store publishing, accounts, internet access, analytics.
-- Gameplay changes beyond those listed. Serve power from swing timing and picking front/back in
-  doubles are **deferred until after a playtest**.
+- Gameplay changes beyond those listed. Picking front/back in doubles is **deferred until
+  after a playtest**. (Serve speed from timing moved into scope; see Serving.)
 - LAN auto-discovery (mDNS etc.). Manual address entry is the fallback.
 
 ## Anti-goals (a failure even if it technically works)
@@ -204,7 +204,46 @@ clientId are remembered (DataStore or SharedPreferences).
   sending. Calibration
   still records the player's real forehand. The host keeps assuming the
   forehand is on +x for team 0, so the flip makes a lefty's forehand read correctly.
-- **Serve:** a raise past 45° from neutral, edge-triggered as today. Sent once per prompt.
+- **Serve:** see "Serving: toss and hit" below.
+
+### Serving: toss and hit (user's request: "make the serving like nintendo switch mechanic")
+
+Serving works in two moves, like a real serve: **flick the phone up to toss the ball, then
+swing to hit it at the top of the toss.** Hitting right at the peak gives the fastest serve. The
+game already has most of this: a toss in the sim (apex about 0.56 s after the toss), the swing
+judged against the apex (`SERVE.perfect 0.08 s`, `good 0.18 s`, `window 0.3 s`), and a missed
+swing letting the ball drop for a re-toss with no fault. What changes:
+
+1. **Toss gesture: an upward flick, not a slow tilt.**
+   - While the phone shows the serve prompt, the toss fires when the angle between current
+     gravity and the calibrated neutral rises by **≥ 35° within 300 ms**, ending tilted
+     screen-up.
+   - A slow raise doesn't count, so lifting the phone to look at it won't toss by accident.
+   - The app sends `serveReady` with the flick's sensor time and gives a light 20 ms buzz.
+   - For **250 ms after the flick** the swing detector ignores rotation, so the flick itself
+     isn't sent as a swing.
+   - One toss per prompt, as today. After a dropped toss the host sends the prompt again.
+2. **Serve speed from timing (host sim change, `resolveServe`).** The serve's speed comes from
+   how close the swing is to the apex. Power still sets the depth.
+
+   | Timing | Speed | Placement |
+   |---|---|---|
+   | perfect (within 0.08 s) | the fastest launch ≤ 50 m/s (`SPEED_CAP.serve`) that lands in the box | aimed; the TV shows a "power serve" flash |
+   | good (within 0.18 s) | ≤ 38 m/s | aimed |
+   | weak (within 0.3 s) | ≤ 28 m/s | aimed, plus today's random scatter (`SERVE.noise`) |
+
+   The exact caps are a starting point for the playtest. Sim tests pin the ordering
+   (perfect faster than good, good faster than weak) and that each still lands in the box with
+   no scatter.
+3. **AI servers** use the same speed tiers through their existing timing spread per difficulty,
+   so Hard serves fast more often.
+4. **The TV** shows the toss as today, adds a short trail and flash on a power serve, and
+   keeps the existing NICE / EARLY / LATE label over the server.
+5. **Keyboard players** keep their serve key for the toss and the swing key for the hit, and
+   get the same speed tiers.
+
+This mechanic (toss, then hit at the peak) is common to tennis games and real tennis. No names,
+art or sounds are taken from any existing game.
 
 ### One swing per ball (host simulation change)
 
