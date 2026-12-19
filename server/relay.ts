@@ -1,4 +1,4 @@
-import { parseHostMsg, parsePhoneMsg } from '../src/shared/protocol.ts';
+import { PROTOCOL_VERSION, parseHostMsg, parseJson, parsePhoneMsg } from '../src/shared/protocol.ts';
 import type { HostToPhone, ServerToHost, ServerToPhone } from '../src/shared/protocol.ts';
 
 export interface Conn { id: string; send(data: string): void; close(): void }
@@ -51,6 +51,13 @@ export class Relay {
     // not yet assigned a role
     const h = parseHostMsg(raw);
     if (h?.type === 'host') return this.createRoom(conn);
+    const obj = parseJson<unknown>(raw);
+    if (
+      obj !== null && typeof obj === 'object' && !Array.isArray(obj) &&
+      (obj as { type?: unknown }).type === 'join' && (obj as { v?: unknown }).v !== PROTOCOL_VERSION
+    ) {
+      return this.send(conn, { type: 'error', reason: 'outdated', v: PROTOCOL_VERSION });
+    }
     const p = parsePhoneMsg(raw);
     if (p?.type === 'join') return this.join(conn, p.room, p.name, p.clientId);
     this.bad(conn);

@@ -1,0 +1,124 @@
+{
+  "valid": [
+    {
+      "name": "joined",
+      "from": "server",
+      "json": {
+        "type": "joined",
+        "room": "ABCD"
+      }
+    },
+    {
+      "name": "error noRoom",
+      "from": "server",
+      "json": {
+        "type": "error",
+        "reason": "noRoom"
+      }
+    },
+    {
+      "name": "error full",
+      "from": "server",
+      "json": {
+        "type": "error",
+        "reason": "full"
+      }
+    },
+    {
+      "name": "error hostLeft",
+      "from": "server",
+      "json": {
+        "type": "error",
+        "reason": "hostLeft"
+      }
+    },
+    {
+      "name": "error badMessage",
+      "from": "server",
+      "json": {
+        "type": "error",
+        "reason": "badMessage"
+      }
+    },
+    {
+      "name": "error outdated",
+      "from": "server",
+      "json": {
+        "type": "error",
+        "reason": "outdated",
+        "v": 2
+      }
+    },
+    {
+      "name": "state nulls",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "lobby",
+        "slot": null,
+        "team": null,
+        "score": "",
+        "prompt": null,
+        "banner": null
+      }
+    },
+    {
+      "name": "state values",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 2,
+        "team": 1,
+        "score": "15-30",
+        "prompt": "serve",
+        "banner": "Match point"
+      }
+    },
+    {
+      "name": "hit perfect",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "perfect"
+      }
+    },
+    {
+      "name": "hit good",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good"
+      }
+    },
+    {
+      "name": "hit weak",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "weak"
+      }
+    },
+    {
+      "name": "ping",
+      "from": "host",
+      "json": {
+        "type": "ping",
+        "id": 7,
+        "h0": 99.5
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "state screen menu",
+      "from": "host",
+      "raw": "{\"type\": \"state\", \"screen\": \"menu\", \"slot\": null, \"team\": null, \"score\": \"\", \"prompt\": null, \"banner\": null}"
+    },
+    {
+      "name": "hit quality great",
+      "from": "host",
+      "raw": "{\"type\": \"hit\", \"quality\": \"great\"}"
+    }
+  ]
+}

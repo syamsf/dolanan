@@ -2,9 +2,17 @@ export type ShotType = 'flat' | 'topspin' | 'lob' | 'slice';
 export type SwingSide = 'fore' | 'back' | 'auto';
 export type Screen = 'lobby' | 'match' | 'paused' | 'results';
 
+export const PROTOCOL_VERSION = 2;
+
+// Clock contract: phone times (swing.t, serveReady.t, pong.p) are milliseconds on one
+// monotonic phone clock. On Android that is SystemClock.elapsedRealtimeNanos() / 1e6.
+// Swing and serve times come from the triggering sensor event, converted to that clock.
+// The host converts them to its own clock with its clock-offset estimate.
+
 // phone -> server
 export type PhoneMsg =
-  | { type: 'join'; room: string; name: string; clientId: string }
+  | { type: 'join'; v: number; room: string; name: string; clientId: string }
+  | { type: 'ready' }
   | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType }
   | { type: 'serveReady'; t: number }
   | { type: 'pickTeam'; team: 0 | 1 }
@@ -39,7 +47,7 @@ export type ServerToHost =
 // server -> phone
 export type ServerToPhone =
   | { type: 'joined'; room: string }
-  | { type: 'error'; reason: 'noRoom' | 'full' | 'hostLeft' | 'badMessage' }
+  | { type: 'error'; reason: 'noRoom' | 'full' | 'hostLeft' | 'badMessage' | 'outdated'; v?: number }
   | HostToPhone;
 
 const SIDES: readonly string[] = ['fore', 'back', 'auto'];
@@ -100,16 +108,18 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
   if (!m) return null;
   switch (m.type) {
     case 'join': {
-      if (!str(m.room) || !str(m.name) || !str(m.clientId)) return null;
+      if (!num(m.v) || !str(m.room) || !str(m.name) || !str(m.clientId)) return null;
       const room = m.room.trim().toUpperCase();
       if (!/^[A-Z]{4}$/.test(room) || !CLIENT_ID.test(m.clientId)) return null;
-      return { type: 'join', room, name: m.name.trim().slice(0, 12), clientId: m.clientId };
+      return { type: 'join', v: m.v, room, name: m.name.trim().slice(0, 12), clientId: m.clientId };
     }
     case 'swing':
       if (!num(m.t) || !num(m.power) || m.power < 0 || m.power > 1) return null;
       if (!str(m.side) || !SIDES.includes(m.side)) return null;
       if (!str(m.shot) || !SHOTS.includes(m.shot)) return null;
       return { type: 'swing', t: m.t, power: m.power, side: m.side as SwingSide, shot: m.shot as ShotType };
+    case 'ready':
+      return { type: 'ready' };
     case 'serveReady':
       return num(m.t) ? { type: 'serveReady', t: m.t } : null;
     case 'pickTeam':

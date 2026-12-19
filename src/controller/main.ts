@@ -1,5 +1,5 @@
 import './style.css';
-import { parseJson } from '../shared/protocol.ts';
+import { PROTOCOL_VERSION, parseJson } from '../shared/protocol.ts';
 import type { PhoneMsg, ServerToPhone } from '../shared/protocol.ts';
 import { chooseInputMode, type InputMode } from './input-mode.ts';
 import { angleBetween, RaiseTrigger, toMotionSample, type RawMotion } from './motion.ts';
@@ -142,7 +142,7 @@ function showJoin(error = ''): void {
       room = r;
       name = n || 'Player';
       localStorage.setItem('pt.name', name);
-      joinMsg = { type: 'join', room, name, clientId };
+      joinMsg = { type: 'join', v: PROTOCOL_VERSION, room, name, clientId };
       connect();
     },
   }));

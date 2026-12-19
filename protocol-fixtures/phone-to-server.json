@@ -1,0 +1,138 @@
+{
+  "valid": [
+    {
+      "name": "join",
+      "json": {
+        "type": "join",
+        "v": 2,
+        "room": "ABCD",
+        "name": "Ann",
+        "clientId": "c1"
+      }
+    },
+    {
+      "name": "ready",
+      "json": {
+        "type": "ready"
+      }
+    },
+    {
+      "name": "swing fore",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat"
+      }
+    },
+    {
+      "name": "swing back",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "back",
+        "shot": "flat"
+      }
+    },
+    {
+      "name": "swing auto",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "auto",
+        "shot": "flat"
+      }
+    },
+    {
+      "name": "swing shot flat",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.5,
+        "side": "fore",
+        "shot": "flat"
+      }
+    },
+    {
+      "name": "swing shot topspin",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.5,
+        "side": "fore",
+        "shot": "topspin"
+      }
+    },
+    {
+      "name": "swing shot lob",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.5,
+        "side": "fore",
+        "shot": "lob"
+      }
+    },
+    {
+      "name": "swing shot slice",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.5,
+        "side": "fore",
+        "shot": "slice"
+      }
+    },
+    {
+      "name": "serveReady",
+      "json": {
+        "type": "serveReady",
+        "t": 2000.25
+      }
+    },
+    {
+      "name": "pickTeam 0",
+      "json": {
+        "type": "pickTeam",
+        "team": 0
+      }
+    },
+    {
+      "name": "pickTeam 1",
+      "json": {
+        "type": "pickTeam",
+        "team": 1
+      }
+    },
+    {
+      "name": "pong",
+      "json": {
+        "type": "pong",
+        "id": 3,
+        "h0": 100.5,
+        "p": 4321.75
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "bad side",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"left\", \"shot\": \"flat\"}"
+    },
+    {
+      "name": "power 1.5",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 1.5, \"side\": \"fore\", \"shot\": \"flat\"}"
+    },
+    {
+      "name": "room AB1",
+      "raw": "{\"type\": \"join\", \"v\": 2, \"room\": \"AB1\", \"name\": \"A\", \"clientId\": \"c1\"}"
+    },
+    {
+      "name": "clientId with spaces",
+      "raw": "{\"type\": \"join\", \"v\": 2, \"room\": \"ABCD\", \"name\": \"A\", \"clientId\": \"a b\"}"
+    }
+  ]
+}

@@ -47,7 +47,7 @@ describe('relayPlugin', () => {
 
     const phone = await open(`ws://127.0.0.1:${port}/ws`);
     sockets.push(phone.ws);
-    phone.ws.send(JSON.stringify({ type: 'join', room: created.room, name: 'Ann', clientId: 'c1' }));
+    phone.ws.send(JSON.stringify({ type: 'join', v: 2, room: created.room, name: 'Ann', clientId: 'c1' }));
     expect(await phone.next()).toEqual({ type: 'joined', room: created.room });
     expect(await host.next()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann' });
 
@@ -85,7 +85,7 @@ describe('relayPlugin', () => {
         ws.on('open', () => resolve(ws));
       });
       sockets.push(mute);
-      mute.send(JSON.stringify({ type: 'join', room, name: 'Ann', clientId: 'c1' }));
+      mute.send(JSON.stringify({ type: 'join', v: 2, room, name: 'Ann', clientId: 'c1' }));
       expect(await host.next()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann' });
       expect(await host.next()).toEqual({ type: 'phoneLeft', clientId: 'c1' });
       // the host answers pings (autoPong default) and is still connected
