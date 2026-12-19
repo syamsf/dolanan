@@ -3,6 +3,8 @@
 Date: 2026-12-19
 Status: draft, awaiting approval
 
+> Superseded for the phone client by 2026-12-19-android-controller-design.md
+
 ## Intent
 
 An original, casual motion-controlled tennis game in the spirit of console party

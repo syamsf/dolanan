@@ -17,7 +17,7 @@ npm run dev
 ```
 
 The terminal prints a `Network` URL such as `http://192.168.1.20:5173/`. Open that URL in a
-browser on the laptop.
+browser on the laptop. It is plain http, so there is no certificate warning.
 
 ## The lobby
 
@@ -63,15 +63,56 @@ to enable sound.
 
 ## Phones
 
-Phones use the native Android app. Build it with `npm run apk`; the lobby QR code opens the
-`/join` page, which launches the app (or offers the APK at `/phone-tennis.apk`).
+Phones are the rackets, through a native Android app. Play is motion only: there are no
+on-screen buttons during a match. The phone needs a gyroscope, and a phone without one can't play.
+
+### Build the app (once, on the laptop)
+
+You need a JDK 17 or newer and the Android SDK.
+
+```
+npm run apk:keygen   # once: creates the signing key
+npm run apk          # builds dist-apk/phone-tennis.apk
+```
+
+`npm run apk:keygen` creates `~/.config/phone-tennis/release.jks`. **Back that file up.**
+Without it you can't sign updates, and friends would have to uninstall the app before they
+could install a new version. Never commit it; its passwords live in the git-ignored
+`android/keystore.properties`.
+
+`npm run apk` finds a JDK by itself, builds the signed APK and runs the Android unit tests.
+
+### Install it on a phone
+
+Scan the lobby QR code with the camera. It opens the `/join` page on the laptop: tap
+**Download the app**, or send the `dist-apk/phone-tennis.apk` file to your friends another
+way. The first time, Android asks you to allow installing unknown apps for the browser (or
+file manager) you used. Allow it once and install.
+
+### Join a game
+
+Pick one:
+
+- Scan the lobby QR code with the phone camera, then tap **Open Phone Tennis** on the page.
+- Open the app and tap **Scan code** to use its built-in scanner.
+- Type the laptop address (for example `192.168.1.5:5173`) and the room code into the app,
+  add your name and tap **Join**.
+
+### Play
+
+1. **Calibrate.** The first time, the Setup screen asks you to hold the phone still like a
+   racket, then to swing a forehand. If it says "Didn't catch that", swing a bit harder.
+   While waiting for a match you can tap **Recalibrate**.
+2. **Pick a team** with the Team A and Team B buttons on the waiting screen.
+3. **Swing** to hit the ball. Each ball gets one judged swing.
+4. **Serve.** The screen says "Flick up to toss, then swing". Flick the phone up to toss the
+   ball, then swing. Swinging at the top of the toss gives a POWER SERVE.
+5. **Left-handed.** The **Left-handed** switch is on the join screen and the waiting screen.
 
 ## Troubleshooting
 
 - **The page won't load, or the QR code is missing.** The terminal must show a `Network` URL.
   Check that the laptop is on Wi-Fi and that a firewall isn't blocking port 5173.
-- **The warning page appears again.** Open the Network URL (not `localhost`) and accept the
-  certificate for that address.
 - **The wrong address is printed or shown.** A laptop with several networks (VPN, Docker) can
   pick the wrong one. Disconnect the extra network, or type the right address into the browser.
 - **No sound.** Browsers start muted until you click: press Start (or click the page in demo
@@ -80,6 +121,14 @@ Phones use the native Android app. Build it with `npm run apk`; the lobby QR cod
   turned on.
 - **"Lost the connection to the server."** The dev server stopped. Restart `npm run dev` and
   reload the page.
+- **The phone can't find the game.** The phone and the laptop must be on the same Wi-Fi.
+  Guest networks often stop devices from seeing each other, so use the main network.
+- **The scanner doesn't work.** Phones without Google Play services may not offer scanning.
+  Type the address and room code into the app instead.
+- **"This phone has no gyroscope".** The phone can't be used as a racket.
+- **"Update the app" or "Update the laptop game".** The app and the laptop game are different
+  versions. For "Update the app", build a new APK (`npm run apk`) and reinstall it from the
+  `/join` page. For "Update the laptop game", pull the latest code and restart `npm run dev`.
 - **A phone shows a red latency dot.** Move closer to the router or switch the phone to the 5 GHz
   band. Swings are timestamped, so moderate lag is corrected, but a very laggy phone will feel
   late.
