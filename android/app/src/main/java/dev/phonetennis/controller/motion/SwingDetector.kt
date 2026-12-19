@@ -19,6 +19,15 @@ data class DetectedSwing(
     val faceElevDeg: Double? = null,
     /** Degrees the phone's top points above the horizon at contact (up on an overhead, down underhand); null without a rotation vector. */
     val tipDeg: Double? = null,
+    /**
+     * World-frame direction the phone's top travels at contact (omega_world x tip_world, rad/s, averaged
+     * within CONTACT_WINDOW_MS of the peak); null without a rotation vector. Logged only.
+     */
+    val travel: Vec3? = null,
+    /** Last orientation the detector integrated for this swing (right after contact); seeds the follow-through tracker. */
+    val trackEnd: Quat? = null,
+    /** Phone time of [trackEnd]. */
+    val trackEndT: Double = 0.0,
 )
 
 object SwingConfig {
@@ -67,7 +76,28 @@ internal fun tipElevation(contact: Quat): Double {
     return Math.toDegrees(asin(top.z.coerceIn(-1.0, 1.0)))
 }
 
+/** One integrated orientation with the gyro rate (deg/s, device x/y/z) of the sample it came from. */
+private class TrackPoint(val t: Double, val q: Quat, val omega: Vec3)
+
+/** Mean of omega_world x tip_world (rad/s) over the track points; null if empty. */
+private fun averageTravel(points: List<TrackPoint>): Vec3? {
+    if (points.isEmpty()) return null
+    var x = 0.0; var y = 0.0; var z = 0.0
+    for (p in points) {
+        val w = p.q.rotate(Vec3(Math.toRadians(p.omega.x), Math.toRadians(p.omega.y), Math.toRadians(p.omega.z)))
+        val tip = p.q.rotate(Vec3(0.0, 1.0, 0.0))
+        x += w.y * tip.z - w.z * tip.y
+        y += w.z * tip.x - w.x * tip.z
+        z += w.x * tip.y - w.y * tip.x
+    }
+    val n = points.size
+    return Vec3(x / n, y / n, z / n)
+}
+
 class SwingDetector(private val cal: Calibration) {
+    /** True while a swing is being tracked (its peak not yet followed by the drop that ends it). */
+    val inSwing: Boolean get() = active != null
+
     private class Active(
         val startT: Double,
         val startGrav: Vec3,
@@ -78,7 +108,7 @@ class SwingDetector(private val cal: Calibration) {
         var contact: Quat?,
     ) {
         /** Integrated orientation at each sample, for averaging around the peak. */
-        val track = ArrayList<Pair<Double, Quat>>()
+        val track = ArrayList<TrackPoint>()
     }
 
     /** Advances the integrated orientation through s; no-op without a seed. */
@@ -86,7 +116,7 @@ class SwingDetector(private val cal: Calibration) {
         val q = a.q
         if (q != null) a.q = integrateGyro(q, s, s.t - a.lastT)
         a.lastT = s.t
-        a.q?.let { a.track.add(s.t to it) }
+        a.q?.let { a.track.add(TrackPoint(s.t, it, rotVec(s))) }
     }
 
     private val history = ArrayDeque<MotionSample>()
@@ -139,7 +169,7 @@ class SwingDetector(private val cal: Calibration) {
                 if (seed >= 0) {
                     na.q = window[seed].rot
                     na.lastT = window[seed].t
-                    na.track.add(na.lastT to na.q!!)
+                    na.track.add(TrackPoint(na.lastT, na.q!!, rotVec(window[seed])))
                     for (i in seed + 1 until window.size) advance(na, window[i])
                     na.contact = na.q
                 }
@@ -158,8 +188,8 @@ class SwingDetector(private val cal: Calibration) {
         val side = if ((rotVec(a.peakSample) dot cal.foreAxis) > 0) "fore" else "back"
         val tilt = signedTilt(a.startGrav, cal.neutralGrav)
         val peakT = a.peakSample.t
-        val near = a.track.filter { abs(it.first - peakT) <= AimConfig.CONTACT_WINDOW_MS }.map { it.second }
-        val contact = averageQuat(near) ?: a.contact
+        val nearPoints = a.track.filter { abs(it.t - peakT) <= AimConfig.CONTACT_WINDOW_MS }
+        val contact = averageQuat(nearPoints.map { it.q }) ?: a.contact
         // With a rotation vector, the face's tilt at contact picks lob/slice; otherwise the screen
         // tilt at swing start relative to the calibration hold, as before.
         val faceElev = contact?.let { faceElevation(it, side) }
@@ -178,7 +208,8 @@ class SwingDetector(private val cal: Calibration) {
         lastPeakT = a.peakSample.t
         val g = a.startGrav.length()
         val elev = if (g == 0.0) 0.0 else Math.toDegrees(asin((a.startGrav.z / g).coerceIn(-1.0, 1.0)))
-        return DetectedSwing(peakT, power, side, shot, contact, a.peak, tilt, elev, faceElev, contact?.let { tipElevation(it) })
+        return DetectedSwing(peakT, power, side, shot, contact, a.peak, tilt, elev, faceElev, contact?.let { tipElevation(it) },
+            averageTravel(nearPoints), a.q, a.lastT)
     }
 }
 

@@ -18,6 +18,8 @@ object AimConfig {
     const val GAP_MS = 200.0
     /** The contact face is averaged over samples within this many ms of the peak. */
     const val CONTACT_WINDOW_MS = 20.0
+    /** Logging-only signals need at least this horizontal fraction to have a heading. */
+    const val LOG_MIN_HORIZONTAL = 0.3
     /** After a sensor restart in a match, forward comes from the mean face of this many forehands. */
     const val ANCHOR_SWINGS = 3
     /** Those forehands must agree: mean resultant length of their face directions at least this. */
@@ -132,6 +134,28 @@ class AimTracker(forwardDeg: Double?, anchoredAt: Double? = null) {
         if (agree < AimConfig.ANCHOR_AGREEMENT) return
         forwardDeg = headingDeg(sum)
         anchored = true
+    }
+
+    /**
+     * Heading of v relative to forward, for logging: null unless anchored and v is at least
+     * LOG_MIN_HORIZONTAL horizontal (as a fraction of its length).
+     */
+    fun relHeading(v: Vec3): Double? {
+        if (!anchored) return null
+        val fwd = forwardDeg ?: return null
+        val len = v.length()
+        if (len == 0.0 || sqrt(v.x * v.x + v.y * v.y) / len < AimConfig.LOG_MIN_HORIZONTAL) return null
+        return wrapDeg(headingDeg(v) - fwd)
+    }
+
+    /** Like [faceYaw] (the face pointing more forward) without its 75 degree and 0.5 limits; logging only. */
+    fun faceHeadingRaw(q: Quat): Double? {
+        val fwd = forwardDeg ?: return null
+        val f = Math.toRadians(fwd)
+        val front = q.rotate(Vec3(0.0, 0.0, 1.0))
+        val back = q.rotate(Vec3(0.0, 0.0, -1.0))
+        val face = if (front.x * sin(f) + front.y * cos(f) >= back.x * sin(f) + back.y * cos(f)) front else back
+        return relHeading(face)
     }
 
     /** One-line diagnostics of a contact orientation for the debug log. */

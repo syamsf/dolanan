@@ -146,4 +146,20 @@ class AimTest {
         while (ms <= 1200) { t.observe(MotionSample(ms.toDouble(), 0.0, 0.0, 0.0, UP, facing(20.0))); ms += 10 }
         assertEquals(20.0, t.forwardDeg!!, 1e-6)
     }
+
+    @Test fun relHeadingRightAndLeft() {
+        val t = AimTracker(0.0, 0.0)
+        assertEquals(45.0, t.relHeading(Vec3(1.0, 1.0, 0.0))!!, 1e-6)
+        assertEquals(-45.0, t.relHeading(Vec3(-1.0, 1.0, 0.0))!!, 1e-6)
+        assertNull(t.relHeading(Vec3(0.1, 0.1, 1.0)))
+        assertNull(AimTracker(null).relHeading(Vec3(1.0, 1.0, 0.0)))
+    }
+
+    @Test fun faceHeadingRawIgnoresTheAimLimits() {
+        val t = AimTracker(0.0, 0.0)
+        assertEquals(0.0, t.faceHeadingRaw(facing(0.0, 61.0))!!, 1e-6) // past faceYaw's 0.5 limit, above the 0.3 floor
+        assertEquals(80.0, t.faceHeadingRaw(facing(80.0))!!, 1e-6)
+        assertEquals(20.0, t.faceHeadingRaw(facing(200.0))!!, 1e-6)
+        assertNull(t.faceHeadingRaw(facing(0.0, 80.0)))
+    }
 }

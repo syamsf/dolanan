@@ -116,4 +116,28 @@ class MotionPipelineTest {
         val serve = (flick() + swing).flatMap { q.push(it, "serve") }
         assertTrue(serve[0] is PhoneMsg.ServeReady)
     }
+
+    /** Phone flat, top toward the TV; rotating about device z turns it about world Z, so turn > 0 swings left. */
+    private fun turnTrace(turn: Double, t0: Int): List<MotionSample> =
+        trace(1000.0, Vec3(0.0, 0.0, turn), 200, pose(45.0), t0 = t0).map { it.copy(rot = Quat(1.0, 0.0, 0.0, 0.0)) }
+
+    @Test fun logsTravelAndFollowForLeftAndRightSwings() {
+        val lines = ArrayList<String>()
+        val p = MotionPipeline(CAL.copy(forwardDeg = 0.0), anchoredAt = 0.0, leftHanded = { false })
+        p.onDebug = { lines.add(it) }
+        val idle = (700..2990 step 10).map { mk(it.toDouble(), FORE, 0.0, UP).copy(rot = Quat(1.0, 0.0, 0.0, 0.0)) }
+        val samples = turnTrace(-1.0, 0) + idle + turnTrace(1.0, 3000) // right, then left
+        assertEquals(2, samples.flatMap { p.push(it, null) }.count { it is PhoneMsg.Swing })
+        fun field(line: String, key: String) = Regex("$key=(-?[0-9.]+|none)").findAll(line).last().groupValues[1].toDouble()
+        val swingLines = lines.filter { it.startsWith("swing ") }
+        val followLines = lines.filter { it.startsWith("follow ") }
+        assertEquals(2, swingLines.size)
+        assertEquals(2, followLines.size)
+        val rightTravel = field(swingLines[0], "travel")
+        val leftTravel = field(swingLines[1], "travel")
+        assertTrue("travel $rightTravel $leftTravel", rightTravel > 45 && leftTravel < -45)
+        assertTrue(field(followLines[0], "follow") > 45)
+        assertTrue(field(followLines[1], "follow") < -45)
+        assertEquals(0.0, field(followLines[0], "tipEnd"), 1.0)
+    }
 }
