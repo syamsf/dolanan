@@ -1,0 +1,269 @@
+import { describe, expect, it } from 'vitest';
+import type { Difficulty, GameConfig, GameEvent } from '../../../src/core/game.ts';
+import { v3 } from '../../../src/core/vec.ts';
+import { courtSign } from '../../../src/games/badminton/court.ts';
+import { predictContact } from '../../../src/games/badminton/players.ts';
+import { solveShuttle } from '../../../src/games/badminton/shots.ts';
+import { SHUTTLE } from '../../../src/games/badminton/shuttle.ts';
+import { BadmintonMatch, type BadmintonSceneView } from '../../../src/games/badminton/match.ts';
+import { badmintonRules } from '../../../src/games/badminton/index.ts';
+
+const STEP = 1 / 240;
+
+function match(over: Partial<GameConfig> = {}): BadmintonMatch {
+  return new BadmintonMatch({
+    mode: 'singles',
+    length: 11,
+    controllers: { 0: 'ai', 2: 'ai' },
+    difficulty: 'normal',
+    seed: 3,
+    ...over,
+  });
+}
+
+/** Step at 1/240 for up to `seconds`, collecting events; stop once `until` matches an event. */
+function run(m: BadmintonMatch, seconds: number, until?: (e: GameEvent) => boolean): GameEvent[] {
+  const out: GameEvent[] = [];
+  const n = Math.round(seconds / STEP);
+  for (let i = 0; i < n; i++) {
+    const ev = m.step(STEP);
+    out.push(...ev);
+    if (until && ev.some(until)) break;
+  }
+  return out;
+}
+
+/** Step until the phase is `phase` (or `seconds` pass). */
+function runUntilPhase(m: BadmintonMatch, phase: string, seconds = 5): GameEvent[] {
+  const out: GameEvent[] = [];
+  for (let i = 0; i < seconds / STEP && m.view.phase !== phase; i++) out.push(...m.step(STEP));
+  return out;
+}
+
+const scene = (m: BadmintonMatch): BadmintonSceneView => m.view.scene as BadmintonSceneView;
+const isPoint = (e: GameEvent): boolean => e.type === 'point';
+
+describe('badminton match', () => {
+  const difficulties: Difficulty[] = ['easy', 'normal', 'hard'];
+  for (const difficulty of difficulties) {
+    for (const mode of ['singles', 'doubles'] as const) {
+      it(`AI vs AI reaches a winner (${difficulty}, ${mode})`, () => {
+        const controllers: Record<number, 'ai' | 'human'> = mode === 'singles' ? { 0: 'ai', 2: 'ai' } : { 0: 'ai', 1: 'ai', 2: 'ai', 3: 'ai' };
+        const m = match({ mode, difficulty, controllers, seed: 3, length: 11 });
+        const ev: GameEvent[] = [];
+        for (let i = 0; i < 240 * 900 && m.view.winner === null; i++) ev.push(...m.step(STEP));
+        expect(m.view.winner).not.toBeNull();
+        expect(m.view.phase).toBe('matchOver');
+        const hits = ev.filter((e) => e.type === 'hit');
+        expect(hits.length).toBeGreaterThan(0);
+        for (const h of hits) if (h.type === 'hit') expect(['SERVE', 'SMASH!', 'NICE!', 'EARLY', 'LATE']).toContain(h.label);
+        expect(ev.some((e) => e.type === 'fx' && e.name === 'floor')).toBe(true);
+        expect(ev.filter((e) => e.type === 'match')).toHaveLength(1);
+        // The winner reached the target, or the cap, with the result label to match.
+        const [a, b] = m.view.resultLabel.split('\u2013').map(Number);
+        expect(Math.max(a!, b!)).toBeGreaterThanOrEqual(11);
+      });
+    }
+  }
+
+  it('is deterministic for a seed', () => {
+    const snap = (): string => {
+      const m = match({ difficulty: 'hard' });
+      run(m, 60);
+      return JSON.stringify([m.view.resultLabel, scene(m)]);
+    };
+    expect(snap()).toBe(snap());
+  });
+
+  it('is at a serve boundary only while waiting to serve', () => {
+    const m = match();
+    expect(m.view.atServeBoundary).toBe(true);
+    expect(m.view.serveWaitSlot).toBe(0);
+    const ev = run(m, 2, (e) => e.type === 'hit');
+    expect(ev.some((e) => e.type === 'hit' && e.slot === 0)).toBe(true);
+    expect(m.view.phase).toBe('rally');
+    expect(m.view.atServeBoundary).toBe(false);
+    expect(m.view.serveWaitSlot).toBeNull();
+  });
+
+  it('the AI serves 0.8 s after the wait starts', () => {
+    const m = match();
+    expect(run(m, 0.79).some((e) => e.type === 'hit')).toBe(false);
+    expect(run(m, 0.03).some((e) => e.type === 'hit')).toBe(true);
+  });
+
+  it('a human swing serves, but not in the first 0.3 s of the wait', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+    m.step(0.4);
+    m.input(0, { kind: 'swing', ageSec: 0, power: 0.3, side: 'auto' });
+    const ev = m.step(STEP);
+    expect(ev.filter((e) => e.type === 'hit').map((e) => e.type === 'hit' && e.slot)).toEqual([0]);
+    expect(m.view.phase).toBe('rally');
+
+    const early = match({ controllers: { 0: 'human', 2: 'ai' } });
+    early.input(0, { kind: 'swing', ageSec: 0, power: 0.3, side: 'auto' });
+    expect(early.step(STEP)).toEqual([]);
+    expect(early.view.phase).toBe('serveWait');
+  });
+
+  it('a swing made before the guard but arriving after it is still ignored', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+    m.step(0.4);
+    m.input(0, { kind: 'swing', ageSec: 0.2, power: 0.3, side: 'auto' });
+    expect(m.step(STEP).some((e) => e.type === 'hit')).toBe(false);
+    expect(m.view.phase).toBe('serveWait');
+  });
+
+  it('a human serve lands in the diagonal service court: short below 0.6 power, long from it', () => {
+    const landingDepth = (power: number): number => {
+      const m = match({ controllers: { 0: 'human', 2: 'human' } }); // nobody returns it
+      m.step(0.4);
+      m.input(0, { kind: 'swing', ageSec: 0, power, side: 'auto' });
+      const ev = run(m, 6, isPoint);
+      expect(ev.filter((e) => e.type === 'hit')).toEqual([{ type: 'hit', slot: 0, quality: 'good', label: 'SERVE' }]);
+      const floor = ev.find((e) => e.type === 'fx' && e.name === 'floor');
+      expect(floor).toMatchObject({ data: { inside: true } });
+      expect(ev.find(isPoint)).toEqual({ type: 'point', team: 0 });
+      return floor && floor.type === 'fx' ? -floor.pos!.z : NaN;
+    };
+    expect(landingDepth(0.59)).toBeLessThan(3);
+    expect(landingDepth(0.6)).toBeGreaterThan(4.5);
+  });
+
+  it('a net cord keeps the rally going', () => {
+    const m = match({ controllers: { 0: 'ai', 2: 'human' } });
+    m.forTest_launch(0, { pos: v3(0, 1.51, 0.01), vel: v3(0, 0, -2) });
+    const first = m.step(SHUTTLE.dt);
+    expect(first).toContainEqual({ type: 'fx', name: 'netCord' });
+    expect(m.view.phase).toBe('rally');
+    const ev = run(m, 4, isPoint);
+    expect(ev.find((e) => e.type === 'fx' && e.name === 'floor')).toMatchObject({ data: { inside: true } });
+    expect(ev.find(isPoint)).toEqual({ type: 'point', team: 0 });
+  });
+
+  it('a serve outside the diagonal service court gives the receivers the point, with no second serve', () => {
+    const m = match({ controllers: { 0: 'ai', 2: 'human' } }); // the human receiver lets it drop
+    // Team 1's straight (non-diagonal) court: inside the court, outside the service court.
+    m.forTest_serveTarget = v3(-courtSign(1, 'right') * 1.3, 0, -3.5);
+    const ev = run(m, 6, isPoint);
+    expect(ev.find((e) => e.type === 'fx' && e.name === 'floor')).toMatchObject({ data: { inside: false } });
+    expect(ev.filter((e) => e.type === 'hit')).toHaveLength(1);
+    expect(ev.find(isPoint)).toEqual({ type: 'point', team: 1 });
+    m.forTest_serveTarget = null;
+
+    runUntilPhase(m, 'serveWait');
+    // Team 1 serves on 1 point (odd): from its left court.
+    expect(m.view.serveWaitSlot).toBe(2);
+    expect(m.view.scoreLabel).toBe('1\u20130');
+    expect(m.view.hudScore).toEqual(['to 11', '1\u20130']);
+    expect(m.view.resultLabel).toBe('0\u20131');
+    const server = scene(m).players.find((p) => p.slot === 2)!;
+    expect(Math.sign(server.pos.x)).toBe(courtSign(1, 'left'));
+  });
+
+  it('a shuttle into the net gives the point to the other team', () => {
+    const m = match();
+    m.forTest_launch(0, { pos: v3(0, 1.0, 2.0), vel: v3(0, 0, -15) });
+    const ev = run(m, 4, isPoint);
+    expect(ev.some((e) => e.type === 'fx' && e.name === 'net')).toBe(true);
+    expect(ev.find((e) => e.type === 'fx' && e.name === 'floor')).toMatchObject({ data: { inside: false } });
+    expect(ev.find(isPoint)).toEqual({ type: 'point', team: 1 });
+    expect(m.view.phase).toBe('pointOver');
+    run(m, 1.6);
+    expect(m.view.resultLabel).toBe('0\u20131');
+  });
+
+  it('a shuttle nobody plays that lands in the receivers\u2019 court scores for the hitter; out scores for the receivers', () => {
+    for (const [target, inside, team] of [[v3(1.0, 0, -5.5), true, 0], [v3(1.0, 0, -7.5), false, 1]] as const) {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' } });
+      m.forTest_launch(0, solveShuttle(v3(0, 2.5, 3), target, 'clear'));
+      const ev = run(m, 6, isPoint);
+      expect(ev.find((e) => e.type === 'fx' && e.name === 'floor')).toMatchObject({ data: { inside } });
+      expect(ev.find(isPoint)).toEqual({ type: 'point', team });
+    }
+  });
+
+  it('only the diagonal receiver may return a doubles serve', () => {
+    const doubles = { mode: 'doubles', controllers: { 0: 'ai', 1: 'ai', 2: 'ai', 3: 'ai' } } as const;
+    const m = match(doubles);
+    runUntilPhase(m, 'rally');
+    expect(m.view.players.filter((p) => p.owner).map((p) => p.slot)).toEqual([2]);
+
+    // Served into the partner's (slot 3's) half: still slot 2's to play.
+    const wrong = match(doubles);
+    wrong.forTest_serveTarget = v3(courtSign(1, 'left') * 1.5, 0, -3.0);
+    runUntilPhase(wrong, 'rally');
+    expect(wrong.view.players.filter((p) => p.owner).map((p) => p.slot)).toEqual([2]);
+  });
+
+  describe('a human owner\u2019s swing timing', () => {
+    /** Slot 0 (AI) clears to slot 2 (human); returns the match and the human's ideal contact, s from now. */
+    function clearToHuman(): { m: BadmintonMatch; contact: number } {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' } });
+      m.forTest_launch(0, solveShuttle(v3(0, 2.5, 3), v3(0, 0, -5.0), 'clear'));
+      const v = scene(m);
+      expect(m.view.players.find((p) => p.slot === 2)!.owner).toBe(true);
+      const c = predictContact(v.shuttle!, v.players.find((p) => p.slot === 2)!);
+      return { m, contact: c!.time };
+    }
+    const swing = (ageSec = 0) => ({ kind: 'swing', ageSec, power: 0.5, side: 'auto' }) as const;
+    /** Step whole physics steps for `sec`. */
+    const stepFor = (m: BadmintonMatch, sec: number): GameEvent[] => {
+      const out: GameEvent[] = [];
+      for (let i = 0; i < Math.round(sec / SHUTTLE.dt); i++) out.push(...m.step(SHUTTLE.dt));
+      return out;
+    };
+
+    it('before the window: reported early once, and the swing for this shuttle is still to come', () => {
+      const { m, contact } = clearToHuman();
+      expect(contact).toBeGreaterThan(0.5);
+      m.input(2, swing());
+      expect(m.step(SHUTTLE.dt)).toContainEqual({ type: 'swingMissed', slot: 2, why: 'early' });
+      m.input(2, swing());
+      expect(m.step(SHUTTLE.dt)).toEqual([]);
+      // An early in-window swing is held, then struck at the contact.
+      stepFor(m, contact - 0.1 - 2 * SHUTTLE.dt);
+      m.input(2, swing());
+      expect(m.step(SHUTTLE.dt).some((e) => e.type === 'hit')).toBe(false);
+      const ev = run(m, 0.3, (e) => e.type === 'hit');
+      expect(ev.filter((e) => e.type === 'hit')).toEqual([{ type: 'hit', slot: 2, quality: 'good', label: 'EARLY' }]);
+      // One judged swing per shuttle: the next one belongs to the AI's return.
+      expect(m.view.players.find((p) => p.slot === 2)!.owner).toBe(false);
+    });
+
+    it('after the window: late', () => {
+      const { m, contact } = clearToHuman();
+      stepFor(m, contact + 0.3);
+      m.input(2, swing());
+      expect(m.step(SHUTTLE.dt)).toContainEqual({ type: 'swingMissed', slot: 2, why: 'late' });
+    });
+
+    it('on time on the phone but arriving after the shuttle went past: lag', () => {
+      const { m, contact } = clearToHuman();
+      stepFor(m, contact + 0.5);
+      m.input(2, swing(0.5));
+      expect(m.step(SHUTTLE.dt)).toContainEqual({ type: 'swingMissed', slot: 2, why: 'lag' });
+    });
+  });
+
+  it('the view and rules match the brief', () => {
+    const m = match();
+    const v = m.view;
+    expect(v.phase).toBe('serveWait');
+    expect(v.scoreLabel).toBe('0\u20130');
+    expect(v.hudScore).toEqual(['to 11', '0\u20130']);
+    expect(v.resultLabel).toBe('0\u20130');
+    expect(v.winner).toBeNull();
+    expect(scene(m).phase).toBe('serveWait');
+    expect(scene(m).players.map((p) => p.slot)).toEqual([0, 2]);
+    expect(badmintonRules).toMatchObject({
+      id: 'badminton',
+      name: 'Badminton',
+      lengths: [{ value: 11, label: '11 points' }, { value: 15, label: '15 points' }, { value: 21, label: '21 points' }],
+      defaultLength: 21,
+      lengthTitle: 'Points',
+      serve: 'swing',
+    });
+    expect(badmintonRules.createMatch({ mode: 'singles', length: 21, controllers: {}, difficulty: 'easy', seed: 1 }).view.hudScore[0]).toBe('to 21');
+  });
+});

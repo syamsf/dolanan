@@ -1,0 +1,642 @@
+import type { Difficulty, GameConfig, GameEvent, GameMatch, GameView, PlayerInput, Quality } from '../../core/game.ts';
+import { createRng, type Rng } from '../../core/rng.ts';
+import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
+import { B_AI, planAiServe, planAiShot, type BAiProfile } from './ai.ts';
+import { BCOURT, courtSign, isInCourt, isInServiceCourt, type BadmintonMode } from './court.ts';
+import {
+  BMOVE,
+  chooseOwner,
+  createBPlayers,
+  homePosition,
+  predictContact,
+  servePositions,
+  type BContact,
+  type BPlayer,
+} from './players.ts';
+import { createBScore, rallyWon, receiverSlot, scoreLabel, serveCourt, serverSlot, type BScore } from './scoring.ts';
+import { BHIT, POWER, resolveShot, solveShuttle, ZONE, type BShot, type ShotResult } from './shots.ts';
+import { SHUTTLE, simulateShuttle, stepShuttle, type Shuttle } from './shuttle.ts';
+
+export type BPhase = 'serveWait' | 'rally' | 'pointOver' | 'matchOver';
+
+export interface BadmintonSceneView {
+  shuttle: Shuttle | null;
+  players: (BPlayer & { swinging: number /* 0..1 anim phase, 0 = idle */; owner: boolean })[];
+  phase: BPhase;
+}
+
+const POINT_PAUSE = 1.5;
+const SWING_ANIM = 0.35;
+/** Rally states kept so a late-arriving human swing is judged where the shuttle was when it was swung. */
+const HISTORY_SEC = 0.6;
+/** A swing arriving this long past the window is reported as lag (or late) instead of judged. */
+const TRANSIT_GRACE = 0.15;
+const SERVE = {
+  /** Swings made this soon after the serve wait began are stray motions, ignored. */
+  guard: 0.3,
+  /** The AI serves this long after the wait begins. */
+  aiDelay: 0.8,
+  /** Contact height. */
+  height: 1.0,
+  /** Most a human serve is back-dated to the phone's swing time. */
+  backdateMax: 0.3,
+} as const;
+/** A swing misses unless the shuttle is within BMOVE.reach + this (horizontally); humans can't steer, so get more. */
+const REACH_SLACK = { human: 2.0, ai: 1.0 } as const;
+/** ... and within the hitting heights widened by this. */
+const HEIGHT_SLACK = 0.1;
+const LENGTHS = [11, 15, 21] as const;
+/** The AI aims as tennis's does: with this chance per difficulty it swings deliberately early or late by `offset`. */
+const AI_AIM = { prob: { easy: 0, normal: 0.3, hard: 0.7 }, offset: 0.12 } as const;
+/** How far ahead an AI contact is looked for, s (as players.predictContact). */
+const LOOKAHEAD = 4;
+
+interface Latch {
+  slot: number;
+  /** absolute sim time of the ideal contact */
+  contactTime: number;
+  contactY: number;
+}
+
+/** A pending AI action: fire at `at`, judged with timing error `dt`. */
+interface AiSwing {
+  slot: number;
+  at: number;
+  dt: number;
+  power: number;
+  shot: BShot;
+  /** The shuttle wasn't playable when the swing came due. */
+  deferred: boolean;
+}
+
+/** A human's in-window swing; an early one is held until the shuttle reaches the contact. */
+interface HumanSwing {
+  slot: number;
+  dt: number;
+  power: number;
+  tip?: number;
+}
+
+/** Shuttle and player positions at sim time `t`. */
+interface Snapshot {
+  t: number;
+  shuttle: Shuttle;
+  pos: Vec3[];
+}
+
+/** The flight in play: who hit it, and whether it is a serve (judged against the service court). */
+interface Flight {
+  hitterTeam: 0 | 1;
+  serve: boolean;
+}
+
+const cloneShuttle = (s: Shuttle): Shuttle => ({ pos: { ...s.pos }, vel: { ...s.vel } });
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const onSide = (z: number, team: 0 | 1): boolean => (team === 0 ? z >= 0 : z <= 0);
+const other = (team: 0 | 1): 0 | 1 => (team === 0 ? 1 : 0);
+
+const inReach = (hitter: Vec3, s: Vec3, slack: number): boolean =>
+  dist2D(hitter, s) <= BMOVE.reach + slack &&
+  s.y >= BMOVE.minHeight - HEIGHT_SLACK &&
+  s.y <= BMOVE.maxHeight + HEIGHT_SLACK;
+
+/** The label shown above a hitter. */
+function hitLabel(quality: Quality, dt: number, shot: BShot): string {
+  if (quality === 'perfect') return shot === 'smash' ? 'SMASH!' : 'NICE!';
+  return dt < 0 ? 'EARLY' : 'LATE';
+}
+
+/** Human serve: power below POWER.serveLong is short; the rest of the power sets the depth. */
+function humanServe(power: number): { shot: BShot; depth: number } {
+  const long = power >= POWER.serveLong;
+  const depth = long ? (power - POWER.serveLong) / (1 - POWER.serveLong) : power / POWER.serveLong;
+  return { shot: long ? 'serveLong' : 'serveShort', depth: clamp01(depth) };
+}
+
+/** How far an AI player can be from the shuttle `t` s after the hit and still meet it: it runs only after its reaction. */
+const aiReach = (prof: BAiProfile, t: number): number => prof.speed * Math.max(0, t - prof.reaction) + BMOVE.reach;
+
+/**
+ * The AI's swing moment: the time (s after the hit) nearest `wanted`, within [lo, hi], at which
+ * the shuttle is playable by `team` (hittable height, on its side) and an AI with `prof` starting
+ * at `from` can reach it; with where it is then. If no playable moment is reachable, the nearest playable one.
+ */
+function aiSwingPoint(
+  launch: Shuttle,
+  team: 0 | 1,
+  from: Vec3,
+  prof: BAiProfile,
+  wanted: number,
+  lo: number,
+  hi: number,
+): { t: number; pos: Vec3 } | null {
+  let best: { t: number; pos: Vec3 } | null = null;
+  let reachable: { t: number; pos: Vec3 } | null = null;
+  const nearer = (t: number, than: { t: number } | null): boolean => !than || Math.abs(t - wanted) < Math.abs(than.t - wanted);
+  simulateShuttle(cloneShuttle(launch), hi, (s, t) => {
+    if (t < lo || s.pos.y < BMOVE.minHeight || s.pos.y > BMOVE.maxHeight || !onSide(s.pos.z, team)) return;
+    if (nearer(t, best)) best = { t, pos: { ...s.pos } };
+    if (dist2D(from, s.pos) <= aiReach(prof, t) && nearer(t, reachable)) reachable = { t, pos: { ...s.pos } };
+  });
+  return reachable ?? best;
+}
+
+/**
+ * The AI's ideal contact: as predictContact, but the earliest playable point the AI itself can
+ * reach, at its own speed after its reaction time.
+ */
+function aiContact(shuttle: Shuttle, p: BPlayer, prof: BAiProfile): BContact | null {
+  let found: BContact | null = null;
+  simulateShuttle(cloneShuttle(shuttle), LOOKAHEAD, (s, t) => {
+    if (!onSide(s.pos.z, p.team) || s.pos.y < BMOVE.minHeight || s.pos.y > BMOVE.maxHeight) return;
+    if (dist2D(s.pos, p.pos) <= aiReach(prof, t)) {
+      found = { time: t, pos: { ...s.pos } };
+      return true;
+    }
+  });
+  return found;
+}
+
+function movePlayers(players: BPlayer[], dt: number, speedOf: (p: BPlayer) => number): void {
+  for (const p of players) {
+    const d = dist2D(p.pos, p.target);
+    const step = speedOf(p) * dt;
+    if (d <= step) {
+      p.pos.x = p.target.x;
+      p.pos.z = p.target.z;
+    } else {
+      p.pos.x += ((p.target.x - p.pos.x) / d) * step;
+      p.pos.z += ((p.target.z - p.pos.z) / d) * step;
+    }
+  }
+}
+
+export class BadmintonMatch implements GameMatch {
+  /** Test hook, unused by the game: where serves aim instead of the receiver's service court. */
+  forTest_serveTarget: Vec3 | null = null;
+
+  private readonly mode: BadmintonMode;
+  private readonly difficulty: Difficulty;
+  private readonly rng: Rng;
+  private readonly ctrl: Record<number, 'human' | 'ai'>;
+  private readonly players: BPlayer[];
+  private score: BScore;
+  private phase: BPhase = 'serveWait';
+  private paused = false;
+  private t = 0;
+  private acc = 0;
+  private shuttle: Shuttle | null = null;
+  private flight: Flight | null = null;
+  private queue: { slot: number; i: PlayerInput }[] = [];
+  private swingAt = new Map<number, number>();
+  private history: Snapshot[] = [];
+  private serveWaitStart = 0;
+
+  // since the last hit
+  private owner: Latch | null = null;
+  /** The latest owner latch, kept past the point's end so a swing arriving late can still be named late. */
+  private lastLatch: Latch | null = null;
+  /** Slots whose one judged swing for the current shuttle is spent. */
+  private attempted = new Set<number>();
+  private aiSwing: AiSwing | null = null;
+  /** An AI owner starts running to its contact only after its reaction time. */
+  private pendingMove: { slot: number; at: number; target: Vec3 } | null = null;
+  private pendingHuman: HumanSwing | null = null;
+  /** Owners already told their swing was early for the current shuttle (stray motions repeat). */
+  private readonly warnedEarly = new Set<number>();
+
+  // point over
+  private pointAt = 0;
+  private pointTeam: 0 | 1 = 0;
+
+  constructor(cfg: GameConfig) {
+    this.mode = cfg.mode;
+    this.difficulty = cfg.difficulty;
+    this.rng = createRng(cfg.seed);
+    this.ctrl = { ...cfg.controllers };
+    this.players = createBPlayers(cfg.mode);
+    const target = LENGTHS.find((l) => l === cfg.length) ?? 21;
+    this.score = createBScore(target, cfg.mode);
+    this.enterServeWait();
+  }
+
+  get view(): GameView {
+    const s = this.score;
+    const players = this.players.map((p) => ({
+      ...p,
+      pos: { ...p.pos },
+      target: { ...p.target },
+      swinging: this.swingPhase(p.slot),
+      owner: this.owner?.slot === p.slot,
+    }));
+    const scene: BadmintonSceneView = {
+      shuttle: this.shuttle ? cloneShuttle(this.shuttle) : null,
+      players,
+      phase: this.phase,
+    };
+    const waiting = this.phase === 'serveWait';
+    const label = scoreLabel(s);
+    return {
+      phase: this.phase,
+      serveWaitSlot: waiting ? serverSlot(s, this.mode) : null,
+      atServeBoundary: waiting,
+      paused: this.paused,
+      players: players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner })),
+      scoreLabel: label,
+      hudScore: [`to ${s.target}`, label],
+      resultLabel: `${s.points[0]}\u2013${s.points[1]}`,
+      winner: s.winner,
+      scene,
+    };
+  }
+
+  input(slot: number, i: PlayerInput): void {
+    this.queue.push({ slot, i });
+  }
+
+  setPaused(p: boolean): void {
+    this.paused = p;
+    if (p) this.queue = [];
+  }
+
+  setController(slot: number, c: 'human' | 'ai'): void {
+    this.ctrl[slot] = c;
+    if (c === 'human') {
+      if (this.aiSwing?.slot === slot) this.aiSwing = null;
+      if (this.pendingMove?.slot === slot) this.applyPendingMove();
+      return;
+    }
+    // AI takeover of the shuttle's owner: play it if the contact is still reachable in time.
+    const o = this.owner;
+    if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + BHIT.window) this.scheduleAi(o);
+  }
+
+  /**
+   * Advance by `dt`. `nowMs` is the host clock (ms) at the sim time this step starts from: an input
+   * stamped with `arrivedMs` is aged by the gap, so `ageSec` is measured against the sim time it is applied at.
+   */
+  step(dt: number, nowMs?: number): GameEvent[] {
+    if (this.paused) {
+      this.queue = [];
+      return [];
+    }
+    const ev: GameEvent[] = [];
+    const queue = this.queue;
+    this.queue = [];
+    for (const q of queue) {
+      const i = q.i;
+      if (i.arrivedMs !== undefined && nowMs !== undefined) {
+        this.applyInput(q.slot, { ...i, ageSec: Math.max(0, (i.ageSec ?? 0) + (nowMs - i.arrivedMs) / 1000) }, ev);
+      } else this.applyInput(q.slot, i, ev);
+    }
+    this.acc += dt;
+    while (this.acc >= SHUTTLE.dt - 1e-9) {
+      this.acc -= SHUTTLE.dt;
+      this.substep(ev);
+    }
+    return ev;
+  }
+
+  /** Test hook, unused by the game: `slot` has just hit `s` (a rally shot, not a serve). */
+  forTest_launch(slot: number, s: Shuttle): void {
+    const p = this.player(slot);
+    if (!p) return;
+    this.phase = 'rally';
+    this.startFlight(p, cloneShuttle(s), this.t, [], false);
+  }
+
+  // ---------------------------------------------------------------------------
+
+  private isAi(slot: number): boolean {
+    return (this.ctrl[slot] ?? 'ai') === 'ai';
+  }
+
+  private player(slot: number): BPlayer | undefined {
+    return this.players.find((p) => p.slot === slot);
+  }
+
+  /** AI players run at their difficulty's speed (after its reaction delay); humans at BMOVE.speed. */
+  private speedOf(p: BPlayer): number {
+    return this.isAi(p.slot) ? B_AI[this.difficulty].speed : BMOVE.speed;
+  }
+
+  private get server(): BPlayer {
+    return this.player(serverSlot(this.score, this.mode)) as BPlayer;
+  }
+
+  private swingPhase(slot: number): number {
+    const at = this.swingAt.get(slot);
+    if (at === undefined) return 0;
+    const k = (this.t - at) / SWING_ANIM;
+    return k >= 1 ? 0 : Math.max(k, 0.01);
+  }
+
+  private applyInput(slot: number, i: PlayerInput, ev: GameEvent[]): void {
+    const p = this.player(slot);
+    if (!p || this.isAi(slot) || i.kind !== 'swing') return;
+    const swingTime = this.t - i.ageSec;
+    if (this.phase === 'serveWait') {
+      if (p === this.server && swingTime >= this.serveWaitStart + SERVE.guard) {
+        const { shot, depth } = humanServe(i.power);
+        this.serve(p, shot, depth, Math.max(swingTime, this.t - SERVE.backdateMax), ev);
+      }
+      return;
+    }
+    const o = this.owner;
+    const last = this.lastLatch;
+    if (last && last.slot === slot && this.t > last.contactTime + BHIT.window + TRANSIT_GRACE) {
+      // Arrived after the shuttle went past (possibly after the point ended): ignored, but said so.
+      if (this.attempted.has(slot)) return;
+      this.attempted.add(slot);
+      const onTime = Math.abs(swingTime - last.contactTime) <= BHIT.window;
+      ev.push({ type: 'swingMissed', slot, why: onTime ? 'lag' : 'late' });
+      return;
+    }
+    if (this.phase !== 'rally' || !o || o.slot !== slot) return;
+    const dt = swingTime - o.contactTime;
+    if (dt < -BHIT.window) {
+      // Before the window: ignored and the attempt kept, so a stray motion doesn't cost the shuttle.
+      if (!this.warnedEarly.has(slot)) ev.push({ type: 'swingMissed', slot, why: 'early' });
+      this.warnedEarly.add(slot);
+      return;
+    }
+    if (this.attempted.has(slot)) return; // one judged swing per shuttle
+    this.attempted.add(slot);
+    if (dt > BHIT.window) {
+      ev.push({ type: 'swingMissed', slot, why: 'late' });
+      return;
+    }
+    this.swingAt.set(slot, this.t);
+    const swing: HumanSwing = { slot, dt, power: i.power, tip: i.tip };
+    if (o.contactTime <= this.t) this.humanHit(swing, ev);
+    else this.pendingHuman = swing; // early: struck when the shuttle gets there
+  }
+
+  /** Strike a human's in-window swing at the latched contact: the shuttle and player as they were then. */
+  private humanHit(sw: HumanSwing, ev: GameEvent[]): void {
+    const o = this.owner;
+    const p = this.player(sw.slot);
+    if (!o || o.slot !== sw.slot || !p || this.isAi(sw.slot)) return;
+    this.strike(p, this.stateAt(o.contactTime), sw.dt, sw.power, sw.tip, undefined, REACH_SLACK.human, ev);
+  }
+
+  private substep(ev: GameEvent[]): void {
+    const h = SHUTTLE.dt;
+    if (this.pendingMove && this.t >= this.pendingMove.at) this.applyPendingMove();
+    switch (this.phase) {
+      case 'serveWait':
+        if (this.isAi(this.server.slot) && this.t >= this.serveWaitStart + SERVE.aiDelay) this.aiServe(ev);
+        break;
+      case 'rally':
+        this.record();
+        if (this.pendingHuman && this.owner && this.t >= this.owner.contactTime) {
+          const sw = this.pendingHuman;
+          this.pendingHuman = null;
+          this.humanHit(sw, ev);
+        }
+        if (this.phase === 'rally') this.fireAi(ev);
+        if (this.phase === 'rally') this.advance(this.t, ev);
+        break;
+      case 'pointOver':
+        if (this.t - this.pointAt >= POINT_PAUSE) this.finishPoint(ev);
+        break;
+      case 'matchOver':
+        break;
+    }
+    movePlayers(this.players, h, (p) => this.speedOf(p));
+    this.t += h;
+  }
+
+  // --- swing-time state -----------------------------------------------------
+
+  private record(): void {
+    this.history.push({ t: this.t, shuttle: cloneShuttle(this.shuttle!), pos: this.players.map((p) => ({ ...p.pos })) });
+    while (this.history[0]!.t < this.t - HISTORY_SEC) this.history.shift();
+  }
+
+  /** The rally state at `time`, clamped to the oldest one kept (never before the current flight's hit). */
+  private stateAt(time: number): Snapshot {
+    const now: Snapshot = { t: this.t, shuttle: this.shuttle!, pos: this.players.map((p) => p.pos) };
+    if (time >= this.t || this.history.length === 0) return now;
+    let s = this.history[0]!;
+    for (const h of this.history) {
+      if (h.t > time) break;
+      s = h;
+    }
+    return s;
+  }
+
+  // --- serve ----------------------------------------------------------------
+
+  private enterServeWait(): void {
+    this.phase = 'serveWait';
+    this.serveWaitStart = this.t;
+    this.flight = null;
+    this.history = [];
+    this.lastLatch = null;
+    this.clearOwnership();
+    const at = servePositions(this.players, this.score, this.mode);
+    for (const p of this.players) {
+      p.pos = { ...at.get(p.slot)! };
+      p.target = { ...p.pos };
+    }
+    const s = this.server;
+    this.shuttle = { pos: v3(s.pos.x, SERVE.height, s.pos.z), vel: v3(0, 0, 0) }; // in the server's hand
+  }
+
+  private aiServe(ev: GameEvent[]): void {
+    const shot = planAiServe(this.difficulty, this.rng);
+    this.serve(this.server, shot, this.rng(), this.t, ev);
+  }
+
+  /**
+   * `p` serves at `at`: from its position at SERVE.height into the receiver's diagonal service
+   * court, `depth` (0..1) across the shot's landing zone. Serve quality is always good.
+   */
+  private serve(p: BPlayer, shot: BShot, depth: number, at: number, ev: GameEvent[]): void {
+    const receiving = other(p.team);
+    const halfWidth = this.mode === 'singles' ? BCOURT.singlesHalfWidth : BCOURT.doublesHalfWidth;
+    const [d0, d1] = ZONE[shot];
+    const d = d0 + (d1 - d0) * depth;
+    const x = courtSign(receiving, serveCourt(this.score)) * (halfWidth / 2);
+    const target = this.forTest_serveTarget ?? v3(x, 0, receiving === 0 ? d : -d);
+    const launch = solveShuttle(v3(p.pos.x, SERVE.height, p.pos.z), target, shot);
+    this.swingAt.set(p.slot, this.t);
+    ev.push({ type: 'hit', slot: p.slot, quality: 'good', label: 'SERVE' });
+    this.phase = 'rally';
+    this.startFlight(p, launch, at, ev, true);
+  }
+
+  // --- rally ----------------------------------------------------------------
+
+  /** `p` meets the shuttle as in snapshot `s`, `dt` from the ideal contact: a miss if out of reach. */
+  private strike(
+    p: BPlayer,
+    s: Snapshot,
+    dt: number,
+    power: number,
+    tip: number | undefined,
+    shot: BShot | undefined,
+    slack: number,
+    ev: GameEvent[],
+  ): void {
+    const at = s.shuttle.pos;
+    this.swingAt.set(p.slot, this.t);
+    if (!onSide(at.z, p.team)) return; // not over the net yet: a miss
+    if (!inReach(s.pos[this.players.indexOf(p)]!, at, slack)) return; // nowhere near: a miss
+    const res = resolveShot({ dt, power, tip, hitPos: { ...at }, team: p.team, mode: this.mode, shot }, this.rng);
+    if (res) this.hit(p, res, dt, s.t, ev);
+  }
+
+  private hit(p: BPlayer, res: ShotResult, dt: number, hitTime: number, ev: GameEvent[]): void {
+    ev.push({ type: 'hit', slot: p.slot, quality: res.quality, label: hitLabel(res.quality, dt, res.shot) });
+    this.startFlight(p, res.launch, hitTime, ev, false);
+  }
+
+  /**
+   * The shuttle left `p`'s racket at `hitTime`: reset the flight, send everyone home, latch the
+   * receiving owner, then fast-forward to now (a late-arriving swing must not make the shuttle jump back).
+   */
+  private startFlight(p: BPlayer, launch: Shuttle, hitTime: number, ev: GameEvent[], serve: boolean): void {
+    this.shuttle = launch;
+    this.flight = { hitterTeam: p.team, serve };
+    this.history = [];
+    for (const q of this.players) q.target = homePosition(q, this.mode, this.score);
+    this.assignOwner(hitTime);
+    const steps = Math.round((this.t - hitTime) / SHUTTLE.dt);
+    for (let i = 0; i < steps && this.phase === 'rally'; i++) this.advance(hitTime + i * SHUTTLE.dt, ev);
+  }
+
+  /** Pick and latch who plays the shuttle in flight, as it is at sim time `at`. On a serve only the receiver may. */
+  private assignOwner(at: number): void {
+    const f = this.flight!;
+    this.clearOwnership();
+    this.lastLatch = null;
+    const forced = f.serve ? receiverSlot(this.score, this.mode) : undefined;
+    const pick = chooseOwner(this.players, this.shuttle!, this.mode, forced);
+    if (pick.team === f.hitterTeam) return;
+    const ai = this.isAi(pick.slot) ? aiContact(this.shuttle!, pick, B_AI[this.difficulty]) : null;
+    const c = ai ?? predictContact(this.shuttle!, pick);
+    if (c) this.latch(pick, at, c); // else nobody can reach it: it just lands
+  }
+
+  private clearOwnership(): void {
+    this.owner = null;
+    this.attempted.clear();
+    this.warnedEarly.clear();
+    this.pendingHuman = null;
+    this.aiSwing = null;
+    this.pendingMove = null;
+  }
+
+  private latch(p: BPlayer, at: number, contact: BContact): void {
+    const o: Latch = { slot: p.slot, contactTime: at + contact.time, contactY: contact.pos.y };
+    this.owner = o;
+    this.lastLatch = o;
+    if (!this.isAi(p.slot)) {
+      p.target = v3(contact.pos.x, 0, contact.pos.z);
+      return;
+    }
+    // Like a human's swing time, the AI's planned timing (error plus aim) grades its shot. It meets
+    // the shuttle at the playable moment it can reach nearest that plan, picks its shot for that
+    // height, and runs there after its reaction time.
+    const swing = this.scheduleAi(o);
+    const lo = Math.max(this.t - at, contact.time - BHIT.window);
+    const prof = B_AI[this.difficulty];
+    const point = aiSwingPoint(this.shuttle!, p.team, p.pos, prof, swing.at - at, lo, contact.time + BHIT.window);
+    if (point) {
+      swing.at = at + point.t;
+      swing.shot = planAiShot(this.difficulty, this.rng, point.pos.y).shot;
+    }
+    const meet = point?.pos ?? contact.pos;
+    p.target = { ...p.pos };
+    this.pendingMove = { slot: p.slot, at: at + prof.reaction, target: v3(meet.x, 0, meet.z) };
+  }
+
+  private applyPendingMove(): void {
+    const m = this.pendingMove!;
+    this.player(m.slot)!.target = m.target;
+    this.pendingMove = null;
+  }
+
+  private scheduleAi(o: Latch): AiSwing {
+    const plan = planAiShot(this.difficulty, this.rng, o.contactY);
+    const aim = this.rng() < AI_AIM.prob[this.difficulty] ? (this.rng() < 0.5 ? -AI_AIM.offset : AI_AIM.offset) : 0;
+    const at = Math.max(o.contactTime + aim + plan.timingOffset, this.t);
+    this.aiSwing = { slot: o.slot, at, dt: at - o.contactTime, power: plan.power, shot: plan.shot, deferred: false };
+    return this.aiSwing;
+  }
+
+  /**
+   * Fire a due AI swing. If the shuttle is not yet playable then (not over the net), wait until it
+   * is and within reach; give up once the hit window has passed. Otherwise swing now, in reach or not.
+   */
+  private fireAi(ev: GameEvent[]): void {
+    const a = this.aiSwing;
+    const o = this.owner;
+    if (!a || this.t < a.at) return;
+    const p = this.player(a.slot);
+    if (!p || !o || o.slot !== a.slot || this.t > o.contactTime + BHIT.window) {
+      this.aiSwing = null;
+      return;
+    }
+    const at = this.shuttle!.pos;
+    if (!onSide(at.z, p.team) || (a.deferred && !inReach(p.pos, at, REACH_SLACK.ai))) {
+      a.deferred = true;
+      return;
+    }
+    this.aiSwing = null;
+    const dt = a.deferred ? this.t - o.contactTime : a.dt;
+    this.strike(p, this.stateAt(this.t), dt, a.power, undefined, a.shot, REACH_SLACK.ai, ev);
+  }
+
+  /** Step the shuttle in flight from sim time `t` and apply the rules to what happens. */
+  private advance(t: number, ev: GameEvent[]): void {
+    const f = this.flight!;
+    for (const e of stepShuttle(this.shuttle!, SHUTTLE.dt)) {
+      if (e.type === 'netCord') {
+        ev.push({ type: 'fx', name: 'netCord' });
+        this.assignOwner(t + SHUTTLE.dt); // the cord slowed it: the old contact no longer holds
+      } else if (e.type === 'net') {
+        ev.push({ type: 'fx', name: 'net' });
+      } else {
+        const receiving = other(f.hitterTeam);
+        const inside = f.serve
+          ? isInServiceCourt(e.pos, receiving, serveCourt(this.score), this.mode)
+          : isInCourt(e.pos, receiving, this.mode);
+        ev.push({ type: 'fx', name: 'floor', pos: e.pos, data: { inside } });
+        this.endPoint(inside ? f.hitterTeam : receiving, ev);
+      }
+    }
+  }
+
+  // --- point end ------------------------------------------------------------
+
+  private endPoint(team: 0 | 1, ev: GameEvent[]): void {
+    ev.push({ type: 'point', team });
+    this.phase = 'pointOver';
+    this.pointAt = this.t;
+    this.pointTeam = team;
+    this.owner = null;
+    this.aiSwing = null;
+    this.pendingMove = null;
+    this.pendingHuman = null;
+    for (const p of this.players) p.target = homePosition(p, this.mode, this.score);
+  }
+
+  private finishPoint(ev: GameEvent[]): void {
+    if (this.score.winner !== null) return;
+    this.score = rallyWon(this.score, this.pointTeam);
+    if (this.score.winner === null) {
+      this.enterServeWait();
+      return;
+    }
+    ev.push({ type: 'match', team: this.score.winner });
+    this.phase = 'matchOver';
+    this.shuttle = null;
+    for (const p of this.players) {
+      p.pos = homePosition(p, this.mode, this.score);
+      p.target = { ...p.pos };
+    }
+  }
+}
