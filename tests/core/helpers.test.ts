@@ -165,7 +165,7 @@ describe('calibration panel model', () => {
     const r = make();
     expect(calibrationModel(r, cal.steps.length, 'Badminton', null)).toEqual({
       game: 'Badminton', stepNo: 1, total: 2, text: 'OVERHEAD · HARD', done: 0, count: 2,
-      last: null, paused: false, summary: null, saved: null,
+      last: null, paused: false, summary: null, saved: null, ready: true,
       demo: { motion: 'overhead', side: 'fore', pace: 'hard' },
     });
     r.swing({ t: 1, atMs: 10, power: 0.81, side: 'fore', tip: 62, aim: 12 });
@@ -191,6 +191,14 @@ describe('calibration panel model', () => {
       ],
       saved: 'Saved to calibration/x.json',
     });
+  });
+
+  it('says to get ready during the pause and to swing after it', () => {
+    let now = 0;
+    const r = new CalibrationRun('badminton', cal, 'Ann', new Date('2026-12-20T10:00:00Z'), { readyMs: 2000, now: () => now });
+    expect(calibrationModel(r, 2, 'Badminton', null).ready).toBe(false);
+    now = 2000;
+    expect(calibrationModel(r, 2, 'Badminton', null).ready).toBe(true);
   });
 
   it('calibrationModel carries the current step demo', () => {

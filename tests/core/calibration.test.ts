@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  CAL_SAVE_DELAY_MS, CAL_SAVE_TIMEOUT_MS, CalibrationRun, CalibrationSave, NO_REPLY_TEXT, calKeyboardSwing, calPhoneState,
+  CAL_READY_MS, CAL_SAVE_DELAY_MS, CAL_SAVE_TIMEOUT_MS, CalibrationRun, CalibrationSave, NO_REPLY_TEXT, calKeyboardSwing, calPhoneState,
   type Calibration,
 } from '../../src/core/calibration.ts';
 import { PROTOCOL_VERSION } from '../../src/shared/protocol.ts';
@@ -34,6 +34,89 @@ describe('CalibrationRun', () => {
     expect(rec).toMatchObject({ read: 'fore', ok: true, power: 9, tip: 12, t: 7, atMs: 1007, toss: false });
     expect(r.last).toBe(rec);
     expect(r.doneInStep).toBe(1);
+  });
+
+  describe('the get-ready pause', () => {
+    let now = 0;
+    const paced = () => new CalibrationRun('tennis', cal, 'phone-1', new Date('2026-12-20T10:00:00Z'), { readyMs: CAL_READY_MS, now: () => now });
+    const at = (ms: number, side: 'fore' | 'back' = 'fore', power = 0.9) => ({ t: ms, atMs: ms, power, side });
+
+    it('waits 2 s', () => { expect(CAL_READY_MS).toBe(2000); });
+
+    it('ignores swings until 2 s after the step starts', () => {
+      now = 10_000;
+      const r = paced();
+      expect(r.readyAt).toBe(12_000);
+      expect(r.swing(at(11_900))).toBeNull();
+      expect(r.doneInStep).toBe(0);
+      expect(r.swing(at(12_000))).not.toBeNull();
+      expect(r.doneInStep).toBe(1);
+    });
+
+    it('waits again after each counted swing: the return to ready is not a swing', () => {
+      now = 0;
+      const r = paced();
+      r.swing(at(3000));
+      expect(r.readyAt).toBe(5000);
+      expect(r.swing(at(4200, 'back', 0.2))).toBeNull();
+      expect(r.doneInStep).toBe(1);
+      r.swing(at(5100));
+      expect(r.stepIndex).toBe(1);
+      expect(r.readyAt).toBe(7100); // the next step waits from the swing that finished this one
+    });
+
+    it('keeps the ignored swings in the file', () => {
+      now = 0;
+      const r = paced();
+      r.swing(at(1500, 'back', 0.2));
+      expect(r.toFile().steps[0]!.ignored).toEqual([{ t: 1500, atMs: 1500, power: 0.2, side: 'back' }]);
+    });
+
+    it('still lets the real swing replace its wind-up inside the pause, and waits from the real swing', () => {
+      now = 0;
+      const r = paced();
+      r.swing(at(3000, 'back', 0.3));
+      expect(r.swing(at(3300, 'fore', 0.9))).toMatchObject({ power: 0.9, windUp: { gapMs: 300 } });
+      expect(r.doneInStep).toBe(1);
+      expect(r.readyAt).toBe(5300);
+    });
+
+    it('ignores a toss during the pause', () => {
+      now = 0;
+      const r = paced();
+      r.swing(at(3000)); r.swing(at(6000)); // on to the serve step, ready at 8000
+      now = 7000;
+      r.toss();
+      expect(r.prompt()).toBe('serve');
+      now = 8000;
+      r.toss();
+      expect(r.swing(at(8100))).toMatchObject({ toss: true });
+    });
+
+    it('Redo and Skip start a fresh pause', () => {
+      now = 0;
+      const r = paced();
+      now = 2500;
+      r.redo();
+      expect(r.readyAt).toBe(4500);
+      now = 5000;
+      r.skip();
+      expect(r.readyAt).toBe(7000);
+    });
+
+    it('ready() says when to swing', () => {
+      now = 0;
+      const r = paced();
+      expect(r.ready()).toBe(false);
+      now = 2000;
+      expect(r.ready()).toBe(true);
+    });
+
+    it('without a pace the run never waits', () => {
+      const r = make();
+      expect(r.ready()).toBe(true);
+      expect(r.swing(sw())).not.toBeNull();
+    });
   });
 
   describe('a wind-up then the real swing', () => {

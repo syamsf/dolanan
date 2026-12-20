@@ -4,7 +4,7 @@ import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
-import { CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
+import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
   calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, modeForGame, slotCards,
 } from '../core/helpers.ts';
@@ -59,6 +59,8 @@ let pingId = 0;
 /** Timing labels in flight, each kept above its hitter. */
 let labels: { node: HTMLElement; slot: number }[] = [];
 /** The calibration on screen 'calibrate': its run, panel and save. */
+/** The panel's last-drawn get-ready state, so frame() redraws it once when the pause runs out. */
+let calShownReady = false;
 let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; save: CalibrationSave } | null = null;
 
 function aiSession(): MatchSession {
@@ -189,7 +191,7 @@ function startCalibration(): void {
   const calibration = game.calibration;
   const p = lobby.players().find((q) => q.slot === 0);
   if (!calibration || !p) return;
-  const run = new CalibrationRun(game.id, calibration, p.name, new Date());
+  const run = new CalibrationRun(game.id, calibration, p.name, new Date(), { readyMs: CAL_READY_MS, now: () => performance.now() });
   const ui = calibrationView({
     onRedo: () => calibrationAct((r) => r.redo()),
     onSkip: () => calibrationAct((r) => r.skip()),
@@ -215,6 +217,7 @@ function calibrationAct(act: (r: CalibrationRun) => void): void {
 function calibrationChanged(): void {
   if (!cal) return;
   cal.save.update();
+  calShownReady = cal.run.ready();
   cal.ui.update(calibrationModel(cal.run, cal.game.calibration?.steps.length ?? 0, cal.game.name, cal.save.text));
 }
 
@@ -479,6 +482,7 @@ function frame(t: number): void {
   last = t;
   // While calibrating, the attract match is frozen: the court is drawn, nothing moves, no ball is in play.
   const events = screen === 'calibrate' ? [] : session.step(dt, stepStart);
+  if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out
   renderer.render(session.view, dt);
   if (live) {
     onEvents(events);

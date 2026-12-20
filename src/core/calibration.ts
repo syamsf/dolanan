@@ -19,7 +19,9 @@ export interface CalRecord extends CalInput {
   /** The wind-up this swing replaced: how long before it, and how it read. */
   windUp?: { gapMs: number; power: number; side: 'fore' | 'back' | 'auto' };
 }
-export interface CalStepResult { id: string; text: string; skipped: boolean; swings: CalRecord[] }
+/** A swing that came during the get-ready pause: not counted, kept so the pause length can be checked. */
+export interface CalIgnored { t: number; atMs: number; power: number; side: 'fore' | 'back' | 'auto' }
+export interface CalStepResult { id: string; text: string; skipped: boolean; swings: CalRecord[]; ignored: CalIgnored[] }
 export interface CalFile {
   game: string; protocol: number; startedAt: string; phone: string; finished: boolean;
   thresholds: Record<string, unknown>; steps: CalStepResult[];
@@ -30,6 +32,16 @@ export interface CalSwing {
   t: number; atMs: number; power: number; side: 'fore' | 'back' | 'auto';
   shot?: string; aim?: number; tip?: number; dbg?: SwingDbg;
 }
+
+/**
+ * How long the run waits after each counted swing, and at each step's start, before the next swing
+ * counts: long enough for the arm to come back to the ready posture without that reading as a swing.
+ */
+export const CAL_READY_MS = 2000;
+
+/** The get-ready pause: its length and the host clock (ms, the clock swings' `atMs` uses). */
+export interface CalPace { readyMs: number; now(): number }
+const NO_PACE: CalPace = { readyMs: 0, now: () => 0 };
 
 /** One guided calibration session for one phone. Game-neutral; the host loop owns saving. */
 export class CalibrationRun {
@@ -44,15 +56,25 @@ export class CalibrationRun {
   private lastRec: CalRecord | null = null;
   /** The step result `lastRec` belongs to (the run may have moved on since). */
   private lastIdx = 0;
+  /** Host time (ms) from which a swing counts again; earlier ones are ignored. */
+  readyAt = Number.NEGATIVE_INFINITY;
 
   constructor(
     private readonly gameId: string,
     private readonly cal: Calibration,
     private readonly phone: string,
     private readonly startedAt: Date,
+    private readonly pace: CalPace = NO_PACE,
   ) {
     this.enter();
+    this.rest(this.pace.now());
   }
+
+  /** True once the get-ready pause is over: the panel says "Swing!". */
+  ready(): boolean { return this.pace.now() >= this.readyAt; }
+
+  /** Start the get-ready pause at host time `from`. */
+  private rest(from: number): void { if (this.pace.readyMs > 0) this.readyAt = from + this.pace.readyMs; }
 
   setPaused(p: boolean): void { this.paused = p; }
 
@@ -61,10 +83,14 @@ export class CalibrationRun {
     if (windUp !== null && this.phase !== 'done' && !this.paused
       && supersedes({ ms: windUp.t, side: windUp.side, power: windUp.power }, { ms: s.t, side: s.side, power: s.power })) {
       const replaced = this.replace(windUp, s);
-      if (replaced) return replaced;
+      if (replaced) { this.rest(s.atMs); return replaced; }
     }
     const step = this.step;
     if (step === null || this.paused) return null;
+    if (s.atMs < this.readyAt) {
+      this.results[this.idx].ignored.push({ t: s.t, atMs: s.atMs, power: s.power, side: s.side });
+      return null;
+    }
     const toss = step.kind === 'serve' && this.tossPending;
     this.tossPending = false;
     const rec = this.record(step, s, toss);
@@ -72,6 +98,7 @@ export class CalibrationRun {
     cur.swings.push(rec);
     this.lastRec = rec;
     this.lastIdx = this.idx;
+    this.rest(s.atMs);
     if (cur.swings.length >= step.count) this.advance();
     return rec;
   }
@@ -106,7 +133,7 @@ export class CalibrationRun {
 
   /** A serveReady arrived; the next swing in a 'serve' step is marked as tossed. */
   toss(): void {
-    if (this.step?.kind === 'serve') this.tossPending = true;
+    if (this.step?.kind === 'serve' && this.ready()) this.tossPending = true;
   }
 
   /** Attach follow-through data to the recorded swing with this `t`, once, until saved. */
@@ -128,12 +155,14 @@ export class CalibrationRun {
     this.results[this.idx].swings = [];
     this.tossPending = false;
     this.lastRec = null;
+    this.rest(this.pace.now());
   }
 
   skip(): void {
     if (this.step === null) return;
     this.results[this.idx].skipped = true;
     this.advance();
+    this.rest(this.pace.now());
   }
 
   finish(): void {
@@ -180,7 +209,7 @@ export class CalibrationRun {
       phone: this.phone,
       finished: !this.cut && this.idx >= this.cal.steps.length,
       thresholds: this.cal.thresholds,
-      steps: this.results.map((r) => ({ id: r.id, text: r.text, skipped: r.skipped, swings: [...r.swings] })),
+      steps: this.results.map((r) => ({ id: r.id, text: r.text, skipped: r.skipped, swings: [...r.swings], ignored: [...r.ignored] })),
     };
   }
 
@@ -194,7 +223,7 @@ export class CalibrationRun {
   private enter(): void {
     const step = this.cal.steps[this.idx];
     if (step === undefined) { this.phase = 'saving'; return; }
-    this.results[this.idx] = { id: step.id, text: step.text, skipped: false, swings: [] };
+    this.results[this.idx] = { id: step.id, text: step.text, skipped: false, swings: [], ignored: [] };
   }
 }
 

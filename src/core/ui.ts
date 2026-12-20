@@ -177,7 +177,10 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
 export interface CalibrationModel {
   game: string; stepNo: number; total: number; text: string; done: number; count: number;
   last: { power: number; side: string; tip?: number; aim?: number; label: string; ok: boolean | null } | null;
-  paused: boolean; summary: { text: string; ok: number; total: number; graded: number; skipped: boolean }[] | null; saved: string | null;
+  paused: boolean;
+  /** False during the get-ready pause after a swing or at a step's start; true when the next swing counts. */
+  ready: boolean;
+  summary: { text: string; ok: number; total: number; graded: number; skipped: boolean }[] | null; saved: string | null;
   /** The current step's swing demo; null while saving and once done. */
   demo: CalDemo | null;
 }
@@ -201,6 +204,7 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
   const stepNo = el('div', 'cal-step');
   const text = el('div', 'cal-text');
   const progress = el('div', 'cal-progress');
+  const cue = el('div', 'cal-cue');
   const lastSwing = el('div', 'cal-line');
   const gameRead = el('div', 'cal-line');
   const paused = el('div', 'cal-paused', 'Phone disconnected: waiting');
@@ -211,7 +215,7 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
   const demo = demoView();
   const demoCol = el('div', 'cal-demo-col', '', [demo.root, el('div', 'cal-demo-note', 'Mirror it if you\u2019re left-handed')]);
   const live = el('div', 'cal-live', '', [
-    el('div', 'cal-lead', '', [demoCol, el('div', 'cal-instruction', '', [text, progress])]),
+    el('div', 'cal-lead', '', [demoCol, el('div', 'cal-instruction', '', [text, progress, cue])]),
     lastSwing, gameRead, paused,
     el('div', 'cal-foot', '', [dots, el('div', 'cal-controls', '', [redo, skip, finish])]),
     el('div', 'hint', 'Esc: back to the lobby without saving'),
@@ -244,6 +248,9 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
     }
     text.textContent = m.text;
     progress.textContent = m.count > 0 ? `(${m.done} of ${m.count})` : '';
+    cue.hidden = m.count === 0;
+    cue.textContent = m.ready ? 'Swing!' : 'Back to ready\u2026';
+    cue.className = `cal-cue ${m.ready ? 'go' : 'wait'}`;
     const readout = m.last && swingReadout(m.last);
     lastSwing.textContent = `last swing:  ${readout?.swing ?? '\u2014'}`;
     gameRead.textContent = `game read:  ${readout?.read ?? '\u2014'}`;
