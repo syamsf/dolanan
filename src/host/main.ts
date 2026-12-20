@@ -221,6 +221,7 @@ function calibrationChanged(): void {
 /** Drop the run without saving (Esc, Back to lobby). */
 function endCalibration(): void {
   cal?.save.cancel();
+  cal?.ui.dispose();
   cal = null;
 }
 

@@ -98,6 +98,7 @@ export function calibrationModel(run: CalibrationRun, total: number, game: strin
     paused: run.paused,
     summary: run.phase === 'done' ? run.summary().map(({ text, ok, total: n, graded, skipped }) => ({ text, ok, total: n, graded, skipped })) : null,
     saved,
+    demo: step?.demo ?? null,
   };
 }
 

@@ -1,6 +1,8 @@
 import type { Difficulty } from './types.ts';
 import { summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
 import type { Mode } from './lobby.ts';
+import type { CalDemo } from './calibration.ts';
+import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
 
 const LABEL_MS = 800;
@@ -176,6 +178,8 @@ export interface CalibrationModel {
   game: string; stepNo: number; total: number; text: string; done: number; count: number;
   last: { power: number; side: string; tip?: number; aim?: number; label: string; ok: boolean | null } | null;
   paused: boolean; summary: { text: string; ok: number; total: number; graded: number; skipped: boolean }[] | null; saved: string | null;
+  /** The current step's swing demo; null while saving and once done. */
+  demo: CalDemo | null;
 }
 
 export interface CalibrationHandlers {
@@ -190,7 +194,7 @@ export interface CalibrationHandlers {
  * the Redo / Skip / Finish controls; once saved, a summary per step and a button back to the lobby.
  * Built once and updated in place. A clicked button gives up focus, so Space keeps swinging.
  */
-export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; update(m: CalibrationModel): void } {
+export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; update(m: CalibrationModel): void; dispose(): void } {
   const unfocused = (text: string, act: () => void, cls?: string): HTMLButtonElement =>
     button(text, () => { (document.activeElement as HTMLElement | null)?.blur(); act(); }, cls);
   const title = el('div', 'cal-title');
@@ -204,8 +208,10 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
   const redo = unfocused('[R]edo step', h.onRedo);
   const skip = unfocused('[S]kip step', h.onSkip);
   const finish = unfocused('[F]inish', h.onFinish);
+  const demo = demoView();
+  const demoCol = el('div', 'cal-demo-col', '', [demo.root, el('div', 'cal-demo-note', 'Mirror it if you\u2019re left-handed')]);
   const live = el('div', 'cal-live', '', [
-    el('div', 'cal-instruction', '', [text, progress]),
+    el('div', 'cal-lead', '', [demoCol, el('div', 'cal-instruction', '', [text, progress])]),
     lastSwing, gameRead, paused,
     el('div', 'cal-foot', '', [dots, el('div', 'cal-controls', '', [redo, skip, finish])]),
     el('div', 'hint', 'Esc: back to the lobby without saving'),
@@ -222,6 +228,8 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
     live.hidden = over;
     done.hidden = !over;
     stepNo.textContent = over ? 'done' : `step ${m.stepNo} / ${m.total}`;
+    demo.set(m.demo);
+    demoCol.hidden = m.demo === null;
     if (m.summary) {
       const key = JSON.stringify(m.summary);
       if (key !== summaryKey) {
@@ -247,7 +255,7 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
     finish.disabled = !running;
   }
 
-  return { root, update };
+  return { root, update, dispose: demo.dispose };
 }
 
 // ---- match HUD ----------------------------------------------------------------
