@@ -1,4 +1,5 @@
 import type { Object3D } from 'three';
+import type { Calibration } from './calibration.ts';
 import type { Difficulty } from './types.ts';
 import type { Vec3 } from './vec.ts';
 
@@ -81,6 +82,8 @@ export interface Game {
   serve: 'toss' | 'swing';
   createMatch(cfg: GameConfig): GameMatch;
   createScene(): GameScene;
+  /** Guided calibration for this game, if it has one. */
+  calibration?: Calibration;
 }
 
 /** A game without its scene: what the session needs (and what exists before a game's scene is written). */
