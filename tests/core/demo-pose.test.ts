@@ -66,6 +66,18 @@ describe('demo poses', () => {
     }
   });
 
+  it('the racket stays drawn and the arm stays connected in every frame', () => {
+    const len = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+    for (const m of MOTIONS) for (const side of ['fore', 'back'] as const) {
+      for (let i = 0; i < 200; i++) {
+        const p = demoPose(d(m, side), i / 200);
+        expect(len(p.hand, p.head), `${m}/${side} racket at ${i / 200}`).toBeGreaterThan(0.2);
+        expect(len(p.shoulder, p.elbow), `${m}/${side} upper arm at ${i / 200}`).toBeCloseTo(0.17, 2);
+        expect(len(p.elbow, p.hand), `${m}/${side} forearm at ${i / 200}`).toBeLessThan(0.16);
+      }
+    }
+  });
+
   it('aim angles', () => {
     expect(aimAngleDeg('left')).toBe(-30);
     expect(aimAngleDeg('middle')).toBe(0);
