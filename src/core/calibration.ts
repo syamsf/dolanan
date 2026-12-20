@@ -133,7 +133,9 @@ export class CalibrationRun {
 
   /** A serveReady arrived; the next swing in a 'serve' step is marked as tossed. */
   toss(): void {
-    if (this.step?.kind === 'serve' && this.ready()) this.tossPending = true;
+    // Counted even during the get-ready pause: the phone sends one toss per serve prompt and rearms
+    // only when the prompt drops, so an ignored toss would leave the step with no toss at all.
+    if (this.step?.kind === 'serve') this.tossPending = true;
   }
 
   /** Attach follow-through data to the recorded swing with this `t`, once, until saved. */

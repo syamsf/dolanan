@@ -81,15 +81,14 @@ describe('CalibrationRun', () => {
       expect(r.readyAt).toBe(5300);
     });
 
-    it('ignores a toss during the pause', () => {
+    it('counts a toss during the pause: the phone sends one toss per serve prompt', () => {
       now = 0;
       const r = paced();
       r.swing(at(3000)); r.swing(at(6000)); // on to the serve step, ready at 8000
       now = 7000;
       r.toss();
-      expect(r.prompt()).toBe('serve');
-      now = 8000;
-      r.toss();
+      expect(r.prompt()).toBeNull(); // the prompt drops, so the phone rearms its toss detector
+      expect(r.swing(at(7500))).toBeNull(); // the serve swing itself still waits for the pause
       expect(r.swing(at(8100))).toMatchObject({ toss: true });
     });
 
