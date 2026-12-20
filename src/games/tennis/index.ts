@@ -1,5 +1,6 @@
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput as CoreInput } from '../../core/game.ts';
 import type { ShotType } from '../../shared/protocol.ts';
+import { tennisCalibration } from './calibration.ts';
 import { createTennisScene } from './render/scene.ts';
 import { Match, type MatchEvent, type MatchView, type PlayerInput } from './match.ts';
 import type { Quality, Timing } from './shot.ts';
@@ -80,6 +81,7 @@ export const tennisRules: GameRules = {
   defaultLength: 2,
   lengthTitle: 'Games',
   serve: 'toss',
+  calibration: tennisCalibration,
   createMatch: tennisMatch,
 };
 
