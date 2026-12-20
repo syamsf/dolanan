@@ -1,3 +1,4 @@
+import type { Lane } from './aim.ts';
 import type { Object3D } from 'three';
 import type { Calibration } from './calibration.ts';
 import type { Difficulty } from './types.ts';
@@ -18,7 +19,11 @@ export interface GameConfig {
 }
 
 export type PlayerInput =
-  | { kind: 'swing'; ageSec: number; arrivedMs?: number; power: number; side: 'fore' | 'back' | 'auto'; shot?: string; aim?: number; tip?: number }
+  | {
+    kind: 'swing'; ageSec: number; arrivedMs?: number; power: number; side: 'fore' | 'back' | 'auto'; shot?: string; aim?: number; tip?: number;
+    /** The player's learned aim this swing's direction matches (core/aim.ts); absent = aim by timing. */
+    lane?: Lane;
+  }
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
 
 export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging: number; owner: boolean }

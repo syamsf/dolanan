@@ -1,3 +1,4 @@
+import type { Lane } from '../../core/aim.ts';
 import type { ShotType, SwingSide } from '../../shared/protocol.ts';
 import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { AI, planAiSwing } from './ai.ts';
@@ -30,7 +31,7 @@ export interface MatchConfig {
 }
 
 export type PlayerInput =
-  | { kind: 'swing'; ageSec: number; /** host clock (ms) when it arrived; see `step` */ arrivedMs?: number; power: number; side: SwingSide; shot: ShotType }
+  | { kind: 'swing'; ageSec: number; /** host clock (ms) when it arrived; see `step` */ arrivedMs?: number; power: number; side: SwingSide; shot: ShotType; /** the player's learned aim; absent = timing */ lane?: Lane }
   /** `ageSec`: how long ago the toss flick happened (network lag); the toss is back-dated by up to TOSS_BACKDATE_MAX. */
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
 
@@ -181,7 +182,7 @@ export class Match {
   /** An AI owner starts running to its contact only after its reaction time. */
   private pendingMove: { slot: number; at: number; target: Vec3 } | null = null;
   /** A human's early (in-window) swing, struck when the ball reaches the contact. */
-  private pendingHuman: { slot: number; dt: number; power: number; side: SwingSide; shot: ShotType } | null = null;
+  private pendingHuman: { slot: number; dt: number; power: number; side: SwingSide; shot: ShotType; lane?: Lane } | null = null;
   /** A serve swing that may be a wind-up, held until `until` for the real swing. */
   private pendingServe: { swingTime: number; power: number; side: SwingSide; until: number } | null = null;
   /** Owners already told their swing was early for the current ball (stray motions repeat). */
@@ -345,7 +346,7 @@ export class Match {
       // One judged swing per ball, except that the real swing replaces a wind-up still waiting for it.
       const held = this.pendingHuman;
       if (held?.slot === slot && supersedes({ ms: held.dt * 1000, side: held.side, power: held.power }, { ms: dt * 1000, side: i.side, power: i.power })) {
-        this.pendingHuman = { slot, dt, power: i.power, side: i.side, shot: i.shot };
+        this.pendingHuman = { slot, dt, power: i.power, side: i.side, shot: i.shot, ...(i.lane ? { lane: i.lane } : {}) };
       }
       return;
     }
@@ -355,7 +356,7 @@ export class Match {
       return;
     }
     this.swingAt.set(slot, this.t);
-    const swing = { slot, dt, power: i.power, side: i.side, shot: i.shot };
+    const swing = { slot, dt, power: i.power, side: i.side, shot: i.shot, ...(i.lane ? { lane: i.lane } : {}) };
     if (o.contactTime <= this.t) this.humanHit(swing, ev);
     else this.pendingHuman = swing; // early: struck when the ball gets there
   }
@@ -370,7 +371,7 @@ export class Match {
     if (teamOfZ(ball.z) !== p.team) return; // can't happen for a latched contact; kept as a guard
     if (!inReach(s.pos[this.players.indexOf(p)]!, ball, REACH_SLACK.human)) return; // the run fell short
     const res = resolveHit(
-      { dt: sw.dt, power: sw.power, side: sw.side, expectedSide: o.expectedSide, shot: sw.shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode },
+      { dt: sw.dt, power: sw.power, side: sw.side, expectedSide: o.expectedSide, shot: sw.shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode, ...(sw.lane ? { lane: sw.lane } : {}) },
       this.rng,
     );
     if (res) this.launch(p, res, s.t, ev, false);

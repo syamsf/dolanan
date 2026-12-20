@@ -360,7 +360,8 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     return;
   }
   if (msg.type === 'swing' || msg.type === 'serveReady') {
-    const input = phoneInput(msg, clocks.ageSec(clientId, msg.t, now), now);
+    const name = lobby.players().find((p) => p.clientId === clientId)?.name;
+    const input = phoneInput(msg, clocks.ageSec(clientId, msg.t, now), now, name === undefined ? null : aimStore.get(game.id, name));
     if (input) matchInput(clientId, input);
   }
 }

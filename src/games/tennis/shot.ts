@@ -1,3 +1,4 @@
+import type { Lane } from '../../core/aim.ts';
 import type { ShotType, SwingSide } from '../../shared/protocol.ts';
 import { simulate, type Ball } from './ball.ts';
 import { COURT, netHeightAt, serverX, type CourtMode, type ServeSide } from './court.ts';
@@ -32,6 +33,8 @@ export interface HitInput {
   hitPos: Vec3;
   team: 0 | 1;
   mode: CourtMode;
+  /** The player's learned aim (core/aim.ts): picks the direction instead of timing. */
+  lane?: Lane;
 }
 
 export interface HitResult {
@@ -59,6 +62,11 @@ const DEPTH: Record<ShotType, [number, number]> = {
   lob: [9.0, 11.2],
 };
 
+/** Where each lane sends the ball across the court: the hitter's left, middle or right. */
+const LANE_X: Record<Lane, number> = { left: -1, middle: 0, right: 1 };
+/** How far toward the sideline a lane aims, as a share of the timing aim's widest. */
+const LANE_REACH = 0.75;
+
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * clamp(t, 0, 1);
 
@@ -80,11 +88,14 @@ export function resolveHit(h: HitInput, rng: Rng): HitResult | null {
   const halfWidth = h.mode === 'singles' ? COURT.singlesHalfWidth : COURT.doublesHalfWidth;
   // Near the centre line, use the hitter's swing side in world x: team 0 faces −z
   // so its forehand is +x; team 1 faces +z so its forehand is −x.
-  // Timing aims: early goes cross-court, late down the line. (The phone's racket-face angle did not
-  // follow the intended direction in calibration, so matches no longer use it.)
+  // A learned aim lane picks the hitter's own left, middle or right (team 0's right is +x). Without
+  // one, timing aims: early goes cross-court, late down the line. (The racket-face angle did not
+  // follow the intended direction in calibration; the swing direction does, per player.)
   const foreSign = h.team === 0 ? 1 : -1;
   const s = Math.abs(h.hitPos.x) < 0.5 ? (h.expectedSide === 'fore' ? foreSign : -foreSign) : Math.sign(h.hitPos.x);
-  let x = s * clamp(h.dt / 0.15, -1, 1) * (halfWidth - 0.6);
+  let x = h.lane
+    ? foreSign * LANE_X[h.lane] * LANE_REACH * (halfWidth - 0.6)
+    : s * clamp(h.dt / 0.15, -1, 1) * (halfWidth - 0.6);
 
   const [d0, d1] = DEPTH[h.shot];
   let depth = lerp(d0, d1, power);

@@ -89,6 +89,23 @@ describe('match', () => {
     expect(vx(AIM.fullDeg)).toBeCloseTo(vx(-AIM.fullDeg), 9);
   });
 
+  it('a phone forehand with a learned lane goes there: the hitter\u2019s left', () => {
+    const vx = (lane: 'left' | 'right'): number => {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 6 }); // slot 2 is team 1: its left is +x
+      const ev: MatchEvent[] = [];
+      expect(untilOwner(m, 2, ev)).toBe(true);
+      while (predictContact(m.view.ball!, m.view.players.find((p) => p.slot === 2)!) === null) ev.push(...m.step(STEP));
+      const tc = contactTime(m, 2);
+      while (m.time < tc - 0.01) ev.push(...m.step(STEP));
+      m.input(2, { kind: 'swing', ageSec: m.time - tc, power: 1, side: 'fore', shot: 'flat', lane });
+      const out = run(m, 0.4, (e) => e.type === 'hit' && e.slot === 2);
+      expect(hitsFrom(out, 2)).toHaveLength(1);
+      return m.view.ball!.vel.x;
+    };
+    expect(vx('left')).toBeGreaterThan(0);
+    expect(vx('right')).toBeLessThan(0);
+  });
+
   it('AI vs AI singles match finishes', () => {
     const m = match({ seed: 1 });
     const ev = run(m, 600, (e) => e.type === 'match');

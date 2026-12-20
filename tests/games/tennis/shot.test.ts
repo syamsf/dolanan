@@ -75,6 +75,29 @@ describe('resolveHit', () => {
     expect(t1Back.target.x).toBeGreaterThan(0);
   });
 
+  describe('a learned aim lane', () => {
+    const rng = () => createRng(1);
+    const x = (over: Partial<HitInput>) => resolveHit(base(over), rng())!.target.x;
+    const edge = 0.75 * (COURT.singlesHalfWidth - 0.6);
+
+    it('sends the ball to the hitter\u2019s own left, middle or right', () => {
+      // Team 0 faces \u2212z, so its right is +x; team 1 faces +z, so its right is \u2212x.
+      expect(x({ lane: 'left' })).toBeCloseTo(-edge, 9);
+      expect(x({ lane: 'middle' })).toBeCloseTo(0, 9);
+      expect(x({ lane: 'right' })).toBeCloseTo(edge, 9);
+      expect(x({ lane: 'left', team: 1, hitPos: v3(1, 1, -11) })).toBeCloseTo(edge, 9);
+    });
+
+    it('replaces timing for the direction, not for the quality', () => {
+      expect(x({ lane: 'left', dt: -0.1 })).toBeCloseTo(x({ lane: 'left', dt: 0.1 }), 9);
+      expect(resolveHit(base({ lane: 'left', dt: 0.1 }), rng())!.quality).toBe('good');
+    });
+
+    it('a mistimed hit still sprays off the lane', () => {
+      expect(x({ lane: 'middle', dt: 0.2 })).not.toBeCloseTo(0, 3);
+    });
+  });
+
   it('targets the opponent half for both teams', () => {
     expect(resolveHit(base({ team: 0 }), createRng(1))!.target.z).toBeLessThan(0);
     expect(resolveHit(base({ team: 1, hitPos: v3(-1, 1, -11) }), createRng(1))!.target.z).toBeGreaterThan(0);

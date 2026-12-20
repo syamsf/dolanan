@@ -10,6 +10,14 @@ describe('phoneInput', () => {
     });
   });
 
+  it('turns a forehand\u2019s racket direction into the player\u2019s lane', () => {
+    const profile = { left: -25, middle: 35, right: 83 };
+    expect(phoneInput({ ...swing, point: 80 }, 0, 1, profile)).toMatchObject({ lane: 'right' });
+    expect(phoneInput({ ...swing, point: 80, side: 'back' }, 0, 1, profile)).not.toHaveProperty('lane');
+    expect(phoneInput({ ...swing, point: 80 }, 0, 1, null)).not.toHaveProperty('lane');
+    expect(phoneInput(swing, 0, 1, profile)).not.toHaveProperty('lane');
+  });
+
   it('tip is absent when the message has none', () => {
     const i = phoneInput(swing, 0, 1);
     expect(i).not.toBeNull();

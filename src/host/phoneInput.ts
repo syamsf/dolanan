@@ -1,14 +1,17 @@
+import { aimLane, type AimProfile } from '../core/aim.ts';
 import type { CalSwing } from '../core/calibration.ts';
 import type { PlayerInput } from '../core/game.ts';
 import type { PhoneMsg } from '../shared/protocol.ts';
 
 /**
  * The match input for a phone `swing` or `serveReady` message (null for any other message).
- * `ageSec` is the message's age on the host clock, `arrivedMs` the host time it arrived.
+ * `ageSec` is the message's age on the host clock, `arrivedMs` the host time it arrived; `profile`
+ * is the player's learned aim, which turns a forehand's racket direction into a lane.
  */
-export function phoneInput(msg: PhoneMsg, ageSec: number, arrivedMs: number): PlayerInput | null {
+export function phoneInput(msg: PhoneMsg, ageSec: number, arrivedMs: number, profile: AimProfile | null = null): PlayerInput | null {
   if (msg.type === 'swing') {
-    return { kind: 'swing', ageSec, arrivedMs, power: msg.power, side: msg.side, shot: msg.shot, aim: msg.aim, tip: msg.tip };
+    const lane = aimLane(profile, msg.point, msg.side);
+    return { kind: 'swing', ageSec, arrivedMs, power: msg.power, side: msg.side, shot: msg.shot, aim: msg.aim, tip: msg.tip, ...(lane ? { lane } : {}) };
   }
   if (msg.type === 'serveReady') return { kind: 'serveReady', ageSec, arrivedMs };
   return null;
