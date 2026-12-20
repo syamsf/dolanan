@@ -1,5 +1,6 @@
 import type { Difficulty, GameConfig, GameEvent, GameMatch, GameView, PlayerInput, Quality } from '../../core/game.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
+import { supersedes } from '../../core/windup.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
 import { B_AI, planAiServe, planAiShot, type BAiProfile } from './ai.ts';
 import { BCOURT, courtSign, isInCourt, isInServiceCourt, type BadmintonMode } from './court.ts';
@@ -74,6 +75,7 @@ interface HumanSwing {
   slot: number;
   dt: number;
   power: number;
+  side: 'fore' | 'back' | 'auto';
   tip?: number;
 }
 
@@ -360,14 +362,21 @@ export class BadmintonMatch implements GameMatch {
       this.warnedEarly.add(slot);
       return;
     }
-    if (this.attempted.has(slot)) return; // one judged swing per shuttle
+    if (this.attempted.has(slot)) {
+      // One judged swing per shuttle, except that the real swing replaces a wind-up still waiting for it.
+      const held = this.pendingHuman;
+      if (held?.slot === slot && supersedes({ ms: held.dt * 1000, side: held.side, power: held.power }, { ms: dt * 1000, side: i.side, power: i.power })) {
+        this.pendingHuman = { slot, dt, power: i.power, side: i.side, tip: i.tip };
+      }
+      return;
+    }
     this.attempted.add(slot);
     if (dt > BHIT.window) {
       ev.push({ type: 'swingMissed', slot, why: 'late' });
       return;
     }
     this.swingAt.set(slot, this.t);
-    const swing: HumanSwing = { slot, dt, power: i.power, tip: i.tip };
+    const swing: HumanSwing = { slot, dt, power: i.power, side: i.side, tip: i.tip };
     if (o.contactTime <= this.t) this.humanHit(swing, ev);
     else this.pendingHuman = swing; // early: struck when the shuttle gets there
   }

@@ -1,3 +1,4 @@
+import { supersedes } from './windup.ts';
 import { PROTOCOL_VERSION, type SwingDbg } from '../shared/protocol.ts';
 import type { PhoneState } from './session.ts';
 
@@ -39,6 +40,8 @@ export class CalibrationRun {
   private followed = new Set<CalRecord>();
   /** The swing the panel shows as "last swing"; cleared by Redo so the previous step's swing is not shown. */
   private lastRec: CalRecord | null = null;
+  /** The step result `lastRec` belongs to (the run may have moved on since). */
+  private lastIdx = 0;
 
   constructor(
     private readonly gameId: string,
@@ -52,10 +55,42 @@ export class CalibrationRun {
   setPaused(p: boolean): void { this.paused = p; }
 
   swing(s: CalSwing): CalRecord | null {
+    const windUp = this.lastRec;
+    if (windUp !== null && this.phase !== 'done' && !this.paused
+      && supersedes({ ms: windUp.t, side: windUp.side, power: windUp.power }, { ms: s.t, side: s.side, power: s.power })) {
+      const replaced = this.replace(windUp, s);
+      if (replaced) return replaced;
+    }
     const step = this.step;
     if (step === null || this.paused) return null;
     const toss = step.kind === 'serve' && this.tossPending;
     this.tossPending = false;
+    const rec = this.record(step, s, toss);
+    const cur = this.results[this.idx];
+    cur.swings.push(rec);
+    this.lastRec = rec;
+    this.lastIdx = this.idx;
+    if (cur.swings.length >= step.count) this.advance();
+    return rec;
+  }
+
+  /**
+   * The real swing after a wind-up takes the wind-up's place in its step (which may already be
+   * complete) and its toss, and is not counted again. Null if the wind-up is no longer recorded.
+   */
+  private replace(windUp: CalRecord, s: CalSwing): CalRecord | null {
+    const res = this.results[this.lastIdx];
+    const step = this.cal.steps[this.lastIdx];
+    const at = res?.swings.indexOf(windUp) ?? -1;
+    if (!res || !step || at < 0) return null;
+    const rec = this.record(step, s, windUp.toss);
+    res.swings[at] = rec;
+    this.lastRec = rec;
+    return rec;
+  }
+
+  /** The record of swing `s` in `step`, with the step's read of it. */
+  private record(step: CalStep, s: CalSwing, toss: boolean): CalRecord {
     const input: CalInput = { power: s.power, side: s.side, toss };
     if (s.shot !== undefined) input.shot = s.shot;
     if (s.aim !== undefined) input.aim = s.aim;
@@ -63,10 +98,6 @@ export class CalibrationRun {
     const r = this.cal.read(step, input);
     const rec: CalRecord = { ...input, t: s.t, atMs: s.atMs, read: r.label, ok: r.ok };
     if (s.dbg !== undefined) rec.dbg = s.dbg;
-    const cur = this.results[this.idx];
-    cur.swings.push(rec);
-    this.lastRec = rec;
-    if (cur.swings.length >= step.count) this.advance();
     return rec;
   }
 

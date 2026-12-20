@@ -1,4 +1,5 @@
 import type { ShotType, SwingSide } from '../../shared/protocol.ts';
+import { supersedes } from '../../core/windup.ts';
 import { AI, planAiSwing } from './ai.ts';
 import { isBallDead, PHYS, simulate, stepBall, type Ball } from './ball.ts';
 import { teamOfZ } from './court.ts';
@@ -338,7 +339,14 @@ export class Match {
       this.warnedEarly.add(slot);
       return;
     }
-    if (this.attempted.has(slot)) return; // one judged swing per ball
+    if (this.attempted.has(slot)) {
+      // One judged swing per ball, except that the real swing replaces a wind-up still waiting for it.
+      const held = this.pendingHuman;
+      if (held?.slot === slot && supersedes({ ms: held.dt * 1000, side: held.side, power: held.power }, { ms: dt * 1000, side: i.side, power: i.power })) {
+        this.pendingHuman = { slot, dt, power: i.power, side: i.side, shot: i.shot, aim: i.aim };
+      }
+      return;
+    }
     this.attempted.add(slot);
     if (dt > HIT.window) {
       ev.push({ type: 'swingMissed', slot, why: 'late' });

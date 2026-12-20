@@ -231,6 +231,17 @@ describe('badminton match', () => {
       expect(m.view.players.find((p) => p.slot === 2)!.owner).toBe(false);
     });
 
+    it('the stronger swing replaces a weak wind-up still waiting for the shuttle', () => {
+      const { m, contact } = clearToHuman();
+      stepFor(m, contact - 0.2);
+      m.input(2, { kind: 'swing', ageSec: 0, power: 0.3, side: 'back' });
+      stepFor(m, 0.16);
+      m.input(2, { kind: 'swing', ageSec: 0, power: 0.9, side: 'fore' });
+      const hit = run(m, 0.3, (e) => e.type === 'hit').find((e) => e.type === 'hit');
+      expect(hit).toBeDefined();
+      expect(hit).not.toMatchObject({ quality: 'weak' });
+    });
+
     describe('the phone tip picks the shot, not the contact height', () => {
       /** The ideal contact is at about 3 m, which the height fallback reads as an overhead swing. */
       const hitWith = (tip: number | undefined, power: number): string => {

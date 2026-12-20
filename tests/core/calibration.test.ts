@@ -36,6 +36,51 @@ describe('CalibrationRun', () => {
     expect(r.doneInStep).toBe(1);
   });
 
+  describe('a wind-up then the real swing', () => {
+    const windUp = (t: number) => ({ t, atMs: t, power: 0.3, side: 'back' as const, tip: 1 });
+    const real = (t: number) => ({ t, atMs: t, power: 0.9, side: 'fore' as const, tip: 2 });
+
+    it('records one swing, the stronger one, and counts it once', () => {
+      const r = make();
+      r.swing(windUp(100));
+      const rec = r.swing(real(400))!;
+      expect(rec).toMatchObject({ t: 400, power: 0.9, side: 'fore', read: 'fore', ok: true });
+      expect(r.toFile().steps[0]!.swings).toEqual([rec]);
+      expect(r.doneInStep).toBe(1);
+      expect(r.last).toBe(rec);
+    });
+
+    it('replaces the wind-up even when it completed the step, without counting again', () => {
+      const r = make();
+      r.swing({ ...real(0), t: -5000 });
+      r.swing(windUp(100)); // second swing of step a: the run moves on to the serve step
+      expect(r.stepIndex).toBe(1);
+      r.swing(real(400));
+      expect(r.toFile().steps[0]!.swings.map((x) => x.power)).toEqual([0.9, 0.9]);
+      expect(r.stepIndex).toBe(1);
+      expect(r.doneInStep).toBe(0);
+    });
+
+    it('keeps the toss the wind-up used', () => {
+      const r = make();
+      r.swing(sw()); r.swing(sw());
+      r.toss();
+      r.swing(windUp(100));
+      expect(r.swing(real(400))).toMatchObject({ toss: true, power: 0.9 });
+    });
+
+    it('a weaker or late swing is a new swing', () => {
+      const r = make();
+      r.swing(real(100));
+      r.swing(windUp(400)); // weaker: counted as its own swing
+      expect(r.stepIndex).toBe(1);
+      const r2 = make();
+      r2.swing(windUp(100));
+      r2.swing(real(900)); // 800 ms later: too late to be the same swing
+      expect(r2.stepIndex).toBe(1);
+    });
+  });
+
   it('ends in saving after the last step', () => {
     const r = make();
     for (let i = 0; i < 4; i++) r.swing(sw());

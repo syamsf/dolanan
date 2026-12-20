@@ -280,6 +280,33 @@ describe('match', () => {
     expect(hitAt).toBeLessThan(c.at + 2 * STEP);
   });
 
+  describe('a wind-up followed by the real swing', () => {
+    /** Slot 0 owns the ball; swings at `firstAt` and `secondAt` s before the contact; returns the hit. */
+    const twoSwings = (first: { power: number; same: boolean; before: number }, second: { power: number; same: boolean; before: number }) => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      expect(untilOwner(m, 0, ev)).toBe(true);
+      const c = contact(m, 0);
+      const side = (same: boolean) => (same ? c.expectedSide : c.expectedSide === 'fore' ? 'back' : 'fore');
+      while (m.time < c.at - first.before) m.step(STEP);
+      m.input(0, { kind: 'swing', ageSec: 0, power: first.power, side: side(first.same), shot: 'flat' });
+      while (m.time < c.at - second.before) m.step(STEP);
+      m.input(0, { kind: 'swing', ageSec: 0, power: second.power, side: side(second.same), shot: 'flat' });
+      return run(m, 0.5, (e) => e.type === 'hit').find((e) => e.type === 'hit' && e.slot === 0);
+    };
+
+    it('the stronger swing replaces a weak wind-up still waiting for the ball', () => {
+      const hit = twoSwings({ power: 0.3, same: false, before: 0.2 }, { power: 0.9, same: true, before: 0.04 });
+      expect(hit).toBeDefined();
+      expect(hit).not.toMatchObject({ quality: 'weak' });
+    });
+
+    it('a weaker swing after it changes nothing: that is the arm coming back', () => {
+      const hit = twoSwings({ power: 0.9, same: true, before: 0.1 }, { power: 0.3, same: false, before: 0.05 });
+      expect(hit).toMatchObject({ type: 'hit', slot: 0, quality: 'good' });
+    });
+  });
+
   it('a swing before the window says "early" once and keeps the attempt; one after it says "late"', () => {
     const m = match({ controllers: { 0: 'human', 2: 'ai' } });
     const ev = humanServe(m, 0);
