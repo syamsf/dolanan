@@ -78,6 +78,39 @@ describe('demo poses', () => {
     }
   });
 
+  it('both arms move smoothly, with no jump between frames, across the loop wrap too', () => {
+    const N = 1000;
+    for (const m of MOTIONS) for (const side of ['fore', 'back'] as const) {
+      for (let i = 0; i < N; i++) {
+        const a = demoPose(d(m, side), i / N);
+        const b = demoPose(d(m, side), (i + 1) / N);
+        const jump = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y);
+        expect(jump(a.offHand, b.offHand), `${m}/${side} off hand at ${i / N}`).toBeLessThan(0.05);
+        expect(jump(a.hand, b.hand), `${m}/${side} hand at ${i / N}`).toBeLessThan(0.05);
+      }
+    }
+  });
+
+  it('the racket head is near its top speed at contact, not braking into it', () => {
+    const speed = (demo: CalDemo, t: number) => {
+      const h = 1e-4;
+      const a = demoPose(demo, t - h).head;
+      const b = demoPose(demo, t + h).head;
+      return Math.hypot(b.x - a.x, b.y - a.y) / (2 * h);
+    };
+    for (const m of MOTIONS) for (const side of ['fore', 'back'] as const) {
+      const demo = d(m, side);
+      let peak = 0;
+      for (let i = 1; i < 1000; i++) {
+        const t = i / 1000;
+        if (demoPose(demo, t).phase === 'swing' && demoPose(demo, t + 1e-4).phase === 'swing' && demoPose(demo, t - 1e-4).phase === 'swing') {
+          peak = Math.max(peak, speed(demo, t));
+        }
+      }
+      expect(speed(demo, contactT(m, side)), `${m}/${side}`).toBeGreaterThan(0.7 * peak);
+    }
+  });
+
   it('aim angles', () => {
     expect(aimAngleDeg('left')).toBe(-30);
     expect(aimAngleDeg('middle')).toBe(0);

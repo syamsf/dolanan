@@ -103,13 +103,8 @@ export function demoView(): { root: HTMLElement; set(demo: CalDemo | null): void
     face.setAttribute('cy', h.y.toFixed(1));
     face.setAttribute('transform', `rotate(${angle.toFixed(1)} ${h.x.toFixed(1)} ${h.y.toFixed(1)})`);
 
-    // The left arm rests, except that a serve tosses with it through the wind-up.
-    const toss = demo.motion === 'toss-serve' && pose.phase === 'windup';
-    const lift = toss ? Math.sin(Math.PI * (f / contactT(demo.motion))) : 0;
-    const lHand = { x: -0.19 + 0.08 * lift, y: 0.5 + 0.7 * lift };
-    const lElbow = { x: -0.17 + 0.02 * lift, y: 0.65 + 0.35 * lift };
-    setLine(leftUpper, { x: -0.12, y: 0.8 }, lElbow);
-    setLine(leftFore, lElbow, lHand);
+    setLine(leftUpper, { x: -0.12, y: 0.8 }, pose.offElbow);
+    setLine(leftFore, pose.offElbow, pose.offHand);
 
     // The trail: where the racket head was over the last part of the swing, newest brightest. Sampled
     // from the pose rather than kept from past frames, so it is the same at any frame rate and it
@@ -129,7 +124,7 @@ export function demoView(): { root: HTMLElement; set(demo: CalDemo | null): void
     });
 
     // Contact: a dot from the moment of contact to the end of the loop, speed lines just after a hard hit.
-    const ct = contactT(demo.motion);
+    const ct = contactT(demo.motion, demo.side);
     const hit = demoPose(demo, ct).head;
     const showDot = still || f >= ct;
     dot.setAttribute('opacity', showDot ? '1' : '0');
@@ -177,7 +172,7 @@ export function demoView(): { root: HTMLElement; set(demo: CalDemo | null): void
     inset.style.display = next.aim ? '' : 'none';
     if (next.aim) arrow.setAttribute('transform', `rotate(${aimAngleDeg(next.aim)} 30 66)`);
     if (reducedMotion()) {
-      draw(contactT(next.motion), true);
+      draw(contactT(next.motion, next.side), true);
       return;
     }
     start = performance.now();
