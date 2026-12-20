@@ -1,15 +1,16 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, afterEach } from 'vitest';
 import { createServer, type ViteDevServer } from 'vite';
 import { WebSocket } from 'ws';
 import { connect, type AddressInfo } from 'node:net';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { calibrationFileName, relayPlugin } from '../../server/plugin';
+import { MAX_CALIBRATION_FILES, calibrationFileName, originAllowed, relayPlugin, writeCalibrationFile } from '../../server/plugin';
+import { CalibrationFullError } from '../../server/relay';
 
-function open(url: string): Promise<{ ws: WebSocket; next: () => Promise<any> }> {
+function open(url: string, origin?: string): Promise<{ ws: WebSocket; next: () => Promise<any> }> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(url, origin === undefined ? {} : { origin });
     const queue: any[] = [];
     const waiters: ((v: any) => void)[] = [];
     ws.on('message', (d) => {
@@ -57,6 +58,48 @@ describe('relayPlugin', () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/info`);
     const info = (await res.json()) as { lanIp: string | null };
     expect(info.lanIp === null || typeof info.lanIp === 'string').toBe(true);
+  });
+
+  it('refuses a /ws upgrade from a page on another origin, and takes a same-origin one', async () => {
+    const port = (server.httpServer!.address() as AddressInfo).port;
+    const status = await new Promise<number>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: 'http://evil.example' });
+      ws.on('unexpected-response', (_req, res) => { resolve(res.statusCode ?? 0); ws.terminate(); });
+      ws.on('open', () => { ws.terminate(); reject(new Error('opened')); });
+      ws.on('error', () => {});
+    });
+    expect(status).toBe(403);
+    const same = await open(`ws://127.0.0.1:${port}/ws`, `http://127.0.0.1:${port}`);
+    sockets.push(same.ws);
+    same.ws.send(JSON.stringify({ type: 'host' }));
+    expect((await same.next()).type).toBe('roomCreated');
+  });
+
+  it('saves a calibration file under the project root over /ws', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pt-cal-'));
+    const s = await createServer({
+      configFile: false, logLevel: 'silent', root,
+      plugins: [relayPlugin()], server: { host: '127.0.0.1', port: 0 },
+    });
+    await s.listen();
+    try {
+      const port = (s.httpServer!.address() as AddressInfo).port;
+      const host = await open(`ws://127.0.0.1:${port}/ws`);
+      sockets.push(host.ws);
+      host.ws.send(JSON.stringify({ type: 'host' }));
+      await host.next();
+      host.ws.send(JSON.stringify({ type: 'saveCalibration', game: 'tennis', data: { a: 1 } }));
+      const reply = await host.next();
+      expect(reply.type).toBe('calibrationSaved');
+      expect(reply.path).toMatch(/^calibration\/tennis-\d{8}-\d{6}\.json$/);
+      expect(readFileSync(join(root, reply.path), 'utf8')).toBe('{"a":1}');
+      host.ws.send(JSON.stringify({ type: 'saveCalibration', game: 'tennis', data: { a: 2 } }));
+      expect(await host.next()).toEqual({ type: 'calibrationError', reason: 'tooSoon' });
+      expect(readdirSync(join(root, 'calibration'))).toHaveLength(1);
+    } finally {
+      await s.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('closes a socket that sends an oversized frame', async () => {
@@ -168,5 +211,62 @@ describe('calibrationFileName', () => {
     expect(calibrationFileName('tennis', new Date(2026, 11, 20, 7, 5, 9))).toBe(
       'calibration/tennis-20261220-070509.json',
     );
+  });
+});
+
+describe('originAllowed', () => {
+  it('takes a request with no Origin (the native app sends none)', () => {
+    expect(originAllowed(undefined, '192.168.1.5:5173')).toBe(true);
+  });
+
+  it('takes an Origin whose host:port matches Host', () => {
+    expect(originAllowed('http://192.168.1.5:5173', '192.168.1.5:5173')).toBe(true);
+    expect(originAllowed('http://localhost:5173', 'LOCALHOST:5173')).toBe(true);
+    expect(originAllowed('http://example.test', 'example.test:80')).toBe(true);
+    expect(originAllowed('https://example.test', 'example.test')).toBe(true);
+  });
+
+  it('refuses an Origin on another host or port', () => {
+    expect(originAllowed('http://evil.example', '192.168.1.5:5173')).toBe(false);
+    expect(originAllowed('http://192.168.1.5:8080', '192.168.1.5:5173')).toBe(false);
+    expect(originAllowed('http://192.168.1.5', '192.168.1.5:5173')).toBe(false);
+  });
+
+  it('refuses an Origin it cannot read, or one with no Host to match', () => {
+    expect(originAllowed('null', '192.168.1.5:5173')).toBe(false);
+    expect(originAllowed('', '192.168.1.5:5173')).toBe(false);
+    expect(originAllowed('http://192.168.1.5:5173', undefined)).toBe(false);
+  });
+});
+
+describe('writeCalibrationFile', () => {
+  const at = new Date(2026, 11, 20, 7, 5, 9);
+  let root = '';
+  const fresh = () => { root = mkdtempSync(join(tmpdir(), 'pt-calw-')); return root; };
+  afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); root = ''; });
+
+  it('writes calibration/<game>-<stamp>.json under the root', async () => {
+    fresh();
+    expect(await writeCalibrationFile(root, 'tennis', '{"a":1}', at)).toBe('calibration/tennis-20261220-070509.json');
+    expect(readFileSync(join(root, 'calibration/tennis-20261220-070509.json'), 'utf8')).toBe('{"a":1}');
+  });
+
+  it('never overwrites: a taken name gets -2, -3, ... before .json', async () => {
+    fresh();
+    expect(await writeCalibrationFile(root, 'tennis', '1', at)).toBe('calibration/tennis-20261220-070509.json');
+    expect(await writeCalibrationFile(root, 'tennis', '2', at)).toBe('calibration/tennis-20261220-070509-2.json');
+    expect(await writeCalibrationFile(root, 'tennis', '3', at)).toBe('calibration/tennis-20261220-070509-3.json');
+    expect(readFileSync(join(root, 'calibration/tennis-20261220-070509.json'), 'utf8')).toBe('1');
+    expect(readFileSync(join(root, 'calibration/tennis-20261220-070509-3.json'), 'utf8')).toBe('3');
+  });
+
+  it(`refuses to write once the folder holds ${MAX_CALIBRATION_FILES} files`, async () => {
+    expect(MAX_CALIBRATION_FILES).toBe(200);
+    fresh();
+    await writeCalibrationFile(root, 'tennis', '1', at, 2);
+    await writeCalibrationFile(root, 'tennis', '2', at, 2);
+    await expect(writeCalibrationFile(root, 'badminton', '3', at, 2)).rejects.toBeInstanceOf(CalibrationFullError);
+    expect(existsSync(join(root, 'calibration/badminton-20261220-070509.json'))).toBe(false);
+    expect(readdirSync(join(root, 'calibration'))).toHaveLength(2);
   });
 });

@@ -126,7 +126,9 @@ const SAVE_ERROR_TEXT = {
   tooBig: 'Not saved: the file is over 256 KB',
   unavailable: 'Not saved: saving needs the dev server (npm run dev)',
   writeFailed: 'Not saved: the file could not be written',
-} as const;
+  tooSoon: 'Not saved: another save was made less than 5 s ago',
+  full: 'Not saved: the calibration folder is full (200 files)',
+} as const satisfies Record<Extract<ServerToHost, { type: 'calibrationError' }>['reason'], string>;
 
 /** The relay's answer to saveCalibration, as the summary shows it. */
 export function calibrationSavedText(m: Extract<ServerToHost, { type: 'calibrationSaved' | 'calibrationError' }>): string {

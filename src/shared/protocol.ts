@@ -55,7 +55,7 @@ export type ServerToHost =
   | { type: 'phoneLeft'; clientId: string }
   | { type: 'fromPhone'; clientId: string; msg: PhoneMsg }
   | { type: 'calibrationSaved'; path: string }
-  | { type: 'calibrationError'; reason: 'tooBig' | 'unavailable' | 'writeFailed' };
+  | { type: 'calibrationError'; reason: 'tooBig' | 'unavailable' | 'writeFailed' | 'tooSoon' | 'full' };
 
 // server -> phone
 export type ServerToPhone =

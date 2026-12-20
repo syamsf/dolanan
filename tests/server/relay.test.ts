@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Relay, makeRoomCode, type Conn } from '../../server/relay';
+import { CalibrationFullError, Relay, SAVE_INTERVAL_MS, makeRoomCode, type Conn } from '../../server/relay';
 
 class FakeConn implements Conn {
   sent: any[] = [];
@@ -12,6 +12,11 @@ class FakeConn implements Conn {
 
 const join = (r: Relay, c: Conn, room: string, clientId: string, name = 'Ann') =>
   r.onMessage(c, JSON.stringify({ type: 'join', v: 4, room, name, clientId }));
+
+function makeCodes(...codes: string[]) {
+  let i = 0;
+  return () => codes[i++ % codes.length]!;
+}
 
 function setup() {
   const relay = new Relay({ makeCode: () => 'ABCD' });
@@ -177,8 +182,8 @@ describe('Relay', () => {
       JSON.stringify({ type: 'saveCalibration', game, data });
     const PATH = 'calibration/badminton-20261220-071500.json';
 
-    function withSave(fn: (g: string, j: string) => Promise<string>) {
-      const relay = new Relay({ makeCode: () => 'ABCD', save: fn });
+    function withSave(fn: (g: string, j: string) => Promise<string>, now?: () => number) {
+      const relay = new Relay({ makeCode: () => 'ABCD', save: fn, ...(now ? { now } : {}) });
       const host = new FakeConn('h');
       relay.onConnect(host);
       relay.onMessage(host, '{"type":"host"}');
@@ -237,6 +242,78 @@ describe('Relay', () => {
       relay.onMessage(p, JSON.stringify({ type: 'swing', pad: 'x'.repeat(5000) }));
       expect(p.last()).toEqual({ type: 'error', reason: 'badMessage' });
       expect(host.sent.length).toBe(before);
+    });
+
+    it('replies tooSoon to a second save within SAVE_INTERVAL_MS on the same connection', async () => {
+      expect(SAVE_INTERVAL_MS).toBe(5000);
+      let t = 1_000_000;
+      let calls = 0;
+      const { relay, host } = withSave(async () => { calls++; return PATH; }, () => t);
+      relay.onMessage(host, save({ a: 1 }));
+      await flush();
+      expect(host.last()).toEqual({ type: 'calibrationSaved', path: PATH });
+      t += SAVE_INTERVAL_MS - 1;
+      relay.onMessage(host, save({ a: 2 }));
+      await flush();
+      expect(host.last()).toEqual({ type: 'calibrationError', reason: 'tooSoon' });
+      expect(calls).toBe(1);
+      t += 1;
+      relay.onMessage(host, save({ a: 3 }));
+      await flush();
+      expect(host.last()).toEqual({ type: 'calibrationSaved', path: PATH });
+      expect(calls).toBe(2);
+    });
+
+    it('counts the save interval per host connection', async () => {
+      let calls = 0;
+      const relay = new Relay({ makeCode: makeCodes('ABCD', 'EFGH'), save: async () => { calls++; return PATH; }, now: () => 0 });
+      const h1 = new FakeConn('h1');
+      const h2 = new FakeConn('h2');
+      relay.onMessage(h1, '{"type":"host"}');
+      relay.onMessage(h2, '{"type":"host"}');
+      relay.onMessage(h1, save({ a: 1 }));
+      relay.onMessage(h2, save({ a: 1 }));
+      await flush();
+      expect(h1.last()).toEqual({ type: 'calibrationSaved', path: PATH });
+      expect(h2.last()).toEqual({ type: 'calibrationSaved', path: PATH });
+      expect(calls).toBe(2);
+    });
+
+    it('replies full when the save reports the folder is full', async () => {
+      const { relay, host } = withSave(async () => { throw new CalibrationFullError(); });
+      relay.onMessage(host, save({ a: 1 }));
+      await flush();
+      expect(host.last()).toEqual({ type: 'calibrationError', reason: 'full' });
+    });
+
+    it('rejects an oversized message from a connection with no role yet', () => {
+      const { relay, host } = setup();
+      const c = new FakeConn('x');
+      relay.onConnect(c);
+      const before = host.sent.length;
+      relay.onMessage(c, JSON.stringify({ type: 'join', v: 4, room: 'ABCD', name: 'Ann', clientId: 'c1', pad: 'x'.repeat(5000) }));
+      expect(c.last()).toEqual({ type: 'error', reason: 'badMessage' });
+      expect(host.sent.length).toBe(before);
+      // a host message that big is refused too: the connection does not become a host
+      relay.onMessage(c, JSON.stringify({ type: 'host', pad: 'x'.repeat(5000) }));
+      expect(c.last()).toEqual({ type: 'error', reason: 'badMessage' });
+      expect(relay.roomCount()).toBe(1);
+    });
+
+    it('caps host toPhone messages at 4096 bytes', () => {
+      const { relay, host } = setup();
+      const p = new FakeConn('p1');
+      relay.onConnect(p);
+      join(relay, p, 'ABCD', 'c1');
+      const state = (banner: string) => JSON.stringify({
+        type: 'toPhone', clientId: 'c1', msg: { type: 'state', screen: 'lobby', slot: null, team: null, score: '', prompt: null, banner, debug: false },
+      });
+      relay.onMessage(host, state('ok'));
+      expect(p.last()).toMatchObject({ type: 'state', banner: 'ok' });
+      const before = p.sent.length;
+      relay.onMessage(host, state('x'.repeat(5000)));
+      expect(host.last()).toEqual({ type: 'error', reason: 'badMessage' });
+      expect(p.sent.length).toBe(before);
     });
 
     it('lets the host send messages over 4096 bytes', async () => {

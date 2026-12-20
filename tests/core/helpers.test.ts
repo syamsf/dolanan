@@ -214,5 +214,7 @@ describe('calibration panel model', () => {
     expect(calibrationSavedText({ type: 'calibrationError', reason: 'tooBig' })).toBe('Not saved: the file is over 256 KB');
     expect(calibrationSavedText({ type: 'calibrationError', reason: 'unavailable' })).toBe('Not saved: saving needs the dev server (npm run dev)');
     expect(calibrationSavedText({ type: 'calibrationError', reason: 'writeFailed' })).toBe('Not saved: the file could not be written');
+    expect(calibrationSavedText({ type: 'calibrationError', reason: 'tooSoon' })).toBe('Not saved: another save was made less than 5 s ago');
+    expect(calibrationSavedText({ type: 'calibrationError', reason: 'full' })).toBe('Not saved: the calibration folder is full (200 files)');
   });
 });

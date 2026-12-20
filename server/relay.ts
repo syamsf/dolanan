@@ -3,6 +3,16 @@ import type { HostToPhone, ServerToHost, ServerToPhone } from '../src/shared/pro
 
 export const MAX_PHONE_MSG = 4096;
 export const MAX_CALIBRATION_BYTES = 256 * 1024;
+/** A host connection may save at most once in this long. A real run saves once. */
+export const SAVE_INTERVAL_MS = 5000;
+
+/** Thrown by a save function when the calibration folder holds as many files as it may. */
+export class CalibrationFullError extends Error {
+  constructor() {
+    super('calibration folder is full');
+    this.name = 'CalibrationFullError';
+  }
+}
 
 export interface Conn { id: string; send(data: string): void; close(): void }
 
@@ -28,13 +38,20 @@ export class Relay {
   private makeCode: () => string;
   private maxPhones: number;
   private save?: (game: string, json: string) => Promise<string>;
+  private now: () => number;
+  /** When each host connection last started a save. */
+  private lastSave = new Map<string, number>();
 
   constructor(opts: {
     makeCode?: () => string;
     maxPhones?: number;
+    /** Writes the file; resolves to its path, rejects with CalibrationFullError when the folder is full. */
     save?: (game: string, json: string) => Promise<string>;
+    /** The clock for the save interval (ms). */
+    now?: () => number;
   } = {}) {
     this.save = opts.save;
+    this.now = opts.now ?? Date.now;
     this.makeCode = opts.makeCode ?? (() => makeRoomCode());
     this.maxPhones = opts.maxPhones ?? 4;
   }
@@ -48,7 +65,9 @@ export class Relay {
     if (member?.role !== 'host' && raw.length > MAX_PHONE_MSG) return this.bad(conn);
     if (member?.role === 'host') {
       const m = parseHostMsg(raw);
-      if (m?.type === 'toPhone') this.toPhone(member.room, m.clientId, m.msg);
+      // only saveCalibration needs a large frame; what goes to a phone keeps the phone cap
+      if (m?.type === 'toPhone' && raw.length > MAX_PHONE_MSG) this.bad(conn);
+      else if (m?.type === 'toPhone') this.toPhone(member.room, m.clientId, m.msg);
       else if (m?.type === 'saveCalibration') this.saveCalibration(conn, m.game, m.data);
       else this.bad(conn);
       return;
@@ -75,6 +94,7 @@ export class Relay {
   }
 
   onClose(conn: Conn): void {
+    this.lastSave.delete(conn.id);
     const member = this.members.get(conn.id);
     if (!member) return;
     this.members.delete(conn.id);
@@ -125,9 +145,15 @@ export class Relay {
       return this.send(conn, { type: 'calibrationError', reason: 'tooBig' });
     }
     if (!this.save) return this.send(conn, { type: 'calibrationError', reason: 'unavailable' });
+    const now = this.now();
+    const last = this.lastSave.get(conn.id);
+    if (last !== undefined && now - last < SAVE_INTERVAL_MS) {
+      return this.send(conn, { type: 'calibrationError', reason: 'tooSoon' });
+    }
+    this.lastSave.set(conn.id, now);
     this.save(game, json).then(
       (path) => this.send(conn, { type: 'calibrationSaved', path }),
-      () => this.send(conn, { type: 'calibrationError', reason: 'writeFailed' }),
+      (err: unknown) => this.send(conn, { type: 'calibrationError', reason: err instanceof CalibrationFullError ? 'full' : 'writeFailed' }),
     );
   }
 

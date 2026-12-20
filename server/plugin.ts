@@ -1,11 +1,11 @@
 import { createReadStream, statSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import type { Connect, Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { joinPageHtml } from './join-page.ts';
-import { MAX_CALIBRATION_BYTES, Relay, type Conn } from './relay.ts';
+import { CalibrationFullError, MAX_CALIBRATION_BYTES, Relay, type Conn } from './relay.ts';
 
 function lanIp(): string | null {
   for (const addrs of Object.values(networkInterfaces())) {
@@ -23,6 +23,50 @@ export function calibrationFileName(game: string, at: Date): string {
   const d = `${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}`;
   const t = `${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}`;
   return `calibration/${game}-${d}-${t}.json`;
+}
+
+/** calibration/ holds at most this many files; a save past it is refused. */
+export const MAX_CALIBRATION_FILES = 200;
+
+/**
+ * Writes a calibration file under `root` and resolves to its path relative to `root`. It never
+ * overwrites: a taken name gets -2, -3, … before .json. Rejects with CalibrationFullError, writing
+ * nothing, once calibration/ holds `maxFiles` files.
+ */
+export async function writeCalibrationFile(
+  root: string, game: string, json: string, at: Date = new Date(), maxFiles = MAX_CALIBRATION_FILES,
+): Promise<string> {
+  const dir = join(root, 'calibration');
+  await mkdir(dir, { recursive: true });
+  if ((await readdir(dir)).length >= maxFiles) throw new CalibrationFullError();
+  const base = calibrationFileName(game, at).replace(/\.json$/, '');
+  for (let n = 1; n <= maxFiles; n++) {
+    const rel = n === 1 ? `${base}.json` : `${base}-${n}.json`;
+    try {
+      await writeFile(join(root, rel), json, { flag: 'wx' });
+      return rel;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    }
+  }
+  throw new CalibrationFullError();
+}
+
+/**
+ * Whether a /ws upgrade may proceed: a request with no Origin (the native app sends none) or one whose
+ * Origin host:port matches its Host header (the host page). A browser always sends Origin, so a page
+ * on any other site cannot open the relay.
+ */
+export function originAllowed(origin: string | undefined, host: string | undefined): boolean {
+  if (origin === undefined) return true;
+  if (!host) return false;
+  try {
+    const o = new URL(origin);
+    if (o.protocol !== 'http:' && o.protocol !== 'https:') return false;
+    return o.host === new URL(`${o.protocol}//${host}`).host;
+  } catch {
+    return false;
+  }
 }
 
 const HOST_RE = /^[A-Za-z0-9.-]+(?::(\d{1,5}))?$/;
@@ -88,14 +132,7 @@ export function relayPlugin(opts: RelayPluginOptions = {}): Plugin {
       const httpServer = server.httpServer;
       if (!httpServer) return;
       const root = server.config.root;
-      const relay = new Relay({
-        save: async (game, json) => {
-          const rel = calibrationFileName(game, new Date());
-          await mkdir(join(root, 'calibration'), { recursive: true });
-          await writeFile(join(root, rel), json);
-          return rel;
-        },
-      });
+      const relay = new Relay({ save: (game, json) => writeCalibrationFile(root, game, json) });
       // the relay itself caps non-host messages at 4096 bytes
       const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * MAX_CALIBRATION_BYTES });
       let nextId = 0;
@@ -113,6 +150,10 @@ export function relayPlugin(opts: RelayPluginOptions = {}): Plugin {
       httpServer.on('upgrade', (req, socket, head) => {
         const pathname = (req.url ?? '').split('?')[0];
         if (pathname !== '/ws') return; // leave Vite's own HMR upgrades alone
+        if (!originAllowed(req.headers.origin, req.headers.host)) {
+          socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+          return;
+        }
         wss.handleUpgrade(req, socket, head, (ws: WebSocket) => {
           lastPong.set(ws, Date.now());
           ws.on('pong', () => lastPong.set(ws, Date.now()));
