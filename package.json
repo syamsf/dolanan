@@ -16,12 +16,14 @@
     "db:psql": "docker compose -f docker/compose.yaml exec db sh -c 'psql -U \"$POSTGRES_USER\" \"$POSTGRES_DB\"'"
   },
   "dependencies": {
+    "pg": "8.23.1",
     "qrcode": "1.5.4",
     "three": "0.187.0",
     "ws": "8.23.4"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "@types/qrcode": "1.5.6",
     "@types/three": "0.187.0",
     "@types/ws": "8.18.2",

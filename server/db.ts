@@ -1,0 +1,142 @@
+import type { PoolConfig } from 'pg';
+import type { AimProfile } from '../src/core/aim.ts';
+
+/**
+ * The game's Postgres store: players by phone ID, each player's learned aim per game, and every
+ * calibration run. Only the relay uses it. All SQL here is fixed text with $n parameters.
+ */
+
+/** The published port in docker/compose.yaml (5432 is often taken by another local database). */
+export const DEFAULT_DB_PORT = 55432;
+
+/** KEY=VALUE lines of a .env file; blanks, comments and other lines are skipped. */
+export function parseEnv(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*([A-Z0-9_]+)=(.*)$/.exec(line);
+    if (m) out[m[1]!] = m[2]!.trim();
+  }
+  return out;
+}
+
+/** Pool settings for the container on this laptop, or null when docker/.env lacks a user or password. */
+export function dbConfig(env: Record<string, string>, database?: string): PoolConfig | null {
+  const user = env.POSTGRES_USER;
+  const password = env.POSTGRES_PASSWORD;
+  if (!user || !password) return null;
+  const port = Number(env.DB_PORT) || DEFAULT_DB_PORT;
+  // Fail fast when the container is not running: the relay then saves files only.
+  return { host: '127.0.0.1', port, user, password, database: database ?? env.POSTGRES_DB ?? user, connectionTimeoutMillis: 2000, max: 4 };
+}
+
+/** Applied on first use; safe to run again. */
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS players (
+  phone_id   text PRIMARY KEY CHECK (phone_id ~ '^[A-Za-z0-9-]{1,64}$'),
+  name       text NOT NULL CHECK (length(name) <= 32),
+  first_seen timestamptz NOT NULL DEFAULT now(),
+  last_seen  timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS aim_profiles (
+  phone_id   text NOT NULL REFERENCES players ON DELETE CASCADE,
+  game       text NOT NULL,
+  left_deg   double precision NOT NULL,
+  middle_deg double precision NOT NULL,
+  right_deg  double precision NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (phone_id, game)
+);
+CREATE TABLE IF NOT EXISTS calibration_runs (
+  id       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  phone_id text REFERENCES players ON DELETE SET NULL,
+  game     text NOT NULL,
+  name     text NOT NULL,
+  file     text,
+  saved_at timestamptz NOT NULL DEFAULT now(),
+  data     jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS calibration_runs_game_saved ON calibration_runs (game, saved_at);
+-- One row per recorded swing, for analysis.
+CREATE OR REPLACE VIEW calibration_swings AS
+SELECT r.id AS run_id, r.game, r.phone_id, r.name, r.saved_at,
+       st.ord AS step_no, st.step->>'id' AS step, sw.ord AS swing_no,
+       sw.swing->>'side' AS side,
+       (sw.swing->>'power')::double precision AS power,
+       sw.swing->>'read' AS read,
+       (sw.swing->>'ok')::boolean AS ok,
+       (sw.swing->>'point')::double precision AS point,
+       (sw.swing->>'tip')::double precision AS tip,
+       sw.swing
+FROM calibration_runs r
+CROSS JOIN LATERAL jsonb_array_elements(r.data->'steps') WITH ORDINALITY AS st(step, ord)
+CROSS JOIN LATERAL jsonb_array_elements(st.step->'swings') WITH ORDINALITY AS sw(swing, ord);
+`;
+
+export interface Store {
+  /** Applies the schema once (retried after a failure). */
+  ready(): Promise<void>;
+  /** Stores one calibration run (the file's JSON); false past the run cap. */
+  saveRun(r: { game: string; phoneId: string | null; name: string; file: string | null; data: string }): Promise<boolean>;
+  loadAim(game: string, phoneId: string): Promise<AimProfile | null>;
+  /** Saves (or with null, drops) a player's aim; false when a new player would pass the player cap. */
+  saveAim(game: string, phoneId: string, name: string, profile: AimProfile | null): Promise<boolean>;
+}
+
+type Queryable = Pick<import('pg').Pool, 'query'>;
+
+export const STORE_CAPS = { maxRuns: 5000, maxPlayers: 1000 };
+
+export function pgStore(pool: Queryable, caps: { maxRuns: number; maxPlayers: number } = STORE_CAPS): Store {
+  let schema: Promise<void> | null = null;
+  const ready = (): Promise<void> => {
+    schema ??= pool.query(SCHEMA).then(() => undefined, (err: unknown) => { schema = null; throw err; });
+    return schema;
+  };
+  const count = async (table: 'players' | 'calibration_runs'): Promise<number> =>
+    (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`)).rows[0]!.n;
+
+  /** Adds or refreshes the player; false when a new one would pass the cap. */
+  const upsertPlayer = async (phoneId: string, name: string): Promise<boolean> => {
+    const known = await pool.query('UPDATE players SET name = $2, last_seen = now() WHERE phone_id = $1', [phoneId, name]);
+    if (known.rowCount) return true;
+    if ((await count('players')) >= caps.maxPlayers) return false;
+    await pool.query('INSERT INTO players (phone_id, name) VALUES ($1, $2) ON CONFLICT (phone_id) DO UPDATE SET name = $2, last_seen = now()', [phoneId, name]);
+    return true;
+  };
+
+  return {
+    ready,
+    async saveRun({ game, phoneId, name, file, data }) {
+      await ready();
+      if ((await count('calibration_runs')) >= caps.maxRuns) return false;
+      const linked = phoneId !== null && (await upsertPlayer(phoneId, name));
+      await pool.query(
+        'INSERT INTO calibration_runs (phone_id, game, name, file, data) VALUES ($1, $2, $3, $4, $5::jsonb)',
+        [linked ? phoneId : null, game, name, file, data],
+      );
+      return true;
+    },
+    async loadAim(game, phoneId) {
+      await ready();
+      const r = await pool.query<{ left_deg: number; middle_deg: number; right_deg: number }>(
+        'SELECT left_deg, middle_deg, right_deg FROM aim_profiles WHERE phone_id = $1 AND game = $2', [phoneId, game],
+      );
+      const row = r.rows[0];
+      return row ? { left: row.left_deg, middle: row.middle_deg, right: row.right_deg } : null;
+    },
+    async saveAim(game, phoneId, name, profile) {
+      await ready();
+      if (profile === null) {
+        await pool.query('DELETE FROM aim_profiles WHERE phone_id = $1 AND game = $2', [phoneId, game]);
+        return true;
+      }
+      if (!(await upsertPlayer(phoneId, name))) return false;
+      await pool.query(
+        `INSERT INTO aim_profiles (phone_id, game, left_deg, middle_deg, right_deg) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (phone_id, game) DO UPDATE SET left_deg = $3, middle_deg = $4, right_deg = $5, updated_at = now()`,
+        [phoneId, game, profile.left, profile.middle, profile.right],
+      );
+      return true;
+    },
+  };
+}
