@@ -48,8 +48,11 @@ class SwingDetectorTest {
     }
 
     @Test fun shotTypeFollowsTiltAndPower() {
-        assertEquals("lob", run(trace(1200.0, FORE, 200, tilted(40.0)))[0].shot)
-        assertEquals("slice", run(trace(1200.0, FORE, 200, tilted(-40.0)))[0].shot)
+        assertEquals("lob", run(trace(1200.0, FORE, 200, tilted(70.0)))[0].shot)
+        assertEquals("slice", run(trace(1200.0, FORE, 200, tilted(-70.0)))[0].shot)
+        // A moderate tilt is the noise calibration saw on plain swings: power picks topspin or flat.
+        assertEquals("topspin", run(trace(1200.0, FORE, 200, tilted(40.0)))[0].shot)
+        assertEquals("flat", run(trace(600.0, FORE, 200, tilted(-40.0)))[0].shot)
         assertEquals("topspin", run(trace(1200.0, FORE, 200, UP))[0].shot)
         assertEquals("flat", run(trace(600.0, FORE, 200, UP))[0].shot)
     }
@@ -125,8 +128,10 @@ class SwingDetectorTest {
             return trace(1000.0, Vec3(0.0, 0.0, 1.0), 200, UP).map { it.copy(rot = facing(0.0, tiltUp)) }
                 .mapNotNull { d.push(it) }.single().shot
         }
-        assertEquals("lob", shotWithFace(35.0))
-        assertEquals("slice", shotWithFace(-35.0))
+        assertEquals("lob", shotWithFace(70.0))
+        assertEquals("slice", shotWithFace(-70.0))
+        assertEquals("topspin", shotWithFace(35.0))
+        assertEquals("topspin", shotWithFace(-35.0))
         assertEquals("topspin", shotWithFace(0.0))
     }
 

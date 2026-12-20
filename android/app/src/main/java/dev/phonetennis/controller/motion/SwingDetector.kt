@@ -34,7 +34,8 @@ object SwingConfig {
     const val START_DPS = 400.0
     const val FULL_DPS = 1000.0
     const val REFRACTORY_MS = 350.0
-    const val TILT_DEG = 25.0
+    /** Face tilt at contact that reads lob (up) or slice (down). Plain swings in calibration often tilted 25–55°, so only a clear tilt counts. */
+    const val TILT_DEG = 60.0
     const val TOPSPIN_POWER = 0.75
     const val PRE_MS = 150.0
     const val TIMEOUT_MS = 1000.0
