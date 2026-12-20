@@ -16,6 +16,8 @@ export interface Calibration {
 }
 export interface CalRecord extends CalInput {
   t: number; atMs: number; read: string; ok: boolean | null; dbg?: SwingDbg; follow?: number; tipEnd?: number;
+  /** The wind-up this swing replaced: how long before it, and how it read. */
+  windUp?: { gapMs: number; power: number; side: 'fore' | 'back' | 'auto' };
 }
 export interface CalStepResult { id: string; text: string; skipped: boolean; swings: CalRecord[] }
 export interface CalFile {
@@ -84,6 +86,7 @@ export class CalibrationRun {
     const at = res?.swings.indexOf(windUp) ?? -1;
     if (!res || !step || at < 0) return null;
     const rec = this.record(step, s, windUp.toss);
+    rec.windUp = { gapMs: s.t - windUp.t, power: windUp.power, side: windUp.side };
     res.swings[at] = rec;
     this.lastRec = rec;
     return rec;

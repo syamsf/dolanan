@@ -283,7 +283,8 @@ describe('match', () => {
 
   describe('a wind-up followed by the real swing', () => {
     /** Slot 0 owns the ball; swings at `firstAt` and `secondAt` s before the contact; returns the hit. */
-    const twoSwings = (first: { power: number; same: boolean; before: number }, second: { power: number; same: boolean; before: number }) => {
+    type Sw = { power: number; same: boolean; before: number; /** delivered this long after the contact (phone + network delay) */ arrivesAfter?: number };
+    const twoSwings = (first: Sw, second: Sw) => {
       const m = match({ controllers: { 0: 'human', 2: 'ai' } });
       const ev = humanServe(m, 0);
       expect(untilOwner(m, 0, ev)).toBe(true);
@@ -291,8 +292,10 @@ describe('match', () => {
       const side = (same: boolean) => (same ? c.expectedSide : c.expectedSide === 'fore' ? 'back' : 'fore');
       while (m.time < c.at - first.before) m.step(STEP);
       m.input(0, { kind: 'swing', ageSec: 0, power: first.power, side: side(first.same), shot: 'flat' });
-      while (m.time < c.at - second.before) m.step(STEP);
-      m.input(0, { kind: 'swing', ageSec: 0, power: second.power, side: side(second.same), shot: 'flat' });
+      const deliverAt = second.arrivesAfter === undefined ? c.at - second.before : c.at + second.arrivesAfter;
+      while (m.time < deliverAt) m.step(STEP);
+      const ageSec = second.arrivesAfter === undefined ? 0 : m.time - (c.at - second.before);
+      m.input(0, { kind: 'swing', ageSec, power: second.power, side: side(second.same), shot: 'flat' });
       return run(m, 0.5, (e) => e.type === 'hit').find((e) => e.type === 'hit' && e.slot === 0);
     };
 
@@ -300,6 +303,42 @@ describe('match', () => {
       const hit = twoSwings({ power: 0.3, same: false, before: 0.2 }, { power: 0.9, same: true, before: 0.04 });
       expect(hit).toBeDefined();
       expect(hit).not.toMatchObject({ quality: 'weak' });
+    });
+
+    it('the real swing still replaces it when it arrives after the contact', () => {
+      const hit = twoSwings({ power: 0.3, same: false, before: 0.2 }, { power: 0.9, same: true, before: 0.04, arrivesAfter: 0.08 });
+      expect(hit).toBeDefined();
+      expect(hit).not.toMatchObject({ quality: 'weak' });
+    });
+
+    it('a full-power phone swing is not held: struck at the contact', () => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+      const ev = humanServe(m, 0);
+      expect(untilOwner(m, 0, ev)).toBe(true);
+      const c = contact(m, 0);
+      while (m.time < c.at - 0.05) m.step(STEP);
+      m.input(0, { kind: 'swing', ageSec: 0, power: 1, side: c.expectedSide, shot: 'flat' });
+      let hitAt = -1;
+      for (let i = 0; i < 60 && hitAt < 0; i++) if (m.step(STEP).some((e) => e.type === 'hit' && e.slot === 0)) hitAt = m.time;
+      expect(hitAt).toBeLessThan(c.at + 2 * STEP);
+    });
+
+    it('a wind-up during the toss does not serve: the real swing does', () => {
+      const serveSpeed = (withWindUp: boolean): number => {
+        const m = match({ controllers: { 0: 'human', 2: 'ai' } });
+        m.input(0, { kind: 'serveReady' });
+        run(m, STEP);
+        while (m.view.ball!.vel.y > 0) m.step(STEP);
+        if (withWindUp) m.input(0, { kind: 'swing', ageSec: 0.1, power: 0.2, side: 'back', shot: 'flat' });
+        const ev: MatchEvent[] = [];
+        for (let i = 0; i < 5; i++) ev.push(...m.step(STEP));
+        m.input(0, { kind: 'swing', ageSec: 0, power: 1, side: 'fore', shot: 'flat' });
+        ev.push(...run(m, 0.3));
+        expect(ev.filter((e) => e.type === 'hit')).toHaveLength(1);
+        const v = m.view.ball!.vel;
+        return Math.hypot(v.x, v.y, v.z);
+      };
+      expect(serveSpeed(true)).toBeCloseTo(serveSpeed(false), 1);
     });
 
     it('a weaker swing after it changes nothing: that is the arm coming back', () => {

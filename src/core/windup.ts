@@ -5,8 +5,25 @@ import type { SwingSide } from '../shared/protocol.ts';
  * the other way, just before the real one. These rules let the real swing take its place.
  */
 
-/** How long after a wind-up the swing that replaces it may come, ms. */
-export const WINDUP_MS = 700;
+/**
+ * How long after a wind-up the swing that replaces it may come, ms. Kept short because a stronger
+ * opposite turn later than this is more likely the arm coming back after a soft swing. The phone
+ * uses the same window (SwingConfig.WINDUP_MS).
+ */
+export const WINDUP_MS = 600;
+
+/**
+ * How long a held swing waits past its moment (the contact, or the serve) for the real swing, s.
+ * The phone sends a swing only after its peak has passed, and the network adds more, so without
+ * this wait the wind-up would already be struck when the real swing arrives. The strike is
+ * back-dated to that moment, as for any swing that arrives late.
+ */
+export const WINDUP_HOLD_S = 0.15;
+
+/** A phone swing short of full power may be a wind-up: hold it. Keyboard and full-power swings are struck at once. */
+export function mayBeWindUp(side: SwingSide, power: number): boolean {
+  return side !== 'auto' && power < 1;
+}
 
 /** When a swing happened, ms on any one clock, with its side and power. */
 export interface SwingMark { ms: number; side: SwingSide; power: number }

@@ -61,6 +61,12 @@ describe('CalibrationRun', () => {
       expect(r.doneInStep).toBe(0);
     });
 
+    it('keeps the replaced wind-up in the record, with its gap', () => {
+      const r = make();
+      r.swing(windUp(100));
+      expect(r.swing(real(400))!.windUp).toEqual({ gapMs: 300, power: 0.3, side: 'back' });
+    });
+
     it('keeps the toss the wind-up used', () => {
       const r = make();
       r.swing(sw()); r.swing(sw());

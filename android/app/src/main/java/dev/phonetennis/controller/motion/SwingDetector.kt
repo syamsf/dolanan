@@ -48,10 +48,12 @@ object SwingConfig {
     const val PRE_MS = 150.0
     const val TIMEOUT_MS = 1000.0
     /**
-     * A weaker swing turning the opposite way within this long of the last one is the arm coming
-     * back. A stronger one is the real swing after a wind-up, and counts.
+     * A swing turning the opposite way within this long of the last one is the arm coming back,
+     * unless it is stronger and within WINDUP_MS: then it is the real swing after a wind-up.
      */
     const val RETURN_MS = 1200.0
+    /** How soon after a wind-up the real swing peaks. Matches WINDUP_MS on the laptop. */
+    const val WINDUP_MS = 600.0
 }
 
 /** Rotation vector in the detector's (b, g, a) space. */
@@ -226,7 +228,9 @@ class SwingDetector(private val cal: Calibration) {
         blockedUntil = a.peakSample.t + SwingConfig.REFRACTORY_MS
         val axis = rotVec(a.peakSample)
         val prev = lastAxis
-        if (prev != null && a.peakSample.t - lastPeakT < SwingConfig.RETURN_MS && (axis dot prev) < 0 && a.peak <= lastPeakDps) return null
+        val gap = a.peakSample.t - lastPeakT
+        val afterWindUp = a.peak > lastPeakDps && gap <= SwingConfig.WINDUP_MS
+        if (prev != null && gap < SwingConfig.RETURN_MS && (axis dot prev) < 0 && !afterWindUp) return null
         lastAxis = axis
         lastPeakT = a.peakSample.t
         lastPeakDps = a.peak

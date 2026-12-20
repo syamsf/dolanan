@@ -1,5 +1,5 @@
 import type { ShotType, SwingSide } from '../../shared/protocol.ts';
-import { supersedes } from '../../core/windup.ts';
+import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { AI, planAiSwing } from './ai.ts';
 import { isBallDead, PHYS, simulate, stepBall, type Ball } from './ball.ts';
 import { teamOfZ } from './court.ts';
@@ -182,6 +182,8 @@ export class Match {
   private pendingMove: { slot: number; at: number; target: Vec3 } | null = null;
   /** A human's early (in-window) swing, struck when the ball reaches the contact. */
   private pendingHuman: { slot: number; dt: number; power: number; side: SwingSide; shot: ShotType } | null = null;
+  /** A serve swing that may be a wind-up, held until `until` for the real swing. */
+  private pendingServe: { swingTime: number; power: number; side: SwingSide; until: number } | null = null;
   /** Owners already told their swing was early for the current ball (stray motions repeat). */
   private readonly warnedEarly = new Set<number>();
 
@@ -318,7 +320,7 @@ export class Match {
     if (i.kind !== 'swing') return;
     const swingTime = this.t - i.ageSec;
     if (this.phase === 'toss' && isServer && !this.serveStruck) {
-      this.tryServe(swingTime, i.power, ev);
+      this.serveSwing(swingTime, i.power, i.side, ev);
       return;
     }
     const o = this.owner;
@@ -387,6 +389,8 @@ export class Match {
           this.advance(this.t, ev);
           break;
         }
+        if (this.pendingServe && this.t >= this.pendingServe.until) this.releaseServe(ev);
+        if (this.serveStruck) break;
         const power = this.serverIsAi ? this.aiServer.swingDue(this.t, this.apexTime) : null;
         if (power !== null) this.tryServe(this.t, power, ev);
         if (this.serveStruck) break;
@@ -396,7 +400,10 @@ export class Match {
       }
       case 'rally':
         this.record();
-        if (this.pendingHuman && this.owner && this.t >= this.owner.contactTime) {
+        // A held swing that may be a wind-up waits WINDUP_HOLD_S past the contact for the real swing;
+        // the strike is back-dated to the contact either way.
+        if (this.pendingHuman && this.owner
+          && this.t >= this.owner.contactTime + (mayBeWindUp(this.pendingHuman.side, this.pendingHuman.power) ? WINDUP_HOLD_S : 0)) {
           const sw = this.pendingHuman;
           this.pendingHuman = null;
           this.humanHit(sw, ev);
@@ -439,6 +446,7 @@ export class Match {
   private enterServeWait(): void {
     this.phase = 'serveWait';
     this.serveStruck = false;
+    this.pendingServe = null;
     this.aiServer.clear();
     this.owner = null;
     this.lastLatch = null;
@@ -462,6 +470,28 @@ export class Match {
   }
 
   /** The server swings at `swingTime`: judged against the toss apex, struck from where the toss was then. */
+  /**
+   * A human serve swing. One that may be a wind-up is held for WINDUP_HOLD_S so the real swing can
+   * take its place; the serve is still struck at the held swing's own time.
+   */
+  private serveSwing(swingTime: number, power: number, side: SwingSide, ev: MatchEvent[]): void {
+    const held = this.pendingServe;
+    if (held) {
+      if (!supersedes({ ms: held.swingTime * 1000, side: held.side, power: held.power }, { ms: swingTime * 1000, side, power })) return;
+      this.pendingServe = { ...held, swingTime, power, side };
+      if (!mayBeWindUp(side, power)) this.releaseServe(ev);
+      return;
+    }
+    if (mayBeWindUp(side, power)) this.pendingServe = { swingTime, power, side, until: this.t + WINDUP_HOLD_S };
+    else this.tryServe(swingTime, power, ev);
+  }
+
+  private releaseServe(ev: MatchEvent[]): void {
+    const held = this.pendingServe;
+    this.pendingServe = null;
+    if (held) this.tryServe(held.swingTime, held.power, ev);
+  }
+
   private tryServe(swingTime: number, power: number, ev: MatchEvent[]): void {
     const s = this.server;
     this.swingAt.set(s.slot, this.t);

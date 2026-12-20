@@ -130,6 +130,18 @@ describe('badminton match', () => {
     expect(landingDepth(0.6)).toBeGreaterThan(4.5);
   });
 
+  it('a wind-up before the serve swing does not serve: the real swing does', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'human' } }); // nobody returns it
+    m.step(0.4);
+    m.input(0, { kind: 'swing', ageSec: 0, power: 0.2, side: 'back' }); // the wind-up
+    const ev = [...m.step(0.08)];
+    m.input(0, { kind: 'swing', ageSec: 0, power: 0.9, side: 'fore' });
+    ev.push(...run(m, 6, isPoint));
+    expect(ev.filter((e) => e.type === 'hit')).toHaveLength(1);
+    const floor = ev.find((e) => e.type === 'fx' && e.name === 'floor');
+    expect(floor && floor.type === 'fx' ? -floor.pos!.z : NaN).toBeGreaterThan(4.5); // a long serve
+  });
+
   it('a net cord keeps the rally going', () => {
     const m = match({ controllers: { 0: 'ai', 2: 'human' } });
     m.forTest_launch(0, { pos: v3(0, 1.51, 0.01), vel: v3(0, 0, -2) });
@@ -235,8 +247,8 @@ describe('badminton match', () => {
       const { m, contact } = clearToHuman();
       stepFor(m, contact - 0.2);
       m.input(2, { kind: 'swing', ageSec: 0, power: 0.3, side: 'back' });
-      stepFor(m, 0.16);
-      m.input(2, { kind: 'swing', ageSec: 0, power: 0.9, side: 'fore' });
+      stepFor(m, 0.28); // the real swing came 0.16 s later but arrives 0.08 s after the contact
+      m.input(2, { kind: 'swing', ageSec: 0.12, power: 0.9, side: 'fore' });
       const hit = run(m, 0.3, (e) => e.type === 'hit').find((e) => e.type === 'hit');
       expect(hit).toBeDefined();
       expect(hit).not.toMatchObject({ quality: 'weak' });

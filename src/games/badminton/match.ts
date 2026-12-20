@@ -1,6 +1,6 @@
 import type { Difficulty, GameConfig, GameEvent, GameMatch, GameView, PlayerInput, Quality } from '../../core/game.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
-import { supersedes } from '../../core/windup.ts';
+import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
 import { B_AI, planAiServe, planAiShot, type BAiProfile } from './ai.ts';
 import { BCOURT, courtSign, isInCourt, isInServiceCourt, type BadmintonMode } from './court.ts';
@@ -204,6 +204,8 @@ export class BadmintonMatch implements GameMatch {
   /** An AI owner starts running to its contact only after its reaction time. */
   private pendingMove: { slot: number; at: number; target: Vec3 } | null = null;
   private pendingHuman: HumanSwing | null = null;
+  /** A serve swing that may be a wind-up, held until `until` for the real swing; `at` is when it serves. */
+  private pendingServe: { p: BPlayer; at: number; swingTime: number; power: number; side: 'fore' | 'back' | 'auto'; until: number } | null = null;
   /** Owners already told their swing was early for the current shuttle (stray motions repeat). */
   private readonly warnedEarly = new Set<number>();
 
@@ -339,8 +341,7 @@ export class BadmintonMatch implements GameMatch {
     const swingTime = this.t - i.ageSec;
     if (this.phase === 'serveWait') {
       if (p === this.server && swingTime >= this.serveWaitStart + SERVE.guard) {
-        const { shot, depth } = humanServe(i.power);
-        this.serve(p, shot, depth, Math.max(swingTime, this.t - SERVE.backdateMax), ev);
+        this.serveSwing(p, Math.max(swingTime, this.t - SERVE.backdateMax), swingTime, i.power, i.side, ev);
       }
       return;
     }
@@ -394,11 +395,15 @@ export class BadmintonMatch implements GameMatch {
     if (this.pendingMove && this.t >= this.pendingMove.at) this.applyPendingMove();
     switch (this.phase) {
       case 'serveWait':
-        if (this.isAi(this.server.slot) && this.t >= this.serveWaitStart + SERVE.aiDelay) this.aiServe(ev);
+        if (this.pendingServe && this.t >= this.pendingServe.until) this.releaseServe(ev);
+        else if (this.isAi(this.server.slot) && this.t >= this.serveWaitStart + SERVE.aiDelay) this.aiServe(ev);
         break;
       case 'rally':
         this.record();
-        if (this.pendingHuman && this.owner && this.t >= this.owner.contactTime) {
+        // A held swing that may be a wind-up waits WINDUP_HOLD_S past the contact for the real swing;
+        // the strike is back-dated to the contact either way.
+        if (this.pendingHuman && this.owner
+          && this.t >= this.owner.contactTime + (mayBeWindUp(this.pendingHuman.side, this.pendingHuman.power) ? WINDUP_HOLD_S : 0)) {
           const sw = this.pendingHuman;
           this.pendingHuman = null;
           this.humanHit(sw, ev);
@@ -440,6 +445,7 @@ export class BadmintonMatch implements GameMatch {
   private enterServeWait(): void {
     this.phase = 'serveWait';
     this.serveWaitStart = this.t;
+    this.pendingServe = null;
     this.flight = null;
     this.history = [];
     this.lastLatch = null;
@@ -462,6 +468,34 @@ export class BadmintonMatch implements GameMatch {
    * `p` serves at `at`: from its position at SERVE.height into the receiver's diagonal service
    * court, `depth` (0..1) across the shot's landing zone. Serve quality is always good.
    */
+  /**
+   * A human serve swing. One that may be a wind-up is held for WINDUP_HOLD_S so the real swing can
+   * take its place; the serve is still dated to the held swing's own time.
+   */
+  private serveSwing(p: BPlayer, at: number, swingTime: number, power: number, side: 'fore' | 'back' | 'auto', ev: GameEvent[]): void {
+    const held = this.pendingServe;
+    if (held) {
+      if (!supersedes({ ms: held.swingTime * 1000, side: held.side, power: held.power }, { ms: swingTime * 1000, side, power })) return;
+      this.pendingServe = { ...held, at, swingTime, power, side };
+      if (!mayBeWindUp(side, power)) this.releaseServe(ev);
+      return;
+    }
+    if (mayBeWindUp(side, power)) {
+      this.pendingServe = { p, at, swingTime, power, side, until: this.t + WINDUP_HOLD_S };
+      return;
+    }
+    const { shot, depth } = humanServe(power);
+    this.serve(p, shot, depth, at, ev);
+  }
+
+  private releaseServe(ev: GameEvent[]): void {
+    const held = this.pendingServe;
+    this.pendingServe = null;
+    if (!held) return;
+    const { shot, depth } = humanServe(held.power);
+    this.serve(held.p, shot, depth, held.at, ev);
+  }
+
   private serve(p: BPlayer, shot: BShot, depth: number, at: number, ev: GameEvent[]): void {
     const receiving = other(p.team);
     const halfWidth = this.mode === 'singles' ? BCOURT.singlesHalfWidth : BCOURT.doublesHalfWidth;

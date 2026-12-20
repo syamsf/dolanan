@@ -120,6 +120,12 @@ class SwingDetectorTest {
         assertEquals(700.0, swing.t, 0.0)
     }
 
+    @Test fun strongerOppositeSwingLaterThanAWindUpIsStillTheArmComingBack() {
+        val soft = trace(600.0, BACK, 200, UP, 0) // peak at 400
+        val hardReturn = trace(1200.0, FORE, 200, UP, 800) // peak at 1200: 800 ms later
+        assertEquals(listOf("back"), run(soft + hardReturn).map { it.side })
+    }
+
     @Test fun faceTiltAtContactPicksLobAndSlice() {
         // Roll about the screen normal keeps the face where it was; forehand axis = that roll.
         val cal = Calibration(UP, Vec3(0.0, 0.0, 1.0))
