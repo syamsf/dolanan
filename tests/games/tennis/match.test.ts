@@ -70,22 +70,23 @@ function contact(m: Match, slot: number): Contact & { at: number } {
 const contactTime = (m: Match, slot: number): number => contact(m, slot).at;
 
 describe('match', () => {
-  it('a phone swing with aim steers the ball for team 1 too', () => {
+  it('a phone swing\u2019s face aim no longer steers the ball: timing does', () => {
     const vx = (aim: number): number => {
-      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 6 }); // slot 2 is team 1; seed chosen so the contact is not at the court edge, where full aim would still point inward
+      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 6 }); // slot 2 is team 1
       const ev: MatchEvent[] = [];
       expect(untilOwner(m, 2, ev)).toBe(true);
       // Right after the serve the receiver's contact isn't predictable yet: let the ball bounce in.
       while (predictContact(m.view.ball!, m.view.players.find((p) => p.slot === 2)!) === null) ev.push(...m.step(STEP));
       const tc = contactTime(m, 2);
       while (m.time < tc - 0.01) ev.push(...m.step(STEP));
-      m.input(2, { kind: 'swing', ageSec: m.time - tc, power: 0.7, side: 'auto', shot: 'flat', aim });
+      // A phone still sends its face angle; the match ignores it (calibration still records it).
+      const swing = { kind: 'swing', ageSec: m.time - tc, power: 0.7, side: 'auto', shot: 'flat', aim } as const;
+      m.input(2, swing);
       const out = run(m, 0.2, (e) => e.type === 'hit' && e.slot === 2);
       expect(hitsFrom(out, 2)).toHaveLength(1);
       return m.view.ball!.vel.x;
     };
-    expect(vx(AIM.fullDeg)).toBeGreaterThan(0);
-    expect(vx(-AIM.fullDeg)).toBeLessThan(0);
+    expect(vx(AIM.fullDeg)).toBeCloseTo(vx(-AIM.fullDeg), 9);
   });
 
   it('AI vs AI singles match finishes', () => {

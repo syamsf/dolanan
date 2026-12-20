@@ -18,7 +18,7 @@ const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 function toTennisInput(i: CoreInput): PlayerInput {
   if (i.kind === 'serveReady') return i;
   const shot: ShotType = i.shot !== undefined && SHOTS.includes(i.shot) ? (i.shot as ShotType) : 'flat';
-  return { kind: 'swing', ageSec: i.ageSec, arrivedMs: i.arrivedMs, power: i.power, side: i.side, shot, aim: i.aim };
+  return { kind: 'swing', ageSec: i.ageSec, arrivedMs: i.arrivedMs, power: i.power, side: i.side, shot };
 }
 
 function toGameEvents(e: MatchEvent): GameEvent[] {
