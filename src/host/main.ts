@@ -280,7 +280,7 @@ function onServer(m: ServerToHost): void {
       cal?.save.reply(calibrationSavedText(m)); // ends the run and redraws, if this run's file was sent
       break;
     case 'aim':
-      aims.loaded(m.game, m.phoneId, m.profile);
+      aims.loaded(m.game, m.phoneId, m.profile, m.failed === true);
       break;
     case 'aimSaved':
       if (cal && cal.clientId === m.phoneId && cal.game.id === m.game) {

@@ -25,8 +25,12 @@ export function dbConfig(env: Record<string, string>, database?: string): PoolCo
   const password = env.POSTGRES_PASSWORD;
   if (!user || !password) return null;
   const port = Number(env.DB_PORT) || DEFAULT_DB_PORT;
-  // Fail fast when the container is not running: the relay then saves files only.
-  return { host: '127.0.0.1', port, user, password, database: database ?? env.POSTGRES_DB ?? user, connectionTimeoutMillis: 2000, max: 4 };
+  // Fail fast when the container is not running, and give up on a stuck query (a paused container, a
+  // lock held by an open psql session) well inside the host's 10 s wait, so no pool client is held for good.
+  return {
+    host: '127.0.0.1', port, user, password, database: database ?? env.POSTGRES_DB ?? user,
+    connectionTimeoutMillis: 2000, max: 4, query_timeout: 3000, statement_timeout: 3000, lock_timeout: 2000,
+  };
 }
 
 /** Applied on first use; safe to run again. */
@@ -56,20 +60,23 @@ CREATE TABLE IF NOT EXISTS calibration_runs (
   data     jsonb NOT NULL
 );
 CREATE INDEX IF NOT EXISTS calibration_runs_game_saved ON calibration_runs (game, saved_at);
--- One row per recorded swing, for analysis.
+-- One row per recorded swing, for analysis. Every array and cast is guarded, so one run with an
+-- unexpected shape reads as nulls or no rows instead of making the whole view fail.
 CREATE OR REPLACE VIEW calibration_swings AS
 SELECT r.id AS run_id, r.game, r.phone_id, r.name, r.saved_at,
        st.ord AS step_no, st.step->>'id' AS step, sw.ord AS swing_no,
        sw.swing->>'side' AS side,
-       (sw.swing->>'power')::double precision AS power,
+       CASE WHEN jsonb_typeof(sw.swing->'power') = 'number' THEN (sw.swing->>'power')::double precision END AS power,
        sw.swing->>'read' AS read,
-       (sw.swing->>'ok')::boolean AS ok,
-       (sw.swing->>'point')::double precision AS point,
-       (sw.swing->>'tip')::double precision AS tip,
+       CASE WHEN jsonb_typeof(sw.swing->'ok') = 'boolean' THEN (sw.swing->>'ok')::boolean END AS ok,
+       CASE WHEN jsonb_typeof(sw.swing->'point') = 'number' THEN (sw.swing->>'point')::double precision END AS point,
+       CASE WHEN jsonb_typeof(sw.swing->'tip') = 'number' THEN (sw.swing->>'tip')::double precision END AS tip,
        sw.swing
 FROM calibration_runs r
-CROSS JOIN LATERAL jsonb_array_elements(r.data->'steps') WITH ORDINALITY AS st(step, ord)
-CROSS JOIN LATERAL jsonb_array_elements(st.step->'swings') WITH ORDINALITY AS sw(swing, ord);
+CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps') = 'array' THEN r.data->'steps' ELSE '[]'::jsonb END)
+  WITH ORDINALITY AS st(step, ord)
+CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.step->'swings') = 'array' THEN st.step->'swings' ELSE '[]'::jsonb END)
+  WITH ORDINALITY AS sw(swing, ord);
 `;
 
 export interface Store {

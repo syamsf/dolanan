@@ -414,7 +414,7 @@ describe('Relay with the database', () => {
     const a = room(store);
     send(a.relay, a.host, { type: 'loadAim', game: 'tennis', phoneId: 'c1' });
     await flush();
-    expect(a.host.last()).toEqual({ type: 'aim', game: 'tennis', phoneId: 'c1', profile: null });
+    expect(a.host.last()).toEqual({ type: 'aim', game: 'tennis', phoneId: 'c1', profile: null, failed: true });
     const b = room(undefined);
     send(b.relay, b.host, { type: 'loadAim', game: 'tennis', phoneId: 'c1' });
     await flush();

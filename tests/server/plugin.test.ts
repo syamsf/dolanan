@@ -289,6 +289,7 @@ describe('openStore', () => {
       const opened = openStore(root);
       expect(opened).not.toBeNull();
       await opened!.close();
+      await expect(opened!.close()).resolves.toBeUndefined(); // a second close (a Vite restart) must not reject and crash the server
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

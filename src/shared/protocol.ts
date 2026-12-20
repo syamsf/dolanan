@@ -66,7 +66,8 @@ export type ServerToHost =
   /** `stored`: whether the run also went into the database (absent when the relay has none). */
   | { type: 'calibrationSaved'; path: string; stored?: boolean }
   | { type: 'calibrationError'; reason: 'tooBig' | 'unavailable' | 'writeFailed' | 'tooSoon' | 'full'; stored?: boolean }
-  | { type: 'aim'; game: string; phoneId: string; profile: AimAngles | null }
+  /** failed: the database was asked and did not answer, as opposed to holding no aim for the phone. */
+  | { type: 'aim'; game: string; phoneId: string; profile: AimAngles | null; failed?: true }
   | { type: 'aimSaved'; game: string; phoneId: string; ok: boolean };
 
 // server -> phone

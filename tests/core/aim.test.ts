@@ -80,6 +80,14 @@ describe('AimCache', () => {
     expect(c.known('tennis', 'c2')).toBe(true);
   });
 
+  it('asks again after a failed load, so a database started later is still used', () => {
+    const c = new AimCache();
+    c.loaded('tennis', 'c1', null, true);
+    expect(c.known('tennis', 'c1')).toBe(false);
+    c.loaded('tennis', 'c1', p);
+    expect(c.get('tennis', 'c1')).toEqual(p);
+  });
+
   it('lets a late database reply not undo an aim this host just learned', () => {
     const c = new AimCache();
     c.learned('tennis', 'c1', p);

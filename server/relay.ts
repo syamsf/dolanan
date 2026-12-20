@@ -194,14 +194,15 @@ export class Relay {
     })();
   }
 
-  /** A joined phone's aim for the host; null without a database or when it fails. */
+  /** A joined phone's aim for the host; null without a database, and null marked failed when the database fails. */
   private async loadAim(conn: Conn, room: Room, game: string, phoneId: string): Promise<void> {
     if (!room.phones.has(phoneId)) return;
     let profile: AimAngles | null = null;
+    let failed = false;
     if (this.store) {
-      try { profile = await this.store.loadAim(game, phoneId); } catch (err) { dbWarn(err); }
+      try { profile = await this.store.loadAim(game, phoneId); } catch (err) { failed = true; dbWarn(err); }
     }
-    this.send(conn, { type: 'aim', game, phoneId, profile });
+    this.send(conn, { type: 'aim', game, phoneId, profile, ...(failed ? { failed: true as const } : {}) });
   }
 
   /** Saves (or drops) a joined phone's aim under the name it joined with, at most once per SAVE_INTERVAL_MS. */

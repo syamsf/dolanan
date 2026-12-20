@@ -88,7 +88,8 @@ export function openStore(root: string): { store: Store; close: () => Promise<vo
   const pool = new pg.Pool(cfg);
   // an idle client that loses its connection emits here; without a listener it would crash the server
   pool.on('error', (err) => console.warn(`[db] ${err.message}`));
-  return { store: pgStore(pool), close: () => pool.end() };
+  let closing: Promise<void> | null = null; // pool.end() rejects when called twice; an unhandled rejection would end the server
+  return { store: pgStore(pool), close: () => (closing ??= pool.end().catch(() => {})) };
 }
 
 const HOST_RE = /^[A-Za-z0-9.-]+(?::(\d{1,5}))?$/;

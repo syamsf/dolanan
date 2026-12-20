@@ -73,9 +73,12 @@ export class AimCache {
 
   get(game: string, phoneId: string): AimProfile | null { return this.aims.get(this.key(game, phoneId)) ?? null; }
 
-  /** The database's answer. It never replaces one already known, so a late reply cannot undo a calibration. */
-  loaded(game: string, phoneId: string, profile: AimProfile | null): void {
-    if (!this.known(game, phoneId)) this.aims.set(this.key(game, phoneId), profile);
+  /**
+   * The database's answer. It never replaces one already known, so a late reply cannot undo a
+   * calibration. A failed load is not an answer: the phone stays unknown and is asked about again.
+   */
+  loaded(game: string, phoneId: string, profile: AimProfile | null, failed = false): void {
+    if (!failed && !this.known(game, phoneId)) this.aims.set(this.key(game, phoneId), profile);
   }
 
   /** What a calibration on this host just learned: a profile, or null when it dropped one. */

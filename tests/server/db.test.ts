@@ -14,10 +14,10 @@ describe('parseEnv', () => {
 describe('dbConfig', () => {
   const env = { POSTGRES_USER: 'game', POSTGRES_PASSWORD: 'pw', POSTGRES_DB: 'game', DB_PORT: '55432' };
 
-  it('connects to this laptop only, on the published port, failing fast when the database is down', () => {
+  it('connects to this laptop only, on the published port, failing fast when the database is down or stuck', () => {
     expect(dbConfig(env)).toEqual({
       host: '127.0.0.1', port: 55432, user: 'game', password: 'pw', database: 'game',
-      connectionTimeoutMillis: 2000, max: 4,
+      connectionTimeoutMillis: 2000, max: 4, query_timeout: 3000, statement_timeout: 3000, lock_timeout: 2000,
     });
     expect(dbConfig(env, 'game_test')?.database).toBe('game_test');
   });
@@ -76,6 +76,20 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
       { game: 'tennis', phone_id: 'phone-1', step: 'forehand', swing_no: '1', side: 'fore', power: 0.9, read: 'fore', ok: true, point: 12.5 },
       { game: 'tennis', phone_id: 'phone-1', step: 'forehand', swing_no: '2', side: 'back', power: 0.2, read: 'back', ok: false, point: null },
       { game: 'tennis', phone_id: 'phone-1', step: 'aim-left', swing_no: '1', side: 'fore', power: 1, read: 'direction \u221225\u00b0', ok: null, point: -25 },
+    ]);
+  });
+
+  it('keeps the swing view readable when a stored run has an unexpected shape', async () => {
+    const store = pgStore(pool); // room for these six runs
+    for (const data of [{ steps: {} }, { steps: 'x' }, { steps: [{ id: 'a', swings: { side: 'fore' } }] }, { steps: [7] }, {}]) {
+      expect(await store.saveRun({ game: 'tennis', phoneId: null, name: 'x', file: null, data: JSON.stringify(data) })).toBe(true);
+    }
+    const odd = { steps: [{ id: 'b', swings: [{ side: 'fore', power: 'hard', ok: 'yes', point: true, tip: '3' }, 5] }] };
+    expect(await store.saveRun({ game: 'tennis', phoneId: null, name: 'x', file: null, data: JSON.stringify(odd) })).toBe(true);
+    const rows = (await pool.query('SELECT step, swing_no, side, power, ok, point, tip FROM calibration_swings ORDER BY swing_no')).rows;
+    expect(rows).toEqual([
+      { step: 'b', swing_no: '1', side: 'fore', power: null, ok: null, point: null, tip: null },
+      { step: 'b', swing_no: '2', side: null, power: null, ok: null, point: null, tip: null },
     ]);
   });
 
