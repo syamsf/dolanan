@@ -172,4 +172,41 @@ class MotionPipelineTest {
         assertTrue(follows[0].follow != null)
         assertTrue(out.indexOf(follows[0]) > out.indexOf(swing))
     }
+
+    /**
+     * A second swing starts while the first one's follow-through is still being tracked. The follow
+     * can outlast the refractory window only across a gap in the samples, so the trace drops the
+     * samples between 300 ms and 360 ms after the first peak.
+     */
+    @Test fun interruptedFollowStillEmitsOneSwingFollowPerSwing() {
+        val p = MotionPipeline(CAL.copy(forwardDeg = 0.0), anchoredAt = 0.0, leftHanded = { false })
+        val axis = Vec3(0.0, 0.0, -1.0)
+        fun at(t: Int, mag: Double) = mk(t.toDouble(), axis, mag, pose(45.0)).copy(rot = Quat(1.0, 0.0, 0.0, 0.0))
+        val first = trace(1000.0, axis, 200, pose(45.0)).map { it.copy(rot = Quat(1.0, 0.0, 0.0, 0.0)) }
+            .filter { it.t <= 450.0 } // the first swing ends at 450 (peak at 400)
+        val keepTurning = (460..690 step 10).map { at(it, 300.0) } // above the follow's settle rate, below a swing start
+        val second = listOf(at(760, 1000.0), at(770, 800.0), at(780, 500.0)) // starts after the 350 ms refractory
+        val idle = (790..1200 step 10).map { at(it, 0.0) }
+        val out = (first + keepTurning + second + idle).flatMap { p.push(it, null, true) }
+        val swings = out.filterIsInstance<PhoneMsg.Swing>()
+        val follows = out.filterIsInstance<PhoneMsg.SwingFollow>()
+        assertEquals(2, swings.size)
+        assertEquals(400.0, swings[0].t, 0.0)
+        assertEquals(760.0, swings[1].t, 0.0)
+        assertEquals(2, follows.size)
+        assertEquals(swings[0].t, follows[0].t, 0.0)
+        assertEquals(null, follows[0].follow)
+        assertEquals(null, follows[0].tipEnd)
+        assertEquals(swings[1].t, follows[1].t, 0.0)
+        assertTrue(follows[1].follow != null && follows[1].tipEnd != null)
+        assertTrue(out.indexOf(follows[0]) < out.indexOf(swings[1]))
+    }
+
+    @Test fun finiteOrNullDropsNaNAndInfinity() {
+        assertEquals(1.5, 1.5.finiteOrNull()!!, 0.0)
+        assertEquals(null, Double.NaN.finiteOrNull())
+        assertEquals(null, Double.POSITIVE_INFINITY.finiteOrNull())
+        assertEquals(null, Double.NEGATIVE_INFINITY.finiteOrNull())
+        assertEquals(null, (null as Double?).finiteOrNull())
+    }
 }

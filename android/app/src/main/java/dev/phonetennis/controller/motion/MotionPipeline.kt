@@ -5,6 +5,9 @@ import dev.phonetennis.controller.protocol.SwingDbg
 import kotlin.math.abs
 import kotlin.math.asin
 
+/** This value if finite, else null: JSON has no NaN or infinity, and encoding one would throw. */
+internal fun Double?.finiteOrNull(): Double? = this?.takeIf { it.isFinite() }
+
 class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, anchoredAt: Double? = null) {
     companion object {
         const val SUPPRESS_AFTER_TOSS_MS = 250.0
@@ -26,7 +29,7 @@ class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, an
      * contact, so the orientation is carried on here from its last tracked value until the rotation
      * settles (under FOLLOW_END_DPS) or FOLLOW_MAX_MS after the peak.
      */
-    private class Follow(var q: Quat, var t: Double, val peakT: Double, val swingT: Double)
+    private class Follow(var q: Quat, var t: Double, /** the swing's `t` (its peak) */ val peakT: Double)
     private var follow: Follow? = null
 
     /** Re-centres the aim forward while the phone rests; for the Waiting screen. */
@@ -65,9 +68,11 @@ class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, an
             val dbg = if (debug) {
                 val z = aim.screenNormal(it.contact)
                 SwingDbg(
-                    peak = it.peakDps, tilt = it.tiltDeg, faceElev = it.faceElevDeg, elev = it.elevDeg,
-                    zHeading = z?.heading, zHoriz = z?.horizontal, faceAt = faceAt, travel = travel,
-                    tipDir = tipDir, fwd = aim.forwardDeg, anchored = aim.anchored,
+                    peak = it.peakDps.finiteOrNull(), tilt = it.tiltDeg.finiteOrNull(),
+                    faceElev = it.faceElevDeg.finiteOrNull(), elev = it.elevDeg.finiteOrNull(),
+                    zHeading = z?.heading.finiteOrNull(), zHoriz = z?.horizontal.finiteOrNull(),
+                    faceAt = faceAt.finiteOrNull(), travel = travel.finiteOrNull(),
+                    tipDir = tipDir.finiteOrNull(), fwd = aim.forwardDeg.finiteOrNull(), anchored = aim.anchored,
                 )
             } else null
             out.add(PhoneMsg.Swing(it.t, it.power, side, it.shot, aimDeg, tipDeg, dbg))
@@ -80,7 +85,7 @@ class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, an
                     "tipDir=${fmt(tipDir)}",
             )
             val end = it.trackEnd
-            follow = if (end != null && (debug || onDebug != null)) Follow(end, it.trackEndT, it.t, it.t) else null
+            follow = if (end != null && (debug || onDebug != null)) Follow(end, it.trackEndT, it.t) else null
         }
         return out
     }
@@ -93,7 +98,7 @@ class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, an
         if (swings.inSwing) {
             follow = null
             onDebug?.invoke("follow follow=none tipEnd=none")
-            if (debug) out.add(PhoneMsg.SwingFollow(f.swingT))
+            if (debug) out.add(PhoneMsg.SwingFollow(f.peakT))
             return
         }
         val slow = Vec3(s.b, s.g, s.a).length() < FOLLOW_END_DPS
@@ -106,7 +111,7 @@ class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, an
             val top = f.q.rotate(Vec3(0.0, 1.0, 0.0))
             val tipEnd = Math.toDegrees(asin(top.z.coerceIn(-1.0, 1.0)))
             val followDeg = aim.relHeading(top)
-            if (debug) out.add(PhoneMsg.SwingFollow(f.swingT, followDeg, tipEnd))
+            if (debug) out.add(PhoneMsg.SwingFollow(f.peakT, followDeg.finiteOrNull(), tipEnd.finiteOrNull()))
             onDebug?.invoke("follow follow=${fmt(followDeg)} tipEnd=${fmt(tipEnd)}")
         }
     }
