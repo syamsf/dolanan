@@ -1,4 +1,5 @@
 import type { Game, GameRules } from '../../core/game.ts';
+import { badmintonCalibration } from './calibration.ts';
 import { BadmintonMatch } from './match.ts';
 import { createBadmintonScene } from './render/scene.ts';
 
@@ -11,6 +12,7 @@ export const badmintonRules: GameRules = {
   lengthTitle: 'Points',
   serve: 'swing',
   createMatch: (c) => new BadmintonMatch(c),
+  calibration: badmintonCalibration,
 };
 
 export const badminton: Game = { ...badmintonRules, createScene: createBadmintonScene };

@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import type { CalInput } from '../../../src/core/calibration.ts';
+import { badminton } from '../../../src/games/badminton/index.ts';
+import { badmintonCalibration as cal } from '../../../src/games/badminton/calibration.ts';
+
+const step = (id: string) => cal.steps.find((s) => s.id === id)!;
+const input = (o: Partial<CalInput>): CalInput => ({ power: 0.5, side: 'auto', toss: false, ...o });
+
+describe('badmintonCalibration', () => {
+  it('lists 10 steps in order', () => {
+    expect(cal.steps.map((s) => s.id)).toEqual([
+      'serve-short', 'serve-long', 'overhead-hard', 'overhead-soft', 'waist',
+      'underhand-hard', 'underhand-soft', 'aim-left', 'aim-middle', 'aim-right',
+    ]);
+    expect(cal.steps.map((s) => s.count)).toEqual([4, 4, 4, 4, 4, 4, 4, 5, 5, 5]);
+    expect(cal.steps.every((s) => s.kind === 'swing')).toBe(true);
+    expect(Object.keys(cal.thresholds)).toEqual(['TIP', 'POWER', 'HEIGHT']);
+  });
+  it('reads shot steps', () => {
+    expect(cal.read(step('overhead-hard'), input({ tip: 60, power: 0.8 }))).toEqual({ label: 'smash', ok: true });
+    expect(cal.read(step('overhead-hard'), input({ tip: 60, power: 0.3 }))).toEqual({ label: 'clear', ok: false });
+    expect(cal.read(step('waist'), input({ tip: 10 }))).toEqual({ label: 'drive', ok: true });
+    expect(cal.read(step('underhand-soft'), input({ tip: -60, power: 0.2 }))).toEqual({ label: 'drop', ok: true });
+    expect(cal.read(step('underhand-hard'), input({ tip: -40, power: 0.7 }))).toEqual({ label: 'lift', ok: true });
+    expect(cal.read(step('waist'), input({}))).toEqual({ label: '?', ok: false });
+  });
+  it('reads serves', () => {
+    expect(cal.read(step('serve-short'), input({ power: 0.3 }))).toEqual({ label: 'serveShort', ok: true });
+    expect(cal.read(step('serve-short'), input({ power: 0.8 }))).toEqual({ label: 'serveLong', ok: false });
+    expect(cal.read(step('serve-long'), input({ power: 0.8 }))).toEqual({ label: 'serveLong', ok: true });
+  });
+  it('records aim steps', () => {
+    expect(cal.read(step('aim-left'), input({ aim: -1 }))).toEqual({ label: 'recorded', ok: null });
+  });
+  it('is on the game', () => {
+    expect(badminton.calibration).toBeDefined();
+  });
+});
