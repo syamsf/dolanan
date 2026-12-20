@@ -264,3 +264,50 @@ class Calibrator {
         return Calibration(avgGrav(neutral), Vec3(r.x / l, r.y / l, r.z / l), forwardFromHold(neutral.mapNotNull { it.rot }))
     }
 }
+
+object SetupConfig {
+    /** Below this the phone counts as still while the player settles into their grip. */
+    const val SETTLE_DPS = 80.0
+    /** How long the phone must be still after the hold before the forehand is watched for. */
+    const val SETTLE_MS = 400.0
+    /**
+     * How long after the swing begins the strongest turn is taken as the forehand. Long enough that
+     * the forehand after a brisk backswing (up to ~0.55 s after it in calibration) is inside.
+     */
+    const val PEAK_WINDOW_MS = 1200.0
+}
+
+/**
+ * The forehand part of setup. Motion right after the hold (turning the phone into the grip) is not
+ * watched: the phone must first be still for SETTLE_MS. Then the strongest turn over PEAK_WINDOW_MS
+ * from the first one past START_DPS is the forehand, so a weaker backswing before it does not win.
+ */
+class ForehandWindow(private val calibrator: Calibrator) {
+    var armed = false
+        private set
+    private var stillSince = Double.NaN
+    private var firstT = Double.NaN
+
+    /** A swing has started since arming. */
+    val swingSeen: Boolean get() = !firstT.isNaN()
+
+    /** Feeds one sample; true once the forehand window has closed with a forehand captured. */
+    fun push(s: MotionSample): Boolean {
+        val mag = rotVec(s).length()
+        if (!armed) {
+            if (mag >= SetupConfig.SETTLE_DPS) {
+                stillSince = Double.NaN
+                return false
+            }
+            if (stillSince.isNaN()) stillSince = s.t
+            if (s.t - stillSince >= SetupConfig.SETTLE_MS) armed = true
+            return false
+        }
+        calibrator.pushForehand(s)
+        if (firstT.isNaN()) {
+            if (mag < SwingConfig.START_DPS) return false
+            firstT = s.t
+        }
+        return s.t - firstT >= SetupConfig.PEAK_WINDOW_MS && calibrator.result() != null
+    }
+}

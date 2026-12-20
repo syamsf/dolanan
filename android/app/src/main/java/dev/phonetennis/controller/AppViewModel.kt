@@ -13,6 +13,7 @@ import dev.phonetennis.controller.join.parseAddress
 import dev.phonetennis.controller.join.parseJoinLink
 import dev.phonetennis.controller.motion.Calibration
 import dev.phonetennis.controller.motion.Calibrator
+import dev.phonetennis.controller.motion.ForehandWindow
 import dev.phonetennis.controller.motion.MotionPipeline
 import dev.phonetennis.controller.motion.MotionSample
 import dev.phonetennis.controller.motion.steadyUpright
@@ -36,7 +37,8 @@ data class JoinForm(
 )
 
 /** Calibration progress shown on the Setup screen. */
-data class SetupProgress(val holding: Boolean = true, val hint: Boolean = false)
+/** Setup's stage: the hold, then settling into the grip (`armed` false), then the forehand. */
+data class SetupProgress(val holding: Boolean = true, val hint: Boolean = false, val armed: Boolean = false)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
@@ -191,7 +193,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private class SetupRun(val calibrator: Calibrator) {
         var t0 = Double.NaN
         var holdDone = Double.NaN
-        var firstSuccess = Double.NaN
+        val forehand = ForehandWindow(calibrator)
+        var armedAt = Double.NaN
     }
 
     private fun onSample(s: MotionSample) {
@@ -238,13 +241,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _setup.value = SetupProgress(holding = false)
             return
         }
-        run.calibrator.pushForehand(s)
-        val result = run.calibrator.result()
-        if (result != null && run.firstSuccess.isNaN()) run.firstSuccess = s.t
-        if (!run.firstSuccess.isNaN()) {
-            if (s.t - run.firstSuccess >= PEAK_WINDOW_MS) finishSetup(run, run.calibrator.result() ?: result!!, s.t)
-        } else if (s.t - run.holdDone >= HINT_AFTER_MS && !_setup.value.hint) {
-            _setup.value = SetupProgress(holding = false, hint = true)
+        val wasArmed = run.forehand.armed
+        if (run.forehand.push(s)) {
+            finishSetup(run, run.calibrator.result()!!, s.t)
+            return
+        }
+        if (!wasArmed && run.forehand.armed) {
+            run.armedAt = s.t
+            haptics.ready() // second buzz: now swing
+            _setup.value = SetupProgress(holding = false, armed = true)
+        } else if (run.forehand.armed && !run.forehand.swingSeen && s.t - run.armedAt >= HINT_AFTER_MS && !_setup.value.hint) {
+            _setup.value = SetupProgress(holding = false, hint = true, armed = true)
         }
     }
 
@@ -267,7 +274,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val HOLD_MS = 1000.0
         /** `adb logcat -s PhoneTennis` shows swings, aim and forward changes. */
         const val LOG_TAG = "PhoneTennis"
-        const val PEAK_WINDOW_MS = 600.0
         const val HINT_AFTER_MS = 5000.0
     }
 }

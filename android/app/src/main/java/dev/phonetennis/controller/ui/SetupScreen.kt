@@ -14,11 +14,19 @@ fun SetupScreen(vm: AppViewModel) {
     val p by vm.setup.collectAsState()
     Screen {
         Text(
-            if (p.holding) "Hold still like a racket, screen facing the TV" else "Now swing a forehand",
+            when {
+                p.holding -> "Hold still like a racket, screen facing the TV"
+                !p.armed -> "Get into your grip and pause"
+                else -> "Now swing a forehand"
+            },
             style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
         )
         Text(
-            if (p.holding) "Turn the screen to face the TV and hold still. The phone buzzes when it's done." else "Swing it like you're hitting the ball",
+            when {
+                p.holding -> "Turn the screen to face the TV and hold still. The phone buzzes when it's done."
+                !p.armed -> "Hold the phone the way you play and keep still. It buzzes again when it's ready."
+                else -> "Swing it like you're hitting the ball"
+            },
             textAlign = TextAlign.Center,
         )
         if (p.hint) Text("Didn't catch that — swing a bit harder", color = Warn, textAlign = TextAlign.Center)
