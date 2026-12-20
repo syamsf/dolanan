@@ -6,17 +6,40 @@ import { simulateShuttle, type Shuttle } from '../../../src/games/badminton/shut
 import {
   CAP,
   ZONE,
+  TIP,
   dirX,
+  hitZone,
   pickShot,
+  tipZone,
   resolveShot,
   solveShuttle,
   type BShot,
 } from '../../../src/games/badminton/shots.ts';
 
+describe('hitZone: the shuttle\u2019s height picks the zone, the tip only near a boundary', () => {
+  it.each([
+    // well above or below a line: height alone
+    [-40, 3.0, 'overhead'], [60, 0.5, 'underhand'], [60, 1.6, 'middle'], [-40, 1.6, 'middle'],
+    // within NEAR of the overhead line (2.2 m)
+    [60, 2.3, 'overhead'], [0, 2.3, 'middle'], [60, 2.0, 'overhead'], [0, 2.0, 'middle'],
+    // within NEAR of the underhand line (1.0 m)
+    [-40, 1.1, 'underhand'], [0, 1.1, 'middle'], [-40, 0.8, 'underhand'], [0, 0.8, 'middle'],
+    // no tip: the height lines alone
+    [undefined, 2.3, 'overhead'], [undefined, 2.1, 'middle'], [undefined, 0.9, 'underhand'],
+  ] as const)('hitZone(%s, %s) = %s', (tip, y, zone) => {
+    expect(hitZone(tip, y)).toBe(zone);
+  });
+
+  it('tipZone is the phone\u2019s own read', () => {
+    expect([tipZone(TIP.over), tipZone(TIP.over - 1), tipZone(TIP.under), tipZone(TIP.under - 1)]).toEqual(['overhead', 'middle', 'middle', 'underhand']);
+  });
+});
+
 describe('pickShot', () => {
   it.each([
-    [60, 0.8, 2.5, 'smash'], [60, 0.3, 2.5, 'clear'], [60, 0.8, 1.5, 'clear'],
+    [60, 0.8, 2.5, 'smash'], [60, 0.3, 2.5, 'clear'], [60, 0.8, 1.5, 'drive'],
     [0, 0.9, 1.2, 'drive'], [-40, 0.7, 0.6, 'lift'], [-40, 0.2, 0.6, 'drop'],
+    [-40, 0.9, 3.0, 'smash'], [60, 0.7, 0.5, 'lift'],
     [undefined, 0.8, 2.5, 'smash'], [undefined, 0.4, 1.5, 'drive'], [undefined, 0.3, 0.5, 'drop'],
   ] as const)('pickShot(%s, %s, %s) = %s', (tip, power, y, shot) => {
     expect(pickShot(tip, power, y)).toBe(shot);

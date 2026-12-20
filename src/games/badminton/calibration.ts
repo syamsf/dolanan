@@ -1,5 +1,5 @@
 import type { CalDemo, CalInput, CalRead, CalStep, Calibration } from '../../core/calibration.ts';
-import { HEIGHT, POWER, TIP, pickShot, type BShot } from './shots.ts';
+import { HEIGHT, POWER, TIP, shotFor, tipZone, type BShot } from './shots.ts';
 
 const swing = (id: string, text: string, demo: CalDemo, count = 4): CalStep => ({ id, text, count, kind: 'swing', demo });
 const fore = (motion: CalDemo['motion'], pace: CalDemo['pace'], aim?: CalDemo['aim']): CalDemo =>
@@ -36,7 +36,8 @@ function read(step: CalStep, input: CalInput): CalRead {
     return { label, ok: label === want };
   }
   if (input.tip === undefined) return { label: '?', ok: false };
-  const label = pickShot(input.tip, input.power, HEIGHT.overhead);
+  // The phone's own read: calibration has no shuttle, so the tip stands in for the height.
+  const label = shotFor(tipZone(input.tip), input.power, HEIGHT.overhead);
   return { label, ok: label === want };
 }
 

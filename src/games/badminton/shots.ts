@@ -38,16 +38,40 @@ export type BQuality = 'perfect' | 'good' | 'weak';
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * clamp(t, 0, 1);
 
+/** Where the racket meets the shuttle: above the head, in front of the body, or below the hip. */
+export type Zone = 'overhead' | 'middle' | 'underhand';
+/** Within this many metres of a height line, the phone's tip decides the zone. */
+export const NEAR = 0.25;
+
+/** The zone the phone's tip alone says. */
+export function tipZone(tip: number): Zone {
+  return tip >= TIP.over ? 'overhead' : tip < TIP.under ? 'underhand' : 'middle';
+}
+
 /**
- * Shot from the swing tip and power. Without a tip the contact height stands in:
- * above `overhead` reads as an overhead swing, below `underhand` as an underhand one.
+ * The zone for a hit. The shuttle's height decides, as it does in the real game: calibration found
+ * no phone signal that tells an underhand swing from a waist one. Only within NEAR of a height line
+ * does the tip choose, between the two zones on either side of it. With no tip, the lines alone.
  */
-export function pickShot(tip: number | undefined, power: number, contactY: number): BShot {
-  const overhead = tip === undefined ? contactY > HEIGHT.overhead : tip >= TIP.over;
-  const underhand = tip === undefined ? contactY < HEIGHT.underhand : tip < TIP.under;
-  if (overhead) return power >= POWER.smash && contactY >= HEIGHT.smashMin ? 'smash' : 'clear';
-  if (underhand) return power >= POWER.lift ? 'lift' : 'drop';
+export function hitZone(tip: number | undefined, contactY: number): Zone {
+  if (tip === undefined) return contactY > HEIGHT.overhead ? 'overhead' : contactY < HEIGHT.underhand ? 'underhand' : 'middle';
+  if (contactY >= HEIGHT.overhead + NEAR) return 'overhead';
+  if (contactY <= HEIGHT.underhand - NEAR) return 'underhand';
+  if (contactY > HEIGHT.overhead - NEAR) return tip >= TIP.over ? 'overhead' : 'middle';
+  if (contactY < HEIGHT.underhand + NEAR) return tip < TIP.under ? 'underhand' : 'middle';
+  return 'middle';
+}
+
+/** The shot for a zone and power; a smash also needs the contact high enough. */
+export function shotFor(zone: Zone, power: number, contactY: number): BShot {
+  if (zone === 'overhead') return power >= POWER.smash && contactY >= HEIGHT.smashMin ? 'smash' : 'clear';
+  if (zone === 'underhand') return power >= POWER.lift ? 'lift' : 'drop';
   return 'drive';
+}
+
+/** Shot from the swing tip, power and contact height. */
+export function pickShot(tip: number | undefined, power: number, contactY: number): BShot {
+  return shotFor(hitZone(tip, contactY), power, contactY);
 }
 
 /** Timing sets the lateral aim as in tennis: early cross-court, late down the line. */
