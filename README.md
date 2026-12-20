@@ -26,6 +26,7 @@ Press Start on the title screen to reach the lobby:
 - **QR code and room code.** Players join by scanning the code (see Phones below).
 - **Game.** Tennis or Badminton. The court behind the lobby changes with your pick.
 - **Mode.** Solo (you against the AI), Versus (one player per side) or Doubles (up to four).
+  Calibrate runs a guided swing check instead of a match (see Calibrate below).
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 11, 15 or 21
   points (rally scoring, win by two).
@@ -55,6 +56,29 @@ one.
 Open the page with `?demo` added to the URL (for example `http://192.168.1.20:5173/?demo`), or
 `?demo=badminton` for badminton, to watch the AI play a doubles match on its own, restarting
 after each one. Click once on the page to enable sound.
+
+## Calibrate
+
+Calibrate is a lobby mode for tuning the swing reads, not a match. Pick it in **Mode** (it appears
+for games that support it) and seat one phone in P1. There is no AI and no ball. The laptop shows
+one instruction at a time, such as "OVERHEAD · HARD", "SERVE · toss then swing" or "Forehand
+aimed LEFT", with the last swing's readout and whether the game read it as asked. Each step moves
+on after its swings. Redo, Skip and Finish are buttons on the panel and keys:
+
+| Key | Action |
+| --- | --- |
+| R | Redo the current step |
+| S | Skip the current step |
+| F | Finish now and save what was collected |
+| Esc | Quit to the lobby without saving |
+
+At the end, or on Finish, the run is saved as JSON with every swing's raw values to
+`calibration/<game>-<YYYYMMDD-HHMMSS>.json` in the project folder. That folder is git-ignored, and
+the dev server does not serve it over HTTP. Saving needs `npm run dev`: a built or preview page
+cannot save.
+
+A keyboard player can run it too (useful for a dry run). The phone app must be reinstalled from the
+current build: Calibrate needs protocol v4, and an older app is told it is outdated.
 
 ## How shots work
 
