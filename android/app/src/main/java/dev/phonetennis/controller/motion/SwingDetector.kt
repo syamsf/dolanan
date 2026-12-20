@@ -38,7 +38,10 @@ object SwingConfig {
     const val TOPSPIN_POWER = 0.75
     const val PRE_MS = 150.0
     const val TIMEOUT_MS = 1000.0
-    /** A swing turning the opposite way within this long of the last one is the arm coming back. */
+    /**
+     * A weaker swing turning the opposite way within this long of the last one is the arm coming
+     * back. A stronger one is the real swing after a wind-up, and counts.
+     */
     const val RETURN_MS = 1200.0
 }
 
@@ -124,6 +127,7 @@ class SwingDetector(private val cal: Calibration) {
     private var blockedUntil = Double.NEGATIVE_INFINITY
     private var lastAxis: Vec3? = null
     private var lastPeakT = Double.NEGATIVE_INFINITY
+    private var lastPeakDps = 0.0
     private var suppressedUntil = Double.NEGATIVE_INFINITY
 
     // After a timeout or suppression, the rotation must fall below startDps before a new swing can begin.
@@ -134,6 +138,16 @@ class SwingDetector(private val cal: Calibration) {
         suppressedUntil = maxOf(suppressedUntil, tMs)
         active = null
         needRelease = true
+    }
+
+    /**
+     * True when this sample turns the opposite way to the last swing. The refractory only guards
+     * against counting one swing twice, so an opposite turn may start inside it: it is either the
+     * arm coming back (weaker, dropped in finish) or the real swing after a wind-up.
+     */
+    private fun turnsBack(s: MotionSample): Boolean {
+        val prev = lastAxis ?: return false
+        return (rotVec(s) dot prev) < 0
     }
 
     fun push(s: MotionSample): DetectedSwing? {
@@ -161,7 +175,7 @@ class SwingDetector(private val cal: Calibration) {
                     active = null
                     needRelease = true
                 }
-            } else if (mag >= SwingConfig.START_DPS && s.t >= blockedUntil && !needRelease) {
+            } else if (mag >= SwingConfig.START_DPS && !needRelease && (s.t >= blockedUntil || turnsBack(s))) {
                 val pre = history.filter { it.t >= s.t - SwingConfig.PRE_MS && it.t < s.t }
                 val na = Active(s.t, avgGrav(pre.ifEmpty { listOf(s) }), mag, s, null, s.t, null)
                 val window = pre + s
@@ -203,9 +217,10 @@ class SwingDetector(private val cal: Calibration) {
         blockedUntil = a.peakSample.t + SwingConfig.REFRACTORY_MS
         val axis = rotVec(a.peakSample)
         val prev = lastAxis
-        if (prev != null && a.peakSample.t - lastPeakT < SwingConfig.RETURN_MS && (axis dot prev) < 0) return null
+        if (prev != null && a.peakSample.t - lastPeakT < SwingConfig.RETURN_MS && (axis dot prev) < 0 && a.peak <= lastPeakDps) return null
         lastAxis = axis
         lastPeakT = a.peakSample.t
+        lastPeakDps = a.peak
         val g = a.startGrav.length()
         val elev = if (g == 0.0) 0.0 else Math.toDegrees(asin((a.startGrav.z / g).coerceIn(-1.0, 1.0)))
         return DetectedSwing(peakT, power, side, shot, contact, a.peak, tilt, elev, faceElev, contact?.let { tipElevation(it) },

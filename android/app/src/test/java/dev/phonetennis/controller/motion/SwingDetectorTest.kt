@@ -103,6 +103,20 @@ class SwingDetectorTest {
         assertEquals(listOf("fore", "back"), run(fore + lateBack).map { it.side })
     }
 
+    /** A brisk backswing (peak 600 at 400 ms) straight into a hard forehand (peak 1200 at 700 ms). */
+    private fun windUpThenSwing(): List<MotionSample> =
+        trace(600.0, BACK, 200, UP).filter { it.t < 600 } + trace(1200.0, FORE, 200, UP, 300).filter { it.t >= 600 }
+
+    @Test fun strongerOppositeSwingAfterAWindUpIsKept() {
+        assertEquals(listOf("back", "fore"), run(windUpThenSwing()).map { it.side })
+    }
+
+    @Test fun swingStartingInsideTheRefractoryAfterAWindUpKeepsItsPeak() {
+        val swing = run(windUpThenSwing()).last()
+        assertEquals(1.0, swing.power, 0.0)
+        assertEquals(700.0, swing.t, 0.0)
+    }
+
     @Test fun faceTiltAtContactPicksLobAndSlice() {
         // Roll about the screen normal keeps the face where it was; forehand axis = that roll.
         val cal = Calibration(UP, Vec3(0.0, 0.0, 1.0))
