@@ -5,7 +5,7 @@ import { connect, type AddressInfo } from 'node:net';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MAX_CALIBRATION_FILES, calibrationFileName, originAllowed, relayPlugin, writeCalibrationFile } from '../../server/plugin';
+import { MAX_CALIBRATION_FILES, calibrationFileName, openStore, originAllowed, relayPlugin, writeCalibrationFile } from '../../server/plugin';
 import { CalibrationFullError } from '../../server/relay';
 
 function open(url: string, origin?: string): Promise<{ ws: WebSocket; next: () => Promise<any> }> {
@@ -268,5 +268,29 @@ describe('writeCalibrationFile', () => {
     await expect(writeCalibrationFile(root, 'badminton', '3', at, 2)).rejects.toBeInstanceOf(CalibrationFullError);
     expect(existsSync(join(root, 'calibration/badminton-20261220-070509.json'))).toBe(false);
     expect(readdirSync(join(root, 'calibration'))).toHaveLength(2);
+  });
+});
+
+describe('openStore', () => {
+  it('is none without docker/.env, so the relay saves files only', () => {
+    const root = mkdtempSync(join(tmpdir(), 'pt-store-'));
+    try {
+      expect(openStore(root)).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('opens a pool from docker/.env without connecting yet', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pt-store-'));
+    try {
+      mkdirSync(join(root, 'docker'));
+      writeFileSync(join(root, 'docker', '.env'), 'POSTGRES_USER=game\nPOSTGRES_PASSWORD=pw\nPOSTGRES_DB=game\nDB_PORT=1\n');
+      const opened = openStore(root);
+      expect(opened).not.toBeNull();
+      await opened!.close();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

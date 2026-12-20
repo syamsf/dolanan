@@ -1,9 +1,11 @@
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
+import pg from 'pg';
 import type { Connect, Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { dbConfig, parseEnv, pgStore, type Store } from './db.ts';
 import { joinPageHtml } from './join-page.ts';
 import { CalibrationFullError, MAX_CALIBRATION_BYTES, Relay, type Conn } from './relay.ts';
 
@@ -69,6 +71,26 @@ export function originAllowed(origin: string | undefined, host: string | undefin
   }
 }
 
+/**
+ * The database store from `root`/docker/.env, or null when there is no such file or it names no user
+ * and password; then the relay saves files only. The pool connects on first use, so a database that
+ * is down costs nothing here: each request then fails and the relay answers without it.
+ */
+export function openStore(root: string): { store: Store; close: () => Promise<void> } | null {
+  let text: string;
+  try {
+    text = readFileSync(join(root, 'docker', '.env'), 'utf8');
+  } catch {
+    return null;
+  }
+  const cfg = dbConfig(parseEnv(text));
+  if (!cfg) return null;
+  const pool = new pg.Pool(cfg);
+  // an idle client that loses its connection emits here; without a listener it would crash the server
+  pool.on('error', (err) => console.warn(`[db] ${err.message}`));
+  return { store: pgStore(pool), close: () => pool.end() };
+}
+
 const HOST_RE = /^[A-Za-z0-9.-]+(?::(\d{1,5}))?$/;
 
 /** The HTTP routes shared by the dev and preview servers. */
@@ -132,7 +154,8 @@ export function relayPlugin(opts: RelayPluginOptions = {}): Plugin {
       const httpServer = server.httpServer;
       if (!httpServer) return;
       const root = server.config.root;
-      const relay = new Relay({ save: (game, json) => writeCalibrationFile(root, game, json) });
+      const db = openStore(root);
+      const relay = new Relay({ save: (game, json) => writeCalibrationFile(root, game, json), store: db?.store });
       // the relay itself caps non-host messages at 4096 bytes
       const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * MAX_CALIBRATION_BYTES });
       let nextId = 0;
@@ -168,7 +191,7 @@ export function relayPlugin(opts: RelayPluginOptions = {}): Plugin {
           ws.on('error', () => ws.terminate());
         });
       });
-      httpServer.on('close', () => { clearInterval(heartbeat); wss.close(); });
+      httpServer.on('close', () => { clearInterval(heartbeat); wss.close(); void db?.close(); });
 
       addRoutes(server.middlewares, root);
     },
