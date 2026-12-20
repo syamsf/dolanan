@@ -4,6 +4,7 @@ import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
+import { AimStore, rememberAim } from '../core/aim.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
   calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, modeForGame, slotCards,
@@ -59,9 +60,16 @@ let pingId = 0;
 /** Timing labels in flight, each kept above its hitter. */
 let labels: { node: HTMLElement; slot: number }[] = [];
 /** The calibration on screen 'calibrate': its run, panel and save. */
+/** Each player's learned aim per game, kept in this browser under the name they join with. */
+const aimStore = new AimStore({
+  getItem: (k) => localStorage.getItem(k),
+  setItem: (k, v) => localStorage.setItem(k, v),
+  removeItem: (k) => localStorage.removeItem(k),
+});
+
 /** The panel's last-drawn get-ready state, so frame() redraws it once when the pause runs out. */
 let calShownReady = false;
-let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; save: CalibrationSave } | null = null;
+let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; save: CalibrationSave; aimKept: boolean } | null = null;
 
 function aiSession(): MatchSession {
   const cfg: GameConfig = { mode: 'doubles', length: game.lengths[game.lengths.length - 1]!.value, controllers: {}, difficulty: 'hard', seed: Date.now() };
@@ -200,7 +208,7 @@ function startCalibration(): void {
   });
   const gameId = game.id;
   const save = new CalibrationSave(run, () => net.send({ type: 'saveCalibration', game: gameId, data: run.toFile() }), changed);
-  cal = { run, game, ui, save };
+  cal = { run, game, ui, save, aimKept: false };
   session = aiSession(); // a new match has no ball in play yet; it stays frozen there
   screen = 'calibrate';
   show(ui.root);
@@ -216,6 +224,10 @@ function calibrationAct(act: (r: CalibrationRun) => void): void {
 /** Redraw the panel, and once the run is saving, schedule its save (sent after CAL_SAVE_DELAY_MS). */
 function calibrationChanged(): void {
   if (!cal) return;
+  if (cal.run.phase !== 'running' && !cal.aimKept) {
+    cal.aimKept = true; // once per run, when its last step is done or Finish is pressed
+    rememberAim(aimStore, cal.game.id, cal.run.player, cal.run.aim());
+  }
   cal.save.update();
   calShownReady = cal.run.ready();
   cal.ui.update(calibrationModel(cal.run, cal.game.calibration?.steps.length ?? 0, cal.game.name, cal.save.text));

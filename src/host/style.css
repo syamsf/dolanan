@@ -83,6 +83,7 @@ h1 { margin: 0; font-size: 3rem; letter-spacing: 0.02em; }
 .cal-cue { flex-basis: 100%; font-size: 1.8rem; font-weight: 800; letter-spacing: 0.04em; }
 .cal-cue.wait { color: #ffcf6b; opacity: 0.8; }
 .cal-cue.go { color: #7dff8a; }
+.cal-aim { font-family: ui-monospace, monospace; font-size: 1.1rem; padding: 8px 0; }
 .cal-paused { color: #ffcf6b; font-weight: 700; font-size: 1.2rem; text-align: center; }
 .cal-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 6px; }
 .cal-dots { font-size: 1.6rem; letter-spacing: 0.12em; color: #e8ff3a; }

@@ -19,6 +19,7 @@ export function calSwing(msg: Extract<PhoneMsg, { type: 'swing' }>, atMs: number
   const s: CalSwing = { t: msg.t, atMs, power: msg.power, side: msg.side, shot: msg.shot };
   if (msg.aim !== undefined) s.aim = msg.aim;
   if (msg.tip !== undefined) s.tip = msg.tip;
+  if (msg.point !== undefined) s.point = msg.point;
   if (msg.dbg !== undefined) s.dbg = msg.dbg;
   return s;
 }

@@ -1,3 +1,4 @@
+import { learnAim, type AimLearned, type Lane } from './aim.ts';
 import { supersedes } from './windup.ts';
 import { PROTOCOL_VERSION, type SwingDbg } from '../shared/protocol.ts';
 import type { PhoneState } from './session.ts';
@@ -6,13 +7,15 @@ import type { PhoneState } from './session.ts';
 export type DemoMotion = 'overhead' | 'sidearm' | 'underhand' | 'toss-serve' | 'chop' | 'brush';
 export interface CalDemo { motion: DemoMotion; side: 'fore' | 'back'; pace: 'hard' | 'soft' | 'normal'; aim?: 'left' | 'middle' | 'right' }
 export interface CalStep { id: string; text: string; count: number; kind: 'swing' | 'serve'; demo: CalDemo }
-export interface CalInput { power: number; side: 'fore' | 'back' | 'auto'; shot?: string; aim?: number; tip?: number; toss: boolean }
+export interface CalInput { power: number; side: 'fore' | 'back' | 'auto'; shot?: string; aim?: number; tip?: number; point?: number; toss: boolean }
 export interface CalRead { label: string; ok: boolean | null }
 /** A game's guided calibration: its steps, the thresholds it reads with, and its read rule. */
 export interface Calibration {
   steps: CalStep[];
   thresholds: Record<string, unknown>;
   read(step: CalStep, input: CalInput): CalRead;
+  /** The game's matches aim forehands by the swing direction its aim steps teach (see core/aim.ts). */
+  aims?: boolean;
 }
 export interface CalRecord extends CalInput {
   t: number; atMs: number; read: string; ok: boolean | null; dbg?: SwingDbg; follow?: number; tipEnd?: number;
@@ -30,7 +33,7 @@ export type CalPhase = 'running' | 'saving' | 'done';
 
 export interface CalSwing {
   t: number; atMs: number; power: number; side: 'fore' | 'back' | 'auto';
-  shot?: string; aim?: number; tip?: number; dbg?: SwingDbg;
+  shot?: string; aim?: number; tip?: number; point?: number; dbg?: SwingDbg;
 }
 
 /**
@@ -125,6 +128,7 @@ export class CalibrationRun {
     if (s.shot !== undefined) input.shot = s.shot;
     if (s.aim !== undefined) input.aim = s.aim;
     if (s.tip !== undefined) input.tip = s.tip;
+    if (s.point !== undefined) input.point = s.point;
     const r = this.cal.read(step, input);
     const rec: CalRecord = { ...input, t: s.t, atMs: s.atMs, read: r.label, ok: r.ok };
     if (s.dbg !== undefined) rec.dbg = s.dbg;
@@ -178,6 +182,27 @@ export class CalibrationRun {
 
   get stepIndex(): number { return this.idx; }
   get step(): CalStep | null { return this.phase === 'running' ? this.cal.steps[this.idx] ?? null : null; }
+  /** The recorded swings of the steps that teach an aim, with the aim each teaches. */
+  private aimSwings(): { lane: Lane; rec: CalRecord }[] {
+    if (!this.cal.aims) return [];
+    return this.results.flatMap((res, i) => {
+      const lane = this.cal.steps[i]?.demo.aim;
+      return lane && res ? res.swings.map((rec) => ({ lane, rec })) : [];
+    });
+  }
+
+  /** The name the calibrating player joined with. */
+  get player(): string { return this.phone; }
+
+  /** Any swing was recorded in an aim step. */
+  get triedAim(): boolean { return this.aimSwings().length > 0; }
+
+  /** The player's aim learned from the aim steps' forehands (see learnAim). */
+  aim(): AimLearned {
+    return learnAim(this.aimSwings().flatMap(({ lane, rec }) =>
+      rec.side === 'fore' && rec.point !== undefined ? [{ lane, point: rec.point }] : []));
+  }
+
   get doneInStep(): number { return this.results[this.idx]?.swings.length ?? 0; }
   get last(): CalRecord | null { return this.lastRec; }
 

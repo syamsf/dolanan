@@ -33,4 +33,4 @@ function read(step: CalStep, input: CalInput): CalRead {
   return { label, ok: label === step.id };
 }
 
-export const tennisCalibration: Calibration = { steps: STEPS, thresholds: { AIM }, read };
+export const tennisCalibration: Calibration = { steps: STEPS, thresholds: { AIM }, read, aims: true };

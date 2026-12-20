@@ -86,3 +86,25 @@ export class AimStore {
     try { this.storage.removeItem(this.key(game, name)); } catch { /* nothing to clear */ }
   }
 }
+
+export type AimLearned = ReturnType<typeof learnAim>;
+
+/** After calibration: keep a learned profile, drop one whose aims came out too close, keep the old one when nothing was learned. */
+export function rememberAim(store: AimStore, game: string, name: string, learned: AimLearned): void {
+  if (learned === null) return;
+  if ('profile' in learned) store.set(game, name, learned.profile);
+  else store.clear(game, name);
+}
+
+const deg = (v: number): string => {
+  const r = Math.round(v);
+  return `${r < 0 ? '\u2212' : '+'}${Math.abs(r)}\u00b0`;
+};
+
+/** The calibration summary's aim line; null when no aim step was swung. */
+export function aimText(learned: AimLearned, tried: boolean): string | null {
+  if (learned === null) return tried ? 'aim: not enough forehands to learn: matches aim by timing' : null;
+  if ('tooClose' in learned) return `aim: ${learned.tooClose[0]} and ${learned.tooClose[1]} too close to tell apart: matches aim by timing`;
+  const p = learned.profile;
+  return `aim: left ${deg(p.left)}  middle ${deg(p.middle)}  right ${deg(p.right)} \u2713`;
+}

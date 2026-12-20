@@ -165,7 +165,7 @@ describe('calibration panel model', () => {
     const r = make();
     expect(calibrationModel(r, cal.steps.length, 'Badminton', null)).toEqual({
       game: 'Badminton', stepNo: 1, total: 2, text: 'OVERHEAD · HARD', done: 0, count: 2,
-      last: null, paused: false, summary: null, saved: null, ready: true,
+      last: null, paused: false, summary: null, saved: null, ready: true, aim: null,
       demo: { motion: 'overhead', side: 'fore', pace: 'hard' },
     });
     r.swing({ t: 1, atMs: 10, power: 0.81, side: 'fore', tip: 62, aim: 12 });
@@ -199,6 +199,19 @@ describe('calibration panel model', () => {
     expect(calibrationModel(r, 2, 'Badminton', null).ready).toBe(false);
     now = 2000;
     expect(calibrationModel(r, 2, 'Badminton', null).ready).toBe(true);
+  });
+
+  it('shows what aim it learned once done', () => {
+    const aimCal: Calibration = {
+      steps: (['left', 'middle', 'right'] as const).map((aim) => ({ id: `aim-${aim}`, text: aim, count: 2, kind: 'swing' as const, demo: { motion: 'sidearm' as const, side: 'fore' as const, pace: 'normal' as const, aim } })),
+      thresholds: {}, read: () => ({ label: 'recorded', ok: null }), aims: true,
+    };
+    const r = new CalibrationRun('tennis', aimCal, 'Ann', new Date('2026-12-20T10:00:00Z'));
+    let t = 0;
+    for (const point of [-20, -30, 30, 40, 80, 90]) r.swing({ t: ++t, atMs: t, power: 0.8, side: 'fore', point });
+    expect(calibrationModel(r, 3, 'Tennis', null).aim).toBeNull(); // saving, not done yet
+    r.saved();
+    expect(calibrationModel(r, 3, 'Tennis', 'Saved').aim).toBe('aim: left \u221225\u00b0  middle +35\u00b0  right +85\u00b0 \u2713');
   });
 
   it('calibrationModel carries the current step demo', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AimStore, MIN_SEPARATION_DEG, aimLane, learnAim, type AimProfile, type Lane } from '../../src/core/aim.ts';
+import { AimStore, MIN_SEPARATION_DEG, aimLane, aimText, learnAim, rememberAim, type AimProfile, type Lane } from '../../src/core/aim.ts';
 
 const samples = (lane: Lane, ...points: number[]) => points.map((point) => ({ lane, point }));
 
@@ -88,5 +88,30 @@ describe('AimStore', () => {
     const s = new AimStore({ getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} });
     expect(s.get('tennis', 'Ann')).toBeNull();
     expect(() => s.set('tennis', 'Ann', { left: 0, middle: 30, right: 60 })).not.toThrow();
+  });
+});
+
+describe('after calibration', () => {
+  const p: AimProfile = { left: -25.4, middle: 35, right: 83.6 };
+  const store = () => {
+    const m = new Map<string, string>();
+    return new AimStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) });
+  };
+
+  it('saves a learned aim, drops it when the aims were too close, and keeps it when the aim steps were skipped', () => {
+    const s = store();
+    rememberAim(s, 'tennis', 'Ann', { profile: p });
+    expect(s.get('tennis', 'Ann')).toEqual(p);
+    rememberAim(s, 'tennis', 'Ann', null);
+    expect(s.get('tennis', 'Ann')).toEqual(p);
+    rememberAim(s, 'tennis', 'Ann', { tooClose: ['middle', 'right'] });
+    expect(s.get('tennis', 'Ann')).toBeNull();
+  });
+
+  it('tells the player what it learned', () => {
+    expect(aimText({ profile: p }, true)).toBe('aim: left \u221225\u00b0  middle +35\u00b0  right +84\u00b0 \u2713');
+    expect(aimText({ tooClose: ['middle', 'right'] }, true)).toBe('aim: middle and right too close to tell apart: matches aim by timing');
+    expect(aimText(null, true)).toBe('aim: not enough forehands to learn: matches aim by timing');
+    expect(aimText(null, false)).toBeNull();
   });
 });

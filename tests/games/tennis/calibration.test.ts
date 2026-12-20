@@ -66,4 +66,7 @@ describe('tennis calibration demos', () => {
     };
     expect(Object.fromEntries(cal.steps.map((s) => [s.id, s.demo]))).toEqual(want);
   });
+  it('teaches matches to aim by swing direction', () => {
+    expect(cal.aims ?? false).toBe(true);
+  });
 });

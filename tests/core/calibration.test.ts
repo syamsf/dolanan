@@ -36,6 +36,59 @@ describe('CalibrationRun', () => {
     expect(r.doneInStep).toBe(1);
   });
 
+  describe('learning the aim', () => {
+    const aimCal: Calibration = {
+      steps: [
+        { id: 'f', text: 'F', count: 2, kind: 'swing', demo: { motion: 'sidearm', side: 'fore', pace: 'normal' } },
+        { id: 'aim-left', text: 'L', count: 2, kind: 'swing', demo: { motion: 'sidearm', side: 'fore', pace: 'normal', aim: 'left' } },
+        { id: 'aim-middle', text: 'M', count: 2, kind: 'swing', demo: { motion: 'sidearm', side: 'fore', pace: 'normal', aim: 'middle' } },
+        { id: 'aim-right', text: 'R', count: 2, kind: 'swing', demo: { motion: 'sidearm', side: 'fore', pace: 'normal', aim: 'right' } },
+      ],
+      thresholds: {},
+      read: () => ({ label: 'x', ok: null }),
+      aims: true,
+    };
+    let t = 0;
+    const p = (point: number | undefined, side: 'fore' | 'back' = 'fore') => ({ t: (t += 1000), atMs: t, power: 0.8, side, ...(point !== undefined ? { point } : {}) });
+    const run = () => new CalibrationRun('tennis', aimCal, 'Ann', new Date('2026-12-20T10:00:00Z'));
+
+    it('records where the racket pointed', () => {
+      expect(run().swing(p(-25))).toMatchObject({ point: -25 });
+    });
+
+    it('learns from the forehands of the aim steps only', () => {
+      const r = run();
+      r.swing(p(170)); r.swing(p(170)); // not an aim step
+      r.swing(p(-20)); r.swing(p(-30));
+      r.swing(p(30)); r.swing(p(40));
+      r.swing(p(80)); r.swing(p(-90, 'back')); // a backhand does not count: one right swing is too few
+      expect(r.aim()).toBeNull();
+      const r2 = run();
+      r2.skip();
+      r2.swing(p(-20)); r2.swing(p(-30));
+      r2.swing(p(30)); r2.swing(p(40));
+      r2.swing(p(80)); r2.swing(p(90));
+      expect(r2.aim()).toEqual({ profile: { left: -25, middle: 35, right: 85 } });
+    });
+
+    it('learns nothing for a game whose matches do not aim by swing direction', () => {
+      const r = new CalibrationRun('badminton', { ...aimCal, aims: false }, 'Ann', new Date('2026-12-20T10:00:00Z'));
+      r.skip();
+      r.swing(p(-20)); r.swing(p(-30)); r.swing(p(30)); r.swing(p(40)); r.swing(p(80)); r.swing(p(90));
+      expect(r.aim()).toBeNull();
+      expect(r.triedAim).toBe(false);
+    });
+
+    it('has no aim when no aim step was swung', () => {
+      const r = run();
+      r.swing(p(1)); r.swing(p(2));
+      expect(r.aim()).toBeNull();
+      expect(r.triedAim).toBe(false);
+      r.swing(p(undefined));
+      expect(r.triedAim).toBe(true);
+    });
+  });
+
   describe('the get-ready pause', () => {
     let now = 0;
     const paced = () => new CalibrationRun('tennis', cal, 'phone-1', new Date('2026-12-20T10:00:00Z'), { readyMs: CAL_READY_MS, now: () => now });

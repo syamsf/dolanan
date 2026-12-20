@@ -180,6 +180,8 @@ export interface CalibrationModel {
   paused: boolean;
   /** False during the get-ready pause after a swing or at a step's start; true when the next swing counts. */
   ready: boolean;
+  /** Once done: the aim the run learned, or why it did not (core/aim.ts aimText); null when not taught. */
+  aim: string | null;
   summary: { text: string; ok: number; total: number; graded: number; skipped: boolean }[] | null; saved: string | null;
   /** The current step's swing demo; null while saving and once done. */
   demo: CalDemo | null;
@@ -222,7 +224,8 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
   ]);
   const rows = el('div', 'cal-summary');
   const saved = el('div', 'cal-saved');
-  const done = el('div', 'cal-done', '', [rows, saved, unfocused('Back to lobby', h.onLobby, 'btn primary big')]);
+  const aimLine = el('div', 'cal-aim');
+  const done = el('div', 'cal-done', '', [rows, aimLine, saved, unfocused('Back to lobby', h.onLobby, 'btn primary big')]);
   const root = el('div', 'panel calibration', '', [el('div', 'cal-head', '', [title, stepNo]), live, done]);
   let summaryKey = '';
 
@@ -244,6 +247,8 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
         ])));
       }
       saved.textContent = m.saved ?? 'Saving\u2026';
+      aimLine.hidden = m.aim === null;
+      aimLine.textContent = m.aim ?? '';
       return;
     }
     text.textContent = m.text;

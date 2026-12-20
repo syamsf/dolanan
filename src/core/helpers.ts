@@ -1,4 +1,5 @@
 import type { HostToPhone, ServerToHost } from '../shared/protocol.ts';
+import { aimText } from './aim.ts';
 import type { CalibrationRun } from './calibration.ts';
 import type { GameConfig } from './game.ts';
 import type { Lobby, Mode } from './lobby.ts';
@@ -97,6 +98,7 @@ export function calibrationModel(run: CalibrationRun, total: number, game: strin
     },
     paused: run.paused,
     ready: run.ready(),
+    aim: run.phase === 'done' ? aimText(run.aim(), run.triedAim) : null,
     summary: run.phase === 'done' ? run.summary().map(({ text, ok, total: n, graded, skipped }) => ({ text, ok, total: n, graded, skipped })) : null,
     saved,
     demo: step?.demo ?? null,

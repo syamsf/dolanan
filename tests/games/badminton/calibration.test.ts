@@ -62,4 +62,7 @@ describe('badminton calibration demos', () => {
     };
     expect(Object.fromEntries(cal.steps.map((s) => [s.id, s.demo]))).toEqual(want);
   });
+  it('does not teach matches to aim by swing direction', () => {
+    expect(cal.aims ?? false).toBe(false);
+  });
 });
