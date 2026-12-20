@@ -13,7 +13,8 @@
     "db:env": "node scripts/db-env.mjs",
     "db:up": "node scripts/db-env.mjs && docker compose -f docker/compose.yaml up -d --build --wait",
     "db:down": "docker compose -f docker/compose.yaml down",
-    "db:psql": "docker compose -f docker/compose.yaml exec db sh -c 'psql -U \"$POSTGRES_USER\" \"$POSTGRES_DB\"'"
+    "db:psql": "docker compose -f docker/compose.yaml exec db sh -c 'psql -U \"$POSTGRES_USER\" \"$POSTGRES_DB\"'",
+    "db:import": "node scripts/db-import.ts"
   },
   "dependencies": {
     "pg": "8.23.1",
