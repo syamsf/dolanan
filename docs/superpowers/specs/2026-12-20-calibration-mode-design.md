@@ -196,8 +196,8 @@ whatever it already has.
   - A `swingFollow` for a swing discarded by Redo is ignored.
 - **Message size.** The WebSocket server's `maxPayload` (4096 today in `server/plugin.ts`) rises
   to 256 KB. The relay itself rejects any message over 4096 bytes from a connection that is not a
-  room host, so phones keep today's limit. The relay runs in both the dev and preview servers. Both
-  know the project root, and saving works in both. If the write fails, the relay replies
+  room host, so phones keep today's limit. The relay runs only in the dev server (`npm run dev`), which
+  knows the project root; the preview server has no relay, so phones and saving need the dev server. If the write fails, the relay replies
   `calibrationError` and never crashes.
 - **Old phones.** v3 phones are refused at join by the version check, and the `state` parser
   requires `debug`. `server/join-page.ts` is only the QR landing page and APK link, so it is
