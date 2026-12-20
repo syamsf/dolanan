@@ -164,6 +164,14 @@ class MotionPipelineTest {
         assertEquals(0.0, dbg.rise!!, 5.0) // a level turn: the tip travels sideways, not up or down
     }
 
+    @Test fun everySwingCarriesWhereTheRacketPoints() {
+        val withDbg = debugRun(true).filterIsInstance<PhoneMsg.Swing>().single()
+        assertEquals(withDbg.dbg!!.tipDir!!, withDbg.point!!, 1e-9)
+        val plain = debugRun(false).filterIsInstance<PhoneMsg.Swing>().single()
+        assertEquals(null, plain.dbg)
+        assertEquals(withDbg.point!!, plain.point!!, 1e-9) // sent in matches too, not only in calibration
+    }
+
     @Test fun debugEmitsOneSwingFollowWithSwingT() {
         val out = debugRun(true)
         val swing = out.filterIsInstance<PhoneMsg.Swing>().single()

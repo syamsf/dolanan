@@ -48,7 +48,12 @@ sealed interface PhoneMsg {
     data class Join(val v: Int, val room: String, val name: String, val clientId: String) : PhoneMsg
 
     @Serializable @SerialName("swing")
-    data class Swing(val t: Double, val power: Double, val side: String, val shot: String, val aim: Double? = null, val tip: Double? = null, val dbg: SwingDbg? = null) : PhoneMsg
+    data class Swing(
+        val t: Double, val power: Double, val side: String, val shot: String, val aim: Double? = null, val tip: Double? = null,
+        val dbg: SwingDbg? = null,
+        /** Where the racket (the phone's top edge) points at contact, degrees from the forward anchor, + = right. */
+        val point: Double? = null,
+    ) : PhoneMsg
 
     @Serializable @SerialName("swingFollow")
     data class SwingFollow(val t: Double, val follow: Double? = null, val tipEnd: Double? = null) : PhoneMsg
@@ -74,7 +79,8 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
     val ok = when (m) {
         is PhoneMsg.Join -> ROOM.matches(m.room.trim().uppercase()) && CLIENT_ID.matches(m.clientId)
         is PhoneMsg.Swing -> m.power in 0.0..1.0 && m.side in SIDES && m.shot in SHOTS &&
-            (m.aim == null || m.aim in -90.0..90.0) && (m.tip == null || m.tip in -90.0..90.0)
+            (m.aim == null || m.aim in -90.0..90.0) && (m.tip == null || m.tip in -90.0..90.0) &&
+            (m.point == null || m.point in -180.0..180.0)
         is PhoneMsg.PickTeam -> m.team == 0 || m.team == 1
         is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, PhoneMsg.Ready -> true
     }

@@ -69,6 +69,17 @@
       }
     },
     {
+      "name": "swing with point",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat",
+        "point": -29.5
+      }
+    },
+    {
       "name": "swing aim edge",
       "json": {
         "type": "swing",
@@ -283,6 +294,17 @@
         "dbg": {
           "peak": 900
         }
+      }
+    },
+    {
+      "name": "swing point out of range",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"fore\", \"shot\": \"flat\", \"point\": 200}",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat"
       }
     }
   ]

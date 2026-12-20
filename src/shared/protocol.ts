@@ -22,7 +22,7 @@ export interface SwingDbg {
 export type PhoneMsg =
   | { type: 'join'; v: number; room: string; name: string; clientId: string }
   | { type: 'ready' }
-  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number; /** elevation of the phone's top edge at contact, degrees, + = top pointing up, range [-90, 90]; absent = unknown */ tip?: number; /** calibration only */ dbg?: SwingDbg }
+  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number; /** elevation of the phone's top edge at contact, degrees, + = top pointing up, range [-90, 90]; absent = unknown */ tip?: number; /** where the racket (the phone's top edge) points at contact, degrees from the forward anchor, + = right, range [-180, 180]; absent = unknown */ point?: number; /** calibration only */ dbg?: SwingDbg }
   | { type: 'swingFollow'; t: number; follow?: number; tipEnd?: number }
   | { type: 'serveReady'; t: number }
   | { type: 'pickTeam'; team: 0 | 1 }
@@ -156,6 +156,8 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
         ...(num(m.aim) && m.aim >= -90 && m.aim <= 90 ? { aim: m.aim } : {}),
         // Lenient: same for tip.
         ...(num(m.tip) && m.tip >= -90 && m.tip <= 90 ? { tip: m.tip } : {}),
+        // Lenient: same for point.
+        ...(num(m.point) && m.point >= -180 && m.point <= 180 ? { point: m.point } : {}),
         // Lenient: dbg is diagnostics only, a bad one is dropped.
         ...(dbg ? { dbg } : {}),
       };
