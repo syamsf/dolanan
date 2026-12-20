@@ -1,19 +1,21 @@
-import type { CalInput, CalRead, CalStep, Calibration } from '../../core/calibration.ts';
+import type { CalDemo, CalInput, CalRead, CalStep, Calibration } from '../../core/calibration.ts';
 import { HEIGHT, POWER, TIP, pickShot, type BShot } from './shots.ts';
 
-const swing = (id: string, text: string, count = 4): CalStep => ({ id, text, count, kind: 'swing' });
+const swing = (id: string, text: string, demo: CalDemo, count = 4): CalStep => ({ id, text, count, kind: 'swing', demo });
+const fore = (motion: CalDemo['motion'], pace: CalDemo['pace'], aim?: CalDemo['aim']): CalDemo =>
+  ({ motion, side: 'fore', pace, ...(aim ? { aim } : {}) });
 
 const STEPS: CalStep[] = [
-  swing('serve-short', 'Serve SOFT'),
-  swing('serve-long', 'Serve HARD'),
-  swing('overhead-hard', 'OVERHEAD · HARD'),
-  swing('overhead-soft', 'OVERHEAD · SOFT'),
-  swing('waist', 'WAIST · flat swing'),
-  swing('underhand-hard', 'UNDERHAND · HARD'),
-  swing('underhand-soft', 'UNDERHAND · SOFT'),
-  swing('aim-left', 'Forehand aimed LEFT', 5),
-  swing('aim-middle', 'Forehand aimed MIDDLE', 5),
-  swing('aim-right', 'Forehand aimed RIGHT', 5),
+  swing('serve-short', 'Serve SOFT', fore('underhand', 'soft')),
+  swing('serve-long', 'Serve HARD', fore('underhand', 'hard')),
+  swing('overhead-hard', 'OVERHEAD · HARD', fore('overhead', 'hard')),
+  swing('overhead-soft', 'OVERHEAD · SOFT', fore('overhead', 'soft')),
+  swing('waist', 'WAIST · flat swing', fore('sidearm', 'normal')),
+  swing('underhand-hard', 'UNDERHAND · HARD', fore('underhand', 'hard')),
+  swing('underhand-soft', 'UNDERHAND · SOFT', fore('underhand', 'soft')),
+  swing('aim-left', 'Forehand aimed LEFT', fore('sidearm', 'hard', 'left'), 5),
+  swing('aim-middle', 'Forehand aimed MIDDLE', fore('sidearm', 'hard', 'middle'), 5),
+  swing('aim-right', 'Forehand aimed RIGHT', fore('sidearm', 'hard', 'right'), 5),
 ];
 
 const EXPECTED: Record<string, BShot> = {

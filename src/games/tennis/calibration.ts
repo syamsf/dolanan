@@ -1,18 +1,20 @@
-import type { CalInput, CalRead, CalStep, Calibration } from '../../core/calibration.ts';
+import type { CalDemo, CalInput, CalRead, CalStep, Calibration } from '../../core/calibration.ts';
 import { AIM } from './shot.ts';
 
-const swing = (id: string, text: string, count = 4): CalStep => ({ id, text, count, kind: 'swing' });
+const swing = (id: string, text: string, demo: CalDemo, count = 4): CalStep => ({ id, text, count, kind: 'swing', demo });
+const demo = (motion: CalDemo['motion'], pace: CalDemo['pace'] = 'normal', side: CalDemo['side'] = 'fore', aim?: CalDemo['aim']): CalDemo =>
+  ({ motion, side, pace, ...(aim ? { aim } : {}) });
 
 const STEPS: CalStep[] = [
-  swing('forehand', 'FOREHAND'),
-  swing('backhand', 'BACKHAND'),
-  swing('lob', 'LOB swing'),
-  swing('slice', 'SLICE swing'),
-  swing('topspin', 'TOPSPIN swing'),
-  { id: 'serve', text: 'SERVE · toss then swing', count: 3, kind: 'serve' },
-  swing('aim-left', 'Forehand aimed LEFT', 5),
-  swing('aim-middle', 'Forehand aimed MIDDLE', 5),
-  swing('aim-right', 'Forehand aimed RIGHT', 5),
+  swing('forehand', 'FOREHAND', demo('sidearm')),
+  swing('backhand', 'BACKHAND', demo('sidearm', 'normal', 'back')),
+  swing('lob', 'LOB swing', demo('underhand')),
+  swing('slice', 'SLICE swing', demo('chop')),
+  swing('topspin', 'TOPSPIN swing', demo('brush')),
+  { id: 'serve', text: 'SERVE · toss then swing', count: 3, kind: 'serve', demo: demo('toss-serve') },
+  swing('aim-left', 'Forehand aimed LEFT', demo('sidearm', 'hard', 'fore', 'left'), 5),
+  swing('aim-middle', 'Forehand aimed MIDDLE', demo('sidearm', 'hard', 'fore', 'middle'), 5),
+  swing('aim-right', 'Forehand aimed RIGHT', demo('sidearm', 'hard', 'fore', 'right'), 5),
 ];
 
 function read(step: CalStep, input: CalInput): CalRead {

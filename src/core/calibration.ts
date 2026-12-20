@@ -1,7 +1,10 @@
 import { PROTOCOL_VERSION, type SwingDbg } from '../shared/protocol.ts';
 import type { PhoneState } from './session.ts';
 
-export interface CalStep { id: string; text: string; count: number; kind: 'swing' | 'serve' }
+/** The swing a step's animation shows: the motion's shape, which side of the body, and how fast. */
+export type DemoMotion = 'overhead' | 'sidearm' | 'underhand' | 'toss-serve' | 'chop' | 'brush';
+export interface CalDemo { motion: DemoMotion; side: 'fore' | 'back'; pace: 'hard' | 'soft' | 'normal'; aim?: 'left' | 'middle' | 'right' }
+export interface CalStep { id: string; text: string; count: number; kind: 'swing' | 'serve'; demo: CalDemo }
 export interface CalInput { power: number; side: 'fore' | 'back' | 'auto'; shot?: string; aim?: number; tip?: number; toss: boolean }
 export interface CalRead { label: string; ok: boolean | null }
 /** A game's guided calibration: its steps, the thresholds it reads with, and its read rule. */

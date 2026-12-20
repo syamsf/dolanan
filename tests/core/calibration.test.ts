@@ -7,8 +7,8 @@ import { PROTOCOL_VERSION } from '../../src/shared/protocol.ts';
 
 const cal: Calibration = {
   steps: [
-    { id: 'a', text: 'A', count: 2, kind: 'swing' },
-    { id: 's', text: 'S', count: 2, kind: 'serve' },
+    { id: 'a', text: 'A', count: 2, kind: 'swing', demo: { motion: 'sidearm', side: 'fore', pace: 'normal' } },
+    { id: 's', text: 'S', count: 2, kind: 'serve', demo: { motion: 'toss-serve', side: 'fore', pace: 'normal' } },
   ],
   thresholds: { x: 1 },
   read: (_step, input) => ({ label: input.side, ok: input.side === 'fore' }),

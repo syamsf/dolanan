@@ -153,8 +153,8 @@ describe('slotCards in calibrate', () => {
 describe('calibration panel model', () => {
   const cal: Calibration = {
     steps: [
-      { id: 'a', text: 'OVERHEAD · HARD', count: 2, kind: 'swing' },
-      { id: 'b', text: 'WAIST', count: 1, kind: 'swing' },
+      { id: 'a', text: 'OVERHEAD · HARD', count: 2, kind: 'swing', demo: { motion: 'overhead', side: 'fore', pace: 'hard' } },
+      { id: 'b', text: 'WAIST', count: 1, kind: 'swing', demo: { motion: 'sidearm', side: 'fore', pace: 'normal' } },
     ],
     thresholds: {},
     read: (_s, i) => (i.tip === undefined ? { label: 'recorded', ok: null } : { label: 'smash', ok: i.tip > 40 }),

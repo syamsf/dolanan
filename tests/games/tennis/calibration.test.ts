@@ -49,3 +49,21 @@ describe('calibration backdrop', () => {
     expect(s.view.phase).toBe('serveWait'); // held by the server, not served
   });
 });
+
+describe('tennis calibration demos', () => {
+  it('labels every step with its demo', () => {
+    const d = (motion: string, side: string, pace: string, aim?: string) => ({ motion, side, pace, ...(aim ? { aim } : {}) });
+    const want: Record<string, object> = {
+      forehand: d('sidearm', 'fore', 'normal'),
+      backhand: d('sidearm', 'back', 'normal'),
+      lob: d('underhand', 'fore', 'normal'),
+      slice: d('chop', 'fore', 'normal'),
+      topspin: d('brush', 'fore', 'normal'),
+      serve: d('toss-serve', 'fore', 'normal'),
+      'aim-left': d('sidearm', 'fore', 'hard', 'left'),
+      'aim-middle': d('sidearm', 'fore', 'hard', 'middle'),
+      'aim-right': d('sidearm', 'fore', 'hard', 'right'),
+    };
+    expect(Object.fromEntries(cal.steps.map((s) => [s.id, s.demo]))).toEqual(want);
+  });
+});
