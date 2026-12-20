@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { AimStore, MIN_SEPARATION_DEG, aimLane, learnAim, type AimProfile, type Lane } from '../../src/core/aim.ts';
+
+const samples = (lane: Lane, ...points: number[]) => points.map((point) => ({ lane, point }));
+
+describe('learnAim', () => {
+  it('needs 20 degrees between aims', () => { expect(MIN_SEPARATION_DEG).toBe(20); });
+
+  it('learns the median direction of each aim, so one stray swing does not move it', () => {
+    // The 12:09 calibration run's forehands.
+    const r = learnAim([
+      ...samples('left', 2, -25, -35, -24, -62),
+      ...samples('middle', 36, 35, 23, 34, 116),
+      ...samples('right', 83, 87, 82, 82, 87),
+    ]);
+    expect(r).toEqual({ profile: { left: -25, middle: 35, right: 83 } });
+  });
+
+  it('works across the ±180° seam', () => {
+    const r = learnAim([...samples('left', 170, 178), ...samples('middle', -160, -150), ...samples('right', -120, -110)]);
+    expect(r && 'profile' in r).toBe(true);
+    const p = (r as { profile: AimProfile }).profile;
+    expect(p.left).toBeCloseTo(174, 6);
+    expect(p.middle).toBeCloseTo(-155, 6);
+    expect(p.right).toBeCloseTo(-115, 6);
+  });
+
+  it('needs two swings for every aim', () => {
+    expect(learnAim([...samples('left', 0, 2), ...samples('middle', 40, 42), ...samples('right', 90)])).toBeNull();
+    expect(learnAim([])).toBeNull();
+  });
+
+  it('names the two aims that are too close to tell apart', () => {
+    expect(learnAim([...samples('left', -30, -30), ...samples('middle', 40, 40), ...samples('right', 55, 55)]))
+      .toEqual({ tooClose: ['middle', 'right'] });
+  });
+});
+
+describe('aimLane', () => {
+  const p: AimProfile = { left: -25, middle: 35, right: 83 };
+
+  it('picks the nearest learned aim', () => {
+    expect(aimLane(p, -60, 'fore')).toBe('left');
+    expect(aimLane(p, 10, 'fore')).toBe('middle');
+    expect(aimLane(p, 70, 'fore')).toBe('right');
+    expect(aimLane(p, 179, 'fore')).toBe('right');
+  });
+
+  it('measures the nearest the short way round the circle', () => {
+    expect(aimLane({ left: 170, middle: -150, right: -90 }, -178, 'fore')).toBe('left');
+  });
+
+  it('is forehands only, and needs a profile and a reading', () => {
+    expect(aimLane(p, 70, 'back')).toBeUndefined();
+    expect(aimLane(p, 70, 'auto')).toBeUndefined();
+    expect(aimLane(null, 70, 'fore')).toBeUndefined();
+    expect(aimLane(p, undefined, 'fore')).toBeUndefined();
+  });
+});
+
+describe('AimStore', () => {
+  const memory = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
+  };
+
+  it('keeps one profile per game and player name', () => {
+    const s = new AimStore(memory());
+    const p: AimProfile = { left: -25, middle: 35, right: 83 };
+    s.set('tennis', 'Ann', p);
+    expect(s.get('tennis', 'Ann')).toEqual(p);
+    expect(s.get('tennis', 'Bob')).toBeNull();
+    expect(s.get('badminton', 'Ann')).toBeNull();
+    s.clear('tennis', 'Ann');
+    expect(s.get('tennis', 'Ann')).toBeNull();
+  });
+
+  it('reads a damaged entry as none', () => {
+    const mem = memory();
+    const s = new AimStore(mem);
+    mem.setItem('aim:tennis:Ann', '{"left":"x"}');
+    expect(s.get('tennis', 'Ann')).toBeNull();
+    mem.setItem('aim:tennis:Ann', 'not json');
+    expect(s.get('tennis', 'Ann')).toBeNull();
+  });
+
+  it('reads none when storage is unavailable', () => {
+    const s = new AimStore({ getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} });
+    expect(s.get('tennis', 'Ann')).toBeNull();
+    expect(() => s.set('tennis', 'Ann', { left: 0, middle: 30, right: 60 })).not.toThrow();
+  });
+});
