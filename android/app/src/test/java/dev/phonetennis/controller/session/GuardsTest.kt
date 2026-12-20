@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuardsTest {
-    private val state = ToPhone.State("match", 0, 0, "0-0", null, null)
+    private val state = ToPhone.State("match", 0, 0, "0-0", null, null, false)
 
     @Test fun dropAfterTossRearms() {
         val t = PromptTracker()

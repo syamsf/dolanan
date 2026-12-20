@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 // Swing and serve times come from the triggering sensor event, converted to that clock.
 // The host converts them to its own clock with its clock-offset estimate.
 
-const val PROTOCOL_VERSION = 3
+const val PROTOCOL_VERSION = 4
 
 private val SIDES = setOf("fore", "back", "auto")
 private val SHOTS = setOf("flat", "topspin", "lob", "slice")
@@ -20,8 +20,24 @@ private val ROOM = Regex("^[A-Z]{4}$")
 
 private val json = Json {
     ignoreUnknownKeys = true
-    explicitNulls = true
+    explicitNulls = false
 }
+
+/** Aim debug signals attached to a swing while the host is calibrating; every field is optional. */
+@Serializable
+data class SwingDbg(
+    val peak: Double? = null,
+    val tilt: Double? = null,
+    val faceElev: Double? = null,
+    val elev: Double? = null,
+    val zHeading: Double? = null,
+    val zHoriz: Double? = null,
+    val faceAt: Double? = null,
+    val travel: Double? = null,
+    val tipDir: Double? = null,
+    val fwd: Double? = null,
+    val anchored: Boolean? = null,
+)
 
 // phone -> server
 @Serializable
@@ -30,7 +46,10 @@ sealed interface PhoneMsg {
     data class Join(val v: Int, val room: String, val name: String, val clientId: String) : PhoneMsg
 
     @Serializable @SerialName("swing")
-    data class Swing(val t: Double, val power: Double, val side: String, val shot: String, val aim: Double? = null, val tip: Double? = null) : PhoneMsg
+    data class Swing(val t: Double, val power: Double, val side: String, val shot: String, val aim: Double? = null, val tip: Double? = null, val dbg: SwingDbg? = null) : PhoneMsg
+
+    @Serializable @SerialName("swingFollow")
+    data class SwingFollow(val t: Double, val follow: Double? = null, val tipEnd: Double? = null) : PhoneMsg
 
     @Serializable @SerialName("serveReady")
     data class ServeReady(val t: Double) : PhoneMsg
@@ -55,7 +74,7 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
         is PhoneMsg.Swing -> m.power in 0.0..1.0 && m.side in SIDES && m.shot in SHOTS &&
             (m.aim == null || m.aim in -90.0..90.0) && (m.tip == null || m.tip in -90.0..90.0)
         is PhoneMsg.PickTeam -> m.team == 0 || m.team == 1
-        is PhoneMsg.ServeReady, is PhoneMsg.Pong, PhoneMsg.Ready -> true
+        is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, PhoneMsg.Ready -> true
     }
     return if (ok) m else null
 }
@@ -77,6 +96,7 @@ sealed interface ToPhone {
         val score: String,
         val prompt: String?,
         val banner: String?,
+        val debug: Boolean,
     ) : ToPhone
 
     @Serializable @SerialName("hit")

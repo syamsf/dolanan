@@ -140,4 +140,36 @@ class MotionPipelineTest {
         assertTrue(field(followLines[1], "follow") < -45)
         assertEquals(0.0, field(followLines[0], "tipEnd"), 1.0)
     }
+
+    private fun debugRun(debug: Boolean): List<PhoneMsg> {
+        val p = MotionPipeline(CAL.copy(forwardDeg = 0.0), anchoredAt = 0.0, leftHanded = { false })
+        val idle = (700..1290 step 10).map { mk(it.toDouble(), FORE, 0.0, UP).copy(rot = Quat(1.0, 0.0, 0.0, 0.0)) }
+        return (turnTrace(-1.0, 0) + idle).flatMap { p.push(it, null, debug) }
+    }
+
+    @Test fun noDebugSignalsOutsideCalibration() {
+        val out = debugRun(false)
+        val swing = out.filterIsInstance<PhoneMsg.Swing>().single()
+        assertEquals(null, swing.dbg)
+        assertEquals(0, out.count { it is PhoneMsg.SwingFollow })
+    }
+
+    @Test fun debugSwingCarriesDbg() {
+        val out = debugRun(true)
+        val swing = out.filterIsInstance<PhoneMsg.Swing>().single()
+        val dbg = swing.dbg!!
+        assertTrue(dbg.peak!! > 0.0)
+        assertEquals(true, dbg.anchored)
+        assertEquals(0.0, dbg.fwd!!, 1e-9)
+    }
+
+    @Test fun debugEmitsOneSwingFollowWithSwingT() {
+        val out = debugRun(true)
+        val swing = out.filterIsInstance<PhoneMsg.Swing>().single()
+        val follows = out.filterIsInstance<PhoneMsg.SwingFollow>()
+        assertEquals(1, follows.size)
+        assertEquals(swing.t, follows[0].t, 0.0)
+        assertTrue(follows[0].follow != null)
+        assertTrue(out.indexOf(follows[0]) > out.indexOf(swing))
+    }
 }

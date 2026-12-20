@@ -161,9 +161,16 @@ class AimTracker(forwardDeg: Double?, anchoredAt: Double? = null) {
     /** One-line diagnostics of a contact orientation for the debug log. */
     fun describe(contact: Quat?): String {
         val state = "anchored=$anchored fwd=${fmt(forwardDeg)}"
-        val q = contact ?: return "$state contact=none"
-        val z = q.rotate(Vec3(0.0, 0.0, 1.0))
-        return "$state zHeading=${fmt(headingDeg(z))} zHoriz=${fmt(sqrt(z.x * z.x + z.y * z.y))}"
+        val z = screenNormal(contact) ?: return "$state contact=none"
+        return "$state zHeading=${fmt(z.heading)} zHoriz=${fmt(z.horizontal)}"
+    }
+
+    /** Heading (absolute) and horizontal length of the screen normal at contact; null without a contact. */
+    class ScreenNormal(val heading: Double, val horizontal: Double)
+
+    fun screenNormal(contact: Quat?): ScreenNormal? {
+        val z = contact?.rotate(Vec3(0.0, 0.0, 1.0)) ?: return null
+        return ScreenNormal(headingDeg(z), sqrt(z.x * z.x + z.y * z.y))
     }
 
     fun aimAt(contact: Quat?): Double? {

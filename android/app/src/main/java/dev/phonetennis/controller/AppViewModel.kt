@@ -207,7 +207,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
             if (u !is UiState.Match) return
-            p.push(s, prompt)
+            p.push(s, prompt, (u as? UiState.Match)?.state?.debug == true)
         }
         for (m in out) {
             session.send(m)

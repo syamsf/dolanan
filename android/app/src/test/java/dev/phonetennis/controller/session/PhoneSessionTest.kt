@@ -40,7 +40,7 @@ private class FakeConnector : WsConnector {
 
 private fun joined(room: String = "ABCD") = """{"type":"joined","room":"$room"}"""
 private fun stateJson(screen: String) =
-    """{"type":"state","screen":"$screen","slot":0,"team":0,"score":"0-0","prompt":null,"banner":null}"""
+    """{"type":"state","screen":"$screen","slot":0,"team":0,"score":"0-0","prompt":null,"banner":null,"debug":false}"""
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PhoneSessionTest {
@@ -61,7 +61,7 @@ class PhoneSessionTest {
         assertEquals(UiState.Connecting, s.ui.value)
         c.sockets[0].listener.onOpen()
         assertEquals(listOf(encode(PhoneMsg.Join(PROTOCOL_VERSION, "ABCD", "Ann", "cid-1"))), c.sockets[0].sent)
-        assertTrue(c.sockets[0].sent[0].contains("\"v\":3"))
+        assertTrue(c.sockets[0].sent[0].contains("\"v\":4"))
     }
 
     @Test fun secondJoinClosesOldSocket() = runTest {
@@ -218,7 +218,7 @@ class PhoneSessionTest {
         val cases = mapOf(
             """{"type":"error","reason":"noRoom"}""" to "Room not found — check the code on the big screen",
             """{"type":"error","reason":"hostLeft"}""" to "Game closed on the big screen",
-            """{"type":"error","reason":"outdated","v":3}""" to "Update the app — ask the host for the latest APK",
+            """{"type":"error","reason":"outdated","v":4}""" to "Update the app — ask the host for the latest APK",
             """{"type":"error","reason":"outdated","v":1}""" to "Update the laptop game",
             """{"type":"error","reason":"outdated"}""" to "Update the app — ask the host for the latest APK",
         )
