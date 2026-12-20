@@ -90,3 +90,28 @@ describe('protocol', () => {
     expect(save('badminton', [])).toBeNull();
   });
 });
+
+describe('host database messages', () => {
+  const AIM = { left: -25, middle: 35, right: 83 };
+
+  it('parses loadAim and saveAim', () => {
+    expect(parseHostMsg(JSON.stringify({ type: 'loadAim', game: 'tennis', phoneId: 'c-1' }))).toEqual({ type: 'loadAim', game: 'tennis', phoneId: 'c-1' });
+    expect(parseHostMsg(JSON.stringify({ type: 'saveAim', game: 'tennis', phoneId: 'c-1', profile: AIM }))).toEqual({ type: 'saveAim', game: 'tennis', phoneId: 'c-1', profile: AIM });
+    expect(parseHostMsg(JSON.stringify({ type: 'saveAim', game: 'tennis', phoneId: 'c-1', profile: null }))).toEqual({ type: 'saveAim', game: 'tennis', phoneId: 'c-1', profile: null });
+  });
+
+  it('rejects a bad game, phone id or aim', () => {
+    expect(parseHostMsg(JSON.stringify({ type: 'loadAim', game: 'Tennis!', phoneId: 'c1' }))).toBeNull();
+    expect(parseHostMsg(JSON.stringify({ type: 'loadAim', game: 'tennis', phoneId: 'c 1' }))).toBeNull();
+    expect(parseHostMsg(JSON.stringify({ type: 'saveAim', game: 'tennis', phoneId: 'c1' }))).toBeNull();
+    expect(parseHostMsg(JSON.stringify({ type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: { ...AIM, right: 200 } }))).toBeNull();
+    expect(parseHostMsg(JSON.stringify({ type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: { left: 1, middle: 2 } }))).toBeNull();
+    expect(parseHostMsg(JSON.stringify({ type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: { ...AIM, left: 'x' } }))).toBeNull();
+  });
+
+  it('keeps a valid phone id on saveCalibration and rejects a bad one', () => {
+    expect(parseHostMsg(JSON.stringify({ type: 'saveCalibration', game: 'tennis', data: {}, phoneId: 'c1' }))).toEqual({ type: 'saveCalibration', game: 'tennis', data: {}, phoneId: 'c1' });
+    expect(parseHostMsg(JSON.stringify({ type: 'saveCalibration', game: 'tennis', data: {} }))).toEqual({ type: 'saveCalibration', game: 'tennis', data: {} });
+    expect(parseHostMsg(JSON.stringify({ type: 'saveCalibration', game: 'tennis', data: {}, phoneId: '*' }))).toBeNull();
+  });
+});

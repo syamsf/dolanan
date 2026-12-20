@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CalibrationFullError, Relay, SAVE_INTERVAL_MS, makeRoomCode, type Conn } from '../../server/relay';
+import type { Store } from '../../server/db';
 
 class FakeConn implements Conn {
   sent: any[] = [];
@@ -322,5 +323,140 @@ describe('Relay', () => {
       await flush();
       expect(host.last()).toEqual({ type: 'calibrationSaved', path: PATH });
     });
+  });
+});
+
+describe('Relay with the database', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const PATH = 'calibration/tennis-20261220-150000.json';
+  const AIM = { left: -25, middle: 35, right: 83 };
+
+  function fakeStore(over: Partial<Store> = {}) {
+    const calls: unknown[][] = [];
+    const store: Store = {
+      ready: async () => {},
+      saveRun: async (r) => { calls.push(['saveRun', r]); return true; },
+      loadAim: async (g, id) => { calls.push(['loadAim', g, id]); return AIM; },
+      saveAim: async (g, id, name, prof) => { calls.push(['saveAim', g, id, name, prof]); return true; },
+      ...over,
+    };
+    return { store, calls };
+  }
+
+  function room(store: Store | undefined, opts: { save?: () => Promise<string>; now?: () => number } = {}) {
+    const relay = new Relay({ makeCode: () => 'ABCD', save: opts.save ?? (async () => PATH), ...(store ? { store } : {}), ...(opts.now ? { now: opts.now } : {}) });
+    const host = new FakeConn('h');
+    relay.onConnect(host);
+    relay.onMessage(host, '{"type":"host"}');
+    const phone = new FakeConn('p1');
+    relay.onConnect(phone);
+    join(relay, phone, 'ABCD', 'c1', 'Ann');
+    return { relay, host, phone };
+  }
+  const send = (r: Relay, c: Conn, m: object) => r.onMessage(c, JSON.stringify(m));
+
+  it('stores a calibration run with its joined phone and the name it joined with', async () => {
+    const { store, calls } = fakeStore();
+    const { relay, host } = room(store);
+    send(relay, host, { type: 'saveCalibration', game: 'tennis', data: { phone: 'Ann', steps: [] }, phoneId: 'c1' });
+    await flush();
+    expect(host.last()).toEqual({ type: 'calibrationSaved', path: PATH, stored: true });
+    expect(calls).toEqual([['saveRun', { game: 'tennis', phoneId: 'c1', name: 'Ann', file: PATH, data: '{"phone":"Ann","steps":[]}' }]]);
+  });
+
+  it('stores a run without a player link when the phone is not in the room (a keyboard player)', async () => {
+    const { store, calls } = fakeStore();
+    const { relay, host } = room(store);
+    send(relay, host, { type: 'saveCalibration', game: 'tennis', data: { phone: 'Keys', steps: [] } });
+    await flush();
+    expect(calls[0]![1]).toMatchObject({ phoneId: null, name: 'Keys' });
+    send(relay, host, { type: 'saveCalibration', game: 'tennis', data: { phone: 'X', steps: [] }, phoneId: 'not-here' });
+  });
+
+  it('still saves the file, and says so, when the database fails', async () => {
+    const { store } = fakeStore({ saveRun: async () => { throw new Error('down'); } });
+    const { relay, host } = room(store);
+    send(relay, host, { type: 'saveCalibration', game: 'tennis', data: { steps: [] }, phoneId: 'c1' });
+    await flush();
+    expect(host.last()).toEqual({ type: 'calibrationSaved', path: PATH, stored: false });
+  });
+
+  it('keeps the run in the database when the file cannot be written', async () => {
+    const { store } = fakeStore();
+    const { relay, host } = room(store, { save: async () => { throw new CalibrationFullError(); } });
+    send(relay, host, { type: 'saveCalibration', game: 'tennis', data: { steps: [] }, phoneId: 'c1' });
+    await flush();
+    expect(host.last()).toEqual({ type: 'calibrationError', reason: 'full', stored: true });
+  });
+
+  it('loads a joined phone\u2019s aim for the host', async () => {
+    const { store, calls } = fakeStore();
+    const { relay, host } = room(store);
+    send(relay, host, { type: 'loadAim', game: 'tennis', phoneId: 'c1' });
+    await flush();
+    expect(host.last()).toEqual({ type: 'aim', game: 'tennis', phoneId: 'c1', profile: AIM });
+    expect(calls).toEqual([['loadAim', 'tennis', 'c1']]);
+  });
+
+  it('answers nothing about a phone that is not in the host\u2019s room', async () => {
+    const { store, calls } = fakeStore();
+    const { relay, host } = room(store);
+    const before = host.sent.length;
+    send(relay, host, { type: 'loadAim', game: 'tennis', phoneId: 'someone-else' });
+    send(relay, host, { type: 'saveAim', game: 'tennis', phoneId: 'someone-else', profile: AIM });
+    await flush();
+    expect(host.sent.length).toBe(before);
+    expect(calls).toEqual([]);
+  });
+
+  it('a failed or missing database loads no aim', async () => {
+    const { store } = fakeStore({ loadAim: async () => { throw new Error('down'); } });
+    const a = room(store);
+    send(a.relay, a.host, { type: 'loadAim', game: 'tennis', phoneId: 'c1' });
+    await flush();
+    expect(a.host.last()).toEqual({ type: 'aim', game: 'tennis', phoneId: 'c1', profile: null });
+    const b = room(undefined);
+    send(b.relay, b.host, { type: 'loadAim', game: 'tennis', phoneId: 'c1' });
+    await flush();
+    expect(b.host.last()).toEqual({ type: 'aim', game: 'tennis', phoneId: 'c1', profile: null });
+  });
+
+  it('saves and drops a joined phone\u2019s aim under the name it joined with', async () => {
+    let t = 0;
+    const { store, calls } = fakeStore();
+    const { relay, host } = room(store, { now: () => t });
+    send(relay, host, { type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: AIM });
+    await flush();
+    expect(host.last()).toEqual({ type: 'aimSaved', game: 'tennis', phoneId: 'c1', ok: true });
+    t += SAVE_INTERVAL_MS;
+    send(relay, host, { type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: null });
+    await flush();
+    expect(calls).toEqual([['saveAim', 'tennis', 'c1', 'Ann', AIM], ['saveAim', 'tennis', 'c1', 'Ann', null]]);
+  });
+
+  it('saves aim at most once per SAVE_INTERVAL_MS, and says when it could not', async () => {
+    let t = 0;
+    const { store, calls } = fakeStore();
+    const { relay, host } = room(store, { now: () => t });
+    send(relay, host, { type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: AIM });
+    t += SAVE_INTERVAL_MS - 1;
+    send(relay, host, { type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: AIM });
+    await flush();
+    // The refused second save answers at once; the first answers when the database does.
+    expect(host.sent.filter((m) => m.type === 'aimSaved').map((m) => m.ok).sort()).toEqual([false, true]);
+    expect(calls).toHaveLength(1);
+    const down = room(fakeStore({ saveAim: async () => { throw new Error('down'); } }).store);
+    send(down.relay, down.host, { type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: AIM });
+    await flush();
+    expect(down.host.last()).toEqual({ type: 'aimSaved', game: 'tennis', phoneId: 'c1', ok: false });
+  });
+
+  it('refuses database requests from a phone', async () => {
+    const { store, calls } = fakeStore();
+    const { relay, phone } = room(store);
+    send(relay, phone, { type: 'loadAim', game: 'tennis', phoneId: 'c1' });
+    await flush();
+    expect(phone.last()).toEqual({ type: 'error', reason: 'badMessage' });
+    expect(calls).toEqual([]);
   });
 });

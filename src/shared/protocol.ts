@@ -44,11 +44,18 @@ export type HostToPhone =
   | { type: 'hit'; quality: 'perfect' | 'good' | 'weak' }
   | { type: 'ping'; id: number; h0: number };
 
+/** A player's learned aim directions, degrees from the phone's forward (see src/core/aim.ts). */
+export interface AimAngles { left: number; middle: number; right: number }
+
 // host -> server
 export type HostMsg =
   | { type: 'host' }
   | { type: 'toPhone'; clientId: string | '*'; msg: HostToPhone }
-  | { type: 'saveCalibration'; game: string; data: unknown };
+  /** `phoneId`: the calibrated phone, so the run is stored with its player (absent for a keyboard player). */
+  | { type: 'saveCalibration'; game: string; data: unknown; phoneId?: string }
+  | { type: 'loadAim'; game: string; phoneId: string }
+  /** null drops the player's aim for the game. */
+  | { type: 'saveAim'; game: string; phoneId: string; profile: AimAngles | null };
 
 // server -> host
 export type ServerToHost =
@@ -56,8 +63,11 @@ export type ServerToHost =
   | { type: 'phoneJoined'; clientId: string; name: string }
   | { type: 'phoneLeft'; clientId: string }
   | { type: 'fromPhone'; clientId: string; msg: PhoneMsg }
-  | { type: 'calibrationSaved'; path: string }
-  | { type: 'calibrationError'; reason: 'tooBig' | 'unavailable' | 'writeFailed' | 'tooSoon' | 'full' };
+  /** `stored`: whether the run also went into the database (absent when the relay has none). */
+  | { type: 'calibrationSaved'; path: string; stored?: boolean }
+  | { type: 'calibrationError'; reason: 'tooBig' | 'unavailable' | 'writeFailed' | 'tooSoon' | 'full'; stored?: boolean }
+  | { type: 'aim'; game: string; phoneId: string; profile: AimAngles | null }
+  | { type: 'aimSaved'; game: string; phoneId: string; ok: boolean };
 
 // server -> phone
 export type ServerToPhone =
@@ -181,6 +191,14 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
   }
 }
 
+const angle = (v: unknown): v is number => num(v) && v >= -180 && v <= 180;
+
+function aimAngles(v: unknown): AimAngles | null {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  return angle(o.left) && angle(o.middle) && angle(o.right) ? { left: o.left, middle: o.middle, right: o.right } : null;
+}
+
 export function parseHostMsg(raw: string): HostMsg | null {
   const m = parseObj(raw);
   if (!m) return null;
@@ -193,7 +211,15 @@ export function parseHostMsg(raw: string): HostMsg | null {
   if (m.type === 'saveCalibration') {
     if (!str(m.game) || !GAME_ID.test(m.game)) return null;
     if (m.data === null || typeof m.data !== 'object' || Array.isArray(m.data)) return null;
-    return { type: 'saveCalibration', game: m.game, data: m.data };
+    if (m.phoneId !== undefined && !(str(m.phoneId) && CLIENT_ID.test(m.phoneId))) return null;
+    return { type: 'saveCalibration', game: m.game, data: m.data, ...(m.phoneId !== undefined ? { phoneId: m.phoneId } : {}) };
+  }
+  if (m.type === 'loadAim' || m.type === 'saveAim') {
+    if (!str(m.game) || !GAME_ID.test(m.game) || !str(m.phoneId) || !CLIENT_ID.test(m.phoneId)) return null;
+    if (m.type === 'loadAim') return { type: 'loadAim', game: m.game, phoneId: m.phoneId };
+    if (m.profile === null) return { type: 'saveAim', game: m.game, phoneId: m.phoneId, profile: null };
+    const p = aimAngles(m.profile);
+    return p ? { type: 'saveAim', game: m.game, phoneId: m.phoneId, profile: p } : null;
   }
   return null;
 }
