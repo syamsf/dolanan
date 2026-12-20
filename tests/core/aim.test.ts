@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AimStore, MIN_SEPARATION_DEG, aimLane, aimName, aimText, learnAim, rememberAim, type AimProfile, type Lane } from '../../src/core/aim.ts';
+import { AimCache, MIN_SEPARATION_DEG, aimLane, aimText, aimToSave, learnAim, type AimProfile, type Lane } from '../../src/core/aim.ts';
 
 const samples = (lane: Lane, ...points: number[]) => points.map((point) => ({ lane, point }));
 
@@ -64,54 +64,39 @@ describe('aimLane', () => {
   });
 });
 
-describe('AimStore', () => {
-  const memory = () => {
-    const m = new Map<string, string>();
-    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
-  };
+describe('AimCache', () => {
+  const p: AimProfile = { left: -25, middle: 35, right: 83 };
 
-  it('keeps one profile per game and player name', () => {
-    const s = new AimStore(memory());
-    const p: AimProfile = { left: -25, middle: 35, right: 83 };
-    s.set('tennis', 'Ann', p);
-    expect(s.get('tennis', 'Ann')).toEqual(p);
-    expect(s.get('tennis', 'Bob')).toBeNull();
-    expect(s.get('badminton', 'Ann')).toBeNull();
-    s.clear('tennis', 'Ann');
-    expect(s.get('tennis', 'Ann')).toBeNull();
+  it('keeps one profile per game and phone, and knows which it has asked about', () => {
+    const c = new AimCache();
+    expect(c.known('tennis', 'c1')).toBe(false);
+    expect(c.get('tennis', 'c1')).toBeNull();
+    c.loaded('tennis', 'c1', p);
+    expect(c.known('tennis', 'c1')).toBe(true);
+    expect(c.get('tennis', 'c1')).toEqual(p);
+    expect(c.get('badminton', 'c1')).toBeNull();
+    expect(c.get('tennis', 'c2')).toBeNull();
+    c.loaded('tennis', 'c2', null);
+    expect(c.known('tennis', 'c2')).toBe(true);
   });
 
-  it('reads a damaged entry as none', () => {
-    const mem = memory();
-    const s = new AimStore(mem);
-    mem.setItem('aim:tennis:Ann', '{"left":"x"}');
-    expect(s.get('tennis', 'Ann')).toBeNull();
-    mem.setItem('aim:tennis:Ann', 'not json');
-    expect(s.get('tennis', 'Ann')).toBeNull();
-  });
-
-  it('reads none when storage is unavailable', () => {
-    const s = new AimStore({ getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} });
-    expect(s.get('tennis', 'Ann')).toBeNull();
-    expect(() => s.set('tennis', 'Ann', { left: 0, middle: 30, right: 60 })).not.toThrow();
+  it('lets a late database reply not undo an aim this host just learned', () => {
+    const c = new AimCache();
+    c.learned('tennis', 'c1', p);
+    c.loaded('tennis', 'c1', null);
+    expect(c.get('tennis', 'c1')).toEqual(p);
+    c.learned('tennis', 'c1', null);
+    expect(c.get('tennis', 'c1')).toBeNull();
   });
 });
 
 describe('after calibration', () => {
   const p: AimProfile = { left: -25.4, middle: 35, right: 83.6 };
-  const store = () => {
-    const m = new Map<string, string>();
-    return new AimStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) });
-  };
 
   it('saves a learned aim, drops it when the aims were too close, and keeps it when the aim steps were skipped', () => {
-    const s = store();
-    rememberAim(s, 'tennis', 'Ann', { profile: p });
-    expect(s.get('tennis', 'Ann')).toEqual(p);
-    rememberAim(s, 'tennis', 'Ann', null);
-    expect(s.get('tennis', 'Ann')).toEqual(p);
-    rememberAim(s, 'tennis', 'Ann', { tooClose: ['middle', 'right'] });
-    expect(s.get('tennis', 'Ann')).toBeNull();
+    expect(aimToSave({ profile: p })).toEqual(p);
+    expect(aimToSave({ tooClose: ['middle', 'right'] })).toBeNull();
+    expect(aimToSave(null)).toBeUndefined();
   });
 
   it('tells the player what it learned', () => {
@@ -119,20 +104,5 @@ describe('after calibration', () => {
     expect(aimText({ tooClose: ['middle', 'right'] }, true)).toBe('aim: middle and right too close to tell apart: matches aim by timing');
     expect(aimText(null, true)).toBe('aim: not enough forehands to learn: matches aim by timing');
     expect(aimText(null, false)).toBeNull();
-  });
-});
-
-describe('aimName', () => {
-  const players = [
-    { clientId: 'a', name: 'Ann' }, { clientId: 'b', name: 'Sam' }, { clientId: 'c', name: 'Sam' }, { clientId: 'd', name: 'Player 2' },
-  ];
-
-  it('is the player\u2019s own name', () => { expect(aimName(players, 'a')).toBe('Ann'); });
-
-  it('is none when the name is shared, a default one, or the player is unknown', () => {
-    expect(aimName(players, 'b')).toBeNull();
-    expect(aimName(players, 'c')).toBeNull();
-    expect(aimName(players, 'd')).toBeNull();
-    expect(aimName(players, 'zz')).toBeNull();
   });
 });

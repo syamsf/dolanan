@@ -60,52 +60,36 @@ export function aimLane(profile: AimProfile | null, point: number | undefined, s
 }
 
 /**
- * The name a player's aim is kept under, or null when it would not be theirs alone: a default
- * "Player N" name, or a name another player in the lobby also uses.
+ * Each phone's aim per game as this host knows it: loaded from the database through the relay, or
+ * learned here by calibration. Unknown reads as none, so a match aims by timing until it is known.
  */
-export function aimName(players: readonly { clientId: string; name: string }[], clientId: string): string | null {
-  const me = players.find((p) => p.clientId === clientId);
-  if (!me || /^Player \d+$/.test(me.name)) return null;
-  return players.some((p) => p.clientId !== clientId && p.name === me.name) ? null : me.name;
-}
+export class AimCache {
+  private readonly aims = new Map<string, AimProfile | null>();
 
-type KeyValue = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
+  private key(game: string, phoneId: string): string { return `${game}:${phoneId}`; }
 
-/** Profiles per game and player name, in the host browser's storage. Storage errors read as no profile. */
-export class AimStore {
-  constructor(private readonly storage: KeyValue) {}
+  /** Whether this host has its answer for the phone already, from the database or a calibration. */
+  known(game: string, phoneId: string): boolean { return this.aims.has(this.key(game, phoneId)); }
 
-  private key(game: string, name: string): string { return `aim:${game}:${name}`; }
+  get(game: string, phoneId: string): AimProfile | null { return this.aims.get(this.key(game, phoneId)) ?? null; }
 
-  get(game: string, name: string): AimProfile | null {
-    try {
-      const raw = this.storage.getItem(this.key(game, name));
-      if (raw === null) return null;
-      const o: unknown = JSON.parse(raw);
-      if (typeof o !== 'object' || o === null) return null;
-      const r = o as Record<string, unknown>;
-      return LANES.every((l) => typeof r[l] === 'number' && Number.isFinite(r[l])) ? { left: r.left as number, middle: r.middle as number, right: r.right as number } : null;
-    } catch {
-      return null;
-    }
+  /** The database's answer. It never replaces one already known, so a late reply cannot undo a calibration. */
+  loaded(game: string, phoneId: string, profile: AimProfile | null): void {
+    if (!this.known(game, phoneId)) this.aims.set(this.key(game, phoneId), profile);
   }
 
-  set(game: string, name: string, profile: AimProfile): void {
-    try { this.storage.setItem(this.key(game, name), JSON.stringify(profile)); } catch { /* storage full or blocked: aim stays by timing */ }
-  }
-
-  clear(game: string, name: string): void {
-    try { this.storage.removeItem(this.key(game, name)); } catch { /* nothing to clear */ }
+  /** What a calibration on this host just learned: a profile, or null when it dropped one. */
+  learned(game: string, phoneId: string, profile: AimProfile | null): void {
+    this.aims.set(this.key(game, phoneId), profile);
   }
 }
 
 export type AimLearned = ReturnType<typeof learnAim>;
 
-/** After calibration: keep a learned profile, drop one whose aims came out too close, keep the old one when nothing was learned. */
-export function rememberAim(store: AimStore, game: string, name: string, learned: AimLearned): void {
-  if (learned === null) return;
-  if ('profile' in learned) store.set(game, name, learned.profile);
-  else store.clear(game, name);
+/** After calibration: the profile to keep, null to drop one whose aims came out too close, or undefined to keep the old one when nothing was learned. */
+export function aimToSave(learned: AimLearned): AimProfile | null | undefined {
+  if (learned === null) return undefined;
+  return 'profile' in learned ? learned.profile : null;
 }
 
 /** A signed whole-degree label: −25°, +35°. */

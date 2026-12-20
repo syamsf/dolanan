@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards,
-  modeForGame, calibrationModel, calibrationSavedText, summaryRowText, swingReadout,
+  modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
 import { CalibrationRun, type Calibration } from '../../src/core/calibration.ts';
@@ -253,5 +253,19 @@ describe('calibration panel model', () => {
     expect(calibrationSavedText({ type: 'calibrationError', reason: 'writeFailed' })).toBe('Not saved: the file could not be written');
     expect(calibrationSavedText({ type: 'calibrationError', reason: 'tooSoon' })).toBe('Not saved: another save was made less than 5 s ago');
     expect(calibrationSavedText({ type: 'calibrationError', reason: 'full' })).toBe('Not saved: the calibration folder is full (200 files)');
+  });
+
+  it('says whether the run also reached the database', () => {
+    const path = 'calibration/tennis-20261220-101500.json';
+    expect(calibrationSavedText({ type: 'calibrationSaved', path, stored: true })).toBe(`Saved to ${path} and the database`);
+    expect(calibrationSavedText({ type: 'calibrationSaved', path, stored: false })).toBe(`Saved to ${path} (database unavailable)`);
+    expect(calibrationSavedText({ type: 'calibrationError', reason: 'writeFailed', stored: true }))
+      .toBe('Not saved: the file could not be written; kept in the database');
+    expect(calibrationSavedText({ type: 'calibrationError', reason: 'writeFailed', stored: false })).toBe('Not saved: the file could not be written');
+  });
+
+  it('says when a learned aim could not be kept', () => {
+    expect(aimSavedText(true)).toBeNull();
+    expect(aimSavedText(false)).toBe('Aim not saved: database unavailable');
   });
 });

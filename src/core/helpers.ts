@@ -136,5 +136,12 @@ const SAVE_ERROR_TEXT = {
 
 /** The relay's answer to saveCalibration, as the summary shows it. */
 export function calibrationSavedText(m: Extract<ServerToHost, { type: 'calibrationSaved' | 'calibrationError' }>): string {
-  return m.type === 'calibrationSaved' ? `Saved to ${m.path}` : SAVE_ERROR_TEXT[m.reason];
+  if (m.type === 'calibrationError') return m.stored ? `${SAVE_ERROR_TEXT[m.reason]}; kept in the database` : SAVE_ERROR_TEXT[m.reason];
+  if (m.stored === undefined) return `Saved to ${m.path}`;
+  return m.stored ? `Saved to ${m.path} and the database` : `Saved to ${m.path} (database unavailable)`;
+}
+
+/** The relay's answer to saveAim, as the summary shows it: nothing when it was kept. */
+export function aimSavedText(ok: boolean): string | null {
+  return ok ? null : 'Aim not saved: database unavailable';
 }
