@@ -1,6 +1,9 @@
 import { PROTOCOL_VERSION, parseHostMsg, parseJson, parsePhoneMsg } from '../src/shared/protocol.ts';
 import type { HostToPhone, ServerToHost, ServerToPhone } from '../src/shared/protocol.ts';
 
+export const MAX_PHONE_MSG = 4096;
+export const MAX_CALIBRATION_BYTES = 256 * 1024;
+
 export interface Conn { id: string; send(data: string): void; close(): void }
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -24,8 +27,14 @@ export class Relay {
   private members = new Map<string, Member>();
   private makeCode: () => string;
   private maxPhones: number;
+  private save?: (game: string, json: string) => Promise<string>;
 
-  constructor(opts: { makeCode?: () => string; maxPhones?: number } = {}) {
+  constructor(opts: {
+    makeCode?: () => string;
+    maxPhones?: number;
+    save?: (game: string, json: string) => Promise<string>;
+  } = {}) {
+    this.save = opts.save;
     this.makeCode = opts.makeCode ?? (() => makeRoomCode());
     this.maxPhones = opts.maxPhones ?? 4;
   }
@@ -36,10 +45,12 @@ export class Relay {
 
   onMessage(conn: Conn, raw: string): void {
     const member = this.members.get(conn.id);
+    if (member?.role !== 'host' && raw.length > MAX_PHONE_MSG) return this.bad(conn);
     if (member?.role === 'host') {
       const m = parseHostMsg(raw);
-      if (!m || m.type !== 'toPhone') return this.bad(conn);
-      this.toPhone(member.room, m.clientId, m.msg);
+      if (m?.type === 'toPhone') this.toPhone(member.room, m.clientId, m.msg);
+      else if (m?.type === 'saveCalibration') this.saveCalibration(conn, m.game, m.data);
+      else this.bad(conn);
       return;
     }
     if (member?.role === 'phone') {
@@ -106,6 +117,18 @@ export class Relay {
     this.members.set(conn.id, { room, role: 'phone', clientId });
     this.send(conn, { type: 'joined', room: code });
     this.sendHost(room, { type: 'phoneJoined', clientId, name });
+  }
+
+  private saveCalibration(conn: Conn, game: string, data: unknown): void {
+    const json = JSON.stringify(data);
+    if (json.length > MAX_CALIBRATION_BYTES) {
+      return this.send(conn, { type: 'calibrationError', reason: 'tooBig' });
+    }
+    if (!this.save) return this.send(conn, { type: 'calibrationError', reason: 'unavailable' });
+    this.save(game, json).then(
+      (path) => this.send(conn, { type: 'calibrationSaved', path }),
+      () => this.send(conn, { type: 'calibrationError', reason: 'writeFailed' }),
+    );
   }
 
   private toPhone(room: Room, clientId: string, msg: HostToPhone): void {

@@ -5,7 +5,7 @@ import { connect, type AddressInfo } from 'node:net';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { relayPlugin } from '../../server/plugin';
+import { calibrationFileName, relayPlugin } from '../../server/plugin';
 
 function open(url: string): Promise<{ ws: WebSocket; next: () => Promise<any> }> {
   return new Promise((resolve, reject) => {
@@ -64,7 +64,7 @@ describe('relayPlugin', () => {
     const c = await open(`ws://127.0.0.1:${port}/ws`);
     sockets.push(c.ws);
     const closed = new Promise<number>((r) => c.ws.on('close', (code) => r(code)));
-    c.ws.send('x'.repeat(5000));
+    c.ws.send('x'.repeat(2 * 256 * 1024 + 1));
     expect(await closed).toBe(1009);
   });
 
@@ -160,5 +160,13 @@ describe('relayPlugin', () => {
       await s.close();
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('calibrationFileName', () => {
+  it('uses local time, zero padded', () => {
+    expect(calibrationFileName('tennis', new Date(2026, 11, 20, 7, 5, 9))).toBe(
+      'calibration/tennis-20261220-070509.json',
+    );
   });
 });

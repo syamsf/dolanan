@@ -170,4 +170,80 @@ describe('Relay', () => {
     relay.onMessage(p, '{"type":"ready"}');
     expect(host.last()).toEqual({ type: 'fromPhone', clientId: 'c1', msg: { type: 'ready' } });
   });
+
+  describe('saveCalibration', () => {
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const save = (data: unknown, game = 'badminton') =>
+      JSON.stringify({ type: 'saveCalibration', game, data });
+    const PATH = 'calibration/badminton-20261220-071500.json';
+
+    function withSave(fn: (g: string, j: string) => Promise<string>) {
+      const relay = new Relay({ makeCode: () => 'ABCD', save: fn });
+      const host = new FakeConn('h');
+      relay.onConnect(host);
+      relay.onMessage(host, '{"type":"host"}');
+      return { relay, host };
+    }
+
+    it('saves for the host and replies calibrationSaved', async () => {
+      const calls: [string, string][] = [];
+      const { relay, host } = withSave(async (g, j) => { calls.push([g, j]); return PATH; });
+      relay.onMessage(host, save({ a: 1 }));
+      await flush();
+      expect(host.last()).toEqual({ type: 'calibrationSaved', path: PATH });
+      expect(calls).toEqual([['badminton', '{"a":1}']]);
+    });
+
+    it('refuses saveCalibration from a phone', async () => {
+      let called = false;
+      const { relay } = withSave(async () => { called = true; return PATH; });
+      const p = new FakeConn('p1');
+      relay.onConnect(p);
+      join(relay, p, 'ABCD', 'c1');
+      relay.onMessage(p, save({ a: 1 }));
+      await flush();
+      expect(p.last()).toEqual({ type: 'error', reason: 'badMessage' });
+      expect(called).toBe(false);
+    });
+
+    it('replies tooBig over 256 KB', async () => {
+      let called = false;
+      const { relay, host } = withSave(async () => { called = true; return PATH; });
+      relay.onMessage(host, save({ blob: 'x'.repeat(300 * 1024) }));
+      await flush();
+      expect(host.last()).toEqual({ type: 'calibrationError', reason: 'tooBig' });
+      expect(called).toBe(false);
+    });
+
+    it('replies unavailable without a save function', () => {
+      const { relay, host } = setup();
+      relay.onMessage(host, save({ a: 1 }));
+      expect(host.last()).toEqual({ type: 'calibrationError', reason: 'unavailable' });
+    });
+
+    it('replies writeFailed when save rejects', async () => {
+      const { relay, host } = withSave(async () => { throw new Error('disk'); });
+      relay.onMessage(host, save({ a: 1 }));
+      await flush();
+      expect(host.last()).toEqual({ type: 'calibrationError', reason: 'writeFailed' });
+    });
+
+    it('rejects a phone message over 4096 bytes', () => {
+      const { relay, host } = setup();
+      const p = new FakeConn('p1');
+      relay.onConnect(p);
+      join(relay, p, 'ABCD', 'c1');
+      const before = host.sent.length;
+      relay.onMessage(p, JSON.stringify({ type: 'swing', pad: 'x'.repeat(5000) }));
+      expect(p.last()).toEqual({ type: 'error', reason: 'badMessage' });
+      expect(host.sent.length).toBe(before);
+    });
+
+    it('lets the host send messages over 4096 bytes', async () => {
+      const { relay, host } = withSave(async () => PATH);
+      relay.onMessage(host, save({ blob: 'x'.repeat(10 * 1024) }));
+      await flush();
+      expect(host.last()).toEqual({ type: 'calibrationSaved', path: PATH });
+    });
+  });
 });

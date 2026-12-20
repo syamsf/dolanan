@@ -1,10 +1,11 @@
 import { createReadStream, statSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import type { Connect, Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { joinPageHtml } from './join-page.ts';
-import { Relay, type Conn } from './relay.ts';
+import { MAX_CALIBRATION_BYTES, Relay, type Conn } from './relay.ts';
 
 function lanIp(): string | null {
   for (const addrs of Object.values(networkInterfaces())) {
@@ -13,6 +14,15 @@ function lanIp(): string | null {
     }
   }
   return null;
+}
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+/** Where a calibration run is saved, relative to the project root (local time). */
+export function calibrationFileName(game: string, at: Date): string {
+  const d = `${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}`;
+  const t = `${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}`;
+  return `calibration/${game}-${d}-${t}.json`;
 }
 
 const HOST_RE = /^[A-Za-z0-9.-]+(?::(\d{1,5}))?$/;
@@ -77,8 +87,17 @@ export function relayPlugin(opts: RelayPluginOptions = {}): Plugin {
     configureServer(server) {
       const httpServer = server.httpServer;
       if (!httpServer) return;
-      const relay = new Relay();
-      const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+      const root = server.config.root;
+      const relay = new Relay({
+        save: async (game, json) => {
+          const rel = calibrationFileName(game, new Date());
+          await mkdir(join(root, 'calibration'), { recursive: true });
+          await writeFile(join(root, rel), json);
+          return rel;
+        },
+      });
+      // the relay itself caps non-host messages at 4096 bytes
+      const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * MAX_CALIBRATION_BYTES });
       let nextId = 0;
       const lastPong = new WeakMap<WebSocket, number>();
 
@@ -110,7 +129,7 @@ export function relayPlugin(opts: RelayPluginOptions = {}): Plugin {
       });
       httpServer.on('close', () => { clearInterval(heartbeat); wss.close(); });
 
-      addRoutes(server.middlewares, server.config.root);
+      addRoutes(server.middlewares, root);
     },
     configurePreviewServer(server) {
       addRoutes(server.middlewares, server.config.root);
