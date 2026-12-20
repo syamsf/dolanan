@@ -4,7 +4,7 @@
       "name": "join",
       "json": {
         "type": "join",
-        "v": 3,
+        "v": 4,
         "room": "ABCD",
         "name": "Ann",
         "clientId": "c1"
@@ -170,6 +170,38 @@
         "h0": 100.5,
         "p": 4321.75
       }
+    },
+    {
+      "name": "swing with dbg",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat",
+        "dbg": {
+          "peak": 900,
+          "tilt": 12.5,
+          "faceElev": -5.25,
+          "elev": 30,
+          "zHeading": 45.5,
+          "zHoriz": 10,
+          "faceAt": 0.5,
+          "travel": 1.25,
+          "tipDir": -20,
+          "fwd": 3.5,
+          "anchored": true
+        }
+      }
+    },
+    {
+      "name": "swingFollow",
+      "json": {
+        "type": "swingFollow",
+        "t": 1234.5,
+        "follow": -11.7,
+        "tipEnd": 40.5
+      }
     }
   ],
   "invalid": [
@@ -183,11 +215,15 @@
     },
     {
       "name": "room AB1",
-      "raw": "{\"type\": \"join\", \"v\": 3, \"room\": \"AB1\", \"name\": \"A\", \"clientId\": \"c1\"}"
+      "raw": "{\"type\": \"join\", \"v\": 4, \"room\": \"AB1\", \"name\": \"A\", \"clientId\": \"c1\"}"
     },
     {
       "name": "clientId with spaces",
-      "raw": "{\"type\": \"join\", \"v\": 3, \"room\": \"ABCD\", \"name\": \"A\", \"clientId\": \"a b\"}"
+      "raw": "{\"type\": \"join\", \"v\": 4, \"room\": \"ABCD\", \"name\": \"A\", \"clientId\": \"a b\"}"
+    },
+    {
+      "name": "swingFollow without t",
+      "raw": "{\"type\": \"swingFollow\", \"follow\": 1}"
     }
   ],
   "lenient": [
@@ -233,6 +269,20 @@
         "power": 0.8,
         "side": "fore",
         "shot": "flat"
+      }
+    },
+    {
+      "name": "swing dbg with unknown key",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"fore\", \"shot\": \"flat\", \"dbg\": {\"peak\": 900, \"bogus\": 1}}",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat",
+        "dbg": {
+          "peak": 900
+        }
       }
     }
   ]

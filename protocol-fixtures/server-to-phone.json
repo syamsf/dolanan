@@ -46,7 +46,7 @@
       "json": {
         "type": "error",
         "reason": "outdated",
-        "v": 3
+        "v": 4
       }
     },
     {
@@ -59,7 +59,8 @@
         "team": null,
         "score": "",
         "prompt": null,
-        "banner": null
+        "banner": null,
+        "debug": false
       }
     },
     {
@@ -72,7 +73,8 @@
         "team": 1,
         "score": "15-30",
         "prompt": "serve",
-        "banner": "Match point"
+        "banner": "Match point",
+        "debug": false
       }
     },
     {
@@ -85,7 +87,22 @@
         "team": 1,
         "score": "15-30",
         "prompt": "serveSwing",
-        "banner": "Match point"
+        "banner": "Match point",
+        "debug": false
+      }
+    },
+    {
+      "name": "state debug",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "",
+        "prompt": null,
+        "banner": "Calibrating",
+        "debug": true
       }
     },
     {
@@ -137,6 +154,11 @@
       "name": "state prompt toss",
       "from": "host",
       "raw": "{\"type\": \"state\", \"screen\": \"match\", \"slot\": 2, \"team\": 1, \"score\": \"15-30\", \"prompt\": \"toss\", \"banner\": \"Match point\"}"
+    },
+    {
+      "name": "state missing debug",
+      "from": "host",
+      "raw": "{\"type\": \"state\", \"screen\": \"lobby\", \"slot\": null, \"team\": null, \"score\": \"\", \"prompt\": null, \"banner\": null}"
     }
   ]
 }

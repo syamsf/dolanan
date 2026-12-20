@@ -117,7 +117,7 @@ describe('slotCards ready', () => {
 
 describe('lobbyState', () => {
   it('carries the slot and team, and a bench banner for benched phones', () => {
-    expect(lobbyState(2)).toEqual({ type: 'state', screen: 'lobby', slot: 2, team: 1, score: '', prompt: null, banner: null });
-    expect(lobbyState(null)).toEqual({ type: 'state', screen: 'lobby', slot: null, team: null, score: '', prompt: null, banner: 'On the bench' });
+    expect(lobbyState(2)).toEqual({ type: 'state', screen: 'lobby', slot: 2, team: 1, score: '', prompt: null, banner: null, debug: false });
+    expect(lobbyState(null)).toEqual({ type: 'state', screen: 'lobby', slot: null, team: null, score: '', prompt: null, banner: 'On the bench', debug: false });
   });
 });

@@ -88,6 +88,7 @@ export class MatchSession {
       return {
         type: 'state', screen: 'results', slot: mine, team, score: v.resultLabel,
         prompt: null, banner: `${TEAM_NAME[v.winner]} wins!`,
+        debug: false,
       };
     }
     const wait = this.waitingFor();
@@ -99,6 +100,7 @@ export class MatchSession {
     return {
       type: 'state', screen: wait ? 'paused' : 'match', slot: mine, team,
       score: v.scoreLabel, prompt: serve ? (this.game.serve === 'toss' ? 'serve' : 'serveSwing') : null, banner,
+      debug: false,
     };
   }
 }

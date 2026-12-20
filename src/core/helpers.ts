@@ -67,5 +67,6 @@ export function lobbyState(slot: number | null): Extract<HostToPhone, { type: 's
   return {
     type: 'state', screen: 'lobby', slot, team: slot === null ? null : slot < 2 ? 0 : 1,
     score: '', prompt: null, banner: slot === null ? 'On the bench' : null,
+    debug: false,
   };
 }

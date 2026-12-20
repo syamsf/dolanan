@@ -31,9 +31,9 @@ describe('protocol', () => {
     expect(dropped).not.toHaveProperty('tip');
   });
   it('trims and limits join name to 12 chars, rejects empty room', () => {
-    expect(parsePhoneMsg('{"type":"join","v":3,"room":"ABCD","name":"  Alexandria the Great ","clientId":"c1"}'))
-      .toEqual({ type: 'join', v: 3, room: 'ABCD', name: 'Alexandria t', clientId: 'c1' });
-    expect(parsePhoneMsg('{"type":"join","v":3,"room":"","name":"A","clientId":"c1"}')).toBeNull();
+    expect(parsePhoneMsg('{"type":"join","v":4,"room":"ABCD","name":"  Alexandria the Great ","clientId":"c1"}'))
+      .toEqual({ type: 'join', v: 4, room: 'ABCD', name: 'Alexandria t', clientId: 'c1' });
+    expect(parsePhoneMsg('{"type":"join","v":4,"room":"","name":"A","clientId":"c1"}')).toBeNull();
   });
   it('parses host toPhone with "*" target', () => {
     expect(parseHostMsg('{"type":"toPhone","clientId":"*","msg":{"type":"ping","id":1,"h0":5}}'))
@@ -41,7 +41,7 @@ describe('protocol', () => {
   });
 
   it('rejects clientIds that are not 1-64 of A-Za-z0-9-, and room codes that are not 4 letters', () => {
-    const j = (room: string, clientId: string) => JSON.stringify({ type: 'join', v: 3, room, name: 'A', clientId });
+    const j = (room: string, clientId: string) => JSON.stringify({ type: 'join', v: 4, room, name: 'A', clientId });
     expect(parsePhoneMsg(j('ABCD', '*'))).toBeNull();
     expect(parsePhoneMsg(j('ABCD', 'a b'))).toBeNull();
     expect(parsePhoneMsg(j('ABCD', 'x'.repeat(65)))).toBeNull();
@@ -53,8 +53,40 @@ describe('protocol', () => {
 
   it('parses ready, keeps join v, requires join v', () => {
     expect(parsePhoneMsg('{"type":"ready"}')).toEqual({ type: 'ready' });
-    expect(parsePhoneMsg('{"type":"join","v":3,"room":"ABCD","name":"A","clientId":"c1"}'))
-      .toMatchObject({ v: 3 });
+    expect(parsePhoneMsg('{"type":"join","v":4,"room":"ABCD","name":"A","clientId":"c1"}'))
+      .toMatchObject({ v: 4 });
     expect(parsePhoneMsg('{"type":"join","room":"ABCD","name":"A","clientId":"c1"}')).toBeNull();
+  });
+
+  const swingWith = (extra: object) =>
+    JSON.stringify({ type: 'swing', t: 1, power: 0.5, side: 'fore', shot: 'flat', ...extra });
+  it('keeps only whitelisted finite dbg fields', () => {
+    const m = parsePhoneMsg(swingWith({ dbg: { peak: 900, tilt: 12.5, anchored: true, bogus: 1, faceAt: 'x', travel: 1e999 } }));
+    expect(m).toMatchObject({ type: 'swing' });
+    expect((m as { dbg?: unknown }).dbg).toEqual({ peak: 900, tilt: 12.5, anchored: true });
+  });
+  it('drops a non-object dbg but keeps the swing', () => {
+    const m = parsePhoneMsg(swingWith({ dbg: [1, 2] }));
+    expect(m).toMatchObject({ type: 'swing' });
+    expect(m).not.toHaveProperty('dbg');
+  });
+  it('parses swingFollow and drops bad optionals', () => {
+    expect(parsePhoneMsg('{"type":"swingFollow","t":5,"follow":-11.7,"tipEnd":"x"}'))
+      .toEqual({ type: 'swingFollow', t: 5, follow: -11.7 });
+    expect(parsePhoneMsg('{"type":"swingFollow","follow":1}')).toBeNull();
+  });
+  it('requires state.debug', () => {
+    const state = { type: 'state', screen: 'lobby', slot: null, team: null, score: '', prompt: null, banner: null };
+    const wrap = (msg: object) => JSON.stringify({ type: 'toPhone', clientId: 'c1', msg });
+    expect(parseHostMsg(wrap(state))).toBeNull();
+    expect(parseHostMsg(wrap({ ...state, debug: true }))).toMatchObject({ msg: { debug: true } });
+  });
+  it('accepts saveCalibration only with a safe game id', () => {
+    const save = (game: string, data: unknown) => parseHostMsg(JSON.stringify({ type: 'saveCalibration', game, data }));
+    expect(save('badminton', { a: 1 })).toEqual({ type: 'saveCalibration', game: 'badminton', data: { a: 1 } });
+    expect(save('../x', {})).toBeNull();
+    expect(save('', {})).toBeNull();
+    expect(save('A', {})).toBeNull();
+    expect(save('badminton', [])).toBeNull();
   });
 });

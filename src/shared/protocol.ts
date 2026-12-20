@@ -2,7 +2,14 @@ export type ShotType = 'flat' | 'topspin' | 'lob' | 'slice';
 export type SwingSide = 'fore' | 'back' | 'auto';
 export type Screen = 'lobby' | 'match' | 'paused' | 'results';
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
+
+/** Raw swing measurements the phone attaches while the host is in calibration (state.debug). */
+export interface SwingDbg {
+  peak?: number; tilt?: number; faceElev?: number; elev?: number; zHeading?: number;
+  zHoriz?: number; faceAt?: number; travel?: number; tipDir?: number; fwd?: number;
+  anchored?: boolean;
+}
 
 // Clock contract: phone times (swing.t, serveReady.t, pong.p) are milliseconds on one
 // monotonic phone clock. On Android that is SystemClock.elapsedRealtimeNanos() / 1e6.
@@ -13,7 +20,8 @@ export const PROTOCOL_VERSION = 3;
 export type PhoneMsg =
   | { type: 'join'; v: number; room: string; name: string; clientId: string }
   | { type: 'ready' }
-  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number; /** elevation of the phone's top edge at contact, degrees, + = top pointing up, range [-90, 90]; absent = unknown */ tip?: number }
+  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number; /** elevation of the phone's top edge at contact, degrees, + = top pointing up, range [-90, 90]; absent = unknown */ tip?: number; /** calibration only */ dbg?: SwingDbg }
+  | { type: 'swingFollow'; t: number; follow?: number; tipEnd?: number }
   | { type: 'serveReady'; t: number }
   | { type: 'pickTeam'; team: 0 | 1 }
   | { type: 'pong'; id: number; h0: number; p: number };
@@ -28,6 +36,8 @@ export type HostToPhone =
       score: string;
       prompt: 'serve' | 'serveSwing' | null;
       banner: string | null;
+      /** true only during calibration: the phone then attaches dbg and swingFollow */
+      debug: boolean;
     }
   | { type: 'hit'; quality: 'perfect' | 'good' | 'weak' }
   | { type: 'ping'; id: number; h0: number };
@@ -35,14 +45,17 @@ export type HostToPhone =
 // host -> server
 export type HostMsg =
   | { type: 'host' }
-  | { type: 'toPhone'; clientId: string | '*'; msg: HostToPhone };
+  | { type: 'toPhone'; clientId: string | '*'; msg: HostToPhone }
+  | { type: 'saveCalibration'; game: string; data: unknown };
 
 // server -> host
 export type ServerToHost =
   | { type: 'roomCreated'; room: string }
   | { type: 'phoneJoined'; clientId: string; name: string }
   | { type: 'phoneLeft'; clientId: string }
-  | { type: 'fromPhone'; clientId: string; msg: PhoneMsg };
+  | { type: 'fromPhone'; clientId: string; msg: PhoneMsg }
+  | { type: 'calibrationSaved'; path: string }
+  | { type: 'calibrationError'; reason: 'tooBig' | 'unavailable' | 'writeFailed' };
 
 // server -> phone
 export type ServerToPhone =
@@ -55,6 +68,8 @@ const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
 
+const DBG_NUMS = ['peak', 'tilt', 'faceElev', 'elev', 'zHeading', 'zHoriz', 'faceAt', 'travel', 'tipDir', 'fwd'] as const;
+const GAME_ID = /^[a-z0-9-]{1,32}$/;
 const CLIENT_ID = /^[A-Za-z0-9-]{1,64}$/;
 
 type Obj = Record<string, unknown>;
@@ -75,6 +90,16 @@ function parseObj(raw: string): Obj | null {
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 
+/** Keeps only whitelisted keys of the right type (finite numbers); never rejects. */
+function parseDbg(v: unknown): SwingDbg | null {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Obj;
+  const out: SwingDbg = {};
+  for (const k of DBG_NUMS) if (num(o[k])) out[k] = o[k];
+  if (typeof o.anchored === 'boolean') out.anchored = o.anchored;
+  return out;
+}
+
 function hostToPhone(v: unknown): HostToPhone | null {
   if (v === null || typeof v !== 'object') return null;
   const m = v as Obj;
@@ -86,11 +111,12 @@ function hostToPhone(v: unknown): HostToPhone | null {
         !(m.team === null || m.team === 0 || m.team === 1) ||
         !str(m.score) ||
         !(m.prompt === null || m.prompt === 'serve' || m.prompt === 'serveSwing') ||
-        !(m.banner === null || str(m.banner))
+        !(m.banner === null || str(m.banner)) ||
+        typeof m.debug !== 'boolean'
       ) return null;
       return {
         type: 'state', screen: m.screen as Screen, slot: m.slot, team: m.team,
-        score: m.score, prompt: m.prompt, banner: m.banner,
+        score: m.score, prompt: m.prompt, banner: m.banner, debug: m.debug,
       };
     case 'hit':
       return str(m.quality) && QUALITIES.includes(m.quality)
@@ -117,6 +143,7 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
       if (!num(m.t) || !num(m.power) || m.power < 0 || m.power > 1) return null;
       if (!str(m.side) || !SIDES.includes(m.side)) return null;
       if (!str(m.shot) || !SHOTS.includes(m.shot)) return null;
+      const dbg = parseDbg(m.dbg);
       return {
         type: 'swing',
         t: m.t,
@@ -127,6 +154,15 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
         ...(num(m.aim) && m.aim >= -90 && m.aim <= 90 ? { aim: m.aim } : {}),
         // Lenient: same for tip.
         ...(num(m.tip) && m.tip >= -90 && m.tip <= 90 ? { tip: m.tip } : {}),
+        // Lenient: dbg is diagnostics only, a bad one is dropped.
+        ...(dbg ? { dbg } : {}),
+      };
+    case 'swingFollow':
+      if (!num(m.t)) return null;
+      return {
+        type: 'swingFollow', t: m.t,
+        ...(num(m.follow) ? { follow: m.follow } : {}),
+        ...(num(m.tipEnd) ? { tipEnd: m.tipEnd } : {}),
       };
     case 'ready':
       return { type: 'ready' };
@@ -149,6 +185,11 @@ export function parseHostMsg(raw: string): HostMsg | null {
     if (!str(m.clientId) || !m.clientId) return null;
     const msg = hostToPhone(m.msg);
     return msg ? { type: 'toPhone', clientId: m.clientId, msg } : null;
+  }
+  if (m.type === 'saveCalibration') {
+    if (!str(m.game) || !GAME_ID.test(m.game)) return null;
+    if (m.data === null || typeof m.data !== 'object' || Array.isArray(m.data)) return null;
+    return { type: 'saveCalibration', game: m.game, data: m.data };
   }
   return null;
 }

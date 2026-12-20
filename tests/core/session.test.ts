@@ -27,6 +27,7 @@ describe('MatchSession', () => {
     const s = solo();
     expect(s.phoneState(0)).toMatchObject({ screen: 'match', slot: 0, team: 0, prompt: 'serve', banner: null });
     expect(s.phoneState(null)).toMatchObject({ slot: null, team: null, prompt: null, banner: 'Watching' });
+    expect(s.phoneState(0).debug).toBe(false);
     s.input(0, { kind: 'serveReady' });
     s.step(DT);
     expect(tennis(s).phase).toBe('toss');

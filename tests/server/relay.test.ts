@@ -11,7 +11,7 @@ class FakeConn implements Conn {
 }
 
 const join = (r: Relay, c: Conn, room: string, clientId: string, name = 'Ann') =>
-  r.onMessage(c, JSON.stringify({ type: 'join', v: 3, room, name, clientId }));
+  r.onMessage(c, JSON.stringify({ type: 'join', v: 4, room, name, clientId }));
 
 function setup() {
   const relay = new Relay({ makeCode: () => 'ABCD' });
@@ -144,15 +144,15 @@ describe('Relay', () => {
 
   it('answers an unassigned join with a missing or wrong version with outdated', () => {
     const { relay } = setup();
-    for (const v of [undefined, 1, 2]) {
+    for (const v of [undefined, 1, 2, 3]) {
       const p = new FakeConn('p' + v);
       relay.onConnect(p);
       relay.onMessage(p, JSON.stringify({ type: 'join', v, room: 'ABCD', name: 'A', clientId: 'c1' }));
-      expect(p.sent).toEqual([{ type: 'error', reason: 'outdated', v: 3 }]);
+      expect(p.sent).toEqual([{ type: 'error', reason: 'outdated', v: 4 }]);
     }
   });
 
-  it('a v3 join to an unknown room is still noRoom', () => {
+  it('a v4 join to an unknown room is still noRoom', () => {
     const { relay } = setup();
     const p = new FakeConn('p1');
     relay.onConnect(p);
