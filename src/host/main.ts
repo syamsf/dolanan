@@ -4,7 +4,7 @@ import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
-import { AimStore, rememberAim } from '../core/aim.ts';
+import { AimStore, aimName, rememberAim } from '../core/aim.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
   calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, modeForGame, slotCards,
@@ -69,7 +69,7 @@ const aimStore = new AimStore({
 
 /** The panel's last-drawn get-ready state, so frame() redraws it once when the pause runs out. */
 let calShownReady = false;
-let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; save: CalibrationSave; aimKept: boolean } | null = null;
+let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; save: CalibrationSave; clientId: string; aimKept: boolean } | null = null;
 
 function aiSession(): MatchSession {
   const cfg: GameConfig = { mode: 'doubles', length: game.lengths[game.lengths.length - 1]!.value, controllers: {}, difficulty: 'hard', seed: Date.now() };
@@ -208,7 +208,7 @@ function startCalibration(): void {
   });
   const gameId = game.id;
   const save = new CalibrationSave(run, () => net.send({ type: 'saveCalibration', game: gameId, data: run.toFile() }), changed);
-  cal = { run, game, ui, save, aimKept: false };
+  cal = { run, game, ui, save, clientId: p.clientId, aimKept: false };
   session = aiSession(); // a new match has no ball in play yet; it stays frozen there
   screen = 'calibrate';
   show(ui.root);
@@ -226,7 +226,8 @@ function calibrationChanged(): void {
   if (!cal) return;
   if (cal.run.phase !== 'running' && !cal.aimKept) {
     cal.aimKept = true; // once per run, when its last step is done or Finish is pressed
-    rememberAim(aimStore, cal.game.id, cal.run.player, cal.run.aim());
+    const name = aimName(lobby.players(), cal.clientId);
+    if (name !== null) rememberAim(aimStore, cal.game.id, name, cal.run.aim());
   }
   cal.save.update();
   calShownReady = cal.run.ready();
@@ -360,8 +361,8 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     return;
   }
   if (msg.type === 'swing' || msg.type === 'serveReady') {
-    const name = lobby.players().find((p) => p.clientId === clientId)?.name;
-    const input = phoneInput(msg, clocks.ageSec(clientId, msg.t, now), now, name === undefined ? null : aimStore.get(game.id, name));
+    const name = aimName(lobby.players(), clientId);
+    const input = phoneInput(msg, clocks.ageSec(clientId, msg.t, now), now, name === null ? null : aimStore.get(game.id, name));
     if (input) matchInput(clientId, input);
   }
 }

@@ -1,3 +1,4 @@
+import { deg } from '../../core/aim.ts';
 import type { CalDemo, CalInput, CalRead, CalStep, Calibration } from '../../core/calibration.ts';
 import { AIM } from './shot.ts';
 
@@ -23,12 +24,9 @@ function read(step: CalStep, input: CalInput): CalRead {
     case 'backhand': return { label: input.side, ok: input.side === 'back' };
     case 'serve': return input.toss ? { label: 'toss ✓', ok: true } : { label: 'no toss', ok: false };
   }
-  if (step.id.startsWith('aim-')) {
-    if (input.aim === undefined) return { label: 'timing', ok: false };
-    const edge = AIM.fullDeg / 5;
-    const label = input.aim < -edge ? 'left' : input.aim > edge ? 'right' : 'middle';
-    return { label, ok: label === step.id.slice(4) };
-  }
+  // Aim steps teach each player's aim (core/aim.ts): each swing shows its direction, ungraded, and
+  // the summary says whether the three came out apart.
+  if (step.id.startsWith('aim-')) return { label: input.point === undefined ? 'no direction' : `direction ${deg(input.point)}`, ok: null };
   const label = input.shot ?? '?';
   return { label, ok: label === step.id };
 }

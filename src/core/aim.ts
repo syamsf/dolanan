@@ -11,6 +11,8 @@ export type AimProfile = Record<Lane, number>;
 
 /** Aims closer than this cannot be told apart reliably, so the profile is not used. */
 export const MIN_SEPARATION_DEG = 20;
+/** A swing farther than this from every learned aim is not one of them: it aims by timing. */
+export const MAX_LANE_DEG = 60;
 /** Swings needed per aim to learn it. */
 const MIN_SAMPLES = 2;
 
@@ -54,7 +56,17 @@ export function aimLane(profile: AimProfile | null, point: number | undefined, s
   if (!profile || point === undefined || side !== 'fore') return undefined;
   let best: Lane = 'middle';
   for (const l of LANES) if (apart(point, profile[l]) < apart(point, profile[best])) best = l;
-  return best;
+  return apart(point, profile[best]) <= MAX_LANE_DEG ? best : undefined;
+}
+
+/**
+ * The name a player's aim is kept under, or null when it would not be theirs alone: a default
+ * "Player N" name, or a name another player in the lobby also uses.
+ */
+export function aimName(players: readonly { clientId: string; name: string }[], clientId: string): string | null {
+  const me = players.find((p) => p.clientId === clientId);
+  if (!me || /^Player \d+$/.test(me.name)) return null;
+  return players.some((p) => p.clientId !== clientId && p.name === me.name) ? null : me.name;
 }
 
 type KeyValue = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
@@ -96,7 +108,8 @@ export function rememberAim(store: AimStore, game: string, name: string, learned
   else store.clear(game, name);
 }
 
-const deg = (v: number): string => {
+/** A signed whole-degree label: −25°, +35°. */
+export const deg = (v: number): string => {
   const r = Math.round(v);
   return `${r < 0 ? '\u2212' : '+'}${Math.abs(r)}\u00b0`;
 };

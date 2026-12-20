@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AimStore, MIN_SEPARATION_DEG, aimLane, aimText, learnAim, rememberAim, type AimProfile, type Lane } from '../../src/core/aim.ts';
+import { AimStore, MIN_SEPARATION_DEG, aimLane, aimName, aimText, learnAim, rememberAim, type AimProfile, type Lane } from '../../src/core/aim.ts';
 
 const samples = (lane: Lane, ...points: number[]) => points.map((point) => ({ lane, point }));
 
@@ -43,11 +43,17 @@ describe('aimLane', () => {
     expect(aimLane(p, -60, 'fore')).toBe('left');
     expect(aimLane(p, 10, 'fore')).toBe('middle');
     expect(aimLane(p, 70, 'fore')).toBe('right');
-    expect(aimLane(p, 179, 'fore')).toBe('right');
+    expect(aimLane(p, 140, 'fore')).toBe('right');
   });
 
   it('measures the nearest the short way round the circle', () => {
     expect(aimLane({ left: 170, middle: -150, right: -90 }, -178, 'fore')).toBe('left');
+  });
+
+  it('is no lane when the swing is far from all of them', () => {
+    expect(aimLane(p, -80, 'fore')).toBe('left'); // 55 degrees from left
+    expect(aimLane(p, -90, 'fore')).toBeUndefined(); // 65 degrees from left
+    expect(aimLane(p, 150, 'fore')).toBeUndefined();
   });
 
   it('is forehands only, and needs a profile and a reading', () => {
@@ -113,5 +119,20 @@ describe('after calibration', () => {
     expect(aimText({ tooClose: ['middle', 'right'] }, true)).toBe('aim: middle and right too close to tell apart: matches aim by timing');
     expect(aimText(null, true)).toBe('aim: not enough forehands to learn: matches aim by timing');
     expect(aimText(null, false)).toBeNull();
+  });
+});
+
+describe('aimName', () => {
+  const players = [
+    { clientId: 'a', name: 'Ann' }, { clientId: 'b', name: 'Sam' }, { clientId: 'c', name: 'Sam' }, { clientId: 'd', name: 'Player 2' },
+  ];
+
+  it('is the player\u2019s own name', () => { expect(aimName(players, 'a')).toBe('Ann'); });
+
+  it('is none when the name is shared, a default one, or the player is unknown', () => {
+    expect(aimName(players, 'b')).toBeNull();
+    expect(aimName(players, 'c')).toBeNull();
+    expect(aimName(players, 'd')).toBeNull();
+    expect(aimName(players, 'zz')).toBeNull();
   });
 });

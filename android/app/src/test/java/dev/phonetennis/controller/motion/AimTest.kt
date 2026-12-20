@@ -147,6 +147,29 @@ class AimTest {
         assertEquals(20.0, t.forwardDeg!!, 1e-6)
     }
 
+    @Test fun `swing direction is measured only from a forward set by a still hold`() {
+        val held = AimTracker(0.0, anchoredAt = 0.0) // the setup hold
+        assertEquals(45.0, held.pointHeading(Vec3(1.0, 1.0, 0.0))!!, 1e-6)
+
+        val learnt = AimTracker(null)
+        listOf(10.0, 20.0, 30.0).forEach { learnt.learnSwing(facing(it), forehand = true) }
+        assertEquals(true, learnt.anchored)
+        assertNull(learnt.pointHeading(Vec3(1.0, 1.0, 0.0))) // forehands set a different forward: lanes would shift
+
+        val waiting = AimTracker(null)
+        var ms = 0
+        while (ms <= 600) { waiting.observe(MotionSample(ms.toDouble(), 0.0, 0.0, 0.0, UP, facing(20.0))); ms += 10 }
+        assertEquals(25.0, waiting.pointHeading(Vec3(Math.sin(Math.toRadians(45.0)), Math.cos(Math.toRadians(45.0)), 0.0))!!, 1e-6)
+    }
+
+    @Test fun `a sample gap ends the held forward`() {
+        val t = AimTracker(0.0, anchoredAt = 0.0)
+        feed(t, 0, 100, rot = facing(30.0))
+        feed(t, 400, 400, rot = facing(30.0))
+        listOf(10.0, 20.0, 30.0).forEach { t.learnSwing(facing(it), forehand = true) }
+        assertNull(t.pointHeading(Vec3(1.0, 1.0, 0.0)))
+    }
+
     @Test fun relHeadingRightAndLeft() {
         val t = AimTracker(0.0, 0.0)
         assertEquals(45.0, t.relHeading(Vec3(1.0, 1.0, 0.0))!!, 1e-6)

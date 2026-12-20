@@ -191,9 +191,6 @@ export class CalibrationRun {
     });
   }
 
-  /** The name the calibrating player joined with. */
-  get player(): string { return this.phone; }
-
   /** Any swing was recorded in an aim step. */
   get triedAim(): boolean { return this.aimSwings().length > 0; }
 

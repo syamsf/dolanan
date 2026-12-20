@@ -76,6 +76,11 @@ class AimTracker(forwardDeg: Double?, anchoredAt: Double? = null) {
     var forwardDeg: Double? = forwardDeg
         private set
     var anchored = forwardDeg != null && anchoredAt != null
+    /**
+     * Forward came from a still, upright hold (setup or the waiting screen), not from forehands. The
+     * two can differ by tens of degrees, so swing directions are measured only from a held forward.
+     */
+    private var held = anchored
         private set
     private var lastT: Double? = anchoredAt
     private var stillSince: Double? = null
@@ -92,6 +97,7 @@ class AimTracker(forwardDeg: Double?, anchoredAt: Double? = null) {
         val prev = lastT
         if (prev == null || s.t - prev > AimConfig.GAP_MS) {
             anchored = false
+            held = false
             stillSince = null
             lastNudge = Double.NEGATIVE_INFINITY
             swingFaces.clear()
@@ -111,6 +117,7 @@ class AimTracker(forwardDeg: Double?, anchoredAt: Double? = null) {
             if (!allowStillAnchor) return
             forwardDeg = headingDeg(Vec3(screen.x, screen.y, 0.0))
             anchored = true
+            held = true
             lastNudge = s.t
             return
         }
@@ -140,6 +147,9 @@ class AimTracker(forwardDeg: Double?, anchoredAt: Double? = null) {
      * Heading of v relative to forward, for logging: null unless anchored and v is at least
      * LOG_MIN_HORIZONTAL horizontal (as a fraction of its length).
      */
+    /** Heading of v relative to a forward set by a still hold (see [held]); null otherwise. */
+    fun pointHeading(v: Vec3): Double? = if (held) relHeading(v) else null
+
     fun relHeading(v: Vec3): Double? {
         if (!anchored) return null
         val fwd = forwardDeg ?: return null

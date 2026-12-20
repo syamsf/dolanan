@@ -31,12 +31,10 @@ describe('tennisCalibration', () => {
     expect(cal.read(step('serve'), input({ toss: true }))).toEqual({ label: 'toss ✓', ok: true });
     expect(cal.read(step('serve'), input({ toss: false }))).toEqual({ label: 'no toss', ok: false });
   });
-  it('reads aim steps', () => {
-    expect(cal.read(step('aim-left'), input({ aim: -20 }))).toEqual({ label: 'left', ok: true });
-    expect(cal.read(step('aim-middle'), input({ aim: 5 }))).toEqual({ label: 'middle', ok: true });
-    expect(cal.read(step('aim-right'), input({ aim: 8 }))).toEqual({ label: 'middle', ok: false });
-    expect(cal.read(step('aim-right'), input({ aim: 20 }))).toEqual({ label: 'right', ok: true });
-    expect(cal.read(step('aim-left'), input({}))).toEqual({ label: 'timing', ok: false });
+  it('reads aim steps as the swing direction, ungraded: the steps teach the aim, the summary checks it', () => {
+    expect(cal.read(step('aim-left'), input({ point: -24.6, aim: 30 }))).toEqual({ label: 'direction \u221225\u00b0', ok: null });
+    expect(cal.read(step('aim-right'), input({ point: 83 }))).toEqual({ label: 'direction +83\u00b0', ok: null });
+    expect(cal.read(step('aim-middle'), input({}))).toEqual({ label: 'no direction', ok: null });
   });
   it('is on the game', () => {
     expect(tennisRules.calibration).toBe(cal);
