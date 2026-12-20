@@ -9,7 +9,8 @@ export default defineConfig({
       // The dev server is reachable from the LAN (phones join over Wi-Fi), and it serves any file in
       // the project. Keep Vite's default blocklist (this option replaces it) and add the Android
       // project, which holds the release-signing passwords (android/keystore.properties), plus any
-      // keystore file wherever it is, and the saved calibration runs (player name and motion data). The
+      // keystore file wherever it is, the saved calibration runs (player name and motion data) and the
+      // database setup. The
       // APK download is served by our own route, not from here.
       deny: [
         '.env',
@@ -21,6 +22,7 @@ export default defineConfig({
         '**/android/**',
         '*.{jks,keystore}',
         '**/calibration/**',
+        '**/docker/**', // the database password (docker/.env) and its setup
       ],
     },
   },
