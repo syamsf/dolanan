@@ -4,17 +4,20 @@ import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
-import { cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards } from '../core/helpers.ts';
+import { CalibrationRun, calPhoneState } from '../core/calibration.ts';
+import {
+  calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, modeForGame, slotCards,
+} from '../core/helpers.ts';
 import { GAMES } from '../games/index.ts';
-import { phoneInput } from './phoneInput.ts';
+import { calSwing, phoneInput } from './phoneInput.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
 import { GameRenderer } from '../core/render/scene.ts';
 import { MatchSession } from '../core/session.ts';
-import { Hud, lobbyView, messageView, resultsView, titleView, type LobbyModel } from '../core/ui.ts';
+import { Hud, calibrationView, lobbyView, messageView, resultsView, titleView, type LobbyModel } from '../core/ui.ts';
 
-type ScreenName = 'title' | 'lobby' | 'match' | 'results';
+type ScreenName = 'title' | 'lobby' | 'match' | 'results' | 'calibrate';
 
 const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo');
@@ -26,6 +29,8 @@ const LAN_CHECK_MS = 5000;
 const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
 const LABEL_HEIGHT = 2.4; // metres above the hitter's feet
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
+/** Calibration waits this long after its last step (or Finish) before saving, so a late swingFollow can land. */
+const CAL_SAVE_DELAY_MS = 500;
 
 const stage = document.getElementById('stage')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -55,6 +60,8 @@ const sentState = new Map<string, string>(); // last state JSON sent to each pho
 let pingId = 0;
 /** Timing labels in flight, each kept above its hitter. */
 let labels: { node: HTMLElement; slot: number }[] = [];
+/** The calibration on screen 'calibrate': its run, panel, save timer and save result text. */
+let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; timer: ReturnType<typeof setTimeout> | null; saved: string | null } | null = null;
 
 function aiSession(): MatchSession {
   const cfg: GameConfig = { mode: 'doubles', length: game.lengths[game.lengths.length - 1]!.value, controllers: {}, difficulty: 'hard', seed: Date.now() };
@@ -85,6 +92,7 @@ function showTitle(): void {
 }
 
 function showLobby(): void {
+  endCalibration();
   screen = 'lobby';
   for (const p of lobby.players()) if (!p.connected) forget(p.clientId);
   live = false;
@@ -109,6 +117,8 @@ function switchGame(id: string): void {
   if (!next || next.id === game.id) return;
   game = next;
   lobby.setGame(next.id, next.defaultLength);
+  const mode = modeForGame(lobby.mode, next.calibration !== undefined);
+  if (mode !== lobby.mode) lobby.setMode(mode);
   renderer.setGame(next.createScene());
   session = aiSession();
   changed();
@@ -123,17 +133,23 @@ function lobbyModel(): LobbyModel {
     lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     bench: lobby.bench().map((p) => p.name),
     canStart: lobby.canStart(),
+    calibrate: game.calibration !== undefined,
   };
 }
 
 /** Something in the lobby changed: redraw it and tell the phones. */
 function changed(): void {
   if (screen === 'lobby') lobbyUi?.update(lobbyModel());
+  if (screen === 'calibrate') calibrationChanged();
   pushStates();
 }
 
 function startMatch(): void {
   if (!lobby.canStart().ok) return;
+  if (lobby.mode === 'calibrate') {
+    startCalibration();
+    return;
+  }
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   session = new MatchSession(game, gameConfigFrom(lobby, Date.now()), names);
@@ -165,6 +181,61 @@ function startDemo(): void {
   beginMatch('broadcast');
 }
 
+// ---- calibration ----------------------------------------------------------------
+
+/** Calibrate the phone in P1. The attract match keeps playing behind the panel and the HUD stays hidden. */
+function startCalibration(): void {
+  const calibration = game.calibration;
+  const p = lobby.players().find((q) => q.slot === 0);
+  if (!calibration || !p) return;
+  const run = new CalibrationRun(game.id, calibration, p.name, new Date());
+  const ui = calibrationView({
+    onRedo: () => calibrationAct((r) => r.redo()),
+    onSkip: () => calibrationAct((r) => r.skip()),
+    onFinish: () => calibrationAct((r) => r.finish()),
+    onLobby: showLobby,
+  });
+  cal = { run, game, ui, timer: null, saved: null };
+  screen = 'calibrate';
+  show(ui.root);
+  changed();
+}
+
+function calibrationAct(act: (r: CalibrationRun) => void): void {
+  if (screen !== 'calibrate' || !cal) return;
+  act(cal.run);
+  changed();
+}
+
+/** Redraw the panel, and once the run is saving, send the file after CAL_SAVE_DELAY_MS. */
+function calibrationChanged(): void {
+  if (!cal) return;
+  const c = cal;
+  if (c.run.phase === 'saving' && c.timer === null) {
+    c.timer = setTimeout(() => net.send({ type: 'saveCalibration', game: c.game.id, data: c.run.toFile() }), CAL_SAVE_DELAY_MS);
+  }
+  c.ui.update(calibrationModel(c.run, c.game.calibration?.steps.length ?? 0, c.game.name, c.saved));
+}
+
+/** The relay answered saveCalibration: the run is over, show the summary. */
+function calibrationSaved(text: string): void {
+  if (!cal || cal.run.phase !== 'saving' || cal.timer === null) return;
+  cal.run.saved();
+  cal.saved = text;
+  changed();
+}
+
+/** Drop the run without saving (Esc, Back to lobby). */
+function endCalibration(): void {
+  if (cal?.timer) clearTimeout(cal.timer);
+  cal = null;
+}
+
+/** A swing, toss or follow-through from the phone or keyboard player in P1; anyone else is ignored. */
+function calibrationInput(clientId: string, act: (r: CalibrationRun) => void): void {
+  if (slotOf(clientId) === 0) calibrationAct(act);
+}
+
 // ---- network ------------------------------------------------------------------
 
 function onServer(m: ServerToHost): void {
@@ -184,6 +255,10 @@ function onServer(m: ServerToHost): void {
     case 'fromPhone':
       if (isKeyboard(m.clientId)) break;
       fromPhone(m.clientId, m.msg);
+      break;
+    case 'calibrationSaved':
+    case 'calibrationError':
+      calibrationSaved(calibrationSavedText(m));
       break;
   }
 }
@@ -231,6 +306,7 @@ function readyUp(clientId: string): void {
   lobby.setReady(clientId, true);
   const p = findPlayer(clientId);
   if (screen === 'match' && p && p.slot >= 0) session.joined(p.slot, p.name);
+  if (screen === 'calibrate' && p?.slot === 0) cal?.run.setPaused(false);
 }
 
 function phoneLeft(clientId: string): void {
@@ -241,6 +317,7 @@ function phoneLeft(clientId: string): void {
     lobby.leave(clientId);
     const slot = slotOf(clientId);
     if (screen === 'match' && slot >= 0) session.left(slot);
+    if (screen === 'calibrate' && slot === 0) cal?.run.setPaused(true);
   }
   changed();
 }
@@ -265,6 +342,12 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   }
   if (msg.type === 'pickTeam') {
     if (screen === 'lobby' && lobby.pickTeam(clientId, msg.team)) changed();
+    return;
+  }
+  if (screen === 'calibrate') {
+    if (msg.type === 'swing') calibrationInput(clientId, (r) => r.swing(calSwing(msg, now)));
+    else if (msg.type === 'serveReady') calibrationInput(clientId, (r) => r.toss());
+    else if (msg.type === 'swingFollow') calibrationInput(clientId, (r) => r.follow(msg.t, msg.follow, msg.tipEnd));
     return;
   }
   if (msg.type === 'swing' || msg.type === 'serveReady') {
@@ -292,7 +375,9 @@ function pushStates(): void {
   for (const p of lobby.players()) {
     if (!p.connected || isKeyboard(p.clientId)) continue;
     const slot = p.slot >= 0 ? p.slot : null;
-    const state = screen === 'lobby' ? lobbyState(slot) : session.phoneState(slot);
+    const state = screen === 'lobby' ? lobbyState(slot)
+      : screen === 'calibrate' && cal ? calPhoneState(cal.run, p.slot === 0)
+      : session.phoneState(slot);
     const json = JSON.stringify(state);
     if (sentState.get(p.clientId) === json) continue;
     sentState.set(p.clientId, json);
@@ -303,7 +388,14 @@ function pushStates(): void {
 // ---- keyboard -----------------------------------------------------------------
 
 bindKeyboard(
-  (key, i) => matchInput(`${KEYBOARD_PREFIX}${key}`, i),
+  (key, i) => {
+    const clientId = `${KEYBOARD_PREFIX}${key}`;
+    if (screen !== 'calibrate') matchInput(clientId, i);
+    else if (i.kind === 'swing') {
+      const now = performance.now(); // a keyboard swing has no phone clock: its host time stands in for t
+      calibrationInput(clientId, (r) => r.swing({ t: now, atMs: now, power: i.power, side: i.side, ...(i.shot ? { shot: i.shot } : {}) }));
+    }
+  },
   () => {
     if (screen !== 'lobby') return;
     const next = KEYBOARD_PLAYERS.find(([id]) => !findPlayer(id));
@@ -317,6 +409,15 @@ bindKeyboard(
     }
   },
 );
+
+/** Calibration keys, only while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. */
+window.addEventListener('keydown', (e) => {
+  if (screen !== 'calibrate' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'KeyR') calibrationAct((r) => r.redo());
+  else if (e.code === 'KeyS') calibrationAct((r) => r.skip());
+  else if (e.code === 'KeyF') calibrationAct((r) => r.finish());
+  else if (e.code === 'Escape') showLobby();
+});
 
 // ---- loop -----------------------------------------------------------------------
 

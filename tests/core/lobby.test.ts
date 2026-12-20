@@ -170,3 +170,48 @@ describe('Lobby ready handshake', () => {
     expect(l.length).toBe(2);
   });
 });
+
+describe('Lobby calibrate mode', () => {
+  it('calibrate seats one player in slot 0 and benches the rest', () => {
+    const l = new Lobby();
+    l.setMode('doubles');
+    l.join('c1', 'A');
+    l.join('c2', 'B');
+    l.join('c3', 'C');
+    l.setMode('calibrate');
+    expect(l.activeSlots()).toEqual([0]);
+    expect(l.players().find((p) => p.clientId === 'c1')!.slot).toBe(0);
+    expect(l.bench().map((p) => p.clientId)).toEqual(['c2', 'c3']);
+    expect(l.join('c4', 'D').slot).toBe(-1);
+    expect(l.pickTeam('c2', 1)).toBe(false);
+  });
+
+  it('calibrate can start with a ready P1 even with a second phone benched', () => {
+    const l = new Lobby();
+    l.setMode('calibrate');
+    l.join('c1', 'Ann');
+    l.join('c2', 'Bo'); // benched, not ready
+    l.setReady('c1', true);
+    expect(l.canStart()).toEqual({ ok: true });
+  });
+
+  it('calibrate cannot start when P1 is not ready', () => {
+    const l = new Lobby();
+    l.setMode('calibrate');
+    l.join('c1', 'Ann');
+    l.join('c2', 'Bo');
+    l.setReady('c2', true);
+    expect(l.canStart()).toEqual({ ok: false, reason: 'Waiting for Ann to finish setup' });
+  });
+
+  it('calibrate reasons when slot 0 is empty', () => {
+    const l = new Lobby();
+    l.setMode('calibrate');
+    expect(l.canStart()).toEqual({ ok: false, reason: 'Scan the QR code to join' });
+    l.join('c1', 'Ann'); // slot 0
+    l.join('c2', 'Bo'); // bench
+    l.setReady('c2', true);
+    l.leave('c1');
+    expect(l.canStart()).toEqual({ ok: false, reason: 'Calibrate uses the phone in P1' });
+  });
+});

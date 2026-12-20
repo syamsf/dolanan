@@ -1,3 +1,4 @@
+import type { CalSwing } from '../core/calibration.ts';
 import type { PlayerInput } from '../core/game.ts';
 import type { PhoneMsg } from '../shared/protocol.ts';
 
@@ -11,4 +12,13 @@ export function phoneInput(msg: PhoneMsg, ageSec: number, arrivedMs: number): Pl
   }
   if (msg.type === 'serveReady') return { kind: 'serveReady', ageSec, arrivedMs };
   return null;
+}
+
+/** A phone `swing` as a calibration swing: phone time `t` (swingFollow matches on it), host arrival `atMs`. */
+export function calSwing(msg: Extract<PhoneMsg, { type: 'swing' }>, atMs: number): CalSwing {
+  const s: CalSwing = { t: msg.t, atMs, power: msg.power, side: msg.side, shot: msg.shot };
+  if (msg.aim !== undefined) s.aim = msg.aim;
+  if (msg.tip !== undefined) s.tip = msg.tip;
+  if (msg.dbg !== undefined) s.dbg = msg.dbg;
+  return s;
 }

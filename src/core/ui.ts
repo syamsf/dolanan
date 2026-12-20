@@ -1,5 +1,5 @@
 import type { Difficulty } from './types.ts';
-import type { LatencyColor, SlotCard } from './helpers.ts';
+import { swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
 import type { Mode } from './lobby.ts';
 import { TEAM_COLORS } from './render/player.ts';
 
@@ -26,8 +26,12 @@ function button(text: string, onClick: () => void, cls = 'btn'): HTMLButtonEleme
   return b;
 }
 
-/** A row of toggle buttons, built once; set() presses the one matching a value. */
-function segmented<T>(title: string, options: [T, string][], pick: (v: T) => void): { node: HTMLElement; set(v: T): void } {
+/** A row of toggle buttons, built once; set() presses the one matching a value, show() hides or shows one. */
+function segmented<T>(
+  title: string,
+  options: [T, string][],
+  pick: (v: T) => void,
+): { node: HTMLElement; set(v: T): void; show(v: T, visible: boolean): void } {
   const buttons = options.map(([v, label]) => ({ v, b: button(label, () => pick(v)) }));
   const node = el('div', 'field', '', [el('div', 'field-title', title), el('div', 'seg', '', buttons.map((x) => x.b))]);
   return {
@@ -37,6 +41,9 @@ function segmented<T>(title: string, options: [T, string][], pick: (v: T) => voi
         b.classList.toggle('on', v === current);
         b.setAttribute('aria-pressed', String(v === current));
       }
+    },
+    show(value: T, visible: boolean): void {
+      for (const { v, b } of buttons) if (v === value) b.hidden = !visible;
     },
   };
 }
@@ -73,6 +80,8 @@ export interface LobbyModel {
   slots: SlotCard[];
   bench: string[];
   canStart: { ok: boolean; reason?: string };
+  /** The selected game has calibration, so the mode picker offers Calibrate. */
+  calibrate: boolean;
 }
 
 export interface LobbyHandlers {
@@ -96,7 +105,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
 
   const cards = el('div', 'slots');
   const bench = el('div', 'bench');
-  const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['versus', 'Versus'], ['doubles', 'Doubles']], h.onMode);
+  const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['versus', 'Versus'], ['doubles', 'Doubles'], ['calibrate', 'Calibrate']], h.onMode);
   const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
   const game = el('div', 'seg-slot');
   const lengthSlot = el('div', 'seg-slot');
@@ -147,11 +156,94 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
       lengthSlot.replaceChildren(lengthSeg.node);
     }
     lengthSeg.set(m.length);
+    lengthSlot.hidden = m.mode === 'calibrate';
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
+    mode.show('calibrate', m.calibrate);
     mode.set(m.mode);
     ai.set(m.difficulty);
+    start.textContent = m.mode === 'calibrate' ? 'Start calibration' : 'Start match';
     start.disabled = !m.canStart.ok;
     reason.textContent = m.canStart.ok ? '' : (m.canStart.reason ?? '');
+  }
+
+  return { root, update };
+}
+
+// ---- calibration --------------------------------------------------------------
+
+export interface CalibrationModel {
+  game: string; stepNo: number; total: number; text: string; done: number; count: number;
+  last: { power: number; side: string; tip?: number; aim?: number; label: string; ok: boolean | null } | null;
+  paused: boolean; summary: { text: string; ok: number; total: number; skipped: boolean }[] | null; saved: string | null;
+}
+
+export interface CalibrationHandlers {
+  onRedo(): void;
+  onSkip(): void;
+  onFinish(): void;
+  onLobby(): void;
+}
+
+/**
+ * The calibration panel: the step and its instruction, progress dots, the last swing's readout and
+ * the Redo / Skip / Finish controls; once saved, a summary per step and a button back to the lobby.
+ * Built once and updated in place. A clicked button gives up focus, so Space keeps swinging.
+ */
+export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; update(m: CalibrationModel): void } {
+  const unfocused = (text: string, act: () => void, cls?: string): HTMLButtonElement =>
+    button(text, () => { (document.activeElement as HTMLElement | null)?.blur(); act(); }, cls);
+  const title = el('div', 'cal-title');
+  const stepNo = el('div', 'cal-step');
+  const text = el('div', 'cal-text');
+  const progress = el('div', 'cal-progress');
+  const lastSwing = el('div', 'cal-line');
+  const gameRead = el('div', 'cal-line');
+  const paused = el('div', 'cal-paused', 'Phone disconnected: waiting');
+  const dots = el('div', 'cal-dots');
+  const redo = unfocused('[R]edo step', h.onRedo);
+  const skip = unfocused('[S]kip step', h.onSkip);
+  const finish = unfocused('[F]inish', h.onFinish);
+  const live = el('div', 'cal-live', '', [
+    el('div', 'cal-instruction', '', [text, progress]),
+    lastSwing, gameRead, paused,
+    el('div', 'cal-foot', '', [dots, el('div', 'cal-controls', '', [redo, skip, finish])]),
+    el('div', 'hint', 'Esc: back to the lobby without saving'),
+  ]);
+  const rows = el('div', 'cal-summary');
+  const saved = el('div', 'cal-saved');
+  const done = el('div', 'cal-done', '', [rows, saved, unfocused('Back to lobby', h.onLobby, 'btn primary big')]);
+  const root = el('div', 'panel calibration', '', [el('div', 'cal-head', '', [title, stepNo]), live, done]);
+  let summaryKey = '';
+
+  function update(m: CalibrationModel): void {
+    title.textContent = `${m.game.toUpperCase()} CALIBRATION`;
+    const over = m.summary !== null;
+    live.hidden = over;
+    done.hidden = !over;
+    stepNo.textContent = over ? 'done' : `step ${m.stepNo} / ${m.total}`;
+    if (m.summary) {
+      const key = JSON.stringify(m.summary);
+      if (key !== summaryKey) {
+        summaryKey = key;
+        rows.replaceChildren(...m.summary.map((r) => el('div', 'cal-row', '', [
+          el('span', '', r.text),
+          el('span', 'cal-count', r.skipped ? `${r.ok} \u2713 / ${r.total} \u00b7 skipped` : `${r.ok} \u2713 / ${r.total}`),
+        ])));
+      }
+      saved.textContent = m.saved ?? 'Saving\u2026';
+      return;
+    }
+    text.textContent = m.text;
+    progress.textContent = m.count > 0 ? `(${m.done} of ${m.count})` : '';
+    const readout = m.last && swingReadout(m.last);
+    lastSwing.textContent = `last swing:  ${readout?.swing ?? '\u2014'}`;
+    gameRead.textContent = `game read:  ${readout?.read ?? '\u2014'}`;
+    paused.hidden = !m.paused;
+    dots.textContent = '\u25cf'.repeat(m.done) + '\u25cb'.repeat(Math.max(m.count - m.done, 0));
+    const running = m.count > 0;
+    redo.disabled = !running;
+    skip.disabled = !running;
+    finish.disabled = !running;
   }
 
   return { root, update };

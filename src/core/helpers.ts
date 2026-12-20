@@ -1,6 +1,8 @@
-import type { HostToPhone } from '../shared/protocol.ts';
+import type { HostToPhone, ServerToHost } from '../shared/protocol.ts';
+import type { CalibrationRun } from './calibration.ts';
 import type { GameConfig } from './game.ts';
 import type { Lobby, Mode } from './lobby.ts';
+import type { CalibrationModel } from './ui.ts';
 
 const isLoopback = (h: string): boolean => h === 'localhost' || h.startsWith('127.') || h === '::1' || h === '[::1]';
 const isIpv4 = (h: string): boolean => /^\d{1,3}(\.\d{1,3}){3}$/.test(h);
@@ -69,4 +71,58 @@ export function lobbyState(slot: number | null): Extract<HostToPhone, { type: 's
     score: '', prompt: null, banner: slot === null ? 'On the bench' : null,
     debug: false,
   };
+}
+
+/** The lobby mode after switching games: Calibrate falls back to Solo for a game without calibration. */
+export function modeForGame(mode: Mode, hasCalibration: boolean): Mode {
+  return mode === 'calibrate' && !hasCalibration ? 'solo' : mode;
+}
+
+/** What the calibration panel shows for `run` (`total`: the game's step count; `saved`: the save result text). */
+export function calibrationModel(run: CalibrationRun, total: number, game: string, saved: string | null): CalibrationModel {
+  const step = run.step;
+  const last = run.last;
+  return {
+    game,
+    stepNo: Math.min(run.stepIndex + 1, total),
+    total,
+    text: step?.text ?? 'Saving\u2026',
+    done: step ? run.doneInStep : 0,
+    count: step?.count ?? 0,
+    last: last && {
+      power: last.power, side: last.side,
+      ...(last.tip !== undefined ? { tip: last.tip } : {}),
+      ...(last.aim !== undefined ? { aim: last.aim } : {}),
+      label: last.read, ok: last.ok,
+    },
+    paused: run.paused,
+    summary: run.phase === 'done' ? run.summary().map(({ text, ok, total: n, skipped }) => ({ text, ok, total: n, skipped })) : null,
+    saved,
+  };
+}
+
+const signedDeg = (v: number): string => {
+  const r = Math.round(v);
+  return `${r >= 0 ? '+' : '-'}${Math.abs(r)}\u00b0`;
+};
+
+/** The panel's "last swing" and "game read" lines. */
+export function swingReadout(last: NonNullable<CalibrationModel['last']>): { swing: string; read: string } {
+  const parts: string[] = [];
+  if (last.tip !== undefined) parts.push(`tip ${signedDeg(last.tip)}`);
+  parts.push(`power ${last.power.toFixed(2)}`, last.side);
+  if (last.aim !== undefined) parts.push(`aim ${signedDeg(last.aim)}`);
+  const read = last.ok === null ? 'recorded' : `${last.label} ${last.ok ? '\u2713' : '\u2717'}`;
+  return { swing: parts.join('  '), read };
+}
+
+const SAVE_ERROR_TEXT = {
+  tooBig: 'Not saved: the file is over 256 KB',
+  unavailable: 'Not saved: saving needs the dev server (npm run dev)',
+  writeFailed: 'Not saved: the file could not be written',
+} as const;
+
+/** The relay's answer to saveCalibration, as the summary shows it. */
+export function calibrationSavedText(m: Extract<ServerToHost, { type: 'calibrationSaved' | 'calibrationError' }>): string {
+  return m.type === 'calibrationSaved' ? `Saved to ${m.path}` : SAVE_ERROR_TEXT[m.reason];
 }

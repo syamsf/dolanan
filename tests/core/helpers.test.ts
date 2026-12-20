@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards,
+  modeForGame, calibrationModel, calibrationSavedText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
+import { CalibrationRun, type Calibration } from '../../src/core/calibration.ts';
 
 describe('joinUrl', () => {
   it('uses a non-loopback IPv4 page hostname as is', () => {
@@ -119,5 +121,90 @@ describe('lobbyState', () => {
   it('carries the slot and team, and a bench banner for benched phones', () => {
     expect(lobbyState(2)).toEqual({ type: 'state', screen: 'lobby', slot: 2, team: 1, score: '', prompt: null, banner: null, debug: false });
     expect(lobbyState(null)).toEqual({ type: 'state', screen: 'lobby', slot: null, team: null, score: '', prompt: null, banner: 'On the bench', debug: false });
+  });
+});
+
+describe('modeForGame', () => {
+  it('falls back from calibrate to solo when the game has no calibration', () => {
+    expect(modeForGame('calibrate', false)).toBe('solo');
+    expect(modeForGame('calibrate', true)).toBe('calibrate');
+    expect(modeForGame('doubles', false)).toBe('doubles');
+    expect(modeForGame('versus', true)).toBe('versus');
+  });
+  it('with Lobby.setMode keeps P1 seated and the rest on the bench', () => {
+    const l = new Lobby();
+    l.setMode('calibrate');
+    l.join('c1', 'A');
+    l.join('c2', 'B');
+    l.setMode(modeForGame(l.mode, false));
+    expect(l.mode).toBe('solo');
+    expect(l.players().map((p) => p.slot)).toEqual([0, -1]);
+  });
+});
+
+describe('slotCards in calibrate', () => {
+  it('shows only P1, with no AI', () => {
+    const l = new Lobby();
+    l.setMode('calibrate');
+    expect(slotCards(l, () => null).map((c) => c.kind)).toEqual(['empty', 'off', 'off', 'off']);
+  });
+});
+
+describe('calibration panel model', () => {
+  const cal: Calibration = {
+    steps: [
+      { id: 'a', text: 'OVERHEAD · HARD', count: 2, kind: 'swing' },
+      { id: 'b', text: 'WAIST', count: 1, kind: 'swing' },
+    ],
+    thresholds: {},
+    read: (_s, i) => (i.tip === undefined ? { label: 'recorded', ok: null } : { label: 'smash', ok: i.tip > 40 }),
+  };
+  const make = () => new CalibrationRun('badminton', cal, 'Ann', new Date('2026-12-20T10:00:00Z'));
+
+  it('shows the step, the progress and the last swing while running', () => {
+    const r = make();
+    expect(calibrationModel(r, cal.steps.length, 'Badminton', null)).toEqual({
+      game: 'Badminton', stepNo: 1, total: 2, text: 'OVERHEAD · HARD', done: 0, count: 2,
+      last: null, paused: false, summary: null, saved: null,
+    });
+    r.swing({ t: 1, atMs: 10, power: 0.81, side: 'fore', tip: 62, aim: 12 });
+    r.setPaused(true);
+    const m = calibrationModel(r, 2, 'Badminton', null);
+    expect(m).toMatchObject({ stepNo: 1, done: 1, count: 2, paused: true, summary: null });
+    expect(m.last).toEqual({ power: 0.81, side: 'fore', tip: 62, aim: 12, label: 'smash', ok: true });
+  });
+
+  it('keeps the step number in range while saving and shows the summary once done', () => {
+    const r = make();
+    r.swing({ t: 1, atMs: 10, power: 0.5, side: 'back' });
+    r.skip();
+    r.swing({ t: 2, atMs: 20, power: 0.5, side: 'fore', tip: 10 });
+    expect(r.phase).toBe('saving');
+    const saving = calibrationModel(r, 2, 'Badminton', null);
+    expect(saving).toMatchObject({ stepNo: 2, total: 2, text: 'Saving\u2026', done: 0, count: 0, summary: null });
+    r.saved();
+    expect(calibrationModel(r, 2, 'Badminton', 'Saved to calibration/x.json')).toMatchObject({
+      summary: [
+        { text: 'OVERHEAD · HARD', ok: 0, total: 1, skipped: true },
+        { text: 'WAIST', ok: 0, total: 1, skipped: false },
+      ],
+      saved: 'Saved to calibration/x.json',
+    });
+  });
+
+  it('formats the last swing and the game read', () => {
+    expect(swingReadout({ power: 0.814, side: 'fore', tip: 62.2, aim: -3.6, label: 'smash', ok: true }))
+      .toEqual({ swing: 'tip +62\u00b0  power 0.81  fore  aim -4\u00b0', read: 'smash \u2713' });
+    expect(swingReadout({ power: 0.5, side: 'back', label: 'clear', ok: false }))
+      .toEqual({ swing: 'power 0.50  back', read: 'clear \u2717' });
+    expect(swingReadout({ power: 0.5, side: 'auto', tip: 0, label: 'recorded', ok: null }).read).toBe('recorded');
+  });
+
+  it('turns the relay reply into the panel text', () => {
+    expect(calibrationSavedText({ type: 'calibrationSaved', path: 'calibration/badminton-20261220-101500.json' }))
+      .toBe('Saved to calibration/badminton-20261220-101500.json');
+    expect(calibrationSavedText({ type: 'calibrationError', reason: 'tooBig' })).toBe('Not saved: the file is over 256 KB');
+    expect(calibrationSavedText({ type: 'calibrationError', reason: 'unavailable' })).toBe('Not saved: saving needs the dev server (npm run dev)');
+    expect(calibrationSavedText({ type: 'calibrationError', reason: 'writeFailed' })).toBe('Not saved: the file could not be written');
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { phoneInput } from '../../src/host/phoneInput.ts';
+import { calSwing, phoneInput } from '../../src/host/phoneInput.ts';
 
 describe('phoneInput', () => {
   const swing = { type: 'swing', t: 100, power: 0.8, side: 'fore', shot: 'flat' } as const;
@@ -23,5 +23,18 @@ describe('phoneInput', () => {
 
   it('ignores other messages', () => {
     expect(phoneInput({ type: 'ready' }, 0, 0)).toBeNull();
+  });
+});
+
+describe('calSwing', () => {
+  it('keeps the phone time, the host arrival time, the shot and dbg', () => {
+    expect(calSwing({ type: 'swing', t: 100, power: 0.8, side: 'back', shot: 'lob', aim: -5, tip: 30, dbg: { peak: 900, anchored: true } }, 1234))
+      .toEqual({ t: 100, atMs: 1234, power: 0.8, side: 'back', shot: 'lob', aim: -5, tip: 30, dbg: { peak: 900, anchored: true } });
+  });
+
+  it('leaves out what the phone did not send', () => {
+    const s = calSwing({ type: 'swing', t: 1, power: 0.5, side: 'fore', shot: 'flat' }, 2);
+    expect(s).toEqual({ t: 1, atMs: 2, power: 0.5, side: 'fore', shot: 'flat' });
+    expect(Object.keys(s)).not.toContain('tip');
   });
 });

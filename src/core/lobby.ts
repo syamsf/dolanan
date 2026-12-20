@@ -1,6 +1,7 @@
 import type { Difficulty } from './types.ts';
 
-export type Mode = 'solo' | 'versus' | 'doubles'; // solo/versus map to GameConfig mode 'singles'
+/** solo/versus map to GameConfig mode 'singles'; calibrate runs a calibration session for the phone in slot 0, not a match. */
+export type Mode = 'solo' | 'versus' | 'doubles' | 'calibrate';
 
 export interface LobbyPlayer {
   clientId: string;
@@ -24,6 +25,7 @@ export class Lobby {
   }
 
   activeSlots(): number[] {
+    if (this.mode === 'calibrate') return [0];
     return this.mode === 'doubles' ? [0, 1, 2, 3] : [0, 2];
   }
 
@@ -125,6 +127,9 @@ export class Lobby {
     } else if (this.mode === 'versus') {
       const ok = [0, 2].every((s) => this.holder(s)?.connected);
       if (!ok) return { ok, reason: 'Versus needs two phones' };
+    } else if (this.mode === 'calibrate') {
+      // Only the phone in slot 0 calibrates; anyone else may wait on the bench.
+      if (!this.holder(0)?.connected) return { ok: false, reason: 'Calibrate uses the phone in P1' };
     }
     const waiting = connected.find((p) => p.slot >= 0 && !p.ready);
     if (waiting) return { ok: false, reason: `Waiting for ${waiting.name} to finish setup` };
