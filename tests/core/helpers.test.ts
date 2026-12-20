@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards,
-  modeForGame, calibrationModel, calibrationSavedText, swingReadout,
+  modeForGame, calibrationModel, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
 import { CalibrationRun, type Calibration } from '../../src/core/calibration.ts';
@@ -185,8 +185,8 @@ describe('calibration panel model', () => {
     r.saved();
     expect(calibrationModel(r, 2, 'Badminton', 'Saved to calibration/x.json')).toMatchObject({
       summary: [
-        { text: 'OVERHEAD · HARD', ok: 0, total: 1, skipped: true },
-        { text: 'WAIST', ok: 0, total: 1, skipped: false },
+        { text: 'OVERHEAD · HARD', ok: 0, total: 1, graded: 0, skipped: true },
+        { text: 'WAIST', ok: 0, total: 1, graded: 1, skipped: false },
       ],
       saved: 'Saved to calibration/x.json',
     });
@@ -198,6 +198,14 @@ describe('calibration panel model', () => {
     expect(swingReadout({ power: 0.5, side: 'back', label: 'clear', ok: false }))
       .toEqual({ swing: 'power 0.50  back', read: 'clear \u2717' });
     expect(swingReadout({ power: 0.5, side: 'auto', tip: 0, label: 'recorded', ok: null }).read).toBe('recorded');
+  });
+
+  it('shows N recorded for a summary row with nothing to check', () => {
+    expect(summaryRowText({ ok: 0, total: 5, graded: 0, skipped: false })).toBe('5 recorded');
+    expect(summaryRowText({ ok: 0, total: 2, graded: 0, skipped: true })).toBe('2 recorded \u00b7 skipped');
+    expect(summaryRowText({ ok: 2, total: 3, graded: 3, skipped: false })).toBe('2 \u2713 / 3');
+    expect(summaryRowText({ ok: 1, total: 3, graded: 2, skipped: false })).toBe('1 \u2713 / 3');
+    expect(summaryRowText({ ok: 0, total: 0, graded: 0, skipped: true })).toBe('0 \u2713 / 0 \u00b7 skipped');
   });
 
   it('turns the relay reply into the panel text', () => {

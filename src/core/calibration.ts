@@ -34,6 +34,8 @@ export class CalibrationRun {
   private tossPending = false;
   private cut = false;
   private followed = new Set<CalRecord>();
+  /** The swing the panel shows as "last swing"; cleared by Redo so the previous step's swing is not shown. */
+  private lastRec: CalRecord | null = null;
 
   constructor(
     private readonly gameId: string,
@@ -60,6 +62,7 @@ export class CalibrationRun {
     if (s.dbg !== undefined) rec.dbg = s.dbg;
     const cur = this.results[this.idx];
     cur.swings.push(rec);
+    this.lastRec = rec;
     if (cur.swings.length >= step.count) this.advance();
     return rec;
   }
@@ -87,6 +90,7 @@ export class CalibrationRun {
     if (this.step === null) return;
     this.results[this.idx].swings = [];
     this.tossPending = false;
+    this.lastRec = null;
   }
 
   skip(): void {
@@ -107,16 +111,14 @@ export class CalibrationRun {
   get stepIndex(): number { return this.idx; }
   get step(): CalStep | null { return this.phase === 'running' ? this.cal.steps[this.idx] ?? null : null; }
   get doneInStep(): number { return this.results[this.idx]?.swings.length ?? 0; }
-  get last(): CalRecord | null {
-    for (let i = this.results.length - 1; i >= 0; i--) {
-      const sw = this.results[i].swings;
-      if (sw.length > 0) return sw[sw.length - 1];
-    }
-    return null;
-  }
+  get last(): CalRecord | null { return this.lastRec; }
 
+  /**
+   * 'serve' while a serve step waits for a toss. It drops while a toss is pending, as in normal play
+   * after serveReady, so the phone's toss detector rearms before each serve.
+   */
   prompt(): 'serve' | null {
-    return this.step?.kind === 'serve' ? 'serve' : null;
+    return this.step?.kind === 'serve' && !this.tossPending ? 'serve' : null;
   }
 
   banner(): string {
@@ -125,9 +127,11 @@ export class CalibrationRun {
     return `Calibrating: ${this.cal.steps[this.idx].text}`;
   }
 
-  summary(): { id: string; text: string; ok: number; total: number; skipped: boolean }[] {
+  /** Per visited step: ✓ count, swings recorded, swings with a check (`ok` not null), skipped. */
+  summary(): { id: string; text: string; ok: number; total: number; graded: number; skipped: boolean }[] {
     return this.results.map((r) => ({
-      id: r.id, text: r.text, ok: r.swings.filter((s) => s.ok === true).length, total: r.swings.length, skipped: r.skipped,
+      id: r.id, text: r.text, ok: r.swings.filter((s) => s.ok === true).length, total: r.swings.length,
+      graded: r.swings.filter((s) => s.ok !== null).length, skipped: r.skipped,
     }));
   }
 
@@ -154,6 +158,69 @@ export class CalibrationRun {
     const step = this.cal.steps[this.idx];
     if (step === undefined) { this.phase = 'saving'; return; }
     this.results[this.idx] = { id: step.id, text: step.text, skipped: false, swings: [] };
+  }
+}
+
+/** A keyboard player's swing: it cannot toss, so in a serve step waiting for a toss it counts as toss then swing. */
+export function calKeyboardSwing(run: CalibrationRun, s: CalSwing): CalRecord | null {
+  if (run.prompt() === 'serve') run.toss();
+  return run.swing(s);
+}
+
+/** Calibration waits this long after its last step (or Finish) before saving, so a late swingFollow can land. */
+export const CAL_SAVE_DELAY_MS = 500;
+/** With no reply this long after the file was sent, the run ends unsaved. */
+export const CAL_SAVE_TIMEOUT_MS = 10_000;
+export const NO_REPLY_TEXT = 'Not saved: no reply from the server';
+
+/**
+ * Saves one run: sends its file CAL_SAVE_DELAY_MS after the run starts saving, then ends the run on
+ * the relay's reply or, with none, after CAL_SAVE_TIMEOUT_MS. A reply counts only once this run's
+ * file was sent, so a stale reply for an earlier run that lands before then is ignored.
+ */
+export class CalibrationSave {
+  /** The save result text, once settled. */
+  text: string | null = null;
+  private delay: ReturnType<typeof setTimeout> | null = null;
+  private timeout: ReturnType<typeof setTimeout> | null = null;
+  private sent = false;
+
+  constructor(
+    private readonly run: CalibrationRun,
+    private readonly send: () => void,
+    private readonly onSettled: () => void,
+  ) {}
+
+  /** Call after any change to the run: schedules the send once it is saving. */
+  update(): void {
+    if (this.run.phase !== 'saving' || this.delay !== null) return;
+    this.delay = setTimeout(() => {
+      this.send();
+      this.sent = true;
+      this.timeout = setTimeout(() => this.settle(NO_REPLY_TEXT), CAL_SAVE_TIMEOUT_MS);
+    }, CAL_SAVE_DELAY_MS);
+  }
+
+  /** The relay answered saveCalibration. Returns whether the reply was taken. */
+  reply(text: string): boolean {
+    return this.sent && this.settle(text);
+  }
+
+  /** The run was dropped without saving. */
+  cancel(): void {
+    if (this.delay !== null) clearTimeout(this.delay);
+    if (this.timeout !== null) clearTimeout(this.timeout);
+    this.timeout = null;
+  }
+
+  private settle(text: string): boolean {
+    if (this.run.phase !== 'saving') return false;
+    if (this.timeout !== null) clearTimeout(this.timeout);
+    this.timeout = null;
+    this.run.saved();
+    this.text = text;
+    this.onSettled();
+    return true;
   }
 }
 

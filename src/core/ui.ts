@@ -1,5 +1,5 @@
 import type { Difficulty } from './types.ts';
-import { swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
+import { summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
 import type { Mode } from './lobby.ts';
 import { TEAM_COLORS } from './render/player.ts';
 
@@ -157,6 +157,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     }
     lengthSeg.set(m.length);
     lengthSlot.hidden = m.mode === 'calibrate';
+    ai.node.hidden = m.mode === 'calibrate'; // a calibration has no AI
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
     mode.show('calibrate', m.calibrate);
     mode.set(m.mode);
@@ -174,7 +175,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
 export interface CalibrationModel {
   game: string; stepNo: number; total: number; text: string; done: number; count: number;
   last: { power: number; side: string; tip?: number; aim?: number; label: string; ok: boolean | null } | null;
-  paused: boolean; summary: { text: string; ok: number; total: number; skipped: boolean }[] | null; saved: string | null;
+  paused: boolean; summary: { text: string; ok: number; total: number; graded: number; skipped: boolean }[] | null; saved: string | null;
 }
 
 export interface CalibrationHandlers {
@@ -227,7 +228,7 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
         summaryKey = key;
         rows.replaceChildren(...m.summary.map((r) => el('div', 'cal-row', '', [
           el('span', '', r.text),
-          el('span', 'cal-count', r.skipped ? `${r.ok} \u2713 / ${r.total} \u00b7 skipped` : `${r.ok} \u2713 / ${r.total}`),
+          el('span', 'cal-count', summaryRowText(r)),
         ])));
       }
       saved.textContent = m.saved ?? 'Saving\u2026';

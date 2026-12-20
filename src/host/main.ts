@@ -4,7 +4,7 @@ import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
-import { CalibrationRun, calPhoneState } from '../core/calibration.ts';
+import { CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
   calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, modeForGame, slotCards,
 } from '../core/helpers.ts';
@@ -29,8 +29,6 @@ const LAN_CHECK_MS = 5000;
 const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
 const LABEL_HEIGHT = 2.4; // metres above the hitter's feet
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
-/** Calibration waits this long after its last step (or Finish) before saving, so a late swingFollow can land. */
-const CAL_SAVE_DELAY_MS = 500;
 
 const stage = document.getElementById('stage')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -60,8 +58,8 @@ const sentState = new Map<string, string>(); // last state JSON sent to each pho
 let pingId = 0;
 /** Timing labels in flight, each kept above its hitter. */
 let labels: { node: HTMLElement; slot: number }[] = [];
-/** The calibration on screen 'calibrate': its run, panel, save timer and save result text. */
-let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; timer: ReturnType<typeof setTimeout> | null; saved: string | null } | null = null;
+/** The calibration on screen 'calibrate': its run, panel and save. */
+let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; save: CalibrationSave } | null = null;
 
 function aiSession(): MatchSession {
   const cfg: GameConfig = { mode: 'doubles', length: game.lengths[game.lengths.length - 1]!.value, controllers: {}, difficulty: 'hard', seed: Date.now() };
@@ -183,7 +181,10 @@ function startDemo(): void {
 
 // ---- calibration ----------------------------------------------------------------
 
-/** Calibrate the phone in P1. The attract match keeps playing behind the panel and the HUD stays hidden. */
+/**
+ * Calibrate the phone in P1. The court stays on screen behind the panel with a fresh attract match
+ * that is not stepped (frame() skips it), so no ball or shuttle is in play. The HUD stays hidden.
+ */
 function startCalibration(): void {
   const calibration = game.calibration;
   const p = lobby.players().find((q) => q.slot === 0);
@@ -195,7 +196,10 @@ function startCalibration(): void {
     onFinish: () => calibrationAct((r) => r.finish()),
     onLobby: showLobby,
   });
-  cal = { run, game, ui, timer: null, saved: null };
+  const gameId = game.id;
+  const save = new CalibrationSave(run, () => net.send({ type: 'saveCalibration', game: gameId, data: run.toFile() }), changed);
+  cal = { run, game, ui, save };
+  session = aiSession(); // a new match has no ball in play yet; it stays frozen there
   screen = 'calibrate';
   show(ui.root);
   changed();
@@ -207,27 +211,16 @@ function calibrationAct(act: (r: CalibrationRun) => void): void {
   changed();
 }
 
-/** Redraw the panel, and once the run is saving, send the file after CAL_SAVE_DELAY_MS. */
+/** Redraw the panel, and once the run is saving, schedule its save (sent after CAL_SAVE_DELAY_MS). */
 function calibrationChanged(): void {
   if (!cal) return;
-  const c = cal;
-  if (c.run.phase === 'saving' && c.timer === null) {
-    c.timer = setTimeout(() => net.send({ type: 'saveCalibration', game: c.game.id, data: c.run.toFile() }), CAL_SAVE_DELAY_MS);
-  }
-  c.ui.update(calibrationModel(c.run, c.game.calibration?.steps.length ?? 0, c.game.name, c.saved));
-}
-
-/** The relay answered saveCalibration: the run is over, show the summary. */
-function calibrationSaved(text: string): void {
-  if (!cal || cal.run.phase !== 'saving' || cal.timer === null) return;
-  cal.run.saved();
-  cal.saved = text;
-  changed();
+  cal.save.update();
+  cal.ui.update(calibrationModel(cal.run, cal.game.calibration?.steps.length ?? 0, cal.game.name, cal.save.text));
 }
 
 /** Drop the run without saving (Esc, Back to lobby). */
 function endCalibration(): void {
-  if (cal?.timer) clearTimeout(cal.timer);
+  cal?.save.cancel();
   cal = null;
 }
 
@@ -258,7 +251,7 @@ function onServer(m: ServerToHost): void {
       break;
     case 'calibrationSaved':
     case 'calibrationError':
-      calibrationSaved(calibrationSavedText(m));
+      cal?.save.reply(calibrationSavedText(m)); // ends the run and redraws, if this run's file was sent
       break;
   }
 }
@@ -393,7 +386,7 @@ bindKeyboard(
     if (screen !== 'calibrate') matchInput(clientId, i);
     else if (i.kind === 'swing') {
       const now = performance.now(); // a keyboard swing has no phone clock: its host time stands in for t
-      calibrationInput(clientId, (r) => r.swing({ t: now, atMs: now, power: i.power, side: i.side, ...(i.shot ? { shot: i.shot } : {}) }));
+      calibrationInput(clientId, (r) => calKeyboardSwing(r, { t: now, atMs: now, power: i.power, side: i.side, ...(i.shot ? { shot: i.shot } : {}) }));
     }
   },
   () => {
@@ -483,7 +476,8 @@ function frame(t: number): void {
   const dt = Math.min(Math.max((t - last) / 1000, 0), MAX_DT);
   const stepStart = last; // the host-clock time the sim is currently at
   last = t;
-  const events = session.step(dt, stepStart);
+  // While calibrating, the attract match is frozen: the court is drawn, nothing moves, no ball is in play.
+  const events = screen === 'calibrate' ? [] : session.step(dt, stepStart);
   renderer.render(session.view, dt);
   if (live) {
     onEvents(events);

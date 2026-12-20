@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CalInput } from '../../../src/core/calibration.ts';
 import { badminton } from '../../../src/games/badminton/index.ts';
+import { MatchSession } from '../../../src/core/session.ts';
 import { badmintonCalibration as cal } from '../../../src/games/badminton/calibration.ts';
 
 const step = (id: string) => cal.steps.find((s) => s.id === id)!;
@@ -34,5 +35,12 @@ describe('badmintonCalibration', () => {
   });
   it('is on the game', () => {
     expect(badminton.calibration).toBeDefined();
+  });
+});
+
+describe('calibration backdrop', () => {
+  it('a new match waits for the serve, so the frozen court behind the panel has no shuttle in play', () => {
+    const s = new MatchSession(badminton, { mode: 'doubles', length: badminton.defaultLength, controllers: {}, difficulty: 'hard', seed: 1 }, {});
+    expect(s.view.phase).toBe('serveWait'); // held by the server, not served
   });
 });

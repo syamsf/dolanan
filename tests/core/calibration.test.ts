@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { CalibrationRun, calPhoneState, type Calibration } from '../../src/core/calibration.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  CAL_SAVE_DELAY_MS, CAL_SAVE_TIMEOUT_MS, CalibrationRun, CalibrationSave, NO_REPLY_TEXT, calKeyboardSwing, calPhoneState,
+  type Calibration,
+} from '../../src/core/calibration.ts';
 import { PROTOCOL_VERSION } from '../../src/shared/protocol.ts';
 
 const cal: Calibration = {
@@ -52,6 +55,56 @@ describe('CalibrationRun', () => {
     expect(r.swing(sw())!.toss).toBe(false);
   });
 
+  it('drops the serve prompt while a toss is pending, so the phone toss detector rearms', () => {
+    const r = make();
+    r.swing(sw()); r.swing(sw());
+    expect(r.prompt()).toBe('serve');
+    expect(calPhoneState(r, true).prompt).toBe('serve');
+    r.toss();
+    expect(r.prompt()).toBeNull();
+    expect(calPhoneState(r, true).prompt).toBeNull();
+    expect(r.swing(sw())!.toss).toBe(true);
+    expect(r.prompt()).toBe('serve');
+    expect(calPhoneState(r, true).prompt).toBe('serve');
+    r.toss();
+    expect(r.swing(sw())!.toss).toBe(true);
+    expect(r.phase).toBe('saving');
+    expect(r.prompt()).toBeNull();
+  });
+
+  it('redo brings the serve prompt back after a pending toss', () => {
+    const r = make();
+    r.swing(sw()); r.swing(sw());
+    r.toss();
+    r.redo();
+    expect(r.prompt()).toBe('serve');
+  });
+
+  it('last shows no swing after redo until a new one arrives in the step', () => {
+    const r = make();
+    r.swing(sw()); r.swing(sw());
+    const third = r.swing(sw())!;
+    expect(r.last).toBe(third);
+    r.redo();
+    expect(r.last).toBeNull();
+    const fourth = r.swing(sw())!;
+    expect(r.last).toBe(fourth);
+  });
+
+  it('last after redo of an empty step is null too', () => {
+    const r = make();
+    r.swing(sw()); r.swing(sw());
+    r.redo();
+    expect(r.last).toBeNull();
+  });
+
+  it('counts recorded swings with a null read as not graded', () => {
+    const nullCal: Calibration = { ...cal, read: () => ({ label: 'recorded', ok: null }) };
+    const r = new CalibrationRun('tennis', nullCal, 'phone-1', new Date('2026-12-20T10:00:00Z'));
+    r.swing(sw()); r.swing(sw());
+    expect(r.summary()[0]).toEqual({ id: 'a', text: 'A', ok: 0, total: 2, graded: 0, skipped: false });
+  });
+
   it('redo discards the step swings', () => {
     const r = make();
     r.swing(sw()); r.swing(sw()); r.swing(sw());
@@ -84,7 +137,7 @@ describe('CalibrationRun', () => {
     expect(f.finished).toBe(false);
     expect(f.steps.map((s) => s.id)).toEqual(['a']);
     expect(f).toMatchObject({ game: 'tennis', protocol: PROTOCOL_VERSION, phone: 'phone-1', startedAt: '2026-12-20T10:00:00.000Z', thresholds: { x: 1 } });
-    expect(r.summary()).toEqual([{ id: 'a', text: 'A', ok: 1, total: 1, skipped: false }]);
+    expect(r.summary()).toEqual([{ id: 'a', text: 'A', ok: 1, total: 1, graded: 1, skipped: false }]);
   });
 
   it('a completed run is finished', () => {
@@ -92,8 +145,8 @@ describe('CalibrationRun', () => {
     for (let i = 0; i < 4; i++) r.swing(sw(i === 1 ? 'back' : 'fore'));
     expect(r.toFile().finished).toBe(true);
     expect(r.summary()).toEqual([
-      { id: 'a', text: 'A', ok: 1, total: 2, skipped: false },
-      { id: 's', text: 'S', ok: 2, total: 2, skipped: false },
+      { id: 'a', text: 'A', ok: 1, total: 2, graded: 2, skipped: false },
+      { id: 's', text: 'S', ok: 2, total: 2, graded: 2, skipped: false },
     ]);
   });
 
@@ -145,6 +198,103 @@ describe('CalibrationRun', () => {
     r2.finish(); r2.saved();
     r2.follow(100, 3);
     expect(rec2.follow).toBeUndefined();
+  });
+});
+
+describe('calKeyboardSwing', () => {
+  it('counts a keyboard swing in a serve step as toss then swing', () => {
+    const r = make();
+    expect(calKeyboardSwing(r, sw())!.toss).toBe(false);
+    calKeyboardSwing(r, sw());
+    expect(calKeyboardSwing(r, sw())!.toss).toBe(true);
+    expect(calKeyboardSwing(r, sw())!.toss).toBe(true);
+    expect(r.phase).toBe('saving');
+  });
+
+  it('keeps a toss the phone already sent', () => {
+    const r = make();
+    r.swing(sw()); r.swing(sw());
+    r.toss();
+    expect(calKeyboardSwing(r, sw())!.toss).toBe(true);
+  });
+});
+
+describe('CalibrationSave', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  function saving() {
+    vi.useFakeTimers();
+    const r = make();
+    const sends: number[] = [];
+    let settled = 0;
+    const save = new CalibrationSave(r, () => sends.push(1), () => settled++);
+    r.finish();
+    save.update();
+    save.update(); // a second change schedules nothing more
+    return { r, save, sends, settled: () => settled };
+  }
+
+  it('sends once, CAL_SAVE_DELAY_MS after the run starts saving', () => {
+    const { save, sends } = saving();
+    vi.advanceTimersByTime(CAL_SAVE_DELAY_MS - 1);
+    expect(sends).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(sends).toHaveLength(1);
+    save.update();
+    vi.advanceTimersByTime(CAL_SAVE_DELAY_MS);
+    expect(sends).toHaveLength(1);
+  });
+
+  it('does nothing while the run is still running', () => {
+    vi.useFakeTimers();
+    const r = make();
+    const sends: number[] = [];
+    const save = new CalibrationSave(r, () => sends.push(1), () => {});
+    save.update();
+    vi.advanceTimersByTime(CAL_SAVE_TIMEOUT_MS * 2);
+    expect(sends).toHaveLength(0);
+    expect(r.phase).toBe('running');
+  });
+
+  it('settles on the reply after the file was sent', () => {
+    const { r, save, settled } = saving();
+    vi.advanceTimersByTime(CAL_SAVE_DELAY_MS);
+    expect(save.reply('Saved to calibration/x.json')).toBe(true);
+    expect(r.phase).toBe('done');
+    expect(save.text).toBe('Saved to calibration/x.json');
+    expect(settled()).toBe(1);
+    vi.advanceTimersByTime(CAL_SAVE_TIMEOUT_MS);
+    expect(save.text).toBe('Saved to calibration/x.json');
+    expect(settled()).toBe(1);
+  });
+
+  it('ignores a reply that arrives before this run sent its file (a stale reply)', () => {
+    const { r, save, settled } = saving();
+    expect(save.reply('Saved to calibration/old.json')).toBe(false);
+    expect(r.phase).toBe('saving');
+    expect(settled()).toBe(0);
+  });
+
+  it('gives up after CAL_SAVE_TIMEOUT_MS with no reply, and ignores a late one', () => {
+    const { r, save, settled } = saving();
+    vi.advanceTimersByTime(CAL_SAVE_DELAY_MS + CAL_SAVE_TIMEOUT_MS - 1);
+    expect(r.phase).toBe('saving');
+    vi.advanceTimersByTime(1);
+    expect(r.phase).toBe('done');
+    expect(save.text).toBe(NO_REPLY_TEXT);
+    expect(NO_REPLY_TEXT).toBe('Not saved: no reply from the server');
+    expect(settled()).toBe(1);
+    expect(save.reply('Saved to calibration/x.json')).toBe(false);
+    expect(save.text).toBe(NO_REPLY_TEXT);
+  });
+
+  it('cancel stops the send and the timeout', () => {
+    const { r, save, sends, settled } = saving();
+    save.cancel();
+    vi.advanceTimersByTime(CAL_SAVE_DELAY_MS + CAL_SAVE_TIMEOUT_MS);
+    expect(sends).toHaveLength(0);
+    expect(settled()).toBe(0);
+    expect(r.phase).toBe('saving');
   });
 });
 

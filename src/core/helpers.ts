@@ -96,7 +96,7 @@ export function calibrationModel(run: CalibrationRun, total: number, game: strin
       label: last.read, ok: last.ok,
     },
     paused: run.paused,
-    summary: run.phase === 'done' ? run.summary().map(({ text, ok, total: n, skipped }) => ({ text, ok, total: n, skipped })) : null,
+    summary: run.phase === 'done' ? run.summary().map(({ text, ok, total: n, graded, skipped }) => ({ text, ok, total: n, graded, skipped })) : null,
     saved,
   };
 }
@@ -114,6 +114,12 @@ export function swingReadout(last: NonNullable<CalibrationModel['last']>): { swi
   if (last.aim !== undefined) parts.push(`aim ${signedDeg(last.aim)}`);
   const read = last.ok === null ? 'recorded' : `${last.label} ${last.ok ? '\u2713' : '\u2717'}`;
   return { swing: parts.join('  '), read };
+}
+
+/** A summary row's count: "N recorded" when none of its swings had anything to check, else "ok ✓ / total". */
+export function summaryRowText(r: { ok: number; total: number; graded: number; skipped: boolean }): string {
+  const count = r.total > 0 && r.graded === 0 ? `${r.total} recorded` : `${r.ok} \u2713 / ${r.total}`;
+  return r.skipped ? `${count} \u00b7 skipped` : count;
 }
 
 const SAVE_ERROR_TEXT = {

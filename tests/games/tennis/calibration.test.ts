@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CalInput } from '../../../src/core/calibration.ts';
 import { tennisCalibration as cal } from '../../../src/games/tennis/calibration.ts';
 import { tennisRules } from '../../../src/games/tennis/index.ts';
+import { MatchSession } from '../../../src/core/session.ts';
 
 const step = (id: string) => cal.steps.find((s) => s.id === id)!;
 const input = (o: Partial<CalInput>): CalInput => ({ power: 0.5, side: 'fore', toss: false, ...o });
@@ -39,5 +40,12 @@ describe('tennisCalibration', () => {
   });
   it('is on the game', () => {
     expect(tennisRules.calibration).toBe(cal);
+  });
+});
+
+describe('calibration backdrop', () => {
+  it('a new match waits for the serve, so the frozen court behind the panel has no ball in play', () => {
+    const s = new MatchSession(tennisRules, { mode: 'doubles', length: 1, controllers: {}, difficulty: 'hard', seed: 1 }, {});
+    expect(s.view.phase).toBe('serveWait'); // held by the server, not served
   });
 });
