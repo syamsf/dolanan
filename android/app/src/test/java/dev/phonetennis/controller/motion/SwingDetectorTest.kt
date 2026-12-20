@@ -135,6 +135,21 @@ class SwingDetectorTest {
         assertEquals("topspin", shotWithFace(0.0))
     }
 
+    @Test fun riseIsTheTipsVerticalTravelAtContact() {
+        // Phone flat with its top toward the TV; turning about device x tips the top up or down.
+        fun riseFor(axis: Vec3, startTiltDeg: Double): Double {
+            val d = SwingDetector(Calibration(UP, FORE))
+            val seed = Quat.axisAngle(Vec3(1.0, 0.0, 0.0), startTiltDeg)
+            return trace(1000.0, axis, 200, UP).map { it.copy(rot = seed) }.mapNotNull { d.push(it) }.single().riseDeg!!
+        }
+        assertTrue(riseFor(Vec3(1.0, 0.0, 0.0), -50.0) > 60.0) // tip sweeping up through level
+        assertTrue(riseFor(Vec3(-1.0, 0.0, 0.0), 50.0) < -60.0) // tip sweeping down through level
+    }
+
+    @Test fun noRotationVectorMeansNoRise() {
+        assertEquals(null, run(trace(1200.0, FORE, 200, UP))[0].riseDeg)
+    }
+
     @Test fun tipFollowsThePhoneTop() {
         // Spin about the top axis so the swing leaves device +Y where the seed pose put it.
         val top = Vec3(0.0, 1.0, 0.0)

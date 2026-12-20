@@ -72,7 +72,8 @@ class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, an
                     faceElev = it.faceElevDeg.finiteOrNull(), elev = it.elevDeg.finiteOrNull(),
                     zHeading = z?.heading.finiteOrNull(), zHoriz = z?.horizontal.finiteOrNull(),
                     faceAt = faceAt.finiteOrNull(), travel = travel.finiteOrNull(),
-                    tipDir = tipDir.finiteOrNull(), fwd = aim.forwardDeg.finiteOrNull(), anchored = aim.anchored,
+                    tipDir = tipDir.finiteOrNull(), fwd = aim.forwardDeg.finiteOrNull(), rise = it.riseDeg.finiteOrNull(),
+                    anchored = aim.anchored,
                 )
             } else null
             out.add(PhoneMsg.Swing(it.t, it.power, side, it.shot, aimDeg, tipDeg, dbg))

@@ -36,6 +36,8 @@ data class SwingDbg(
     val travel: Double? = null,
     val tipDir: Double? = null,
     val fwd: Double? = null,
+    /** The phone top's vertical travel at contact, degrees, + = up. */
+    val rise: Double? = null,
     val anchored: Boolean? = null,
 )
 

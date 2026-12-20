@@ -3,6 +3,8 @@ package dev.phonetennis.controller.motion
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 data class Calibration(val neutralGrav: Vec3, val foreAxis: Vec3, val forwardDeg: Double? = null)
 
@@ -28,7 +30,13 @@ data class DetectedSwing(
     val trackEnd: Quat? = null,
     /** Phone time of [trackEnd]. */
     val trackEndT: Double = 0.0,
-)
+) {
+    /**
+     * How steeply the phone's top travels up (+) or down (−) at contact, degrees, from [travel]:
+     * what tells a slice (down) from topspin or a lob (up). Null without a rotation vector.
+     */
+    val riseDeg: Double? get() = travel?.let { v -> Math.toDegrees(atan2(v.z, hypot(v.x, v.y))) }
+}
 
 object SwingConfig {
     const val START_DPS = 400.0

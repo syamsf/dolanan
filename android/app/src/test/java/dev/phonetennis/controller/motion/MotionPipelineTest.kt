@@ -161,6 +161,7 @@ class MotionPipelineTest {
         assertTrue(dbg.peak!! > 0.0)
         assertEquals(true, dbg.anchored)
         assertEquals(0.0, dbg.fwd!!, 1e-9)
+        assertEquals(0.0, dbg.rise!!, 5.0) // a level turn: the tip travels sideways, not up or down
     }
 
     @Test fun debugEmitsOneSwingFollowWithSwingT() {

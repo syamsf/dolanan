@@ -8,6 +8,8 @@ export const PROTOCOL_VERSION = 4;
 export interface SwingDbg {
   peak?: number; tilt?: number; faceElev?: number; elev?: number; zHeading?: number;
   zHoriz?: number; faceAt?: number; travel?: number; tipDir?: number; fwd?: number;
+  /** the phone top's vertical travel at contact, degrees, + = up */
+  rise?: number;
   anchored?: boolean;
 }
 
@@ -68,7 +70,7 @@ const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
 
-const DBG_NUMS = ['peak', 'tilt', 'faceElev', 'elev', 'zHeading', 'zHoriz', 'faceAt', 'travel', 'tipDir', 'fwd'] as const;
+const DBG_NUMS = ['peak', 'tilt', 'faceElev', 'elev', 'zHeading', 'zHoriz', 'faceAt', 'travel', 'tipDir', 'fwd', 'rise'] as const;
 const GAME_ID = /^[a-z0-9-]{1,32}$/;
 const CLIENT_ID = /^[A-Za-z0-9-]{1,64}$/;
 

@@ -61,9 +61,9 @@ describe('protocol', () => {
   const swingWith = (extra: object) =>
     JSON.stringify({ type: 'swing', t: 1, power: 0.5, side: 'fore', shot: 'flat', ...extra });
   it('keeps only whitelisted finite dbg fields', () => {
-    const m = parsePhoneMsg(swingWith({ dbg: { peak: 900, tilt: 12.5, anchored: true, bogus: 1, faceAt: 'x', travel: 1e999 } }));
+    const m = parsePhoneMsg(swingWith({ dbg: { peak: 900, tilt: 12.5, rise: -42, anchored: true, bogus: 1, faceAt: 'x', travel: 1e999 } }));
     expect(m).toMatchObject({ type: 'swing' });
-    expect((m as { dbg?: unknown }).dbg).toEqual({ peak: 900, tilt: 12.5, anchored: true });
+    expect((m as { dbg?: unknown }).dbg).toEqual({ peak: 900, tilt: 12.5, rise: -42, anchored: true });
   });
   it('drops a non-object dbg but keeps the swing', () => {
     const m = parsePhoneMsg(swingWith({ dbg: [1, 2] }));
