@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS matches (
   game_version text,
 ${columns(MATCH)}
 );
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS screen_delay_ms double precision;
 CREATE INDEX IF NOT EXISTS matches_started ON matches (started_at);
 CREATE TABLE IF NOT EXISTS match_players (
   match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
@@ -51,11 +52,11 @@ CREATE VIEW player_matches AS
 SELECT mp.match_id, mp.slot, mp.team, mp.kind AS player, CASE mp.kind WHEN 'phone' THEN COALESCE(mp.phone_id, 'removed') ELSE mp.kind END AS who,
        m.game, m.mode, m.length, m.difficulty, left(md5(m.rules::text), 6) AS rules_id, m.game_version, m.started_at, m.ended, m.winner,
        CASE WHEN EXISTS (SELECT 1 FROM match_players o WHERE o.match_id = mp.match_id AND o.team <> mp.team AND o.kind <> 'ai') THEN 'people' ELSE m.difficulty END AS level,
-       mp.disconnects, mp.felt, m.fps_median, m.fps_low, m.mode <> 'solo2v2' OR mp.slot <> 1 AS main
+       mp.disconnects, mp.felt, m.fps_median, m.fps_low, m.screen_delay_ms, m.mode <> 'solo2v2' OR mp.slot <> 1 AS main
 FROM match_players mp JOIN matches m ON m.id = mp.match_id;
 -- Every shot with its match, player and point, for the report and for your own questions. \`won\`: their side won the point.
 CREATE VIEW player_shots AS
-SELECT pm.who, pm.player, pm.team, pm.game, pm.mode, pm.level, pm.difficulty, pm.rules_id, pm.game_version, pm.started_at,
+SELECT pm.who, pm.player, pm.team, pm.game, pm.mode, pm.level, pm.difficulty, pm.rules_id, pm.game_version, pm.started_at, pm.screen_delay_ms,
        p.winner_team = pm.team AS won, p.reason, p.last_slot, p.hits, s.*
 FROM shots s
 JOIN points p ON p.match_id = s.match_id AND p.no = s.point_no

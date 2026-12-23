@@ -46,19 +46,19 @@ describe('gameConfigFrom', () => {
     l.join('c1', 'A');
     l.difficulty = 'hard';
     l.length = 3;
-    expect(gameConfigFrom(l, 42)).toEqual({
-      mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'hard', seed: 42,
+    expect(gameConfigFrom(l, 42, 40)).toEqual({
+      mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'hard', seed: 42, screenDelay: 0.04,
     });
   });
   it('carries the length from the lobby after a game switch', () => {
     const l = new Lobby();
     l.join('c1', 'A');
     l.setGame('badminton', 21);
-    expect(gameConfigFrom(l, 1).length).toBe(21);
+    expect(gameConfigFrom(l, 1, 0).length).toBe(21);
     l.length = 15;
-    expect(gameConfigFrom(l, 1).length).toBe(15);
+    expect(gameConfigFrom(l, 1, 0).length).toBe(15);
     l.setGame('tennis', 2);
-    expect(gameConfigFrom(l, 1).length).toBe(2);
+    expect(gameConfigFrom(l, 1, 0).length).toBe(2);
   });
   it('solo 2v2 is a doubles match with one phone for both of its players', () => {
     const l = new Lobby();
@@ -67,7 +67,7 @@ describe('gameConfigFrom', () => {
     expect(l.canStart().ok).toBe(false); // still setting up
     l.setReady('c1', true);
     expect(l.canStart()).toEqual({ ok: true });
-    expect(gameConfigFrom(l, 1)).toMatchObject({ mode: 'doubles', pair: true, controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' } });
+    expect(gameConfigFrom(l, 1, 0)).toMatchObject({ mode: 'doubles', pair: true, controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' } });
     expect(slotCards(l, () => 20).map((c) => [c.kind, c.label])).toEqual([['human', 'Ann'], ['human', 'Ann'], ['ai', 'AI'], ['ai', 'AI']]);
     expect(teamNames(l)).toEqual(['Ann', 'AI']);
     expect(cameraFor('solo2')).toBe('broadcast');
@@ -75,17 +75,17 @@ describe('gameConfigFrom', () => {
     expect(l.bench().map((p) => p.name)).toEqual(['Bo']);
     expect(l.canStart().ok).toBe(false);
     l.setMode('doubles');
-    expect(gameConfigFrom(l, 1)).not.toHaveProperty('pair');
+    expect(gameConfigFrom(l, 1, 0)).not.toHaveProperty('pair');
   });
   it('versus maps to singles; doubles fills the empty slots with AI', () => {
     const l = new Lobby();
     l.setMode('versus');
     l.join('c1', 'A');
     l.join('c2', 'B');
-    expect(gameConfigFrom(l, 1).mode).toBe('singles');
-    expect(gameConfigFrom(l, 1).controllers).toEqual({ 0: 'human', 2: 'human' });
+    expect(gameConfigFrom(l, 1, 0).mode).toBe('singles');
+    expect(gameConfigFrom(l, 1, 0).controllers).toEqual({ 0: 'human', 2: 'human' });
     l.setMode('doubles');
-    expect(gameConfigFrom(l, 1)).toMatchObject({
+    expect(gameConfigFrom(l, 1, 0)).toMatchObject({
       mode: 'doubles', controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' },
     });
   });

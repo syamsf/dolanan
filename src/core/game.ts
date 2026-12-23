@@ -21,6 +21,8 @@ export interface GameConfig {
   pair?: boolean;
   difficulty: Difficulty;
   seed: number;
+  /** How late the screen shows the picture, s: a human's swing is judged as made that much earlier. */
+  screenDelay?: number;
   /** Told what happens, for the record; it never changes the match. */
   log?: MatchLog;
 }

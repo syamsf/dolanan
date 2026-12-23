@@ -231,8 +231,8 @@ describe('badminton match', () => {
 
   describe('a human owner\u2019s swing timing', () => {
     /** Slot 0 (AI) clears to slot 2 (human); returns the match and the human's ideal contact, s from now. */
-    function clearToHuman(): { m: BadmintonMatch; contact: number } {
-      const m = match({ controllers: { 0: 'ai', 2: 'human' } });
+    function clearToHuman(screenDelay?: number): { m: BadmintonMatch; contact: number } {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' }, screenDelay });
       m.forTest_launch(0, solveShuttle(v3(0, 2.5, 3), v3(0, 0, -5.0), 'clear'));
       const v = scene(m);
       expect(m.view.players.find((p) => p.slot === 2)!.owner).toBe(true);
@@ -295,8 +295,8 @@ describe('badminton match', () => {
       let landsAt = 0;
       simulateShuttle(flight(), 4, (_s, t) => { landsAt = t; });
       /** Smash at slot 2, whose swing `at` s after it arrives `delay` s later. */
-      const smashThenSwing = (at: number, delay: number): GameEvent[] => {
-        const m = match({ controllers: { 0: 'ai', 2: 'human' } });
+      const smashThenSwing = (at: number, delay: number, screenDelay = 0): GameEvent[] => {
+        const m = match({ controllers: { 0: 'ai', 2: 'human' }, screenDelay });
         m.forTest_launch(0, flight());
         const ev = stepFor(m, at + delay);
         m.input(2, { kind: 'swing', ageSec: delay, power: 0.6, side: 'fore' });
@@ -311,6 +311,11 @@ describe('badminton match', () => {
         const ev = smashThenSwing(at, 0.08);
         expect(hits(ev)).toEqual([2]);
         expect(ev.some((e) => e.type === 'point')).toBe(false);
+      });
+
+      it('on a late screen the landing waits for a swing at the shuttle still seen in the air', () => {
+        expect(hits(smashThenSwing(landsAt - 0.03 + 0.15, 0.1))).toEqual([]);
+        expect(hits(smashThenSwing(landsAt - 0.03 + 0.15, 0.1, 0.15))).toEqual([2]);
       });
 
       it('is not returned by a swing made after it lands', () => {
@@ -339,6 +344,36 @@ describe('badminton match', () => {
       stepFor(m, contact + 0.5);
       m.input(2, swing(0.5));
       expect(m.step(SHUTTLE.dt)).toContainEqual({ type: 'swingMissed', slot: 2, why: 'lag' });
+    });
+
+    describe('on a screen that shows the picture 0.15 s late', () => {
+      /** The swing made `after` s past the contact and arriving 0.06 s later: how it was hit, or why not. */
+      const outcome = (after: number, screenDelay?: number): string => {
+        const { m, contact } = clearToHuman(screenDelay);
+        stepFor(m, contact + after + 0.06);
+        m.input(2, swing(0.06));
+        const e = run(m, 0.3).find((x) => x.type === 'hit' || x.type === 'swingMissed');
+        return e?.type === 'hit' ? e.quality : e?.type === 'swingMissed' ? e.why : 'none';
+      };
+
+      it('a swing in time with the picture is perfect once the setting says so', () => {
+        expect(outcome(0.15)).not.toBe('perfect');
+        expect(outcome(0.15, 0.15)).toBe('perfect');
+      });
+      it('a late one that still counts is not taken for lag', () => {
+        expect(outcome(0.38)).toBe('late');
+        expect(outcome(0.38, 0.15)).toBe('weak');
+      });
+      it('the real swing still replaces a wind-up', () => {
+        const { m, contact } = clearToHuman(0.2);
+        stepFor(m, contact + 0.06); // a wind-up 0.2 s before the contact they see, 60 ms on its way
+        m.input(2, { kind: 'swing', ageSec: 0.06, power: 0.3, side: 'back' });
+        const ev = stepFor(m, 0.2);
+        expect(ev.some((e) => e.type === 'hit')).toBe(false);
+        m.input(2, { kind: 'swing', ageSec: 0.06, power: 0.9, side: 'fore' });
+        expect(run(m, 0.3).find((e) => e.type === 'hit')).toMatchObject({ slot: 2, quality: 'perfect' });
+      });
+      it('a swing made before the picture got there is early', () => expect(outcome(-0.15, 0.15)).toBe('early'));
     });
   });
 

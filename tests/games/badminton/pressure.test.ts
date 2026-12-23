@@ -118,7 +118,7 @@ describe('off balance', () => {
   /** How often a player hits two off-balance shots in a row within a rally. */
   function twiceRunning(human: boolean): { weak: number; twice: number } {
     const out = { weak: 0, twice: 0 };
-    for (let seed = 1; seed <= 6; seed++) {
+    for (let seed = 1; seed <= 9; seed++) {
       const m = new BadmintonMatch({ mode: 'singles', length: 11, controllers: { 0: human ? 'human' : 'ai', 2: 'ai' }, difficulty: 'normal', seed });
       let last: Record<number, HitKind | undefined> = {};
       for (let i = 0; i < 120 / DT && m.view.winner === null; i++) {

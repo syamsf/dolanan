@@ -1,3 +1,4 @@
+import { SCREEN_DELAY, type ScreenDelayTest } from './screenDelay.ts';
 import type { Difficulty } from './types.ts';
 import { isBehind, summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
 import type { Mode } from './lobby.ts';
@@ -87,6 +88,8 @@ export interface LobbyModel {
   calibrate: boolean;
   /** ... and this one Solo 2v2. */
   pair: boolean;
+  /** The screen delay setting, ms. */
+  screenDelay: number;
 }
 
 export interface LobbyHandlers {
@@ -94,6 +97,8 @@ export interface LobbyHandlers {
   onDifficulty(d: Difficulty): void;
   onGame(id: string): void;
   onLength(n: number): void;
+  onScreenDelay(ms: number): void;
+  onMeasure(): void;
   onStart(): void;
 }
 
@@ -114,10 +119,19 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
   const game = el('div', 'seg-slot');
   const lengthSlot = el('div', 'seg-slot');
+  let delayNow = 0;
+  const less = button('\u2212', () => h.onScreenDelay(delayNow - SCREEN_DELAY.step));
+  const more = button('+', () => h.onScreenDelay(delayNow + SCREEN_DELAY.step));
+  less.setAttribute('aria-label', 'Less screen delay');
+  more.setAttribute('aria-label', 'More screen delay');
+  const delayText = el('div', 'delay-value');
+  const delay = el('div', 'field', '', [
+    el('div', 'field-title', 'Screen'), el('div', 'seg delay', '', [less, delayText, more, button('Measure', h.onMeasure)]),
+  ]);
   const start = button('Start match', h.onStart, 'btn primary big');
   const reason = el('div', 'reason');
   const setup = el('div', 'setup', '', [
-    game, cards, bench, mode.node, ai.node, lengthSlot, start, reason,
+    game, cards, bench, mode.node, ai.node, lengthSlot, delay, start, reason,
     el('div', 'hint', 'No phone? Press K to add a keyboard player \u2014 Space / Enter to swing.'),
   ]);
   const root = el('div', 'panel lobby', '', [join, setup]);
@@ -168,12 +182,46 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     mode.show('solo2', m.pair);
     mode.set(m.mode);
     ai.set(m.difficulty);
+    delayNow = m.screenDelay;
+    delayText.textContent = `${m.screenDelay} ms late`;
+    less.disabled = m.screenDelay <= 0;
+    more.disabled = m.screenDelay >= SCREEN_DELAY.max;
+    delay.hidden = m.mode === 'calibrate'; // it is about the match only
     start.textContent = m.mode === 'calibrate' ? 'Start calibration' : 'Start match';
     start.disabled = !m.canStart.ok;
     reason.textContent = m.canStart.ok ? '' : (m.canStart.reason ?? '');
   }
 
   return { root, update };
+}
+
+// ---- screen delay --------------------------------------------------------------
+
+/** Rings to swing along with, then what the swings say. `frame` is called once a frame while it is on screen. */
+export function screenDelayView(h: { onAgain(): void; onLobby(): void }): { root: HTMLElement; frame(t: ScreenDelayTest, now: number): void } {
+  const ring = el('div', 'delay-closing');
+  const rings = el('div', 'delay-rings', '', [el('div', 'delay-still'), ring]);
+  const text = el('p', 'big');
+  const note = el('p', 'note');
+  const again = button('Measure again', h.onAgain, 'btn big');
+  const root = el('div', 'panel title', '', [text, rings, note, el('div', 'seg', '', [again, button('Back to lobby', h.onLobby, 'btn primary big')])]);
+  return {
+    root,
+    frame(t: ScreenDelayTest, now: number): void {
+      const result = t.result(now);
+      const over = result !== null;
+      rings.hidden = over;
+      again.hidden = !over;
+      ring.style.transform = `scale(${1 + 2 * t.ring(now)})`;
+      const [head, say] = result === null
+        ? ['Swing each time the rings meet', t.done === 0 ? 'Swing your phone as in a match, or press Space. The first two are for finding the rhythm.' : `${t.done} of ${t.total}`]
+        : result === 'unsure'
+          ? ['Those swings don\u2019t tell', 'The setting has not changed. Try again: feel the rhythm and swing as the rings meet, not once they have.']
+          : [`This screen is about ${result} ms late`, result === 0 ? 'Nothing to make up for.' : 'Saved. Your swings will be judged by what you see.'];
+      if (text.textContent !== head) text.textContent = head!;
+      if (note.textContent !== say) note.textContent = say!;
+    },
+  };
 }
 
 // ---- calibration --------------------------------------------------------------

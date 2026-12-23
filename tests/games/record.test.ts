@@ -86,7 +86,7 @@ for (const game of [badmintonRules, tennisRules]) {
 describe('a player who swings at every ball, badly and over slow Wi-Fi', () => {
   it.each([badmintonRules, tennisRules])('is never put down as not swinging ($id)', (game) => {
     const how = new Map<string, number>();
-    for (let seed = 1; seed <= 12; seed++) {
+    for (let seed = 1; seed <= 24; seed++) {
       let k = seed;
       const delay = (): number => 0.03 + ((k = (k * 7919) % 101) / 101) * 0.15;
       const { records } = play(game, seed, true, 'singles', 'p', { skips: 0, spread: 0.9, delay });

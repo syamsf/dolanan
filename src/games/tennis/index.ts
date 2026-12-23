@@ -88,6 +88,7 @@ export function tennisMatch(cfg: GameConfig): GameMatch {
     pair: cfg.pair,
     difficulty: cfg.difficulty,
     seed: cfg.seed,
+    screenDelay: cfg.screenDelay,
     log: cfg.log,
   });
   return {

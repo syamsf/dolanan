@@ -13,7 +13,7 @@ export function play(game: GameRules, seed: number, log = true, mode: 'singles' 
   const controllers: GameConfig['controllers'] = mode === 'singles' ? { 0: 'human', 2: 'ai' } : { 0: 'human', 1: 'ai', 2: 'ai', 3: 'ai' };
   const cfg: GameConfig = { mode, length: game.lengths[game.id === 'tennis' ? 2 : 0]!.value, controllers, difficulty: 'normal', seed };
   const rec = new MatchRecorder({
-    game: game.id, mode, length: cfg.length, difficulty: 'normal', seed, rules: game.tuning?.('normal') ?? null,
+    game: game.id, mode, length: cfg.length, difficulty: 'normal', seed, rules: game.tuning?.('normal') ?? null, screenDelayMs: 0,
     players: Object.keys(controllers).map(Number).map((slot) => ({ slot, kind: slot === 0 ? 'phone' as const : 'ai' as const, phoneId: slot === 0 ? phoneId : null, name: `P${slot}`, aim: null })),
   });
   const m = game.createMatch(log ? { ...cfg, log: rec } : cfg);

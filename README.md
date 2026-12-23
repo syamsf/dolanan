@@ -31,6 +31,9 @@ Press Start on the title screen to reach the lobby:
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two).
+- **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
+  Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
+  then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
 
 Each player card shows who is connected and a latency dot (green is good, red is laggy).
 
@@ -239,6 +242,7 @@ Pick one:
 ```
 npm test           # unit tests
 npm run typecheck  # TypeScript
-npm run balance    # how often a simulated player beats the AI, in badminton or tennis (options in the script)
+npm run balance    # how often a simulated player beats the AI, in badminton or tennis (options in the script);
+                   # `npm run balance -- normal recorded` plays like the first person whose matches were stored
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```

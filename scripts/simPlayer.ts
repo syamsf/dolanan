@@ -3,8 +3,23 @@ import type { MatchLog } from '../src/core/matchlog.ts';
 
 const STEP = 1 / 120;
 const PHONE_DELAY = 0.06;
-const REACTION = { mean: 0.5, spread: 0.06 };
 const LONGEST = 900; // s; a match this long is given up
+
+/** Who the simulated player is. Times in s. */
+export interface SimPlayer {
+  /** Timing of a swing with time to spare: how late on average, and how much it varies. */
+  late: number;
+  error: number;
+  /** From the rival's hit to the swing when there is no time to spare, and after a smash the game warned of. */
+  reaction: { mean: number; warned: number; spread: number };
+  /** Share of the shots they never swing at. */
+  skips: number;
+  power: [number, number];
+}
+/** Quick and steady: what the AI levels were first measured with. */
+export const steady = (error: number): SimPlayer => ({ late: 0, error, reaction: { mean: 0.5, warned: 0.5, spread: 0.06 }, skips: 0, power: [0.3, 1] });
+/** As the first recorded matches were played (badminton, 2026-12-23: 150 shots by one person new to it). */
+export const RECORDED: SimPlayer = { late: 0.03, error: 0.13, reaction: { mean: 0.73, warned: 0.57, spread: 0.08 }, skips: 0.08, power: [0.6, 1] };
 
 export interface SimMatch {
   game: GameRules;
@@ -12,11 +27,12 @@ export interface SimMatch {
   difficulty: Difficulty;
   /** One player for both players of their side (solo 2v2). */
   pair: boolean;
-  /** Spread of the player's timing error, s. */
-  error: number;
+  player: SimPlayer;
   /** Share of their swings with the drop button held. */
   drops: number;
   seed: number;
+  /** How late their screen shows the picture, s, and what the setting for it says. */
+  screen?: { delay: number; set: number };
   log?: MatchLog;
 }
 export interface SimResult { view: GameView; hits: number; points: [number, number]; kinds: Record<string, number> }
@@ -24,25 +40,28 @@ export interface SimResult { view: GameView; hits: number; points: [number, numb
 interface Swing { at: number; power: number; drop: boolean }
 
 /**
- * A match between the AI and a simulated player: it reaches the ball as the game allows, needs about 0.5 s to
+ * A match between the AI and a simulated player: it reaches the ball as the game allows, needs time to
  * react to a shot, swings at a random power, misses the ideal moment by a random time, and its swings arrive
  * 0.06 s late, as from a phone. It does not aim, so it is a yardstick, not a real opponent. Null if it never ended.
  */
 export function simulateMatch(s: SimMatch): SimResult | null {
+  const who = s.player;
+  const seen = s.screen?.delay ?? 0;
   let state = s.seed * 7919;
   const random = (): number => (state = (state * 16807) % 2147483647) / 2147483647;
   const around = (mean: number, spread: number): number => mean + spread * (random() + random() + random() + random() - 2) * 1.73;
-  const swing = (at: number): Swing => ({ at, power: 0.3 + 0.7 * random(), drop: s.drops > 0 && random() < s.drops });
+  const swing = (at: number): Swing => ({ at, power: who.power[0] + (who.power[1] - who.power[0]) * random(), drop: s.drops > 0 && random() < s.drops });
   const mine = (slot: number | null | undefined): slot is number => slot === 0 || (s.pair && slot === 1);
 
   const m = s.game.createMatch({
-    mode: s.pair ? 'doubles' : 'singles', pair: s.pair, length: s.length, difficulty: s.difficulty, seed: s.seed, log: s.log,
+    mode: s.pair ? 'doubles' : 'singles', pair: s.pair, length: s.length, difficulty: s.difficulty, seed: s.seed, screenDelay: s.screen?.set, log: s.log,
     controllers: s.pair ? { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' } : { 0: 'human', 2: 'ai' },
   });
   const out: SimResult = { view: m.view, hits: 0, points: [0, 0], kinds: {} };
   let plan: Swing | null = null;
   let slot = 0;
   let tossAt: number | null = null;
+  let warned = false;
   for (let t = 0; out.view.winner === null && t < LONGEST; t += STEP) {
     const { serveWaitSlot, contact } = out.view;
     if (mine(serveWaitSlot)) {
@@ -56,7 +75,7 @@ export function simulateMatch(s: SimMatch): SimResult | null {
         }
       }
     } else if (out.view.phase === 'toss' && !plan && mine(contact?.slot) && !contact!.swung) {
-      plan = swing(t + STEP + Math.max(0, around(contact!.inSec, s.error)));
+      plan = swing(t + STEP + seen + Math.max(0, around(contact!.inSec + who.late, who.error)));
     }
     if (plan && t >= plan.at + PHONE_DELAY) {
       m.input(slot, { kind: 'swing', ageSec: PHONE_DELAY, power: plan.power, side: s.game.serve === 'swing' ? 'fore' : 'auto', drop: plan.drop });
@@ -76,8 +95,11 @@ export function simulateMatch(s: SimMatch): SimResult | null {
       const next = out.view.contact;
       if (e.slot < 2 || !mine(next?.slot)) continue;
       slot = next!.slot;
-      plan = swing(t + STEP + Math.max(around(next!.inSec, s.error), around(REACTION.mean, REACTION.spread)));
+      if (who.skips > 0 && random() < who.skips) continue;
+      const { mean, warned: quick, spread } = who.reaction;
+      plan = swing(t + STEP + seen + Math.max(around(next!.inSec + who.late, who.error), around(warned ? quick : mean, spread)));
     }
+    warned = out.view.threat !== null;
   }
   return out.view.winner === null ? null : out;
 }

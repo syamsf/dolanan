@@ -171,6 +171,21 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect(await all('SELECT 1 FROM aim_profiles UNION ALL SELECT 1 FROM calibration_runs')).toEqual([]);
   });
 
+  it('takes matches stored before the screen delay setting along, and reports the setting', async () => {
+    await pool.query('ALTER TABLE matches DROP COLUMN screen_delay_ms CASCADE');
+    const store = pgStore(pool, { maxRuns: 3, maxPlayers: 2, maxMatches: 5 });
+    await store.ready();
+    const seen = new Map([['aaaa1111', { name: 'Sam' }]]);
+    const { records, head: h } = play(badmintonRules, 6, true, 'singles', 'aaaa1111');
+    const save = (k: number, ms: number | null) => store.saveMatch({ id: id(k), age: 60, head: { ...h, screen_delay_ms: ms }, record: records[0]! }, seen, 'v1');
+    await save(1, null);
+    expect(await report(pool)).not.toContain('Screen delay');
+    await save(2, 40);
+    expect(await report(pool)).toMatch(/Screen delay set to +40 ms, .*not in 1 from before/);
+    await save(3, 0);
+    expect(await report(pool)).toMatch(/Screen delay set to +0 to 40 ms/);
+  });
+
   it('reports on real matches, each phone by itself though both have one name', async () => {
     const store = pgStore(pool); // room for these four matches
     expect(await report(pool)).toContain('No matches stored yet');

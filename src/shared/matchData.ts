@@ -16,6 +16,8 @@ export const MATCH = {
   /** the AI settings and tuning numbers in force */
   rules: 'json',
   paused_s: 'num', fps_median: 'num?', /** of the slowest 5% of frames */ fps_low: 'num?',
+  /** the screen delay setting, already taken off every timing_ms; null in matches from before it */
+  screen_delay_ms: 'num?',
 } as const satisfies Columns;
 
 export const PLAYER = {

@@ -189,6 +189,45 @@ describe('match', () => {
     expect(late((_, now) => now)).toEqual([{ type: 'swingMissed', slot: 0, why: 'late' }]); // really swung late
   });
 
+  it('on a late screen a swing in time with the picture is on time, and so is a serve', () => {
+    const D = 0.15;
+    const outcome = (after: number, screenDelay?: number): string => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' }, screenDelay });
+      const ev = humanServe(m, 0, 0.6, screenDelay ? 0.12 - screenDelay : 0.12); // struck at the same moment either way
+      expect(untilOwner(m, 0, ev)).toBe(true);
+      const tc = contactTime(m, 0);
+      while (m.time < tc + after + 0.06) m.step(STEP);
+      m.input(0, { kind: 'swing', ageSec: 0.06, power: 0.7, side: 'auto', shot: 'flat' });
+      const e = run(m, 0.3).find((x) => (x.type === 'hit' && x.slot === 0) || x.type === 'swingMissed');
+      return e?.type === 'hit' ? `hit ${e.timing}` : e?.type === 'swingMissed' ? `missed ${e.why}` : 'none';
+    };
+    expect(outcome(D)).toBe('hit late');
+    expect(outcome(D, D)).toBe('hit ontime');
+    expect(outcome(0.38)).toBe('missed late');
+    expect(outcome(0.38, D)).toBe('hit late'); // 0.23 s after the picture
+
+    const serve = (screenDelay?: number): boolean => {
+      const m = match({ controllers: { 0: 'human', 2: 'ai' }, screenDelay });
+      m.input(0, { kind: 'serveReady' });
+      m.step(STEP);
+      const apex = m.time + m.view.contact!.inSec;
+      while (m.time < apex + D) m.step(STEP);
+      m.input(0, { kind: 'swing', ageSec: 0, power: 0.7, side: 'auto', shot: 'flat' });
+      return run(m, 0.2).some((e) => e.type === 'hit' && e.quality === 'perfect');
+    };
+    expect(serve()).toBe(false);
+    expect(serve(D)).toBe(true);
+
+    // 0.2 s after the top of the toss they see, on a very late screen: still served, not tossed again.
+    const slow = match({ controllers: { 0: 'human', 2: 'ai' }, screenDelay: 0.2 });
+    slow.input(0, { kind: 'serveReady' });
+    slow.step(STEP);
+    const top = slow.time + slow.view.contact!.inSec;
+    while (slow.time < top + 0.2 + 0.2 + 0.06) slow.step(STEP);
+    slow.input(0, { kind: 'swing', ageSec: 0.06, power: 0.7, side: 'fore', shot: 'flat' });
+    expect(run(slow, 0.3).some((e) => e.type === 'hit')).toBe(true);
+  });
+
   it('a late swing arriving after the point ended is still reported', () => {
     const m = match({ controllers: { 0: 'human', 2: 'ai' } });
     const ev = humanServe(m, 0);

@@ -13,7 +13,7 @@ const human = (s: number): boolean => s === 0;
 
 function start(): MatchRecorder {
   const r = new MatchRecorder({
-    game: 'badminton', mode: 'singles', length: 11, difficulty: 'normal', seed: 1, rules: {},
+    game: 'badminton', mode: 'singles', length: 11, difficulty: 'normal', seed: 1, rules: {}, screenDelayMs: 30,
     players: [{ slot: 0, kind: 'phone', phoneId: 'p-1', name: 'Sam', aim: null }, { slot: 2, kind: 'ai', phoneId: null, name: 'AI', aim: null }],
   });
   return r;
@@ -166,6 +166,6 @@ describe('MatchRecorder', () => {
     expect(h.players[0]).toMatchObject({ kind: 'phone', phone_id: 'p-1', delay_ms_median: 100, delay_ms_high: 190, disconnects: 1, ai_took_over_s: 0.5, felt: 'hard' });
     expect(h.players[1]).toMatchObject({ kind: 'ai', delay_ms_median: null, ai_took_over_s: 0, felt: null });
     r.frame(view({ winner: 0 }), 0.016, 16, human);
-    expect(r.head()).toMatchObject({ ended: 'finished', winner: 0 });
+    expect(r.head()).toMatchObject({ ended: 'finished', winner: 0, screen_delay_ms: 30 });
   });
 });

@@ -196,6 +196,7 @@ export class BadmintonMatch implements GameMatch {
 
   private readonly log: MatchLog | undefined;
   private readonly mode: BadmintonMode;
+  private readonly screenDelay: number;
   private readonly difficulty: Difficulty;
   private readonly rng: Rng;
   private readonly ctrl: Record<number, 'human' | 'ai'>;
@@ -253,6 +254,7 @@ export class BadmintonMatch implements GameMatch {
   constructor(cfg: GameConfig) {
     this.log = cfg.log;
     this.mode = cfg.mode;
+    this.screenDelay = cfg.screenDelay ?? 0;
     this.difficulty = cfg.difficulty;
     this.rng = createRng(cfg.seed);
     this.ctrl = { ...cfg.controllers };
@@ -373,6 +375,11 @@ export class BadmintonMatch implements GameMatch {
     return (this.ctrl[slot] ?? 'ai') === 'ai';
   }
 
+  /** On a late screen a swing in time is made, and so arrives, that much later. */
+  private get transitGrace(): number {
+    return TRANSIT_GRACE + this.screenDelay;
+  }
+
   private player(slot: number): BPlayer | undefined {
     return this.players.find((p) => p.slot === slot);
   }
@@ -404,16 +411,17 @@ export class BadmintonMatch implements GameMatch {
   private applyInput(slot: number, i: PlayerInput, ev: GameEvent[]): void {
     const p = this.player(slot);
     if (!p || this.isAi(slot) || i.kind !== 'swing') return;
-    const swingTime = this.t - i.ageSec;
+    const made = this.t - i.ageSec;
     if (this.phase === 'serveWait') {
-      if (p === this.server && swingTime >= this.serveWaitStart + SERVE.guard) {
-        this.serveSwing(p, Math.max(swingTime, this.t - SERVE.backdateMax), swingTime, i, ev);
+      if (p === this.server && made >= this.serveWaitStart + SERVE.guard) {
+        this.serveSwing(p, Math.max(made, this.t - SERVE.backdateMax), made, i, ev);
       }
       return;
     }
+    const swingTime = made - this.screenDelay; // the moment they saw and swung at
     const o = this.owner;
     const last = this.lastLatch;
-    if (last && last.slot === slot && this.t > last.contactTime + BHIT.window + TRANSIT_GRACE) {
+    if (last && last.slot === slot && this.t > last.contactTime + BHIT.window + this.transitGrace) {
       // Arrived after the shuttle went past (possibly after the point ended): ignored, but said so.
       if (this.attempted.has(slot)) {
         this.log?.swung(slot, 'extra', null, i, this.t);
@@ -464,8 +472,13 @@ export class BadmintonMatch implements GameMatch {
     this.log?.swung(slot, 'counted', dt, i, this.t);
     this.swingAt.set(slot, this.t);
     const swing: HumanSwing = { slot, dt, power: i.power, side: i.side, tip: i.tip, drop: i.drop === true };
-    if (o.contactTime <= this.t) this.humanHit(swing, ev);
+    if (o.contactTime <= this.t && !this.holds(swing, o)) this.humanHit(swing, ev);
     else this.pendingHuman = swing; // early: struck when the shuttle gets there
+  }
+
+  /** Whether `sw` may be a wind-up whose real swing, made at the shuttle as they see it, is still to come. */
+  private holds(sw: HumanSwing, o: Latch): boolean {
+    return mayBeWindUp(sw.side, sw.power) && this.t < o.contactTime + this.screenDelay;
   }
 
   /** Strike a human's in-window swing at the latched contact: the shuttle and player as they were then. */
@@ -491,7 +504,7 @@ export class BadmintonMatch implements GameMatch {
         // A held swing that may be a wind-up waits WINDUP_HOLD_S past the contact for the real swing;
         // the strike is back-dated to the contact either way.
         if (this.pendingHuman && this.owner
-          && this.t >= this.owner.contactTime + (mayBeWindUp(this.pendingHuman.side, this.pendingHuman.power) ? WINDUP_HOLD_S : 0)) {
+          && this.t >= this.owner.contactTime + (mayBeWindUp(this.pendingHuman.side, this.pendingHuman.power) ? WINDUP_HOLD_S + this.screenDelay : 0)) {
           const sw = this.pendingHuman;
           this.pendingHuman = null;
           this.humanHit(sw, ev);
@@ -517,7 +530,7 @@ export class BadmintonMatch implements GameMatch {
 
   private record(): void {
     this.history.push({ t: this.t, shuttle: cloneShuttle(this.shuttle!), pos: this.players.map((p) => ({ ...p.pos })) });
-    while (this.history[0]!.t < this.t - HISTORY_SEC) this.history.shift();
+    while (this.history[0]!.t < this.t - HISTORY_SEC - this.screenDelay) this.history.shift();
   }
 
   /** The rally state at `time`, clamped to the oldest one kept (never before the current flight's hit). */
@@ -678,7 +691,7 @@ export class BadmintonMatch implements GameMatch {
     for (const q of this.players) q.target = this.restPosition(q);
     this.assignOwner(hitTime);
     const steps = Math.round((this.t - hitTime) / SHUTTLE.dt);
-    for (let i = 0; i < steps && this.phase === 'rally'; i++) this.advance(hitTime + i * SHUTTLE.dt, ev);
+    for (let i = 0; i < steps && this.phase === 'rally' && !this.landed; i++) this.advance(hitTime + i * SHUTTLE.dt, ev);
   }
 
   /** Where a player waits between hits: an AI that keeps getting drops comes forward. */
@@ -800,9 +813,10 @@ export class BadmintonMatch implements GameMatch {
         ev.push({ type: 'fx', name: 'net' });
       } else {
         const o = this.owner;
-        const canStillHit = o && !this.isAi(o.slot) && t <= o.contactTime + BHIT.window
+        const lastChance = o ? o.contactTime + BHIT.window : 0; // of the shuttle as they see it
+        const canStillHit = o && !this.isAi(o.slot) && t <= lastChance + this.screenDelay
           && (this.pendingHuman || !this.attempted.has(o.slot));
-        if (canStillHit) this.landed = { at: t, until: t + TRANSIT_GRACE, pos: e.pos };
+        if (canStillHit) this.landed = { at: t, until: Math.min(t, lastChance) + this.transitGrace, pos: e.pos };
         else this.ruleLanding(e.pos, ev);
       }
     }

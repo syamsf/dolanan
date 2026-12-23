@@ -91,6 +91,11 @@ export async function report(db: Queryable): Promise<string> {
       line('Quickest returns', `a tenth had ${hit!.quick} s or less from the rival\u2019s hit`);
     }
 
+    const [screen] = await all(
+      `SELECT min(screen_delay_ms) AS low, max(screen_delay_ms) AS high, count(*) FILTER (WHERE screen_delay_ms IS NULL) AS before FROM player_matches WHERE ${group} AND main`, key,
+    );
+    if (screen!.high !== null) line('Screen delay set to', `${screen!.low === screen!.high ? '' : `${screen!.low} to `}${screen!.high} ms, already taken off the timing above${n(screen!.before) ? ` (not in ${screen!.before} from before the setting)` : ''}`);
+
     head('3. How points end');
     // Every point once. `f` is the last thing that happened in it: a chance not taken, or the last hit.
     const ends = await all(

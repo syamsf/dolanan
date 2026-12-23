@@ -25,7 +25,7 @@ export function latencyColor(rttMs: number | null): LatencyColor {
   return rttMs < 60 ? 'green' : rttMs < 150 ? 'yellow' : 'red';
 }
 
-export function gameConfigFrom(lobby: Lobby, seed: number): GameConfig {
+export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number): GameConfig {
   const controllers: Record<number, 'human' | 'ai'> = {};
   const pair = lobby.mode === 'solo2';
   for (const s of lobby.activeSlots()) controllers[s] = lobby.slotController(pair && s === 1 ? 0 : s);
@@ -36,6 +36,7 @@ export function gameConfigFrom(lobby: Lobby, seed: number): GameConfig {
     controllers,
     difficulty: lobby.difficulty,
     seed,
+    screenDelay: screenDelayMs / 1000,
   };
 }
 
@@ -80,6 +81,14 @@ export function lobbyState(slot: number | null): Extract<HostToPhone, { type: 's
     type: 'state', screen: 'lobby', slot, team: slot === null ? null : slot < 2 ? 0 : 1,
     score: '', prompt: null, banner: slot === null ? 'On the bench' : null,
     debug: false,
+  };
+}
+
+/** What a phone shows while the screen delay is measured. Its swings only count as in a match. */
+export function measuringState(slot: number | null): Extract<HostToPhone, { type: 'state' }> {
+  return {
+    type: 'state', screen: 'match', slot, team: slot === null ? null : slot < 2 ? 0 : 1,
+    score: '', prompt: null, banner: 'Swing in time with the ring', debug: false,
   };
 }
 

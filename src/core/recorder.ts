@@ -4,7 +4,7 @@ import type { MatchLog, SwingFacts } from './matchlog.ts';
 import { LIMITS, type Felt, type MatchHead, type PointRecord, type ShotRow } from '../shared/matchData.ts';
 
 export interface RecordedPlayer { slot: number; kind: 'phone' | 'keyboard' | 'ai'; phoneId: string | null; name: string; aim: AimProfile | null }
-export interface RecordedMatch { game: string; mode: string; length: number; difficulty: string; seed: number; rules: unknown; players: RecordedPlayer[] }
+export interface RecordedMatch { game: string; mode: string; length: number; difficulty: string; seed: number; rules: unknown; screenDelayMs: number; players: RecordedPlayer[] }
 
 interface PlayerTally { delays: number[]; disconnects: number; aiSec: number; felt: Felt | null }
 
@@ -198,11 +198,11 @@ export class MatchRecorder implements MatchLog {
 
   /** The match as it stands. */
   head(): MatchHead {
-    const { game, mode, length, difficulty, seed, rules, players } = this.m;
+    const { game, mode, length, difficulty, seed, rules, screenDelayMs, players } = this.m;
     return {
       ended: this.winner === null ? 'cut' : 'finished', seconds: round(this.clock, 1),
       game, mode, length, difficulty, seed, rules, score: this.score, winner: this.winner,
-      paused_s: round(this.pausedSec, 1), fps_median: this.fps(0.5), fps_low: this.fps(0.95),
+      paused_s: round(this.pausedSec, 1), fps_median: this.fps(0.5), fps_low: this.fps(0.95), screen_delay_ms: screenDelayMs,
       players: players.map((p) => {
         const t = this.tallies.get(p.slot)!;
         const delay = (share: number): number | null => { const d = quantile(t.delays, share); return d === null ? null : round(d, 0); };

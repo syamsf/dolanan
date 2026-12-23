@@ -10,7 +10,7 @@ import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, modeForGame, slotCards, teamNames,
+  aimSavedText, calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, measuringState, modeForGame, slotCards, teamNames,
 } from '../core/helpers.ts';
 import { GAMES } from '../games/index.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
@@ -21,10 +21,11 @@ import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
 import { labelLook, labelPlace, labelSide, labelText } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
 import { MatchRecorder, type RecordedPlayer } from '../core/recorder.ts';
+import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { MatchSession } from '../core/session.ts';
-import { Hud, calibrationView, lobbyView, messageView, resultsView, titleView, type LobbyModel } from '../core/ui.ts';
+import { Hud, calibrationView, lobbyView, messageView, resultsView, screenDelayView, titleView, type LobbyModel } from '../core/ui.ts';
 
-type ScreenName = 'title' | 'lobby' | 'match' | 'results' | 'calibrate';
+type ScreenName = 'title' | 'lobby' | 'match' | 'results' | 'calibrate' | 'measure';
 
 const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo');
@@ -66,6 +67,10 @@ let callouts = new Callouts();
 let room: string | null = null;
 let url: string | null = null;
 let qr: string | null = null;
+/** How late this screen shows the picture, ms (kept in this browser). */
+let screenDelay = loadScreenDelay(() => localStorage);
+/** The measurement on screen 'measure'. */
+let measuring: { test: ScreenDelayTest; ui: ReturnType<typeof screenDelayView>; over: boolean } | null = null;
 let lobbyUi: ReturnType<typeof lobbyView> | null = null;
 const sentState = new Map<string, string>(); // last state JSON sent to each phone
 let pingId = 0;
@@ -123,6 +128,7 @@ function showTitle(): void {
 
 function showLobby(): void {
   endCalibration();
+  measuring = null;
   screen = 'lobby';
   for (const p of lobby.players()) if (!p.connected) forget(p.clientId);
   live = false;
@@ -135,10 +141,38 @@ function showLobby(): void {
     onDifficulty: (d) => { lobby.difficulty = d; changed(); },
     onGame: switchGame,
     onLength: (g) => { lobby.length = g; changed(); },
+    onScreenDelay: setScreenDelay,
+    onMeasure: startMeasuring,
     onStart: startMatch,
   });
   show(lobbyUi.root);
   changed();
+}
+
+function setScreenDelay(ms: number): void {
+  screenDelay = screenDelayMs(ms);
+  saveScreenDelay(() => localStorage, screenDelay);
+  changed();
+}
+
+/** Measure how late this screen is. As in a calibration, the court behind stands still. */
+function startMeasuring(): void {
+  const ui = screenDelayView({ onAgain: startMeasuring, onLobby: showLobby });
+  measuring = { test: new ScreenDelayTest(performance.now()), ui, over: false };
+  screen = 'measure';
+  show(ui.root);
+  changed();
+}
+
+/** Once a frame: draw the rings, and keep the result when there is one. */
+function measureFrame(now: number): void {
+  if (!measuring) return;
+  measuring.ui.frame(measuring.test, now);
+  const result = measuring.test.result(now);
+  if (measuring.over || result === null) return;
+  measuring.over = true;
+  if (typeof result === 'number') setScreenDelay(result);
+  else changed();
 }
 
 /** The lobby picked another game: swap the scene and attract match, keep players, slots, mode and difficulty. */
@@ -173,6 +207,7 @@ function lobbyModel(): LobbyModel {
     canStart: lobby.canStart(),
     calibrate: game.calibration !== undefined,
     pair: game.soloPair === true,
+    screenDelay,
   };
 }
 
@@ -191,7 +226,7 @@ function startMatch(): void {
   }
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
-  const cfg = gameConfigFrom(lobby, Date.now());
+  const cfg = gameConfigFrom(lobby, Date.now(), screenDelay);
   record = startRecord(cfg);
   session = new MatchSession(game, { ...cfg, log: record.recorder }, names);
   beginMatch(cameraFor(lobby.mode));
@@ -206,7 +241,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     return { slot, kind: 'phone', phoneId: p.clientId, name: p.name, aim: aims.get(game.id, p.clientId) };
   });
   const { mode, length, difficulty, seed } = cfg;
-  const recorder = new MatchRecorder({ game: game.id, mode: cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null, players });
+  const recorder = new MatchRecorder({ game: game.id, mode: cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null, screenDelayMs: screenDelay, players });
   const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };
@@ -438,6 +473,10 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     record.saver.save();
     return;
   }
+  if (screen === 'measure') {
+    if (msg.type === 'swing') measuring?.test.swing(clientId, { ms: now - clocks.ageSec(clientId, msg.t, now) * 1000, side: msg.side, power: msg.power });
+    return;
+  }
   if (screen === 'calibrate') {
     if (msg.type === 'swing') calibrationInput(clientId, (r) => r.swing(calSwing(msg, now)));
     else if (msg.type === 'serveReady') calibrationInput(clientId, (r) => r.toss());
@@ -470,6 +509,7 @@ function pushStates(): void {
     if (!p.connected || isKeyboard(p.clientId)) continue;
     const slot = p.slot >= 0 ? p.slot : null;
     const state = screen === 'lobby' ? lobbyState(slot)
+      : screen === 'measure' ? (measuring?.over ? lobbyState(slot) : measuringState(slot))
       : screen === 'calibrate' && cal ? calPhoneState(cal.run, p.slot === 0)
       : session.phoneState(slot);
     const json = JSON.stringify(state);
@@ -484,7 +524,9 @@ function pushStates(): void {
 bindKeyboard(
   (key, i) => {
     const clientId = `${KEYBOARD_PREFIX}${key}`;
-    if (screen !== 'calibrate') matchInput(clientId, i);
+    if (screen === 'measure') {
+      if (i.kind === 'swing') measuring?.test.swing(clientId, { ms: performance.now(), side: i.side, power: i.power });
+    } else if (screen !== 'calibrate') matchInput(clientId, i);
     else if (i.kind === 'swing') {
       const now = performance.now(); // a keyboard swing has no phone clock: its host time stands in for t
       calibrationInput(clientId, (r) => calKeyboardSwing(r, { t: now, atMs: now, power: i.power, side: i.side, ...(i.shot ? { shot: i.shot } : {}) }));
@@ -506,6 +548,7 @@ bindKeyboard(
 
 /** Calibration keys, only while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. */
 window.addEventListener('keydown', (e) => {
+  if (screen === 'measure' && e.code === 'Escape') showLobby();
   if (screen !== 'calibrate' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyR') calibrationAct((r) => r.redo());
   else if (e.code === 'KeyS') calibrationAct((r) => r.skip());
@@ -580,9 +623,10 @@ function frame(t: number): void {
   const frameMs = t - last;
   const stepStart = last; // the host-clock time the sim is currently at
   last = t;
-  // While calibrating, the attract match is frozen: the court is drawn, nothing moves, no ball is in play.
-  const events = screen === 'calibrate' ? [] : session.step(dt, stepStart);
+  // While calibrating or measuring, the attract match is frozen: the court is drawn, nothing moves.
+  const events = screen === 'calibrate' || screen === 'measure' ? [] : session.step(dt, stepStart);
   if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out
+  measureFrame(t);
   const view = session.view;
   if (live && screen === 'match' && record) {
     const point = record.recorder.frame(view, dt, frameMs, (slot) => session.isHuman(slot));

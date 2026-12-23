@@ -5,7 +5,7 @@ export const MATCH_ID = '00000000-0000-4000-8000-000000000001';
 
 export const head = (over: Partial<MatchHead> = {}): MatchHead => ({
   ended: 'cut', seconds: 12.5, game: 'badminton', mode: 'singles', length: 11, difficulty: 'normal', seed: 1766480000000, score: '1\u20130', winner: null,
-  rules: { ai: { sigma: 0.105 } }, paused_s: 0, fps_median: 60, fps_low: 58,
+  rules: { ai: { sigma: 0.105 } }, paused_s: 0, fps_median: 60, fps_low: 58, screen_delay_ms: 20,
   players: [
     { slot: 0, team: 0, kind: 'phone', phone_id: 'c1', name: 'Sam', aim: { left: -25, middle: 35, right: 83 }, delay_ms_median: 31, delay_ms_high: 60, disconnects: 0, ai_took_over_s: 0, felt: null },
     { slot: 2, team: 1, kind: 'ai', phone_id: null, name: 'AI', aim: null, delay_ms_median: null, delay_ms_high: null, disconnects: 0, ai_took_over_s: 0, felt: null },

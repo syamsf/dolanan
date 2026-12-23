@@ -18,11 +18,17 @@ describe('badminton AI', () => {
   it('picks shot families by contact height', () => {
     const rng = createRng(3);
     for (let i = 0; i < 100; i++) {
-      expect(['drive', 'drop']).toContain(planAiShot('normal', rng, 1.5, 4).shot);
+      expect(['drive', 'drop', 'lift']).toContain(planAiShot('normal', rng, 1.5, 4).shot);
       expect(['lift', 'drop']).toContain(planAiShot('normal', rng, 0.5, 4).shot);
       expect(['smash', 'clear', 'drop']).toContain(planAiShot('normal', rng, 2.0, 4).shot);
       expect(['smash', 'drop']).toContain(planAiShot('normal', rng, 2.0, 4, true).shot);
     }
+  });
+
+  it('drives less at the easier levels: a drive comes too fast for most people', () => {
+    expect(share('easy', 1.5, 'drive')).toBeLessThan(0.2);
+    expect(share('normal', 1.5, 'drive')).toBeLessThan(0.35);
+    expect(share('hard', 1.5, 'drive')).toBeGreaterThan(0.65);
   });
 
   it('does not play a flat shot from below the tape close to the net', () => {
@@ -59,6 +65,7 @@ describe('the AI levels', () => {
       expect(better.smash).toBeGreaterThan(worse.smash);
       expect(better.punish).toBeGreaterThan(worse.punish);
       expect(better.fooled).toBeLessThan(worse.fooled);
+      expect(better.drive).toBeGreaterThan(worse.drive);
     }
   });
 });
