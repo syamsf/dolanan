@@ -82,6 +82,9 @@ export type SoundCue = 'bounce' | 'net';
  */
 export interface GameScene {
   readonly root: Object3D;
+  /** The colour far away, and how far off things start and finish fading into it, m. */
+  readonly sky: { background: string; fogNear: number; fogFar: number };
+  /** Its origin is the hand; its +y runs from the grip to the head. */
   racket(): Object3D;
   /** `solo` follows the player in slot 0: `at` is where to look after (see soloFocus). */
   cameras: { solo: (at: Vec3) => CameraPose; broadcast: CameraPose };

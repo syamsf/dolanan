@@ -1,7 +1,8 @@
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, RingGeometry, SphereGeometry } from 'three';
+import { outline } from '../../../core/render/kit.ts';
 import type { Vec3 } from '../../../core/vec.ts';
 
-const RADIUS = 0.08; // about 2.5x the real radius, for readability
+const RADIUS = 0.1; // about 3x the real radius, for readability
 const RING_LIFE = 0.6;
 const POWER_LIFE = 0.6;
 const TRAIL_LEN = 8;
@@ -11,7 +12,7 @@ export class BallMesh {
   readonly group = new Group();
   private readonly ball = new Mesh(
     new SphereGeometry(RADIUS, 16, 12),
-    new MeshLambertMaterial({ color: '#e8ff3a', emissive: '#6a7a10' }),
+    new MeshLambertMaterial({ color: '#dcff2e', emissive: '#7d9900' }),
   );
   private readonly shadow = new Mesh(
     new CircleGeometry(0.12, 20),
@@ -44,6 +45,8 @@ export class BallMesh {
     this.ring.position.y = 0.02;
     this.ring.visible = false;
     this.flash.visible = false;
+    this.ball.castShadow = true;
+    this.ball.add(outline(new SphereGeometry(RADIUS * 1.2, 16, 12)));
     this.group.add(this.ball, this.shadow, this.ring, this.flash, ...this.trail);
   }
 

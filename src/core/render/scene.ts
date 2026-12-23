@@ -1,26 +1,13 @@
-import { Color, PCFShadowMap, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D, type Light, type LightShadow } from 'three';
+import { Color, Fog, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Aids } from '../aids.ts';
 import { easePose, soloFocus } from '../follow.ts';
 import type { CameraPose, GameEvent, GameScene, GameView, SoundCue } from '../game.ts';
 import type { Vec3 } from '../vec.ts';
 import { AidsMesh } from './aids.ts';
-import { PlayerMesh } from './player.ts';
+import { disposeTree } from './dispose.ts';
+import { PlayerMesh, nextHit } from './player.ts';
 
 const SLOTS = 4;
-
-/** Frees the GPU resources of everything under `root`; a swapped-out scene is never drawn again. */
-function disposeTree(root: Object3D): void {
-  root.traverse((o) => {
-    const m = o as Mesh;
-    (o as Light & { shadow?: LightShadow }).shadow?.dispose();
-    m.geometry?.dispose();
-    const mats: Material[] = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
-    for (const mat of mats) {
-      for (const v of Object.values(mat)) if (v instanceof Texture) v.dispose();
-      mat.dispose();
-    }
-  });
-}
 
 /** The game-neutral shell: renderer, camera, player figures. The game supplies the world through its GameScene. */
 export class GameRenderer {
@@ -39,7 +26,7 @@ export class GameRenderer {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.scene.background = new Color('#17202b');
+    this.renderer.toneMapping = NeutralToneMapping;
     this.scene.add(this.aids.group);
     this.resize();
   }
@@ -56,9 +43,11 @@ export class GameRenderer {
     }
     this.game = scene;
     this.scene.add(scene.root);
+    this.scene.background = new Color(scene.sky.background);
+    this.scene.fog = new Fog(scene.sky.background, scene.sky.fogNear, scene.sky.fogFar);
     this.players = [];
     for (let slot = 0; slot < SLOTS; slot++) {
-      const p = new PlayerMesh(slot < 2 ? 0 : 1, scene.racket());
+      const p = new PlayerMesh(slot, scene.racket());
       p.group.visible = false;
       this.players.push(p);
       this.scene.add(p.group);
@@ -103,7 +92,7 @@ export class GameRenderer {
       if (!m) continue;
       shown.add(p.slot);
       m.group.visible = true;
-      m.update(p, dt);
+      m.update(p, nextHit(view, p.slot), dt);
     }
     this.players.forEach((m, slot) => {
       if (shown.has(slot)) return;

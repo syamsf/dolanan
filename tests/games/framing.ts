@@ -50,3 +50,54 @@ export function soloFraming(scene: GameScene, matches: GameMatch[], seconds: num
   }
   return f;
 }
+
+/** Doubles matches seen by the fixed camera: the share of frames with all four players on screen, head to feet. */
+export function doublesFraming(scene: GameScene, matches: GameMatch[], seconds: number): number {
+  const { pos, look, fov } = scene.cameras.broadcast;
+  const cam = new PerspectiveCamera(fov, 16 / 9, 0.1, 200);
+  cam.position.set(pos.x, pos.y, pos.z);
+  cam.lookAt(look.x, look.y, look.z);
+  cam.updateMatrixWorld();
+  const v = new Vector3();
+  const visible = (p: Vec3, y: number): boolean => {
+    v.set(p.x, y, p.z).project(cam);
+    return Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
+  };
+  let frames = 0;
+  let good = 0;
+  for (const m of matches) {
+    for (let i = 0; i < 60 * seconds && m.view.winner === null; i++) {
+      const { contact: c, serveWaitSlot } = m.view;
+      if (serveWaitSlot === 0) {
+        m.input(0, { kind: 'serveReady' });
+        m.input(0, { kind: 'swing', ageSec: 0, power: 0.7, side: 'auto' });
+      }
+      if (c?.slot === 0 && !c.swung && c.inSec <= 0) m.input(0, { kind: 'swing', ageSec: -c.inSec, power: 0.7, side: 'auto' });
+      m.step(1 / 60);
+      frames++;
+      good += Number(m.view.players.every((p) => visible(p.pos, 0) && visible(p.pos, 1.98)));
+    }
+  }
+  return good / frames;
+}
+
+/** Play solo matches with a hard-hitting human; the furthest any player gets from the court's centre. */
+export function furthest(matches: GameMatch[], seconds: number): { x: number; far: number } {
+  const out = { x: 0, far: 0 };
+  for (const m of matches) {
+    for (let i = 0; i < 60 * seconds && m.view.winner === null; i++) {
+      const { contact: c, serveWaitSlot } = m.view;
+      if (serveWaitSlot === 0) {
+        m.input(0, { kind: 'serveReady' });
+        m.input(0, { kind: 'swing', ageSec: 0, power: 1, side: 'auto' });
+      }
+      if (c?.slot === 0 && !c.swung && c.inSec <= 0) m.input(0, { kind: 'swing', ageSec: -c.inSec, power: 1, side: 'auto', shot: 'topspin' });
+      m.step(1 / 60);
+      for (const p of m.view.players) {
+        out.x = Math.max(out.x, Math.abs(p.pos.x));
+        out.far = Math.max(out.far, -p.pos.z);
+      }
+    }
+  }
+  return out;
+}

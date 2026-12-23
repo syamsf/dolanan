@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Object3D } from 'three';
 import { BadmintonMatch } from '../../../src/games/badminton/match.ts';
 import { createBadmintonScene } from '../../../src/games/badminton/render/scene.ts';
-import { soloFraming } from '../framing.ts';
+import { doublesFraming, furthest, soloFraming } from '../framing.ts';
 
 describe('badminton scene', () => {
   const scene = createBadmintonScene();
@@ -20,6 +20,20 @@ describe('badminton scene', () => {
     expect(f.frames).toBeGreaterThan(10000);
     expect(f.contacts).toBeGreaterThan(1000);
     expect(f).toMatchObject({ feet: f.frames, head: f.frames, contact: f.contacts });
+  });
+
+  it('the doubles camera keeps all four players on screen', () => {
+    const matches = [1, 2, 3, 4].map((seed) =>
+      new BadmintonMatch({ mode: 'doubles', length: 21, controllers: { 0: 'human' }, difficulty: seed % 2 ? 'normal' : 'hard', seed }));
+    expect(doublesFraming(scene, matches, 60)).toBe(1);
+  });
+
+  it('players never reach the boards', () => {
+    const matches = [1, 2, 3, 4].map((seed) =>
+      new BadmintonMatch({ mode: 'singles', length: 21, controllers: { 0: 'human' }, difficulty: seed % 2 ? 'easy' : 'hard', seed }));
+    const { x, far } = furthest(matches, 60);
+    expect(-scene.root.getObjectByName('board-far')!.position.z).toBeGreaterThan(far + 0.5);
+    expect(scene.root.getObjectByName('board-right')!.position.x).toBeGreaterThan(x + 1);
   });
 
   it('maps fx events to sounds', () => {

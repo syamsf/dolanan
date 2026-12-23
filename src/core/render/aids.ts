@@ -9,18 +9,20 @@ import type { CorePlayerView } from '../game.ts';
 const RING_R = 0.235;
 const RING_FADE_IN = 0.2; // s
 const TONES = { far: '#ffffff', near: '#ffe14d', now: '#5dff7a' } as const;
+/** Colours as given, whatever the scene's fog and tone mapping. */
+const EXACT = { toneMapped: false, fog: false } as const;
 const LANDING_Y = 0.022; // just above the court lines
 const WARN_Y = 2.75; // centre of the warning, m above the player's feet
 
 /** Drawn over everything, players included: `order` stacks these on each other. */
 function overlay(geo: BufferGeometry, color: string, order: number, opacity = 1): Mesh<BufferGeometry, MeshBasicMaterial> {
-  const m = new Mesh(geo, new MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, side: DoubleSide }));
+  const m = new Mesh(geo, new MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, side: DoubleSide, ...EXACT }));
   m.renderOrder = order;
   return m;
 }
 
 function onFloor(geo: BufferGeometry): Mesh<BufferGeometry, MeshBasicMaterial> {
-  const m = new Mesh(geo, new MeshBasicMaterial({ color: '#fff27a', transparent: true, opacity: 0.85, depthWrite: false, side: DoubleSide }));
+  const m = new Mesh(geo, new MeshBasicMaterial({ color: '#fff27a', transparent: true, opacity: 0.85, depthWrite: false, side: DoubleSide, ...EXACT }));
   m.rotation.x = -Math.PI / 2;
   return m;
 }

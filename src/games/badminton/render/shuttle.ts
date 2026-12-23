@@ -9,16 +9,17 @@ import {
   Quaternion,
   RingGeometry,
   SphereGeometry,
+  TorusGeometry,
   Vector3,
 } from 'three';
+import { outline } from '../../../core/render/kit.ts';
 import type { Vec3 } from '../../../core/vec.ts';
 
-const CORK_R = 0.025;
-const FEATHER_LEN = 0.07;
-const FEATHER_TOP_R = 0.033;
-/** Drawn larger than life so it reads from the far camera. */
-const DRAW_SCALE = 1.8;
-const REST_Y = 0.03;
+/** Drawn about three times life size so it reads from the far camera. */
+const CORK_R = 0.052;
+const FEATHER_LEN = 0.17;
+const FEATHER_TOP_R = 0.1;
+const REST_Y = 0.08;
 const MOVING = 0.5; // below this speed (m/s) the heading is kept
 const RING_LIFE = 0.5;
 
@@ -27,21 +28,22 @@ const NOSE = new Vector3(0, -1, 0);
 
 function buildShuttle(): Group {
   const g = new Group();
-  const cork = new Mesh(
-    new SphereGeometry(CORK_R, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), // lower hemisphere
-    new MeshLambertMaterial({ color: '#f3efe2', emissive: '#4a4638' }),
-  );
+  const cork = new Mesh(new SphereGeometry(CORK_R, 14, 10), new MeshLambertMaterial({ color: '#ffe9b8' }));
+  const band = new Mesh(new TorusGeometry(CORK_R, 0.012, 6, 18), new MeshLambertMaterial({ color: '#e5342e' }));
+  band.rotation.x = Math.PI / 2;
+  band.position.y = 0.03;
   const feathers = new Mesh(
-    new CylinderGeometry(FEATHER_TOP_R, CORK_R * 0.6, FEATHER_LEN, 14, 1, true),
-    new MeshLambertMaterial({ color: '#ffffff', emissive: '#555555', side: DoubleSide }),
+    new CylinderGeometry(FEATHER_TOP_R, CORK_R * 0.8, FEATHER_LEN, 16, 1, true),
+    new MeshLambertMaterial({ color: '#ffffff', emissive: '#b0b0b0', side: DoubleSide }),
   );
-  feathers.position.y = FEATHER_LEN / 2;
+  feathers.position.y = 0.02 + FEATHER_LEN / 2;
   cork.castShadow = feathers.castShadow = true;
   const inner = new Group();
-  inner.add(cork, feathers);
+  const edge = outline(new CylinderGeometry(FEATHER_TOP_R * 1.2, CORK_R * 1.25, FEATHER_LEN * 1.25 + CORK_R, 16));
+  edge.position.y = FEATHER_LEN / 2;
+  inner.add(cork, band, feathers, edge);
   inner.position.y = -FEATHER_LEN / 2; // centre the whole shuttle on the group origin
   g.add(inner);
-  g.scale.setScalar(DRAW_SCALE);
   return g;
 }
 

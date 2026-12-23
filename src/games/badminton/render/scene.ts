@@ -1,40 +1,40 @@
-import { DirectionalLight, Group, HemisphereLight, type Object3D } from 'three';
+import { Group } from 'three';
 import type { GameScene } from '../../../core/game.ts';
 import { v3 } from '../../../core/vec.ts';
 import type { BadmintonSceneView } from '../match.ts';
+import type { Shuttle } from '../shuttle.ts';
 import { buildCourt } from './court.ts';
+import { buildHall } from './hall.ts';
 import { buildRacket } from './racket.ts';
 import { ShuttleMesh } from './shuttle.ts';
 
+/** Before the serve the match keeps the shuttle at the server's centre; draw it in the free hand instead. */
+function inHand({ pos, vel }: Shuttle): Shuttle {
+  const face = pos.z >= 0 ? 1 : -1;
+  return { pos: v3(pos.x - 0.42 * face, pos.y, pos.z - 0.25 * face), vel };
+}
+
 export function createBadmintonScene(): GameScene {
   const root = new Group();
-  root.add(new HemisphereLight('#f3f6ff', '#8a6a4c', 1.7));
-  const lamp = new DirectionalLight('#fff6e8', 1.8);
-  lamp.position.set(3, 12, 5);
-  lamp.castShadow = true;
-  lamp.shadow.mapSize.set(2048, 2048);
-  const sc = lamp.shadow.camera;
-  sc.left = -10;
-  sc.right = 10;
-  sc.top = 10;
-  sc.bottom = -10;
-  sc.near = 1;
-  sc.far = 35;
+  const { group, stands } = buildHall();
   const shuttle = new ShuttleMesh();
-  root.add(lamp, buildCourt(), shuttle.group);
+  root.add(group, buildCourt(), shuttle.group);
 
   return {
-    root: root as Object3D,
+    root,
+    sky: { background: '#f3ead9', fogNear: 45, fogFar: 130 },
     racket: buildRacket,
     cameras: {
       solo: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3), look: v3(0.2 * at.x, 1.05, -1), fov: 46 }),
-      broadcast: { pos: v3(0, 13, 10.5), look: v3(0, 0, -0.5), fov: 60 },
+      broadcast: { pos: v3(0, 7.8, 13.6), look: v3(0, 0.4, 0.5), fov: 41 },
     },
     update(view, dt) {
       const v = view as BadmintonSceneView;
-      shuttle.update(v.shuttle, v.phase === 'pointOver' || v.phase === 'matchOver', dt);
+      shuttle.update(v.shuttle && v.phase === 'serveWait' ? inHand(v.shuttle) : v.shuttle, v.phase === 'pointOver' || v.phase === 'matchOver', dt);
+      stands.update(dt);
     },
     onEvent(e) {
+      stands.onEvent(e);
       if (e.type === 'fx' && e.name === 'floor' && e.pos) shuttle.showFloorMark(e.pos);
     },
     sound(e) {
