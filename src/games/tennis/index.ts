@@ -51,6 +51,9 @@ function toGameView(v: MatchView): GameView {
     hudScore: [v.gamesLabel, v.pointLabel],
     resultLabel: v.gamesLabel,
     winner: v.score.winner,
+    contact: v.contact,
+    landing: v.landing,
+    threat: null,
     scene: v,
   };
 }

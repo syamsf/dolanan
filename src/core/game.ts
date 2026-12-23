@@ -28,6 +28,12 @@ export type PlayerInput =
 
 export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging: number; owner: boolean }
 
+/**
+ * The next hit: who plays it, how long until the ideal moment (negative once past) and where. A swing
+ * within `perfectSec` of that moment is perfect. `swung`: its one judged swing is already made.
+ */
+export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSec: number; swung: boolean }
+
 export interface GameView {
   phase: string;
   /** Slot asked to serve now, else null. */
@@ -43,6 +49,11 @@ export interface GameView {
   /** Results screen score. */
   resultLabel: string;
   winner: 0 | 1 | null;
+  contact: ContactView | null;
+  /** Where the shot in flight first comes down on the other side; null once down, or if it never gets there. */
+  landing: { team: 0 | 1; pos: Vec3 } | null;
+  /** An AI player about to smash, and how long until it swings. */
+  threat: { slot: number; inSec: number } | null;
   /** The game's own view, for its GameScene. */
   scene: unknown;
 }
@@ -72,7 +83,8 @@ export type SoundCue = 'bounce' | 'net';
 export interface GameScene {
   readonly root: Object3D;
   racket(): Object3D;
-  cameras: { solo: CameraPose; broadcast: CameraPose };
+  /** `solo` follows the player in slot 0: `at` is where to look after (see soloFocus). */
+  cameras: { solo: (at: Vec3) => CameraPose; broadcast: CameraPose };
   update(view: unknown, dt: number): void;
   onEvent(e: GameEvent): void;
   sound(e: GameEvent): SoundCue | null;

@@ -1,4 +1,5 @@
 import type { Lane } from '../../core/aim.ts';
+import type { ContactView, GameView } from '../../core/game.ts';
 import type { ShotType, SwingSide } from '../../shared/protocol.ts';
 import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { AI, planAiSwing } from './ai.ts';
@@ -18,7 +19,7 @@ import {
 import { createRng, type Rng } from '../../core/rng.ts';
 import { createScore, gamesLabel, pointLabel, pointWon, serveSide, type Score } from './scoring.ts';
 import { AiServer, placeForServe, TOSS_APEX, tossBall, tossDropped } from './serve.ts';
-import { HIT, resolveHit, resolveServe, type HitResult, type Quality, type Timing } from './shot.ts';
+import { HIT, resolveHit, resolveServe, SERVE, type HitResult, type Quality, type Timing } from './shot.ts';
 import type { Difficulty } from '../../core/types.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
 
@@ -66,12 +67,16 @@ export interface MatchView {
   score: Score;
   pointLabel: string;
   gamesLabel: string;
+  contact: ContactView | null;
+  landing: GameView['landing'];
 }
 
 const POINT_PAUSE = 1.5;
 const SWING_ANIM = 0.35;
 /** Rally states kept so a late-arriving human swing is judged where the ball was when it was swung. */
 const HISTORY_SEC = 0.6;
+/** Longer than any ball stays up, s. */
+const FLIGHT_MAX = 8;
 /**
  * Most a toss is back-dated to the phone's flick time. Lag up to this keeps the toss in step with
  * the player's hand; beyond it the toss starts late rather than appearing already near its apex.
@@ -93,7 +98,8 @@ interface Latch {
   /** absolute sim time of the ideal contact */
   contactTime: number;
   expectedSide: 'fore' | 'back';
-  contactZ: number;
+  /** Where the ball is then. */
+  pos: Vec3;
 }
 
 /** A pending AI action: fire at `at`, judged with timing error `dt`. */
@@ -163,6 +169,8 @@ export class Match {
   private t = 0;
   private acc = 0;
   private ball: Ball | null = null;
+  /** Where the shot in flight first bounces on the receivers' side, and when. */
+  private landing: { team: 0 | 1; pos: Vec3; at: number } | null = null;
   private queue: { slot: number; i: PlayerInput }[] = [];
   private swingAt = new Map<number, number>();
   private history: Snapshot[] = [];
@@ -225,7 +233,19 @@ export class Match {
       score: { ...s, points: [s.points[0], s.points[1]], games: [s.games[0], s.games[1]] },
       pointLabel: pointLabel(s),
       gamesLabel: gamesLabel(s),
+      contact: this.contactView(),
+      landing: this.landing && this.t < this.landing.at - 1e-9 ? { team: this.landing.team, pos: { ...this.landing.pos } } : null,
     };
+  }
+
+  /** The next hit; during a toss it is the server's, at the toss's highest point. */
+  private contactView(): ContactView | null {
+    if (this.phase === 'toss' && !this.serveStruck) {
+      const s = this.server;
+      return { slot: s.slot, inSec: this.apexTime - this.t, pos: tossBall(s, TOSS_APEX).pos, perfectSec: SERVE.perfect, swung: this.pendingServe !== null };
+    }
+    const o = this.owner;
+    return o && { slot: o.slot, inSec: o.contactTime - this.t, pos: { ...o.pos }, perfectSec: HIT.perfect, swung: this.attempted.has(o.slot) };
   }
 
   input(slot: number, i: PlayerInput): void {
@@ -447,6 +467,7 @@ export class Match {
   private enterServeWait(): void {
     this.phase = 'serveWait';
     this.serveStruck = false;
+    this.landing = null;
     this.pendingServe = null;
     this.aiServer.clear();
     this.owner = null;
@@ -547,6 +568,7 @@ export class Match {
    */
   private launch(p: Player, res: HitResult, hitTime: number, ev: MatchEvent[], serve: boolean): void {
     this.ball = res.launch;
+    this.landing = this.findLanding(res.launch, hitTime, p.team === 0 ? 1 : 0);
     ev.push({ type: 'hit', slot: p.slot, quality: res.quality, timing: res.timing, pos: { ...res.launch.pos }, serve });
     this.flight.launch(p.team, hitTime, this.ball, serve ? serveSide(this.score) : null);
     this.history = [];
@@ -569,12 +591,23 @@ export class Match {
     }
   }
 
+  /** Where `launch` first bounces on `team`'s side, or null if it comes down before that. */
+  private findLanding(launch: Ball, hitTime: number, team: 0 | 1): Match['landing'] {
+    let found: Match['landing'] = null;
+    simulate(launch, FLIGHT_MAX, (_b, t, ev) => {
+      const bounce = ev.find((e) => e.type === 'bounce');
+      if (bounce && teamOfZ(bounce.pos.z) === team) found = { team, pos: { ...bounce.pos }, at: hitTime + t };
+      return bounce !== undefined;
+    });
+    return found;
+  }
+
   private latch(slot: number, hitTime: number, contact: Contact, serve: boolean): void {
     const o: Latch = {
       slot,
       contactTime: hitTime + contact.time,
       expectedSide: contact.expectedSide,
-      contactZ: contact.pos.z,
+      pos: contact.pos,
     };
     this.owner = o;
     this.lastLatch = o;
@@ -608,7 +641,7 @@ export class Match {
   }
 
   private scheduleAi(o: Latch): AiSwing {
-    const plan = planAiSwing(this.cfg.difficulty, this.rng, o.contactZ);
+    const plan = planAiSwing(this.cfg.difficulty, this.rng, o.pos.z);
     const at = Math.max(o.contactTime + plan.timingOffset, this.t);
     this.aiSwing = { slot: o.slot, at, dt: at - o.contactTime, power: plan.power, shot: plan.shot, deferred: false };
     return this.aiSwing;

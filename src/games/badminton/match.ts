@@ -1,4 +1,4 @@
-import type { Difficulty, GameConfig, GameEvent, GameMatch, GameView, PlayerInput, Quality } from '../../core/game.ts';
+import type { ContactView, Difficulty, GameConfig, GameEvent, GameMatch, GameView, PlayerInput, Quality } from '../../core/game.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
@@ -53,14 +53,19 @@ const HEIGHT_SLACK = 0.1;
 const LENGTHS = [11, 15, 21] as const;
 /** The AI aims as tennis's does: with this chance per difficulty it swings deliberately early or late by `offset`. */
 const AI_AIM = { prob: { easy: 0, normal: 0.3, hard: 0.7 }, offset: 0.12 } as const;
+/** An AI's smash is announced at most this long before it swings, s. */
+const THREAT_LEAD = 0.55;
 /** How far ahead an AI contact is looked for, s (as players.predictContact). */
 const LOOKAHEAD = 4;
+/** Longer than any shuttle stays up, s. */
+const FLIGHT_MAX = 10;
 
 interface Latch {
   slot: number;
   /** absolute sim time of the ideal contact */
   contactTime: number;
-  contactY: number;
+  /** Where the shuttle is then. */
+  pos: Vec3;
 }
 
 /** A pending AI action: fire at `at`, judged with timing error `dt`. */
@@ -193,6 +198,8 @@ export class BadmintonMatch implements GameMatch {
   private acc = 0;
   private shuttle: Shuttle | null = null;
   private flight: Flight | null = null;
+  /** Where the shuttle in flight comes down on the receivers' side, and when. */
+  private landing: { team: 0 | 1; pos: Vec3; at: number } | null = null;
   private queue: { slot: number; i: PlayerInput }[] = [];
   private swingAt = new Map<number, number>();
   private history: Snapshot[] = [];
@@ -256,8 +263,22 @@ export class BadmintonMatch implements GameMatch {
       hudScore: [`to ${s.target}`, label],
       resultLabel: `${s.points[0]}\u2013${s.points[1]}`,
       winner: s.winner,
+      contact: this.contactView(),
+      landing: this.landing && this.t < this.landing.at - 1e-9 ? { team: this.landing.team, pos: { ...this.landing.pos } } : null,
+      threat: this.threatView(),
       scene,
     };
+  }
+
+  private contactView(): ContactView | null {
+    const o = this.owner;
+    return o && { slot: o.slot, inSec: o.contactTime - this.t, pos: { ...o.pos }, perfectSec: BHIT.perfect, swung: this.attempted.has(o.slot) };
+  }
+
+  private threatView(): GameView['threat'] {
+    const a = this.aiSwing;
+    if (a?.shot !== 'smash' || a.at - this.t > THREAT_LEAD) return null;
+    return { slot: a.slot, inSec: Math.max(0, a.at - this.t) };
   }
 
   input(slot: number, i: PlayerInput): void {
@@ -457,6 +478,7 @@ export class BadmintonMatch implements GameMatch {
     this.serveWaitStart = this.t;
     this.pendingServe = null;
     this.flight = null;
+    this.landing = null;
     this.history = [];
     this.lastLatch = null;
     this.clearOwnership();
@@ -553,12 +575,21 @@ export class BadmintonMatch implements GameMatch {
   private startFlight(p: BPlayer, launch: Shuttle, hitTime: number, ev: GameEvent[], serve: boolean): void {
     this.shuttle = launch;
     this.flight = { hitterTeam: p.team, serve };
+    this.landing = this.findLanding(launch, hitTime, other(p.team));
     this.history = [];
     this.landed = null;
     for (const q of this.players) q.target = homePosition(q, this.mode, this.score);
     this.assignOwner(hitTime);
     const steps = Math.round((this.t - hitTime) / SHUTTLE.dt);
     for (let i = 0; i < steps && this.phase === 'rally'; i++) this.advance(hitTime + i * SHUTTLE.dt, ev);
+  }
+
+  /** Where `launch` comes down on `team`'s side, or null if it drops short. */
+  private findLanding(launch: Shuttle, hitTime: number, team: 0 | 1): BadmintonMatch['landing'] {
+    const s = cloneShuttle(launch);
+    let time = 0;
+    simulateShuttle(s, FLIGHT_MAX, (_s, t) => { time = t; });
+    return onSide(s.pos.z, team) ? { team, pos: s.pos, at: hitTime + time } : null;
   }
 
   /** Pick and latch who plays the shuttle in flight, as it is at sim time `at`. On a serve only the receiver may. */
@@ -585,7 +616,7 @@ export class BadmintonMatch implements GameMatch {
   }
 
   private latch(p: BPlayer, at: number, contact: BContact): void {
-    const o: Latch = { slot: p.slot, contactTime: at + contact.time, contactY: contact.pos.y };
+    const o: Latch = { slot: p.slot, contactTime: at + contact.time, pos: contact.pos };
     this.owner = o;
     this.lastLatch = o;
     if (!this.isAi(p.slot)) {
@@ -615,7 +646,7 @@ export class BadmintonMatch implements GameMatch {
   }
 
   private scheduleAi(o: Latch): AiSwing {
-    const plan = planAiShot(this.difficulty, this.rng, o.contactY);
+    const plan = planAiShot(this.difficulty, this.rng, o.pos.y);
     const aim = this.rng() < AI_AIM.prob[this.difficulty] ? (this.rng() < 0.5 ? -AI_AIM.offset : AI_AIM.offset) : 0;
     const at = Math.max(o.contactTime + aim + plan.timingOffset, this.t);
     this.aiSwing = { slot: o.slot, at, dt: at - o.contactTime, power: plan.power, shot: plan.shot, deferred: false };

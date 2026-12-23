@@ -1,5 +1,6 @@
-import { DirectionalLight, Group, HemisphereLight, Vector3, type Object3D } from 'three';
+import { DirectionalLight, Group, HemisphereLight, type Object3D } from 'three';
 import type { GameScene } from '../../../core/game.ts';
+import { v3 } from '../../../core/vec.ts';
 import type { BadmintonSceneView } from '../match.ts';
 import { buildCourt } from './court.ts';
 import { buildRacket } from './racket.ts';
@@ -26,8 +27,8 @@ export function createBadmintonScene(): GameScene {
     root: root as Object3D,
     racket: buildRacket,
     cameras: {
-      solo: { pos: new Vector3(0, 3.4, 11.2), look: new Vector3(0, 0.8, -2.5), fov: 55 },
-      broadcast: { pos: new Vector3(0, 13, 10.5), look: new Vector3(0, 0, -0.5), fov: 60 },
+      solo: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3), look: v3(0.2 * at.x, 1.05, -1), fov: 46 }),
+      broadcast: { pos: v3(0, 13, 10.5), look: v3(0, 0, -0.5), fov: 60 },
     },
     update(view, dt) {
       const v = view as BadmintonSceneView;

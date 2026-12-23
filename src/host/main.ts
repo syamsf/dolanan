@@ -2,6 +2,7 @@ import './style.css';
 import QRCode from 'qrcode';
 import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
+import { aidsFor } from '../core/aids.ts';
 import { Sfx } from '../core/audio.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
@@ -515,7 +516,9 @@ function frame(t: number): void {
   // While calibrating, the attract match is frozen: the court is drawn, nothing moves, no ball is in play.
   const events = screen === 'calibrate' ? [] : session.step(dt, stepStart);
   if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out
-  renderer.render(session.view, dt);
+  const view = session.view;
+  const aids = live && screen === 'match' && !DEMO ? aidsFor(view, (slot) => session.isHuman(slot)) : null;
+  renderer.render(view, dt, aids);
   if (live) {
     onEvents(events);
     updateHud();

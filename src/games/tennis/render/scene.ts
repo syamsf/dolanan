@@ -1,5 +1,6 @@
-import { DirectionalLight, Group, HemisphereLight, Vector3, type Object3D } from 'three';
+import { DirectionalLight, Group, HemisphereLight, type Object3D } from 'three';
 import type { GameScene } from '../../../core/game.ts';
+import { v3 } from '../../../core/vec.ts';
 import type { MatchView } from '../match.ts';
 import { BallMesh } from './ball.ts';
 import { buildCourt } from './court.ts';
@@ -26,8 +27,13 @@ export function createTennisScene(): GameScene {
     root: root as Object3D,
     racket: buildRacket,
     cameras: {
-      solo: { pos: new Vector3(0, 4.2, 18.5), look: new Vector3(0, 0, -4), fov: 50 },
-      broadcast: { pos: new Vector3(0, 22, 16), look: new Vector3(0, 0, -1), fov: 62 },
+      // Backs off with a player pushed deep behind the baseline, so the whole figure stays in view.
+      solo: (at) => ({
+        pos: v3(0.45 * at.x, 4.7, Math.max(20.4, at.z + 9)),
+        look: v3(0.25 * at.x, 0.2, 0.5 + 1.2 * Math.max(0, at.z - 11.4)),
+        fov: 38,
+      }),
+      broadcast: { pos: v3(0, 22, 16), look: v3(0, 0, -1), fov: 62 },
     },
     update(view, dt) {
       const v = view as MatchView;

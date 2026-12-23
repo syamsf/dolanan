@@ -1,6 +1,9 @@
 import { Color, PCFShadowMap, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D, type Light, type LightShadow } from 'three';
+import type { Aids } from '../aids.ts';
+import { easePose, soloFocus } from '../follow.ts';
 import type { CameraPose, GameEvent, GameScene, GameView, SoundCue } from '../game.ts';
 import type { Vec3 } from '../vec.ts';
+import { AidsMesh } from './aids.ts';
 import { PlayerMesh } from './player.ts';
 
 const SLOTS = 4;
@@ -26,7 +29,10 @@ export class GameRenderer {
   private readonly camera = new PerspectiveCamera(50, 16 / 9, 0.1, 200);
   private players: PlayerMesh[] = [];
   private game: GameScene | null = null;
+  private readonly aids = new AidsMesh();
   private kind: 'solo' | 'broadcast' = 'solo';
+  /** Where the camera is; null after a cut, so the next frame starts right at its target. */
+  private pose: CameraPose | null = null;
   private readonly scratch = new Vector3();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -34,6 +40,7 @@ export class GameRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.scene.background = new Color('#17202b');
+    this.scene.add(this.aids.group);
     this.resize();
   }
 
@@ -68,10 +75,18 @@ export class GameRenderer {
     this.game?.onEvent(e);
   }
 
+  /** Cut to a camera. `solo` then follows the player in slot 0. */
   setCamera(kind: 'solo' | 'broadcast'): void {
     this.kind = kind;
+    this.pose = null;
+  }
+
+  private moveCamera(view: GameView, dt: number): void {
     if (!this.game) return;
-    const c: CameraPose = this.game.cameras[kind];
+    const { solo, broadcast } = this.game.cameras;
+    const target = this.kind === 'solo' ? solo(soloFocus(view)) : broadcast;
+    const c = this.pose ? easePose(this.pose, target, dt) : target;
+    this.pose = c;
     this.camera.position.set(c.pos.x, c.pos.y, c.pos.z);
     this.camera.fov = c.fov;
     this.camera.updateProjectionMatrix();
@@ -79,7 +94,9 @@ export class GameRenderer {
     this.camera.updateMatrixWorld();
   }
 
-  render(view: GameView, dt: number): void {
+  /** Draw a frame. `aids`: what to show the human players, null for none. */
+  render(view: GameView, dt: number, aids: Aids | null): void {
+    this.moveCamera(view, dt);
     const shown = new Set<number>();
     for (const p of view.players) {
       const m = this.players[p.slot];
@@ -94,6 +111,7 @@ export class GameRenderer {
       m.reset();
     });
     this.game?.update(view.scene, dt);
+    this.aids.update(aids, view.players, this.camera, dt);
     this.renderer.render(this.scene, this.camera);
   }
 

@@ -25,7 +25,9 @@ function flat(w: number, d: number, color: string, y: number, x = 0, z = 0): Mes
   return m;
 }
 
-function netTexture(): CanvasTexture {
+/** Null without a DOM (tests build the scene in Node): the net is then plain. */
+function netTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = c.height = 32;
   const g = c.getContext('2d')!;

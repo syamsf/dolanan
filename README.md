@@ -86,6 +86,14 @@ Both games: timing sets quality. A well-timed hit shows NICE! and is cleaner; a 
 shows EARLY, LATE or WRONG SIDE. Swing power sets speed and depth: a harder swing is faster and
 deeper, and a soft one is slower and shorter.
 
+While you play, the screen helps with timing (never in demo mode):
+
+- **Timing ring.** A ring closes on the spot where you will meet the ball or shuttle. Swing when it
+  meets the inner ring: green is perfect, yellow is good. In tennis it also shows when to hit your
+  serve toss.
+- **Landing spot.** A yellow mark on your side shows where the shot will come down.
+- **Smash warning** (badminton). A red triangle shows above an AI opponent about to smash.
+
 ### Tennis
 
 - **Point the screen to aim.** Where the phone's screen faces when you hit the ball decides

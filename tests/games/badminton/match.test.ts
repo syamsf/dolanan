@@ -362,4 +362,88 @@ describe('badminton match', () => {
     });
     expect(badmintonRules.createMatch({ mode: 'singles', length: 21, controllers: {}, difficulty: 'easy', seed: 1 }).view.hudScore[0]).toBe('to 21');
   });
+
+  describe('what the view tells the play aids', () => {
+    /**
+     * The human in slot 2 swings exactly when the view says so; returns what each swing led to. The hit
+     * comes in that step or the next (the contact can be a rounding error away).
+     */
+    function followTheRing(seed: number): string[] {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed });
+      const out: string[] = [];
+      let swungAt = -1;
+      for (let i = 0; i < 120 * 90 && m.view.winner === null; i++) {
+        const c = m.view.contact;
+        const mine = c !== null && c.slot === 2 && !c.swung && c.inSec <= 1e-6;
+        if (mine) m.input(2, { kind: 'swing', ageSec: -c.inSec, power: 0.7, side: 'auto' });
+        else if (m.view.serveWaitSlot === 2) m.input(2, { kind: 'swing', ageSec: 0, power: 0.7, side: 'auto' });
+        const serving = m.view.serveWaitSlot === 2;
+        const hit = m.step(SHUTTLE.dt).find((e) => e.type === 'hit' && e.slot === 2);
+        if (mine) swungAt = i;
+        if (hit?.type === 'hit' && !serving) {
+          expect(swungAt).toBeGreaterThanOrEqual(0);
+          out.push(hit.quality);
+          swungAt = -1;
+        } else if (swungAt >= 0 && i > swungAt) {
+          out.push('none');
+          swungAt = -1;
+        }
+      }
+      return out;
+    }
+
+    it('a swing when the contact reaches 0 is perfect, serve returns and rallies alike', () => {
+      for (const seed of [1, 2, 3]) {
+        const swings = followTheRing(seed);
+        expect(swings.length).toBeGreaterThan(10);
+        expect(new Set(swings)).toEqual(new Set(['perfect']));
+      }
+    });
+
+    it('the contact is marked swung as soon as an early swing counts', () => {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' } });
+      m.forTest_launch(0, solveShuttle(v3(0, 2.5, 3), v3(0, 0, -5.0), 'clear'));
+      expect(m.view.contact).toMatchObject({ slot: 2, swung: false, perfectSec: 0.06 });
+      while (m.view.contact!.inSec > 0.15) m.step(SHUTTLE.dt);
+      m.input(2, { kind: 'swing', ageSec: 0, power: 0.5, side: 'auto' });
+      m.step(SHUTTLE.dt);
+      expect(m.view.contact).toMatchObject({ slot: 2, swung: true });
+    });
+
+    it('the landing is where the shuttle comes down', () => {
+      for (let seed = 1; seed <= 5; seed++) {
+        const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed }); // nobody returns the serve
+        run(m, 2, (e) => e.type === 'hit');
+        const landing = m.view.landing!;
+        expect(landing.team).toBe(1);
+        const floor = run(m, 5, isPoint).find((e) => e.type === 'fx' && e.name === 'floor');
+        const at = floor?.type === 'fx' ? floor.pos! : v3(99, 0, 99);
+        expect(Math.hypot(at.x - landing.pos.x, at.z - landing.pos.z)).toBeLessThan(0.01);
+        expect(m.view.landing).toBeNull();
+      }
+    });
+
+    it('a shuttle going into the net has no landing to show', () => {
+      const m = match();
+      m.forTest_launch(0, { pos: v3(0, 1.0, 2.0), vel: v3(0, 0, -15) });
+      expect(m.view.landing).toBeNull();
+    });
+
+    it('warns before every AI smash, for that player, and for nothing that is not hit down', () => {
+      const m = match({ difficulty: 'hard', length: 21 });
+      let smashes = 0;
+      for (let i = 0; i < 120 * 240 && m.view.winner === null; i++) {
+        const threat = m.view.threat;
+        if (threat) expect(threat.inSec).toBeLessThanOrEqual(0.55);
+        const hit = m.step(SHUTTLE.dt).find((e) => e.type === 'hit');
+        if (hit?.type !== 'hit') continue;
+        if (hit.label === 'SMASH!') {
+          smashes++;
+          expect(threat?.slot).toBe(hit.slot);
+        }
+        if (threat?.slot === hit.slot) expect(scene(m).shuttle!.vel.y).toBeLessThan(0);
+      }
+      expect(smashes).toBeGreaterThan(5);
+    });
+  });
 });
