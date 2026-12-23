@@ -3,7 +3,7 @@ import {
   type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import type { CorePlayerView, GameView } from '../game.ts';
-import { canvasTexture, matte } from './kit.ts';
+import { FONT, canvasTexture, matte } from './kit.ts';
 
 export const TEAM_COLORS = ['#ff6a2b', '#2f86ff'] as const;
 
@@ -14,6 +14,9 @@ const LOOKS = [
   { skin: '#f5d2b3', hair: '#c9722e', bun: false, number: 9 },
   { skin: '#c68a5e', hair: '#2b2330', bun: true, number: 21 },
 ] as const;
+
+/** How a player takes the end of a point. */
+export type Mood = 'cheer' | 'droop';
 
 export type SwingKind = 'over' | 'fore' | 'back' | 'under';
 
@@ -51,6 +54,16 @@ const WINDUP = 0.42;
 /** A move of more than this in one frame is a new position, not a run, m. */
 const JUMP = 1;
 
+/** A cheer: its speed, rad/s (a hop each half turn), how high the hops are at first, m, how long they take to calm down, s, and the part of that they never go below. */
+const CHEER = { rate: 7.5, hop: 0.36, calmSec: 2.2, least: 0.3 } as const;
+const HEAD_SCALE = 1.13;
+const SMILE = { y: -0.075, turn: Math.PI } as const;
+const FROWN = { y: -0.105, turn: 0 } as const;
+
+/** `winner`: who won the point just played; null once the next serve is due. */
+export const moodAfter = (slot: number, winner: 0 | 1 | null): Mood | null =>
+  winner === null ? null : (slot < 2 ? 0 : 1) === winner ? 'cheer' : 'droop';
+
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 const mixPose = (a: Pose, b: Pose, k: number): Pose => ({
   yaw: mix(a.yaw, b.yaw, k), armX: mix(a.armX, b.armX, k), armZ: mix(a.armZ, b.armZ, k), wrist: mix(a.wrist, b.wrist, k), lean: mix(a.lean, b.lean, k),
@@ -75,6 +88,8 @@ export class PlayerMesh {
   private readonly arm = new Group();
   private readonly offArm = new Group();
   private readonly wrist = new Group();
+  private readonly head = new Group();
+  private readonly mouth: Mesh;
   private readonly legs: Group[] = [];
   private readonly marker: Mesh<RingGeometry, MeshBasicMaterial>;
   private readonly team: 0 | 1;
@@ -86,6 +101,11 @@ export class PlayerMesh {
   private vx = 0;
   private vz = 0;
   private stride = 0;
+  private mood: Mood | null = null;
+  /** The mood being shown, how much of it, 0..1, and for how long, s. It outlasts `mood` while it fades. */
+  private acting: Mood = 'cheer';
+  private actK = 0;
+  private actAge = 0;
 
   /** `racket`: its origin is the hand, its +y runs from the grip to the head. */
   constructor(slot: number, racket: Object3D) {
@@ -117,7 +137,7 @@ export class PlayerMesh {
     part(this.upper, new CylinderGeometry(0.247, 0.247, 0.06, 18), white, 0, 0.2, 0, [1, 1, 0.77]); // stripe
     part(this.upper, new CylinderGeometry(0.07, 0.08, 0.12, 10), skin, 0, 0.6);
     this.addNumber(look.number);
-    this.addHead(skin, hair, look.bun ? white : shirt, eye, look.bun);
+    this.mouth = this.addHead(skin, hair, look.bun ? white : shirt, eye, look.bun);
     this.addArm(this.arm, 1, shirt, skin);
     this.addArm(this.offArm, -1, shirt, skin);
     part(this.arm, new CylinderGeometry(0.06, 0.06, 0.07, 12), white, 0, -0.45); // wristband
@@ -142,9 +162,9 @@ export class PlayerMesh {
   private addNumber(n: number): void {
     const map = canvasTexture(64, 64, (g) => {
       g.fillStyle = '#ffffff';
-      g.font = '900 54px "Barlow Condensed", "Arial Narrow", sans-serif';
+      g.font = `900 46px ${FONT}`;
       g.textAlign = 'center';
-      g.fillText(String(n), 32, 51);
+      g.fillText(String(n), 32, 48);
     });
     if (!map) return;
     const o = new Mesh(new PlaneGeometry(0.28, 0.28), new MeshBasicMaterial({ map, transparent: true }));
@@ -153,16 +173,33 @@ export class PlayerMesh {
     this.upper.add(o);
   }
 
-  private addHead(skin: Material, hair: Material, band: Material, eye: Material, bun: boolean): void {
-    const head = new Group();
+  private addHead(skin: Material, hair: Material, band: Material, eye: Material, bun: boolean): Mesh {
+    const { head } = this;
     head.name = 'head';
     head.position.y = 0.83;
+    head.scale.setScalar(HEAD_SCALE);
     part(head, new SphereGeometry(0.215, 22, 16), skin);
     part(head, new SphereGeometry(0.228, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, 0, 0.025, 0.03).rotation.x = 0.32;
     if (bun) part(head, new SphereGeometry(0.1, 12, 10), hair, 0, 0.12, 0.22);
     part(head, new TorusGeometry(0.212, 0.026, 8, 28), band, 0, 0.06).rotation.x = Math.PI / 2 + 0.1;
-    for (const s of [-1, 1]) part(head, new SphereGeometry(0.026, 8, 6), eye, s * 0.075, 0, -0.2);
+    const cheek = matte('#ff9b86', 0.8);
+    // Too small for their shadows to be seen: not worth drawing them twice.
+    const detail = (geo: BufferGeometry, m: Material, x: number, y: number, z: number, scale?: [number, number, number]): Mesh => {
+      const o = part(head, geo, m, x, y, z, scale);
+      o.castShadow = false;
+      return o;
+    };
+    for (const s of [-1, 1]) {
+      detail(new SphereGeometry(0.026, 8, 6), eye, s * 0.075, 0, -0.2);
+      detail(new CapsuleGeometry(0.0085, 0.045, 3, 6), hair, s * 0.075, 0.058, -0.206).rotation.z = Math.PI / 2 + s * 0.15; // brow
+      detail(new SphereGeometry(0.03, 8, 6), cheek, s * 0.125, -0.055, -0.165, [1, 0.7, 0.4]);
+      detail(new SphereGeometry(0.05, 10, 8), skin, s * 0.212, -0.01, 0.01, [0.5, 1, 0.8]); // ear
+    }
+    const mouth = detail(new TorusGeometry(0.05, 0.011, 6, 14, Math.PI), eye, 0, SMILE.y, -0.199);
+    mouth.name = 'mouth';
+    mouth.rotation.set(0.35, 0, SMILE.turn);
     this.upper.add(head);
+    return mouth;
   }
 
   private addArm(arm: Group, side: 1 | -1, shirt: Material, skin: Material): void {
@@ -181,6 +218,17 @@ export class PlayerMesh {
     this.vx = this.vz = this.stride = 0;
     this.pose = { ...READY };
     this.kind = 'fore';
+    this.mood = null;
+    this.actK = 0;
+  }
+
+  /** How they take the point just played, until told otherwise; null for back to the game. */
+  setMood(mood: Mood | null): void {
+    if (mood === this.mood) return;
+    this.mood = mood;
+    if (!mood) return;
+    this.acting = mood;
+    this.actAge = 0;
   }
 
   update(p: CorePlayerView, next: NextHit | null, dt: number): void {
@@ -220,6 +268,8 @@ export class PlayerMesh {
     this.offArm.rotation.set(this.kind === 'over' && windingUp ? 2.6 : 0.8 + Math.sin(this.stride) * 0.5 * run, 0, -0.35);
 
     this.stumble(p.stumble ?? 0);
+    // A swing or a stumble comes first.
+    this.act(this.mood !== null && p.swinging === 0 && !p.stumble, dt);
 
     this.marker.material.opacity = p.owner ? 0.95 : 0.35;
     this.marker.scale.setScalar(p.owner ? 1.12 + Math.sin(this.stride * 1.2) * 0.05 : 1);
@@ -239,6 +289,39 @@ export class PlayerMesh {
       const s = i === 0 ? -1 : 1;
       leg.rotation.z += s * 0.35 * k;
       leg.rotation.x += s * sway * 0.7;
+    });
+  }
+
+  /** Cheer or droop, eased in and out over the pose. */
+  private act(on: boolean, dt: number): void {
+    this.actK = mix(this.actK, on ? 1 : 0, ease(10, dt));
+    if (this.actK < 0.01) this.actK = 0;
+    if (on) this.actAge += dt;
+    const k = this.actK;
+    const t = this.actAge;
+    const down = this.acting === 'droop' ? k : 0;
+    const face = down > 0.4 ? FROWN : SMILE;
+    this.mouth.position.y = face.y;
+    this.mouth.rotation.z = face.turn;
+    this.head.rotation.set(-0.45 * down, Math.sin(t * 5) * 0.3 * down, 0);
+    if (k === 0) return;
+    const toward = (o: Object3D, x: number, y: number, z: number): void => {
+      o.rotation.set(mix(o.rotation.x, x, k), mix(o.rotation.y, y, k), mix(o.rotation.z, z, k));
+    };
+    if (this.acting === 'droop') {
+      toward(this.upper, -0.5, Math.sin(t * 2) * 0.06, 0);
+      toward(this.arm, 0.3, 0, 0.1);
+      toward(this.offArm, 0.3, 0, -0.1);
+      return;
+    }
+    const beat = Math.sin(t * CHEER.rate);
+    const hop = Math.abs(beat) * Math.max(CHEER.least, 1 - t / CHEER.calmSec) * k;
+    this.body.position.y += hop * CHEER.hop;
+    toward(this.upper, 0.12, beat * 0.2, 0);
+    toward(this.arm, 2.95, 0, 0.25 + hop * 0.2);
+    toward(this.offArm, 2.5 + hop * 0.5, 0, -0.4);
+    this.legs.forEach((leg, i) => {
+      leg.rotation.x += (i ? -0.7 : 0.15) * hop;
     });
   }
 

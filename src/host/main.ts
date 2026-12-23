@@ -18,7 +18,7 @@ import { MatchSaver, matchId } from './matchSaver.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
-import { labelLook, labelPlace, labelSide } from '../core/labels.ts';
+import { labelLook, labelPlace, labelSide, labelText } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
 import { MatchRecorder, type RecordedPlayer } from '../core/recorder.ts';
 import { MatchSession } from '../core/session.ts';
@@ -517,14 +517,14 @@ window.addEventListener('keydown', (e) => {
 
 function onEvents(events: GameEvent[]): void {
   const callout = callouts.take(events, session.view.atServeBoundary, !DEMO && (lobby.mode === 'solo' || lobby.mode === 'solo2'));
-  if (callout !== null) hud.toast(callout);
+  if (callout) hud.toast(callout.text, callout.team);
   sfx.setRally(callouts.rally);
   for (const e of events) {
     renderer.onEvent(e);
     switch (e.type) {
       case 'hit': {
         sfx.hit(e.quality, e.hard);
-        addLabel(e.label, labelLook(e), e.slot);
+        addLabel(labelText(e.label), labelLook(e), e.slot);
         const phone = lobby.players().find((q) => q.slot === session.phoneSlot(e.slot) && q.connected);
         if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality, ...(e.kind ? { kind: e.kind } : {}) });
         break;
@@ -549,6 +549,7 @@ function onEvents(events: GameEvent[]): void {
 
 function updateHud(): void {
   const view = session.view;
+  hud.seeThrough(view.ball && renderer.worldToScreen(view.ball)); // first: it measures the page, the rest changes it
   labels = labels.filter((l) => l.node.isConnected);
   for (const l of labels) {
     const p = view.players.find((q) => q.slot === l.slot);

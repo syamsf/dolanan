@@ -14,22 +14,22 @@ const rally = (n: number): Callouts => {
 
 describe('Callouts', () => {
   it('names the winner of a point: from the player\'s side in solo, by team otherwise', () => {
-    expect(rally(3).take([point(0)], false, true)).toBe('Your point!');
-    expect(rally(3).take([point(1)], false, true)).toBe('Rival scores');
-    expect(rally(3).take([point(0)], false, false)).toBe('Point, Team A');
-    expect(rally(3).take([point(1)], false, false)).toBe('Point, Team B');
+    expect(rally(3).take([point(0)], false, true)).toEqual({ text: 'Your point!', team: 0 });
+    expect(rally(3).take([point(1)], false, true)).toEqual({ text: 'Rival scores', team: 1 });
+    expect(rally(3).take([point(0)], false, false)).toEqual({ text: 'Point, Team A', team: 0 });
+    expect(rally(3).take([point(1)], false, false)).toEqual({ text: 'Point, Team B', team: 1 });
   });
 
   it('celebrates a rally of 8 hits or more instead, whoever won it', () => {
     expect(LONG_RALLY).toBe(8);
-    expect(rally(7).take([point(1)], false, true)).toBe('Rival scores');
-    expect(rally(8).take([point(1)], false, true)).toBe('8-shot rally!');
-    expect(rally(13).take([point(0)], false, false)).toBe('13-shot rally!');
+    expect(rally(7).take([point(1)], false, true)).toEqual({ text: 'Rival scores', team: 1 });
+    expect(rally(8).take([point(1)], false, true)).toEqual({ text: '8-shot rally!', team: 1 });
+    expect(rally(13).take([point(0)], false, false)).toEqual({ text: '13-shot rally!', team: 0 });
   });
 
   it('a fault, let or game message wins over the point, in either order', () => {
-    expect(rally(1).take([point(1), toast('Double fault')], false, true)).toBe('Double fault');
-    expect(rally(1).take([toast('Double fault'), point(1)], false, true)).toBe('Double fault');
+    expect(rally(1).take([point(1), toast('Double fault')], false, true)).toEqual({ text: 'Double fault', team: 1 });
+    expect(rally(1).take([toast('Double fault'), point(1)], false, true)).toEqual({ text: 'Double fault', team: 1 });
   });
 
   it('says nothing when nothing happened', () => {

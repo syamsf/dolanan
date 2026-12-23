@@ -106,7 +106,10 @@ Labels sit beside the player, never in the shuttle's path.
 - Badminton: blue court on a pale floor, a glass wall with trees and a skyline, white arches.
 - Tennis: teal court, open air, the same white arches, trees and water.
 - Score in rounded pills at the top centre. Labels are rounded tags.
-- Characters get a smile, brows, ears and a slightly bigger head. They stumble, cheer and droop.
+- The score fades while the ball is behind it. Measured in solo badminton: without this it hid the shuttle in 7% of
+  the last 0.6 s before a hit (tennis: never).
+- Characters get a smile, brows, ears and a slightly bigger head. They stumble, cheer when they win a point and droop
+  when they lose one.
 - It replaces the Sunny club look; there is no switch between them.
 
 ## Balance

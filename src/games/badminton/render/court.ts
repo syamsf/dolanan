@@ -1,29 +1,16 @@
 import { Group, MeshStandardMaterial } from 'three';
-import { floorPlane, canvasTexture, speckle, surface } from '../../../core/render/kit.ts';
+import { floorPlane } from '../../../core/render/kit.ts';
+import { buildMat } from '../../../core/render/mat.ts';
 import { buildNet } from '../../../core/render/net.ts';
-import { createRng } from '../../../core/rng.ts';
 import { BCOURT } from '../court.ts';
 
-const GREEN = '#1f9a72';
 const LINE_W = 0.05;
-/** Green mat beyond the lines, m. */
-const MARGIN = 0.9;
 
 /** The mat, lines and net. Court centre is the origin; team 0 at +z. */
 export function buildCourt(): Group {
   const g = new Group();
   const { halfLength: hl, doublesHalfWidth: dw, singlesHalfWidth: sw, shortService: ss, doublesLongService: ls } = BCOURT;
-  const width = 2 * (dw + MARGIN);
-  const length = 2 * (hl + MARGIN);
-  const mat = canvasTexture(1024, 2048, (c) => {
-    c.fillStyle = GREEN;
-    c.fillRect(0, 0, 1024, 2048);
-    // a shade lighter inside the lines
-    c.fillStyle = 'rgba(255,255,255,0.075)';
-    c.fillRect((MARGIN / width) * 1024, (MARGIN / length) * 2048, ((2 * dw) / width) * 1024, ((2 * hl) / length) * 2048);
-    speckle(c, 1024, 2048, 16000, 0.055, createRng(3));
-  });
-  g.add(floorPlane(width, length, surface(mat, GREEN, 0.6), 0.004));
+  g.add(buildMat({ halfWidth: dw, halfLength: hl, marginX: 1.3, marginZ: 1.5, court: '#3f55c6', edge: '#5b70dd', roughness: 0.55 }));
 
   const white = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, emissive: '#ffffff', emissiveIntensity: 0.08 });
   const line = (w: number, d: number, x: number, z: number): void => void g.add(floorPlane(w, d, white, 0.012, x, z));

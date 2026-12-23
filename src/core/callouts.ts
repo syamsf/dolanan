@@ -3,6 +3,9 @@ import { TEAM_NAME, type GameEvent } from './game.ts';
 /** A rally of this many hits is celebrated when it ends. */
 export const LONG_RALLY = 8;
 
+/** A big message, and the team it is good news for: who won the point, if one was won. */
+export interface Callout { text: string; team: 0 | 1 | null }
+
 /** Counts the rally and picks the big message for each point. */
 export class Callouts {
   private hits = 0;
@@ -16,16 +19,16 @@ export class Callouts {
    * One frame's events: the message to show, or null. `atServe`: the match now waits for a serve.
    * `solo`: one player against the AI, so points are told from their side (team A).
    */
-  take(events: GameEvent[], atServe: boolean, solo: boolean): string | null {
+  take(events: GameEvent[], atServe: boolean, solo: boolean): Callout | null {
     let toast: string | null = null;
-    let point: string | null = null;
+    let point: Callout | null = null;
     for (const e of events) {
       if (e.type === 'hit') this.hits++;
       else if (e.type === 'toast') toast = e.text;
-      else if (e.type === 'point') point = this.pointText(e.team, solo);
+      else if (e.type === 'point') point = { text: this.pointText(e.team, solo), team: e.team };
     }
     if (atServe) this.hits = 0;
-    return toast ?? point;
+    return toast === null ? point : { text: toast, team: point?.team ?? null };
   }
 
   private pointText(team: 0 | 1, solo: boolean): string {

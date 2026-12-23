@@ -154,3 +154,9 @@ export function calibrationSavedText(m: Extract<ServerToHost, { type: 'calibrati
 export function aimSavedText(ok: boolean): string | null {
   return ok ? null : 'Aim not saved: database unavailable';
 }
+
+/** Whether something at `p` that reaches `near` around it is behind a box on the page, all in px. A box that isn't shown has no size. */
+export function isBehind(p: { x: number; y: number }, box: { left: number; right: number; top: number; bottom: number }, near: number): boolean {
+  if (box.right <= box.left) return false;
+  return p.x > box.left - near && p.x < box.right + near && p.y > box.top - near && p.y < box.bottom + near;
+}

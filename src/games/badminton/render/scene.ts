@@ -1,10 +1,11 @@
 import { Group } from 'three';
 import type { GameScene } from '../../../core/game.ts';
+import { COMPLEX_SKY, buildComplex } from '../../../core/render/complex.ts';
 import { v3 } from '../../../core/vec.ts';
+import { BCOURT } from '../court.ts';
 import type { BadmintonSceneView } from '../match.ts';
 import type { Shuttle } from '../shuttle.ts';
 import { buildCourt } from './court.ts';
-import { buildHall } from './hall.ts';
 import { buildRacket } from './racket.ts';
 import { ShuttleMesh } from './shuttle.ts';
 
@@ -16,13 +17,21 @@ function inHand({ pos, vel }: Shuttle): Shuttle {
 
 export function createBadmintonScene(): GameScene {
   const root = new Group();
-  const { group, stands } = buildHall();
+  const { group, stands } = buildComplex({
+    indoor: true,
+    boardZ: BCOURT.halfLength + 4,
+    boardX: BCOURT.doublesHalfWidth + 4,
+    rows: 4,
+    words: 'PHONE BADMINTON      ',
+    benchX: BCOURT.doublesHalfWidth + 2.3,
+    shadow: { x: 9.5, z: 11 },
+  });
   const shuttle = new ShuttleMesh();
   root.add(group, buildCourt(), shuttle.group);
 
   return {
     root,
-    sky: { background: '#f3ead9', fogNear: 45, fogFar: 130 },
+    sky: COMPLEX_SKY,
     trail: '#ffffff',
     racket: buildRacket,
     cameras: {

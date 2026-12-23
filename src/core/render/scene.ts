@@ -8,7 +8,7 @@ import type { Vec3 } from '../vec.ts';
 import { AidsMesh } from './aids.ts';
 import { disposeTree } from './dispose.ts';
 import { Effects } from './effects.ts';
-import { PlayerMesh, nextHit } from './player.ts';
+import { PlayerMesh, moodAfter, nextHit } from './player.ts';
 
 const SLOTS = 4;
 
@@ -23,6 +23,8 @@ export class GameRenderer {
   private readonly effects = new Effects();
   private readonly shake = new Shake();
   private kind: 'solo' | 'broadcast' = 'solo';
+  /** Who won the point just played, until the next serve is due. */
+  private winner: 0 | 1 | null = null;
   /** Where the camera is; null after a cut, so the next frame starts right at its target. */
   private pose: CameraPose | null = null;
   private readonly scratch = new Vector3();
@@ -70,6 +72,7 @@ export class GameRenderer {
   onEvent(e: GameEvent, shake = true): void {
     this.game?.onEvent(e);
     this.effects.onEvent(e);
+    if (e.type === 'point' || e.type === 'match') this.winner = e.team;
     if (shake && e.type === 'hit' && e.hard && !reducedMotion()) this.shake.hit();
   }
 
@@ -79,6 +82,7 @@ export class GameRenderer {
     this.pose = null;
     this.effects.clear();
     this.shake.stop();
+    this.winner = null; // a cut is to another match
   }
 
   private moveCamera(view: GameView, dt: number): void {
@@ -101,12 +105,14 @@ export class GameRenderer {
   /** Draw a frame. `aids`: what to show the human players, null for none. */
   render(view: GameView, dt: number, aids: Aids | null): void {
     this.moveCamera(view, dt);
+    if (view.atServeBoundary) this.winner = null;
     const shown = new Set<number>();
     for (const p of view.players) {
       const m = this.players[p.slot];
       if (!m) continue;
       shown.add(p.slot);
       m.group.visible = true;
+      m.setMood(moodAfter(p.slot, this.winner));
       m.update(p, nextHit(view, p.slot), dt);
     }
     this.players.forEach((m, slot) => {

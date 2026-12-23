@@ -1,21 +1,34 @@
 import { Group } from 'three';
 import type { GameScene } from '../../../core/game.ts';
+import { COMPLEX_SKY, buildComplex } from '../../../core/render/complex.ts';
 import { v3 } from '../../../core/vec.ts';
+import { COURT } from '../court.ts';
 import type { MatchView } from '../match.ts';
 import { BallMesh } from './ball.ts';
 import { buildCourt } from './court.ts';
 import { buildRacket } from './racket.ts';
-import { buildStadium } from './stadium.ts';
+import { buildUmpire } from './umpire.ts';
+
+/** Hard hitting pushes players up to 23.3 m from the net: they need room before the boards, and a shadow. */
+const DEEPEST = 24;
 
 export function createTennisScene(): GameScene {
   const root = new Group();
-  const { group, stands } = buildStadium();
+  const { group, stands } = buildComplex({
+    indoor: false,
+    boardZ: DEEPEST + 0.5,
+    boardX: COURT.doublesHalfWidth + 6,
+    rows: 5,
+    words: 'PHONE TENNIS      ',
+    benchX: COURT.doublesHalfWidth + 3.4,
+    shadow: { x: 15, z: DEEPEST },
+  });
   const ball = new BallMesh();
-  root.add(group, buildCourt(), ball.group);
+  root.add(group, buildCourt(), buildUmpire(), ball.group);
 
   return {
     root,
-    sky: { background: '#bfe3f2', fogNear: 65, fogFar: 150 },
+    sky: COMPLEX_SKY,
     trail: '#f2ff9a',
     racket: buildRacket,
     cameras: {

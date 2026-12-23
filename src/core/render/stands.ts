@@ -1,7 +1,7 @@
 import { CapsuleGeometry, Color, Group, MeshStandardMaterial, SphereGeometry, type InstancedMesh } from 'three';
 import type { GameEvent } from '../game.ts';
 import { createRng } from '../rng.ts';
-import { boxMesh, canvasTexture, instances, matte } from './kit.ts';
+import { FONT, boxMesh, canvasTexture, instances, matte } from './kit.ts';
 
 export interface StandsOptions {
   /** Distance from the court's centre to the boards behind the far baseline, and to those at the sides, m. */
@@ -21,7 +21,7 @@ const SHIRTS = ['#ff6a2b', '#2f86ff', '#e0a92f', '#e4487a', '#39b88a', '#7a5cd6'
 const SKINS = ['#f0c19a', '#8d5a3a', '#f5d2b3', '#c68a5e', '#5d3a27'] as const;
 
 /** The crowd is behind the ball most of the time, so its colours are pulled this far towards a dull blue-grey. */
-const HAZE = { color: new Color('#56647f'), amount: 0.42 } as const;
+const HAZE = { color: new Color('#7d8fa8'), amount: 0.52 } as const;
 const dulled = (color: string): string => `#${new Color(color).lerp(HAZE.color, HAZE.amount).getHexString()}`;
 
 /** How excited the crowd is, 0..1: at rest, during a long rally, the most a rally can raise it, and at a point. */
@@ -76,13 +76,13 @@ export class Stands {
     const text = canvasTexture(2048, 96, (g) => {
       g.fillStyle = o.board;
       g.fillRect(0, 0, 2048, 96);
-      g.fillStyle = '#fff6df';
-      g.font = '800 62px "Barlow Condensed", "Arial Narrow", sans-serif';
+      g.fillStyle = '#ffffff';
+      g.font = `800 56px ${FONT}`;
       // Stretched a little, so a whole number of repeats fits and no word is cut off at a corner.
       const w = Math.max(g.measureText(o.words).width, 1);
       const n = Math.max(1, Math.round(2048 / w));
       g.scale(2048 / (n * w), 1);
-      for (let i = 0; i < n; i++) g.fillText(o.words, i * w + 12, 70);
+      for (let i = 0; i < n; i++) g.fillText(o.words, i * w + 12, 68);
     });
     const plain = matte(o.board, 0.6);
     const front = text ? new MeshStandardMaterial({ map: text, roughness: 0.6, emissive: '#ffffff', emissiveMap: text, emissiveIntensity: 0.25 }) : plain;

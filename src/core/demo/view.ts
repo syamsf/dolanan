@@ -16,8 +16,8 @@ const SCALE = 118;
 /** Trail segments, and the loop fraction between their points. */
 const TRAIL = 12;
 const TRAIL_STEP = 0.015;
-const INK = '#1b2233';
-const ACCENT = '#ff6a2b';
+const INK = '#1d2b45';
+const ACCENT = '#d1430b';
 
 const px = (p: P2): { x: number; y: number } => ({ x: (p.x + 0.75) * SCALE, y: (1.55 - p.y) * SCALE });
 

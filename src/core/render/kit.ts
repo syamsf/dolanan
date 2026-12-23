@@ -1,8 +1,11 @@
 import {
-  BackSide, BoxGeometry, CanvasTexture, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, SRGBColorSpace, Vector3, Color,
+  BackSide, BoxGeometry, CanvasTexture, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, SRGBColorSpace, Shape, ShapeGeometry, Vector3, Color,
   type BufferGeometry, type Material,
 } from 'three';
 import type { Rng } from '../rng.ts';
+
+/** The game's font (style.css), for words drawn in a scene. */
+export const FONT = '"Figtree", system-ui, sans-serif';
 
 /** Shared building blocks for the scenes. Everything here also works in Node, where there is no canvas. */
 
@@ -57,6 +60,25 @@ export function floorPlane(w: number, d: number, m: Material, y: number, x = 0, 
   return o;
 }
 
+/** As floorPlane, with corners of radius `r`. A picture on it covers the whole rectangle. */
+export function roundedFloor(w: number, d: number, r: number, m: Material, y: number): Mesh {
+  const [x, z] = [w / 2, d / 2];
+  const s = new Shape();
+  s.moveTo(-x + r, -z);
+  s.absarc(x - r, -z + r, r, -Math.PI / 2, 0, false);
+  s.absarc(x - r, z - r, r, 0, Math.PI / 2, false);
+  s.absarc(-x + r, z - r, r, Math.PI / 2, Math.PI, false);
+  s.absarc(-x + r, -z + r, r, Math.PI, Math.PI * 1.5, false);
+  const geo = new ShapeGeometry(s, 10);
+  const uv = geo.attributes.uv!; // starts as the plain x and y
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / w + 0.5, uv.getY(i) / d + 0.5);
+  const o = new Mesh(geo, m);
+  o.rotation.x = -Math.PI / 2;
+  o.position.y = y;
+  o.receiveShadow = true;
+  return o;
+}
+
 /** `m`: one material, or six for the sides +x, -x, +y, -y, +z, -z. */
 export function boxMesh(w: number, h: number, d: number, m: Material | Material[], x: number, y: number, z: number, castShadow = false): Mesh {
   const o = new Mesh(new BoxGeometry(w, h, d), m);
@@ -68,21 +90,19 @@ export function boxMesh(w: number, h: number, d: number, m: Material | Material[
 
 /** A dark edge around a small bright thing, to set it off from whatever is behind it: `hull` is a slightly bigger copy of its shape. */
 export function outline(hull: BufferGeometry): Mesh {
-  return new Mesh(hull, new MeshBasicMaterial({ color: '#182036', side: BackSide }));
+  return new Mesh(hull, new MeshBasicMaterial({ color: '#16213a', side: BackSide }));
 }
 
-export interface Instance { x: number; y: number; z: number; scale?: [number, number, number]; spinX?: number; color?: string }
+export interface Instance { x: number; y: number; z: number; scale?: [number, number, number]; color?: string }
 
 /** Many copies of one shape in a single draw call. Colours multiply the material's own. */
 export function instances(geo: BufferGeometry, m: Material, items: Instance[]): InstancedMesh {
   const mesh = new InstancedMesh(geo, m, items.length);
   const at = new Matrix4();
   const color = new Color();
-  const turn = new Quaternion();
-  const xAxis = new Vector3(1, 0, 0);
+  const upright = new Quaternion();
   items.forEach((it, i) => {
-    turn.setFromAxisAngle(xAxis, it.spinX ?? 0);
-    mesh.setMatrixAt(i, at.compose(new Vector3(it.x, it.y, it.z), turn, new Vector3(...(it.scale ?? [1, 1, 1]))));
+    mesh.setMatrixAt(i, at.compose(new Vector3(it.x, it.y, it.z), upright, new Vector3(...(it.scale ?? [1, 1, 1]))));
     if (it.color) mesh.setColorAt(i, color.set(it.color));
   });
   return mesh;

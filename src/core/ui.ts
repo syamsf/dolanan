@@ -1,5 +1,5 @@
 import type { Difficulty } from './types.ts';
-import { summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
+import { isBehind, summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
 import type { Mode } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
 import type { HudScore } from './game.ts';
@@ -285,6 +285,7 @@ export interface Chip {
 
 export class Hud {
   readonly root = el('div', 'hud');
+  private readonly scoreboard = el('div', 'scoreboard');
   private readonly board = el('div', 'board');
   private readonly rally = el('div', 'rally');
   private readonly chips = el('div', 'chips');
@@ -297,7 +298,9 @@ export class Hud {
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.root.append(el('div', 'scoreboard', '', [this.board, this.rally, this.chips]), this.labels, this.chanceBox, this.toastBox, this.waitBox);
+    // The banner and the rally count share a place under the score: the banner hides the count (style.css).
+    this.scoreboard.append(this.board, this.chanceBox, this.rally);
+    this.root.append(this.scoreboard, this.chips, this.labels, this.toastBox, this.waitBox);
     this.chanceBox.hidden = true;
     this.toastBox.hidden = true;
     this.waitBox.hidden = true;
@@ -314,24 +317,29 @@ export class Hud {
     this.chanceBox.hidden = true;
   }
 
-  /** One row per team: its colour, name, a dot if it serves, games (if the sport has them) and points. */
+  /** A pill per team, side by side, with the points in its colour where they meet: name, a dot if it serves, games (if the sport has them). */
   setScore(names: readonly [string, string], score: HudScore): void {
     const key = JSON.stringify([names, score]);
     if (key === this.boardKey) return;
     this.boardKey = key;
     this.board.replaceChildren(
       ...([0, 1] as const).map((team) => {
-        const color = el('i', 'team');
-        color.style.background = TEAM_COLORS[team];
-        return el('div', 'row', '', [
-          color,
-          el('span', 'name', names[team]),
+        return el('div', `pill team-${team}`, '', [
           el('span', score.serving === team ? 'serve on' : 'serve'),
+          el('span', 'name', names[team]),
           el('span', 'games', score.games ? String(score.games[team]) : ''),
           el('span', 'points', score.points[team]),
         ]);
       }),
     );
+  }
+
+  /** Fades the score while the ball, at `p` in px, is behind it: a high shuttle often is, just before it has to be hit. */
+  seeThrough(p: { x: number; y: number } | null): void {
+    const parts = [...this.board.children, this.rally, this.chanceBox].map((e) => e.getBoundingClientRect());
+    const near = (parts[0]?.height ?? 0) / 2; // about the size of the shuttle
+    const behind = p !== null && parts.some((r) => isBehind(p, r, near));
+    this.scoreboard.classList.toggle('behind', behind);
   }
 
   /** Tells a player that the other side is off balance. */
@@ -373,8 +381,9 @@ export class Hud {
     l.style.translate = side === 'left' ? '-100% -100%' : '0 -100%';
   }
 
-  toast(text: string): void {
-    this.toastBox.replaceChildren(el('span', '', text)); // a new element, so its animation starts over
+  /** `team`: whose good news it is, for its colour. */
+  toast(text: string, team: 0 | 1 | null): void {
+    this.toastBox.replaceChildren(el('span', team === null ? '' : `team-${team}`, text)); // a new element, so its animation starts over
     this.toastBox.hidden = false;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => (this.toastBox.hidden = true), TOAST_MS);

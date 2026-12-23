@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, teamNames,
+  isBehind, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, teamNames,
   modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
@@ -299,5 +299,17 @@ describe('calibration panel model', () => {
   it('says when a learned aim could not be kept', () => {
     expect(aimSavedText(true)).toBeNull();
     expect(aimSavedText(false)).toBe('Aim not saved: database unavailable');
+  });
+});
+
+describe('isBehind', () => {
+  const box = { left: 100, right: 200, top: 10, bottom: 50 };
+  it('is true over the box and just around it', () => {
+    expect(isBehind({ x: 150, y: 30 }, box, 10)).toBe(true);
+    expect(isBehind({ x: 205, y: 55 }, box, 10)).toBe(true);
+    for (const p of [{ x: 85, y: 30 }, { x: 215, y: 30 }, { x: 150, y: -5 }, { x: 150, y: 65 }]) expect(isBehind(p, box, 10)).toBe(false);
+  });
+  it('is never true for a box that is not shown', () => {
+    expect(isBehind({ x: 0, y: 0 }, { left: 0, right: 0, top: 0, bottom: 0 }, 10)).toBe(false);
   });
 });

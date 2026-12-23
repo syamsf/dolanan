@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Group, Mesh, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import type { ContactView, CorePlayerView, GameView } from '../../src/core/game.ts';
-import { PlayerMesh, nextHit, swingKind, type NextHit } from '../../src/core/render/player.ts';
+import { PlayerMesh, moodAfter, nextHit, swingKind, type NextHit } from '../../src/core/render/player.ts';
 import { v3 } from '../../src/core/vec.ts';
 
 const DT = 1 / 60;
@@ -106,6 +106,62 @@ describe('PlayerMesh', () => {
     const before = headZ();
     p.update(at(0, 5, { slot, team: slot < 2 ? 0 : 1, stumble: 1 }), null, DT);
     expect(headZ()).toBeGreaterThan(before + 0.2);
+  });
+
+  describe('at the end of a point', () => {
+    const live = (p: PlayerMesh, sec: number, over: Partial<CorePlayerView> = {}): void => {
+      for (let i = 0; i < sec * 60; i++) p.update(at(0, 5, over), null, DT);
+    };
+    const mouth = (p: PlayerMesh): number => part(p, 'mouth').rotation.z;
+
+    it('the pair that won it cheers, the other droops, and nobody does once the next serve is due', () => {
+      expect([0, 1, 2, 3].map((slot) => moodAfter(slot, 0))).toEqual(['cheer', 'cheer', 'droop', 'droop']);
+      expect([0, 1, 2, 3].map((slot) => moodAfter(slot, 1))).toEqual(['droop', 'droop', 'cheer', 'cheer']);
+      expect([0, 1, 2, 3].map((slot) => moodAfter(slot, null))).toEqual([null, null, null, null]);
+    });
+
+    it('a winner cheers with the racket up, and a loser hangs the head and stops smiling', () => {
+      const ready = standing(null, 0.5);
+      const won = standing(null, 0.5);
+      const lost = standing(null, 0.5);
+      won.setMood('cheer');
+      lost.setMood('droop');
+      live(won, 0.5);
+      live(lost, 0.5);
+      expect(height(won, 'hand')).toBeGreaterThan(height(won, 'head'));
+      expect(height(lost, 'head')).toBeLessThan(height(ready, 'head') - 0.05);
+      expect(mouth(won)).toBe(mouth(ready));
+      expect(mouth(lost)).not.toBe(mouth(ready));
+    });
+
+    it.each(['cheer', 'droop'] as const)('a %s is over soon after the next serve is due', (mood) => {
+      const p = standing(null, 0.5);
+      const before = [height(p, 'hand'), height(p, 'head'), mouth(p)];
+      p.setMood(mood);
+      live(p, 1);
+      p.setMood(null);
+      live(p, 0.8);
+      [height(p, 'hand'), height(p, 'head'), mouth(p)].forEach((v, i) => expect(v).toBeCloseTo(before[i]!, 1));
+    });
+
+    it('a swing or a stumble comes first', () => {
+      for (const over of [{ swinging: 0.9 }, { stumble: 0.05 }]) {
+        const p = standing(null, 0.5);
+        p.setMood('cheer');
+        live(p, 0.5, over);
+        expect(height(p, 'hand')).toBeLessThan(height(p, 'head'));
+      }
+    });
+
+    it('a player hidden meanwhile comes back neutral', () => {
+      const p = standing(null, 0.5);
+      const before = height(p, 'hand');
+      p.setMood('cheer');
+      live(p, 0.5);
+      p.reset();
+      live(p, 0.1);
+      expect(height(p, 'hand')).toBeCloseTo(before, 1);
+    });
   });
 
   it('partners look different, and each team has its colour', () => {
