@@ -10,6 +10,11 @@ const RECEIVER_DEPTH = 2.4;
 const SERVER_DEPTH = 2.2;
 const SERVER_PARTNER_DEPTH = 4.2;
 const LOOKAHEAD = 4;
+/**
+ * Where a human is asked to meet the shuttle: `time` s or more after the hit, so there is time to
+ * see it and swing, and `net` m or more past the net, but not after it has fallen below `height` m.
+ */
+const COMFORT = { time: 0.5, net: 1.2, height: 0.5 } as const;
 
 export interface BPlayer {
   slot: number;
@@ -88,6 +93,25 @@ export function predictContact(shuttle: Shuttle, p: BPlayer): BContact | null {
       found = { time: t, pos: { ...s.pos } };
       return true;
     }
+  });
+  return found;
+}
+
+/**
+ * The contact a human is asked to hit. predictContact's earliest point is often at the net, 0.2 s
+ * after a smash, a drive or a serve: too soon to react to. So the shuttle is let come: the first
+ * reachable point on its way down that meets COMFORT, or the last one before it falls too low.
+ */
+export function humanContact(shuttle: Shuttle, p: BPlayer): BContact | null {
+  const sim: Shuttle = { pos: { ...shuttle.pos }, vel: { ...shuttle.vel } };
+  let found: BContact | null = null;
+  simulateShuttle(sim, LOOKAHEAD, (s, t) => {
+    const depth = p.team === 0 ? s.pos.z : -s.pos.z;
+    if (depth < 0 || s.pos.y < BMOVE.minHeight || s.pos.y > BMOVE.maxHeight) return;
+    if (dist2D(s.pos, p.pos) > BMOVE.speed * t + BMOVE.reach) return;
+    if (found && s.pos.y < COMFORT.height) return true;
+    found = { time: t, pos: { ...s.pos } };
+    return s.vel.y <= 0 && depth >= COMFORT.net && t >= COMFORT.time;
   });
   return found;
 }

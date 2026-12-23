@@ -6,11 +6,13 @@ import {
   chooseOwner,
   createBPlayers,
   homePosition,
+  humanContact,
   predictContact,
   servePositions,
 } from '../../../src/games/badminton/players.ts';
 import { createBScore, rallyWon } from '../../../src/games/badminton/scoring.ts';
-import { solveShuttle } from '../../../src/games/badminton/shots.ts';
+import { BHIT, solveShuttle, ZONE } from '../../../src/games/badminton/shots.ts';
+import { simulateShuttle } from '../../../src/games/badminton/shuttle.ts';
 
 describe('badminton players', () => {
   it('creates the right slots per mode', () => {
@@ -92,5 +94,42 @@ describe('badminton players', () => {
     p.pos = v3(-3, 0, -6.5);
     const shuttle = solveShuttle(v3(0, 2.6, 1), v3(2.5, 0, -2), 'smash');
     expect(predictContact(shuttle, p)).toBeNull();
+  });
+
+  it('a serve is met on its way down and off the net, with time to react and the whole hit window before it lands', () => {
+    for (const mode of ['singles', 'doubles'] as const) {
+      const ps = createBPlayers(mode);
+      const at = servePositions(ps, createBScore(21, mode), mode);
+      const receiver = ps.find((p) => p.slot === 2)!;
+      receiver.pos = at.get(2)!;
+      const from = at.get(0)!;
+      for (const shot of ['serveShort', 'serveLong'] as const) {
+        for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+          const depth = ZONE[shot][0] + (ZONE[shot][1] - ZONE[shot][0]) * k;
+          const serve = solveShuttle(v3(from.x, 1.0, from.z), v3(receiver.pos.x, 0, -depth), shot);
+          const c = humanContact(serve, receiver)!;
+          let landsAt = 0;
+          simulateShuttle({ pos: { ...serve.pos }, vel: { ...serve.vel } }, 4, (_s, t) => { landsAt = t; });
+          const name = `${mode} ${shot} ${k}`;
+          expect(c.time, name).toBeGreaterThanOrEqual(0.5);
+          expect(-c.pos.z, name).toBeGreaterThanOrEqual(1.2);
+          expect(c.time + BHIT.window, name).toBeLessThan(landsAt);
+        }
+      }
+    }
+  });
+
+  it('a human meets smashes and drives late enough to react, still above the floor', () => {
+    const p = createBPlayers('singles').find((q) => q.slot === 0)!;
+    for (const [shot, y] of [['smash', 2.6], ['drive', 1.5]] as const) {
+      for (const depth of ZONE[shot]) {
+        const flight = solveShuttle(v3(-0.8, y, -4.5), v3(1, 0, depth), shot);
+        const c = humanContact(flight, p)!;
+        const name = `${shot} ${depth}`;
+        expect(predictContact(flight, p)!.time, name).toBeLessThan(0.4); // the earliest point: too soon
+        expect(c.time, name).toBeGreaterThan(0.4);
+        expect(c.pos.y, name).toBeGreaterThan(0.45);
+      }
+    }
   });
 });

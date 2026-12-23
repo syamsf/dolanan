@@ -9,6 +9,7 @@ import {
   chooseOwner,
   createBPlayers,
   homePosition,
+  humanContact,
   predictContact,
   servePositions,
   type BContact,
@@ -30,7 +31,10 @@ const POINT_PAUSE = 1.5;
 const SWING_ANIM = 0.35;
 /** Rally states kept so a late-arriving human swing is judged where the shuttle was when it was swung. */
 const HISTORY_SEC = 0.6;
-/** A swing arriving this long past the window is reported as lag (or late) instead of judged. */
+/**
+ * A swing arriving this long past the window is reported as lag (or late) instead of judged. A landing
+ * waits as long before it is ruled on, for a swing made before it that is still on its way.
+ */
 const TRANSIT_GRACE = 0.15;
 const SERVE = {
   /** Swings made this soon after the serve wait began are stray motions, ignored. */
@@ -204,6 +208,8 @@ export class BadmintonMatch implements GameMatch {
   /** An AI owner starts running to its contact only after its reaction time. */
   private pendingMove: { slot: number; at: number; target: Vec3 } | null = null;
   private pendingHuman: HumanSwing | null = null;
+  /** The shuttle is down at `at`, ruled on at `until` unless the human owner's swing arrives first. */
+  private landed: { at: number; until: number; pos: Vec3 } | null = null;
   /** A serve swing that may be a wind-up, held until `until` for the real swing; `at` is when it serves. */
   private pendingServe: { p: BPlayer; at: number; swingTime: number; power: number; side: 'fore' | 'back' | 'auto'; until: number } | null = null;
   /** Owners already told their swing was early for the current shuttle (stray motions repeat). */
@@ -372,7 +378,7 @@ export class BadmintonMatch implements GameMatch {
       return;
     }
     this.attempted.add(slot);
-    if (dt > BHIT.window) {
+    if (dt > BHIT.window || (this.landed && swingTime > this.landed.at)) {
       ev.push({ type: 'swingMissed', slot, why: 'late' });
       return;
     }
@@ -408,8 +414,12 @@ export class BadmintonMatch implements GameMatch {
           this.pendingHuman = null;
           this.humanHit(sw, ev);
         }
-        if (this.phase === 'rally') this.fireAi(ev);
-        if (this.phase === 'rally') this.advance(this.t, ev);
+        if (this.landed) {
+          if (this.t >= this.landed.until || (this.attempted.has(this.owner!.slot) && !this.pendingHuman)) this.ruleLanding(this.landed.pos, ev);
+          break;
+        }
+        this.fireAi(ev);
+        this.advance(this.t, ev);
         break;
       case 'pointOver':
         if (this.t - this.pointAt >= POINT_PAUSE) this.finishPoint(ev);
@@ -544,6 +554,7 @@ export class BadmintonMatch implements GameMatch {
     this.shuttle = launch;
     this.flight = { hitterTeam: p.team, serve };
     this.history = [];
+    this.landed = null;
     for (const q of this.players) q.target = homePosition(q, this.mode, this.score);
     this.assignOwner(hitTime);
     const steps = Math.round((this.t - hitTime) / SHUTTLE.dt);
@@ -558,8 +569,9 @@ export class BadmintonMatch implements GameMatch {
     const forced = f.serve ? receiverSlot(this.score, this.mode) : undefined;
     const pick = chooseOwner(this.players, this.shuttle!, this.mode, forced);
     if (pick.team === f.hitterTeam) return;
-    const ai = this.isAi(pick.slot) ? aiContact(this.shuttle!, pick, B_AI[this.difficulty]) : null;
-    const c = ai ?? predictContact(this.shuttle!, pick);
+    const c = this.isAi(pick.slot)
+      ? aiContact(this.shuttle!, pick, B_AI[this.difficulty]) ?? predictContact(this.shuttle!, pick)
+      : humanContact(this.shuttle!, pick);
     if (c) this.latch(pick, at, c); // else nobody can reach it: it just lands
   }
 
@@ -643,14 +655,24 @@ export class BadmintonMatch implements GameMatch {
       } else if (e.type === 'net') {
         ev.push({ type: 'fx', name: 'net' });
       } else {
-        const receiving = other(f.hitterTeam);
-        const inside = f.serve
-          ? isInServiceCourt(e.pos, receiving, serveCourt(this.score), this.mode)
-          : isInCourt(e.pos, receiving, this.mode);
-        ev.push({ type: 'fx', name: 'floor', pos: e.pos, data: { inside } });
-        this.endPoint(inside ? f.hitterTeam : receiving, ev);
+        const o = this.owner;
+        const canStillHit = o && !this.isAi(o.slot) && t <= o.contactTime + BHIT.window
+          && (this.pendingHuman || !this.attempted.has(o.slot));
+        if (canStillHit) this.landed = { at: t, until: t + TRANSIT_GRACE, pos: e.pos };
+        else this.ruleLanding(e.pos, ev);
       }
     }
+  }
+
+  /** The shuttle came down at `pos`: in or out decides the point. */
+  private ruleLanding(pos: Vec3, ev: GameEvent[]): void {
+    const f = this.flight!;
+    const receiving = other(f.hitterTeam);
+    const inside = f.serve
+      ? isInServiceCourt(pos, receiving, serveCourt(this.score), this.mode)
+      : isInCourt(pos, receiving, this.mode);
+    ev.push({ type: 'fx', name: 'floor', pos, data: { inside } });
+    this.endPoint(inside ? f.hitterTeam : receiving, ev);
   }
 
   // --- point end ------------------------------------------------------------
@@ -661,6 +683,7 @@ export class BadmintonMatch implements GameMatch {
     this.pointAt = this.t;
     this.pointTeam = team;
     this.owner = null;
+    this.landed = null;
     this.aiSwing = null;
     this.pendingMove = null;
     this.pendingHuman = null;

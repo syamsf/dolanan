@@ -4,7 +4,7 @@ import { v3 } from '../../../src/core/vec.ts';
 import { courtSign } from '../../../src/games/badminton/court.ts';
 import { predictContact } from '../../../src/games/badminton/players.ts';
 import { solveShuttle } from '../../../src/games/badminton/shots.ts';
-import { SHUTTLE } from '../../../src/games/badminton/shuttle.ts';
+import { SHUTTLE, simulateShuttle } from '../../../src/games/badminton/shuttle.ts';
 import { BadmintonMatch, type BadmintonSceneView } from '../../../src/games/badminton/match.ts';
 import { badmintonRules } from '../../../src/games/badminton/index.ts';
 
@@ -208,6 +208,27 @@ describe('badminton match', () => {
     expect(wrong.view.players.filter((p) => p.owner).map((p) => p.slot)).toEqual([2]);
   });
 
+  it('a human receiver has time to return an AI serve, and does not run to the net', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' }, difficulty: 'normal', seed });
+      run(m, 2, (e) => e.type === 'hit');
+      const long = scene(m).shuttle!.vel.y > 7;
+      seen.add(long ? 'long' : 'short');
+      let nearest = Infinity;
+      const wait = long ? 0.95 : 0.6; // s from the serve to the swing
+      for (let i = 0; i < Math.round(wait / STEP); i++) {
+        m.step(STEP);
+        nearest = Math.min(nearest, -scene(m).players.find((p) => p.slot === 2)!.pos.z);
+      }
+      m.input(2, { kind: 'swing', ageSec: 0, power: 0.7, side: 'fore' });
+      const ev = run(m, 0.4, (e) => e.type === 'hit');
+      expect(ev.filter((e) => e.type === 'hit').map((e) => e.type === 'hit' && e.slot), `seed ${seed}`).toEqual([2]);
+      expect(nearest, `seed ${seed}`).toBeGreaterThan(1);
+    }
+    expect([...seen].sort()).toEqual(['long', 'short']);
+  });
+
   describe('a human owner\u2019s swing timing', () => {
     /** Slot 0 (AI) clears to slot 2 (human); returns the match and the human's ideal contact, s from now. */
     function clearToHuman(): { m: BadmintonMatch; contact: number } {
@@ -267,6 +288,43 @@ describe('badminton match', () => {
       it('a hard overhead tip smashes', () => expect(hitWith(60, 0.9)).toBe('SMASH!'));
       it('no tip falls back to height: overhead and hard is a smash', () => expect(hitWith(undefined, 0.9)).toBe('SMASH!'));
       it('at overhead height an underhand tip still plays an overhead shot', () => expect(hitWith(-40, 0.9)).toBe('SMASH!'));
+    });
+
+    describe('a smash', () => {
+      const flight = () => solveShuttle(v3(0.5, 2.6, 4.5), v3(-0.5, 0, -4), 'smash');
+      let landsAt = 0;
+      simulateShuttle(flight(), 4, (_s, t) => { landsAt = t; });
+      /** Smash at slot 2, whose swing `at` s after it arrives `delay` s later. */
+      const smashThenSwing = (at: number, delay: number): GameEvent[] => {
+        const m = match({ controllers: { 0: 'ai', 2: 'human' } });
+        m.forTest_launch(0, flight());
+        const ev = stepFor(m, at + delay);
+        m.input(2, { kind: 'swing', ageSec: delay, power: 0.6, side: 'fore' });
+        return [...ev, ...run(m, 1, (e) => e.type === 'hit' || e.type === 'point')];
+      };
+      const hits = (ev: GameEvent[]) => ev.filter((e) => e.type === 'hit').map((e) => e.type === 'hit' && e.slot);
+
+      it('can be returned by a swing half a second after it', () => expect(hits(smashThenSwing(0.5, 0.02))).toEqual([2]));
+
+      it('is returned by a swing made before it lands that arrives just after', () => {
+        const at = landsAt - 0.03;
+        const ev = smashThenSwing(at, 0.08);
+        expect(hits(ev)).toEqual([2]);
+        expect(ev.some((e) => e.type === 'point')).toBe(false);
+      });
+
+      it('is not returned by a swing made after it lands', () => {
+        const ev = smashThenSwing(landsAt + 0.03, 0.02);
+        expect(hits(ev)).toEqual([]);
+        expect(ev).toContainEqual({ type: 'swingMissed', slot: 2, why: 'late' });
+        expect(ev.find(isPoint)).toEqual({ type: 'point', team: 0 });
+      });
+
+      it('scores once when nobody swings', () => {
+        const m = match({ controllers: { 0: 'ai', 2: 'human' } });
+        m.forTest_launch(0, flight());
+        expect(run(m, 1.2).filter(isPoint)).toEqual([{ type: 'point', team: 0 }]);
+      });
     });
 
     it('after the window: late', () => {
