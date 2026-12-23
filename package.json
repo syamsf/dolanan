@@ -17,7 +17,7 @@
     "db:import": "node scripts/db-import.ts",
     "report": "node scripts/report.ts",
     "data:forget": "node scripts/data-forget.ts",
-    "balance": "node --experimental-transform-types --no-warnings scripts/badminton-balance.ts"
+    "balance": "node --experimental-transform-types --no-warnings scripts/balance.ts"
   },
   "dependencies": {
     "pg": "8.23.1",

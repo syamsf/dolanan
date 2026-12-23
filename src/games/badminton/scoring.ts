@@ -1,8 +1,10 @@
 import type { BadmintonMode, ServeCourt } from './court.ts';
 
+export type BTarget = 5 | 11 | 15 | 21;
+
 export interface BScore {
-  target: 11 | 15 | 21;
-  cap: 15 | 21 | 30;
+  target: BTarget;
+  cap: number;
   points: [number, number];
   servingTeam: 0 | 1;
   /** doubles: which slot of each team stands in its right court; singles: the team's only slot */
@@ -10,10 +12,10 @@ export interface BScore {
   winner: 0 | 1 | null;
 }
 
-const CAPS = { 11: 15, 15: 21, 21: 30 } as const;
+const CAPS = { 5: 7, 11: 15, 15: 21, 21: 30 } as const;
 
 /** Team 0 serves first from the right court. Slots 0,1 are team 0; 2,3 are team 1. */
-export function createBScore(target: 11 | 15 | 21, _mode: BadmintonMode): BScore {
+export function createBScore(target: BTarget, _mode: BadmintonMode): BScore {
   return {
     target,
     cap: CAPS[target],

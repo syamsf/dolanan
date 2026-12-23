@@ -1,5 +1,5 @@
 import type { Lane } from '../../core/aim.ts';
-import type { ContactView, GameView } from '../../core/game.ts';
+import type { ContactView, GameView, HitKind } from '../../core/game.ts';
 import type { ShotType, SwingSide } from '../../shared/protocol.ts';
 import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { AI, planAiSwing } from './ai.ts';
@@ -14,13 +14,15 @@ import {
   MOVE,
   movePlayers,
   type Contact,
+  type Limits,
   type Player,
 } from './players.ts';
+import { isOffBalance, netTarget, OFF_BALANCE, SMASH_POWER, strain, strainFree, weakTarget } from './pressure.ts';
 import type { MatchLog } from '../../core/matchlog.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { createScore, gamesLabel, pointLabel, pointWon, serveSide, type Score } from './scoring.ts';
 import { AiServer, placeForServe, TOSS_APEX, tossBall, tossDropped } from './serve.ts';
-import { HIT, resolveHit, resolveServe, SERVE, type HitResult, type Quality, type Timing } from './shot.ts';
+import { HIT, resolveHit, resolveServe, SERVE, solveLaunch, solveWeakLob, type HitResult, type Quality, type Timing } from './shot.ts';
 import type { Difficulty } from '../../core/types.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
 
@@ -28,6 +30,8 @@ export interface MatchConfig {
   mode: 'singles' | 'doubles';
   gamesToWin: 1 | 2 | 3;
   controllers: Record<number, 'human' | 'ai'>;
+  /** One person swings for both players of team 0 (solo 2v2). */
+  pair?: boolean;
   difficulty: Difficulty;
   seed: number;
   log?: MatchLog;
@@ -44,7 +48,7 @@ export type PointReason = 'out' | 'net' | 'doubleBounce' | 'doubleFault' | 'dead
 
 export type MatchEvent =
   /** `pos`: where racket met ball. */
-  | { type: 'hit'; slot: number; quality: Quality; timing: Timing; pos: Vec3; serve: boolean; speed: number }
+  | { type: 'hit'; slot: number; quality: Quality; timing: Timing; pos: Vec3; serve: boolean; speed: number; kind?: HitKind }
   /**
    * A human owner's swing didn't count. `early`: before the timing window (ignored; the swing for
    * this ball is still to come). `late`: after the window. `lag`: on time on the phone, but it
@@ -64,15 +68,24 @@ export interface MatchView {
   paused: boolean;
   ball: Ball | null;
   ballVisible: boolean;
-  players: (Player & { swinging: number /* 0..1 anim phase, 0 = idle */; owner: boolean })[];
+  players: (Player & { swinging: number /* 0..1 anim phase, 0 = idle */; owner: boolean; stumble: number /* 1 just after an off-balance hit, down to 0 */ })[];
   serverSlot: number;
   score: Score;
   pointLabel: string;
   gamesLabel: string;
   contact: ContactView | null;
   landing: GameView['landing'];
+  threat: GameView['threat'];
+  /** Who gets to play a weak lob. */
+  chance: number | null;
 }
 
+/** An AI's smash is announced at most this long before it swings, s. */
+const THREAT_LEAD = 0.55;
+/** In solo 2v2 the ball goes to whichever of your players leaves you this long to react, s: the most that either can. */
+const PAIR_TIMES = [0.75, 0.6, 0.45] as const;
+/** ... and their partner takes a ball that would stretch them if there at most this much later, s. */
+const PAIR_COVER = 0.4;
 const POINT_PAUSE = 1.5;
 const SWING_ANIM = 0.35;
 /** Rally states kept so a late-arriving human swing is judged where the ball was when it was swung. */
@@ -102,6 +115,8 @@ interface Latch {
   expectedSide: 'fore' | 'back';
   /** Where the ball is then. */
   pos: Vec3;
+  /** How hard it is to get there (see pressure.ts). */
+  strain: number;
 }
 
 /** A pending AI action: fire at `at`, judged with timing error `dt`. */
@@ -111,6 +126,7 @@ interface AiSwing {
   dt: number;
   power: number;
   shot: ShotType;
+  smash: boolean;
   /** The ball wasn't legally playable when the swing came due. */
   deferred: boolean;
 }
@@ -182,6 +198,15 @@ export class Match {
   private tossStart = 0;
   private serveStruck = false;
 
+  // this rally
+  private lastKind: HitKind | undefined;
+  /** What the ball in flight was hit with. */
+  private lastShot: ShotType | 'smash' | 'serve' = 'serve';
+  /** The slots whose last hit was an off-balance one. */
+  private readonly weak = new Set<number>();
+  /** Until when a player stumbles, by slot. */
+  private readonly stumbleEnd = new Map<number, number>();
+
   // since the last hit
   private owner: Latch | null = null;
   /** The latest owner latch, kept past the point's end so a swing arriving late can still be named late. */
@@ -230,6 +255,7 @@ export class Match {
         target: { ...p.target },
         swinging: this.swingPhase(p.slot),
         owner: this.owner?.slot === p.slot,
+        stumble: Math.max(0, ((this.stumbleEnd.get(p.slot) ?? 0) - this.t) / OFF_BALANCE.stumble),
       })),
       serverSlot: s.serverSlot,
       score: { ...s, points: [s.points[0], s.points[1]], games: [s.games[0], s.games[1]] },
@@ -237,7 +263,14 @@ export class Match {
       gamesLabel: gamesLabel(s),
       contact: this.contactView(),
       landing: this.landing && this.t < this.landing.at - 1e-9 ? { team: this.landing.team, pos: { ...this.landing.pos } } : null,
+      threat: this.threatView(),
+      chance: this.lastKind === 'offBalance' ? this.owner?.slot ?? null : null,
     };
+  }
+
+  private threatView(): GameView['threat'] {
+    const a = this.aiSwing;
+    return a?.smash && a.at - this.t <= THREAT_LEAD ? { slot: a.slot, inSec: Math.max(0, a.at - this.t) } : null;
   }
 
   /** The next hit; during a toss it is the server's, at the toss's highest point. */
@@ -298,6 +331,12 @@ export class Match {
     return ev;
   }
 
+  /** Test hook, unused by the game: `slot` has just hit `ball` (a rally shot, not a serve). */
+  forTest_launch(slot: number, ball: Ball, shot: ShotType | 'smash' = 'flat', kind?: HitKind): void {
+    this.phase = 'rally';
+    this.launch(this.player(slot)!, { quality: 'good', timing: 'ontime', target: v3(0, 0, 0), launch: cloneBall(ball) }, this.t, [], false, 0, shot, kind);
+  }
+
   // ---------------------------------------------------------------------------
 
   private isAi(slot: number): boolean {
@@ -310,7 +349,9 @@ export class Match {
 
   /** AI players run at their difficulty's speed (after its reaction delay); humans at MOVE.speed. */
   private speedOf(p: Player): number {
-    return this.isAi(p.slot) ? AI[this.cfg.difficulty].speed : MOVE.speed;
+    if (!this.isAi(p.slot)) return MOVE.speed; // also while stumbling: they can't steer, so must always get a fair swing
+    const stumbling = (this.stumbleEnd.get(p.slot) ?? 0) > this.t;
+    return AI[this.cfg.difficulty].speed * (stumbling ? OFF_BALANCE.slow : 1);
   }
 
   private get server(): Player {
@@ -413,11 +454,12 @@ export class Match {
     const ball = s.ball.pos;
     if (teamOfZ(ball.z) !== p.team) return; // can't happen for a latched contact; kept as a guard
     if (!inReach(s.pos[this.players.indexOf(p)]!, ball, REACH_SLACK.human)) return; // the run fell short
+    const smash = this.lastKind === 'offBalance' && sw.power >= SMASH_POWER;
     const res = resolveHit(
-      { dt: sw.dt, power: sw.power, side: sw.side, expectedSide: o.expectedSide, shot: sw.shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode, ...(sw.lane ? { lane: sw.lane } : {}) },
+      { dt: sw.dt, power: sw.power, side: sw.side, expectedSide: o.expectedSide, shot: sw.shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode, ...(smash ? { smash: this.rng() < 0.5 ? -1 : 1 } : {}), ...(sw.lane ? { lane: sw.lane } : {}) },
       this.rng,
     );
-    if (res) this.launch(p, res, s.t, ev, false, sw.dt, sw.shot);
+    if (res) this.strike(p, res, s.t, sw.dt, smash ? 'smash' : sw.shot, ev);
   }
 
   private substep(ev: MatchEvent[]): void {
@@ -497,6 +539,9 @@ export class Match {
     this.lastLatch = null;
     this.attempted.clear();
     this.warnedEarly.clear();
+    this.lastKind = undefined;
+    this.weak.clear();
+    this.stumbleEnd.clear();
     this.pendingHuman = null;
     this.aiSwing = null;
     this.pendingMove = null;
@@ -575,6 +620,7 @@ export class Match {
     power: number,
     side: SwingSide,
     shot: ShotType,
+    smash: boolean,
     ev: MatchEvent[],
   ): void {
     const o = this.owner!;
@@ -585,22 +631,43 @@ export class Match {
     const slack = this.isAi(p.slot) ? REACH_SLACK.ai : REACH_SLACK.human;
     if (!inReach(s.pos[this.players.indexOf(p)]!, ball, slack)) return; // nowhere near the ball: a miss
     const res = resolveHit(
-      { dt, power, side, expectedSide: o.expectedSide, shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode },
+      { dt, power, side, expectedSide: o.expectedSide, shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode, ...(smash ? { smash: this.rng() < 0.5 ? -1 : 1 } : {}) },
       this.rng,
     );
-    if (res) this.launch(p, res, s.t, ev, false, dt, shot);
+    if (res) this.strike(p, res, s.t, dt, smash ? 'smash' : shot, ev);
+  }
+
+  /** `p` met the ball at `hitTime`: a stretched player's shot turns into a weak lob, unless the timing was perfect. */
+  private strike(p: Player, res: HitResult, hitTime: number, dt: number, shot: ShotType | 'smash', ev: MatchEvent[]): void {
+    const strained = this.owner?.strain ?? 0;
+    const again = this.weak.delete(p.slot);
+    // Set up by a weak lob and stretched again, the AI is beaten, however good its timing: that is how a rally is won.
+    if (again && this.isAi(p.slot) && strained > OFF_BALANCE.run) return;
+    if (!isOffBalance(strained, res.quality)) {
+      const saved = this.lastKind === 'smash' && res.quality === 'perfect';
+      this.launch(p, res, hitTime, ev, false, dt, shot, shot === 'smash' ? 'smash' : saved ? 'save' : undefined);
+      return;
+    }
+    this.weak.add(p.slot);
+    this.stumbleEnd.set(p.slot, hitTime + OFF_BALANCE.stumble);
+    const from = res.launch.pos;
+    // Set up and stretched again, a person needs perfect timing to survive: this one goes into the net.
+    const target = again ? netTarget(from) : weakTarget(from, p.team, this.isAi(p.slot) ? 'ai' : this.cfg.pair ? 'pair' : 'human', this.rng);
+    this.launch(p, { ...res, target, launch: again ? solveLaunch(from, target, 'flat') : solveWeakLob(from, target) }, hitTime, ev, false, dt, again ? 'flat' : 'lob', 'offBalance');
   }
 
   /**
    * The ball left `p`'s racket at `hitTime`: reset the flight, latch the receiving owner once, then
    * fast-forward the new flight to now (a late-arriving swing must not make the ball jump back).
    */
-  private launch(p: Player, res: HitResult, hitTime: number, ev: MatchEvent[], serve: boolean, dt: number, shot: ShotType | 'serve'): void {
-    this.cfg.log?.struck({ slot: p.slot, ai: this.isAi(p.slot), at: hitTime, serve, shot, quality: res.quality, timing: dt, target: res.target });
+  private launch(p: Player, res: HitResult, hitTime: number, ev: MatchEvent[], serve: boolean, dt: number, shot: ShotType | 'smash' | 'serve', kind?: HitKind): void {
+    this.cfg.log?.struck({ slot: p.slot, ai: this.isAi(p.slot), at: hitTime, serve, shot, quality: res.quality, timing: dt, target: res.target, ...(kind ? { kind } : {}) });
+    this.lastKind = kind;
+    this.lastShot = shot;
     this.ball = res.launch;
     this.landing = this.findLanding(res.launch, hitTime, p.team === 0 ? 1 : 0);
     const { pos, vel } = res.launch;
-    ev.push({ type: 'hit', slot: p.slot, quality: res.quality, timing: res.timing, pos: { ...pos }, serve, speed: Math.hypot(vel.x, vel.y, vel.z) });
+    ev.push({ type: 'hit', slot: p.slot, quality: res.quality, timing: res.timing, pos: { ...pos }, serve, speed: Math.hypot(vel.x, vel.y, vel.z), ...(kind ? { kind } : {}) });
     this.flight.launch(p.team, hitTime, this.ball, serve ? serveSide(this.score) : null);
     this.history = [];
     this.aiSwing = null;
@@ -612,7 +679,8 @@ export class Match {
     this.pendingMove = null;
 
     const receivers = this.players.filter((q) => q.team !== p.team);
-    const pick = chooseOwner(receivers, this.ball, serve); // nobody volleys a serve
+    let pick = this.cfg.pair ? this.pairOwner(receivers, serve, strainFree(shot, kind)) : null;
+    pick ??= chooseOwner(receivers, this.ball, serve); // nobody volleys a serve
     for (const q of this.players) q.target = homePosition(q);
     if (pick) this.latch(pick.player.slot, hitTime, pick.contact, serve);
 
@@ -620,6 +688,31 @@ export class Match {
     for (let i = 0; i < steps && (this.phase === 'rally' || this.phase === 'toss'); i++) {
       this.advance(hitTime + i * PHYS.dt, ev);
     }
+  }
+
+  /**
+   * Solo 2v2: who plays the ball. One person can't react to a volley at the net, so it is left for their other
+   * player; so is a ball that would stretch the first one (a run over `easy` m) when the other is there almost as
+   * soon. The AI pair sends whoever really gets there, not the one at the net for a ball already past them.
+   */
+  private pairOwner(receivers: Player[], serve: boolean, easy: number): ReturnType<typeof chooseOwner> {
+    const pick = (limits: Limits) => chooseOwner(receivers, this.ball!, serve, limits);
+    if (receivers[0]!.team === 1) {
+      // A weak lob is left to bounce for the back player: smashed out of the air at the net, it was back in 0.45 s.
+      const back = receivers.filter((q) => q.role === 'back');
+      const smasher = this.lastKind === 'offBalance' ? chooseOwner(back, this.ball!) : null;
+      if (smasher) return smasher;
+      const ai = AI[this.cfg.difficulty];
+      return pick({ delay: ai.reaction, speed: ai.speed });
+    }
+    for (const minTime of PAIR_TIMES) {
+      const first = pick({ minTime });
+      if (!first) continue;
+      if (dist2D(first.player.pos, first.contact.pos) <= easy) return first;
+      const other = pick({ minTime, maxRun: easy });
+      return other && other.player !== first.player && other.contact.time <= first.contact.time + PAIR_COVER ? other : first;
+    }
+    return null;
   }
 
   /** Where `launch` first bounces on `team`'s side, or null if it comes down before that. */
@@ -634,15 +727,16 @@ export class Match {
   }
 
   private latch(slot: number, hitTime: number, contact: Contact, serve: boolean): void {
+    const op = this.player(slot)!;
     const o: Latch = {
       slot,
       contactTime: hitTime + contact.time,
       expectedSide: contact.expectedSide,
       pos: contact.pos,
+      strain: strain(dist2D(op.pos, contact.pos), this.lastShot, this.lastKind),
     };
     this.owner = o;
     this.lastLatch = o;
-    const op = this.player(slot)!;
     this.cfg.log?.faced({ slot, ai: this.isAi(slot), since: hitTime, at: o.contactTime, run: Math.max(0, dist2D(op.pos, contact.pos) - MOVE.reach), height: contact.pos.y });
     const fore = op.team === 0 ? 1 : -1;
     const offset = (contact.expectedSide === 'fore' ? -fore : fore) * MOVE.reach;
@@ -668,7 +762,7 @@ export class Match {
   }
 
   private logPlan(a: AiSwing): void {
-    this.cfg.log?.planned({ slot: a.slot, timing: a.dt, shot: a.shot, fooled: false });
+    this.cfg.log?.planned({ slot: a.slot, timing: a.dt, shot: a.smash ? 'smash' : a.shot, fooled: false });
   }
 
   private applyPendingMove(): void {
@@ -678,9 +772,9 @@ export class Match {
   }
 
   private scheduleAi(o: Latch): AiSwing {
-    const plan = planAiSwing(this.cfg.difficulty, this.rng, o.pos.z);
+    const plan = planAiSwing(this.cfg.difficulty, this.rng, o.pos.z, this.lastKind === 'offBalance', o.strain > OFF_BALANCE.run);
     const at = Math.max(o.contactTime + plan.timingOffset, this.t);
-    this.aiSwing = { slot: o.slot, at, dt: at - o.contactTime, power: plan.power, shot: plan.shot, deferred: false };
+    this.aiSwing = { slot: o.slot, at, dt: at - o.contactTime, power: plan.power, shot: plan.shot, smash: plan.smash, deferred: false };
     return this.aiSwing;
   }
 
@@ -705,7 +799,7 @@ export class Match {
       return;
     }
     this.aiSwing = null;
-    this.tryHit(p, this.t, a.deferred ? this.t - o.contactTime : a.dt, a.power, 'auto', a.shot, ev);
+    this.tryHit(p, this.t, a.deferred ? this.t - o.contactTime : a.dt, a.power, 'auto', a.shot, a.smash, ev);
   }
 
   /** Step the ball in flight from time `t` and act on what the rules decide. */

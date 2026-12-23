@@ -20,15 +20,19 @@ export class MatchSession {
   private current: GameView;
   /** Match time in ms: advances only while the loop runs, so a hidden tab doesn't burn the takeover wait. */
   private clock = 0;
+  /** Solo 2v2: which of the two players the phone last swung for, or is about to. */
+  private acting = 0;
 
   /** `names`: the human player in each slot. */
   constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
     this.match = game.createMatch(cfg);
     this.slots = cfg.mode === 'doubles' ? [0, 1, 2, 3] : [0, 2];
-    const humans = this.slots.filter((s) => cfg.controllers[s] === 'human');
+    // In solo 2v2 the phone in slot 0 also plays slot 1: it leaves, returns and is asked to serve for both.
+    const humans = this.slots.filter((s) => cfg.controllers[s] === 'human' && this.phoneSlot(s) === s);
     this.takeover = new Takeover(humans);
     for (const s of humans) this.names.set(s, names[s] ?? `Player ${s + 1}`);
     this.current = this.match.view;
+    this.acting = this.current.serveWaitSlot === 1 ? 1 : 0;
   }
 
   get view(): GameView {
@@ -40,11 +44,20 @@ export class MatchSession {
   }
 
   isHuman(slot: number): boolean {
-    return this.takeover.isHuman(slot);
+    return this.takeover.isHuman(this.phoneSlot(slot));
+  }
+
+  /** The slot of the phone that plays `slot`. */
+  phoneSlot(slot: number): number {
+    return this.cfg.pair && slot === 1 ? 0 : slot;
   }
 
   input(slot: number, i: PlayerInput): void {
-    if (this.inMatch(slot)) this.match.input(slot, i);
+    if (this.inMatch(slot)) this.match.input(this.cfg.pair && slot === 0 ? this.acting : slot, i);
+  }
+
+  private setController(slot: number, c: 'human' | 'ai'): void {
+    for (const s of this.slots) if (this.phoneSlot(s) === slot) this.match.setController(s, c);
   }
 
   /** The phone holding `slot` disconnected. */
@@ -64,11 +77,14 @@ export class MatchSession {
 
   step(dt: number, nowMs?: number): GameEvent[] {
     this.clock += dt * 1000;
-    for (const s of this.takeover.tick(this.clock)) this.match.setController(s, 'ai');
+    for (const s of this.takeover.tick(this.clock)) this.setController(s, 'ai');
     this.match.setPaused(this.takeover.paused);
-    for (const s of this.takeover.promote(this.current.atServeBoundary)) this.match.setController(s, 'human');
+    for (const s of this.takeover.promote(this.current.atServeBoundary)) this.setController(s, 'human');
     const events = this.match.step(dt, nowMs);
     this.current = this.match.view;
+    // Kept while the ball is with the other side, for a swing still on its way.
+    const next = this.current.serveWaitSlot ?? this.current.contact?.slot;
+    if (next === 0 || next === 1) this.acting = next;
     return events;
   }
 
@@ -93,7 +109,7 @@ export class MatchSession {
       };
     }
     const wait = this.waitingFor();
-    const serve = !wait && mine !== null && v.serveWaitSlot === mine && this.isHuman(mine);
+    const serve = !wait && mine !== null && v.serveWaitSlot !== null && this.phoneSlot(v.serveWaitSlot) === mine && this.isHuman(mine);
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;
     else if (mine === null) banner = 'Watching';

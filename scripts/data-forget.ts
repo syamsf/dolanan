@@ -10,7 +10,7 @@ const wanted = args.find((a) => !a.startsWith('--')) ?? '';
 
 await withDb(async (pool) => {
   const { rows } = await pool.query<{ phone_id: string; name: string; model: string | null; matches: number; runs: number }>(
-    `SELECT phone_id, name, model, (SELECT count(*)::int FROM match_players m WHERE m.phone_id = p.phone_id) AS matches,
+    `SELECT phone_id, name, model, (SELECT count(DISTINCT match_id)::int FROM match_players m WHERE m.phone_id = p.phone_id) AS matches,
             (SELECT count(*)::int FROM calibration_runs r WHERE r.phone_id = p.phone_id) AS runs
      FROM players p WHERE left(phone_id, length($1)) = $1 ORDER BY last_seen DESC`, [wanted],
   );

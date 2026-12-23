@@ -49,7 +49,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .field-title { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--soft); }
 .field { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; }
 .seg { display: flex; gap: 8px; }
-.seg .btn { flex: 1; }
+.seg .btn { flex: 1; white-space: nowrap; padding-inline: 10px; }
 .seg-slot { display: contents; }
 .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .slot { border: 3px solid; border-radius: 12px; padding: 6px 12px; background: #fff; }

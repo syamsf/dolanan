@@ -2,7 +2,7 @@ import type { Queryable } from './db.ts';
 
 /** Fewer than this many and a share says little. */
 const ENOUGH = 30;
-/** What scripts/badminton-balance.ts assumes about a player: the spread of their timing, ms. */
+/** What scripts/balance.ts assumes about a player: the spread of their timing, ms. */
 const ASSUMED_SPREAD = 90;
 /** A swing further than this from the ideal moment was hardly meant for that ball, ms. */
 const MEANT_MS = 600;
@@ -49,7 +49,7 @@ export async function report(db: Queryable): Promise<string> {
     const who = phone
       ? `${phone.name} \u00b7 ${phone.model ?? 'unknown phone'} \u00b7 ID ${String(g.who).slice(0, 8)}`
       : g.who === 'keyboard' ? 'Keyboard' : 'Removed phones';
-    out.push('', `=== ${who} \u00b7 ${title(g.game)} ${g.mode} against ${g.level === 'people' ? 'people' : `${title(g.level)} AI`} ===`);
+    out.push('', `=== ${who} \u00b7 ${title(g.game)} ${g.mode === 'solo2v2' ? 'solo 2v2' : g.mode} against ${g.level === 'people' ? 'people' : `${title(g.level)} AI`} ===`);
     /** Their own shots (not the AI's while it stood in), for this group. */
     const mine = `FROM player_shots WHERE ${group} AND NOT by_ai`;
 
@@ -61,7 +61,7 @@ export async function report(db: Queryable): Promise<string> {
               count(*) FILTER (WHERE felt = 'easy') AS easy, count(*) FILTER (WHERE felt = 'right') AS fair, count(*) FILTER (WHERE felt = 'hard') AS hard
        FROM player_matches
        CROSS JOIN LATERAL (SELECT count(*) AS n, count(*) FILTER (WHERE winner_team = team) AS won FROM points WHERE points.match_id = player_matches.match_id) p
-       WHERE ${group} GROUP BY 1, 2 ORDER BY min(started_at)`, key,
+       WHERE ${group} AND main GROUP BY 1, 2 ORDER BY min(started_at)`, key,
     );
     for (const r of results) {
       line(`Settings ${r.rules_id}`, `from ${r.since}, matches to ${r.length} ${g.game === 'tennis' ? 'games' : 'points'}`);
@@ -96,17 +96,18 @@ export async function report(db: Queryable): Promise<string> {
     const ends = await all(
       `SELECT won, how, count(*) AS n, sum(count(*)) OVER (PARTITION BY won) AS total FROM (
          SELECT p.winner_team = pm.team AS won, CASE
-           WHEN last.team = pm.team AND p.winner_team = pm.team THEN CASE WHEN last.slot <> pm.slot THEN 'partner' WHEN l.by_ai THEN 'standin' ELSE COALESCE(l.kind, l.shot) END
+           WHEN last.team = pm.team AND p.winner_team = pm.team THEN CASE WHEN last.slot <> pm.slot AND NOT for_two THEN 'partner' WHEN l.by_ai THEN 'standin' ELSE COALESCE(l.kind, l.shot) END
            WHEN p.winner_team = pm.team THEN 'rival'
-           WHEN last.team = pm.team THEN CASE WHEN last.slot <> pm.slot THEN 'partner' WHEN l.by_ai THEN 'standin' ELSE p.reason END
+           WHEN last.team = pm.team THEN CASE WHEN last.slot <> pm.slot AND NOT for_two THEN 'partner' WHEN l.by_ai THEN 'standin' ELSE p.reason END
            WHEN f.outcome = 'hit' OR f.outcome IS NULL THEN 'unreachable'
-           WHEN f.slot <> pm.slot THEN 'partner' WHEN f.by_ai THEN 'standin' ELSE f.outcome END AS how
+           WHEN f.slot <> pm.slot AND NOT for_two THEN 'partner' WHEN f.by_ai THEN 'standin' ELSE f.outcome END AS how
          FROM player_matches pm
+         CROSS JOIN LATERAL (SELECT pm.mode = 'solo2v2' AS for_two) one -- they swing for the partner too
          JOIN points p ON p.match_id = pm.match_id
          LEFT JOIN match_players last ON last.match_id = p.match_id AND last.slot = p.last_slot
          LEFT JOIN LATERAL (SELECT * FROM shots WHERE match_id = p.match_id AND point_no = p.no AND outcome <> 'stray' ORDER BY no DESC LIMIT 1) f ON true
          LEFT JOIN LATERAL (SELECT * FROM shots WHERE match_id = p.match_id AND point_no = p.no AND outcome = 'hit' ORDER BY no DESC LIMIT 1) l ON true
-         WHERE ${group}) x
+         WHERE ${group} AND main) x
        GROUP BY 1, 2 ORDER BY 1, 3 DESC, 2`, key,
     );
     for (const r of ends) line(`${r.won ? 'Won' : 'Lost'}: ${ENDS[String(r.how)] ?? r.how}`, share(r.n, r.total));
@@ -135,7 +136,7 @@ export async function report(db: Queryable): Promise<string> {
     if (d!.mid !== null) line('Swing delay', `${d!.mid} ms, one in twenty over ${d!.high} ms`);
     const [m] = await all(
       `SELECT sum(disconnects) AS drops, round(percentile_cont(0.5) WITHIN GROUP (ORDER BY fps_median)) AS fps, round(min(fps_low)) AS low
-       FROM player_matches WHERE ${group}`, key,
+       FROM player_matches WHERE ${group} AND main`, key,
     );
     line('Connection lost', `${n(m!.drops)} times`);
     if (m!.fps !== null) line('Picture', `${m!.fps} frames a second, ${m!.low} at the worst`);
@@ -157,16 +158,14 @@ export async function report(db: Queryable): Promise<string> {
     line('No swing, with time to', share(slow!.unseen, slow!.n));
     if (g.game === 'tennis') line('Serve swings off the toss', share(c!.missed_serves, c!.serves));
 
-    if (g.game === 'badminton') {
-      head('7. Drops, chances and saves');
-      for (const r of await all(`SELECT kind, count(*) AS n, count(*) FILTER (WHERE won) AS won ${mine} AND outcome = 'hit' AND kind IS NOT NULL GROUP BY 1 ORDER BY 2 DESC`, key)) {
-        line(`${title(r.kind === 'offBalance' ? 'off balance' : r.kind)}, point won`, share(r.won, r.n));
-      }
-      const [ch] = await all(`SELECT count(*) AS n, count(*) FILTER (WHERE won) AS won ${mine} AND faced_kind = 'offBalance'`, key);
-      line('Chance, point won', share(ch!.won, ch!.n));
-      const [b] = await all(`SELECT count(*) AS n, count(*) FILTER (WHERE shot = 'drop') AS drops ${mine} AND drop_button AND outcome = 'hit' AND NOT serve`, key);
-      line('Drop button gave a drop', share(b!.drops, b!.n));
+    head('7. Set-ups: chances, smashes and saves');
+    for (const r of await all(`SELECT kind, count(*) AS n, count(*) FILTER (WHERE won) AS won ${mine} AND outcome = 'hit' AND kind IS NOT NULL GROUP BY 1 ORDER BY 2 DESC`, key)) {
+      line(`${title(r.kind === 'offBalance' ? 'off balance' : r.kind)}, point won`, share(r.won, r.n));
     }
+    const [ch] = await all(`SELECT count(*) AS n, count(*) FILTER (WHERE won) AS won ${mine} AND faced_kind = 'offBalance'`, key);
+    line('Chance, point won', share(ch!.won, ch!.n));
+    const [b] = g.game !== 'badminton' ? [] : await all(`SELECT count(*) AS n, count(*) FILTER (WHERE shot = 'drop') AS drops ${mine} AND drop_button AND outcome = 'hit' AND NOT serve`, key);
+    if (b) line('Drop button gave a drop', share(b.drops, b.n));
   }
 
   const ai = await all(
@@ -181,10 +180,8 @@ export async function report(db: Queryable): Promise<string> {
     head(`${title(r.game)}, ${title(r.difficulty)}, settings ${r.rules_id}`);
     line('Balls returned', share(r.hit, r.n));
     line('Timing drawn', `${r.spread} ms`);
-    if (r.game === 'badminton') {
-      line('Returns that were smashes', share(r.smashes, r.hit));
-      line('Drops that fooled it', share(r.fooled, r.drops));
-    }
+    line('Returns that were smashes', share(r.smashes, r.hit));
+    if (r.game === 'badminton') line('Drops that fooled it', share(r.fooled, r.drops));
   }
   return out.join('\n').trimStart();
 }

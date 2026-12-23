@@ -147,7 +147,7 @@ function switchGame(id: string): void {
   if (!next || next.id === game.id) return;
   game = next;
   lobby.setGame(next.id, next.defaultLength);
-  const mode = modeForGame(lobby.mode, next.calibration !== undefined);
+  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true);
   if (mode !== lobby.mode) lobby.setMode(mode);
   renderer.setGame(next.createScene());
   session = aiSession();
@@ -172,6 +172,7 @@ function lobbyModel(): LobbyModel {
     bench: lobby.bench().map((p) => p.name),
     canStart: lobby.canStart(),
     calibrate: game.calibration !== undefined,
+    pair: game.soloPair === true,
   };
 }
 
@@ -199,13 +200,13 @@ function startMatch(): void {
 /** Keep a record of the match about to begin (what is in it: src/shared/matchData.ts). */
 function startRecord(cfg: GameConfig): NonNullable<typeof record> {
   const players = Object.keys(cfg.controllers).map(Number).sort((a, b) => a - b).map((slot): RecordedPlayer => {
-    const p = cfg.controllers[slot] === 'human' ? lobby.players().find((q) => q.slot === slot) : undefined;
+    const p = cfg.controllers[slot] === 'human' ? lobby.players().find((q) => q.slot === (cfg.pair && slot === 1 ? 0 : slot)) : undefined;
     if (!p) return { slot, kind: 'ai', phoneId: null, name: 'AI', aim: null };
     if (isKeyboard(p.clientId)) return { slot, kind: 'keyboard', phoneId: null, name: p.name, aim: null };
     return { slot, kind: 'phone', phoneId: p.clientId, name: p.name, aim: aims.get(game.id, p.clientId) };
   });
   const { mode, length, difficulty, seed } = cfg;
-  const recorder = new MatchRecorder({ game: game.id, mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null, players });
+  const recorder = new MatchRecorder({ game: game.id, mode: cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null, players });
   const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };
@@ -515,7 +516,7 @@ window.addEventListener('keydown', (e) => {
 // ---- loop -----------------------------------------------------------------------
 
 function onEvents(events: GameEvent[]): void {
-  const callout = callouts.take(events, session.view.atServeBoundary, !DEMO && lobby.mode === 'solo');
+  const callout = callouts.take(events, session.view.atServeBoundary, !DEMO && (lobby.mode === 'solo' || lobby.mode === 'solo2'));
   if (callout !== null) hud.toast(callout);
   sfx.setRally(callouts.rally);
   for (const e of events) {
@@ -524,7 +525,7 @@ function onEvents(events: GameEvent[]): void {
       case 'hit': {
         sfx.hit(e.quality, e.hard);
         addLabel(e.label, labelLook(e), e.slot);
-        const phone = lobby.players().find((q) => q.slot === e.slot && q.connected);
+        const phone = lobby.players().find((q) => q.slot === session.phoneSlot(e.slot) && q.connected);
         if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality, ...(e.kind ? { kind: e.kind } : {}) });
         break;
       }

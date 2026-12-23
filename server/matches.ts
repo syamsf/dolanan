@@ -43,6 +43,7 @@ ${columns(SHOT)},
   FOREIGN KEY (match_id, point_no) REFERENCES points ON DELETE CASCADE
 );
 -- Each player's side of each match. \`who\` tells two phones with one name apart; every keyboard player is 'keyboard'.
+-- In solo 2v2 one phone has two slots: \`main\` is true for only one of them, for counting matches.
 -- \`level\` is the AI level they played against, or 'people' when someone was on the other side.
 DROP VIEW IF EXISTS player_shots;
 DROP VIEW IF EXISTS player_matches;
@@ -50,7 +51,7 @@ CREATE VIEW player_matches AS
 SELECT mp.match_id, mp.slot, mp.team, mp.kind AS player, CASE mp.kind WHEN 'phone' THEN COALESCE(mp.phone_id, 'removed') ELSE mp.kind END AS who,
        m.game, m.mode, m.length, m.difficulty, left(md5(m.rules::text), 6) AS rules_id, m.game_version, m.started_at, m.ended, m.winner,
        CASE WHEN EXISTS (SELECT 1 FROM match_players o WHERE o.match_id = mp.match_id AND o.team <> mp.team AND o.kind <> 'ai') THEN 'people' ELSE m.difficulty END AS level,
-       mp.disconnects, mp.felt, m.fps_median, m.fps_low
+       mp.disconnects, mp.felt, m.fps_median, m.fps_low, m.mode <> 'solo2v2' OR mp.slot <> 1 AS main
 FROM match_players mp JOIN matches m ON m.id = mp.match_id;
 -- Every shot with its match, player and point, for the report and for your own questions. \`won\`: their side won the point.
 CREATE VIEW player_shots AS

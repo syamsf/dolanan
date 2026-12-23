@@ -17,6 +17,8 @@ export interface GameConfig {
   mode: 'singles' | 'doubles';
   length: number;
   controllers: Record<number, 'human' | 'ai'>;
+  /** Solo 2v2: one person swings for both players of team 0. */
+  pair?: boolean;
   difficulty: Difficulty;
   seed: number;
   /** Told what happens, for the record; it never changes the match. */
@@ -123,6 +125,8 @@ export interface Game {
   createScene(): GameScene;
   /** The phone shows a drop-shot button. */
   dropShot?: true;
+  /** One person can play for a whole pair against two AI players. */
+  soloPair?: true;
   /** The AI settings and tuning numbers a match at this level is played with, for the record. */
   tuning?: (d: Difficulty) => unknown;
   /** Guided calibration for this game, if it has one. */

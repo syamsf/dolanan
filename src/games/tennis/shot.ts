@@ -35,6 +35,8 @@ export interface HitInput {
   mode: CourtMode;
   /** The player's learned aim (core/aim.ts): picks the direction instead of timing. */
   lane?: Lane;
+  /** Hit a weak lob down hard, whatever `shot` says: towards this sideline (-1 or 1) unless a lane is given. */
+  smash?: -1 | 1;
 }
 
 export interface HitResult {
@@ -61,6 +63,10 @@ const DEPTH: Record<ShotType, [number, number]> = {
   slice: [5.0, 9.0],
   lob: [9.0, 11.2],
 };
+
+/** A smash skims the net, and a weak lob is a short one that hangs. */
+export const SMASH = { shape: { clearance: 0.12, spin: 0.3 }, depth: [8, 10], cap: 44 } as const;
+const WEAK_LOB: Shape = { apex: 5.0, spin: 0 };
 
 /** Where each lane sends the ball across the court: the hitter's left, middle or right. */
 const LANE_X: Record<Lane, number> = { left: -1, middle: 0, right: 1 };
@@ -95,9 +101,10 @@ export function resolveHit(h: HitInput, rng: Rng): HitResult | null {
   const s = Math.abs(h.hitPos.x) < 0.5 ? (h.expectedSide === 'fore' ? foreSign : -foreSign) : Math.sign(h.hitPos.x);
   let x = h.lane
     ? foreSign * LANE_X[h.lane] * LANE_REACH * (halfWidth - 0.6)
+    : h.smash ? h.smash * LANE_REACH * (halfWidth - 0.6)
     : s * clamp(h.dt / 0.15, -1, 1) * (halfWidth - 0.6);
 
-  const [d0, d1] = DEPTH[h.shot];
+  const [d0, d1] = h.smash ? SMASH.depth : DEPTH[h.shot];
   let depth = lerp(d0, d1, power);
   if (power > 0.9 && quality !== 'perfect') depth += 1.5;
 
@@ -111,7 +118,7 @@ export function resolveHit(h: HitInput, rng: Rng): HitResult | null {
     quality,
     timing: timingOf(h.dt, HIT.perfect),
     target,
-    launch: solveShape(h.hitPos, target, SHAPES[h.shot], SPEED_CAP.rally),
+    launch: h.smash ? solveShape(h.hitPos, target, SMASH.shape, SMASH.cap) : solveShape(h.hitPos, target, SHAPES[h.shot], SPEED_CAP.rally),
   };
 }
 
@@ -150,6 +157,9 @@ export function resolveServe(
 export function solveLaunch(from: Vec3, target: Vec3, shot: ShotType): Ball {
   return solveShape(from, target, SHAPES[shot], SPEED_CAP.rally);
 }
+
+/** The launch of an off-balance player's short lob. */
+export const solveWeakLob = (from: Vec3, target: Vec3): Ball => solveShape(from, target, WEAK_LOB, SPEED_CAP.rally);
 
 // ---------------------------------------------------------------------------
 // Solver

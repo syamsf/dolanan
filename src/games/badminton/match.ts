@@ -52,7 +52,7 @@ const SERVE = {
 const REACH_SLACK = { human: 2.0, ai: 1.0 } as const;
 /** ... and within the hitting heights widened by this. */
 const HEIGHT_SLACK = 0.1;
-const LENGTHS = [11, 15, 21] as const;
+const LENGTHS = [5, 11, 15, 21] as const;
 /** The AI aims as tennis's does: with this chance per difficulty it swings deliberately early or late by `offset`. */
 export const AI_AIM = { prob: { easy: 0, normal: 0.3, hard: 0.7 }, offset: 0.12 } as const;
 /** An AI's smash is announced at most this long before it swings, s. */

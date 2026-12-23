@@ -60,6 +60,23 @@ describe('gameConfigFrom', () => {
     l.setGame('tennis', 2);
     expect(gameConfigFrom(l, 1).length).toBe(2);
   });
+  it('solo 2v2 is a doubles match with one phone for both of its players', () => {
+    const l = new Lobby();
+    l.join('c1', 'Ann');
+    l.setMode('solo2');
+    expect(l.canStart().ok).toBe(false); // still setting up
+    l.setReady('c1', true);
+    expect(l.canStart()).toEqual({ ok: true });
+    expect(gameConfigFrom(l, 1)).toMatchObject({ mode: 'doubles', pair: true, controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' } });
+    expect(slotCards(l, () => 20).map((c) => [c.kind, c.label])).toEqual([['human', 'Ann'], ['human', 'Ann'], ['ai', 'AI'], ['ai', 'AI']]);
+    expect(teamNames(l)).toEqual(['Ann', 'AI']);
+    expect(cameraFor('solo2')).toBe('broadcast');
+    l.join('c2', 'Bo');
+    expect(l.bench().map((p) => p.name)).toEqual(['Bo']);
+    expect(l.canStart().ok).toBe(false);
+    l.setMode('doubles');
+    expect(gameConfigFrom(l, 1)).not.toHaveProperty('pair');
+  });
   it('versus maps to singles; doubles fills the empty slots with AI', () => {
     const l = new Lobby();
     l.setMode('versus');
@@ -139,17 +156,19 @@ describe('lobbyState', () => {
 
 describe('modeForGame', () => {
   it('falls back from calibrate to solo when the game has no calibration', () => {
-    expect(modeForGame('calibrate', false)).toBe('solo');
-    expect(modeForGame('calibrate', true)).toBe('calibrate');
-    expect(modeForGame('doubles', false)).toBe('doubles');
-    expect(modeForGame('versus', true)).toBe('versus');
+    expect(modeForGame('calibrate', false, true)).toBe('solo');
+    expect(modeForGame('calibrate', true, false)).toBe('calibrate');
+    expect(modeForGame('solo2', true, false)).toBe('solo');
+    expect(modeForGame('solo2', true, true)).toBe('solo2');
+    expect(modeForGame('doubles', false, false)).toBe('doubles');
+    expect(modeForGame('versus', true, false)).toBe('versus');
   });
   it('with Lobby.setMode keeps P1 seated and the rest on the bench', () => {
     const l = new Lobby();
     l.setMode('calibrate');
     l.join('c1', 'A');
     l.join('c2', 'B');
-    l.setMode(modeForGame(l.mode, false));
+    l.setMode(modeForGame(l.mode, false, false));
     expect(l.mode).toBe('solo');
     expect(l.players().map((p) => p.slot)).toEqual([0, -1]);
   });

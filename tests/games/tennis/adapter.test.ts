@@ -64,7 +64,7 @@ describe('tennis adapter', () => {
     const DT = 1 / 120;
     const solo = (seed: number) => tennisMatch({ mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed });
 
-    it('a swing when the contact reaches 0 is perfect: POWER SERVE from the toss, NICE! in a rally', () => {
+    it('a swing when the contact reaches 0 is perfect: POWER SERVE from the toss, NICE!, SMASH! or GREAT SAVE! in a rally', () => {
       const labels: string[] = [];
       for (const seed of [1, 2, 3, 4]) {
         const m = solo(seed);
@@ -85,7 +85,8 @@ describe('tennis adapter', () => {
           }
         }
       }
-      expect(new Set(labels)).toEqual(new Set(['POWER SERVE', 'NICE!']));
+      expect(labels).toEqual(expect.arrayContaining(['POWER SERVE', 'NICE!', 'SMASH!']));
+      expect(labels.filter((l) => !['POWER SERVE', 'NICE!', 'SMASH!', 'GREAT SAVE!'].includes(l))).toEqual([]);
     });
 
     it('the landing is the first bounce, and is gone after it', () => {
@@ -119,12 +120,23 @@ describe('tennis adapter', () => {
       expect(checked).toBeGreaterThan(15);
     });
 
-    it('never warns of a smash', () => {
-      const m = tennisMatch({ mode: 'singles', length: 1, controllers: {}, difficulty: 'hard', seed: 3 });
-      for (let i = 0; i < 120 * 40; i++) {
-        m.step(DT);
-        expect(m.view.threat).toBeNull();
+    it('warns of a smash only while someone is off balance, and only just before it', () => {
+      let warned = 0;
+      for (const seed of [1, 2, 3, 4]) {
+        const m = solo(seed);
+        for (let i = 0; i < 120 * 90 && m.view.winner === null; i++) {
+          const c = m.view.contact;
+          if (m.view.serveWaitSlot === 0) m.input(0, { kind: 'serveReady' });
+          if (c?.slot === 0 && !c.swung && c.inSec <= -0.1) m.input(0, { kind: 'swing', ageSec: 0, power: 0.7, side: 'auto' });
+          m.step(DT);
+          const { threat, chance } = m.view;
+          if (!threat) continue;
+          warned++;
+          expect(chance).toBe(threat.slot);
+          expect(threat.inSec).toBeLessThanOrEqual(0.55);
+        }
       }
+      expect(warned).toBeGreaterThan(60);
     });
   });
 });

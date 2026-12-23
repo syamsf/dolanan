@@ -1,7 +1,7 @@
 import type { Difficulty } from './types.ts';
 
-/** solo/versus map to GameConfig mode 'singles'; calibrate runs a calibration session for the phone in slot 0, not a match. */
-export type Mode = 'solo' | 'versus' | 'doubles' | 'calibrate';
+/** solo/versus map to GameConfig mode 'singles'; solo2 is one phone playing both of team 0 in a doubles match; calibrate runs a calibration session for the phone in slot 0, not a match. */
+export type Mode = 'solo' | 'solo2' | 'versus' | 'doubles' | 'calibrate';
 
 export interface LobbyPlayer {
   clientId: string;
@@ -20,13 +20,13 @@ export class Lobby {
 
   /** Slots a human may occupy in the current mode. */
   private assignable(): number[] {
-    if (this.mode === 'solo') return [0];
+    if (this.mode === 'solo' || this.mode === 'solo2') return [0];
     return this.activeSlots();
   }
 
   activeSlots(): number[] {
     if (this.mode === 'calibrate') return [0];
-    return this.mode === 'doubles' ? [0, 1, 2, 3] : [0, 2];
+    return this.mode === 'doubles' || this.mode === 'solo2' ? [0, 1, 2, 3] : [0, 2];
   }
 
   private holder(slot: number): LobbyPlayer | undefined {
@@ -121,7 +121,7 @@ export class Lobby {
   canStart(): { ok: boolean; reason?: string } {
     const connected = this.roster.filter((p) => p.connected);
     if (connected.length === 0) return { ok: false, reason: 'Scan the QR code to join' };
-    if (this.mode === 'solo') {
+    if (this.mode === 'solo' || this.mode === 'solo2') {
       const ok = connected.length === 1 && connected[0].slot === 0;
       if (!ok) return { ok, reason: 'Solo is for one player — pick Versus or Doubles' };
     } else if (this.mode === 'versus') {

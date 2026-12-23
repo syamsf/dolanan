@@ -53,6 +53,9 @@ export function servePosition(p: Player, side: ServeSide): Vec3 {
   return v3(serverX(p.team, side), 0, (p.team === 0 ? 1 : -1) * (COURT.halfLength + 0.5));
 }
 
+/** Contacts at least `minTime` s away, by a player who sets off after `delay` s, runs at `speed` m/s and goes at most `maxRun` m. */
+export interface Limits { minTime?: number; maxRun?: number; delay?: number; speed?: number }
+
 /**
  * Predict where `p` can hit the ball. Meant to be called right after a hit, before
  * the ball has bounced on the player's side: the first bounce there is treated as
@@ -60,9 +63,10 @@ export function servePosition(p: Player, side: ServeSide): Vec3 {
  * 'front' players take the earliest reachable contact (volleys allowed); 'back' and
  * 'single' players prefer a contact after the bounce: the first reachable one at or past the
  * bounce's apex, else the earliest reachable one. `noVolley` (serve returns) allows only contacts
- * after the bounce.
+ * after the bounce and
+ * `limits` narrows them further.
  */
-export function predictContact(ball: Ball, p: Player, noVolley = false): Contact | null {
+export function predictContact(ball: Ball, p: Player, noVolley = false, { minTime = 0, maxRun = Infinity, delay = 0, speed = MOVE.speed }: Limits = {}): Contact | null {
   const mode: CourtMode = p.role === 'single' ? 'singles' : 'doubles';
   let pre: Contact | null = null;
   let post: Contact | null = null;
@@ -73,12 +77,14 @@ export function predictContact(ball: Ball, p: Player, noVolley = false): Contact
   simulate(ball, LOOKAHEAD, (b, t, ev) => {
     const slot = bounces === 0 ? 'pre' : 'post';
     if (
+      t >= minTime &&
+      dist2D(p.pos, b.pos) <= maxRun &&
       (slot === 'pre' ? !pre && !noVolley : !post || (!postTop && b.vel.y <= 0)) &&
       teamOfZ(b.pos.z) === p.team &&
       (p.role !== 'front' || Math.abs(b.pos.z) >= FRONT_MIN_NET) &&
       b.pos.y >= MOVE.minHeight &&
       b.pos.y <= MOVE.maxHeight &&
-      Math.max(0, dist2D(p.pos, b.pos) - MOVE.reach) <= MOVE.speed * t
+      Math.max(0, dist2D(p.pos, b.pos) - MOVE.reach) <= speed * Math.max(0, t - delay)
     ) {
       const fore = p.team === 0 ? b.pos.x >= p.pos.x : b.pos.x <= p.pos.x;
       const c: Contact = { time: t, pos: { ...b.pos }, expectedSide: fore ? 'fore' : 'back' };
@@ -110,10 +116,11 @@ export function chooseOwner(
   teamPlayers: Player[],
   ball: Ball,
   noVolley = false,
+  limits: Limits = {},
 ): { player: Player; contact: Contact } | null {
   let best: { player: Player; contact: Contact } | null = null;
   for (const player of teamPlayers) {
-    const contact = predictContact(ball, player, noVolley);
+    const contact = predictContact(ball, player, noVolley, limits);
     if (!contact) continue;
     if (!best) {
       best = { player, contact };

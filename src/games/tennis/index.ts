@@ -1,10 +1,11 @@
-import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput as CoreInput } from '../../core/game.ts';
+import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type HitKind, type PlayerInput as CoreInput } from '../../core/game.ts';
 import type { ShotType } from '../../shared/protocol.ts';
 import { AI } from './ai.ts';
 import { tennisCalibration } from './calibration.ts';
 import { createTennisScene } from './render/scene.ts';
 import { Match, type MatchEvent, type MatchView, type PlayerInput } from './match.ts';
 import { teamPoints } from './scoring.ts';
+import { OFF_BALANCE, SMASH_POWER } from './pressure.ts';
 import { MOVE } from './players.ts';
 import { AIM, HIT, SERVE, SERVE_TIERS, SPEED_CAP, type Quality, type Timing } from './shot.ts';
 
@@ -17,6 +18,14 @@ export function timingText(quality: Quality, timing: Timing): string {
   if (timing === 'early') return 'EARLY';
   if (timing === 'late') return 'LATE';
   return 'WRONG SIDE';
+}
+
+const KIND_LABEL: Partial<Record<HitKind, string>> = { save: 'GREAT SAVE!', offBalance: 'OFF BALANCE' };
+
+function hitLabel(e: Extract<MatchEvent, { type: 'hit' }>): string {
+  if (e.serve && e.quality === 'perfect') return 'POWER SERVE';
+  if (e.kind === 'smash' && e.quality === 'perfect') return 'SMASH!';
+  return (e.kind && KIND_LABEL[e.kind]) ?? timingText(e.quality, e.timing);
 }
 
 const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
@@ -33,8 +42,9 @@ function toGameEvents(e: MatchEvent): GameEvent[] {
       const power = e.serve && e.quality === 'perfect';
       return [{
         type: 'hit', slot: e.slot, quality: e.quality, pos: e.pos,
-        label: power ? 'POWER SERVE' : timingText(e.quality, e.timing),
-        hard: e.serve ? power : e.speed >= HARD_HIT,
+        label: hitLabel(e),
+        hard: e.serve ? power : e.kind === 'smash' || (!e.kind && e.speed >= HARD_HIT),
+        ...(e.kind ? { kind: e.kind } : {}),
       }];
     }
     case 'swingMissed': return [e];
@@ -55,7 +65,7 @@ function toGameView(v: MatchView): GameView {
     serveWaitSlot: waiting ? v.serverSlot : null,
     atServeBoundary: waiting,
     paused: v.paused,
-    players: v.players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner })),
+    players: v.players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner, stumble: p.stumble })),
     scoreLabel: `${v.gamesLabel}  ${v.pointLabel}`,
     hudScore: { games: v.score.games, points: teamPoints(v.score), serving: v.serverSlot < 2 ? 0 : 1 },
     resultLabel: v.gamesLabel,
@@ -63,7 +73,8 @@ function toGameView(v: MatchView): GameView {
     ball: v.ballVisible && v.ball ? v.ball.pos : null,
     contact: v.contact,
     landing: v.landing,
-    threat: null,
+    threat: v.threat,
+    chance: v.chance,
     scene: v,
   };
 }
@@ -74,6 +85,7 @@ export function tennisMatch(cfg: GameConfig): GameMatch {
     mode: cfg.mode,
     gamesToWin: cfg.length as 1 | 2 | 3,
     controllers: cfg.controllers,
+    pair: cfg.pair,
     difficulty: cfg.difficulty,
     seed: cfg.seed,
     log: cfg.log,
@@ -95,9 +107,10 @@ export const tennisRules: GameRules = {
   defaultLength: 2,
   lengthTitle: 'Games',
   serve: 'toss',
+  soloPair: true,
   calibration: tennisCalibration,
   createMatch: tennisMatch,
-  tuning: (d) => ({ ai: AI[d], hit: HIT, serve: SERVE, serveTiers: SERVE_TIERS, speedCap: SPEED_CAP, aim: AIM, move: MOVE }),
+  tuning: (d) => ({ ai: AI[d], hit: HIT, serve: SERVE, serveTiers: SERVE_TIERS, speedCap: SPEED_CAP, aim: AIM, move: MOVE, offBalance: OFF_BALANCE, smashPower: SMASH_POWER }),
 };
 
 export const tennis: Game = { ...tennisRules, createScene: createTennisScene };

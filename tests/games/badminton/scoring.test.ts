@@ -9,7 +9,7 @@ import {
   type BScore,
 } from '../../../src/games/badminton/scoring.ts';
 
-const at = (target: 11 | 15 | 21, a: number, b: number, serving: 0 | 1 = 0): BScore => ({
+const at = (target: 5 | 11 | 15 | 21, a: number, b: number, serving: 0 | 1 = 0): BScore => ({
   ...createBScore(target, 'singles'),
   points: [a, b],
   servingTeam: serving,
@@ -36,6 +36,13 @@ describe('badminton scoring', () => {
     expect(rallyWon(at(11, 14, 14), 0).winner).toBe(0);
     expect(rallyWon(at(15, 20, 20), 0).winner).toBe(0);
     expect(rallyWon(at(15, 19, 19), 0).winner).toBeNull();
+  });
+
+  it('a quick match to 5: two clear, 7 at most', () => {
+    expect(rallyWon(at(5, 4, 3), 0).winner).toBe(0);
+    expect(rallyWon(at(5, 4, 4), 0).winner).toBeNull();
+    expect(rallyWon(at(5, 5, 4), 0).winner).toBe(0);
+    expect(rallyWon(at(5, 6, 6), 1).winner).toBe(1);
   });
 
   it('wins at target with a two point lead', () => {

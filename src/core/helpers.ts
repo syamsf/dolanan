@@ -27,9 +27,11 @@ export function latencyColor(rttMs: number | null): LatencyColor {
 
 export function gameConfigFrom(lobby: Lobby, seed: number): GameConfig {
   const controllers: Record<number, 'human' | 'ai'> = {};
-  for (const s of lobby.activeSlots()) controllers[s] = lobby.slotController(s);
+  const pair = lobby.mode === 'solo2';
+  for (const s of lobby.activeSlots()) controllers[s] = lobby.slotController(pair && s === 1 ? 0 : s);
   return {
-    mode: lobby.mode === 'doubles' ? 'doubles' : 'singles',
+    mode: lobby.mode === 'doubles' || pair ? 'doubles' : 'singles',
+    ...(pair ? { pair } : {}),
     length: lobby.length,
     controllers,
     difficulty: lobby.difficulty,
@@ -41,7 +43,7 @@ export function cameraFor(mode: Mode): 'solo' | 'broadcast' {
   return mode === 'solo' ? 'solo' : 'broadcast';
 }
 
-/** The two names on the scoreboard: the player and AI in solo, both players in versus, the teams in doubles. */
+/** The two names on the scoreboard: the player and AI in both solo modes, both players in versus, the teams in doubles. */
 export function teamNames(lobby: Lobby): [string, string] {
   if (lobby.mode === 'doubles') return [TEAM_NAME[0], TEAM_NAME[1]];
   const nameOf = (slot: number): string => lobby.players().find((p) => p.slot === slot)?.name ?? 'AI';
@@ -63,10 +65,10 @@ export function slotCards(lobby: Lobby, rttOf: (clientId: string) => number | nu
   const active = lobby.activeSlots();
   return [0, 1, 2, 3].map((slot) => {
     const team = slot < 2 ? 0 : 1;
-    const p = lobby.players().find((q) => q.slot === slot);
+    const p = lobby.players().find((q) => q.slot === (lobby.mode === 'solo2' && slot === 1 ? 0 : slot)); // one phone plays both
     if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)) };
     const on = active.includes(slot);
-    const ai = on && (lobby.mode === 'doubles' || (lobby.mode === 'solo' && slot === 2));
+    const ai = on && (lobby.mode === 'doubles' || (lobby.mode === 'solo' && slot === 2) || (lobby.mode === 'solo2' && slot >= 2));
     const kind = !on ? 'off' : ai ? 'ai' : 'empty';
     return { slot, team, label: kind === 'off' ? '\u2014' : ai ? 'AI' : 'Empty', kind, connected: true, ready: true, latency: 'none' };
   });
@@ -81,9 +83,9 @@ export function lobbyState(slot: number | null): Extract<HostToPhone, { type: 's
   };
 }
 
-/** The lobby mode after switching games: Calibrate falls back to Solo for a game without calibration. */
-export function modeForGame(mode: Mode, hasCalibration: boolean): Mode {
-  return mode === 'calibrate' && !hasCalibration ? 'solo' : mode;
+/** The lobby mode after switching games: one the new game doesn't offer (Calibrate, Solo 2v2) falls back to Solo. */
+export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean): Mode {
+  return (mode === 'calibrate' && !hasCalibration) || (mode === 'solo2' && !hasPair) ? 'solo' : mode;
 }
 
 /** What the calibration panel shows for `run` (`total`: the game's step count; `saved`: the save result text). */

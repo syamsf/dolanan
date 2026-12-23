@@ -85,6 +85,8 @@ export interface LobbyModel {
   canStart: { ok: boolean; reason?: string };
   /** The selected game has calibration, so the mode picker offers Calibrate. */
   calibrate: boolean;
+  /** ... and this one Solo 2v2. */
+  pair: boolean;
 }
 
 export interface LobbyHandlers {
@@ -108,7 +110,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
 
   const cards = el('div', 'slots');
   const bench = el('div', 'bench');
-  const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['versus', 'Versus'], ['doubles', 'Doubles'], ['calibrate', 'Calibrate']], h.onMode);
+  const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['solo2', 'Solo 2v2'], ['versus', 'Versus'], ['doubles', 'Doubles'], ['calibrate', 'Calibrate']], h.onMode);
   const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
   const game = el('div', 'seg-slot');
   const lengthSlot = el('div', 'seg-slot');
@@ -163,6 +165,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     ai.node.hidden = m.mode === 'calibrate'; // a calibration has no AI
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
     mode.show('calibrate', m.calibrate);
+    mode.show('solo2', m.pair);
     mode.set(m.mode);
     ai.set(m.difficulty);
     start.textContent = m.mode === 'calibrate' ? 'Start calibration' : 'Start match';

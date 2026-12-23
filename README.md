@@ -25,10 +25,11 @@ Press Start on the title screen to reach the lobby:
 
 - **QR code and room code.** Players join by scanning the code (see Phones below).
 - **Game.** Tennis or Badminton. The court behind the lobby changes with your pick.
-- **Mode.** Solo (you against the AI), Versus (one player per side) or Doubles (up to four).
+- **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
+  whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
   Calibrate runs a guided swing check instead of a match (see Calibrate below).
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
-- **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 11, 15 or 21
+- **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two).
 
 Each player card shows who is connected and a latency dot (green is good, red is laggy).
@@ -93,7 +94,7 @@ While you play, the screen helps with timing (never in demo mode):
   meets the inner ring: green is perfect, yellow is good. In tennis it also shows when to hit your
   serve toss.
 - **Landing spot.** A yellow mark on your side shows where the shot will come down.
-- **Smash warning** (badminton). A red triangle shows above an AI opponent about to smash.
+- **Smash warning.** A red triangle shows above an AI opponent about to smash.
 
 ### Tennis
 
@@ -104,6 +105,10 @@ While you play, the screen helps with timing (never in demo mode):
   the first shot.
 - **Tilt picks the shot type.** Tilt the screen up for a lob, down for a slice. Held level, a
   gentle swing is a flat shot and a hard swing is topspin.
+- **Off balance.** A long run without perfect timing gives a short, weak lob. When the rival is off
+  balance you see "Chance! Smash it": any firm swing is then a smash towards one side. A lob leaves
+  time to run, so it never puts anyone off balance.
+- **Set up twice.** If you are stretched again right after a weak lob, only perfect timing saves you.
 - **Serve.** Flick the phone up to toss the ball, then swing.
 
 ### Badminton
@@ -234,6 +239,6 @@ Pick one:
 ```
 npm test           # unit tests
 npm run typecheck  # TypeScript
-npm run balance    # how often a simulated player beats the badminton AI (options in the script)
+npm run balance    # how often a simulated player beats the AI, in badminton or tennis (options in the script)
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```

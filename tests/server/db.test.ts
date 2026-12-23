@@ -221,6 +221,21 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     }
   });
 
+  it('counts a solo 2v2 match once, and both of its players as one person', async () => {
+    const { records, head: h } = play(tennisRules, 5, true, 'doubles', 'c1');
+    const both = { ...h, mode: 'solo2v2', players: h.players.map((p) => (p.slot === 1 ? { ...p, kind: 'phone', phone_id: 'c1', name: 'Sam' } : p)) };
+    // Their partner's shots, as if they had swung for it.
+    for (const r of records) await pgStore(pool).saveMatch({ id: id(1), age: 60, head: both, record: { ...r, shots: r.shots.map((s) => (s.slot === 1 ? { ...s, by_ai: false, ai: null } : s)) } }, new Map([['c1', { name: 'Sam' }]]), null);
+    const text = await report(pool);
+    expect(text.match(/^=== Sam.*$/gm)).toEqual(['=== Sam \u00b7 unknown phone \u00b7 ID c1 \u00b7 Tennis solo 2v2 against Normal AI ===']);
+    const me = text.split('=== The AI')[0]!;
+    expect(shares(me, 'matches won')[0]![1]).toBe(1);
+    expect(shares(me, 'points won')[0]![1]).toBe(records.length);
+    expect(me).not.toContain('by the partner');
+    expect([...shares(me, 'Won:'), ...shares(me, 'Lost:')].reduce((a, [part]) => a + part!, 0)).toBe(records.length);
+    expect(await forgetPhone(pool, 'c1')).toMatchObject({ matches: 1, shared: 0 });
+  });
+
   it('keeps matches between people apart from those against the AI', async () => {
     const store = pgStore(pool);
     const two = head({ ended: 'finished', winner: 0 });

@@ -46,7 +46,12 @@ rules and the look, not the structure).
   wins the rally. Without this rule, two Hard AIs played rallies of 130 hits.
 - The other side sees "Chance! Smash it". An AI smashes such a shot (Easy 50%, Normal 85%, Hard 95%).
 - A stumble never slows a human. They can't steer, so they must always get a fair swing at the next shot.
-- Tennis uses the same rule with a short lob. Its run limit must be measured first: the court is bigger.
+- Tennis uses the same rule with a short lob. Measured 2026-12-23 (`npm run balance -- tennis`):
+  - The run limit is **6.0 m**, a smash counts 3.5 m extra, and a lob never counts: it leaves time to run.
+  - A firm swing at a weak lob is a smash towards one side (your learned aim, or either). Before, tennis had no smash.
+  - A person set up twice running still gets a swing, but only perfect timing saves it; otherwise it goes
+    into the net. Without this, a sharp player and the Hard AI played rallies of 40 hits.
+  - Normal was far too easy (40 wins of 40 for an average player), so it is tuned to an even match.
 
 ### Drop shot (badminton)
 
@@ -81,7 +86,8 @@ Labels sit beside the player, never in the shuttle's path.
 ### Modes
 
 - **Tennis, solo 2v2:** you swing for both orange players; whoever the ball goes to hits it. An extra
-  choice in the lobby. 1v1 stays the default.
+  choice in the lobby. 1v1 stays the default. The ball goes to the player that leaves you 0.75 s to react
+  if either does: half the balls to the one at the net came within 0.48 s.
 - **Badminton, 5 points:** a quick match beside 11, 15 and 21, with the same win-by-two rule.
 
 ## Phone app
