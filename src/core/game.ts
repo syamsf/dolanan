@@ -34,6 +34,9 @@ export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging
  */
 export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSec: number; swung: boolean }
 
+/** The scoreboard, team A first. `games` is null in a sport without them. */
+export interface HudScore { games: [number, number] | null; points: [string, string]; serving: 0 | 1 }
+
 export interface GameView {
   phase: string;
   /** Slot asked to serve now, else null. */
@@ -44,11 +47,12 @@ export interface GameView {
   players: CorePlayerView[];
   /** Phone score line. */
   scoreLabel: string;
-  /** The HUD's two score boxes. */
-  hudScore: [string, string];
+  hudScore: HudScore;
   /** Results screen score. */
   resultLabel: string;
   winner: 0 | 1 | null;
+  /** Where the ball or shuttle is, while there is one. */
+  ball: Vec3 | null;
   contact: ContactView | null;
   /** Where the shot in flight first comes down on the other side; null once down, or if it never gets there. */
   landing: { team: 0 | 1; pos: Vec3 } | null;
@@ -59,7 +63,8 @@ export interface GameView {
 }
 
 export type GameEvent =
-  | { type: 'hit'; slot: number; quality: Quality; label: string }
+  /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
+  | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3 }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   | { type: 'toast'; text: string }
   | { type: 'point'; team: 0 | 1 }
@@ -77,13 +82,15 @@ export interface GameMatch {
 export type SoundCue = 'bounce' | 'net';
 
 /**
- * The core plays the hit sound for `hit` (by quality) and the cheer for `point` itself;
+ * The core plays the hit sound for `hit` (by quality and hardness) and the cheer for `point` itself;
  * `sound` maps only `fx` events.
  */
 export interface GameScene {
   readonly root: Object3D;
   /** The colour far away, and how far off things start and finish fading into it, m. */
   readonly sky: { background: string; fogNear: number; fogFar: number };
+  /** The colour of the trail behind the ball. */
+  readonly trail: string;
   /** Its origin is the hand; its +y runs from the grip to the head. */
   racket(): Object3D;
   /** `solo` follows the player in slot 0: `at` is where to look after (see soloFocus). */

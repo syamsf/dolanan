@@ -120,7 +120,7 @@ describe('badminton match', () => {
       m.step(0.4);
       m.input(0, { kind: 'swing', ageSec: 0, power, side: 'auto' });
       const ev = run(m, 6, isPoint);
-      expect(ev.filter((e) => e.type === 'hit')).toEqual([{ type: 'hit', slot: 0, quality: 'good', label: 'SERVE' }]);
+      expect(ev.filter((e) => e.type === 'hit')).toEqual([{ type: 'hit', slot: 0, quality: 'good', label: 'SERVE', hard: false, pos: expect.any(Object) }]);
       const floor = ev.find((e) => e.type === 'fx' && e.name === 'floor');
       expect(floor).toMatchObject({ data: { inside: true } });
       expect(ev.find(isPoint)).toEqual({ type: 'point', team: 0 });
@@ -167,7 +167,7 @@ describe('badminton match', () => {
     // Team 1 serves on 1 point (odd): from its left court.
     expect(m.view.serveWaitSlot).toBe(2);
     expect(m.view.scoreLabel).toBe('1\u20130');
-    expect(m.view.hudScore).toEqual(['to 11', '1\u20130']);
+    expect(m.view.hudScore).toEqual({ games: null, points: ['0', '1'], serving: 1 });
     expect(m.view.resultLabel).toBe('0\u20131');
     const server = scene(m).players.find((p) => p.slot === 2)!;
     expect(Math.sign(server.pos.x)).toBe(courtSign(1, 'left'));
@@ -259,7 +259,7 @@ describe('badminton match', () => {
       m.input(2, swing());
       expect(m.step(SHUTTLE.dt).some((e) => e.type === 'hit')).toBe(false);
       const ev = run(m, 0.3, (e) => e.type === 'hit');
-      expect(ev.filter((e) => e.type === 'hit')).toEqual([{ type: 'hit', slot: 2, quality: 'good', label: 'EARLY' }]);
+      expect(ev.filter((e) => e.type === 'hit')).toEqual([{ type: 'hit', slot: 2, quality: 'good', label: 'EARLY', hard: false, pos: expect.any(Object) }]);
       // One judged swing per shuttle: the next one belongs to the AI's return.
       expect(m.view.players.find((p) => p.slot === 2)!.owner).toBe(false);
     });
@@ -347,7 +347,7 @@ describe('badminton match', () => {
     const v = m.view;
     expect(v.phase).toBe('serveWait');
     expect(v.scoreLabel).toBe('0\u20130');
-    expect(v.hudScore).toEqual(['to 11', '0\u20130']);
+    expect(v.hudScore).toEqual({ games: null, points: ['0', '0'], serving: 0 });
     expect(v.resultLabel).toBe('0\u20130');
     expect(v.winner).toBeNull();
     expect(scene(m).phase).toBe('serveWait');
@@ -360,7 +360,28 @@ describe('badminton match', () => {
       lengthTitle: 'Points',
       serve: 'swing',
     });
-    expect(badmintonRules.createMatch({ mode: 'singles', length: 21, controllers: {}, difficulty: 'easy', seed: 1 }).view.hudScore[0]).toBe('to 21');
+  });
+
+  it('a hit is hard when it is a smash, and says where the shuttle was', () => {
+    let hard = 0;
+    let soft = 0;
+    for (const seed of [1, 2, 3]) {
+      const m = match({ controllers: {}, seed });
+      for (let i = 0; i < 120 * 60 && m.view.winner === null; i++) {
+        const before = m.view;
+        for (const e of m.step(SHUTTLE.dt)) {
+          if (e.type !== 'hit') continue;
+          if (e.label === 'SMASH!') expect(e.hard).toBe(true);
+          if (e.label === 'NICE!' || e.label === 'SERVE') expect(e.hard).toBe(false);
+          e.hard ? hard++ : soft++;
+          if (e.label === 'SERVE') continue; // struck at a fixed height, not from where it was held
+          // One step of flight at most from where it was last seen.
+          expect(Math.hypot(e.pos.x - before.ball!.x, e.pos.y - before.ball!.y, e.pos.z - before.ball!.z)).toBeLessThan(1);
+        }
+      }
+    }
+    expect(hard).toBeGreaterThan(5);
+    expect(soft).toBeGreaterThan(hard);
   });
 
   describe('what the view tells the play aids', () => {

@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { Callouts, LONG_RALLY } from '../../src/core/callouts.ts';
+import type { GameEvent } from '../../src/core/game.ts';
+
+const hit: GameEvent = { type: 'hit', slot: 0, quality: 'good', label: '', hard: false, pos: { x: 0, y: 1, z: 0 } };
+const point = (team: 0 | 1): GameEvent => ({ type: 'point', team });
+const toast = (text: string): GameEvent => ({ type: 'toast', text });
+/** A rally of `n` hits, one per frame. */
+const rally = (n: number): Callouts => {
+  const c = new Callouts();
+  for (let i = 0; i < n; i++) c.take([hit], false, true);
+  return c;
+};
+
+describe('Callouts', () => {
+  it('names the winner of a point: from the player\'s side in solo, by team otherwise', () => {
+    expect(rally(3).take([point(0)], false, true)).toBe('Your point!');
+    expect(rally(3).take([point(1)], false, true)).toBe('Rival scores');
+    expect(rally(3).take([point(0)], false, false)).toBe('Point, Team A');
+    expect(rally(3).take([point(1)], false, false)).toBe('Point, Team B');
+  });
+
+  it('celebrates a rally of 8 hits or more instead, whoever won it', () => {
+    expect(LONG_RALLY).toBe(8);
+    expect(rally(7).take([point(1)], false, true)).toBe('Rival scores');
+    expect(rally(8).take([point(1)], false, true)).toBe('8-shot rally!');
+    expect(rally(13).take([point(0)], false, false)).toBe('13-shot rally!');
+  });
+
+  it('a fault, let or game message wins over the point, in either order', () => {
+    expect(rally(1).take([point(1), toast('Double fault')], false, true)).toBe('Double fault');
+    expect(rally(1).take([toast('Double fault'), point(1)], false, true)).toBe('Double fault');
+  });
+
+  it('says nothing when nothing happened', () => {
+    expect(rally(0).take([], false, true)).toBeNull();
+    expect(rally(2).take([hit], false, true)).toBeNull();
+  });
+
+  it('counts hits, keeps the count through the point, and starts over at the next serve', () => {
+    const c = rally(5);
+    expect(c.rally).toBe(5);
+    c.take([point(0)], false, true);
+    expect(c.rally).toBe(5);
+    c.take([], true, true);
+    expect(c.rally).toBe(0);
+  });
+
+  it('a faulted serve does not count towards the next one', () => {
+    const c = new Callouts();
+    c.take([hit], false, true);
+    c.take([toast('Fault')], true, true);
+    c.take([hit], false, true);
+    expect(c.rally).toBe(1);
+  });
+});

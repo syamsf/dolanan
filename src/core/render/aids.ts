@@ -4,13 +4,12 @@ import {
 } from 'three';
 import type { Aids } from '../aids.ts';
 import type { CorePlayerView } from '../game.ts';
+import { EXACT } from './kit.ts';
 
 /** Outer radius of the inner ring, m. The closing ring is this times its scale. */
 const RING_R = 0.235;
 const RING_FADE_IN = 0.2; // s
 const TONES = { far: '#ffffff', near: '#ffe14d', now: '#5dff7a' } as const;
-/** Colours as given, whatever the scene's fog and tone mapping. */
-const EXACT = { toneMapped: false, fog: false } as const;
 const LANDING_Y = 0.022; // just above the court lines
 const WARN_Y = 2.75; // centre of the warning, m above the player's feet
 

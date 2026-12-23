@@ -32,7 +32,7 @@ describe('Stands', () => {
   it('gets livelier as a rally grows', () => {
     const s = make();
     const idle = bounce(s, 1);
-    for (let i = 0; i < 10; i++) s.onEvent({ type: 'hit', slot: 0, quality: 'good', label: '' });
+    for (let i = 0; i < 10; i++) s.onEvent({ type: 'hit', slot: 0, quality: 'good', label: '', hard: false, pos: { x: 0, y: 1, z: 0 } });
     expect(bounce(s, 1)).toBeGreaterThan(idle * 2);
   });
 });

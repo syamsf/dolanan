@@ -61,6 +61,13 @@ export function pointWon(
   };
 }
 
+/** Each team's points for the scoreboard, team A first. */
+export function teamPoints(s: Score): [string, string] {
+  const [a, b] = s.points;
+  if (a >= 3 && b >= 3) return [a > b ? 'AD' : '40', b > a ? 'AD' : '40'];
+  return [POINT_NAMES[a]!, POINT_NAMES[b]!];
+}
+
 export function pointLabel(s: Score): string {
   const [a, b] = s.points;
   if (a >= 3 && b >= 3) {

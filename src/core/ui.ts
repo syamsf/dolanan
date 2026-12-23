@@ -2,11 +2,12 @@ import type { Difficulty } from './types.ts';
 import { summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
 import type { Mode } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
+import type { HudScore } from './game.ts';
 import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
 
-const LABEL_MS = 800;
-const TOAST_MS = 1400;
+const LABEL_MS = 900; // as long as its animation in style.css
+const TOAST_MS = 1500; // as long as its animation in style.css
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -281,17 +282,18 @@ export interface Chip {
 
 export class Hud {
   readonly root = el('div', 'hud');
-  private readonly games = el('div', 'games');
-  private readonly points = el('div', 'points');
+  private readonly board = el('div', 'board');
+  private readonly rally = el('div', 'rally');
   private readonly chips = el('div', 'chips');
   private readonly labels = el('div', 'labels');
   private readonly toastBox = el('div', 'toast');
   private readonly waitBox = el('div', 'wait');
+  private boardKey = '';
   private chipKey = '';
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.root.append(el('div', 'scoreboard', '', [this.games, this.points, this.chips]), this.labels, this.toastBox, this.waitBox);
+    this.root.append(el('div', 'scoreboard', '', [this.board, this.rally, this.chips]), this.labels, this.toastBox, this.waitBox);
     this.toastBox.hidden = true;
     this.waitBox.hidden = true;
     this.hide();
@@ -306,9 +308,30 @@ export class Hud {
     this.labels.replaceChildren();
   }
 
-  setScore(games: string, points: string): void {
-    if (this.games.textContent !== games) this.games.textContent = games;
-    if (this.points.textContent !== points) this.points.textContent = points;
+  /** One row per team: its colour, name, a dot if it serves, games (if the sport has them) and points. */
+  setScore(names: readonly [string, string], score: HudScore): void {
+    const key = JSON.stringify([names, score]);
+    if (key === this.boardKey) return;
+    this.boardKey = key;
+    this.board.replaceChildren(
+      ...([0, 1] as const).map((team) => {
+        const color = el('i', 'team');
+        color.style.background = TEAM_COLORS[team];
+        return el('div', 'row', '', [
+          color,
+          el('span', 'name', names[team]),
+          el('span', score.serving === team ? 'serve on' : 'serve'),
+          el('span', 'games', score.games ? String(score.games[team]) : ''),
+          el('span', 'points', score.points[team]),
+        ]);
+      }),
+    );
+  }
+
+  /** Shown from the second hit. */
+  setRally(hits: number): void {
+    const text = hits >= 2 ? `Rally ${hits}` : '';
+    if (this.rally.textContent !== text) this.rally.textContent = text;
   }
 
   setChips(chips: Chip[]): void {
@@ -324,7 +347,7 @@ export class Hud {
     );
   }
 
-  /** A short label that fades out over 0.8 s; the caller places it with placeLabel(). */
+  /** A short label that fades out over LABEL_MS; the caller places it with placeLabel(). */
   label(text: string, cls: string): HTMLElement {
     const l = el('div', `label ${cls}`, text);
     this.labels.append(l);
@@ -338,7 +361,7 @@ export class Hud {
   }
 
   toast(text: string): void {
-    this.toastBox.textContent = text;
+    this.toastBox.replaceChildren(el('span', '', text)); // a new element, so its animation starts over
     this.toastBox.hidden = false;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => (this.toastBox.hidden = true), TOAST_MS);

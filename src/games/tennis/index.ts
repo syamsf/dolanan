@@ -3,7 +3,11 @@ import type { ShotType } from '../../shared/protocol.ts';
 import { tennisCalibration } from './calibration.ts';
 import { createTennisScene } from './render/scene.ts';
 import { Match, type MatchEvent, type MatchView, type PlayerInput } from './match.ts';
+import { teamPoints } from './scoring.ts';
 import type { Quality, Timing } from './shot.ts';
+
+/** A rally shot leaving the racket at least this fast is hard, m/s: about 2% of the AI's on Normal, 20% on Hard, and a third or more of a human's full-power swings. */
+export const HARD_HIT = 30;
 
 /** The label shown above a hitter. An on-time swing is only weak when it was on the wrong side. */
 export function timingText(quality: Quality, timing: Timing): string {
@@ -25,8 +29,11 @@ function toGameEvents(e: MatchEvent): GameEvent[] {
   switch (e.type) {
     case 'hit': {
       const power = e.serve && e.quality === 'perfect';
-      const hit: GameEvent = { type: 'hit', slot: e.slot, quality: e.quality, label: power ? 'POWER SERVE' : timingText(e.quality, e.timing) };
-      return power ? [hit, { type: 'fx', name: 'powerServe' }] : [hit];
+      return [{
+        type: 'hit', slot: e.slot, quality: e.quality, pos: e.pos,
+        label: power ? 'POWER SERVE' : timingText(e.quality, e.timing),
+        hard: e.serve ? power : e.speed >= HARD_HIT,
+      }];
     }
     case 'swingMissed': return [e];
     case 'bounce': return [{ type: 'fx', name: 'bounce', pos: e.pos, data: { inside: e.inside } }];
@@ -48,9 +55,10 @@ function toGameView(v: MatchView): GameView {
     paused: v.paused,
     players: v.players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner })),
     scoreLabel: `${v.gamesLabel}  ${v.pointLabel}`,
-    hudScore: [v.gamesLabel, v.pointLabel],
+    hudScore: { games: v.score.games, points: teamPoints(v.score), serving: v.serverSlot < 2 ? 0 : 1 },
     resultLabel: v.gamesLabel,
     winner: v.score.winner,
+    ball: v.ballVisible && v.ball ? v.ball.pos : null,
     contact: v.contact,
     landing: v.landing,
     threat: null,

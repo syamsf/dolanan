@@ -8,6 +8,9 @@ import type { Rng } from '../rng.ts';
 
 export const matte = (color: string, roughness = 0.9): MeshStandardMaterial => new MeshStandardMaterial({ color, roughness });
 
+/** For glowing marks that must show their exact colour, whatever the scene's light and haze. */
+export const EXACT = { toneMapped: false, fog: false } as const;
+
 /** A texture drawn on a canvas; null without a DOM, where the caller falls back to a plain colour. */
 export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): CanvasTexture | null {
   if (typeof document === 'undefined') return null;

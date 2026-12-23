@@ -1,7 +1,7 @@
 import type { HostToPhone, ServerToHost } from '../shared/protocol.ts';
 import { aimText } from './aim.ts';
 import type { CalibrationRun } from './calibration.ts';
-import type { GameConfig } from './game.ts';
+import { TEAM_NAME, type GameConfig } from './game.ts';
 import type { Lobby, Mode } from './lobby.ts';
 import type { CalibrationModel } from './ui.ts';
 
@@ -39,6 +39,13 @@ export function gameConfigFrom(lobby: Lobby, seed: number): GameConfig {
 
 export function cameraFor(mode: Mode): 'solo' | 'broadcast' {
   return mode === 'solo' ? 'solo' : 'broadcast';
+}
+
+/** The two names on the scoreboard: the player and AI in solo, both players in versus, the teams in doubles. */
+export function teamNames(lobby: Lobby): [string, string] {
+  if (lobby.mode === 'doubles') return [TEAM_NAME[0], TEAM_NAME[1]];
+  const nameOf = (slot: number): string => lobby.players().find((p) => p.slot === slot)?.name ?? 'AI';
+  return [nameOf(0), nameOf(2)];
 }
 
 export interface SlotCard {

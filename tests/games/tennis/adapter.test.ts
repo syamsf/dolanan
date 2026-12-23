@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { tennisMatch, tennisRules, timingText } from '../../../src/games/tennis/index.ts';
+import { HARD_HIT, tennisMatch, tennisRules, timingText } from '../../../src/games/tennis/index.ts';
+import { Match } from '../../../src/games/tennis/match.ts';
 
 describe('timingText', () => {
   it('NICE! for perfect, EARLY / LATE otherwise', () => {
@@ -19,7 +20,7 @@ describe('tennis adapter', () => {
     expect(tennisRules.serve).toBe('toss');
     expect(m.view.serveWaitSlot).toBe(0);
     expect(m.view.atServeBoundary).toBe(true);
-    expect(m.view.hudScore).toEqual([expect.any(String), expect.any(String)]);
+    expect(m.view.hudScore).toEqual({ games: [0, 0], points: ['0', '0'], serving: 0 });
   });
   it('an AI-only match emits labelled hits, bounce fx and finishes with a winner', () => {
     const m = tennisMatch({ mode: 'doubles', length: 1, controllers: {}, difficulty: 'hard', seed: 7 });
@@ -36,6 +37,27 @@ describe('tennis adapter', () => {
     expect(seen).toContain('match');
     expect(hitLabel.length).toBeGreaterThan(0);
     expect(m.view.winner).not.toBeNull();
+  });
+
+  it('a hit is hard at 30 m/s or more in a rally, or for a POWER SERVE, and says where the ball was', () => {
+    expect(HARD_HIT).toBe(30);
+    const seen = { fast: 0, slow: 0, power: 0, serve: 0 };
+    for (const seed of [1, 2, 3, 4]) {
+      const cfg = { mode: 'singles', controllers: {}, difficulty: 'hard', seed } as const;
+      const raw = new Match({ ...cfg, gamesToWin: 1 }); // the same match, before the adapter
+      const m = tennisMatch({ ...cfg, length: 1 });
+      for (let i = 0; i < 120 * 90 && m.view.winner === null; i++) {
+        const r = raw.step(1 / 120).find((e) => e.type === 'hit');
+        const e = m.step(1 / 120).find((x) => x.type === 'hit');
+        if (r?.type !== 'hit' || e?.type !== 'hit') continue;
+        expect(e.pos).toEqual(r.pos);
+        const kind = r.serve ? (r.quality === 'perfect' ? 'power' : 'serve') : r.speed >= 30 ? 'fast' : 'slow';
+        expect(e.hard).toBe(kind === 'power' || kind === 'fast');
+        expect(e.label === 'POWER SERVE').toBe(kind === 'power');
+        seen[kind]++;
+      }
+    }
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(0);
   });
 
   describe('what the view tells the play aids', () => {

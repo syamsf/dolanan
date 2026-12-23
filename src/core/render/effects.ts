@@ -1,0 +1,168 @@
+import {
+  BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, Shape, ShapeGeometry, Vector3,
+} from 'three';
+import type { GameEvent } from '../game.ts';
+import { createRng } from '../rng.ts';
+import type { Vec3 } from '../vec.ts';
+import { EXACT } from './kit.ts';
+
+/** The trail: how long a point of it lasts, s; half its width at the ball, m; and its opacity there. */
+const TRAIL = { life: 0.42, points: 128, soft: { half: 0.07, alpha: 0.5 }, hard: { half: 0.13, alpha: 0.9 } } as const;
+const HOT = { tail: new Color('#ff5a1f'), head: new Color('#ffd23f') } as const;
+const STAR = { life: 0.2, scale: 1.7, spin: 9 } as const;
+const SPARKS = { pool: 40, perHit: 20, life: 0.45, speed: 6, gravity: 9 } as const;
+
+interface TrailPoint { x: number; y: number; z: number; age: number }
+
+function starShape(): Shape {
+  const s = new Shape();
+  for (let i = 0; i < 20; i++) {
+    const r = i % 2 ? 0.2 : 0.55;
+    const a = (i / 20) * Math.PI * 2;
+    if (i === 0) s.moveTo(r, 0);
+    else s.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  return s;
+}
+
+/** What a hit looks like: a trail behind the ball, and for a hard one also a starburst and sparks. */
+export class Effects {
+  readonly group = new Group();
+
+  private readonly geometry = new BufferGeometry();
+  private readonly position = new BufferAttribute(new Float32Array(TRAIL.points * 6), 3).setUsage(DynamicDrawUsage);
+  private readonly color = new BufferAttribute(new Float32Array(TRAIL.points * 8), 4).setUsage(DynamicDrawUsage);
+  private readonly trail: Mesh;
+  /** Oldest first. */
+  private points: TrailPoint[] = [];
+  private inPlay = false;
+  private hot = false;
+  private readonly plain = new Color('#ffffff');
+
+  private readonly star = new Mesh(
+    new ShapeGeometry(starShape()),
+    new MeshBasicMaterial({ color: '#ffd23f', transparent: true, depthWrite: false, side: DoubleSide, ...EXACT }),
+  );
+  private starAge: number = STAR.life;
+
+  private readonly sparks = new InstancedMesh(new OctahedronGeometry(0.05), new MeshBasicMaterial({ color: '#ffb02e', ...EXACT }), SPARKS.pool);
+  private readonly bits = Array.from({ length: SPARKS.pool }, () => ({ at: new Vector3(), vel: new Vector3(), left: 0 }));
+  private nextBit = 0;
+  private readonly rng = createRng(11);
+
+  private readonly along = new Vector3();
+  private readonly side = new Vector3();
+  private readonly matrix = new Matrix4();
+  private readonly mix = new Color();
+
+  constructor() {
+    const index: number[] = [];
+    for (let i = 0; i < TRAIL.points - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    this.geometry.setIndex(index);
+    this.geometry.setAttribute('position', this.position);
+    this.geometry.setAttribute('color', this.color);
+    this.trail = new Mesh(this.geometry, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, ...EXACT }));
+    this.trail.name = 'trail';
+    this.star.name = 'star';
+    this.sparks.name = 'sparks';
+    this.trail.frustumCulled = this.sparks.frustumCulled = false; // their shapes change every frame
+    this.group.add(this.trail, this.star, this.sparks);
+    this.clear();
+  }
+
+  setTrail(color: string): void {
+    this.plain.set(color);
+  }
+
+  onEvent(e: GameEvent): void {
+    if (e.type === 'hit') {
+      // From the racket, even if the ball is already further on: a phone's swing can arrive a little late.
+      this.points = [{ ...e.pos, age: 0 }];
+      this.inPlay = true;
+      this.hot = e.hard;
+      if (e.hard) this.burst(e.pos);
+    } else if (e.type === 'point' || e.type === 'toast' || e.type === 'match') {
+      this.inPlay = false;
+    }
+  }
+
+  /** `ball`: where it is now. `eye`: the camera, which the flat shapes turn to. */
+  update(ball: Vec3 | null, eye: Vector3, dt: number): void {
+    for (const p of this.points) p.age += dt;
+    this.points = this.points.filter((p) => p.age < TRAIL.life);
+    if (this.inPlay && ball) this.points.push({ x: ball.x, y: ball.y, z: ball.z, age: 0 });
+    if (this.points.length > TRAIL.points) this.points.splice(0, this.points.length - TRAIL.points);
+    this.drawTrail(eye);
+    this.drawStar(eye, dt);
+    this.drawSparks(dt);
+  }
+
+  clear(): void {
+    this.points = [];
+    this.inPlay = false;
+    this.starAge = STAR.life;
+    for (const b of this.bits) b.left = 0;
+    this.trail.visible = this.star.visible = this.sparks.visible = false;
+  }
+
+  /** A ribbon through the points, turned to the camera, narrowing and fading towards its old end. */
+  private drawTrail(eye: Vector3): void {
+    const pts = this.points;
+    this.trail.visible = pts.length > 1;
+    if (!this.trail.visible) return;
+    const look = this.hot ? TRAIL.hard : TRAIL.soft;
+    this.side.set(1, 0, 0);
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(i - 1, 0)]!;
+      const b = pts[Math.min(i + 1, pts.length - 1)]!;
+      this.along.set(b.x - a.x, b.y - a.y, b.z - a.z).cross({ x: eye.x - p.x, y: eye.y - p.y, z: eye.z - p.z });
+      if (this.along.lengthSq() > 1e-10) this.side.copy(this.along).normalize(); // else keep the last direction
+      const k = 1 - p.age / TRAIL.life;
+      const w = look.half * k;
+      const { side } = this;
+      this.position.setXYZ(i * 2, p.x + side.x * w, p.y + side.y * w, p.z + side.z * w);
+      this.position.setXYZ(i * 2 + 1, p.x - side.x * w, p.y - side.y * w, p.z - side.z * w);
+      const c = this.hot ? this.mix.lerpColors(HOT.tail, HOT.head, (i / (pts.length - 1)) ** 2) : this.plain; // mostly orange
+      this.color.setXYZW(i * 2, c.r, c.g, c.b, look.alpha * k);
+      this.color.setXYZW(i * 2 + 1, c.r, c.g, c.b, look.alpha * k);
+    });
+    this.position.needsUpdate = this.color.needsUpdate = true;
+    this.geometry.setDrawRange(0, (pts.length - 1) * 6);
+  }
+
+  private burst(at: Vec3): void {
+    this.star.position.set(at.x, at.y, at.z);
+    this.starAge = 0;
+    for (let i = 0; i < SPARKS.perHit; i++) {
+      const b = this.bits[this.nextBit]!;
+      this.nextBit = (this.nextBit + 1) % SPARKS.pool;
+      b.at.set(at.x, at.y, at.z);
+      b.vel.set(this.rng() - 0.5, this.rng() - 0.3, this.rng() - 0.5).normalize().multiplyScalar(SPARKS.speed * (0.4 + this.rng()));
+      b.left = SPARKS.life;
+    }
+  }
+
+  private drawStar(eye: Vector3, dt: number): void {
+    this.star.visible = this.starAge < STAR.life;
+    if (!this.star.visible) return;
+    const k = this.starAge / STAR.life;
+    this.star.lookAt(eye);
+    this.star.rotateZ(this.starAge * STAR.spin);
+    this.star.scale.setScalar(STAR.scale * (0.5 + 0.5 * k));
+    (this.star.material as MeshBasicMaterial).opacity = 1 - k;
+    this.starAge += dt;
+  }
+
+  private drawSparks(dt: number): void {
+    this.sparks.visible = this.bits.some((b) => b.left > 0);
+    if (!this.sparks.visible) return;
+    this.bits.forEach((b, i) => {
+      b.left = Math.max(0, b.left - dt);
+      b.vel.y -= SPARKS.gravity * dt;
+      b.at.addScaledVector(b.vel, dt);
+      const s = b.left / SPARKS.life;
+      this.sparks.setMatrixAt(i, this.matrix.makeScale(s, s, s).setPosition(b.at));
+    });
+    this.sparks.instanceMatrix.needsUpdate = true;
+  }
+}

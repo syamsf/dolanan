@@ -42,7 +42,7 @@ export type PointReason = 'out' | 'net' | 'doubleBounce' | 'doubleFault' | 'dead
 
 export type MatchEvent =
   /** `pos`: where racket met ball. */
-  | { type: 'hit'; slot: number; quality: Quality; timing: Timing; pos: Vec3; serve: boolean }
+  | { type: 'hit'; slot: number; quality: Quality; timing: Timing; pos: Vec3; serve: boolean; speed: number }
   /**
    * A human owner's swing didn't count. `early`: before the timing window (ignored; the swing for
    * this ball is still to come). `late`: after the window. `lag`: on time on the phone, but it
@@ -569,7 +569,8 @@ export class Match {
   private launch(p: Player, res: HitResult, hitTime: number, ev: MatchEvent[], serve: boolean): void {
     this.ball = res.launch;
     this.landing = this.findLanding(res.launch, hitTime, p.team === 0 ? 1 : 0);
-    ev.push({ type: 'hit', slot: p.slot, quality: res.quality, timing: res.timing, pos: { ...res.launch.pos }, serve });
+    const { pos, vel } = res.launch;
+    ev.push({ type: 'hit', slot: p.slot, quality: res.quality, timing: res.timing, pos: { ...pos }, serve, speed: Math.hypot(vel.x, vel.y, vel.z) });
     this.flight.launch(p.team, hitTime, this.ball, serve ? serveSide(this.score) : null);
     this.history = [];
     this.aiSwing = null;

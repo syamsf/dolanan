@@ -1,14 +1,16 @@
 import './style.css';
+import { loadFont } from './font.ts';
 import QRCode from 'qrcode';
 import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { aidsFor } from '../core/aids.ts';
 import { Sfx } from '../core/audio.ts';
+import { Callouts } from '../core/callouts.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, modeForGame, slotCards,
+  aimSavedText, calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, modeForGame, slotCards, teamNames,
 } from '../core/helpers.ts';
 import { GAMES } from '../games/index.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
@@ -30,6 +32,11 @@ const DEMO_RESTART_MS = 4000;
 const LAN_CHECK_MS = 5000;
 const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
 const LABEL_HEIGHT = 2.4; // metres above the hitter's feet
+/**
+ * A hard hit's label keeps out of the ball's way. From the far side the ball comes down the screen, so the
+ * label goes this far above the contact; from the near side it goes up the screen, so the label sits low, m.
+ */
+const HARD_LABEL = { above: 0.7, near: 0.9 } as const;
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
 
 const stage = document.getElementById('stage')!;
@@ -37,6 +44,7 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 const layer = document.getElementById('screen')!;
 /** The game on screen: the lobby's pick, or in demo mode `?demo=badminton` (anything else is tennis). */
 let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) : null) ?? GAMES[0]!;
+await loadFont(); // the scenes draw words with it, once, when they are built
 const renderer = new GameRenderer(canvas);
 renderer.setGame(game.createScene());
 new ResizeObserver(() => renderer.resize()).observe(stage);
@@ -52,6 +60,7 @@ let screen: ScreenName = 'title';
 /** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
 let session = aiSession();
 let live = false;
+let callouts = new Callouts();
 let room: string | null = null;
 let url: string | null = null;
 let qr: string | null = null;
@@ -59,7 +68,7 @@ let lobbyUi: ReturnType<typeof lobbyView> | null = null;
 const sentState = new Map<string, string>(); // last state JSON sent to each phone
 let pingId = 0;
 /** Timing labels in flight, each kept above its hitter. */
-let labels: { node: HTMLElement; slot: number }[] = [];
+let labels: { node: HTMLElement; slot: number; height: number }[] = [];
 /** The calibration on screen 'calibrate': its run, panel and save. */
 /** Each phone's learned aim per game: asked of the database (through the relay) when it joins, and set by calibration. */
 const aims = new AimCache();
@@ -171,6 +180,7 @@ function startMatch(): void {
 
 function beginMatch(camera: 'solo' | 'broadcast'): void {
   live = true;
+  callouts = new Callouts();
   screen = 'match';
   renderer.setCamera(camera);
   show(null);
@@ -452,21 +462,25 @@ window.addEventListener('keydown', (e) => {
 // ---- loop -----------------------------------------------------------------------
 
 function onEvents(events: GameEvent[]): void {
+  const callout = callouts.take(events, session.view.atServeBoundary, !DEMO && lobby.mode === 'solo');
+  if (callout !== null) hud.toast(callout);
+  sfx.setRally(callouts.rally);
   for (const e of events) {
     renderer.onEvent(e);
     switch (e.type) {
       case 'hit': {
-        sfx.hit(e.quality);
-        labels.push({ node: hud.label(e.label, e.quality), slot: e.slot });
+        sfx.hit(e.quality, e.hard);
+        labels.push({
+          node: hud.label(e.label, e.hard && e.quality === 'perfect' ? 'hard' : e.quality),
+          slot: e.slot,
+          height: !e.hard ? LABEL_HEIGHT : e.slot < 2 ? HARD_LABEL.near : Math.max(LABEL_HEIGHT, e.pos.y + HARD_LABEL.above),
+        });
         const phone = lobby.players().find((q) => q.slot === e.slot && q.connected);
         if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality });
         break;
       }
       case 'swingMissed':
-        labels.push({ node: hud.label(MISSED_TEXT[e.why], 'weak'), slot: e.slot });
-        break;
-      case 'toast':
-        hud.toast(e.text);
+        labels.push({ node: hud.label(MISSED_TEXT[e.why], 'weak'), slot: e.slot, height: LABEL_HEIGHT });
         break;
       case 'point':
         sfx.cheer();
@@ -489,10 +503,11 @@ function updateHud(): void {
   for (const l of labels) {
     const p = view.players.find((q) => q.slot === l.slot);
     if (!p) continue;
-    const at = renderer.worldToScreen({ ...p.pos, y: LABEL_HEIGHT });
+    const at = renderer.worldToScreen({ ...p.pos, y: l.height });
     Hud.placeLabel(l.node, at.x, at.y);
   }
-  hud.setScore(...view.hudScore);
+  hud.setScore(DEMO ? TEAM_NAME : teamNames(lobby), view.hudScore);
+  hud.setRally(callouts.rally);
   hud.setChips(
     lobby.players()
       .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
@@ -523,8 +538,9 @@ function frame(t: number): void {
     onEvents(events);
     updateHud();
     pushStates();
-  } else if (session.view.winner !== null) {
-    session = aiSession();
+  } else {
+    for (const e of events) renderer.onEvent(e, false); // the look only: no sound, no HUD, a still camera
+    if (session.view.winner !== null) session = aiSession();
   }
 }
 

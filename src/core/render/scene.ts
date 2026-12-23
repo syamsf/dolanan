@@ -2,9 +2,12 @@ import { Color, Fog, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene,
 import type { Aids } from '../aids.ts';
 import { easePose, soloFocus } from '../follow.ts';
 import type { CameraPose, GameEvent, GameScene, GameView, SoundCue } from '../game.ts';
+import { reducedMotion } from '../motion.ts';
+import { Shake } from '../shake.ts';
 import type { Vec3 } from '../vec.ts';
 import { AidsMesh } from './aids.ts';
 import { disposeTree } from './dispose.ts';
+import { Effects } from './effects.ts';
 import { PlayerMesh, nextHit } from './player.ts';
 
 const SLOTS = 4;
@@ -17,6 +20,8 @@ export class GameRenderer {
   private players: PlayerMesh[] = [];
   private game: GameScene | null = null;
   private readonly aids = new AidsMesh();
+  private readonly effects = new Effects();
+  private readonly shake = new Shake();
   private kind: 'solo' | 'broadcast' = 'solo';
   /** Where the camera is; null after a cut, so the next frame starts right at its target. */
   private pose: CameraPose | null = null;
@@ -27,7 +32,7 @@ export class GameRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = NeutralToneMapping;
-    this.scene.add(this.aids.group);
+    this.scene.add(this.aids.group, this.effects.group);
     this.resize();
   }
 
@@ -45,6 +50,7 @@ export class GameRenderer {
     this.scene.add(scene.root);
     this.scene.background = new Color(scene.sky.background);
     this.scene.fog = new Fog(scene.sky.background, scene.sky.fogNear, scene.sky.fogFar);
+    this.effects.setTrail(scene.trail);
     this.players = [];
     for (let slot = 0; slot < SLOTS; slot++) {
       const p = new PlayerMesh(slot, scene.racket());
@@ -60,14 +66,19 @@ export class GameRenderer {
     return this.game?.sound(e) ?? null;
   }
 
-  onEvent(e: GameEvent): void {
+  /** `shake`: whether a hard hit may move the camera. */
+  onEvent(e: GameEvent, shake = true): void {
     this.game?.onEvent(e);
+    this.effects.onEvent(e);
+    if (shake && e.type === 'hit' && e.hard && !reducedMotion()) this.shake.hit();
   }
 
   /** Cut to a camera. `solo` then follows the player in slot 0. */
   setCamera(kind: 'solo' | 'broadcast'): void {
     this.kind = kind;
     this.pose = null;
+    this.effects.clear();
+    this.shake.stop();
   }
 
   private moveCamera(view: GameView, dt: number): void {
@@ -80,6 +91,10 @@ export class GameRenderer {
     this.camera.fov = c.fov;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(c.look.x, c.look.y, c.look.z);
+    // On top of the pose, which stays where it was: a shake never moves the camera for good.
+    const shake = this.shake.step(dt);
+    this.camera.position.x += shake.x;
+    this.camera.position.y += shake.y;
     this.camera.updateMatrixWorld();
   }
 
@@ -100,6 +115,7 @@ export class GameRenderer {
       m.reset();
     });
     this.game?.update(view.scene, dt);
+    this.effects.update(view.ball, this.camera.position, dt);
     this.aids.update(aids, view.players, this.camera, dt);
     this.renderer.render(this.scene, this.camera);
   }

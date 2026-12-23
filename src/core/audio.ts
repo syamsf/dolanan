@@ -1,14 +1,20 @@
 import type { Quality } from './game.ts';
 
 const THUMP_HZ: Record<Quality, number> = { perfect: 180, good: 150, weak: 110 };
-const CROWD_GAIN = 0.035;
+const CROWD = { rest: 0.035, most: 0.09, fromHits: 2, toHits: 12, riseSec: 0.4, fallSec: 1.2 } as const;
+
+/** How loud the crowd is after `rally` hits. */
+export function crowdGain(rally: number): number {
+  const k = (rally - CROWD.fromHits) / (CROWD.toHits - CROWD.fromHits);
+  return CROWD.rest + (CROWD.most - CROWD.rest) * Math.min(Math.max(k, 0), 1);
+}
 
 /** Synthesized sound effects. Every method is a no-op until unlock() runs in a user gesture. */
 export class Sfx {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
-  private crowd: AudioBufferSourceNode | null = null;
+  private crowd: { src: AudioBufferSourceNode; gain: GainNode; rally: number } | null = null;
 
   unlock(): void {
     if (!this.ctx) {
@@ -25,9 +31,16 @@ export class Sfx {
     void this.ctx.resume();
   }
 
-  hit(q: Quality): void {
-    this.noise(0.04, 0.5, { type: 'highpass', freq: 1500 });
-    this.thump(THUMP_HZ[q], 0.12, 0.7);
+  hit(q: Quality, hard: boolean): void {
+    if (!hard) {
+      this.noise(0.04, 0.5, { type: 'highpass', freq: 1500 });
+      this.thump(THUMP_HZ[q], 0.12, 0.7);
+      return;
+    }
+    // A sharper crack: mostly high noise, with less thump so that all of it together does not distort.
+    this.noise(0.06, 0.52, { type: 'highpass', freq: 3500 });
+    this.noise(0.1, 0.3, { type: 'bandpass', freq: 1900 });
+    this.thump(THUMP_HZ[q], 0.12, 0.35);
   }
 
   bounce(): void {
@@ -50,18 +63,26 @@ export class Sfx {
     const ctx = this.ctx;
     if (!ctx || this.crowd || !this.noiseBuf) return;
     const g = ctx.createGain();
-    g.gain.value = CROWD_GAIN;
+    g.gain.value = CROWD.rest;
     g.connect(this.out!);
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     src.loop = true;
     src.connect(this.filter({ type: 'lowpass', freq: 450 }, g));
     src.start();
-    this.crowd = src;
+    this.crowd = { src, gain: g, rally: 0 };
+  }
+
+  /** The crowd gets louder as a rally grows (`rally`: hits so far) and settles when it starts over. */
+  setRally(rally: number): void {
+    const c = this.crowd;
+    if (!this.ctx || !c || c.rally === rally) return;
+    c.gain.gain.setTargetAtTime(crowdGain(rally), this.ctx.currentTime, rally > c.rally ? CROWD.riseSec : CROWD.fallSec);
+    c.rally = rally;
   }
 
   stopCrowd(): void {
-    this.crowd?.stop();
+    this.crowd?.src.stop();
     this.crowd = null;
   }
 

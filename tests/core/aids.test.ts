@@ -8,7 +8,7 @@ const contact = (over: Partial<ContactView> = {}): ContactView => ({ slot: 0, in
 const view = (over: Partial<GameView> = {}): GameView => ({
   phase: 'rally', serveWaitSlot: null, atServeBoundary: false, paused: false,
   players: [{ slot: 0, team: 0, pos: v3(0, 0, 3), swinging: 0, owner: true }, { slot: 2, team: 1, pos: v3(0, 0, -3), swinging: 0, owner: false }],
-  scoreLabel: '', hudScore: ['', ''], resultLabel: '', winner: null, scene: null,
+  scoreLabel: '', hudScore: { games: null, points: ['0', '0'], serving: 0 }, ball: null, resultLabel: '', winner: null, scene: null,
   contact: null, landing: null, threat: null, ...over,
 });
 const ring = (over: Partial<ContactView>) => aidsFor(view({ contact: contact(over) }), human).ring;

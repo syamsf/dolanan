@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards,
+  cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, teamNames,
   modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
@@ -79,6 +79,19 @@ describe('cameraFor', () => {
     expect(cameraFor('solo')).toBe('solo');
     expect(cameraFor('versus')).toBe('broadcast');
     expect(cameraFor('doubles')).toBe('broadcast');
+  });
+});
+
+describe('teamNames', () => {
+  it('the player and AI in solo, both players in versus, the teams in doubles', () => {
+    const l = new Lobby();
+    l.join('c1', 'Ann');
+    expect(teamNames(l)).toEqual(['Ann', 'AI']);
+    l.setMode('versus');
+    l.join('c2', 'Bo');
+    expect(teamNames(l)).toEqual(['Ann', 'Bo']);
+    l.setMode('doubles');
+    expect(teamNames(l)).toEqual(['Team A', 'Team B']);
   });
 });
 

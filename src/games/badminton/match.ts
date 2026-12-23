@@ -260,9 +260,10 @@ export class BadmintonMatch implements GameMatch {
       paused: this.paused,
       players: players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner })),
       scoreLabel: label,
-      hudScore: [`to ${s.target}`, label],
+      hudScore: { games: null, points: [`${s.points[0]}`, `${s.points[1]}`], serving: s.servingTeam },
       resultLabel: `${s.points[0]}\u2013${s.points[1]}`,
       winner: s.winner,
+      ball: this.shuttle ? { ...this.shuttle.pos } : null,
       contact: this.contactView(),
       landing: this.landing && this.t < this.landing.at - 1e-9 ? { team: this.landing.team, pos: { ...this.landing.pos } } : null,
       threat: this.threatView(),
@@ -537,7 +538,7 @@ export class BadmintonMatch implements GameMatch {
     const target = this.forTest_serveTarget ?? v3(x, 0, receiving === 0 ? d : -d);
     const launch = solveShuttle(v3(p.pos.x, SERVE.height, p.pos.z), target, shot);
     this.swingAt.set(p.slot, this.t);
-    ev.push({ type: 'hit', slot: p.slot, quality: 'good', label: 'SERVE' });
+    ev.push({ type: 'hit', slot: p.slot, quality: 'good', label: 'SERVE', hard: false, pos: { ...launch.pos } });
     this.phase = 'rally';
     this.startFlight(p, launch, at, ev, true);
   }
@@ -564,7 +565,10 @@ export class BadmintonMatch implements GameMatch {
   }
 
   private hit(p: BPlayer, res: ShotResult, dt: number, hitTime: number, ev: GameEvent[]): void {
-    ev.push({ type: 'hit', slot: p.slot, quality: res.quality, label: hitLabel(res.quality, dt, res.shot) });
+    ev.push({
+      type: 'hit', slot: p.slot, quality: res.quality, label: hitLabel(res.quality, dt, res.shot),
+      hard: res.shot === 'smash', pos: { ...res.launch.pos },
+    });
     this.startFlight(p, res.launch, hitTime, ev, false);
   }
 

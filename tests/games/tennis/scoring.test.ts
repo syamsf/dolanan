@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createScore, gamesLabel, pointLabel, pointWon, serveSide, type Score } from '../../../src/games/tennis/scoring.ts';
+import { createScore, gamesLabel, pointLabel, pointWon, serveSide, teamPoints, type Score } from '../../../src/games/tennis/scoring.ts';
 
 function play(s: Score, teams: Array<0 | 1>): Score {
   let cur = s;
@@ -79,5 +79,20 @@ describe('scoring', () => {
     const copy = structuredClone(s);
     pointWon(s, 0);
     expect(s).toEqual(copy);
+  });
+});
+
+describe('teamPoints', () => {
+  const at = (a: number, b: number): Score => ({ ...createScore(1, 'singles'), points: [a, b] });
+  it('names each team\'s points, team A first whoever serves', () => {
+    expect(teamPoints(at(0, 0))).toEqual(['0', '0']);
+    expect(teamPoints(at(1, 3))).toEqual(['15', '40']);
+    expect(teamPoints({ ...at(2, 0), serverSlot: 2 })).toEqual(['30', '0']);
+  });
+  it('shows 40 each at deuce and AD for the team ahead', () => {
+    expect(teamPoints(at(3, 3))).toEqual(['40', '40']);
+    expect(teamPoints(at(5, 5))).toEqual(['40', '40']);
+    expect(teamPoints(at(4, 3))).toEqual(['AD', '40']);
+    expect(teamPoints(at(5, 6))).toEqual(['40', 'AD']);
   });
 });

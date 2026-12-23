@@ -78,8 +78,11 @@ export class Stands {
       g.fillRect(0, 0, 2048, 96);
       g.fillStyle = '#fff6df';
       g.font = '800 62px "Barlow Condensed", "Arial Narrow", sans-serif';
+      // Stretched a little, so a whole number of repeats fits and no word is cut off at a corner.
       const w = Math.max(g.measureText(o.words).width, 1);
-      for (let x = 20; x < 2048; x += w) g.fillText(o.words, x, 70);
+      const n = Math.max(1, Math.round(2048 / w));
+      g.scale(2048 / (n * w), 1);
+      for (let i = 0; i < n; i++) g.fillText(o.words, i * w + 12, 70);
     });
     const plain = matte(o.board, 0.6);
     const front = text ? new MeshStandardMaterial({ map: text, roughness: 0.6, emissive: '#ffffff', emissiveMap: text, emissiveIntensity: 0.25 }) : plain;

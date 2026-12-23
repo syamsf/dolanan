@@ -16,6 +16,7 @@ export function createTennisScene(): GameScene {
   return {
     root,
     sky: { background: '#bfe3f2', fogNear: 65, fogFar: 150 },
+    trail: '#f2ff9a',
     racket: buildRacket,
     cameras: {
       // Backs off with a player pushed deep behind the baseline, so the whole figure stays in view.
@@ -34,9 +35,7 @@ export function createTennisScene(): GameScene {
     },
     onEvent(e) {
       stands.onEvent(e);
-      if (e.type !== 'fx') return;
-      if (e.name === 'bounce' && e.pos) ball.showBounce(e.pos);
-      else if (e.name === 'powerServe') ball.powerServe();
+      if (e.type === 'fx' && e.name === 'bounce' && e.pos) ball.showBounce(e.pos);
     },
     sound(e) {
       if (e.type !== 'fx') return null;

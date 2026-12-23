@@ -1,4 +1,5 @@
 import type { CalDemo } from '../calibration.ts';
+import { reducedMotion } from '../motion.ts';
 import { LOOP_MS, aimAngleDeg, contactT, demoPose, type P2 } from './pose.ts';
 
 /**
@@ -15,8 +16,8 @@ const SCALE = 118;
 /** Trail segments, and the loop fraction between their points. */
 const TRAIL = 12;
 const TRAIL_STEP = 0.015;
-const INK = '#f4f6fb';
-const ACCENT = '#e8ff3a';
+const INK = '#1b2233';
+const ACCENT = '#ff6a2b';
 
 const px = (p: P2): { x: number; y: number } => ({ x: (p.x + 0.75) * SCALE, y: (1.55 - p.y) * SCALE });
 
@@ -38,9 +39,6 @@ function setLine(l: SVGLineElement, a: P2, b: P2): void {
 
 const sameDemo = (a: CalDemo | null, b: CalDemo | null): boolean =>
   a === b || (!!a && !!b && a.motion === b.motion && a.side === b.side && a.pace === b.pace && a.aim === b.aim);
-
-const reducedMotion = (): boolean =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function demoView(): { root: HTMLElement; set(demo: CalDemo | null): void; dispose(): void } {
   const root = document.createElement('div');
@@ -74,7 +72,7 @@ export function demoView(): { root: HTMLElement; set(demo: CalDemo | null): void
   const upper = svg('line', body, fig);
   const fore = svg('line', body, fig);
   const handle = svg('line', { stroke: INK, 'stroke-width': 3, 'stroke-linecap': 'round' }, fig);
-  const face = svg('ellipse', { rx: 0.075 * SCALE, ry: 0.05 * SCALE, stroke: INK, 'stroke-width': 3, fill: 'rgba(244,246,251,0.15)' }, fig);
+  const face = svg('ellipse', { rx: 0.075 * SCALE, ry: 0.05 * SCALE, stroke: INK, 'stroke-width': 3, fill: 'rgba(27,34,51,0.1)' }, fig);
 
   // ---- the aim inset: a top view of the court, the player at the bottom ----
   const inset = svg('svg', { viewBox: '0 0 60 80', width: 60, height: 80, class: 'cal-demo-aim', 'aria-hidden': 'true' });

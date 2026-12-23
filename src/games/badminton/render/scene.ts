@@ -23,6 +23,7 @@ export function createBadmintonScene(): GameScene {
   return {
     root,
     sky: { background: '#f3ead9', fogNear: 45, fogFar: 130 },
+    trail: '#ffffff',
     racket: buildRacket,
     cameras: {
       solo: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3), look: v3(0.2 * at.x, 1.05, -1), fov: 46 }),
