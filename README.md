@@ -208,5 +208,6 @@ Pick one:
 ```
 npm test           # unit tests
 npm run typecheck  # TypeScript
+npm run balance    # how often a simulated player beats the badminton AI (options in the script)
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```

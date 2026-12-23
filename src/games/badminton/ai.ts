@@ -14,9 +14,10 @@ export interface BAiProfile {
   smash: number;
 }
 
+/** Normal is meant to be an even match for an average player: measure a change with `npm run balance`. */
 export const B_AI: Record<Difficulty, BAiProfile> = {
   easy: { sigma: 0.12, power: [0.4, 0.65], reaction: 0.35, speed: 5.0, smash: 0.2 },
-  normal: { sigma: 0.07, power: [0.5, 0.85], reaction: 0.22, speed: 5.6, smash: 0.55 },
+  normal: { sigma: 0.085, power: [0.5, 0.85], reaction: 0.28, speed: 5.3, smash: 0.4 },
   hard: { sigma: 0.035, power: [0.6, 0.95], reaction: 0.12, speed: 6.0, smash: 0.85 },
 };
 

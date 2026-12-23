@@ -42,3 +42,15 @@ describe('badminton AI', () => {
     expect(short).toBeLessThan(0.8);
   });
 });
+
+describe('the AI levels', () => {
+  it('each level is better than the one before in every way', () => {
+    const { easy, normal, hard } = B_AI;
+    for (const [worse, better] of [[easy, normal], [normal, hard]] as const) {
+      expect(better.sigma).toBeLessThan(worse.sigma);
+      expect(better.reaction).toBeLessThan(worse.reaction);
+      expect(better.speed).toBeGreaterThan(worse.speed);
+      expect(better.smash).toBeGreaterThan(worse.smash);
+    }
+  });
+});

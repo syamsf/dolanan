@@ -141,6 +141,10 @@ ring should make the user more accurate:
 So balance comes last, after the user has played with the ring. If today's Normal already feels fair by
 then, leave it alone.
 
+**Applied 2026-12-23**, before a playtest: the user said to continue. Measured again with more matches
+(`npm run balance`), the old Normal lost only 4 of 48 even to a 0.03 s player, so the ring alone could not
+make it fair. The new one loses 42 of 96 (44%) to the 0.09 s player. The playtest can still change it.
+
 ## Where it goes
 
 Existing boundaries hold: `src/core` never imports a game, and games never import each other.
