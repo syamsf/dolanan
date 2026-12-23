@@ -5,7 +5,7 @@ import { B_AI, planAiServe, planAiShot } from '../../../src/games/badminton/ai.t
 const share = (d: 'easy' | 'normal' | 'hard', y: number, shot: string): number => {
   const rng = createRng(7);
   let n = 0;
-  for (let i = 0; i < 200; i++) if (planAiShot(d, rng, y).shot === shot) n++;
+  for (let i = 0; i < 200; i++) if (planAiShot(d, rng, y, 4).shot === shot) n++;
   return n / 200;
 };
 
@@ -18,16 +18,22 @@ describe('badminton AI', () => {
   it('picks shot families by contact height', () => {
     const rng = createRng(3);
     for (let i = 0; i < 100; i++) {
-      expect(['drive', 'drop']).toContain(planAiShot('normal', rng, 1.5).shot);
-      expect(['lift', 'drop']).toContain(planAiShot('normal', rng, 0.5).shot);
-      expect(['smash', 'clear']).toContain(planAiShot('normal', rng, 2.0).shot);
+      expect(['drive', 'drop']).toContain(planAiShot('normal', rng, 1.5, 4).shot);
+      expect(['lift', 'drop']).toContain(planAiShot('normal', rng, 0.5, 4).shot);
+      expect(['smash', 'clear', 'drop']).toContain(planAiShot('normal', rng, 2.0, 4).shot);
+      expect(['smash', 'drop']).toContain(planAiShot('normal', rng, 2.0, 4, true).shot);
     }
+  });
+
+  it('does not play a flat shot from below the tape close to the net', () => {
+    const rng = createRng(3);
+    for (let i = 0; i < 100; i++) expect(['lift', 'drop']).toContain(planAiShot('normal', rng, 1.4, 0.8).shot);
   });
 
   it('keeps power in the difficulty range', () => {
     const rng = createRng(5);
     for (let i = 0; i < 100; i++) {
-      const { power } = planAiShot('easy', rng, 1.5);
+      const { power } = planAiShot('easy', rng, 1.5, 4);
       expect(power).toBeGreaterThanOrEqual(B_AI.easy.power[0]);
       expect(power).toBeLessThanOrEqual(B_AI.easy.power[1]);
     }
@@ -51,6 +57,8 @@ describe('the AI levels', () => {
       expect(better.reaction).toBeLessThan(worse.reaction);
       expect(better.speed).toBeGreaterThan(worse.speed);
       expect(better.smash).toBeGreaterThan(worse.smash);
+      expect(better.punish).toBeGreaterThan(worse.punish);
+      expect(better.fooled).toBeLessThan(worse.fooled);
     }
   });
 });

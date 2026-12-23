@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, Shape, ShapeGeometry, Vector3,
 } from 'three';
-import type { GameEvent } from '../game.ts';
+import type { GameEvent, HitKind } from '../game.ts';
 import { createRng } from '../rng.ts';
 import type { Vec3 } from '../vec.ts';
 import { EXACT } from './kit.ts';
@@ -9,10 +9,15 @@ import { EXACT } from './kit.ts';
 /** The trail: how long a point of it lasts, s; half its width at the ball, m; and its opacity there. */
 const TRAIL = { life: 0.42, points: 128, soft: { half: 0.07, alpha: 0.5 }, hard: { half: 0.13, alpha: 0.9 } } as const;
 const HOT = { tail: new Color('#ff5a1f'), head: new Color('#ffd23f') } as const;
+const PINK = { tail: new Color('#ff3d9a'), head: new Color('#ffd0ea') } as const;
+const PALE = new Color('#cfd6e6');
+/** A drop's trail is dots: this long, half this wide, m, with gaps as long; drawn from points at most `step` apart. */
+const DOTS = { color: new Color('#28b7ff'), length: 0.22, half: 0.085, step: 0.08 } as const;
 const STAR = { life: 0.2, scale: 1.7, spin: 9 } as const;
 const SPARKS = { pool: 40, perHit: 20, life: 0.45, speed: 6, gravity: 9 } as const;
 
-interface TrailPoint { x: number; y: number; z: number; age: number }
+/** `run`: the distance flown when the ball was here, m. */
+interface TrailPoint { x: number; y: number; z: number; age: number; run: number }
 
 function starShape(): Shape {
   const s = new Shape();
@@ -25,7 +30,7 @@ function starShape(): Shape {
   return s;
 }
 
-/** What a hit looks like: a trail behind the ball, and for a hard one also a starburst and sparks. */
+/** What a hit looks like: a trail behind the ball that tells the kind of hit, and for a hard one also a starburst and sparks. */
 export class Effects {
   readonly group = new Group();
 
@@ -37,6 +42,7 @@ export class Effects {
   private points: TrailPoint[] = [];
   private inPlay = false;
   private hot = false;
+  private hitKind: HitKind | undefined;
   private readonly plain = new Color('#ffffff');
 
   private readonly star = new Mesh(
@@ -77,9 +83,10 @@ export class Effects {
   onEvent(e: GameEvent): void {
     if (e.type === 'hit') {
       // From the racket, even if the ball is already further on: a phone's swing can arrive a little late.
-      this.points = [{ ...e.pos, age: 0 }];
+      this.points = [{ ...e.pos, age: 0, run: 0 }];
       this.inPlay = true;
       this.hot = e.hard;
+      this.hitKind = e.kind;
       if (e.hard) this.burst(e.pos);
     } else if (e.type === 'point' || e.type === 'toast' || e.type === 'match') {
       this.inPlay = false;
@@ -90,11 +97,26 @@ export class Effects {
   update(ball: Vec3 | null, eye: Vector3, dt: number): void {
     for (const p of this.points) p.age += dt;
     this.points = this.points.filter((p) => p.age < TRAIL.life);
-    if (this.inPlay && ball) this.points.push({ x: ball.x, y: ball.y, z: ball.z, age: 0 });
+    if (this.inPlay && ball) this.follow(ball, dt);
     if (this.points.length > TRAIL.points) this.points.splice(0, this.points.length - TRAIL.points);
     this.drawTrail(eye);
     this.drawStar(eye, dt);
     this.drawSparks(dt);
+  }
+
+  /** Adds the ball's new place; for dots, also the places in between, so that they are as sharp at any frame rate. */
+  private follow(ball: Vec3, dt: number): void {
+    const last = this.points.at(-1);
+    const far = last ? Math.hypot(ball.x - last.x, ball.y - last.y, ball.z - last.z) : 0;
+    const n = last && this.hitKind === 'drop' ? Math.min(Math.max(1, Math.ceil(far / DOTS.step)), 32) : 1;
+    for (let i = 1; i <= n; i++) {
+      const k = i / n;
+      const from = last ?? { ...ball, run: 0 };
+      this.points.push({
+        x: from.x + (ball.x - from.x) * k, y: from.y + (ball.y - from.y) * k, z: from.z + (ball.z - from.z) * k,
+        age: dt * (1 - k), run: from.run + far * k,
+      });
+    }
   }
 
   clear(): void {
@@ -110,7 +132,8 @@ export class Effects {
     const pts = this.points;
     this.trail.visible = pts.length > 1;
     if (!this.trail.visible) return;
-    const look = this.hot ? TRAIL.hard : TRAIL.soft;
+    const look = this.hot || this.hitKind === 'save' ? TRAIL.hard : TRAIL.soft;
+    const dots = this.hitKind === 'drop';
     this.side.set(1, 0, 0);
     pts.forEach((p, i) => {
       const a = pts[Math.max(i - 1, 0)]!;
@@ -118,16 +141,26 @@ export class Effects {
       this.along.set(b.x - a.x, b.y - a.y, b.z - a.z).cross({ x: eye.x - p.x, y: eye.y - p.y, z: eye.z - p.z });
       if (this.along.lengthSq() > 1e-10) this.side.copy(this.along).normalize(); // else keep the last direction
       const k = 1 - p.age / TRAIL.life;
-      const w = look.half * k;
+      const w = dots ? DOTS.half * Math.sqrt(k) : look.half * k;
       const { side } = this;
       this.position.setXYZ(i * 2, p.x + side.x * w, p.y + side.y * w, p.z + side.z * w);
       this.position.setXYZ(i * 2 + 1, p.x - side.x * w, p.y - side.y * w, p.z - side.z * w);
-      const c = this.hot ? this.mix.lerpColors(HOT.tail, HOT.head, (i / (pts.length - 1)) ** 2) : this.plain; // mostly orange
-      this.color.setXYZW(i * 2, c.r, c.g, c.b, look.alpha * k);
-      this.color.setXYZW(i * 2 + 1, c.r, c.g, c.b, look.alpha * k);
+      const c = this.trailColor(i / (pts.length - 1));
+      // By the distance flown, so the dots stay where they were left.
+      const alpha = !dots ? look.alpha * k : Math.floor(p.run / DOTS.length) % 2 ? 0 : 0.95 * Math.sqrt(k);
+      this.color.setXYZW(i * 2, c.r, c.g, c.b, alpha);
+      this.color.setXYZW(i * 2 + 1, c.r, c.g, c.b, alpha);
     });
     this.position.needsUpdate = this.color.needsUpdate = true;
     this.geometry.setDrawRange(0, (pts.length - 1) * 6);
+  }
+
+  /** `k`: 0 at the trail's old end, 1 at the ball. */
+  private trailColor(k: number): Color {
+    if (this.hitKind === 'drop') return DOTS.color;
+    if (this.hitKind === 'offBalance') return PALE;
+    const blend = this.hitKind === 'save' ? PINK : this.hot ? HOT : null;
+    return blend ? this.mix.lerpColors(blend.tail, blend.head, k ** 2) : this.plain; // mostly the tail's colour
   }
 
   private burst(at: Vec3): void {

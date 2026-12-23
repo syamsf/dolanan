@@ -1,6 +1,7 @@
 import { PROTOCOL_VERSION, parseHostMsg, parseJson, parsePhoneMsg } from '../src/shared/protocol.ts';
-import type { AimAngles, HostToPhone, ServerToHost, ServerToPhone } from '../src/shared/protocol.ts';
-import type { Store } from './db.ts';
+import type { SaveMatch } from '../src/shared/matchData.ts';
+import type { AimAngles, Device, HostToPhone, ServerToHost, ServerToPhone } from '../src/shared/protocol.ts';
+import type { SeenPhone, Store } from './db.ts';
 
 export const MAX_PHONE_MSG = 4096;
 export const MAX_CALIBRATION_BYTES = 256 * 1024;
@@ -29,7 +30,12 @@ interface Room {
   code: string;
   host: Conn;
   phones: Map<string, { conn: Conn; name: string }>;
+  /** Every phone that joined, also once it has left: only these can be named in a match record. */
+  seen: Map<string, SeenPhone>;
 }
+
+/** Phones a room remembers. */
+const MAX_SEEN = 64;
 
 type Member = { room: Room; role: 'host' } | { room: Room; role: 'phone'; clientId: string };
 
@@ -53,6 +59,11 @@ export class Relay {
   private lastSave = new Map<string, number>();
   /** The database, when docker/.env configures one; requests are host-only and for a joined phone. */
   private store?: Store;
+  /** Which version of the game this is, for match records. */
+  private version: () => Promise<string | null>;
+  /** Host connections with a match being written, and the version of the match each last wrote. */
+  private savingMatch = new Set<string>();
+  private matchVersion = new Map<string, { id: string; version: string | null }>();
   /** When each host connection last saved an aim. */
   private lastAimSave = new Map<string, number>();
 
@@ -64,9 +75,11 @@ export class Relay {
     /** The clock for the save interval (ms). */
     now?: () => number;
     store?: Store;
+    version?: () => Promise<string | null>;
   } = {}) {
     this.save = opts.save;
     this.store = opts.store;
+    this.version = opts.version ?? (async () => null);
     this.now = opts.now ?? Date.now;
     this.makeCode = opts.makeCode ?? (() => makeRoomCode());
     this.maxPhones = opts.maxPhones ?? 4;
@@ -87,6 +100,7 @@ export class Relay {
       else if (m?.type === 'saveCalibration') this.saveCalibration(conn, member.room, m.game, m.data, m.phoneId);
       else if (m?.type === 'loadAim') void this.loadAim(conn, member.room, m.game, m.phoneId);
       else if (m?.type === 'saveAim') void this.saveAim(conn, member.room, m.game, m.phoneId, m.profile);
+      else if (m?.type === 'saveMatch') void this.saveMatch(conn, member.room, m);
       else this.bad(conn);
       return;
     }
@@ -107,13 +121,14 @@ export class Relay {
       return this.send(conn, { type: 'error', reason: 'outdated', v: PROTOCOL_VERSION });
     }
     const p = parsePhoneMsg(raw);
-    if (p?.type === 'join') return this.join(conn, p.room, p.name, p.clientId);
+    if (p?.type === 'join') return this.join(conn, p.room, p.name, p.clientId, p.device);
     this.bad(conn);
   }
 
   onClose(conn: Conn): void {
     this.lastSave.delete(conn.id);
     this.lastAimSave.delete(conn.id);
+    this.matchVersion.delete(conn.id);
     const member = this.members.get(conn.id);
     if (!member) return;
     this.members.delete(conn.id);
@@ -135,13 +150,13 @@ export class Relay {
   private createRoom(conn: Conn): void {
     let code = this.makeCode();
     while (this.rooms.has(code)) code = this.makeCode();
-    const room: Room = { code, host: conn, phones: new Map() };
+    const room: Room = { code, host: conn, phones: new Map(), seen: new Map() };
     this.rooms.set(code, room);
     this.members.set(conn.id, { room, role: 'host' });
     this.send(conn, { type: 'roomCreated', room: code } satisfies ServerToHost);
   }
 
-  private join(conn: Conn, code: string, name: string, clientId: string): void {
+  private join(conn: Conn, code: string, name: string, clientId: string, device?: Device): void {
     const room = this.rooms.get(code);
     if (!room) return this.send(conn, { type: 'error', reason: 'noRoom' });
     const existing = room.phones.get(clientId);
@@ -153,6 +168,9 @@ export class Relay {
       existing.conn.close();
     }
     room.phones.set(clientId, { conn, name });
+    room.seen.delete(clientId); // to the end: the oldest go first
+    room.seen.set(clientId, { name, ...(device ? { device } : {}) });
+    if (room.seen.size > MAX_SEEN) room.seen.delete(room.seen.keys().next().value!);
     this.members.set(conn.id, { room, role: 'phone', clientId });
     this.send(conn, { type: 'joined', room: code });
     this.sendHost(room, { type: 'phoneJoined', clientId, name });
@@ -217,6 +235,25 @@ export class Relay {
       try { ok = await this.store.saveAim(game, phoneId, phone.name, profile); } catch (err) { dbWarn(err); }
     }
     this.send(conn, { type: 'aimSaved', game, phoneId, ok });
+  }
+
+  /** Writes a match as it stands. One at a time for each host; the host sends again what was not saved. */
+  private async saveMatch(conn: Conn, room: Room, m: SaveMatch): Promise<void> {
+    let ok = false;
+    if (this.store && !this.savingMatch.has(conn.id)) {
+      this.savingMatch.add(conn.id);
+      try {
+        let known = this.matchVersion.get(conn.id);
+        if (known?.id !== m.id) this.matchVersion.set(conn.id, known = { id: m.id, version: await this.version() });
+        await this.store.saveMatch(m, room.seen, known.version);
+        ok = true;
+      } catch (err) {
+        dbWarn(err);
+      } finally {
+        this.savingMatch.delete(conn.id);
+      }
+    }
+    this.send(conn, { type: 'matchSaved', id: m.id, no: m.record?.point.no ?? null, ok });
   }
 
   private toPhone(room: Room, clientId: string, msg: HostToPhone): void {

@@ -8,7 +8,8 @@ const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 
 
 /**
  * Dev keyboard controls. A swing key swings (or tosses and serves) with the shot from a held
- * modifier: ArrowUp = lob, ArrowDown = slice, Shift = topspin, none = flat. "K" calls onAddPlayer.
+ * modifier: ArrowUp = lob, ArrowDown = slice, Shift = topspin, none = flat. Holding D makes it a
+ * drop shot. "K" calls onAddPlayer.
  * Keys pressed on a focused button are left to the button. Returns an unbind function.
  */
 export function bindKeyboard(
@@ -26,7 +27,7 @@ export function bindKeyboard(
     const slot = SWING_KEYS[e.code];
     if (slot !== undefined) {
       e.preventDefault();
-      if (!e.repeat) onInput(slot, { kind: 'swing', ageSec: 0, power: POWER, side: 'auto', shot: shot(e.shiftKey) });
+      if (!e.repeat) onInput(slot, { kind: 'swing', ageSec: 0, power: POWER, side: 'auto', shot: shot(e.shiftKey), ...(held.has('KeyD') ? { drop: true } : {}) });
     } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
       e.preventDefault();
     } else if (e.code === 'KeyK' && !e.repeat) {

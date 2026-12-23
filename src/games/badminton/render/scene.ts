@@ -26,7 +26,8 @@ export function createBadmintonScene(): GameScene {
     trail: '#ffffff',
     racket: buildRacket,
     cameras: {
-      solo: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3), look: v3(0.2 * at.x, 1.05, -1), fov: 46 }),
+      // It steps back with a player near the back line, whose feet would leave the screen.
+      solo: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3 + Math.max(0, at.z - 5.2)), look: v3(0.2 * at.x, 1.05, -1), fov: 46 }),
       broadcast: { pos: v3(0, 7.8, 13.6), look: v3(0, 0.4, 0.5), fov: 41 },
     },
     update(view, dt) {

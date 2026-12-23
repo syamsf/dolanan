@@ -1,10 +1,12 @@
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput as CoreInput } from '../../core/game.ts';
 import type { ShotType } from '../../shared/protocol.ts';
+import { AI } from './ai.ts';
 import { tennisCalibration } from './calibration.ts';
 import { createTennisScene } from './render/scene.ts';
 import { Match, type MatchEvent, type MatchView, type PlayerInput } from './match.ts';
 import { teamPoints } from './scoring.ts';
-import type { Quality, Timing } from './shot.ts';
+import { MOVE } from './players.ts';
+import { AIM, HIT, SERVE, SERVE_TIERS, SPEED_CAP, type Quality, type Timing } from './shot.ts';
 
 /** A rally shot leaving the racket at least this fast is hard, m/s: about 2% of the AI's on Normal, 20% on Hard, and a third or more of a human's full-power swings. */
 export const HARD_HIT = 30;
@@ -22,7 +24,7 @@ const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 function toTennisInput(i: CoreInput): PlayerInput {
   if (i.kind === 'serveReady') return i;
   const shot: ShotType = i.shot !== undefined && SHOTS.includes(i.shot) ? (i.shot as ShotType) : 'flat';
-  return { kind: 'swing', ageSec: i.ageSec, arrivedMs: i.arrivedMs, power: i.power, side: i.side, shot, ...(i.lane ? { lane: i.lane } : {}) };
+  return { kind: 'swing', ageSec: i.ageSec, arrivedMs: i.arrivedMs, power: i.power, side: i.side, shot, tip: i.tip, point: i.point, ...(i.lane ? { lane: i.lane } : {}) };
 }
 
 function toGameEvents(e: MatchEvent): GameEvent[] {
@@ -74,6 +76,7 @@ export function tennisMatch(cfg: GameConfig): GameMatch {
     controllers: cfg.controllers,
     difficulty: cfg.difficulty,
     seed: cfg.seed,
+    log: cfg.log,
   });
   return {
     get view() { return toGameView(m.view); },
@@ -94,6 +97,7 @@ export const tennisRules: GameRules = {
   serve: 'toss',
   calibration: tennisCalibration,
   createMatch: tennisMatch,
+  tuning: (d) => ({ ai: AI[d], hit: HIT, serve: SERVE, serveTiers: SERVE_TIERS, speedCap: SPEED_CAP, aim: AIM, move: MOVE }),
 };
 
 export const tennis: Game = { ...tennisRules, createScene: createTennisScene };

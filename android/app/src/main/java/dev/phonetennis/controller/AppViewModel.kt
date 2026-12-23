@@ -1,6 +1,7 @@
 package dev.phonetennis.controller
 
 import android.app.Application
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -19,9 +20,11 @@ import dev.phonetennis.controller.motion.MotionSample
 import dev.phonetennis.controller.motion.steadyUpright
 import dev.phonetennis.controller.net.OkHttpConnector
 import dev.phonetennis.controller.prefs.Prefs
+import dev.phonetennis.controller.protocol.Device
 import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.scan.Scanner
 import dev.phonetennis.controller.sensors.SensorSource
+import dev.phonetennis.controller.session.DropHold
 import dev.phonetennis.controller.session.PhoneSession
 import dev.phonetennis.controller.session.PromptTracker
 import dev.phonetennis.controller.session.calibrationActive
@@ -48,8 +51,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         OkHttpConnector(),
         { SystemClock.elapsedRealtimeNanos() / 1e6 },
         viewModelScope,
+        Device(
+            model = "${Build.MANUFACTURER} ${Build.MODEL}",
+            android = Build.VERSION.RELEASE,
+            app = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "unknown",
+        ),
     )
     val ui: StateFlow<UiState> = session.ui
+
+    /** The match screen's drop-shot button. */
+    val dropHold = DropHold { SystemClock.elapsedRealtimeNanos() / 1e6 }
 
     private val sensors = SensorSource(app, ::onSample)
     val hasGyroscope: Boolean = sensors.hasGyroscope
@@ -93,7 +104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch { _recalibrating.collect { refreshSensors() } }
-        viewModelScope.launch { session.hits.collect { haptics.hit(it.quality) } }
+        viewModelScope.launch { session.hits.collect { haptics.hit(it.quality, it.kind) } }
     }
 
     private fun newPipeline(c: Calibration, anchoredAt: Double? = null) =
@@ -212,8 +223,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (u !is UiState.Match) return
             p.push(s, prompt, (u as? UiState.Match)?.state?.debug == true)
         }
+        val dropShown = (u as? UiState.Match)?.state?.drop == true
         for (m in out) {
-            session.send(m)
+            session.send(if (m is PhoneMsg.Swing && dropShown && dropHold.heldNear(m.t)) m.copy(drop = true) else m)
             if (m is PhoneMsg.ServeReady) haptics.toss()
         }
     }

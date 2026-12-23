@@ -15,6 +15,7 @@ private val SIDES = setOf("fore", "back", "auto")
 private val SHOTS = setOf("flat", "topspin", "lob", "slice")
 private val SCREENS = setOf("lobby", "match", "paused", "results")
 private val QUALITIES = setOf("perfect", "good", "weak")
+private val FELT = setOf("easy", "right", "hard")
 private val CLIENT_ID = Regex("^[A-Za-z0-9-]{1,64}$")
 private val ROOM = Regex("^[A-Z]{4}$")
 
@@ -41,11 +42,15 @@ data class SwingDbg(
     val anchored: Boolean? = null,
 )
 
+/** What this phone is, so the match records can tell two players with one name apart. */
+@Serializable
+data class Device(val model: String, val android: String, val app: String)
+
 // phone -> server
 @Serializable
 sealed interface PhoneMsg {
     @Serializable @SerialName("join")
-    data class Join(val v: Int, val room: String, val name: String, val clientId: String) : PhoneMsg
+    data class Join(val v: Int, val room: String, val name: String, val clientId: String, val device: Device? = null) : PhoneMsg
 
     @Serializable @SerialName("swing")
     data class Swing(
@@ -53,6 +58,8 @@ sealed interface PhoneMsg {
         val dbg: SwingDbg? = null,
         /** Where the racket (the phone's top edge) points at contact, degrees from the forward anchor, + = right. */
         val point: Double? = null,
+        /** The drop-shot button was held; null when not. */
+        val drop: Boolean? = null,
     ) : PhoneMsg
 
     @Serializable @SerialName("swingFollow")
@@ -63,6 +70,10 @@ sealed interface PhoneMsg {
 
     @Serializable @SerialName("pickTeam")
     data class PickTeam(val team: Int) : PhoneMsg
+
+    /** How the match felt: easy, right or hard. Asked by [ToPhone.State.ask]. */
+    @Serializable @SerialName("felt")
+    data class Felt(val felt: String) : PhoneMsg
 
     @Serializable @SerialName("pong")
     data class Pong(val id: Double, val h0: Double, val p: Double) : PhoneMsg
@@ -82,6 +93,7 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
             (m.aim == null || m.aim in -90.0..90.0) && (m.tip == null || m.tip in -90.0..90.0) &&
             (m.point == null || m.point in -180.0..180.0)
         is PhoneMsg.PickTeam -> m.team == 0 || m.team == 1
+        is PhoneMsg.Felt -> m.felt in FELT
         is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, PhoneMsg.Ready -> true
     }
     return if (ok) m else null
@@ -105,10 +117,18 @@ sealed interface ToPhone {
         val prompt: String?,
         val banner: String?,
         val debug: Boolean,
+        /** Show the drop-shot button. */
+        val drop: Boolean? = null,
+        /** On the results: ask how hard the match felt. */
+        val ask: Boolean? = null,
     ) : ToPhone
 
     @Serializable @SerialName("hit")
-    data class Hit(val quality: String) : ToPhone
+    data class Hit(
+        val quality: String,
+        /** What was special about it (smash, drop, save, offBalance), for the vibration. */
+        val kind: String? = null,
+    ) : ToPhone
 
     @Serializable @SerialName("ping")
     data class Ping(val id: Double, val h0: Double) : ToPhone

@@ -11,7 +11,7 @@ import type { PhoneMsg } from '../shared/protocol.ts';
 export function phoneInput(msg: PhoneMsg, ageSec: number, arrivedMs: number, profile: AimProfile | null = null): PlayerInput | null {
   if (msg.type === 'swing') {
     const lane = aimLane(profile, msg.point, msg.side);
-    return { kind: 'swing', ageSec, arrivedMs, power: msg.power, side: msg.side, shot: msg.shot, aim: msg.aim, tip: msg.tip, ...(lane ? { lane } : {}) };
+    return { kind: 'swing', ageSec, arrivedMs, power: msg.power, side: msg.side, shot: msg.shot, aim: msg.aim, tip: msg.tip, ...(msg.point !== undefined ? { point: msg.point } : {}), ...(lane ? { lane } : {}), ...(msg.drop ? { drop: true } : {}) };
   }
   if (msg.type === 'serveReady') return { kind: 'serveReady', ageSec, arrivedMs };
   return null;

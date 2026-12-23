@@ -22,7 +22,7 @@ export class MatchSession {
   private clock = 0;
 
   /** `names`: the human player in each slot. */
-  constructor(private readonly game: Pick<GameRules, 'serve' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
+  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
     this.match = game.createMatch(cfg);
     this.slots = cfg.mode === 'doubles' ? [0, 1, 2, 3] : [0, 2];
     const humans = this.slots.filter((s) => cfg.controllers[s] === 'human');
@@ -89,6 +89,7 @@ export class MatchSession {
         type: 'state', screen: 'results', slot: mine, team, score: v.resultLabel,
         prompt: null, banner: `${TEAM_NAME[v.winner]} wins!`,
         debug: false,
+        ...(mine !== null && this.cfg.controllers[mine] === 'human' && this.slots.every((s) => teamOf(s) === team || this.cfg.controllers[s] !== 'human') ? { ask: true } : {}),
       };
     }
     const wait = this.waitingFor();
@@ -101,6 +102,7 @@ export class MatchSession {
       type: 'state', screen: wait ? 'paused' : 'match', slot: mine, team,
       score: v.scoreLabel, prompt: serve ? (this.game.serve === 'toss' ? 'serve' : 'serveSwing') : null, banner,
       debug: false,
+      ...(this.game.dropShot && !wait && mine !== null && this.isHuman(mine) ? { drop: true } : {}),
     };
   }
 }

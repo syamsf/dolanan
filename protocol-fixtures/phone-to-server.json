@@ -213,6 +213,53 @@
         "follow": -11.7,
         "tipEnd": 40.5
       }
+    },
+    {
+      "name": "swing with the drop button",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat",
+        "drop": true
+      }
+    },
+    {
+      "name": "join with the device",
+      "json": {
+        "type": "join",
+        "v": 4,
+        "room": "ABCD",
+        "name": "Ann",
+        "clientId": "c1",
+        "device": {
+          "model": "Pixel 8",
+          "android": "16",
+          "app": "1.1"
+        }
+      }
+    },
+    {
+      "name": "felt easy",
+      "json": {
+        "type": "felt",
+        "felt": "easy"
+      }
+    },
+    {
+      "name": "felt right",
+      "json": {
+        "type": "felt",
+        "felt": "right"
+      }
+    },
+    {
+      "name": "felt hard",
+      "json": {
+        "type": "felt",
+        "felt": "hard"
+      }
     }
   ],
   "invalid": [
@@ -235,6 +282,10 @@
     {
       "name": "swingFollow without t",
       "raw": "{\"type\": \"swingFollow\", \"follow\": 1}"
+    },
+    {
+      "name": "felt unknown",
+      "raw": "{\"type\": \"felt\", \"felt\": \"meh\"}"
     }
   ],
   "lenient": [
@@ -305,6 +356,39 @@
         "power": 0.8,
         "side": "fore",
         "shot": "flat"
+      }
+    },
+    {
+      "name": "swing drop false",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"fore\", \"shot\": \"flat\", \"drop\": false}",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat"
+      }
+    },
+    {
+      "name": "swing drop not a boolean",
+      "raw": "{\"type\": \"swing\", \"t\": 1234.5, \"power\": 0.8, \"side\": \"fore\", \"shot\": \"flat\", \"drop\": \"yes\"}",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat"
+      }
+    },
+    {
+      "name": "join with half a device",
+      "raw": "{\"type\": \"join\", \"v\": 4, \"room\": \"ABCD\", \"name\": \"Ann\", \"clientId\": \"c1\", \"device\": {\"model\": \"X\"}}",
+      "json": {
+        "type": "join",
+        "v": 4,
+        "room": "ABCD",
+        "name": "Ann",
+        "clientId": "c1"
       }
     }
   ]

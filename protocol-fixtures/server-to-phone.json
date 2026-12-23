@@ -137,6 +137,72 @@
         "id": 7,
         "h0": 99.5
       }
+    },
+    {
+      "name": "state with the drop button",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 2,
+        "team": 1,
+        "score": "15-30",
+        "prompt": "serve",
+        "banner": "Match point",
+        "debug": false,
+        "drop": true
+      }
+    },
+    {
+      "name": "hit smash",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "smash"
+      }
+    },
+    {
+      "name": "hit drop",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "drop"
+      }
+    },
+    {
+      "name": "hit save",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "save"
+      }
+    },
+    {
+      "name": "hit offBalance",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "offBalance"
+      }
+    },
+    {
+      "name": "results that ask how it felt",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "results",
+        "slot": 2,
+        "team": 1,
+        "score": "11\u20137",
+        "prompt": null,
+        "banner": "Team A wins!",
+        "debug": false,
+        "ask": true
+      }
     }
   ],
   "invalid": [

@@ -1,3 +1,4 @@
+import { MATCH_ID, save } from '../shared/matchData.ts';
 import { describe, it, expect } from 'vitest';
 import { CalibrationFullError, Relay, SAVE_INTERVAL_MS, makeRoomCode, type Conn } from '../../server/relay';
 import type { Store } from '../../server/db';
@@ -338,13 +339,14 @@ describe('Relay with the database', () => {
       saveRun: async (r) => { calls.push(['saveRun', r]); return true; },
       loadAim: async (g, id) => { calls.push(['loadAim', g, id]); return AIM; },
       saveAim: async (g, id, name, prof) => { calls.push(['saveAim', g, id, name, prof]); return true; },
+      saveMatch: async (m, seen, version) => { calls.push(['saveMatch', m, [...seen], version]); },
       ...over,
     };
     return { store, calls };
   }
 
-  function room(store: Store | undefined, opts: { save?: () => Promise<string>; now?: () => number } = {}) {
-    const relay = new Relay({ makeCode: () => 'ABCD', save: opts.save ?? (async () => PATH), ...(store ? { store } : {}), ...(opts.now ? { now: opts.now } : {}) });
+  function room(store: Store | undefined, opts: { save?: () => Promise<string>; now?: () => number; version?: () => Promise<string> } = {}) {
+    const relay = new Relay({ ...(opts.version ? { version: opts.version } : {}), makeCode: () => 'ABCD', save: opts.save ?? (async () => PATH), ...(store ? { store } : {}), ...(opts.now ? { now: opts.now } : {}) });
     const host = new FakeConn('h');
     relay.onConnect(host);
     relay.onMessage(host, '{"type":"host"}');
@@ -387,6 +389,49 @@ describe('Relay with the database', () => {
     send(relay, host, { type: 'saveCalibration', game: 'tennis', data: { steps: [] }, phoneId: 'c1' });
     await flush();
     expect(host.last()).toEqual({ type: 'calibrationError', reason: 'full', stored: true });
+  });
+
+  it('stores a match with the phones that joined, also one that has left', async () => {
+    const { store, calls } = fakeStore();
+    const { relay, host, phone } = room(store, { version: async () => 'abc123' });
+    const other = new FakeConn('p2');
+    const device = { model: 'Pixel 9', android: '16', app: '1.1' };
+    relay.onConnect(other);
+    send(relay, other, { type: 'join', v: 4, room: 'ABCD', name: 'Ann', clientId: 'c2', device });
+    relay.onClose(phone);
+    send(relay, host, { type: 'saveMatch', ...save() });
+    await flush();
+    expect(host.last()).toEqual({ type: 'matchSaved', id: MATCH_ID, no: 1, ok: true });
+    expect(calls).toEqual([['saveMatch', { type: 'saveMatch', ...save() }, [['c1', { name: 'Ann' }], ['c2', { name: 'Ann', device }]], 'abc123']]);
+  });
+
+  it('says when a match was not stored: no database, one that fails, or a save still under way', async () => {
+    const none = room(undefined);
+    send(none.relay, none.host, { type: 'saveMatch', ...save() });
+    await flush();
+    expect(none.host.last()).toEqual({ type: 'matchSaved', id: MATCH_ID, no: 1, ok: false });
+    let fail = (): void => {};
+    const { store } = fakeStore({ saveMatch: () => new Promise((_, no) => { fail = () => no(new Error('down')); }) });
+    const { relay, host } = room(store);
+    send(relay, host, { type: 'saveMatch', ...save() });
+    await flush();
+    const before = host.sent.length;
+    send(relay, host, { type: 'saveMatch', ...save() });
+    await flush();
+    expect(host.sent.length).toBe(before + 1);
+    expect(host.last()).toEqual({ type: 'matchSaved', id: MATCH_ID, no: 1, ok: false });
+    fail();
+    await flush();
+    expect(host.sent.length).toBe(before + 2);
+    expect(host.last()).toEqual({ type: 'matchSaved', id: MATCH_ID, no: 1, ok: false });
+  });
+
+  it('takes a match only from a host', async () => {
+    const { store, calls } = fakeStore();
+    const { relay, phone } = room(store);
+    send(relay, phone, { type: 'saveMatch', ...save() });
+    await flush();
+    expect(calls).toEqual([]);
   });
 
   it('loads a joined phone\u2019s aim for the host', async () => {

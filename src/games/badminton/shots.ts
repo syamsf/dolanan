@@ -80,6 +80,12 @@ export function dirX(dt: number, hitX: number, team: 0 | 1, halfWidth: number): 
   return s * clamp(dt / 0.15, -1, 1) * (halfWidth - 0.4);
 }
 
+/** `dt`: swing time − ideal contact, s. */
+export function qualityOf(dt: number): BQuality {
+  const off = Math.abs(dt);
+  return off <= BHIT.perfect ? 'perfect' : off <= BHIT.good ? 'good' : 'weak';
+}
+
 export interface ShotInput {
   /** swing time − ideal contact, s */
   dt: number;
@@ -100,21 +106,27 @@ export interface ShotResult {
 }
 
 export function resolveShot(input: ShotInput, rng: Rng): ShotResult | null {
-  const ad = Math.abs(input.dt);
-  if (ad > BHIT.window) return null;
-  const quality: BQuality = ad <= BHIT.perfect ? 'perfect' : ad <= BHIT.good ? 'good' : 'weak';
+  if (Math.abs(input.dt) > BHIT.window) return null;
+  const quality = qualityOf(input.dt);
 
   const shot = input.shot ?? pickShot(input.tip, input.power, input.hitPos.y);
   const halfWidth = input.mode === 'singles' ? BCOURT.singlesHalfWidth : BCOURT.doublesHalfWidth;
   let x = dirX(input.dt, input.hitPos.x, input.team, halfWidth);
-  const [d0, d1] = ZONE[shot];
-  let depth = lerp(d0, d1, input.power);
+  let stray = 0;
   if (quality === 'weak') {
     x += gaussian(rng) * 0.8;
-    depth = Math.max(0.3, depth + gaussian(rng) * 0.6);
+    stray = gaussian(rng) * 0.6;
   }
-  const target = v3(x, 0, input.team === 0 ? -depth : depth);
-  return { quality, shot, target, launch: solveShuttle(input.hitPos, target, shot) };
+  const play = (s: BShot): ShotResult => {
+    const [d0, d1] = ZONE[s];
+    const depth = Math.max(0.3, lerp(d0, d1, input.power) + stray);
+    const target = v3(x, 0, input.team === 0 ? -depth : depth);
+    return { quality, shot: s, target, launch: solveShuttle(input.hitPos, target, s) };
+  };
+  const res = play(shot);
+  // Low and close to the net no flat shot gets over, however well timed: play it from underneath. (The AI's planAiShot knows this.)
+  if (input.shot === undefined && shot === 'drive' && !clearsNet(res.launch)) return play(shotFor('underhand', input.power, input.hitPos.y));
+  return res;
 }
 
 // ---------------------------------------------------------------------------
@@ -184,6 +196,8 @@ function fly(s: Shuttle, from: Vec3): Flight {
   reach = Math.hypot(s.pos.x - from.x, s.pos.z - from.z);
   return { land: hitNet ? null : { ...s.pos }, reach: hitNet ? 0 : reach, crossMargin, apex };
 }
+
+const clearsNet = (s: Shuttle): boolean => fly({ pos: { ...s.pos }, vel: { ...s.vel } }, s.pos).land !== null;
 
 /** Bisect launch speed so the shuttle covers `dist` along the ground; at the cap if that is still short. */
 function speedFor(from: Vec3, ux: number, uz: number, dist: number, elev: number, cap: number) {

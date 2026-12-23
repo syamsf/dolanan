@@ -1,0 +1,24 @@
+import type { MatchHead, PointRecord, SaveMatch } from '../../src/shared/matchData.ts';
+
+/** A small valid match record. */
+export const MATCH_ID = '00000000-0000-4000-8000-000000000001';
+
+export const head = (over: Partial<MatchHead> = {}): MatchHead => ({
+  ended: 'cut', seconds: 12.5, game: 'badminton', mode: 'singles', length: 11, difficulty: 'normal', seed: 1766480000000, score: '1\u20130', winner: null,
+  rules: { ai: { sigma: 0.105 } }, paused_s: 0, fps_median: 60, fps_low: 58,
+  players: [
+    { slot: 0, team: 0, kind: 'phone', phone_id: 'c1', name: 'Sam', aim: { left: -25, middle: 35, right: 83 }, delay_ms_median: 31, delay_ms_high: 60, disconnects: 0, ai_took_over_s: 0, felt: null },
+    { slot: 2, team: 1, kind: 'ai', phone_id: null, name: 'AI', aim: null, delay_ms_median: null, delay_ms_high: null, disconnects: 0, ai_took_over_s: 0, felt: null },
+  ],
+  ...over,
+});
+
+export const record = (no = 1): PointRecord => ({
+  point: { no, server_slot: 0, winner_team: 0, reason: 'in', last_slot: 0, hits: 1, seconds: 1.8, score_after: `${no}-0` },
+  shots: [
+    { no: 1, slot: 0, by_ai: false, serve: true, at_s: 3.2, faced: null, faced_kind: null, time_s: null, run_m: null, height_m: null, warned: false, outcome: 'hit', timing_ms: null, power: 0.7, side: 'fore', tip_deg: 12, point_deg: -4.5, drop_button: false, delay_ms: 31, early_swings: 0, extra_swings: 0, shot: 'serveLong', kind: null, quality: 'good', lane: null, target_x: -1.3, target_z: -5.9, landed: 'in', ai: null },
+    { no: 2, slot: 2, by_ai: true, serve: false, at_s: 4.4, faced: 'serveLong', faced_kind: null, time_s: 1.2, run_m: 2.4, height_m: 1.9, warned: false, outcome: 'missed', timing_ms: null, power: null, side: null, tip_deg: null, point_deg: null, drop_button: false, delay_ms: null, early_swings: 0, extra_swings: 0, shot: null, kind: null, quality: null, lane: null, target_x: null, target_z: null, landed: null, ai: { timing_ms: 80, shot: 'clear', fooled: false } },
+  ],
+});
+
+export const save = (over: Partial<SaveMatch> = {}): SaveMatch => ({ id: MATCH_ID, age: 20, head: head(), record: record(), ...over });

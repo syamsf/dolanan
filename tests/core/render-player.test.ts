@@ -82,6 +82,32 @@ describe('PlayerMesh', () => {
     expect(q.group.position.x).toBe(3);
   });
 
+  it('sways with the arms out while stumbling, and is upright again after', () => {
+    const p = standing(null, 0.5);
+    const spread = (): number => {
+      p.group.updateMatrixWorld(true);
+      return part(p, 'hand').getWorldPosition(new Vector3()).x - part(p, 'head').getWorldPosition(new Vector3()).x; // it sways too
+    };
+    const before = [spread(), height(p, 'head')];
+    p.update(at(0, 5, { stumble: 0.9 }), null, DT);
+    expect(spread()).toBeGreaterThan(before[0]! + 0.2);
+    expect(height(p, 'head')).toBeLessThan(before[1]! - 0.1);
+    for (let i = 0; i < 30; i++) p.update(at(0, 5, { stumble: 0 }), null, DT);
+    expect(spread()).toBeCloseTo(before[0]!, 1);
+    expect(height(p, 'head')).toBeCloseTo(before[1]!, 1);
+  });
+
+  it.each([[0, -1], [2, 1]])('stumbles forward, towards the net, on either side (slot %i)', (slot, toNet) => {
+    const p = standing(null, 0.5, slot);
+    const headZ = (): number => {
+      p.group.updateMatrixWorld(true);
+      return part(p, 'head').getWorldPosition(new Vector3()).z * toNet;
+    };
+    const before = headZ();
+    p.update(at(0, 5, { slot, team: slot < 2 ? 0 : 1, stumble: 1 }), null, DT);
+    expect(headZ()).toBeGreaterThan(before + 0.2);
+  });
+
   it('partners look different, and each team has its colour', () => {
     const colors = (slot: number) => {
       const out = new Set<string>();

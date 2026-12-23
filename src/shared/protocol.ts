@@ -1,6 +1,10 @@
+import { FELT, parseSaveMatch, type Felt, type SaveMatch } from './matchData.ts';
+
 export type ShotType = 'flat' | 'topspin' | 'lob' | 'slice';
 export type SwingSide = 'fore' | 'back' | 'auto';
 export type Screen = 'lobby' | 'match' | 'paused' | 'results';
+
+export type HitKind = 'smash' | 'drop' | 'save' | 'offBalance';
 
 export const PROTOCOL_VERSION = 4;
 
@@ -13,6 +17,9 @@ export interface SwingDbg {
   anchored?: boolean;
 }
 
+/** What the phone is, to tell two players with one name apart. No serial number or account. */
+export interface Device { model: string; android: string; app: string }
+
 // Clock contract: phone times (swing.t, serveReady.t, pong.p) are milliseconds on one
 // monotonic phone clock. On Android that is SystemClock.elapsedRealtimeNanos() / 1e6.
 // Swing and serve times come from the triggering sensor event, converted to that clock.
@@ -20,12 +27,14 @@ export interface SwingDbg {
 
 // phone -> server
 export type PhoneMsg =
-  | { type: 'join'; v: number; room: string; name: string; clientId: string }
+  | { type: 'join'; v: number; room: string; name: string; clientId: string; device?: Device }
   | { type: 'ready' }
-  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number; /** elevation of the phone's top edge at contact, degrees, + = top pointing up, range [-90, 90]; absent = unknown */ tip?: number; /** where the racket (the phone's top edge) points at contact, degrees from the forward anchor, + = right, range [-180, 180]; absent = unknown */ point?: number; /** calibration only */ dbg?: SwingDbg }
+  | { type: 'swing'; t: number; power: number; side: SwingSide; shot: ShotType; /** racket-face angle, degrees, +right; absent = use timing */ aim?: number; /** elevation of the phone's top edge at contact, degrees, + = top pointing up, range [-90, 90]; absent = unknown */ tip?: number; /** where the racket (the phone's top edge) points at contact, degrees from the forward anchor, + = right, range [-180, 180]; absent = unknown */ point?: number; /** the drop-shot button was held */ drop?: true; /** calibration only */ dbg?: SwingDbg }
   | { type: 'swingFollow'; t: number; follow?: number; tipEnd?: number }
   | { type: 'serveReady'; t: number }
   | { type: 'pickTeam'; team: 0 | 1 }
+  /** how the match felt, asked by `state.ask` */
+  | { type: 'felt'; felt: Felt }
   | { type: 'pong'; id: number; h0: number; p: number };
 
 // host -> phone (wrapped in toPhone, delivered unwrapped)
@@ -40,8 +49,13 @@ export type HostToPhone =
       banner: string | null;
       /** true only during calibration: the phone then attaches dbg and swingFollow */
       debug: boolean;
+      /** show the drop-shot button */
+      drop?: true;
+      /** on the results: ask how hard the match felt */
+      ask?: true;
     }
-  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak' }
+  /** `kind`: what was special about it, for the vibration; absent for an ordinary hit */
+  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind }
   | { type: 'ping'; id: number; h0: number };
 
 /** A player's learned aim directions, degrees from the phone's forward (see src/core/aim.ts). */
@@ -55,7 +69,9 @@ export type HostMsg =
   | { type: 'saveCalibration'; game: string; data: unknown; phoneId?: string }
   | { type: 'loadAim'; game: string; phoneId: string }
   /** null drops the player's aim for the game. */
-  | { type: 'saveAim'; game: string; phoneId: string; profile: AimAngles | null };
+  | { type: 'saveAim'; game: string; phoneId: string; profile: AimAngles | null }
+  /** a match as it stands, with one finished point; safe to send again */
+  | ({ type: 'saveMatch' } & SaveMatch);
 
 // server -> host
 export type ServerToHost =
@@ -68,7 +84,9 @@ export type ServerToHost =
   | { type: 'calibrationError'; reason: 'tooBig' | 'unavailable' | 'writeFailed' | 'tooSoon' | 'full'; stored?: boolean }
   /** failed: the database was asked and did not answer, as opposed to holding no aim for the phone. */
   | { type: 'aim'; game: string; phoneId: string; profile: AimAngles | null; failed?: true }
-  | { type: 'aimSaved'; game: string; phoneId: string; ok: boolean };
+  | { type: 'aimSaved'; game: string; phoneId: string; ok: boolean }
+  /** `no`: the point it answers for, null for a save without one */
+  | { type: 'matchSaved'; id: string; no: number | null; ok: boolean };
 
 // server -> phone
 export type ServerToPhone =
@@ -80,6 +98,7 @@ const SIDES: readonly string[] = ['fore', 'back', 'auto'];
 const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
+const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance'];
 
 const DBG_NUMS = ['peak', 'tilt', 'faceElev', 'elev', 'zHeading', 'zHoriz', 'faceAt', 'travel', 'tipDir', 'fwd', 'rise'] as const;
 const GAME_ID = /^[a-z0-9-]{1,32}$/;
@@ -102,6 +121,15 @@ function parseObj(raw: string): Obj | null {
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown): v is string => typeof v === 'string';
+
+/** Short plain text from a phone, or nothing when any part is missing. */
+function parseDevice(v: unknown): Device | null {
+  if (v === null || typeof v !== 'object') return null;
+  const { model, android, app } = v as Obj;
+  const text = (s: unknown): string => (str(s) ? s.replace(/[^\x20-\x7e]/g, '').trim().slice(0, 40) : '');
+  const d = { model: text(model), android: text(android), app: text(app) };
+  return d.model && d.android && d.app ? d : null;
+}
 
 /** Keeps only whitelisted keys of the right type (finite numbers); never rejects. */
 function parseDbg(v: unknown): SwingDbg | null {
@@ -130,10 +158,16 @@ function hostToPhone(v: unknown): HostToPhone | null {
       return {
         type: 'state', screen: m.screen as Screen, slot: m.slot, team: m.team,
         score: m.score, prompt: m.prompt, banner: m.banner, debug: m.debug,
+        ...(m.drop === true ? { drop: true } : {}),
+        ...(m.ask === true ? { ask: true } : {}),
       };
     case 'hit':
       return str(m.quality) && QUALITIES.includes(m.quality)
-        ? { type: 'hit', quality: m.quality as 'perfect' | 'good' | 'weak' }
+        ? {
+          type: 'hit', quality: m.quality as 'perfect' | 'good' | 'weak',
+          // Lenient: an unknown kind is dropped, the hit still buzzes.
+          ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind } : {}),
+        }
         : null;
     case 'ping':
       return num(m.id) && num(m.h0) ? { type: 'ping', id: m.id, h0: m.h0 } : null;
@@ -150,7 +184,8 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
       if (!num(m.v) || !str(m.room) || !str(m.name) || !str(m.clientId)) return null;
       const room = m.room.trim().toUpperCase();
       if (!/^[A-Z]{4}$/.test(room) || !CLIENT_ID.test(m.clientId)) return null;
-      return { type: 'join', v: m.v, room, name: m.name.trim().slice(0, 12), clientId: m.clientId };
+      const device = parseDevice(m.device);
+      return { type: 'join', v: m.v, room, name: m.name.trim().slice(0, 12), clientId: m.clientId, ...(device ? { device } : {}) };
     }
     case 'swing':
       if (!num(m.t) || !num(m.power) || m.power < 0 || m.power > 1) return null;
@@ -169,6 +204,8 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
         ...(num(m.tip) && m.tip >= -90 && m.tip <= 90 ? { tip: m.tip } : {}),
         // Lenient: same for point.
         ...(num(m.point) && m.point >= -180 && m.point <= 180 ? { point: m.point } : {}),
+        // Lenient: anything but true is no drop shot.
+        ...(m.drop === true ? { drop: true as const } : {}),
         // Lenient: dbg is diagnostics only, a bad one is dropped.
         ...(dbg ? { dbg } : {}),
       };
@@ -185,6 +222,8 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
       return num(m.t) ? { type: 'serveReady', t: m.t } : null;
     case 'pickTeam':
       return m.team === 0 || m.team === 1 ? { type: 'pickTeam', team: m.team } : null;
+    case 'felt':
+      return (FELT as readonly unknown[]).includes(m.felt) ? { type: 'felt', felt: m.felt as Felt } : null;
     case 'pong':
       return num(m.id) && num(m.h0) && num(m.p) ? { type: 'pong', id: m.id, h0: m.h0, p: m.p } : null;
     default:
@@ -208,6 +247,10 @@ export function parseHostMsg(raw: string): HostMsg | null {
     if (!str(m.clientId) || !m.clientId) return null;
     const msg = hostToPhone(m.msg);
     return msg ? { type: 'toPhone', clientId: m.clientId, msg } : null;
+  }
+  if (m.type === 'saveMatch') {
+    const s = parseSaveMatch(m);
+    return s && { type: 'saveMatch', ...s };
   }
   if (m.type === 'saveCalibration') {
     if (!str(m.game) || !GAME_ID.test(m.game)) return null;

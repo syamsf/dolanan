@@ -1,9 +1,12 @@
 import type { PoolConfig } from 'pg';
 import type { AimProfile } from '../src/core/aim.ts';
+import type { SaveMatch } from '../src/shared/matchData.ts';
+import type { Device } from '../src/shared/protocol.ts';
+import { MATCH_SCHEMA, writeMatch } from './matches.ts';
 
 /**
- * The game's Postgres store: players by phone ID, each player's learned aim per game, and every
- * calibration run. Only the relay uses it. All SQL here is fixed text with $n parameters.
+ * The game's Postgres store: players by phone ID, each player's learned aim per game, every
+ * calibration run, and every match (matches.ts). Only the relay uses it. All SQL here is fixed text with $n parameters.
  */
 
 /** The published port in docker/compose.yaml (5432 is often taken by another local database). */
@@ -77,7 +80,10 @@ CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps') 
   WITH ORDINALITY AS st(step, ord)
 CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.step->'swings') = 'array' THEN st.step->'swings' ELSE '[]'::jsonb END)
   WITH ORDINALITY AS sw(swing, ord);
-`;
+${MATCH_SCHEMA}`;
+
+/** A phone that joined the room. */
+export interface SeenPhone { name: string; device?: Device }
 
 export interface Store {
   /** Applies the schema once (retried after a failure). */
@@ -87,13 +93,16 @@ export interface Store {
   loadAim(game: string, phoneId: string): Promise<AimProfile | null>;
   /** Saves (or with null, drops) a player's aim; false when a new player would pass the player cap. */
   saveAim(game: string, phoneId: string, name: string, profile: AimProfile | null): Promise<boolean>;
+  /** Stores a match as it stands and its new point, linking only the phones in `seen`. Safe to repeat. */
+  saveMatch(m: SaveMatch, seen: ReadonlyMap<string, SeenPhone>, version: string | null): Promise<void>;
 }
 
-type Queryable = Pick<import('pg').Pool, 'query'>;
+export type Queryable = Pick<import('pg').Pool, 'query'>;
 
-export const STORE_CAPS = { maxRuns: 5000, maxPlayers: 1000 };
+/** Past `maxMatches` the oldest matches go. */
+export const STORE_CAPS = { maxRuns: 5000, maxPlayers: 1000, maxMatches: 5000 };
 
-export function pgStore(pool: Queryable, caps: { maxRuns: number; maxPlayers: number } = STORE_CAPS): Store {
+export function pgStore(pool: Queryable, caps: typeof STORE_CAPS = STORE_CAPS): Store {
   let schema: Promise<void> | null = null;
   const ready = (): Promise<void> => {
     schema ??= pool.query(SCHEMA).then(() => undefined, (err: unknown) => { schema = null; throw err; });
@@ -111,8 +120,28 @@ export function pgStore(pool: Queryable, caps: { maxRuns: number; maxPlayers: nu
     return true;
   };
 
+  /** `m` with each phone that may be named written down as a player, and any other phone's ID left out. */
+  const withPlayers = async (m: SaveMatch, seen: ReadonlyMap<string, SeenPhone>): Promise<SaveMatch> => {
+    const players = [];
+    for (const p of m.head.players) {
+      const phone = p.phone_id === null ? undefined : seen.get(p.phone_id);
+      const linked = phone !== undefined && (await upsertPlayer(p.phone_id!, phone.name));
+      if (linked && phone.device) {
+        const { model, android, app } = phone.device;
+        await pool.query('UPDATE players SET model = $2, android = $3, app_version = $4 WHERE phone_id = $1', [p.phone_id, model, android, app]);
+      }
+      players.push({ ...p, phone_id: linked ? p.phone_id : null });
+    }
+    return { ...m, head: { ...m.head, players } };
+  };
+
   return {
     ready,
+    async saveMatch(m, seen, version) {
+      await ready();
+      const apps = new Map([...seen].map(([id, p]) => [id, p.device?.app ?? null]));
+      await writeMatch(pool, await withPlayers(m, seen), version, (id) => apps.get(id) ?? null, caps.maxMatches);
+    },
     async saveRun({ game, phoneId, name, file, data }) {
       await ready();
       if ((await count('calibration_runs')) >= caps.maxRuns) return false;

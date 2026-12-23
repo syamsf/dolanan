@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import dev.phonetennis.controller.net.LowLatencyWifi
+import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.protocol.ToPhone
 import dev.phonetennis.controller.session.UiState
 import dev.phonetennis.controller.session.calibrationActive
@@ -97,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 else CenteredMessage("Reconnecting…", detail = unreachableHint(u), onCancel = vm::leave)
             u is UiState.Waiting -> WaitingScreen(vm, u.state, connected = true, name = form.name)
             u is UiState.Match -> MatchScreen(vm, u.state)
-            u is UiState.Results -> ResultsScreen(u.state)
+            u is UiState.Results -> ResultsScreen(u.state, onFelt = { vm.session.send(PhoneMsg.Felt(it)) })
             u is UiState.Fatal -> FatalScreen(u.text, vm::leave)
         }
     }

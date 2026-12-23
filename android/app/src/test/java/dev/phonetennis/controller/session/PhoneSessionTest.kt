@@ -6,6 +6,7 @@ import dev.phonetennis.controller.motion.Vec3
 import dev.phonetennis.controller.net.WsConnector
 import dev.phonetennis.controller.net.WsHandle
 import dev.phonetennis.controller.net.WsListener
+import dev.phonetennis.controller.protocol.Device
 import dev.phonetennis.controller.protocol.PROTOCOL_VERSION
 import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.protocol.ToPhone
@@ -62,6 +63,15 @@ class PhoneSessionTest {
         c.sockets[0].listener.onOpen()
         assertEquals(listOf(encode(PhoneMsg.Join(PROTOCOL_VERSION, "ABCD", "Ann", "cid-1"))), c.sockets[0].sent)
         assertTrue(c.sockets[0].sent[0].contains("\"v\":4"))
+    }
+
+    @Test fun joinSaysWhatThePhoneIs() = runTest {
+        val c = FakeConnector()
+        val device = Device("Pixel 9", "16", "1.1")
+        val s = PhoneSession(c, { 0.0 }, backgroundScope, device)
+        s.join(target, "Ann", "cid-1", null)
+        c.sockets[0].listener.onOpen()
+        assertEquals(listOf(encode(PhoneMsg.Join(PROTOCOL_VERSION, "ABCD", "Ann", "cid-1", device))), c.sockets[0].sent)
     }
 
     @Test fun secondJoinClosesOldSocket() = runTest {

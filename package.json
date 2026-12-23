@@ -15,6 +15,8 @@
     "db:down": "docker compose -f docker/compose.yaml down",
     "db:psql": "docker compose -f docker/compose.yaml exec db sh -c 'psql -U \"$POSTGRES_USER\" \"$POSTGRES_DB\"'",
     "db:import": "node scripts/db-import.ts",
+    "report": "node scripts/report.ts",
+    "data:forget": "node scripts/data-forget.ts",
     "balance": "node --experimental-transform-types --no-warnings scripts/badminton-balance.ts"
   },
   "dependencies": {

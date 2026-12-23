@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { LIMITS, parseSaveMatch } from '../../src/shared/matchData.ts';
+import { parseHostMsg } from '../../src/shared/protocol.ts';
+import { head, record, save } from './matchData.ts';
+
+const parse = (m: object): unknown => parseSaveMatch(JSON.parse(JSON.stringify(m)) as Record<string, unknown>);
+
+describe('parseSaveMatch', () => {
+  it('takes a record as it is, with or without a point', () => {
+    expect(parse(save())).toEqual(save());
+    expect(parse({ id: save().id, age: 20, head: head() })).toEqual({ id: save().id, age: 20, head: head() });
+    expect(parseHostMsg(JSON.stringify({ type: 'saveMatch', ...save() }))).toEqual({ type: 'saveMatch', ...save() });
+  });
+
+  it('leaves out what is not a column, and reads a missing optional value as null', () => {
+    const extra = { ...save(), head: { ...head(), note: 'x' }, other: 1 };
+    expect(parse(extra)).toEqual(save());
+    const { fps_low: _, ...short } = head();
+    expect(parse({ ...save(), head: short })).toEqual(save({ head: head({ fps_low: null }) }));
+  });
+
+  it('refuses anything of the wrong kind or size', () => {
+    const r = record();
+    const bad: [string, object][] = [
+      ['id', { ...save(), id: "1'; DROP TABLE matches" }],
+      ['no age', { ...save(), age: undefined }],
+      ['an age before the match', { ...save(), age: -1 }],
+      ['missing value', { ...save(), head: { ...head(), score: undefined } }],
+      ['word with a space', { ...save(), head: { ...head(), game: 'bad minton' } }],
+      ['long text', { ...save(), head: { ...head(), score: 'x'.repeat(65) } }],
+      ['half a player', { ...save(), head: { ...head(), players: [{ slot: 0 }] } }],
+      ['too many players', { ...save(), head: { ...head(), players: Array(5).fill(head().players[0]) } }],
+      ['huge rules', { ...save(), head: { ...head(), rules: 'x'.repeat(9000) } }],
+      ['a null character', { ...save(), head: { ...head(), score: 'a\u0000b' } }],
+      ['part of a whole number', { ...save(), record: { ...r, point: { ...r.point, hits: 1.5 } } }],
+      ['point number', { ...save(), record: { ...r, point: { ...r.point, no: LIMITS.points + 1 } } }],
+      ['text for a number', { ...save(), record: { ...r, shots: [{ ...r.shots[0], power: '1' }] } }],
+      ['too many shots', { ...save(), record: { ...r, shots: Array(LIMITS.shots + 1).fill(r.shots[0]) } }],
+    ];
+    for (const [name, m] of bad) expect(parse(m), name).toBeNull();
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Color, Matrix4, Vector3, type BufferGeometry, type InstancedMesh, type Mesh, type Object3D } from 'three';
-import type { GameEvent } from '../../src/core/game.ts';
+import type { GameEvent, HitKind } from '../../src/core/game.ts';
 import { Effects } from '../../src/core/render/effects.ts';
 import { v3, type Vec3 } from '../../src/core/vec.ts';
 
@@ -98,6 +98,38 @@ describe('the trail', () => {
     e.onEvent(hit(v3(0, 2, 5)));
     for (let i = 0; i < 10; i++) e.update(v3(0, 2, 5), eye, DT);
     for (const c of corners(e)) expect(Number.isFinite(c.x + c.y + c.z)).toBe(true);
+  });
+});
+
+describe('the trail of a special hit', () => {
+  const special = (kind: HitKind | undefined, fps = 60): { colors: Color[]; dots: number[] } => {
+    const e = new Effects();
+    e.setTrail('#ffffff');
+    e.onEvent({ type: 'hit', slot: 0, quality: 'good', label: '', hard: kind === 'smash', pos: v3(0, 2, 5), ...(kind ? { kind } : {}) });
+    for (let i = 1; i <= 0.3 * fps; i++) e.update(v3(0, 2, 5 - (8 * i) / fps), eye, 1 / fps);
+    const g = part(e, 'trail').geometry as BufferGeometry;
+    const [pos, col] = [g.getAttribute('position'), g.getAttribute('color')];
+    const n = g.drawRange.count / 6 + 1;
+    const colors: Color[] = [];
+    const dots: number[] = []; // where each dot starts
+    for (let i = 0; i < n; i++) {
+      colors.push(new Color(col.getX(i * 2), col.getY(i * 2), col.getZ(i * 2)));
+      if (col.getW(i * 2) > 0 && (i === 0 || col.getW(i * 2 - 2) === 0)) dots.push(pos.getZ(i * 2));
+    }
+    return { colors, dots };
+  };
+
+  it('has a colour for each kind', () => {
+    const middle = (kind?: HitKind): string => { const c = special(kind).colors; return c[c.length >> 1]!.getHexString(); };
+    expect(new Set([undefined, 'smash', 'drop', 'save', 'offBalance'].map((k) => middle(k as HitKind | undefined))).size).toBe(5);
+  });
+
+  it('is dots for a drop only, in the same places at any frame rate', () => {
+    expect(special(undefined).dots).toHaveLength(1);
+    const [slow, fast] = [special('drop', 30).dots, special('drop', 120).dots];
+    expect(slow.length).toBeGreaterThan(4);
+    expect(slow).toHaveLength(fast.length);
+    slow.forEach((z, i) => expect(Math.abs(z - fast[i]!)).toBeLessThan(0.1));
   });
 });
 

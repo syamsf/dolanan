@@ -1,0 +1,28 @@
+package dev.phonetennis.controller.haptics
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HapticsPatternTest {
+    @Test fun ordinaryHitsGoByQuality() {
+        assertEquals(listOf(0L, 60L), patternFor("perfect", null).timings)
+        assertEquals(listOf(0L, 35L), patternFor("good", null).timings)
+        assertEquals(listOf(0L, 15L, 60L, 15L), patternFor("weak", null).timings)
+    }
+
+    @Test fun eachSpecialHitFeelsDifferent() {
+        assertEquals(Buzz(listOf(0, 90), 255), patternFor("perfect", "smash"))
+        assertEquals(listOf(0L, 40L, 50L, 60L), patternFor("good", "save").timings)
+        assertEquals(listOf(0L, 12L, 40L, 12L, 40L, 12L), patternFor("weak", "offBalance").timings)
+        assertEquals(listOf(0L, 20L), patternFor("good", "drop").timings)
+    }
+
+    @Test fun anUnknownKindFallsBackToTheQuality() = assertEquals(patternFor("good", null), patternFor("good", "volley"))
+
+    @Test fun strengthIsOffInTheGapsAndOnInTheBuzzes() {
+        val b = patternFor("good", "save")
+        assertEquals(listOf(0, -1, 0, -1), b.amplitudes().toList())
+        assertTrue(patternFor("perfect", "smash").amplitudes().toList() == listOf(0, 255))
+    }
+}

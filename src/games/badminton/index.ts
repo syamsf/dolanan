@@ -1,6 +1,10 @@
 import type { Game, GameRules } from '../../core/game.ts';
+import { B_AI } from './ai.ts';
 import { badmintonCalibration } from './calibration.ts';
-import { BadmintonMatch } from './match.ts';
+import { AI_AIM, BadmintonMatch } from './match.ts';
+import { BMOVE } from './players.ts';
+import { DROPS, OFF_BALANCE } from './pressure.ts';
+import { BHIT, CAP, HEIGHT, POWER, TIP, ZONE } from './shots.ts';
 import { createBadmintonScene } from './render/scene.ts';
 
 /** Everything but the scene. `cfg.length` is the points to win (rally scoring, win by 2). */
@@ -11,8 +15,13 @@ export const badmintonRules: GameRules = {
   defaultLength: 21,
   lengthTitle: 'Points',
   serve: 'swing',
+  dropShot: true,
   createMatch: (c) => new BadmintonMatch(c),
   calibration: badmintonCalibration,
+  tuning: (d) => ({
+    ai: B_AI[d], aim: { prob: AI_AIM.prob[d], offset: AI_AIM.offset }, hit: BHIT, offBalance: OFF_BALANCE, drops: DROPS,
+    power: POWER, height: HEIGHT, tip: TIP, cap: CAP, zone: ZONE, move: BMOVE,
+  }),
 };
 
 export const badminton: Game = { ...badmintonRules, createScene: createBadmintonScene };

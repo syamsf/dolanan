@@ -1,0 +1,116 @@
+import { MATCH, PLAYER, POINT, SHOT, type Columns, type SaveMatch } from '../src/shared/matchData.ts';
+import type { Queryable } from './db.ts';
+
+/** The match tables, made from the column lists in src/shared/matchData.ts, and how a match is written and removed. */
+
+const SQL_TYPE: Record<string, string> = { int: 'integer', num: 'double precision', bool: 'boolean', word: 'text', text: 'text', json: 'jsonb' };
+
+const columns = (cols: Columns): string => Object.entries(cols)
+  .map(([name, type]) => `  ${name} ${SQL_TYPE[type.replace('?', '')]}${type.endsWith('?') ? '' : ' NOT NULL'}`)
+  .join(',\n');
+const names = (cols: Columns): string => Object.keys(cols).join(', ');
+/** For ON CONFLICT DO UPDATE: every column takes the new value. */
+const updates = (cols: Columns): string => Object.keys(cols).map((c) => `${c} = EXCLUDED.${c}`).join(', ');
+
+export const MATCH_SCHEMA = `
+ALTER TABLE players ADD COLUMN IF NOT EXISTS model text, ADD COLUMN IF NOT EXISTS android text, ADD COLUMN IF NOT EXISTS app_version text;
+CREATE TABLE IF NOT EXISTS matches (
+  id uuid PRIMARY KEY,
+  started_at timestamptz NOT NULL,
+  ended_at timestamptz NOT NULL,
+  game_version text,
+${columns(MATCH)}
+);
+CREATE INDEX IF NOT EXISTS matches_started ON matches (started_at);
+CREATE TABLE IF NOT EXISTS match_players (
+  match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
+  app_version text,
+${columns(PLAYER)},
+  PRIMARY KEY (match_id, slot),
+  FOREIGN KEY (phone_id) REFERENCES players ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS match_players_phone ON match_players (phone_id);
+CREATE TABLE IF NOT EXISTS points (
+  match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
+${columns(POINT)},
+  PRIMARY KEY (match_id, no)
+);
+CREATE TABLE IF NOT EXISTS shots (
+  match_id uuid NOT NULL,
+  point_no integer NOT NULL,
+${columns(SHOT)},
+  PRIMARY KEY (match_id, point_no, no),
+  FOREIGN KEY (match_id, point_no) REFERENCES points ON DELETE CASCADE
+);
+-- Each player's side of each match. \`who\` tells two phones with one name apart; every keyboard player is 'keyboard'.
+-- \`level\` is the AI level they played against, or 'people' when someone was on the other side.
+DROP VIEW IF EXISTS player_shots;
+DROP VIEW IF EXISTS player_matches;
+CREATE VIEW player_matches AS
+SELECT mp.match_id, mp.slot, mp.team, mp.kind AS player, CASE mp.kind WHEN 'phone' THEN COALESCE(mp.phone_id, 'removed') ELSE mp.kind END AS who,
+       m.game, m.mode, m.length, m.difficulty, left(md5(m.rules::text), 6) AS rules_id, m.game_version, m.started_at, m.ended, m.winner,
+       CASE WHEN EXISTS (SELECT 1 FROM match_players o WHERE o.match_id = mp.match_id AND o.team <> mp.team AND o.kind <> 'ai') THEN 'people' ELSE m.difficulty END AS level,
+       mp.disconnects, mp.felt, m.fps_median, m.fps_low
+FROM match_players mp JOIN matches m ON m.id = mp.match_id;
+-- Every shot with its match, player and point, for the report and for your own questions. \`won\`: their side won the point.
+CREATE VIEW player_shots AS
+SELECT pm.who, pm.player, pm.team, pm.game, pm.mode, pm.level, pm.difficulty, pm.rules_id, pm.game_version, pm.started_at,
+       p.winner_team = pm.team AS won, p.reason, p.last_slot, p.hits, s.*
+FROM shots s
+JOIN points p ON p.match_id = s.match_id AND p.no = s.point_no
+JOIN player_matches pm ON pm.match_id = s.match_id AND pm.slot = s.slot;
+`;
+
+const SAVE_MATCH = `INSERT INTO matches (id, started_at, ended_at, game_version, ${names(MATCH)})
+SELECT $1, now() - make_interval(secs => $4), now(), $3, ${names(MATCH)} FROM jsonb_populate_record(null::matches, $2::jsonb) r
+ON CONFLICT (id) DO UPDATE SET ended_at = CASE matches.ended WHEN 'finished' THEN matches.ended_at ELSE now() END, ${updates(MATCH)}
+RETURNING (xmax = 0) AS added`;
+const SAVE_PLAYERS = `INSERT INTO match_players (match_id, app_version, ${names(PLAYER)})
+SELECT $1, app_version, ${names(PLAYER)} FROM jsonb_populate_recordset(null::match_players, $2::jsonb)
+ON CONFLICT (match_id, slot) DO UPDATE SET app_version = COALESCE(EXCLUDED.app_version, match_players.app_version), ${updates(PLAYER)}`;
+const SAVE_POINT = `INSERT INTO points (match_id, ${names(POINT)})
+SELECT $1, ${names(POINT)} FROM jsonb_populate_record(null::points, $2::jsonb) ON CONFLICT DO NOTHING`;
+const SAVE_SHOTS = `INSERT INTO shots (match_id, point_no, ${names(SHOT)})
+SELECT $1, $2, ${names(SHOT)} FROM jsonb_populate_recordset(null::shots, $3::jsonb) ON CONFLICT DO NOTHING`;
+const DROP_OLDEST = 'DELETE FROM matches WHERE id IN (SELECT id FROM matches ORDER BY started_at DESC, id OFFSET $1)';
+
+/**
+ * Writes the match as it stands, then the new point and its shots. Not one transaction: each step can be
+ * repeated, and the host sends a point again until every step has worked.
+ */
+export async function writeMatch(db: Queryable, m: SaveMatch, version: string | null, app: (phoneId: string) => string | null, maxMatches: number): Promise<void> {
+  const { players, ...head } = m.head;
+  const saved = await db.query<{ added: boolean }>(SAVE_MATCH, [m.id, JSON.stringify(head), version, m.age]);
+  if (saved.rows[0]?.added) await db.query(DROP_OLDEST, [maxMatches]);
+  const rows = players.map((p) => ({ ...p, app_version: p.phone_id === null ? null : app(p.phone_id) }));
+  await db.query(SAVE_PLAYERS, [m.id, JSON.stringify(rows)]);
+  if (!m.record) return;
+  await db.query(SAVE_POINT, [m.id, JSON.stringify(m.record.point)]);
+  await db.query(SAVE_SHOTS, [m.id, m.record.point.no, JSON.stringify(m.record.shots)]);
+}
+
+/** What was removed for one phone. */
+export interface Forgotten { matches: number; shared: number; runs: number; files: string[] }
+
+/**
+ * Removes a phone: its player, aim and calibration runs, and the matches where it was the only phone. A match
+ * shared with another phone stays for that player, with this one's ID, name and aim taken out. `files` are the
+ * calibration files still on disk. Null when the phone is not known.
+ */
+export async function forgetPhone(db: Queryable, phoneId: string): Promise<Forgotten | null> {
+  if (!(await db.query('SELECT 1 FROM players WHERE phone_id = $1', [phoneId])).rowCount) return null;
+  const alone = await db.query(
+    `DELETE FROM matches m WHERE EXISTS (SELECT 1 FROM match_players p WHERE p.match_id = m.id AND p.phone_id = $1)
+     AND NOT EXISTS (SELECT 1 FROM match_players p WHERE p.match_id = m.id AND p.kind = 'phone' AND p.phone_id IS DISTINCT FROM $1
+                     AND NOT (p.phone_id IS NULL AND p.name = '(removed)'))`, [phoneId],
+  );
+  const shared = await db.query(
+    "UPDATE match_players SET phone_id = NULL, name = '(removed)', aim = NULL, app_version = NULL WHERE phone_id = $1", [phoneId],
+  );
+  const runs = await db.query<{ file: string | null }>('DELETE FROM calibration_runs WHERE phone_id = $1 RETURNING file', [phoneId]);
+  await db.query('DELETE FROM players WHERE phone_id = $1', [phoneId]);
+  return {
+    matches: alone.rowCount ?? 0, shared: shared.rowCount ?? 0, runs: runs.rowCount ?? 0,
+    files: runs.rows.flatMap((r) => (r.file === null ? [] : [r.file])),
+  };
+}

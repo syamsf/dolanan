@@ -16,6 +16,7 @@ import {
   type Contact,
   type Player,
 } from './players.ts';
+import type { MatchLog } from '../../core/matchlog.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { createScore, gamesLabel, pointLabel, pointWon, serveSide, type Score } from './scoring.ts';
 import { AiServer, placeForServe, TOSS_APEX, tossBall, tossDropped } from './serve.ts';
@@ -29,10 +30,11 @@ export interface MatchConfig {
   controllers: Record<number, 'human' | 'ai'>;
   difficulty: Difficulty;
   seed: number;
+  log?: MatchLog;
 }
 
 export type PlayerInput =
-  | { kind: 'swing'; ageSec: number; /** host clock (ms) when it arrived; see `step` */ arrivedMs?: number; power: number; side: SwingSide; shot: ShotType; /** the player's learned aim; absent = timing */ lane?: Lane }
+  | { kind: 'swing'; ageSec: number; /** host clock (ms) when it arrived; see `step` */ arrivedMs?: number; power: number; side: SwingSide; shot: ShotType; /** the player's learned aim; absent = timing */ lane?: Lane; /** for the record only */ tip?: number; point?: number }
   /** `ageSec`: how long ago the toss flick happened (network lag); the toss is back-dated by up to TOSS_BACKDATE_MAX. */
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
 
@@ -267,7 +269,7 @@ export class Match {
     }
     // AI takeover of the ball's owner: play it if the contact is still reachable in time.
     const o = this.owner;
-    if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + HIT.window) this.scheduleAi(o);
+    if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + HIT.window) this.logPlan(this.scheduleAi(o));
   }
 
   /**
@@ -341,23 +343,40 @@ export class Match {
     if (i.kind !== 'swing') return;
     const swingTime = this.t - i.ageSec;
     if (this.phase === 'toss' && isServer && !this.serveStruck) {
-      this.serveSwing(swingTime, i.power, i.side, ev);
+      this.serveSwing(swingTime, i, ev);
       return;
     }
     const o = this.owner;
     const last = this.lastLatch;
     if (last && last.slot === slot && this.t > last.contactTime + HIT.window + HIT.transitGrace) {
       // Arrived after the ball went past (possibly after the point ended): ignored, but said so.
-      if (this.attempted.has(slot)) return;
+      if (this.attempted.has(slot)) {
+        this.cfg.log?.swung(slot, 'extra', null, i, this.t);
+        return;
+      }
       this.attempted.add(slot);
-      const onTime = Math.abs(swingTime - last.contactTime) <= HIT.window;
-      ev.push({ type: 'swingMissed', slot, why: onTime ? 'lag' : 'late' });
+      const why = Math.abs(swingTime - last.contactTime) <= HIT.window ? 'lag' : 'late';
+      this.cfg.log?.swung(slot, why, swingTime - last.contactTime, i, this.t);
+      ev.push({ type: 'swingMissed', slot, why });
       return;
     }
-    if (this.phase !== 'rally' || !o || o.slot !== slot) return;
+    if (this.phase !== 'rally') {
+      // After the point was ruled, or before the serve has bounced: it does not count, but the record says there was a swing.
+      if (last?.slot === slot) {
+        const off = swingTime - last.contactTime;
+        const how = this.attempted.has(slot) ? 'extra' : this.phase === 'toss' || off < -HIT.window ? 'early' : off <= HIT.window ? 'lag' : 'late';
+        this.cfg.log?.swung(slot, how, off, i, this.t);
+      }
+      return;
+    }
+    if (!o || o.slot !== slot) {
+      this.cfg.log?.swung(slot, 'stray', null, i, this.t);
+      return;
+    }
     const dt = swingTime - o.contactTime;
     if (dt < -HIT.window) {
       // Before the window: ignored and the attempt kept, so a stray motion doesn't cost the ball.
+      this.cfg.log?.swung(slot, 'early', dt, i, this.t);
       if (!this.warnedEarly.has(slot)) ev.push({ type: 'swingMissed', slot, why: 'early' });
       this.warnedEarly.add(slot);
       return;
@@ -366,15 +385,18 @@ export class Match {
       // One judged swing per ball, except that the real swing replaces a wind-up still waiting for it.
       const held = this.pendingHuman;
       if (held?.slot === slot && supersedes({ ms: held.dt * 1000, side: held.side, power: held.power }, { ms: dt * 1000, side: i.side, power: i.power })) {
+        this.cfg.log?.swung(slot, 'counted', dt, i, this.t);
         this.pendingHuman = { slot, dt, power: i.power, side: i.side, shot: i.shot, ...(i.lane ? { lane: i.lane } : {}) };
-      }
+      } else this.cfg.log?.swung(slot, 'extra', null, i, this.t);
       return;
     }
     this.attempted.add(slot);
     if (dt > HIT.window) {
+      this.cfg.log?.swung(slot, 'late', dt, i, this.t);
       ev.push({ type: 'swingMissed', slot, why: 'late' });
       return;
     }
+    this.cfg.log?.swung(slot, 'counted', dt, i, this.t);
     this.swingAt.set(slot, this.t);
     const swing = { slot, dt, power: i.power, side: i.side, shot: i.shot, ...(i.lane ? { lane: i.lane } : {}) };
     if (o.contactTime <= this.t) this.humanHit(swing, ev);
@@ -394,7 +416,7 @@ export class Match {
       { dt: sw.dt, power: sw.power, side: sw.side, expectedSide: o.expectedSide, shot: sw.shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode, ...(sw.lane ? { lane: sw.lane } : {}) },
       this.rng,
     );
-    if (res) this.launch(p, res, s.t, ev, false);
+    if (res) this.launch(p, res, s.t, ev, false, sw.dt, sw.shot);
   }
 
   private substep(ev: MatchEvent[]): void {
@@ -496,10 +518,12 @@ export class Match {
    * A human serve swing. One that may be a wind-up is held for WINDUP_HOLD_S so the real swing can
    * take its place; the serve is still struck at the held swing's own time.
    */
-  private serveSwing(swingTime: number, power: number, side: SwingSide, ev: MatchEvent[]): void {
+  private serveSwing(swingTime: number, i: Extract<PlayerInput, { kind: 'swing' }>, ev: MatchEvent[]): void {
+    const { power, side } = i;
     const held = this.pendingServe;
+    if (held && !supersedes({ ms: held.swingTime * 1000, side: held.side, power: held.power }, { ms: swingTime * 1000, side, power })) return;
+    this.cfg.log?.swung(this.server.slot, 'serve', swingTime - this.apexTime, i, this.t);
     if (held) {
-      if (!supersedes({ ms: held.swingTime * 1000, side: held.side, power: held.power }, { ms: swingTime * 1000, side, power })) return;
       this.pendingServe = { ...held, swingTime, power, side };
       if (!mayBeWindUp(side, power)) this.releaseServe(ev);
       return;
@@ -520,13 +544,17 @@ export class Match {
     const at = Math.max(swingTime, this.tossStart);
     const from = tossBall(s, at - this.tossStart).pos;
     const res = resolveServe(at - this.apexTime, power, from, s.team, serveSide(this.score), this.rng);
-    if (!res) return; // a miss; the toss keeps falling and re-tosses
+    if (!res) { // a miss; the toss keeps falling and re-tosses
+      this.cfg.log?.serveMissed({ slot: s.slot, ai: this.isAi(s.slot), at, timing: at - this.apexTime });
+      return;
+    }
     this.serveStruck = true;
-    this.launch(s, res, at, ev, true);
+    this.launch(s, res, at, ev, true, at - this.apexTime, 'serve');
   }
 
   private fault(ev: MatchEvent[]): void {
     this.faults++;
+    if (this.faults < 2) this.cfg.log?.serveAgain('fault', this.t);
     if (this.faults >= 2) {
       ev.push({ type: 'fault', n: 2 });
       this.endPoint(this.server.team === 0 ? 1 : 0, 'doubleFault', ev);
@@ -559,14 +587,15 @@ export class Match {
       { dt, power, side, expectedSide: o.expectedSide, shot, hitPos: { ...ball }, team: p.team, mode: this.cfg.mode },
       this.rng,
     );
-    if (res) this.launch(p, res, s.t, ev, false);
+    if (res) this.launch(p, res, s.t, ev, false, dt, shot);
   }
 
   /**
    * The ball left `p`'s racket at `hitTime`: reset the flight, latch the receiving owner once, then
    * fast-forward the new flight to now (a late-arriving swing must not make the ball jump back).
    */
-  private launch(p: Player, res: HitResult, hitTime: number, ev: MatchEvent[], serve: boolean): void {
+  private launch(p: Player, res: HitResult, hitTime: number, ev: MatchEvent[], serve: boolean, dt: number, shot: ShotType | 'serve'): void {
+    this.cfg.log?.struck({ slot: p.slot, ai: this.isAi(p.slot), at: hitTime, serve, shot, quality: res.quality, timing: dt, target: res.target });
     this.ball = res.launch;
     this.landing = this.findLanding(res.launch, hitTime, p.team === 0 ? 1 : 0);
     const { pos, vel } = res.launch;
@@ -613,6 +642,7 @@ export class Match {
     this.owner = o;
     this.lastLatch = o;
     const op = this.player(slot)!;
+    this.cfg.log?.faced({ slot, ai: this.isAi(slot), since: hitTime, at: o.contactTime, run: Math.max(0, dist2D(op.pos, contact.pos) - MOVE.reach), height: contact.pos.y });
     const fore = op.team === 0 ? 1 : -1;
     const offset = (contact.expectedSide === 'fore' ? -fore : fore) * MOVE.reach;
     // Stand a reach to the side of where the ball will be met: the ideal contact for a human;
@@ -631,8 +661,13 @@ export class Match {
       swing.at = hitTime + point.t;
       swing.dt = swing.at - o.contactTime;
     }
+    this.logPlan(swing);
     op.target = { ...op.pos };
     this.pendingMove = { slot, at: hitTime + AI[this.cfg.difficulty].reaction, target: at(point?.pos ?? contact.pos) };
+  }
+
+  private logPlan(a: AiSwing): void {
+    this.cfg.log?.planned({ slot: a.slot, timing: a.dt, shot: a.shot, fooled: false });
   }
 
   private applyPendingMove(): void {
@@ -682,6 +717,7 @@ export class Match {
         return;
       case 'let':
         ev.push({ type: 'let' });
+        this.cfg.log?.serveAgain('let', this.t);
         return this.enterServeWait();
       case 'fault':
         return this.fault(ev);
@@ -694,6 +730,7 @@ export class Match {
 
   private endPoint(team: 0 | 1, reason: PointReason, ev: MatchEvent[]): void {
     ev.push({ type: 'point', team, reason });
+    this.cfg.log?.point(team, reason === 'doubleBounce' ? 'in' : reason, this.t);
     this.phase = 'pointOver';
     this.pointAt = this.t;
     this.pointTeam = team;

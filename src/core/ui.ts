@@ -286,6 +286,7 @@ export class Hud {
   private readonly rally = el('div', 'rally');
   private readonly chips = el('div', 'chips');
   private readonly labels = el('div', 'labels');
+  private readonly chanceBox = el('div', 'chance', 'Chance! Smash it');
   private readonly toastBox = el('div', 'toast');
   private readonly waitBox = el('div', 'wait');
   private boardKey = '';
@@ -293,7 +294,8 @@ export class Hud {
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.root.append(el('div', 'scoreboard', '', [this.board, this.rally, this.chips]), this.labels, this.toastBox, this.waitBox);
+    this.root.append(el('div', 'scoreboard', '', [this.board, this.rally, this.chips]), this.labels, this.chanceBox, this.toastBox, this.waitBox);
+    this.chanceBox.hidden = true;
     this.toastBox.hidden = true;
     this.waitBox.hidden = true;
     this.hide();
@@ -306,6 +308,7 @@ export class Hud {
   hide(): void {
     this.root.hidden = true;
     this.labels.replaceChildren();
+    this.chanceBox.hidden = true;
   }
 
   /** One row per team: its colour, name, a dot if it serves, games (if the sport has them) and points. */
@@ -326,6 +329,11 @@ export class Hud {
         ]);
       }),
     );
+  }
+
+  /** Tells a player that the other side is off balance. */
+  setChance(on: boolean): void {
+    if (this.chanceBox.hidden === on) this.chanceBox.hidden = !on;
   }
 
   /** Shown from the second hit. */
@@ -355,9 +363,11 @@ export class Hud {
     return l;
   }
 
-  static placeLabel(l: HTMLElement, x: number, y: number): void {
-    l.style.left = `${x}px`;
-    l.style.top = `${y}px`;
+  /** The label's end nearest the player is at `p`, in px; it runs from there to `side`. */
+  static placeLabel(l: HTMLElement, p: { x: number; y: number }, side: 'left' | 'right'): void {
+    l.style.left = `${p.x}px`;
+    l.style.top = `${p.y}px`;
+    l.style.translate = side === 'left' ? '-100% -100%' : '0 -100%';
   }
 
   toast(text: string): void {
@@ -379,8 +389,11 @@ export class Hud {
 
 // ---- results ------------------------------------------------------------------
 
-export function resultsView(winner: string, score: string, onAgain: (() => void) | null): HTMLElement {
+/** `note` says something about the match just played, such as that it was not saved; empty for nothing. */
+export function resultsView(winner: string, score: string, onAgain: (() => void) | null): { root: HTMLElement; note: (text: string) => void } {
+  const note = el('p', 'note');
   const kids: Node[] = [el('h1', '', winner), el('p', 'big', score)];
   if (onAgain) kids.push(button('Play again', onAgain, 'btn primary big'));
-  return el('div', 'panel title results', '', kids);
+  kids.push(note);
+  return { root: el('div', 'panel title results', '', kids), note: (text) => { note.textContent = text; } };
 }

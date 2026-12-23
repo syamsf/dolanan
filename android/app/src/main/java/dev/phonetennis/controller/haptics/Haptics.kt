@@ -1,10 +1,30 @@
 package dev.phonetennis.controller.haptics
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+
+/** A vibration: [timings] alternate off and on, ms, starting with off. [strength] 1..255, or the phone's own default. */
+data class Buzz(val timings: List<Long>, val strength: Int = VibrationEffect.DEFAULT_AMPLITUDE) {
+    fun amplitudes(): IntArray = IntArray(timings.size) { if (it % 2 == 0) 0 else strength }
+}
+
+/** What a hit feels like: a special one by its kind, an ordinary one by its quality. */
+fun patternFor(quality: String, kind: String?): Buzz = when (kind) {
+    "smash" -> Buzz(listOf(0, 90), 255)
+    "save" -> Buzz(listOf(0, 40, 50, 60))
+    "offBalance" -> Buzz(listOf(0, 12, 40, 12, 40, 12))
+    "drop" -> Buzz(listOf(0, 20))
+    else -> when (quality) {
+        "perfect" -> Buzz(listOf(0, 60))
+        "good" -> Buzz(listOf(0, 35))
+        else -> Buzz(listOf(0, 15, 60, 15))
+    }
+}
 
 class Haptics(context: Context) {
     private val vibrator: Vibrator? =
@@ -15,20 +35,26 @@ class Haptics(context: Context) {
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
 
-    private fun play(timings: LongArray) {
+    /**
+     * Always says the buzz belongs to a game. Without that, Android takes a short buzz for touch
+     * feedback and drops it when the user has touch feedback turned off.
+     */
+    private fun play(b: Buzz) {
         val v = vibrator ?: return
         if (!v.hasVibrator()) return
-        v.vibrate(VibrationEffect.createWaveform(timings, -1))
+        val effect = VibrationEffect.createWaveform(b.timings.toLongArray(), b.amplitudes(), -1)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA))
+        } else {
+            @Suppress("DEPRECATION")
+            v.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+        }
     }
 
-    fun hit(quality: String) = when (quality) {
-        "perfect" -> play(longArrayOf(0, 60))
-        "good" -> play(longArrayOf(0, 35))
-        else -> play(longArrayOf(0, 15, 60, 15))
-    }
+    fun hit(quality: String, kind: String?) = play(patternFor(quality, kind))
 
-    fun toss() = play(longArrayOf(0, 20))
+    fun toss() = play(Buzz(listOf(0, 20)))
 
     /** Calibration hold captured: time to swing. */
-    fun ready() = play(longArrayOf(0, 120))
+    fun ready() = play(Buzz(listOf(0, 120)))
 }

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import pg from 'pg';
-import { dbConfig, parseEnv, pgStore } from '../../server/db.ts';
+import type pg from 'pg';
+import { pgStore } from '../../server/db.ts';
 import { importRun, runFromFile } from '../../server/import.ts';
+import { openTestDb } from './testDb.ts';
 
 const json = JSON.stringify({ game: 'tennis', protocol: 4, startedAt: '2026-12-20T05:07:38.119Z', phone: 'Ann', steps: [] });
 
@@ -31,10 +31,9 @@ describe('runFromFile', () => {
 describe.runIf(process.env.DB_TESTS === '1')('importRun (Postgres)', () => {
   let pool: pg.Pool;
   const run = runFromFile('calibration/tennis-20261220-120944.json', json)!;
-  beforeAll(() => {
-    pool = new pg.Pool(dbConfig(parseEnv(readFileSync(new URL('../../docker/.env', import.meta.url), 'utf8')), 'game_test')!);
-  });
-  afterAll(async () => { await pool.end(); });
+  let close: () => Promise<void>;
+  beforeAll(async () => { ({ pool, close } = await openTestDb()); }, 60_000);
+  afterAll(async () => { await close(); });
   beforeEach(async () => {
     await pgStore(pool).ready();
     const db = (await pool.query<{ db: string }>('SELECT current_database() AS db')).rows[0]!.db;

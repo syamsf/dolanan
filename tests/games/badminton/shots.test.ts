@@ -133,3 +133,28 @@ describe('resolveShot', () => {
     expect(resolveShot({ ...base, dt: 0, shot: 'drop' }, createRng(1))!.shot).toBe('drop');
   });
 });
+
+describe('a level swing at a shuttle met low and close to the net', () => {
+  const swing = { dt: 0.01, tip: 20, team: 0 as const, mode: 'singles' as const };
+  const lands = (s: Shuttle): number => { const f = { pos: { ...s.pos }, vel: { ...s.vel } }; simulateShuttle(f, 10, () => {}); return f.pos.z; };
+
+  it('gets over: a hard one is lifted, a soft one dropped', () => {
+    for (const z of [0.6, 1, 1.5]) for (const y of [0.76, 0.8, 0.9]) for (const power of [0.3, 0.45, 0.6, 1]) {
+      const r = resolveShot({ ...swing, power, hitPos: v3(0.4, y, z) }, createRng(1))!;
+      expect(lands(r.launch), `${r.shot} at ${power} from ${y} m high, ${z} m back`).toBeLessThan(0);
+    }
+    expect(resolveShot({ ...swing, power: 0.9, hitPos: v3(0, 0.8, 1) }, createRng(1))!.shot).toBe('lift');
+    expect(resolveShot({ ...swing, power: 0.4, hitPos: v3(0, 0.8, 1) }, createRng(1))!.shot).toBe('drop');
+  });
+
+  it('gets over from the far side too', () => {
+    const r = resolveShot({ ...swing, team: 1, power: 0.9, hitPos: v3(0, 0.8, -1) }, createRng(1))!;
+    expect([r.shot, lands(r.launch) > 0]).toEqual(['lift', true]);
+  });
+
+  it('is still a drive wherever a drive clears the net', () => {
+    for (const [y, z] of [[0.8, 3], [1.1, 1.5], [1.5, 1.5]] as const) {
+      expect(resolveShot({ ...swing, power: 0.8, hitPos: v3(0, y, z) }, createRng(1))!.shot).toBe('drive');
+    }
+  });
+});

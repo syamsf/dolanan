@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
@@ -92,6 +93,13 @@ export function openStore(root: string): { store: Store; close: () => Promise<vo
   return { store: pgStore(pool), close: () => (closing ??= pool.end().catch(() => {})) };
 }
 
+/** The commit the game runs from, marked -dirty with changes on top; null outside git. */
+export function gameVersion(root: string): Promise<string | null> {
+  return new Promise((done) => {
+    execFile('git', ['describe', '--always', '--dirty'], { cwd: root, timeout: 2000 }, (err, out) => done(err ? null : out.trim().slice(0, 64) || null));
+  });
+}
+
 const HOST_RE = /^[A-Za-z0-9.-]+(?::(\d{1,5}))?$/;
 
 /** The HTTP routes shared by the dev and preview servers. */
@@ -156,7 +164,7 @@ export function relayPlugin(opts: RelayPluginOptions = {}): Plugin {
       if (!httpServer) return;
       const root = server.config.root;
       const db = openStore(root);
-      const relay = new Relay({ save: (game, json) => writeCalibrationFile(root, game, json), store: db?.store });
+      const relay = new Relay({ save: (game, json) => writeCalibrationFile(root, game, json), store: db?.store, version: () => gameVersion(root) });
       // the relay itself caps non-host messages at 4096 bytes
       const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * MAX_CALIBRATION_BYTES });
       let nextId = 0;

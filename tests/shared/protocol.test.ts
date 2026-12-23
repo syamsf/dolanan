@@ -91,6 +91,18 @@ describe('protocol', () => {
   });
 });
 
+describe('special hits', () => {
+  const toPhone = (msg: object) => {
+    const m = parseHostMsg(JSON.stringify({ type: 'toPhone', clientId: 'c1', msg }));
+    return m?.type === 'toPhone' ? m.msg : null;
+  };
+
+  it('keeps the hit when its kind is unknown', () => {
+    expect(toPhone({ type: 'hit', quality: 'good', kind: 'volley' })).toEqual({ type: 'hit', quality: 'good' });
+    expect(toPhone({ type: 'hit', quality: 'good', kind: 3 })).toEqual({ type: 'hit', quality: 'good' });
+  });
+});
+
 describe('host database messages', () => {
   const AIM = { left: -25, middle: 35, right: 83 };
 

@@ -96,9 +96,35 @@ describe('MatchSession', () => {
     expect(s.isHuman(0)).toBe(true);
   });
 
+  it('shows the drop-shot button only to a player in the match, in a game that has it', () => {
+    const cfg = { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 } as const;
+    const stub: GameRules = { ...tennisRules, id: 'stub', dropShot: true };
+    const s = new MatchSession(stub, cfg, { 0: 'Ann' });
+    expect(s.phoneState(0).drop).toBe(true);
+    expect(s.phoneState(null)).not.toHaveProperty('drop');
+    expect(solo().phoneState(0)).not.toHaveProperty('drop');
+    s.left(0);
+    s.step(DT);
+    expect(s.phoneState(0)).not.toHaveProperty('drop'); // paused
+  });
+
   it('asks a swing-serve game for serveSwing', () => {
     const stub: GameRules = { ...tennisRules, id: 'stub', serve: 'swing' };
     const s = new MatchSession(stub, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 }, { 0: 'Ann' });
     expect(s.phoneState(0).prompt).toBe('serveSwing');
+  });
+
+  it('asks a player how the match felt only when it was against the AI', () => {
+    const over = (controllers: Record<number, 'human' | 'ai'>) => {
+      const mode = 1 in controllers ? 'doubles' as const : 'singles' as const;
+      const s = new MatchSession(tennisRules, { mode, length: 1, controllers, difficulty: 'normal', seed: 1 }, {});
+      Object.assign(s, { current: { ...s.view, winner: 0 } });
+      return s;
+    };
+    expect(over({ 0: 'human', 2: 'ai' }).phoneState(0)).toMatchObject({ screen: 'results', ask: true });
+    expect(over({ 0: 'human', 2: 'ai' }).phoneState(null)).not.toHaveProperty('ask');
+    expect(over({ 0: 'human', 2: 'human' }).phoneState(0)).not.toHaveProperty('ask');
+    expect(over({ 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' }).phoneState(1)).toHaveProperty('ask', true);
+    expect(over({ 0: 'human', 1: 'ai', 2: 'human', 3: 'ai' }).phoneState(0)).not.toHaveProperty('ask');
   });
 });

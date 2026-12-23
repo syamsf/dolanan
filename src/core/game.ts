@@ -1,11 +1,14 @@
+import type { HitKind } from '../shared/protocol.ts';
 import type { Lane } from './aim.ts';
 import type { Object3D } from 'three';
 import type { Calibration } from './calibration.ts';
+import type { MatchLog } from './matchlog.ts';
 import type { Difficulty } from './types.ts';
 import type { Vec3 } from './vec.ts';
 
 export type { Difficulty };
 export type Quality = 'perfect' | 'good' | 'weak';
+export type { HitKind };
 export const TEAM_NAME = ['Team A', 'Team B'] as const;
 
 export interface CameraPose { pos: Vec3; look: Vec3; fov: number }
@@ -16,6 +19,8 @@ export interface GameConfig {
   controllers: Record<number, 'human' | 'ai'>;
   difficulty: Difficulty;
   seed: number;
+  /** Told what happens, for the record; it never changes the match. */
+  log?: MatchLog;
 }
 
 export type PlayerInput =
@@ -23,10 +28,15 @@ export type PlayerInput =
     kind: 'swing'; ageSec: number; arrivedMs?: number; power: number; side: 'fore' | 'back' | 'auto'; shot?: string; aim?: number; tip?: number;
     /** The player's learned aim this swing's direction matches (core/aim.ts); absent = aim by timing. */
     lane?: Lane;
+    /** The player asked for a drop shot (the button on the phone). */
+    drop?: boolean;
+    /** Where the racket pointed, degrees from forward; for the record only (`lane` is what counts). */
+    point?: number;
   }
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
 
-export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging: number; owner: boolean }
+/** `stumble`: how much of a stumble is left, 1 just after an off-balance hit down to 0. */
+export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging: number; owner: boolean; stumble?: number }
 
 /**
  * The next hit: who plays it, how long until the ideal moment (negative once past) and where. A swing
@@ -58,13 +68,15 @@ export interface GameView {
   landing: { team: 0 | 1; pos: Vec3 } | null;
   /** An AI player about to smash, and how long until it swings. */
   threat: { slot: number; inSec: number } | null;
+  /** The player about to get a weak shot they can punish. */
+  chance?: number | null;
   /** The game's own view, for its GameScene. */
   scene: unknown;
 }
 
 export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
-  | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3 }
+  | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   | { type: 'toast'; text: string }
   | { type: 'point'; team: 0 | 1 }
@@ -109,6 +121,10 @@ export interface Game {
   serve: 'toss' | 'swing';
   createMatch(cfg: GameConfig): GameMatch;
   createScene(): GameScene;
+  /** The phone shows a drop-shot button. */
+  dropShot?: true;
+  /** The AI settings and tuning numbers a match at this level is played with, for the record. */
+  tuning?: (d: Difficulty) => unknown;
   /** Guided calibration for this game, if it has one. */
   calibration?: Calibration;
 }

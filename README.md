@@ -45,6 +45,7 @@ one.
 | ArrowUp + swing | Lob (tennis only) |
 | ArrowDown + swing | Slice (tennis only) |
 | Shift + swing | Topspin (tennis only) |
+| D + swing | Drop shot (badminton only) |
 
 - **Tennis serve.** The same key tosses the ball and then hits it.
 - **Badminton.** One press serves, and it is always a long serve (the keyboard swing has a fixed
@@ -108,15 +109,40 @@ While you play, the screen helps with timing (never in demo mode):
 ### Badminton
 
 - **Swing height picks the shot.** Overhead: a hard swing is a smash, a soft one a clear.
-  Waist height: a drive. Underhand: a hard swing is a lift, a soft one a net drop.
+  Waist height: a drive. Underhand: a hard swing is a lift, a soft one a net drop. Low and close to
+  the net, where a drive can't get over, a level swing counts as underhand too.
+- **Drop shot.** Hold the button on the lower half of the phone while you swing, or swing gently
+  overhead. On the keyboard, hold **D**. From high up it can fool the rival into starting late.
+- **Off balance.** A long run without perfect timing gives a weak, high shot. When the rival is
+  off balance you see "Chance! Smash it". Perfect timing always saves you.
 - **Direction comes from your timing.** Early goes cross-court, late goes down the line. Screen
   direction and tilt are not used.
 - **Serve.** Just swing: there is no toss.
 
+## Match data
+
+With the database running (`npm run db:up`), every match someone plays is stored on this laptop: the
+score, how each point ended, and each chance to hit with its timing, delay and result. It is for tuning
+the AI and the controls. Demo matches are not stored. If the database is off, the match plays as normal
+and the results screen says it was not saved.
+
+Players are told apart by the random ID the phone app makes for itself, not by name, so two phones both
+called Sam stay two players. The app also sends the phone's model, Android version and app version.
+Uninstalling the app makes a new ID. The newest 5,000 matches are kept.
+
+| Command | What it does |
+| --- | --- |
+| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level |
+| `npm run data:forget` | Lists the phones with stored data |
+| `npm run data:forget -- <ID>` | Shows what is stored for one phone; add `--yes` to delete it all |
+| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot |
+
+After a match against the AI, the phone asks if it was too easy, about right or too hard.
+
 ## Phones
 
-Phones are the rackets, through a native Android app. Play is motion only: there are no
-on-screen buttons during a match. The phone needs a gyroscope, and a phone without one can't play.
+Phones are the rackets, through a native Android app. Play is motion only, apart from badminton's one
+drop-shot button. The phone needs a gyroscope, and a phone without one can't play.
 
 ### Build the app (once, on the laptop)
 

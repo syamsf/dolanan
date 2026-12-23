@@ -1,0 +1,121 @@
+/**
+ * What is stored about a match. Each list names a table's columns and their types once: it checks what the
+ * host sends, makes the tables (server/db.ts) and gives the row types. A `?` type may be null.
+ */
+
+type ColType = 'int' | 'num' | 'bool' | 'word' | 'text' | 'json';
+export type Columns = Record<string, ColType | `${ColType}?`>;
+interface Values { int: number; num: number; bool: boolean; word: string; text: string; json: unknown }
+type Value<T> = T extends `${infer B extends ColType}?` ? Values[B] | null : T extends ColType ? Values[T] : never;
+export type Row<C extends Columns> = { -readonly [K in keyof C]: Value<C[K]> };
+
+export const MATCH = {
+  /** finished, or cut off (the page was closed) */
+  ended: 'word', seconds: 'num', game: 'word', mode: 'word', length: 'int', difficulty: 'word', seed: 'num',
+  score: 'text', winner: 'int?',
+  /** the AI settings and tuning numbers in force */
+  rules: 'json',
+  paused_s: 'num', fps_median: 'num?', /** of the slowest 5% of frames */ fps_low: 'num?',
+} as const satisfies Columns;
+
+export const PLAYER = {
+  slot: 'int', team: 'int', /** phone, keyboard or ai */ kind: 'word', phone_id: 'text?', name: 'text',
+  /** the learned aim used, or null */
+  aim: 'json?',
+  delay_ms_median: 'num?', delay_ms_high: 'num?', disconnects: 'int', ai_took_over_s: 'num',
+  /** easy, right, hard, or null when not answered */
+  felt: 'word?',
+} as const satisfies Columns;
+
+export const POINT = {
+  no: 'int', server_slot: 'int?', winner_team: 'int',
+  /** in, out, net, doubleFault or dead */
+  reason: 'word',
+  last_slot: 'int?', hits: 'int', seconds: 'num', score_after: 'text',
+} as const satisfies Columns;
+
+/** One row per chance to hit, serve, or swing at nothing. */
+export const SHOT = {
+  no: 'int', slot: 'int', by_ai: 'bool', serve: 'bool', /** match time of the contact, s */ at_s: 'num',
+  // what they faced
+  faced: 'word?', faced_kind: 'word?', /** from the rival's hit to the contact */ time_s: 'num?', run_m: 'num?', height_m: 'num?',
+  /** a smash warning was shown */
+  warned: 'bool',
+  // what they did
+  /** hit, early, late, lag, missed (swung in time, did not reach it), none (no swing) or stray (nothing to hit) */
+  outcome: 'word',
+  /** negative is early */
+  timing_ms: 'num?', power: 'num?', side: 'word?', tip_deg: 'num?', point_deg: 'num?', drop_button: 'bool', delay_ms: 'num?',
+  /** swings before the window, and after the one that counted */
+  early_swings: 'int', extra_swings: 'int',
+  // what came of it
+  shot: 'word?', kind: 'word?', quality: 'word?', /** the direction the learned aim read */ lane: 'word?', target_x: 'num?', target_z: 'num?',
+  /** returned, in (won the point), out, net, fault, let or dead */
+  landed: 'word?',
+  /** the AI's draws: planned timing, shot, fooled */
+  ai: 'json?',
+} as const satisfies Columns;
+
+export type MatchHead = Row<typeof MATCH> & { players: Row<typeof PLAYER>[] };
+export type PointRow = Row<typeof POINT>;
+export type ShotRow = Row<typeof SHOT>;
+export interface PointRecord { point: PointRow; shots: ShotRow[] }
+
+/** `id` is made by the host, `age` is how long ago the match began, s. Sending the same record again is harmless. */
+export interface SaveMatch { id: string; age: number; head: MatchHead; record?: PointRecord }
+
+export const FELT = ['easy', 'right', 'hard'] as const;
+export type Felt = (typeof FELT)[number];
+
+const MAX_AGE_S = 30 * 24 * 3600;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const WORD = /^[A-Za-z0-9-]{1,24}$/;
+/** A full record stays under the socket's largest message (MAX_CALIBRATION_BYTES * 2), which would otherwise be cut off. */
+export const LIMITS = { text: 64, json: 8000, shots: 600, points: 400 } as const;
+
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+function fits(v: unknown, type: string): boolean {
+  switch (type) {
+    case 'int': return Number.isInteger(v) && Math.abs(v as number) < 2 ** 31;
+    case 'num': return typeof v === 'number' && Number.isFinite(v);
+    case 'bool': return typeof v === 'boolean';
+    case 'word': return typeof v === 'string' && WORD.test(v);
+    case 'text': return typeof v === 'string' && v.length <= LIMITS.text && !v.includes('\u0000');
+    default: return v !== undefined && JSON.stringify(v).length <= LIMITS.json && !JSON.stringify(v).includes('\\u0000');
+  }
+}
+
+/** `v` with only the listed columns, or null when one is missing or has the wrong type. */
+function row<C extends Columns>(cols: C, v: unknown): Row<C> | null {
+  if (!isObj(v)) return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, t] of Object.entries(cols)) {
+    const x = v[k] ?? null;
+    if (x === null ? !t.endsWith('?') : !fits(x, t.replace('?', ''))) return null;
+    out[k] = x;
+  }
+  return out as Row<C>;
+}
+
+function rows<C extends Columns>(cols: C, v: unknown, max: number): Row<C>[] | null {
+  if (!Array.isArray(v) || v.length > max) return null;
+  const out = v.map((r) => row(cols, r));
+  return out.includes(null) ? null : (out as Row<C>[]);
+}
+
+/** A host's match record, or null when anything in it is not as listed above. */
+export function parseSaveMatch(m: Record<string, unknown>): SaveMatch | null {
+  if (typeof m.id !== 'string' || !UUID.test(m.id) || !isObj(m.head)) return null;
+  if (!fits(m.age, 'num') || (m.age as number) < 0 || (m.age as number) > MAX_AGE_S) return null;
+  const age = m.age as number;
+  const head = row(MATCH, m.head);
+  const players = rows(PLAYER, m.head.players, 4);
+  if (!head || !players) return null;
+  const full = { ...head, players };
+  if (m.record === undefined) return { id: m.id, age, head: full };
+  if (!isObj(m.record)) return null;
+  const point = row(POINT, m.record.point);
+  const shots = rows(SHOT, m.record.shots, LIMITS.shots);
+  return point && shots && point.no >= 1 && point.no <= LIMITS.points ? { id: m.id, age, head: full, record: { point, shots } } : null;
+}

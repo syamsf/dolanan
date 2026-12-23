@@ -10,6 +10,11 @@ describe('phoneInput', () => {
     });
   });
 
+  it('passes on where the racket pointed, for the record', () => {
+    expect(phoneInput({ ...swing, point: -12.5 }, 0, 1)).toMatchObject({ point: -12.5 });
+    expect(phoneInput(swing, 0, 1)).not.toHaveProperty('point');
+  });
+
   it('turns a forehand\u2019s racket direction into the player\u2019s lane', () => {
     const profile = { left: -25, middle: 35, right: 83 };
     expect(phoneInput({ ...swing, point: 80 }, 0, 1, profile)).toMatchObject({ lane: 'right' });
@@ -27,6 +32,11 @@ describe('phoneInput', () => {
 
   it('turns serveReady into a serveReady input', () => {
     expect(phoneInput({ type: 'serveReady', t: 5 }, 0.1, 7)).toEqual({ kind: 'serveReady', ageSec: 0.1, arrivedMs: 7 });
+  });
+
+  it('carries the drop button', () => {
+    expect(phoneInput({ ...swing, drop: true }, 0, 1)).toMatchObject({ drop: true });
+    expect(phoneInput(swing, 0, 1)).not.toHaveProperty('drop');
   });
 
   it('ignores other messages', () => {

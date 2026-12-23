@@ -1,4 +1,5 @@
-import type { ContactView, Difficulty, GameConfig, GameEvent, GameMatch, GameView, PlayerInput, Quality } from '../../core/game.ts';
+import type { ContactView, Difficulty, GameConfig, GameEvent, GameMatch, GameView, HitKind, PlayerInput, Quality } from '../../core/game.ts';
+import type { MatchLog } from '../../core/matchlog.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
@@ -15,8 +16,9 @@ import {
   type BContact,
   type BPlayer,
 } from './players.ts';
+import { DROPS, isDropSwing, isOffBalance, OFF_BALANCE, strain, weakTarget } from './pressure.ts';
 import { createBScore, rallyWon, receiverSlot, scoreLabel, serveCourt, serverSlot, type BScore } from './scoring.ts';
-import { BHIT, POWER, resolveShot, solveShuttle, ZONE, type BShot, type ShotResult } from './shots.ts';
+import { BHIT, HEIGHT, POWER, resolveShot, qualityOf, solveShuttle, ZONE, type BShot, type ShotResult } from './shots.ts';
 import { SHUTTLE, simulateShuttle, stepShuttle, type Shuttle } from './shuttle.ts';
 
 export type BPhase = 'serveWait' | 'rally' | 'pointOver' | 'matchOver';
@@ -52,7 +54,7 @@ const REACH_SLACK = { human: 2.0, ai: 1.0 } as const;
 const HEIGHT_SLACK = 0.1;
 const LENGTHS = [11, 15, 21] as const;
 /** The AI aims as tennis's does: with this chance per difficulty it swings deliberately early or late by `offset`. */
-const AI_AIM = { prob: { easy: 0, normal: 0.3, hard: 0.7 }, offset: 0.12 } as const;
+export const AI_AIM = { prob: { easy: 0, normal: 0.3, hard: 0.7 }, offset: 0.12 } as const;
 /** An AI's smash is announced at most this long before it swings, s. */
 const THREAT_LEAD = 0.55;
 /** How far ahead an AI contact is looked for, s (as players.predictContact). */
@@ -66,6 +68,8 @@ interface Latch {
   contactTime: number;
   /** Where the shuttle is then. */
   pos: Vec3;
+  /** How hard it is to get there (see pressure.ts). */
+  strain: number;
 }
 
 /** A pending AI action: fire at `at`, judged with timing error `dt`. */
@@ -86,6 +90,7 @@ interface HumanSwing {
   power: number;
   side: 'fore' | 'back' | 'auto';
   tip?: number;
+  drop: boolean;
 }
 
 /** Shuttle and player positions at sim time `t`. */
@@ -111,9 +116,12 @@ const inReach = (hitter: Vec3, s: Vec3, slack: number): boolean =>
   s.y >= BMOVE.minHeight - HEIGHT_SLACK &&
   s.y <= BMOVE.maxHeight + HEIGHT_SLACK;
 
-/** The label shown above a hitter. */
-function hitLabel(quality: Quality, dt: number, shot: BShot): string {
-  if (quality === 'perfect') return shot === 'smash' ? 'SMASH!' : 'NICE!';
+const KIND_LABEL: Record<Exclude<HitKind, 'smash'>, string> = { drop: 'DROP SHOT', save: 'GREAT SAVE!', offBalance: 'OFF BALANCE' };
+
+/** The label shown beside a hitter. */
+function hitLabel(quality: Quality, dt: number, kind: HitKind | undefined): string {
+  if (kind && kind !== 'smash') return KIND_LABEL[kind];
+  if (quality === 'perfect') return kind === 'smash' ? 'SMASH!' : 'NICE!';
   return dt < 0 ? 'EARLY' : 'LATE';
 }
 
@@ -186,6 +194,7 @@ export class BadmintonMatch implements GameMatch {
   /** Test hook, unused by the game: where serves aim instead of the receiver's service court. */
   forTest_serveTarget: Vec3 | null = null;
 
+  private readonly log: MatchLog | undefined;
   private readonly mode: BadmintonMode;
   private readonly difficulty: Difficulty;
   private readonly rng: Rng;
@@ -198,12 +207,27 @@ export class BadmintonMatch implements GameMatch {
   private acc = 0;
   private shuttle: Shuttle | null = null;
   private flight: Flight | null = null;
+  /** When it was hit. */
+  private flightStart = 0;
   /** Where the shuttle in flight comes down on the receivers' side, and when. */
   private landing: { team: 0 | 1; pos: Vec3; at: number } | null = null;
   private queue: { slot: number; i: PlayerInput }[] = [];
   private swingAt = new Map<number, number>();
   private history: Snapshot[] = [];
   private serveWaitStart = 0;
+
+  // this rally
+  private lastKind: HitKind | undefined;
+  /** Drops each team has played. */
+  private drops: [number, number] = [0, 0];
+  /** The shot in flight is a drop that fooled the AI it was played to. */
+  private fooled = false;
+  /** Whether each team's last hit fooled the AI: its next one won't. */
+  private fooledBefore: [boolean, boolean] = [false, false];
+  /** The slots whose last hit was an off-balance one. */
+  private readonly weak = new Set<number>();
+  /** Until when a player stumbles, by slot. */
+  private readonly stumbleEnd = new Map<number, number>();
 
   // since the last hit
   private owner: Latch | null = null;
@@ -227,6 +251,7 @@ export class BadmintonMatch implements GameMatch {
   private pointTeam: 0 | 1 = 0;
 
   constructor(cfg: GameConfig) {
+    this.log = cfg.log;
     this.mode = cfg.mode;
     this.difficulty = cfg.difficulty;
     this.rng = createRng(cfg.seed);
@@ -245,6 +270,7 @@ export class BadmintonMatch implements GameMatch {
       target: { ...p.target },
       swinging: this.swingPhase(p.slot),
       owner: this.owner?.slot === p.slot,
+      stumble: Math.max(0, ((this.stumbleEnd.get(p.slot) ?? 0) - this.t) / OFF_BALANCE.stumble),
     }));
     const scene: BadmintonSceneView = {
       shuttle: this.shuttle ? cloneShuttle(this.shuttle) : null,
@@ -258,7 +284,7 @@ export class BadmintonMatch implements GameMatch {
       serveWaitSlot: waiting ? serverSlot(s, this.mode) : null,
       atServeBoundary: waiting,
       paused: this.paused,
-      players: players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner })),
+      players: players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner, stumble: p.stumble })),
       scoreLabel: label,
       hudScore: { games: null, points: [`${s.points[0]}`, `${s.points[1]}`], serving: s.servingTeam },
       resultLabel: `${s.points[0]}\u2013${s.points[1]}`,
@@ -267,6 +293,7 @@ export class BadmintonMatch implements GameMatch {
       contact: this.contactView(),
       landing: this.landing && this.t < this.landing.at - 1e-9 ? { team: this.landing.team, pos: { ...this.landing.pos } } : null,
       threat: this.threatView(),
+      chance: this.lastKind === 'offBalance' ? this.owner?.slot ?? null : null,
       scene,
     };
   }
@@ -279,6 +306,8 @@ export class BadmintonMatch implements GameMatch {
   private threatView(): GameView['threat'] {
     const a = this.aiSwing;
     if (a?.shot !== 'smash' || a.at - this.t > THREAT_LEAD) return null;
+    // Stretched and mistimed, it will manage only a weak shot.
+    if (isOffBalance(this.owner?.strain ?? 0, qualityOf(a.dt))) return null;
     return { slot: a.slot, inSec: Math.max(0, a.at - this.t) };
   }
 
@@ -300,7 +329,7 @@ export class BadmintonMatch implements GameMatch {
     }
     // AI takeover of the shuttle's owner: play it if the contact is still reachable in time.
     const o = this.owner;
-    if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + BHIT.window) this.scheduleAi(o);
+    if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + BHIT.window) this.logPlan(this.scheduleAi(o));
   }
 
   /**
@@ -330,10 +359,11 @@ export class BadmintonMatch implements GameMatch {
   }
 
   /** Test hook, unused by the game: `slot` has just hit `s` (a rally shot, not a serve). */
-  forTest_launch(slot: number, s: Shuttle): void {
+  forTest_launch(slot: number, s: Shuttle, kind?: HitKind): void {
     const p = this.player(slot);
     if (!p) return;
     this.phase = 'rally';
+    this.lastKind = kind;
     this.startFlight(p, cloneShuttle(s), this.t, [], false);
   }
 
@@ -347,9 +377,17 @@ export class BadmintonMatch implements GameMatch {
     return this.players.find((p) => p.slot === slot);
   }
 
+  /** The AI's level; one just fooled by a drop sets off later, and plans for that. */
+  private aiProfile(): BAiProfile {
+    const prof = B_AI[this.difficulty];
+    return this.fooled ? { ...prof, reaction: prof.reaction + DROPS.delay } : prof;
+  }
+
   /** AI players run at their difficulty's speed (after its reaction delay); humans at BMOVE.speed. */
   private speedOf(p: BPlayer): number {
-    return this.isAi(p.slot) ? B_AI[this.difficulty].speed : BMOVE.speed;
+    if (!this.isAi(p.slot)) return BMOVE.speed; // also while stumbling: they can't steer, so must always get a fair swing
+    const stumbling = (this.stumbleEnd.get(p.slot) ?? 0) > this.t;
+    return B_AI[this.difficulty].speed * (stumbling ? OFF_BALANCE.slow : 1);
   }
 
   private get server(): BPlayer {
@@ -369,7 +407,7 @@ export class BadmintonMatch implements GameMatch {
     const swingTime = this.t - i.ageSec;
     if (this.phase === 'serveWait') {
       if (p === this.server && swingTime >= this.serveWaitStart + SERVE.guard) {
-        this.serveSwing(p, Math.max(swingTime, this.t - SERVE.backdateMax), swingTime, i.power, i.side, ev);
+        this.serveSwing(p, Math.max(swingTime, this.t - SERVE.backdateMax), swingTime, i, ev);
       }
       return;
     }
@@ -377,16 +415,33 @@ export class BadmintonMatch implements GameMatch {
     const last = this.lastLatch;
     if (last && last.slot === slot && this.t > last.contactTime + BHIT.window + TRANSIT_GRACE) {
       // Arrived after the shuttle went past (possibly after the point ended): ignored, but said so.
-      if (this.attempted.has(slot)) return;
+      if (this.attempted.has(slot)) {
+        this.log?.swung(slot, 'extra', null, i, this.t);
+        return;
+      }
       this.attempted.add(slot);
-      const onTime = Math.abs(swingTime - last.contactTime) <= BHIT.window;
-      ev.push({ type: 'swingMissed', slot, why: onTime ? 'lag' : 'late' });
+      const why = Math.abs(swingTime - last.contactTime) <= BHIT.window ? 'lag' : 'late';
+      this.log?.swung(slot, why, swingTime - last.contactTime, i, this.t);
+      ev.push({ type: 'swingMissed', slot, why });
       return;
     }
-    if (this.phase !== 'rally' || !o || o.slot !== slot) return;
+    if (this.phase !== 'rally') {
+      // After the point was ruled: it does not count, but the record says there was a swing.
+      if (last?.slot === slot) {
+        const off = swingTime - last.contactTime;
+        const how = this.attempted.has(slot) ? 'extra' : off < -BHIT.window ? 'early' : off <= BHIT.window ? 'lag' : 'late';
+        this.log?.swung(slot, how, off, i, this.t);
+      }
+      return;
+    }
+    if (!o || o.slot !== slot) {
+      this.log?.swung(slot, 'stray', null, i, this.t);
+      return;
+    }
     const dt = swingTime - o.contactTime;
     if (dt < -BHIT.window) {
       // Before the window: ignored and the attempt kept, so a stray motion doesn't cost the shuttle.
+      this.log?.swung(slot, 'early', dt, i, this.t);
       if (!this.warnedEarly.has(slot)) ev.push({ type: 'swingMissed', slot, why: 'early' });
       this.warnedEarly.add(slot);
       return;
@@ -395,17 +450,20 @@ export class BadmintonMatch implements GameMatch {
       // One judged swing per shuttle, except that the real swing replaces a wind-up still waiting for it.
       const held = this.pendingHuman;
       if (held?.slot === slot && supersedes({ ms: held.dt * 1000, side: held.side, power: held.power }, { ms: dt * 1000, side: i.side, power: i.power })) {
-        this.pendingHuman = { slot, dt, power: i.power, side: i.side, tip: i.tip };
-      }
+        this.log?.swung(slot, 'counted', dt, i, this.t);
+        this.pendingHuman = { slot, dt, power: i.power, side: i.side, tip: i.tip, drop: i.drop === true };
+      } else this.log?.swung(slot, 'extra', null, i, this.t);
       return;
     }
     this.attempted.add(slot);
     if (dt > BHIT.window || (this.landed && swingTime > this.landed.at)) {
+      this.log?.swung(slot, 'late', dt, i, this.t);
       ev.push({ type: 'swingMissed', slot, why: 'late' });
       return;
     }
+    this.log?.swung(slot, 'counted', dt, i, this.t);
     this.swingAt.set(slot, this.t);
-    const swing: HumanSwing = { slot, dt, power: i.power, side: i.side, tip: i.tip };
+    const swing: HumanSwing = { slot, dt, power: i.power, side: i.side, tip: i.tip, drop: i.drop === true };
     if (o.contactTime <= this.t) this.humanHit(swing, ev);
     else this.pendingHuman = swing; // early: struck when the shuttle gets there
   }
@@ -415,7 +473,9 @@ export class BadmintonMatch implements GameMatch {
     const o = this.owner;
     const p = this.player(sw.slot);
     if (!o || o.slot !== sw.slot || !p || this.isAi(sw.slot)) return;
-    this.strike(p, this.stateAt(o.contactTime), sw.dt, sw.power, sw.tip, undefined, REACH_SLACK.human, ev);
+    const at = this.stateAt(o.contactTime);
+    const shot = isDropSwing(sw.drop, sw.power, at.shuttle.pos.y) ? 'drop' : undefined;
+    this.strike(p, at, sw.dt, sw.power, sw.tip, shot, REACH_SLACK.human, ev);
   }
 
   private substep(ev: GameEvent[]): void {
@@ -482,6 +542,12 @@ export class BadmintonMatch implements GameMatch {
     this.landing = null;
     this.history = [];
     this.lastLatch = null;
+    this.lastKind = undefined;
+    this.drops = [0, 0];
+    this.fooled = false;
+    this.fooledBefore = [false, false];
+    this.stumbleEnd.clear();
+    this.weak.clear();
     this.clearOwnership();
     const at = servePositions(this.players, this.score, this.mode);
     for (const p of this.players) {
@@ -505,10 +571,12 @@ export class BadmintonMatch implements GameMatch {
    * A human serve swing. One that may be a wind-up is held for WINDUP_HOLD_S so the real swing can
    * take its place; the serve is still dated to the held swing's own time.
    */
-  private serveSwing(p: BPlayer, at: number, swingTime: number, power: number, side: 'fore' | 'back' | 'auto', ev: GameEvent[]): void {
+  private serveSwing(p: BPlayer, at: number, swingTime: number, i: Extract<PlayerInput, { kind: 'swing' }>, ev: GameEvent[]): void {
+    const { power, side } = i;
     const held = this.pendingServe;
+    if (held && !supersedes({ ms: held.swingTime * 1000, side: held.side, power: held.power }, { ms: swingTime * 1000, side, power })) return;
+    this.log?.swung(p.slot, 'serve', null, i, this.t);
     if (held) {
-      if (!supersedes({ ms: held.swingTime * 1000, side: held.side, power: held.power }, { ms: swingTime * 1000, side, power })) return;
       this.pendingServe = { ...held, at, swingTime, power, side };
       if (!mayBeWindUp(side, power)) this.releaseServe(ev);
       return;
@@ -539,6 +607,7 @@ export class BadmintonMatch implements GameMatch {
     const launch = solveShuttle(v3(p.pos.x, SERVE.height, p.pos.z), target, shot);
     this.swingAt.set(p.slot, this.t);
     ev.push({ type: 'hit', slot: p.slot, quality: 'good', label: 'SERVE', hard: false, pos: { ...launch.pos } });
+    this.log?.struck({ slot: p.slot, ai: this.isAi(p.slot), at, serve: true, shot, quality: 'good', timing: null, target });
     this.phase = 'rally';
     this.startFlight(p, launch, at, ev, true);
   }
@@ -561,14 +630,37 @@ export class BadmintonMatch implements GameMatch {
     if (!onSide(at.z, p.team)) return; // not over the net yet: a miss
     if (!inReach(s.pos[this.players.indexOf(p)]!, at, slack)) return; // nowhere near: a miss
     const res = resolveShot({ dt, power, tip, hitPos: { ...at }, team: p.team, mode: this.mode, shot }, this.rng);
-    if (res) this.hit(p, res, dt, s.t, ev);
+    if (!res) return;
+    const strained = this.owner?.strain ?? 0;
+    const again = this.weak.delete(p.slot);
+    // Set up by a weak shot and stretched again, the AI is beaten, however good its timing: that is how a rally is won.
+    if (again && this.isAi(p.slot) && strained > OFF_BALANCE.run) return;
+    if (isOffBalance(strained, res.quality)) {
+      this.weak.add(p.slot);
+      res.shot = 'lift';
+      res.target = weakTarget(at, p.team, this.isAi(p.slot) ? 'ai' : 'human', this.rng);
+      res.launch = solveShuttle(at, res.target, 'lift');
+      this.stumbleEnd.set(p.slot, s.t + OFF_BALANCE.stumble);
+      this.hit(p, res, dt, s.t, 'offBalance', ev);
+    } else {
+      const saved = this.lastKind === 'smash' && res.quality === 'perfect';
+      this.hit(p, res, dt, s.t, res.shot === 'smash' || res.shot === 'drop' ? res.shot : saved ? 'save' : undefined, ev);
+    }
   }
 
-  private hit(p: BPlayer, res: ShotResult, dt: number, hitTime: number, ev: GameEvent[]): void {
+  private hit(p: BPlayer, res: ShotResult, dt: number, hitTime: number, kind: HitKind | undefined, ev: GameEvent[]): void {
     ev.push({
-      type: 'hit', slot: p.slot, quality: res.quality, label: hitLabel(res.quality, dt, res.shot),
-      hard: res.shot === 'smash', pos: { ...res.launch.pos },
+      type: 'hit', slot: p.slot, quality: res.quality, label: hitLabel(res.quality, dt, kind),
+      hard: kind === 'smash', pos: { ...res.launch.pos }, ...(kind ? { kind } : {}),
     });
+    this.log?.struck({ slot: p.slot, ai: this.isAi(p.slot), at: hitTime, serve: false, shot: res.shot, quality: res.quality, timing: dt, target: res.target, ...(kind ? { kind } : {}) });
+    this.lastKind = kind;
+    if (kind === 'drop') this.drops[p.team]++;
+    // From high up a drop looks like a smash until it is hit.
+    this.fooled = kind === 'drop' && !this.fooledBefore[p.team] && res.launch.pos.y >= HEIGHT.smashMin
+      && this.players.some((q) => q.team !== p.team && this.isAi(q.slot)) && this.rng() < B_AI[this.difficulty].fooled;
+    this.fooledBefore[p.team] = this.fooled;
+    if (this.fooled) ev.push({ type: 'fx', name: 'fooled' });
     this.startFlight(p, res.launch, hitTime, ev, false);
   }
 
@@ -579,13 +671,21 @@ export class BadmintonMatch implements GameMatch {
   private startFlight(p: BPlayer, launch: Shuttle, hitTime: number, ev: GameEvent[], serve: boolean): void {
     this.shuttle = launch;
     this.flight = { hitterTeam: p.team, serve };
+    this.flightStart = hitTime;
     this.landing = this.findLanding(launch, hitTime, other(p.team));
     this.history = [];
     this.landed = null;
-    for (const q of this.players) q.target = homePosition(q, this.mode, this.score);
+    for (const q of this.players) q.target = this.restPosition(q);
     this.assignOwner(hitTime);
     const steps = Math.round((this.t - hitTime) / SHUTTLE.dt);
     for (let i = 0; i < steps && this.phase === 'rally'; i++) this.advance(hitTime + i * SHUTTLE.dt, ev);
+  }
+
+  /** Where a player waits between hits: an AI that keeps getting drops comes forward. */
+  private restPosition(p: BPlayer): Vec3 {
+    const home = homePosition(p, this.mode, this.score);
+    if (this.isAi(p.slot) && this.drops[other(p.team)] >= DROPS.wary) home.z = p.team === 0 ? DROPS.depth : -DROPS.depth;
+    return home;
   }
 
   /** Where `launch` comes down on `team`'s side, or null if it drops short. */
@@ -605,7 +705,7 @@ export class BadmintonMatch implements GameMatch {
     const pick = chooseOwner(this.players, this.shuttle!, this.mode, forced);
     if (pick.team === f.hitterTeam) return;
     const c = this.isAi(pick.slot)
-      ? aiContact(this.shuttle!, pick, B_AI[this.difficulty]) ?? predictContact(this.shuttle!, pick)
+      ? aiContact(this.shuttle!, pick, this.aiProfile()) ?? predictContact(this.shuttle!, pick)
       : humanContact(this.shuttle!, pick);
     if (c) this.latch(pick, at, c); // else nobody can reach it: it just lands
   }
@@ -620,9 +720,13 @@ export class BadmintonMatch implements GameMatch {
   }
 
   private latch(p: BPlayer, at: number, contact: BContact): void {
-    const o: Latch = { slot: p.slot, contactTime: at + contact.time, pos: contact.pos };
+    const o: Latch = {
+      slot: p.slot, contactTime: at + contact.time, pos: contact.pos,
+      strain: this.flight?.serve ? 0 : strain(dist2D(p.pos, contact.pos), this.lastKind === 'smash'),
+    };
     this.owner = o;
     this.lastLatch = o;
+    this.log?.faced({ slot: p.slot, ai: this.isAi(p.slot), since: this.flightStart, at: o.contactTime, run: dist2D(p.pos, contact.pos), height: contact.pos.y });
     if (!this.isAi(p.slot)) {
       p.target = v3(contact.pos.x, 0, contact.pos.z);
       return;
@@ -632,15 +736,20 @@ export class BadmintonMatch implements GameMatch {
     // height, and runs there after its reaction time.
     const swing = this.scheduleAi(o);
     const lo = Math.max(this.t - at, contact.time - BHIT.window);
-    const prof = B_AI[this.difficulty];
+    const prof = this.aiProfile();
     const point = aiSwingPoint(this.shuttle!, p.team, p.pos, prof, swing.at - at, lo, contact.time + BHIT.window);
     if (point) {
       swing.at = at + point.t;
-      swing.shot = planAiShot(this.difficulty, this.rng, point.pos.y).shot;
+      swing.shot = planAiShot(this.difficulty, this.rng, point.pos.y, Math.abs(point.pos.z), this.lastKind === 'offBalance').shot;
     }
+    this.logPlan(swing);
     const meet = point?.pos ?? contact.pos;
     p.target = { ...p.pos };
     this.pendingMove = { slot: p.slot, at: at + prof.reaction, target: v3(meet.x, 0, meet.z) };
+  }
+
+  private logPlan(a: AiSwing): void {
+    this.log?.planned({ slot: a.slot, timing: a.dt, shot: a.shot, fooled: this.fooled });
   }
 
   private applyPendingMove(): void {
@@ -650,7 +759,7 @@ export class BadmintonMatch implements GameMatch {
   }
 
   private scheduleAi(o: Latch): AiSwing {
-    const plan = planAiShot(this.difficulty, this.rng, o.pos.y);
+    const plan = planAiShot(this.difficulty, this.rng, o.pos.y, Math.abs(o.pos.z), this.lastKind === 'offBalance');
     const aim = this.rng() < AI_AIM.prob[this.difficulty] ? (this.rng() < 0.5 ? -AI_AIM.offset : AI_AIM.offset) : 0;
     const at = Math.max(o.contactTime + aim + plan.timingOffset, this.t);
     this.aiSwing = { slot: o.slot, at, dt: at - o.contactTime, power: plan.power, shot: plan.shot, deferred: false };
@@ -707,6 +816,7 @@ export class BadmintonMatch implements GameMatch {
       ? isInServiceCourt(pos, receiving, serveCourt(this.score), this.mode)
       : isInCourt(pos, receiving, this.mode);
     ev.push({ type: 'fx', name: 'floor', pos, data: { inside } });
+    this.log?.point(inside ? f.hitterTeam : receiving, inside ? 'in' : onSide(pos.z, f.hitterTeam) ? 'net' : 'out', this.landed?.at ?? this.t);
     this.endPoint(inside ? f.hitterTeam : receiving, ev);
   }
 

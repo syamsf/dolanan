@@ -56,7 +56,7 @@ describe('badminton match', () => {
         expect(m.view.phase).toBe('matchOver');
         const hits = ev.filter((e) => e.type === 'hit');
         expect(hits.length).toBeGreaterThan(0);
-        for (const h of hits) if (h.type === 'hit') expect(['SERVE', 'SMASH!', 'NICE!', 'EARLY', 'LATE']).toContain(h.label);
+        for (const h of hits) if (h.type === 'hit') expect(['SERVE', 'SMASH!', 'NICE!', 'EARLY', 'LATE', 'DROP SHOT', 'GREAT SAVE!', 'OFF BALANCE']).toContain(h.label);
         expect(ev.some((e) => e.type === 'fx' && e.name === 'floor')).toBe(true);
         expect(ev.filter((e) => e.type === 'match')).toHaveLength(1);
         // The winner reached the target, or the cap, with the result label to match.

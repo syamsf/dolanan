@@ -6,6 +6,7 @@ import dev.phonetennis.controller.net.WsConnector
 import dev.phonetennis.controller.net.WsHandle
 import dev.phonetennis.controller.net.WsListener
 import dev.phonetennis.controller.net.reconnectDelayMs
+import dev.phonetennis.controller.protocol.Device
 import dev.phonetennis.controller.protocol.PROTOCOL_VERSION
 import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.protocol.ToPhone
@@ -31,6 +32,7 @@ class PhoneSession(
     private val connector: WsConnector,
     private val clockMs: () -> Double,
     private val scope: CoroutineScope,
+    private val device: Device? = null,
 ) {
     private val lock = Any()
     private val _ui = MutableStateFlow<UiState>(UiState.Join(null))
@@ -118,7 +120,7 @@ class PhoneSession(
             override fun onOpen() = synchronized(lock) {
                 if (gen != generation) return@synchronized
                 open = true
-                sendLocked(PhoneMsg.Join(PROTOCOL_VERSION, t.room ?: "", name, clientId))
+                sendLocked(PhoneMsg.Join(PROTOCOL_VERSION, t.room ?: "", name, clientId, device))
                 Unit
             }
             override fun onMessage(text: String) = synchronized(lock) {

@@ -14,10 +14,13 @@ import {
 } from '../core/helpers.ts';
 import { GAMES } from '../games/index.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
+import { MatchSaver, matchId } from './matchSaver.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
+import { labelLook, labelPlace, labelSide } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
+import { MatchRecorder, type RecordedPlayer } from '../core/recorder.ts';
 import { MatchSession } from '../core/session.ts';
 import { Hud, calibrationView, lobbyView, messageView, resultsView, titleView, type LobbyModel } from '../core/ui.ts';
 
@@ -31,12 +34,6 @@ const DEMO_RESTART_MS = 4000;
 /** How often the lobby re-checks the laptop's LAN address, so a Wi-Fi switch can't leave a stale QR code. */
 const LAN_CHECK_MS = 5000;
 const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
-const LABEL_HEIGHT = 2.4; // metres above the hitter's feet
-/**
- * A hard hit's label keeps out of the ball's way. From the far side the ball comes down the screen, so the
- * label goes this far above the contact; from the near side it goes up the screen, so the label sits low, m.
- */
-const HARD_LABEL = { above: 0.7, near: 0.9 } as const;
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
 
 const stage = document.getElementById('stage')!;
@@ -60,6 +57,11 @@ let screen: ScreenName = 'title';
 /** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
 let session = aiSession();
 let live = false;
+/** The record of the match a player is in, or of the last one until the next begins. */
+let record: { recorder: MatchRecorder; saver: MatchSaver } | null = null;
+/** Each match's saver, by match: one can still be saving when the next match begins. */
+const savers = new Map<string, MatchSaver>();
+let resultsUi: ReturnType<typeof resultsView> | null = null;
 let callouts = new Callouts();
 let room: string | null = null;
 let url: string | null = null;
@@ -67,8 +69,12 @@ let qr: string | null = null;
 let lobbyUi: ReturnType<typeof lobbyView> | null = null;
 const sentState = new Map<string, string>(); // last state JSON sent to each phone
 let pingId = 0;
-/** Timing labels in flight, each kept above its hitter. */
-let labels: { node: HTMLElement; slot: number; height: number }[] = [];
+/** Labels in flight, each kept beside its player. */
+let labels: { node: HTMLElement; slot: number; side: 'left' | 'right' }[] = [];
+function addLabel(text: string, look: string, slot: number): void {
+  const x = session.view.players.find((p) => p.slot === slot)?.pos.x ?? 0;
+  labels.push({ node: hud.label(text, look), slot, side: labelSide(slot, x) });
+}
 /** The calibration on screen 'calibrate': its run, panel and save. */
 /** Each phone's learned aim per game: asked of the database (through the relay) when it joins, and set by calibration. */
 const aims = new AimCache();
@@ -184,8 +190,30 @@ function startMatch(): void {
   }
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
-  session = new MatchSession(game, gameConfigFrom(lobby, Date.now()), names);
+  const cfg = gameConfigFrom(lobby, Date.now());
+  record = startRecord(cfg);
+  session = new MatchSession(game, { ...cfg, log: record.recorder }, names);
   beginMatch(cameraFor(lobby.mode));
+}
+
+/** Keep a record of the match about to begin (what is in it: src/shared/matchData.ts). */
+function startRecord(cfg: GameConfig): NonNullable<typeof record> {
+  const players = Object.keys(cfg.controllers).map(Number).sort((a, b) => a - b).map((slot): RecordedPlayer => {
+    const p = cfg.controllers[slot] === 'human' ? lobby.players().find((q) => q.slot === slot) : undefined;
+    if (!p) return { slot, kind: 'ai', phoneId: null, name: 'AI', aim: null };
+    if (isKeyboard(p.clientId)) return { slot, kind: 'keyboard', phoneId: null, name: p.name, aim: null };
+    return { slot, kind: 'phone', phoneId: p.clientId, name: p.name, aim: aims.get(game.id, p.clientId) };
+  });
+  const { mode, length, difficulty, seed } = cfg;
+  const recorder = new MatchRecorder({ game: game.id, mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null, players });
+  const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
+  savers.set(saver.id, saver);
+  return { recorder, saver };
+}
+
+/** On the results: say so when the match could not be stored. */
+function showSaved(): void {
+  if (screen === 'results') resultsUi?.note(record?.saver.failed ? 'This match was not saved: the game\u2019s database is not running.' : '');
 }
 
 function beginMatch(camera: 'solo' | 'broadcast'): void {
@@ -204,7 +232,9 @@ function showResults(team: 0 | 1): void {
   sfx.stopCrowd();
   hud.setWaiting(null);
   hud.clearToast();
-  show(resultsView(`${TEAM_NAME[team]} wins!`, session.view.resultLabel, DEMO ? null : showLobby));
+  resultsUi = resultsView(`${TEAM_NAME[team]} wins!`, session.view.resultLabel, DEMO ? null : showLobby);
+  show(resultsUi.root);
+  showSaved();
   pushStates();
   if (DEMO) setTimeout(startDemo, DEMO_RESTART_MS);
 }
@@ -300,6 +330,9 @@ function onServer(m: ServerToHost): void {
     case 'calibrationError':
       cal?.save.reply(calibrationSavedText(m)); // ends the run and redraws, if this run's file was sent
       break;
+    case 'matchSaved':
+      savers.get(m.id)?.reply(m.ok, m.no);
+      break;
     case 'aim':
       aims.loaded(m.game, m.phoneId, m.profile, m.failed === true);
       break;
@@ -366,7 +399,10 @@ function phoneLeft(clientId: string): void {
   } else {
     lobby.leave(clientId);
     const slot = slotOf(clientId);
-    if (screen === 'match' && slot >= 0) session.left(slot);
+    if (screen === 'match' && slot >= 0) {
+      session.left(slot);
+      record?.recorder.left(slot);
+    }
     if (screen === 'calibrate' && slot === 0) cal?.run.setPaused(true);
   }
   changed();
@@ -392,6 +428,13 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   }
   if (msg.type === 'pickTeam') {
     if (screen === 'lobby' && lobby.pickTeam(clientId, msg.team)) changed();
+    return;
+  }
+  if (msg.type === 'felt') {
+    const slot = slotOf(clientId);
+    if (screen !== 'results' || !record || slot < 0) return;
+    record.recorder.felt(slot, msg.felt);
+    record.saver.save();
     return;
   }
   if (screen === 'calibrate') {
@@ -480,17 +523,13 @@ function onEvents(events: GameEvent[]): void {
     switch (e.type) {
       case 'hit': {
         sfx.hit(e.quality, e.hard);
-        labels.push({
-          node: hud.label(e.label, e.hard && e.quality === 'perfect' ? 'hard' : e.quality),
-          slot: e.slot,
-          height: !e.hard ? LABEL_HEIGHT : e.slot < 2 ? HARD_LABEL.near : Math.max(LABEL_HEIGHT, e.pos.y + HARD_LABEL.above),
-        });
+        addLabel(e.label, labelLook(e), e.slot);
         const phone = lobby.players().find((q) => q.slot === e.slot && q.connected);
-        if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality });
+        if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality, ...(e.kind ? { kind: e.kind } : {}) });
         break;
       }
       case 'swingMissed':
-        labels.push({ node: hud.label(MISSED_TEXT[e.why], 'weak'), slot: e.slot, height: LABEL_HEIGHT });
+        addLabel(MISSED_TEXT[e.why], 'weak', e.slot);
         break;
       case 'point':
         sfx.cheer();
@@ -513,11 +552,11 @@ function updateHud(): void {
   for (const l of labels) {
     const p = view.players.find((q) => q.slot === l.slot);
     if (!p) continue;
-    const at = renderer.worldToScreen({ ...p.pos, y: l.height });
-    Hud.placeLabel(l.node, at.x, at.y);
+    Hud.placeLabel(l.node, renderer.worldToScreen(labelPlace(p.slot, p.pos, l.side)), l.side);
   }
   hud.setScore(DEMO ? TEAM_NAME : teamNames(lobby), view.hudScore);
   hud.setRally(callouts.rally);
+  hud.setChance(!DEMO && !view.paused && view.chance != null && session.isHuman(view.chance));
   hud.setChips(
     lobby.players()
       .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
@@ -536,12 +575,17 @@ let last = performance.now();
 function frame(t: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(Math.max((t - last) / 1000, 0), MAX_DT);
+  const frameMs = t - last;
   const stepStart = last; // the host-clock time the sim is currently at
   last = t;
   // While calibrating, the attract match is frozen: the court is drawn, nothing moves, no ball is in play.
   const events = screen === 'calibrate' ? [] : session.step(dt, stepStart);
   if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out
   const view = session.view;
+  if (live && screen === 'match' && record) {
+    const point = record.recorder.frame(view, dt, frameMs, (slot) => session.isHuman(slot));
+    if (point) record.saver.save(point);
+  }
   const aids = live && screen === 'match' && !DEMO ? aidsFor(view, (slot) => session.isHuman(slot)) : null;
   renderer.render(view, dt, aids);
   if (live) {

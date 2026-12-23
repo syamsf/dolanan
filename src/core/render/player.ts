@@ -219,8 +219,27 @@ export class PlayerMesh {
     // the free arm points at an overhead ball, else swings with the run
     this.offArm.rotation.set(this.kind === 'over' && windingUp ? 2.6 : 0.8 + Math.sin(this.stride) * 0.5 * run, 0, -0.35);
 
+    this.stumble(p.stumble ?? 0);
+
     this.marker.material.opacity = p.owner ? 0.95 : 0.35;
     this.marker.scale.setScalar(p.owner ? 1.12 + Math.sin(this.stride * 1.2) * 0.05 : 1);
+  }
+
+  /** Off balance: `k`, 1 falling to 0, sways the body forward and side to side, arms out and legs apart, over the pose. */
+  private stumble(k: number): void {
+    this.body.rotation.x = (this.team === 0 ? -0.32 : 0.32) * k; // about the court's axis, not the turned body's
+    if (k <= 0) return;
+    const sway = Math.sin((1 - k) * 14) * k;
+    this.body.rotation.z += sway * 0.3;
+    this.body.position.y -= 0.1 * k;
+    const out = Math.min(1, k * 2);
+    this.arm.rotation.set(mix(this.arm.rotation.x, 1.2 + sway, out), 0, mix(this.arm.rotation.z, 1.6, out));
+    this.offArm.rotation.set(mix(this.offArm.rotation.x, 1.2 - sway, out), 0, mix(this.offArm.rotation.z, -1.6, out));
+    this.legs.forEach((leg, i) => {
+      const s = i === 0 ? -1 : 1;
+      leg.rotation.z += s * 0.35 * k;
+      leg.rotation.x += s * sway * 0.7;
+    });
   }
 
   private move(p: CorePlayerView, dt: number): void {

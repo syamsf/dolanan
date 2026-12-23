@@ -79,6 +79,20 @@ class ProtocolFixturesTest {
     }
 
     @Test
+    fun newFieldsAreOptionalAndUnknownKindsKeepTheHit() {
+        assertEquals(ToPhone.Hit("good", null), decodeToPhone("""{"type":"hit","quality":"good"}"""))
+        assertEquals(ToPhone.Hit("good", "smash"), decodeToPhone("""{"type":"hit","quality":"good","kind":"smash"}"""))
+        assertEquals("volley", (decodeToPhone("""{"type":"hit","quality":"good","kind":"volley"}""") as ToPhone.Hit).kind)
+    }
+
+    @Test
+    fun resultsAskOnlyWhenTheHostSaysSo() {
+        val base = """"type":"state","screen":"results","slot":0,"team":0,"score":"11-7","prompt":null,"banner":null,"debug":false"""
+        assertNull((decodeToPhone("{$base}") as ToPhone.State).ask)
+        assertEquals(true, (decodeToPhone("{$base,\"ask\":true}") as ToPhone.State).ask)
+    }
+
+    @Test
     fun malformedAndUnknownRejected() {
         assertNull(decodeToPhone("nope"))
         assertNull(decodeToPhone("""{"type":"bogus"}"""))
