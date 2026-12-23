@@ -600,6 +600,58 @@ describe('match', () => {
       expect(hitsFrom(run(m, STEP), 0)).toHaveLength(1);
     });
 
+    /** The AI serves to a human, who swings `early` s before the ideal contact; whether the serve had bounced by then. */
+    const returnServe = (early: number, seed: number) => {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed, difficulty: 'normal' });
+      const ev = run(m, 6, (e) => e.type === 'hit');
+      while (m.view.contact && m.view.contact.inSec > early) ev.push(...m.step(STEP));
+      const flying = m.view.phase === 'toss';
+      m.input(2, { kind: 'swing', ageSec: 0, power: 0.6, side: 'auto', shot: 'flat' });
+      ev.push(...run(m, 1, (e) => e.type === 'point' || e.type === 'fault' || hitsFrom([e], 2).length > 0));
+      return { flying, ev };
+    };
+
+    it('returns a serve swung at before it has bounced, when the timing is good enough', () => {
+      let before = 0;
+      for (let seed = 1; seed <= 12; seed++) {
+        const { flying, ev } = returnServe(0.2, seed);
+        if (!flying || ev.some((e) => e.type === 'fault' || e.type === 'let')) continue;
+        before++;
+        expect(hitsFrom(ev, 2), `seed ${seed}`).toMatchObject([{ timing: 'early' }]);
+      }
+      expect(before).toBeGreaterThan(5);
+    });
+
+    it('says so when a serve return is swung far too early, and still takes the real swing', () => {
+      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 1, difficulty: 'normal' });
+      run(m, 6, (e) => e.type === 'hit');
+      const swing = { kind: 'swing', ageSec: 0, power: 0.6, side: 'auto', shot: 'flat' } as const;
+      m.input(2, swing);
+      expect(m.step(STEP)).toContainEqual({ type: 'swingMissed', slot: 2, why: 'early' });
+      while (m.view.contact!.inSec > 0) m.step(STEP);
+      m.input(2, swing);
+      expect(hitsFrom(run(m, 0.1), 2)).toHaveLength(1);
+    });
+
+    it('a swing at a serve that turns out to be a fault does nothing', () => {
+      // Doubles: in singles a serve going out is still half a second from the receiver when it lands.
+      let faults = 0;
+      for (let seed = 1; seed <= 60 && faults < 3; seed++) {
+        const m = match({ mode: 'doubles', controllers: { 0: 'human', 1: 'human', 2: 'human', 3: 'human' }, seed });
+        humanServe(m, 0, 1, 0.27); // badly timed: it can go anywhere
+        while (m.view.phase === 'toss' && m.view.contact && m.view.contact.inSec > 0.24) m.step(STEP);
+        if (m.view.phase !== 'toss' || !m.view.contact) continue;
+        const slot = m.view.contact.slot;
+        m.input(slot, { kind: 'swing', ageSec: 0, power: 0.6, side: 'auto', shot: 'flat' });
+        const ev = run(m, 0.6);
+        if (!ev.some((e) => e.type === 'fault')) continue;
+        faults++;
+        expect(hitsFrom(ev, slot)).toEqual([]);
+        expect(m.view.phase).toBe('serveWait');
+      }
+      expect(faults).toBeGreaterThan(0);
+    });
+
     it('a receiver swing during the serve (not the owner) does not block the return', () => {
       const m = match({ controllers: { 0: 'human', 2: 'human' } });
       m.input(0, { kind: 'serveReady' });

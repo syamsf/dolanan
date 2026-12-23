@@ -360,11 +360,12 @@ export class Match {
       ev.push({ type: 'swingMissed', slot, why });
       return;
     }
-    if (this.phase !== 'rally') {
-      // After the point was ruled, or before the serve has bounced: it does not count, but the record says there was a swing.
+    // A serve on its way can already be swung at: it is struck at the contact, after its bounce.
+    if (this.phase !== 'rally' && !(this.phase === 'toss' && this.serveStruck)) {
+      // After the point was ruled: it does not count, but the record says there was a swing.
       if (last?.slot === slot) {
         const off = swingTime - last.contactTime;
-        const how = this.attempted.has(slot) ? 'extra' : this.phase === 'toss' || off < -HIT.window ? 'early' : off <= HIT.window ? 'lag' : 'late';
+        const how = this.attempted.has(slot) ? 'extra' : off < -HIT.window ? 'early' : off <= HIT.window ? 'lag' : 'late';
         this.cfg.log?.swung(slot, how, off, i, this.t);
       }
       return;

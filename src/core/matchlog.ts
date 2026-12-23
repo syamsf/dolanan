@@ -15,8 +15,7 @@ export interface MatchLog {
   /** What an AI drew for the ball it faces: its timing, s, its shot, and whether a drop fooled it. */
   planned(p: { slot: number; timing: number; shot: string; fooled: boolean }): void;
   /**
-   * A human's swing. `counted`: judged against the ball; `early`, `late`, `lag`: why it was not (in tennis `early`
-   * is also a return swung before the serve has bounced, however close to the ideal moment); `extra`: after
+   * A human's swing. `counted`: judged against the ball; `early`, `late`, `lag`: why it was not; `extra`: after
    * the one that counted; `stray`: nothing to hit; `serve`. `timing`: from the ideal moment, s.
    */
   swung(slot: number, how: 'counted' | 'early' | 'late' | 'lag' | 'extra' | 'stray' | 'serve', timing: number | null, s: SwingFacts, now: number): void;
