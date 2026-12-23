@@ -45,7 +45,7 @@ const layer = document.getElementById('screen')!;
 /** The game on screen: the lobby's pick, or in demo mode `?demo=badminton` (anything else is tennis). */
 let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) : null) ?? GAMES[0]!;
 await loadFont(); // the scenes draw words with it, once, when they are built
-const renderer = new GameRenderer(canvas);
+const renderer = startRenderer();
 renderer.setGame(game.createScene());
 new ResizeObserver(() => renderer.resize()).observe(stage);
 const hud = new Hud();
@@ -80,6 +80,16 @@ let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationVie
 function aiSession(): MatchSession {
   const cfg: GameConfig = { mode: 'doubles', length: game.lengths[game.lengths.length - 1]!.value, controllers: {}, difficulty: 'hard', seed: Date.now() };
   return new MatchSession(game, cfg, {});
+}
+
+/** A browser can refuse 3D graphics, as Chrome does once its graphics process has crashed a few times: say so, not a blank page. */
+function startRenderer(): GameRenderer {
+  try {
+    return new GameRenderer(canvas);
+  } catch (err) {
+    show(messageView('This browser has turned 3D graphics off, so the game can\u2019t start. Quit the browser completely, open it again, then come back to this page.'));
+    throw err;
+  }
 }
 
 function show(node: Node | null): void {
