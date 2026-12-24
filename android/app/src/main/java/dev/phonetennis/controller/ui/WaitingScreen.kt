@@ -33,12 +33,14 @@ fun WaitingScreen(vm: AppViewModel, state: ToPhone.State?, connected: Boolean, n
                 Modifier.size(14.dp).clip(CircleShape).background(if (connected) Good else Warn),
             )
         }
+        // A place but no team: a sport that everyone plays for themselves.
+        val alone = team == null && state?.slot != null
+        val player = state?.slot?.let { "Player ${it + 1}" }
         Text(
-            when (team) { 0 -> "Team A"; 1 -> "Team B"; else -> "No team yet" } +
-                (state?.slot?.let { " · Player ${it + 1}" } ?: ""),
+            if (alone) player!! else when (team) { 0 -> "Team A"; 1 -> "Team B"; else -> "No team yet" } + (player?.let { " · $it" } ?: ""),
             color = teamColor(team), style = MaterialTheme.typography.titleLarge,
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!alone) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = { vm.session.pickTeam(0) }, enabled = connected,
                 colors = ButtonDefaults.buttonColors(containerColor = TeamA, contentColor = Court),

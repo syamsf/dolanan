@@ -1,23 +1,15 @@
 import type { Queryable } from './db.ts';
+import { bowlingComputer, bowlingPart } from './report-bowling.ts';
+import { ENOUGH, n, share, title, type Rec } from './share.ts';
 
-/** Fewer than this many and a share says little. */
-const ENOUGH = 30;
+export { share };
+
 /** What scripts/balance.ts assumes about a player: the spread of their timing, ms. */
 const ASSUMED_SPREAD = 90;
 /** A swing further than this from the ideal moment was hardly meant for that ball, ms. */
 const MEANT_MS = 600;
 /** A ball aimed by lane goes to the middle or some 3 m to a side; this is halfway, m. */
 const LANE_EDGE = 1.4;
-
-type Rec = Record<string, unknown>;
-const n = (v: unknown): number => Number(v ?? 0);
-
-/** "62% (28 of 45)", or marked when there are too few to say. */
-export function share(part: unknown, whole: unknown): string {
-  const w = n(whole);
-  if (w === 0) return 'none yet';
-  return `${Math.round((100 * n(part)) / w)}% (${n(part)} of ${w}${w < ENOUGH ? ', too few to say' : ''})`;
-}
 
 const OUTCOME: Record<string, string> = {
   none: 'no swing', early: 'swung too early', late: 'swung too late', lag: 'Wi-Fi was late', missed: 'out of reach',
@@ -27,7 +19,6 @@ const FACED: Record<string, string> = { serveShort: 'short serve', serveLong: 'l
 const ENDS: Record<string, string> = {
   ...OUTCOME, ...FACED, offBalance: 'off balance', partner: 'by the partner', standin: 'AI was standing in', rival: 'rival\u2019s mistake', unreachable: 'nobody could reach it',
 };
-const title = (s: unknown): string => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 
 /** Everything stored about how people play, as text: one part for each player, game and AI level. */
 export async function report(db: Queryable): Promise<string> {
@@ -49,7 +40,13 @@ export async function report(db: Queryable): Promise<string> {
     const who = phone
       ? `${phone.name} \u00b7 ${phone.model ?? 'unknown phone'} \u00b7 ID ${String(g.who).slice(0, 8)}`
       : g.who === 'keyboard' ? 'Keyboard' : 'Removed phones';
-    out.push('', `=== ${who} \u00b7 ${title(g.game)} ${g.mode === 'solo2v2' ? 'solo 2v2' : g.mode} against ${g.level === 'people' ? 'people' : `${title(g.level)} AI`} ===`);
+    const against = `against ${g.level === 'people' ? 'people' : `${title(g.level)} AI`}`;
+    const how = g.mode === 'friends' ? 'with friends' : g.mode === 'solo' ? against : `${g.mode === 'solo2v2' ? 'solo 2v2' : g.mode} ${against}`;
+    out.push('', `=== ${who} \u00b7 ${title(g.game)} ${how} ===`);
+    if (g.game === 'bowling') {
+      await bowlingPart({ all, head, line }, key);
+      continue;
+    }
     /** Their own shots (not the AI's while it stood in), for this group. */
     const mine = `FROM player_shots WHERE ${group} AND NOT by_ai`;
 
@@ -188,5 +185,6 @@ export async function report(db: Queryable): Promise<string> {
     line('Returns that were smashes', share(r.smashes, r.hit));
     if (r.game === 'badminton') line('Drops that fooled it', share(r.fooled, r.drops));
   }
+  await bowlingComputer({ all, head, line }, (text) => { out.push('', `=== ${text} ===`); });
   return out.join('\n').trimStart();
 }

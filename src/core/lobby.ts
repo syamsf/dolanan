@@ -1,7 +1,9 @@
 import type { Difficulty } from './types.ts';
 
-/** solo/versus map to GameConfig mode 'singles'; solo2 is one phone playing both of team 0 in a doubles match; calibrate runs a calibration session for the phone in slot 0, not a match. */
-export type Mode = 'solo' | 'solo2' | 'versus' | 'doubles' | 'calibrate';
+/** solo/versus map to GameConfig mode 'singles'; solo2 is one phone playing both of team 0 in a doubles match; friends is two to four people, each for themselves; calibrate runs a calibration session for the phone in slot 0, not a match. */
+export type Mode = 'solo' | 'solo2' | 'versus' | 'doubles' | 'friends' | 'calibrate';
+
+const ALL = [0, 1, 2, 3];
 
 export interface LobbyPlayer {
   clientId: string;
@@ -22,12 +24,13 @@ export class Lobby {
   /** Slots a human may occupy in the current mode. */
   private assignable(): number[] {
     if (this.mode === 'solo' || this.mode === 'solo2') return [0];
-    return this.activeSlots();
+    return this.mode === 'friends' ? ALL : this.activeSlots();
   }
 
   activeSlots(): number[] {
     if (this.mode === 'calibrate') return [0];
-    return this.mode === 'doubles' || this.mode === 'solo2' ? [0, 1, 2, 3] : [0, 2];
+    if (this.mode === 'friends') return ALL.filter((s) => this.holder(s)); // only those who are there
+    return this.mode === 'doubles' || this.mode === 'solo2' ? ALL : [0, 2];
   }
 
   private holder(slot: number): LobbyPlayer | undefined {
@@ -81,7 +84,7 @@ export class Lobby {
 
   pickTeam(clientId: string, team: 0 | 1): boolean {
     const p = this.roster.find((q) => q.clientId === clientId);
-    if (!p) return false;
+    if (!p || this.mode === 'friends') return false;
     if (p.slot >= 0 && (p.slot < 2 ? 0 : 1) === team) return true;
     const free = this.assignable().find((s) => (s < 2 ? 0 : 1) === team && !this.holder(s));
     if (free === undefined) return false;
@@ -129,6 +132,8 @@ export class Lobby {
     } else if (this.mode === 'versus') {
       const ok = [0, 2].every((s) => this.holder(s)?.connected);
       if (!ok) return { ok, reason: 'Versus needs two phones' };
+    } else if (this.mode === 'friends') {
+      if (connected.filter((p) => p.slot >= 0).length < 2) return { ok: false, reason: 'Friends needs two to four phones' };
     } else if (this.mode === 'calibrate') {
       // Only the phone in slot 0 calibrates; anyone else may wait on the bench.
       if (!this.holder(0)?.connected) return { ok: false, reason: 'Calibrate uses the phone in P1' };

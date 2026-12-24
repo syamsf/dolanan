@@ -28,6 +28,10 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .big { font-size: 1.8rem; font-weight: 700; margin: 0; }
 
 .panel { background: var(--paper); border-radius: 28px; padding: 32px; box-shadow: 0 12px 40px rgba(29, 43, 69, 0.4); }
+.standings { display: grid; gap: 10px; width: 100%; min-width: 420px; }
+.standing { display: flex; align-items: baseline; gap: 16px; padding: 8px 18px; border: 3px solid; border-radius: 16px; background: #fff; font-size: 1.5rem; text-align: left; }
+.standing b { flex: 1; overflow-wrap: anywhere; }
+.standing .total { font-weight: 900; font-variant-numeric: tabular-nums; }
 .title { display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: center; max-width: 640px; }
 
 .btn { min-height: 40px; padding: 0 18px; font: inherit; font-size: 1.1rem; font-weight: 700; border: 0; border-radius: 999px; background: var(--mist); color: inherit; cursor: pointer; }
@@ -117,6 +121,8 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .own-board .toast { top: 64%; font-size: 3em; }
 .bowl-board { display: flex; align-items: flex-start; gap: 0.6em; font-size: 0.86em; }
 .bowl-sheet { display: grid; gap: 0.3em; }
+.bowl-board.small { font-size: 0.62em; }
+.bowl-board.one-row .bowl-row:not(.up) { display: none; }
 .bowl-row { display: flex; height: 2.7em; border-radius: 0.7em; overflow: hidden; background: var(--paper); box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
 .bowl-row.up { outline: 0.16em solid var(--player); }
 .bowl-name { width: 7.5em; padding: 0 0.7em; background: var(--player); color: #fff; font-weight: 900; line-height: 2.7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

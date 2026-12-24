@@ -1,4 +1,4 @@
-import { MATCH, PLAYER, POINT, SHOT, type Columns, type SaveMatch } from '../src/shared/matchData.ts';
+import { MATCH, PLAYER, POINT, SHOT, THROW, type Columns, type SaveMatch } from '../src/shared/matchData.ts';
 import type { Queryable } from './db.ts';
 
 /** The match tables, made from the column lists in src/shared/matchData.ts, and how a match is written and removed. */
@@ -30,6 +30,7 @@ ${columns(PLAYER)},
   PRIMARY KEY (match_id, slot),
   FOREIGN KEY (phone_id) REFERENCES players ON DELETE SET NULL
 );
+ALTER TABLE match_players ADD COLUMN IF NOT EXISTS total integer;
 CREATE INDEX IF NOT EXISTS match_players_phone ON match_players (phone_id);
 CREATE TABLE IF NOT EXISTS points (
   match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
@@ -42,6 +43,12 @@ CREATE TABLE IF NOT EXISTS shots (
 ${columns(SHOT)},
   PRIMARY KEY (match_id, point_no, no),
   FOREIGN KEY (match_id, point_no) REFERENCES points ON DELETE CASCADE
+);
+-- No view may be made on this one with player_matches: an older version of the game drops and remakes that, which would then fail.
+CREATE TABLE IF NOT EXISTS throws (
+  match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
+${columns(THROW)},
+  PRIMARY KEY (match_id, no)
 );
 -- Each player's side of each match. \`who\` tells two phones with one name apart; every keyboard player is 'keyboard'.
 -- In solo 2v2 one phone has two slots: \`main\` is true for only one of them, for counting matches.
@@ -74,10 +81,12 @@ const SAVE_POINT = `INSERT INTO points (match_id, ${names(POINT)})
 SELECT $1, ${names(POINT)} FROM jsonb_populate_record(null::points, $2::jsonb) ON CONFLICT DO NOTHING`;
 const SAVE_SHOTS = `INSERT INTO shots (match_id, point_no, ${names(SHOT)})
 SELECT $1, $2, ${names(SHOT)} FROM jsonb_populate_recordset(null::shots, $3::jsonb) ON CONFLICT DO NOTHING`;
+const SAVE_THROW = `INSERT INTO throws (match_id, ${names(THROW)})
+SELECT $1, ${names(THROW)} FROM jsonb_populate_record(null::throws, $2::jsonb) ON CONFLICT DO NOTHING`;
 const DROP_OLDEST = 'DELETE FROM matches WHERE id IN (SELECT id FROM matches ORDER BY started_at DESC, id OFFSET $1)';
 
 /**
- * Writes the match as it stands, then the new point and its shots. Not one transaction: each step can be
+ * Writes the match as it stands, then the new point and its shots, or the new throw. Not one transaction: each step can be
  * repeated, and the host sends a point again until every step has worked.
  */
 export async function writeMatch(db: Queryable, m: SaveMatch, version: string | null, app: (phoneId: string) => string | null, maxMatches: number): Promise<void> {
@@ -87,6 +96,10 @@ export async function writeMatch(db: Queryable, m: SaveMatch, version: string | 
   const rows = players.map((p) => ({ ...p, app_version: p.phone_id === null ? null : app(p.phone_id) }));
   await db.query(SAVE_PLAYERS, [m.id, JSON.stringify(rows)]);
   if (!m.record) return;
+  if ('throw' in m.record) {
+    await db.query(SAVE_THROW, [m.id, JSON.stringify(m.record.throw)]);
+    return;
+  }
   await db.query(SAVE_POINT, [m.id, JSON.stringify(m.record.point)]);
   await db.query(SAVE_SHOTS, [m.id, m.record.point.no, JSON.stringify(m.record.shots)]);
 }

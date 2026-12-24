@@ -147,7 +147,23 @@ describe('slotCards ready', () => {
   });
 });
 
+describe('friends', () => {
+  it('shows four places, and plays only those taken', () => {
+    const l = new Lobby();
+    l.setMode('friends');
+    for (const id of ['a', 'b', 'c']) l.join(id, id);
+    l.remove('b');
+    expect(slotCards(l, () => 1).map((c) => [c.kind, c.label])).toEqual([['human', 'a'], ['empty', 'Empty'], ['human', 'c'], ['empty', 'Empty']]);
+    expect(gameConfigFrom(l, 1, 0)).toMatchObject({ mode: 'doubles', slots: [0, 2], controllers: { 0: 'human', 2: 'human' } });
+    l.setMode('doubles');
+    expect(gameConfigFrom(l, 1, 0)).not.toHaveProperty('slots');
+  });
+});
+
 describe('lobbyState', () => {
+  it('has a place but no team in a sport without teams', () => {
+    expect(lobbyState(2, true)).toMatchObject({ slot: 2, team: null, banner: null });
+  });
   it('carries the slot and team, and a bench banner for benched phones', () => {
     expect(lobbyState(2)).toEqual({ type: 'state', screen: 'lobby', slot: 2, team: 1, score: '', prompt: null, banner: null, debug: false });
     expect(lobbyState(null)).toEqual({ type: 'state', screen: 'lobby', slot: null, team: null, score: '', prompt: null, banner: 'On the bench', debug: false });
@@ -168,7 +184,7 @@ describe('mayStart', () => {
     expect(mayStart(lobby('Ann'), {}, { id: 'bowling' })).toEqual({ ok: false });
   });
   it('does not send two players to a mode this sport does not have', () => {
-    expect(mayStart(lobby('Ann', 'Ben'), { each: true }, null)).toEqual({ ok: false, reason: 'One player for now: the others can leave the room and watch' });
+    expect(mayStart(lobby('Ann', 'Ben'), { each: true }, null)).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Friends' });
     expect(mayStart(lobby(), { each: true }, null).reason).toBe('Scan the QR code to join');
   });
 });
@@ -206,9 +222,12 @@ describe('modeForGame', () => {
     expect(modeForGame('doubles', false, false)).toBe('doubles');
     expect(modeForGame('versus', true, false)).toBe('versus');
   });
-  it('knows only Solo for a game played each for themselves', () => {
-    for (const mode of ['versus', 'doubles', 'solo2', 'calibrate'] as const) expect(modeForGame(mode, false, false, true)).toBe('solo');
-    expect(modeForGame('solo', false, false, true)).toBe('solo');
+  it('knows only Solo and Friends for a game played each for themselves', () => {
+    for (const mode of ['solo', 'solo2', 'calibrate'] as const) expect(modeForGame(mode, false, false, true)).toBe('solo');
+    for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, false, true)).toBe('friends');
+  });
+  it('makes teams of friends again, with room for all four', () => {
+    expect(modeForGame('friends', true, true)).toBe('doubles');
   });
   it('with Lobby.setMode keeps P1 seated and the rest on the bench', () => {
     const l = new Lobby();

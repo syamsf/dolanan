@@ -22,7 +22,7 @@ const POOR = 4;
 /** High enough to be hidden behind the wall over the pins, m. */
 const LIFT = 0.75;
 
-const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', clear: 'cheer' };
+const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', counted: 'stopRoll', clear: 'cheer' };
 
 class BowlingScene implements OwnScene {
   readonly root = new Group();

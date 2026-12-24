@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS, parseSaveMatch } from '../../src/shared/matchData.ts';
+import { LIMITS, parseSaveMatch, recordNo } from '../../src/shared/matchData.ts';
 import { parseHostMsg } from '../../src/shared/protocol.ts';
-import { head, record, save } from './matchData.ts';
+import { head, record, save, thrown } from './matchData.ts';
 
 const parse = (m: object): unknown => parseSaveMatch(JSON.parse(JSON.stringify(m)) as Record<string, unknown>);
 
@@ -10,6 +10,18 @@ describe('parseSaveMatch', () => {
     expect(parse(save())).toEqual(save());
     expect(parse({ id: save().id, age: 20, head: head() })).toEqual({ id: save().id, age: 20, head: head() });
     expect(parseHostMsg(JSON.stringify({ type: 'saveMatch', ...save() }))).toEqual({ type: 'saveMatch', ...save() });
+  });
+
+  it('takes a throw in place of a point', () => {
+    const m = { id: save().id, age: 20, head: head(), record: { throw: thrown(3) } };
+    expect(parse(m)).toEqual(m);
+    expect(recordNo(m.record)).toBe(3);
+    expect(recordNo(record(2))).toBe(2);
+    expect(recordNo(undefined)).toBeNull();
+    for (const bad of [{ no: 0 }, { no: LIMITS.points + 1 }, { stood: '11 1' }, { felled: 1.5 }, { gutter: 'no' }]) {
+      expect(parse({ ...m, record: { throw: { ...thrown(), ...bad } } }), JSON.stringify(bad)).toBeNull();
+    }
+    expect(parse({ ...m, record: {} })).toBeNull();
   });
 
   it('leaves out what is not a column, and reads a missing optional value as null', () => {

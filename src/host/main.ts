@@ -23,9 +23,11 @@ import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
 import { labelLook, labelPlace, labelSide, labelText } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
 import { GamePicker } from '../core/picker.ts';
-import { MatchRecorder, type RecordedPlayer } from '../core/recorder.ts';
+import { MatchRecorder } from '../core/recorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { MatchSession } from '../core/session.ts';
+import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
+import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { Hud, calibrationView, lobbyView, messageView, resultsView, screenDelayView, titleView, type LobbyModel } from '../core/ui.ts';
 
 type ScreenName = 'title' | 'lobby' | 'match' | 'results' | 'calibrate' | 'measure';
@@ -65,10 +67,12 @@ let screen: ScreenName = 'title';
 let session = aiSession();
 let live = false;
 /** The record of the match a player is in, or of the last one until the next begins. */
-let record: { recorder: MatchRecorder; saver: MatchSaver } | null = null;
+let record: { recorder: MatchRecorder | ThrowRecorder; saver: MatchSaver } | null = null;
 /** Each match's saver, by match: one can still be saving when the next match begins. */
 const savers = new Map<string, MatchSaver>();
 const throws = new ThrowLog();
+/** The server takes one calibration save in 5 s (SAVE_INTERVAL_MS in server/relay.ts). */
+const BETWEEN_SAVES_MS = 5500;
 let resultsUi: ReturnType<typeof resultsView> | null = null;
 let callouts = new Callouts();
 let room: string | null = null;
@@ -229,6 +233,7 @@ function lobbyModel(): LobbyModel {
     bench: lobby.bench().map((p) => p.name),
     canStart: mayStart(lobby, game, picker.loading),
     each: game.each === true,
+    ...(game.colors ? { colors: game.colors } : {}),
     keys: game.keys ?? 'Space / Enter to swing',
     note: picker.note,
     calibrate: game.calibration !== undefined,
@@ -253,8 +258,8 @@ function startMatch(): void {
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   const cfg = gameConfigFrom(lobby, Date.now(), screenDelay);
-  record = game.each ? null : startRecord(cfg); // the record knows teams, rallies and swings only
-  play(new MatchSession(game, { ...cfg, ...(record ? { log: record.recorder } : {}) }, names));
+  record = startRecord(cfg);
+  play(new MatchSession(game, { ...cfg, ...(record.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   beginMatch(cameraFor(lobby.mode));
 }
 
@@ -267,7 +272,11 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     return { slot, kind: 'phone', phoneId: p.clientId, name: p.name, aim: aims.get(game.id, p.clientId) };
   });
   const { mode, length, difficulty, seed } = cfg;
-  const recorder = new MatchRecorder({ game: game.id, mode: cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null, screenDelayMs: screenDelay, players });
+  const match: RecordedMatch = {
+    game: game.id, mode: game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null,
+    screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
+  };
+  const recorder = game.throws ? new ThrowRecorder(match) : new MatchRecorder(match);
   const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };
@@ -294,10 +303,15 @@ function showResults(): void {
   sfx.stopCrowd();
   hud.setWaiting(null);
   hud.clearToast();
-  resultsUi = resultsView(session.title(), session.view.resultLabel, DEMO ? null : showLobby);
+  const standings = session.standings();
+  resultsUi = resultsView(session.title(), standings.length > 0 ? standings : session.view.resultLabel, DEMO ? null : showLobby, game.colors);
   show(resultsUi.root);
   showSaved();
-  for (const { phoneId, data } of throws.take()) net.send({ type: 'saveCalibration', game: game.id, data, phoneId });
+  const { id } = game;
+  throws.take().forEach(({ phoneId, data }, i) => {
+    const named = { phone: findPlayer(phoneId)?.name ?? '', ...data }; // now: they may have left by the time it is sent
+    setTimeout(() => net.send({ type: 'saveCalibration', game: id, data: named, phoneId }), i * BETWEEN_SAVES_MS);
+  });
   pushStates();
   if (DEMO) setTimeout(startDemo, DEMO_RESTART_MS);
 }
@@ -541,7 +555,7 @@ function pushStates(): void {
   for (const p of lobby.players()) {
     if (!p.connected || isKeyboard(p.clientId)) continue;
     const slot = p.slot >= 0 ? p.slot : null;
-    const state = screen === 'lobby' ? lobbyState(slot)
+    const state = screen === 'lobby' ? lobbyState(slot, game.each)
       : screen === 'measure' ? (measuring?.over ? lobbyState(slot) : measuringState(slot))
       : screen === 'calibrate' && cal ? calPhoneState(cal.run, p.slot === 0)
       : session.phoneState(slot);
@@ -613,7 +627,11 @@ function onEvents(events: GameEvent[]): void {
       case 'point':
         sfx.cheer();
         break;
+      case 'thrown':
+        if (record?.recorder instanceof ThrowRecorder) record.saver.save(record.recorder.thrown(e.throw));
+        break;
       case 'match':
+        if (record?.recorder instanceof ThrowRecorder) record.saver.save(); // the last throw was stored before there was a winner
         showResults();
         break;
       case 'fx': {

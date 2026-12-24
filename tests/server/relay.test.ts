@@ -1,4 +1,4 @@
-import { MATCH_ID, save } from '../shared/matchData.ts';
+import { MATCH_ID, save, thrown } from '../shared/matchData.ts';
 import { describe, it, expect } from 'vitest';
 import { CalibrationFullError, Relay, SAVE_INTERVAL_MS, makeRoomCode, type Conn } from '../../server/relay';
 import type { Store } from '../../server/db';
@@ -411,6 +411,23 @@ describe('Relay with the database', () => {
     await flush();
     expect(host.last()).toEqual({ type: 'matchSaved', id: MATCH_ID, no: 1, ok: true });
     expect(calls).toEqual([['saveMatch', { type: 'saveMatch', ...save() }, [['c1', { name: 'Ann' }], ['c2', { name: 'Ann', device }]], 'abc123']]);
+  });
+
+  it('knows whose calibration it is, also once the phone has left', async () => {
+    const { store, calls } = fakeStore();
+    const { relay, host, phone } = room(store);
+    relay.onClose(phone);
+    send(relay, host, { type: 'saveCalibration', game: 'bowling', data: { throws: [] }, phoneId: 'c1' });
+    await flush();
+    expect(calls[0]![1]).toMatchObject({ phoneId: 'c1', name: 'Ann' });
+  });
+
+  it('answers for a throw by its number', async () => {
+    const { store } = fakeStore({});
+    const { relay, host } = room(store);
+    send(relay, host, { type: 'saveMatch', ...save({ record: { throw: thrown(7) } }) });
+    await flush();
+    expect(host.last()).toEqual({ type: 'matchSaved', id: MATCH_ID, no: 7, ok: true });
   });
 
   it('says when a match was not stored: no database, one that fails, or a save still under way', async () => {

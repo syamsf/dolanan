@@ -215,3 +215,36 @@ describe('Lobby calibrate mode', () => {
     expect(l.canStart()).toEqual({ ok: false, reason: 'Calibrate uses the phone in P1' });
   });
 });
+
+describe('Lobby, friends', () => {
+  const friends = (...ids: string[]): Lobby => {
+    const l = new Lobby();
+    l.setMode('friends');
+    for (const id of ids) { l.join(id, id); l.setReady(id, true); }
+    return l;
+  };
+  it('seats four in the order they came, and the fifth waits', () => {
+    const l = friends('a', 'b', 'c', 'd', 'e');
+    expect(l.players().map((p) => p.slot)).toEqual([0, 1, 2, 3, -1]);
+    l.remove('b');
+    expect(l.players().map((p) => [p.name, p.slot])).toEqual([['a', 0], ['c', 2], ['d', 3], ['e', 1]]);
+  });
+  it('is played by those who are there, and needs two', () => {
+    const reason = 'Friends needs two to four phones';
+    expect(friends('a').canStart()).toEqual({ ok: false, reason });
+    const l = friends('a', 'b', 'c');
+    expect(l.canStart()).toEqual({ ok: true });
+    l.remove('b');
+    expect(l.activeSlots()).toEqual([0, 2]);
+    expect(l.canStart()).toEqual({ ok: true });
+    l.setReady('c', false);
+    expect(l.canStart()).toEqual({ ok: false, reason: 'Waiting for c to finish setup' });
+    l.leave('c');
+    expect(l.canStart()).toEqual({ ok: false, reason });
+  });
+  it('has no teams to change to', () => {
+    const l = friends('a', 'b');
+    expect(l.pickTeam('a', 1)).toBe(false);
+    expect(l.players().map((p) => p.slot)).toEqual([0, 1]);
+  });
+});

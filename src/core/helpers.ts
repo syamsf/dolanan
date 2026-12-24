@@ -29,10 +29,12 @@ export function latencyColor(rttMs: number | null): LatencyColor {
 export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number): GameConfig {
   const controllers: Record<number, 'human' | 'ai'> = {};
   const pair = lobby.mode === 'solo2';
+  const friends = lobby.mode === 'friends';
   for (const s of lobby.activeSlots()) controllers[s] = lobby.slotController(pair && s === 1 ? 0 : s);
   return {
-    mode: lobby.mode === 'doubles' || pair ? 'doubles' : 'singles',
+    mode: lobby.mode === 'doubles' || pair || friends ? 'doubles' : 'singles',
     ...(pair ? { pair } : {}),
+    ...(friends ? { slots: lobby.activeSlots() } : {}),
     length: lobby.length,
     controllers,
     difficulty: lobby.difficulty,
@@ -69,17 +71,17 @@ export function slotCards(lobby: Lobby, rttOf: (clientId: string) => number | nu
     const team = slot < 2 ? 0 : 1;
     const p = lobby.players().find((q) => q.slot === (lobby.mode === 'solo2' && slot === 1 ? 0 : slot)); // one phone plays both
     if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)) };
-    const on = active.includes(slot);
+    const on = lobby.mode === 'friends' || active.includes(slot);
     const ai = on && (lobby.mode === 'doubles' || (lobby.mode === 'solo' && slot === 2) || (lobby.mode === 'solo2' && slot >= 2));
     const kind = !on ? 'off' : ai ? 'ai' : 'empty';
     return { slot, team, label: kind === 'off' ? '\u2014' : ai ? 'AI' : 'Empty', kind, connected: true, ready: true, latency: 'none' };
   });
 }
 
-/** The `state` a phone gets on the lobby screen (slot null: benched). */
-export function lobbyState(slot: number | null): Extract<HostToPhone, { type: 'state' }> {
+/** The `state` a phone gets on the lobby screen (slot null: benched). `each`: the sport has no teams. */
+export function lobbyState(slot: number | null, each = false): Extract<HostToPhone, { type: 'state' }> {
   return {
-    type: 'state', screen: 'lobby', slot, team: slot === null ? null : slot < 2 ? 0 : 1,
+    type: 'state', screen: 'lobby', slot, team: slot === null || each ? null : slot < 2 ? 0 : 1,
     score: '', prompt: null, banner: slot === null ? 'On the bench' : null,
     debug: false,
   };
@@ -107,14 +109,16 @@ export function mayStart(lobby: Lobby, game: Pick<GameRules, 'each' | 'throws'>,
   if (loading) return { ok: false };
   const may = lobby.canStart();
   const several = lobby.players().filter((p) => p.connected).length > 1;
-  if (!may.ok) return game.each && several ? { ok: false, reason: 'One player for now: the others can leave the room and watch' } : may;
+  if (!may.ok) return game.each && several && lobby.mode === 'solo' ? { ok: false, reason: 'Solo is for one player \u2014 pick Friends' } : may;
   const old = game.throws && lobby.players().find((p) => p.slot >= 0 && !canThrow(p));
   return old ? { ok: false, reason: `${old.name} needs the new app (${THROWING_APP.join('.')} or later) for this one` } : may;
 }
 
-/** The lobby mode after switching games: one the new game doesn't offer (Calibrate, Solo 2v2, and teams when `each` plays for themselves) falls back to Solo. */
+/** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; Calibrate and Solo 2v2 fall back to Solo in a game without them. */
 export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean, each = false): Mode {
-  return each || (mode === 'calibrate' && !hasCalibration) || (mode === 'solo2' && !hasPair) ? 'solo' : mode;
+  if (each) return mode === 'versus' || mode === 'doubles' || mode === 'friends' ? 'friends' : 'solo';
+  if (mode === 'friends') return 'doubles';
+  return (mode === 'calibrate' && !hasCalibration) || (mode === 'solo2' && !hasPair) ? 'solo' : mode;
 }
 
 /** What the calibration panel shows for `run` (`total`: the game's step count; `saved`: the save result text). */

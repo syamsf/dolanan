@@ -1,4 +1,4 @@
-import type { PointRecord, SaveMatch } from '../shared/matchData.ts';
+import { recordNo, type MatchRecord, type SaveMatch } from '../shared/matchData.ts';
 
 /** With no answer for this long the save counts as failed. */
 const ANSWER_MS = 10_000;
@@ -15,11 +15,11 @@ export function matchId(): string {
 }
 
 /**
- * Sends one match to the server, a point at a time, the next only once the last is stored. A point that
+ * Sends one match to the server, a point (or a throw) at a time, the next only once the last is stored. A point that
  * could not be stored is kept and sent again.
  */
 export class MatchSaver {
-  private readonly queue: PointRecord[] = [];
+  private readonly queue: MatchRecord[] = [];
   /** The head changed since it was last sent. */
   private changed = false;
   /** The message under way, with the number of the queue's first point when it carries that. */
@@ -41,7 +41,7 @@ export class MatchSaver {
   }
 
   /** Save a finished point, or with none, the match as it now stands. */
-  save(record?: PointRecord): void {
+  save(record?: MatchRecord): void {
     if (record) this.queue.push(record);
     this.changed = true;
     this.failures = Math.min(this.failures, 1); // something new to save: worth trying again
@@ -70,7 +70,7 @@ export class MatchSaver {
     if (this.sent || (this.queue.length === 0 && !this.changed)) return;
     this.clear();
     const record = this.queue[0];
-    const no = record?.point.no ?? null;
+    const no = recordNo(record);
     this.sent = { no };
     this.changed = false;
     this.timer = setTimeout(() => { this.timer = null; this.reply(false, no); }, ANSWER_MS);

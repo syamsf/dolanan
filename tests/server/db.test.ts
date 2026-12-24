@@ -8,7 +8,10 @@ import { openTestDb } from './testDb.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import { play } from '../games/play.ts';
-import { MATCH_ID, head, record, save } from '../shared/matchData.ts';
+import { MATCH_ID, head, record, save, thrown } from '../shared/matchData.ts';
+import { playBowling } from '../games/bowling/play.ts';
+import { loadPhysics } from '../../src/games/bowling/lane.ts';
+import type { SaveMatch } from '../../src/shared/matchData.ts';
 
 describe('parseEnv', () => {
   it('reads KEY=VALUE lines, skipping blanks and comments, keeping = inside values', () => {
@@ -295,6 +298,90 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     await forgetPhone(pool, 'c1');
     expect(await forgetPhone(pool, 'c2')).toMatchObject({ matches: 1, shared: 0 });
     expect(await all('SELECT 1 FROM matches UNION ALL SELECT 1 FROM shots')).toEqual([]);
+  });
+
+  it('stores throws, every column as sent and each once, and lets them go with their match', async () => {
+    const h = head({ game: 'bowling', mode: 'solo' });
+    h.players[1]!.team = 2;
+    h.players[0]!.total = 87;
+    const seen = new Map([['c1', { name: 'Sam' }]]);
+    const throwing = (no: number, n = 1): SaveMatch => ({ id: id(n), age: 20, head: h, record: { throw: thrown(no) } });
+    await store.saveMatch(throwing(1), seen, null);
+    await store.saveMatch(throwing(1), seen, null);
+    await store.saveMatch(throwing(2), seen, null);
+    expect(await all('SELECT * FROM throws ORDER BY no')).toEqual([1, 2].map((no) => ({ match_id: id(1), ...thrown(no) })));
+    expect(await all('SELECT team, total FROM match_players ORDER BY slot')).toEqual([{ team: 0, total: 87 }, { team: 2, total: null }]);
+    expect(await all('SELECT 1 FROM points UNION ALL SELECT 1 FROM shots')).toEqual([]);
+    expect(await forgetPhone(pool, 'c1')).toMatchObject({ matches: 1 });
+    expect(await all('SELECT 1 FROM throws')).toEqual([]);
+  });
+
+  it('takes a database from before bowling along, and leaves it fit for the game from before', async () => {
+    await pool.query('ALTER TABLE match_players DROP COLUMN total; DROP TABLE throws');
+    const store = pgStore(pool);
+    await store.ready();
+    await store.saveMatch(save({ record: { throw: thrown() } }), new Map(), null);
+    expect(await all('SELECT count(*)::int AS n FROM throws')).toEqual([{ n: 1 }]);
+    // What the older game does first: it would fail if anything newer were built on these.
+    await pool.query('DROP VIEW player_shots; DROP VIEW player_matches');
+    await pgStore(pool).ready();
+  });
+
+  it('reports on bowling: alone, with friends, and the computer', async () => {
+    await loadPhysics();
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }], ['bbbb2222', { name: 'Kim' }], ['cccc3333', { name: 'Lee' }]]);
+    let k = 0;
+    const keep = async (g: ReturnType<typeof playBowling>): Promise<ReturnType<typeof playBowling>> => {
+      k++;
+      for (const t of g.throws) await store.saveMatch({ id: id(k), age: 60, head: g.head, record: { throw: t } }, seen, 'v1');
+      await store.saveMatch({ id: id(k), age: 60, head: g.head }, seen, 'v1');
+      return g;
+    };
+    const phones = ['aaaa1111'];
+    const alone = [await keep(playBowling({ seed: 5, phones })), await keep(playBowling({ seed: 6, phones })), await keep(playBowling({ seed: 7, phones, sec: 40 }))];
+    const three = await keep(playBowling({ seed: 8, slots: [0, 1, 3], phones: ['aaaa1111', 'bbbb2222', 'cccc3333'] }));
+    await keep(playBowling({ seed: 1, slots: [0, 1], gutters: true, phones: ['bbbb2222', 'cccc3333'] }));
+    const text = await report(pool);
+    if (process.env.SHOW_REPORT) writeFileSync(process.env.SHOW_REPORT, text);
+    expect(text.match(/^=== .*$/gm)!.sort()).toEqual([
+      '=== Kim \u00b7 unknown phone \u00b7 ID bbbb2222 \u00b7 Bowling with friends ===', '=== Lee \u00b7 unknown phone \u00b7 ID cccc3333 \u00b7 Bowling with friends ===',
+      '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Bowling against Normal AI ===', '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Bowling with friends ===',
+      '=== The computer at bowling ===',
+    ]);
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
+    const mine = text.slice(text.indexOf('Bowling against Normal AI')).split('\n=== ')[0]!;
+
+    // Worked out here from the throws themselves.
+    const totals = alone.slice(0, 2).map((g) => g.head.players[0]!.total!);
+    const won = alone.slice(0, 2).filter((g) => g.head.winner === 0).length;
+    expect(mine).toMatch(new RegExp(`Average +${Math.round((totals[0]! + totals[1]!) / 2)}, best ${Math.max(...totals)}, over 2 games`));
+    expect(mine).toMatch(new RegExp(`games won +\\d+% \\(${won} of 2.*, 1 not finished`));
+    const throws = alone.flatMap((g) => g.throws).filter((t) => t.slot === 0);
+    const firsts = throws.filter((t) => t.fresh);
+    const second = throws.filter((t) => !t.fresh);
+    const clear = (t: { remained: string }): boolean => t.remained === '0000000000';
+    expect(shares(mine, 'Strikes')).toEqual([[firsts.filter(clear).length, firsts.length]]);
+    expect(shares(mine, 'Spares')).toEqual([[second.filter(clear).length, second.length]]);
+    expect(shares(mine, 'Gutter balls')).toEqual([[throws.filter((t) => t.gutter).length, throws.length]]);
+    expect(mine).toMatch(/Arm speed +525 deg\/s/);
+
+    const lee = text.slice(text.indexOf('ID cccc3333')).split('\n=== ')[0]!;
+    expect(lee).toMatch(new RegExp(`games won +\\d+% \\(${three.head.winner === 3 ? 1 : 0} of 2.*, 1 drawn`));
+  }, 60_000);
+
+  it('does not credit a player with a game the computer bowled for them', async () => {
+    const h = head({ game: 'bowling', mode: 'solo', ended: 'finished', winner: 0 });
+    h.players[1]!.team = 2;
+    const seen = new Map([['c1', { name: 'Sam' }]]);
+    const store = pgStore(pool);
+    for (const [k, total, by_ai] of [[1, 90, false], [2, 200, true]] as const) {
+      const mine = { ...h, players: [{ ...h.players[0]!, total }, h.players[1]!] };
+      for (const [no, ai] of [[1, false], [2, by_ai]] as const) await store.saveMatch({ id: id(k), age: 20, head: mine, record: { throw: thrown(no, { by_ai: ai }) } }, seen, null);
+    }
+    const text = await report(pool);
+    expect(text).toMatch(/games won +100% \(1 of 1.*, 1 left out: the computer bowled part/);
+    expect(text).toMatch(/Average +90, best 90, over 1 game\n/);
   });
 
   it('applies its schema more than once without harm', async () => {

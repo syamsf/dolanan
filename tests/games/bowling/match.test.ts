@@ -78,6 +78,26 @@ describe('a turn', () => {
     expect(view(m).standing.every(Boolean)).toBe(true);
   });
 
+  it('calls all ten with the second ball a spare, not a strike', () => {
+    for (let seed = 1; ; seed++) {
+      const m = match({ ...twoPeople, seed });
+      aimAway(m);
+      bowl(m);
+      until(m, () => view(m).phase === 'aim');
+      m.input(0, { kind: 'aim', move: -1, turn: -1 });
+      until(m, () => Math.abs(view(m).aim.angle) < 0.001);
+      m.input(0, { kind: 'aim', move: -1, turn: 0 });
+      until(m, () => view(m).aim.x < 0.06);
+      const events = bowl(m);
+      if (view(m).result!.left > 0) continue;
+      expect(rolls(m, 0)).toEqual([0, 10]);
+      expect(view(m).result!.call).toBe('SPARE!');
+      expect(events).toContainEqual({ type: 'fx', name: 'clear', data: { strike: false } });
+      expect(events.filter((e) => e.type === 'buzz' && e.kind === 'strike')).toEqual([]);
+      return;
+    }
+  }, 20_000);
+
   it('keeps the aim within reach, and for the next turn of the same player', () => {
     const m = match(twoPeople);
     aimAway(m);
@@ -166,6 +186,19 @@ describe('a game', () => {
       until(m, () => view(m).phase === 'aim' || view(m).phase === 'over');
     }
     expect(m.view.winners).toEqual([0, 2]);
+  }, 20_000);
+
+  it('is played by three when three are there, each in turn, with their totals', () => {
+    const m = match({ mode: 'doubles', slots: [0, 1, 3], controllers: { 0: 'human', 1: 'human', 3: 'human' }, length: 3 });
+    const turns: number[] = [];
+    while (view(m).phase !== 'over') {
+      if (view(m).ball === 0) turns.push(view(m).slot);
+      bowl(m);
+      until(m, () => view(m).phase === 'aim' || view(m).phase === 'over');
+    }
+    expect(turns.filter((s, i) => s !== turns[i - 1])).toEqual([0, 1, 3, 0, 1, 3, 0, 1, 3]);
+    expect([...m.view.totals!]).toEqual([0, 1, 3].map((s) => [s, view(m).sheets.get(s)!.at(-1)!.total]));
+    expect(m.view.players.map((p) => p.slot)).toEqual([0, 1, 3]);
   }, 20_000);
 
   it('gives four players a turn each', () => {
@@ -394,6 +427,20 @@ describe('the skip button', () => {
   });
 });
 
+describe('the sound of the ball', () => {
+  it.each([0.3, 0.7, 1.1, 1.5, 2.2])('is over once the pins are counted, also when skipped after %f s', (sec) => {
+    const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 7 });
+    const events: GameEvent[] = [];
+    for (let t = 0; t < sec; t += 1 / 60) events.push(...m.step(1 / 60));
+    m.input(2, { kind: 'skip' });
+    events.push(...until(m, () => view(m).phase === 'show'));
+    const names = events.flatMap((e) => (e.type === 'fx' ? [e.name] : []));
+    expect(names).toContain('counted');
+    expect(names.lastIndexOf('counted')).toBeGreaterThan(names.lastIndexOf('release'));
+    expect(names.filter((n) => n === 'release')).toHaveLength(1);
+  });
+});
+
 describe('what the thrower feels', () => {
   const buzzes = (m: BowlingMatch): GameEvent[] => {
     const events: GameEvent[] = [];
@@ -417,7 +464,7 @@ describe('what the thrower feels', () => {
       strikes += clean.length;
     }
     expect(strikes).toBeGreaterThan(0);
-  });
+  }, 20_000);
 });
 
 describe('played through a session, as in the game', () => {
@@ -436,6 +483,24 @@ describe('played through a session, as in the game', () => {
     const { x } = scene().aim;
     for (let i = 0; i < 60; i++) s.step(1 / 60);
     expect(scene()).toMatchObject({ aim: { x }, throwing: null }); // a phone that dropped out holds nothing any more
+    s.dispose();
+  });
+
+  it('gives the lane back to a player whose turn the computer had begun, as if it had not', () => {
+    const cfg: GameConfig = { mode: 'doubles', slots: [0, 1], length: 3, controllers: { 0: 'human', 1: 'human' }, difficulty: 'normal', seed: 1 };
+    const s = new MatchSession(bowlingRules, cfg, { 0: 'Ann', 1: 'Ben' });
+    const scene = (): BowlingView => s.view.scene as BowlingView;
+    s.left(0);
+    while (s.isHuman(0)) s.step(1 / 60);
+    for (let i = 0; i < 30; i++) s.step(1 / 60);
+    expect(scene()).toMatchObject({ phase: 'aim', slot: 0, quick: true });
+    s.input(1, { kind: 'skip' });
+    s.joined(0, 'Ann');
+    s.step(1 / 60);
+    expect(scene()).toMatchObject({ phase: 'aim', slot: 0, quick: false }); // `quick` hides the aiming arrows
+    s.input(0, PIN_THROW);
+    for (let i = 0; i < 30; i++) s.step(1 / 60);
+    expect(scene().phase).toBe('run'); // the skip was for the computer's ball
     s.dispose();
   });
 });

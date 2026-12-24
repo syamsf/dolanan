@@ -38,8 +38,8 @@ describe('phoneInput', () => {
     expect(phoneInput({ type: 'aim', move: -1, turn: 0 }, 0, 1)).toEqual({ kind: 'aim', move: -1, turn: 0 });
     expect(phoneInput({ type: 'arm', swing: 0.4 }, 0, 1)).toEqual({ kind: 'arm', swing: 0.4 });
     expect(phoneInput({ type: 'arm' }, 0, 1)).toEqual({ kind: 'arm', swing: null });
-    expect(phoneInput({ type: 'throw', t: 5, dps: 500, twist: -40, dir: 12 }, 0, 1)).toEqual({ kind: 'release', dps: 500, twist: -40, dir: 12 });
-    expect(phoneInput({ type: 'throw', t: 5, dps: 500, twist: 0 }, 0, 1)).toEqual({ kind: 'release', dps: 500, twist: 0 });
+    expect(phoneInput({ type: 'throw', t: 5, dps: 500, twist: -40, dir: 12 }, 0, 1)).toEqual({ kind: 'release', dps: 500, twist: -40, dir: 12, ageSec: 0 });
+    expect(phoneInput({ type: 'throw', t: 5, dps: 500, twist: 0 }, 0, 1)).toEqual({ kind: 'release', dps: 500, twist: 0, ageSec: 0 });
     expect(phoneInput({ type: 'skip' }, 0, 1)).toEqual({ kind: 'skip' });
     expect(phoneInput({ type: 'throwTrace', t: 5, q: [1, 0, 0, 0], step: 10, g: [] }, 0, 1)).toBeNull();
   });

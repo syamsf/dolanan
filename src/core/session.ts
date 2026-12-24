@@ -1,5 +1,5 @@
 import type { HostToPhone, LaneTurn } from '../shared/protocol.ts';
-import { TEAM_NAME, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput } from './game.ts';
+import { slotsOf, TEAM_NAME, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput } from './game.ts';
 import { Takeover } from './takeover.ts';
 
 export type PhoneState = Extract<HostToPhone, { type: 'state' }>;
@@ -7,6 +7,10 @@ export type PhoneState = Extract<HostToPhone, { type: 'state' }>;
 export { TEAM_NAME };
 
 const teamOf = (slot: number): 0 | 1 => (slot < 2 ? 0 : 1);
+const PLACES = ['1st', '2nd', '3rd', '4th'] as const;
+
+/** Someone's result in a sport played each for themselves. `place`: from 1; the same for equal totals. */
+export interface Standing { slot: number; name: string; total: number; place: number }
 
 /**
  * One match and the humans playing it: routes inputs by slot, runs the disconnect →
@@ -15,7 +19,7 @@ const teamOf = (slot: number): 0 | 1 => (slot < 2 ? 0 : 1);
 export class MatchSession {
   private readonly match: GameMatch;
   private readonly takeover: Takeover;
-  private readonly slots: number[];
+  private readonly slots: readonly number[];
   private readonly names = new Map<number, string>();
   private current: GameView;
   /** Match time in ms: advances only while the loop runs, so a hidden tab doesn't burn the takeover wait. */
@@ -26,7 +30,7 @@ export class MatchSession {
   /** `names`: the human player in each slot. */
   constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'throws' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
     this.match = game.createMatch(cfg);
-    this.slots = cfg.mode === 'doubles' ? [0, 1, 2, 3] : [0, 2];
+    this.slots = slotsOf(cfg);
     // In solo 2v2 the phone in slot 0 also plays slot 1: it leaves, returns and is asked to serve for both.
     const humans = this.slots.filter((s) => cfg.controllers[s] === 'human' && this.phoneSlot(s) === s);
     this.takeover = new Takeover(humans);
@@ -42,9 +46,28 @@ export class MatchSession {
   /** Who won, once the match is over. */
   title(): string {
     const { winner, winners } = this.current;
-    if (winners && winners.length > 1) return 'It\u2019s a draw!';
-    if (winners) return `${this.names.get(winners[0]!) ?? 'The computer'} wins!`;
-    return `${TEAM_NAME[winner ?? 0]} wins!`;
+    if (!winners) return `${TEAM_NAME[winner ?? 0]} wins!`;
+    if (winners.length === 1) return `${this.names.get(winners[0]!) ?? 'The computer'} wins!`;
+    if (winners.length === this.slots.length) return 'It\u2019s a draw!';
+    const names = winners.map((s) => this.names.get(s) ?? 'the computer');
+    return `${names.slice(0, -1).join(', ')} and ${names.at(-1)} share the win!`;
+  }
+
+  /** Everyone in a sport played each for themselves, the best first. */
+  standings(): Standing[] {
+    const { totals } = this.current;
+    if (!totals) return [];
+    const names = this.playerNames();
+    const all = this.slots.map((slot) => ({ slot, name: names.get(slot)!, total: totals.get(slot) ?? 0 }));
+    return all.map((p) => ({ ...p, place: 1 + all.filter((q) => q.total > p.total).length })).sort((a, b) => a.place - b.place);
+  }
+
+  /** The line of score on the phone in `slot`: more than two totals do not fit, so then it is its own. */
+  private phoneScore(slot: number | null): string {
+    const own = this.slots.length > 2 ? this.standings().find((p) => p.slot === slot) : undefined;
+    const over = this.current.winner !== null;
+    if (!own) return over ? this.current.resultLabel : this.current.scoreLabel;
+    return over ? `${PLACES[own.place - 1]} place \u00b7 ${own.total}` : `You: ${own.total}`;
   }
 
   /** What to call the player in each slot. */
@@ -120,13 +143,16 @@ export class MatchSession {
   phoneState(slot: number | null): PhoneState {
     const v = this.current;
     const mine = slot !== null && this.inMatch(slot) ? slot : null;
-    const team = mine === null ? null : teamOf(mine);
+    const { each } = this.game;
+    const team = mine === null || each ? null : teamOf(mine);
     if (v.winner !== null) {
+      const human = (s: number): boolean => this.cfg.controllers[s] === 'human';
+      const alone = mine !== null && human(mine) && this.slots.every((s) => s === mine || (!each && teamOf(s) === team) || !human(s));
       return {
-        type: 'state', screen: 'results', slot: mine, team, score: v.resultLabel,
+        type: 'state', screen: 'results', slot: mine, team, score: this.phoneScore(mine),
         prompt: null, banner: this.title(),
         debug: false,
-        ...(!this.game.each && mine !== null && this.cfg.controllers[mine] === 'human' && this.slots.every((s) => teamOf(s) === team || this.cfg.controllers[s] !== 'human') ? { ask: true } : {}),
+        ...(alone ? { ask: true } : {}),
       };
     }
     const wait = this.waitingFor();
@@ -134,13 +160,15 @@ export class MatchSession {
     const skip = !wait && mine !== null && v.skippable === true && this.isHuman(mine);
     const lane: LaneTurn = serve ? 'throw' : skip ? 'skip' : 'watch';
     const prompt = !serve || this.game.throws ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';
+    const up = each ? v.players.find((p) => p.owner)?.slot : undefined;
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;
     else if (mine === null) banner = 'Watching';
-    else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${this.game.each ? 'turn' : 'serve'}`;
+    else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${each ? 'turn' : 'serve'}`;
+    else if (up !== undefined && up !== mine && this.isHuman(up)) banner = `${this.names.get(up)}\u2019s turn`;
     return {
       type: 'state', screen: wait ? 'paused' : 'match', slot: mine, team,
-      score: v.scoreLabel, prompt, banner,
+      score: this.phoneScore(mine), prompt, banner,
       // For now, so that the numbers a throw is judged by can be fitted to real ones.
       debug: this.game.throws === true,
       ...(this.game.throws ? { lane } : {}),

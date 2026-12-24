@@ -1,4 +1,4 @@
-import type { MatchHead, PointRecord, SaveMatch } from '../../src/shared/matchData.ts';
+import type { MatchHead, PointRecord, SaveMatch, ThrowRow } from '../../src/shared/matchData.ts';
 
 /** A small valid match record. */
 export const MATCH_ID = '00000000-0000-4000-8000-000000000001';
@@ -7,8 +7,8 @@ export const head = (over: Partial<MatchHead> = {}): MatchHead => ({
   ended: 'cut', seconds: 12.5, game: 'badminton', mode: 'singles', length: 11, difficulty: 'normal', seed: 1766480000000, score: '1\u20130', winner: null,
   rules: { ai: { sigma: 0.105 } }, paused_s: 0, fps_median: 60, fps_low: 58, screen_delay_ms: 20,
   players: [
-    { slot: 0, team: 0, kind: 'phone', phone_id: 'c1', name: 'Sam', aim: { left: -25, middle: 35, right: 83 }, delay_ms_median: 31, delay_ms_high: 60, disconnects: 0, ai_took_over_s: 0, felt: null },
-    { slot: 2, team: 1, kind: 'ai', phone_id: null, name: 'AI', aim: null, delay_ms_median: null, delay_ms_high: null, disconnects: 0, ai_took_over_s: 0, felt: null },
+    { slot: 0, team: 0, kind: 'phone', phone_id: 'c1', name: 'Sam', aim: { left: -25, middle: 35, right: 83 }, delay_ms_median: 31, delay_ms_high: 60, disconnects: 0, ai_took_over_s: 0, felt: null, total: null },
+    { slot: 2, team: 1, kind: 'ai', phone_id: null, name: 'AI', aim: null, delay_ms_median: null, delay_ms_high: null, disconnects: 0, ai_took_over_s: 0, felt: null, total: null },
   ],
   ...over,
 });
@@ -22,3 +22,8 @@ export const record = (no = 1): PointRecord => ({
 });
 
 export const save = (over: Partial<SaveMatch> = {}): SaveMatch => ({ id: MATCH_ID, age: 20, head: head(), record: record(), ...over });
+
+export const thrown = (no = 1, over: Partial<ThrowRow> = {}): ThrowRow => ({
+  no, slot: 0, by_ai: false, frame: 1, ball: 1, fresh: true, at_s: 6.5, place_m: 0.05, aimed_deg: 0.2, angle_deg: 0.31, speed_kmh: 27.5, curve: 0.4, gutter: false,
+  stood: '1111111111', remained: '0000001000', felled: 9, dps: 540, twist_deg: 52.5, heading_deg: -12, delay_ms: 28, ...over,
+});

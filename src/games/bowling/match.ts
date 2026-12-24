@@ -1,11 +1,11 @@
 import type { BallKind } from '../../shared/protocol.ts';
-import type { GameConfig, GameEvent, GameMatch, GameView, PlayerInput } from '../../core/game.ts';
+import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput, type ThrowFacts } from '../../core/game.ts';
 import { createRng, gaussian, type Rng } from '../../core/rng.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
 import { aimAt, BOWL_AI } from './ai.ts';
 import { armTime, ballFrom, Headings } from './arm.ts';
 import { LANE, Lane, LIMITS, SPOTS, STEP, type Body, type Throw } from './lane.ts';
-import { frameDone, frames, totalOf, type Frame } from './scoring.ts';
+import { frameDone, frames, marks, totalOf, type Frame } from './scoring.ts';
 
 /** Aiming, the run-up, the ball on its way, the count on show until the next ball, and the end. */
 export type Phase = 'aim' | 'run' | 'roll' | 'show' | 'over';
@@ -73,7 +73,7 @@ function between(a: Body | null | undefined, b: Body | null, k: number): Body | 
 }
 const stand = (up: readonly boolean[]): (Body | null)[] => UPRIGHT.map((b, i) => (up[i] ? b : null));
 
-/** `length`: the number of frames. Slots 0 and 2 play in singles, all four in doubles; each for themselves. */
+/** `length`: the number of frames. Everyone plays for themselves. */
 export class BowlingMatch implements GameMatch {
   private readonly cfg: GameConfig;
   private readonly rng: Rng;
@@ -96,8 +96,12 @@ export class BowlingMatch implements GameMatch {
   private turn = 0;
   private frame = 0;
   private up: readonly boolean[] = FULL;
+  /** The next ball is the first at these pins. All ten may also stand for a second one, after a gutter ball. */
+  private fresh = true;
   /** The computer's throw, or the player's once they have thrown. */
   private planned: Throw | null = null;
+  /** How far the player had turned, rad, and what their phone measured, for the record. */
+  private from: { aimed: number; phone: ThrowFacts['phone'] } | null = null;
   private lane: Lane | null = null;
   /** Lane steps still to be made: a part of one, between two of them. */
   private laneSteps = 0;
@@ -115,7 +119,7 @@ export class BowlingMatch implements GameMatch {
   constructor(cfg: GameConfig) {
     this.cfg = cfg;
     this.rng = createRng(cfg.seed);
-    this.slots = cfg.mode === 'singles' ? [0, 2] : [0, 1, 2, 3];
+    this.slots = slotsOf(cfg);
     this.ctrl = Object.fromEntries(this.slots.map((s) => [s, cfg.controllers[s] ?? 'ai']));
     this.rolls = new Map(this.slots.map((s) => [s, []]));
     this.aims = new Map(this.slots.map((s) => [s, { x: 0, angle: 0 }]));
@@ -143,6 +147,8 @@ export class BowlingMatch implements GameMatch {
       const { power, curve } = ballFrom(i);
       const from = this.windup ?? 0;
       this.throwBall(power, curve, this.headings.get(slot)!.off(i.dir), { from, sec: Math.min(FOLLOW.finish, TIMES.run[0] - from) });
+      const { kind: _, ...phone } = i;
+      this.from!.phone = phone;
     }
   }
 
@@ -160,6 +166,7 @@ export class BowlingMatch implements GameMatch {
       speed: clamp(slowest + clamp(power, 0, 1) * (fastest - slowest) + gaussian(this.rng) * HAND.speed, slowest, fastest),
       spin: clamp(curve, -1, 1) * spin,
     };
+    this.from = { aimed: angle, phone: null };
     this.quick = false;
     this.run = run;
     this.go('run');
@@ -186,6 +193,8 @@ export class BowlingMatch implements GameMatch {
     if (slot !== this.slot || this.phase !== 'aim') return;
     // The one who was to throw has changed: the new one starts afresh.
     this.planned = null;
+    this.quick = false;
+    this.skip = false;
     this.turnSteps = 0;
     this.go('aim');
   }
@@ -306,7 +315,8 @@ export class BowlingMatch implements GameMatch {
   }
 
   private count(ev: GameEvent[]): void {
-    const first = this.up.every(Boolean);
+    const first = this.fresh;
+    const stood = this.up;
     // What has fallen stays fallen, also if the heap shifts.
     this.up = this.up.map((up, i) => up && !this.fallen.has(i));
     const felled = this.fallen.size;
@@ -317,7 +327,16 @@ export class BowlingMatch implements GameMatch {
     this.skip = false;
     this.laneSteps = 0;
     this.go('show');
-    ev.push({ type: 'toast', text: call });
+    const { x, angle, speed, spin } = this.planned!;
+    // After a skip the ball may have gone, hit and been counted all at once: this one always comes last.
+    ev.push({ type: 'fx', name: 'counted' }, { type: 'toast', text: call }, {
+      type: 'thrown',
+      throw: {
+        slot: this.slot, ai: this.from === null, frame: this.frame + 1, ball: this.sheet()[this.frame]!.balls.length, fresh: first,
+        x, angle, aimed: this.from?.aimed ?? null, speed, curve: spin / LIMITS.spin, gutter: this.gutter && felled === 0,
+        stood, left: this.up, phone: this.from?.phone ?? null,
+      },
+    });
     if (left > 0) return;
     ev.push({ type: 'fx', name: 'clear', data: { strike: first } });
     if (first) this.buzz(ev, 'strike');
@@ -326,8 +345,8 @@ export class BowlingMatch implements GameMatch {
   private call(first: boolean, felled: number, left: number): string {
     if (left === 0) {
       if (!first) return 'SPARE!';
-      const row = [...this.rolls.get(this.slot)!].reverse().findIndex((n) => n !== SPOTS.length);
-      const strikes = row < 0 ? this.rolls.get(this.slot)!.length : row;
+      const written = this.sheet().flatMap(marks);
+      const strikes = written.length - 1 - written.findLastIndex((m) => m !== 'X');
       return ['STRIKE!', 'DOUBLE!', 'TURKEY!'][strikes - 1] ?? `${strikes} IN A ROW!`;
     }
     if (felled === 0) return this.gutter ? 'Gutter ball' : 'Miss';
@@ -340,7 +359,8 @@ export class BowlingMatch implements GameMatch {
     this.lane.free();
     this.lane = null;
     this.fallen = new Set();
-    if (this.frameOver() || this.result!.clear) this.up = FULL;
+    this.fresh = this.frameOver() || this.result!.clear;
+    if (this.fresh) this.up = FULL;
   }
 
   private frameOver(): boolean {
@@ -353,6 +373,7 @@ export class BowlingMatch implements GameMatch {
       if (this.turn === 0) this.frame++;
     }
     this.planned = null;
+    this.from = null;
     this.quick = false;
     this.turnSteps = 0;
     if (this.frame < this.cfg.length) {
@@ -420,6 +441,7 @@ export class BowlingMatch implements GameMatch {
       scoreLabel: totals,
       hudScore: { games: null, points: ['', ''], serving: teamOf(this.slot) },
       resultLabel: totals,
+      totals: new Map(this.slots.map((s) => [s, this.total(s)])),
       winner: winners && teamOf(winners[0]!),
       skippable: this.skippable && this.slots.some((s) => this.ctrl[s] === 'human'),
       ...(winners ? { winners } : {}),

@@ -95,6 +95,7 @@ describe('the scene', () => {
     expect(scene.sound({ type: 'fx', name: 'release' })).toBe('roll');
     expect(scene.sound({ type: 'fx', name: 'gutter' })).toBe('gutter');
     expect(scene.sound({ type: 'fx', name: 'pins', data: { n: 4 } })).toEqual({ pins: 4 });
+    expect(scene.sound({ type: 'fx', name: 'counted' })).toBe('stopRoll');
     expect(scene.sound({ type: 'fx', name: 'clear' })).toBe('cheer');
     expect(scene.sound({ type: 'toast', text: '7 pins' })).toBeNull();
   });

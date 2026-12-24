@@ -14,6 +14,6 @@ describe('crowdGain', () => {
 
 it('makes no sound, and no fuss, before the first click', () => {
   const sfx = new Sfx();
-  for (const cue of ['bounce', 'net', 'cheer', 'roll', 'gutter', { pins: 7 }] as const) expect(() => sfx.cue(cue)).not.toThrow();
+  for (const cue of ['bounce', 'net', 'cheer', 'roll', 'stopRoll', 'gutter', { pins: 7 }] as const) expect(() => sfx.cue(cue)).not.toThrow();
   expect(() => sfx.stopRoll()).not.toThrow();
 });

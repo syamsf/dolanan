@@ -50,6 +50,10 @@ export function createBowlingBoard(): GameBoard {
         key = next;
         sheet.replaceChildren(...rows.map(row));
       }
+      // More rows than two reach down to the pins, or to the results.
+      const many = v.slots.length > 2;
+      root.classList.toggle('one-row', many && (v.phase === 'roll' || v.phase === 'show'));
+      root.classList.toggle('small', many && v.phase === 'over');
       root.style.setProperty('--player', PLAYER_COLORS[v.slot]!);
       spots.forEach((dot, i) => dot.classList.toggle('on', v.standing[i]!));
       const text = v.result ? `${Math.round(v.result.speed * 3.6)} km/h` : '';

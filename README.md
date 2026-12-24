@@ -2,8 +2,8 @@
 
 Tennis, badminton and bowling games that run in the browser on your laptop. Phones are the rackets:
 swing your phone and the player on screen swings. In bowling you swing
-your arm and the ball goes. Up to four people can play tennis and badminton, one plays bowling, and the AI
-fills any empty spot.
+your arm and the ball goes. Up to four people can play, and the AI fills any empty spot (in bowling you play
+either against the computer or against each other).
 
 ## Requirements
 
@@ -28,7 +28,8 @@ Press Start on the title screen to reach the lobby:
 - **Game.** Tennis, Badminton or Bowling. The court behind the lobby changes with your pick.
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
-  Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling has only Solo so far.
+  Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling has Solo and
+  Friends: two to four people with a phone each, everyone for themselves.
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames.
@@ -66,7 +67,8 @@ In bowling:
 | Space | Throw straight |
 | Z and X | Throw a curve, to the left and to the right |
 
-During the computer's turn, Space, Z or X shows its result at once.
+During the computer's turn, Space, Z or X shows its result at once. With two keyboard players in Friends the
+second one throws straight with Enter; the other keys work for whoever's turn it is.
 
 ## Demo mode
 
@@ -148,17 +150,20 @@ While you play, the screen helps with timing (never in demo mode):
   turn of the wrist does nothing.
 - **Skip** on the phone shows the result of the computer's turn at once.
 - **Ten-pin rules.** Two balls a frame, bonuses for strikes and spares, up to three balls in the last
-  frame. You and the computer take turns, frame by frame. The highest total wins.
-- **Where the ball hits decides what falls.** The pins are real physics. A ball dead in the middle
-  rarely fells all ten: aim just beside the front pin.
+  frame. Players take turns, frame by frame. The highest total wins, and equal totals share the win.
+- **Friends.** Your phone says whose turn it is and shows your own total. If a phone drops out, the game waits
+  10 seconds, then the computer bowls for that player until the phone is back.
+- **Where the ball hits decides what falls.** The pins are real physics. A steady ball at the
+  front pin is a strike about one time in three; more than about 10 cm beside it, clearly less often.
 - **Curves** turn late, near the pins. Start from the side and let the ball curl back into them.
 
 ## Match data
 
 With the database running (`npm run db:up`), every match someone plays is stored on this laptop: the
 score, how each point ended, and each chance to hit with its timing, delay and result. It is for tuning
-the AI and the controls. Demo matches and bowling matches are not stored,
-but the phone's measurements of a finished bowling game's throws are, in the database and in `calibration/`, to
+the AI and the controls. In bowling it is every throw: where the ball started, its direction, speed and curve,
+what the phone measured, and the pins before and after. Demo matches are not stored. For now the full motion of
+a finished bowling game's throws is kept too, in the database and in `calibration/`, to
 fit how a swing becomes a ball. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
@@ -168,10 +173,10 @@ Uninstalling the app makes a new ID. The newest 5,000 matches are kept.
 
 | Command | What it does |
 | --- | --- |
-| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level |
+| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level; in bowling averages, strikes, spares and the spread of the throws |
 | `npm run data:forget` | Lists the phones with stored data |
 | `npm run data:forget -- <ID>` | Shows what is stored for one phone; add `--yes` to delete it all |
-| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot |
+| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot, the `throws` table one for each ball in bowling |
 
 After a match against the AI, the phone asks if it was too easy, about right or too hard.
 

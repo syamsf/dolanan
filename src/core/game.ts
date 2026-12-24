@@ -17,6 +17,8 @@ export interface GameConfig {
   mode: 'singles' | 'doubles';
   length: number;
   controllers: Record<number, 'human' | 'ai'>;
+  /** Who plays, when that is not everyone `mode` has room for. */
+  slots?: readonly number[];
   /** Solo 2v2: one person swings for both players of team 0. */
   pair?: boolean;
   difficulty: Difficulty;
@@ -26,6 +28,9 @@ export interface GameConfig {
   /** Told what happens, for the record; it never changes the match. */
   log?: MatchLog;
 }
+
+/** The slots that play, in order. */
+export const slotsOf = ({ mode, slots }: Pick<GameConfig, 'mode' | 'slots'>): readonly number[] => slots ?? (mode === 'doubles' ? [0, 1, 2, 3] : [0, 2]);
 
 /** What a court sport is played with. */
 export type CourtInput =
@@ -49,7 +54,7 @@ export type LaneInput =
   /** How far the player's own arm is, for the one on screen: 0 ready, 1 fully back, towards 2 swinging forward; null = not throwing. */
   | { kind: 'arm'; swing: number | null }
   /** A throw as the phone measured it: the arm's speed, deg/s, the wrist's turn, degrees, + to the left, and the swing's compass heading. */
-  | { kind: 'release'; dps: number; twist: number; dir?: number }
+  | { kind: 'release'; dps: number; twist: number; dir?: number; /** how long before now it was made */ ageSec?: number }
   /** The computer's turn need not be seen. */
   | { kind: 'skip' };
 
@@ -88,6 +93,8 @@ export interface GameView {
   winner: 0 | 1 | null;
   /** In a sport played each for themselves, who won: several after a draw. `winner` then only says that it is over. */
   winners?: readonly number[];
+  /** ... and everyone's score so far, by slot. */
+  totals?: ReadonlyMap<number, number>;
   /** A computer's turn that a player may skip. */
   skippable?: boolean;
   /** Where the ball or shuttle is, while there is one. */
@@ -103,6 +110,18 @@ export interface GameView {
   scene: unknown;
 }
 
+/**
+ * A throw and what came of it. `frame` and `ball` count from 1; `fresh`: the first ball at a full rack. `x`: from the
+ * middle, m, + = right; `angle`: the way it went, rad, and `aimed`: the way a player had turned; `speed`: m/s;
+ * `curve`: from -1, to the right, to 1. `stood` and `left`: the pins before and after. `phone`: as it was measured.
+ */
+export interface ThrowFacts {
+  slot: number; ai: boolean; frame: number; ball: number; fresh: boolean;
+  x: number; angle: number; aimed: number | null; speed: number; curve: number; gutter: boolean;
+  stood: readonly boolean[]; left: readonly boolean[];
+  phone: { dps: number; twist: number; dir?: number; ageSec?: number } | null;
+}
+
 export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
@@ -110,6 +129,8 @@ export type GameEvent =
   | { type: 'toast'; text: string }
   | { type: 'point'; team: 0 | 1 }
   | { type: 'match'; team: 0 | 1 }
+  /** In a sport of throwing: a throw, now that it is counted. For the record only. */
+  | { type: 'thrown'; throw: ThrowFacts }
   /** What a player feels in their phone, apart from hits. */
   | { type: 'buzz'; slot: number; kind: BallKind }
   | { type: 'fx'; name: string; pos?: Vec3; data?: unknown };
@@ -124,8 +145,8 @@ export interface GameMatch {
   dispose?(): void;
 }
 
-/** `pins`: how many fell at once. */
-export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'gutter' | { pins: number };
+/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. */
+export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | { pins: number };
 
 /**
  * The core plays the hit sound for `hit` (by quality and hardness) and the cheer for `point` itself;
@@ -188,6 +209,8 @@ export interface Game {
   throws?: true;
   /** Everyone plays for themselves, not in two teams. */
   each?: true;
+  /** ... in a colour of their own, by slot. */
+  colors?: readonly string[];
   /** How to play it from the keyboard, for the lobby. */
   keys?: string;
   /** Guided calibration for this game, if it has one. */

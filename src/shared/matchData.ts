@@ -12,7 +12,9 @@ export type Row<C extends Columns> = { -readonly [K in keyof C]: Value<C[K]> };
 export const MATCH = {
   /** finished, or cut off (the page was closed) */
   ended: 'word', seconds: 'num', game: 'word', mode: 'word', length: 'int', difficulty: 'word', seed: 'num',
-  score: 'text', winner: 'int?',
+  score: 'text',
+  /** a team, or a slot in a sport played each for themselves, where a finished match without one is a draw */
+  winner: 'int?',
   /** the AI settings and tuning numbers in force */
   rules: 'json',
   paused_s: 'num', fps_median: 'num?', /** of the slowest 5% of frames */ fps_low: 'num?',
@@ -21,12 +23,14 @@ export const MATCH = {
 } as const satisfies Columns;
 
 export const PLAYER = {
-  slot: 'int', team: 'int', /** phone, keyboard or ai */ kind: 'word', phone_id: 'text?', name: 'text',
+  slot: 'int', /** their slot, in a sport played each for themselves */ team: 'int', /** phone, keyboard or ai */ kind: 'word', phone_id: 'text?', name: 'text',
   /** the learned aim used, or null */
   aim: 'json?',
   delay_ms_median: 'num?', delay_ms_high: 'num?', disconnects: 'int', ai_took_over_s: 'num',
   /** easy, right, hard, or null when not answered */
   felt: 'word?',
+  /** their own score, in a sport played each for themselves */
+  total: 'int?',
 } as const satisfies Columns;
 
 export const POINT = {
@@ -58,13 +62,30 @@ export const SHOT = {
   ai: 'json?',
 } as const satisfies Columns;
 
+/** One row per ball in a sport of throwing. */
+export const THROW = {
+  no: 'int', slot: 'int', by_ai: 'bool', /** from 1 */ frame: 'int', ball: 'int', /** the first ball at a full rack */ fresh: 'bool',
+  /** match time of the count, s */ at_s: 'num',
+  // the ball: where from the middle, + = right; the way the player had turned, and the way it went
+  place_m: 'num', aimed_deg: 'num?', angle_deg: 'num', speed_kmh: 'num', /** from -1, to the right, to 1 */ curve: 'num', gutter: 'bool',
+  // the pins before and after, ten 0s and 1s, the front one first
+  stood: 'word', remained: 'word', felled: 'int',
+  // as the phone measured it: the arm's speed, deg/s, the wrist's turn, + = left, and a compass heading
+  dps: 'num?', twist_deg: 'num?', heading_deg: 'num?', delay_ms: 'num?',
+} as const satisfies Columns;
+
 export type MatchHead = Row<typeof MATCH> & { players: Row<typeof PLAYER>[] };
 export type PointRow = Row<typeof POINT>;
 export type ShotRow = Row<typeof SHOT>;
+export type ThrowRow = Row<typeof THROW>;
 export interface PointRecord { point: PointRow; shots: ShotRow[] }
+/** What a match is stored by: point by point, or throw by throw. */
+export type MatchRecord = PointRecord | { throw: ThrowRow };
+/** Its number in the match, from 1; null for none. */
+export const recordNo = (r: MatchRecord | undefined): number | null => (r === undefined ? null : 'throw' in r ? r.throw.no : r.point.no);
 
 /** `id` is made by the host, `age` is how long ago the match began, s. Sending the same record again is harmless. */
-export interface SaveMatch { id: string; age: number; head: MatchHead; record?: PointRecord }
+export interface SaveMatch { id: string; age: number; head: MatchHead; record?: MatchRecord }
 
 export const FELT = ['easy', 'right', 'hard'] as const;
 export type Felt = (typeof FELT)[number];
@@ -117,7 +138,12 @@ export function parseSaveMatch(m: Record<string, unknown>): SaveMatch | null {
   const full = { ...head, players };
   if (m.record === undefined) return { id: m.id, age, head: full };
   if (!isObj(m.record)) return null;
+  const numbered = (r: { no: number } | null): boolean => r !== null && r.no >= 1 && r.no <= LIMITS.points;
+  if (m.record.throw !== undefined) {
+    const thrown = row(THROW, m.record.throw);
+    return numbered(thrown) ? { id: m.id, age, head: full, record: { throw: thrown! } } : null;
+  }
   const point = row(POINT, m.record.point);
   const shots = rows(SHOT, m.record.shots, LIMITS.shots);
-  return point && shots && point.no >= 1 && point.no <= LIMITS.points ? { id: m.id, age, head: full, record: { point, shots } } : null;
+  return point && shots && numbered(point) ? { id: m.id, age, head: full, record: { point, shots } } : null;
 }

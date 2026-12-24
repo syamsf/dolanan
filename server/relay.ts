@@ -1,5 +1,5 @@
 import { PROTOCOL_VERSION, parseHostMsg, parseJson, parsePhoneMsg } from '../src/shared/protocol.ts';
-import type { SaveMatch } from '../src/shared/matchData.ts';
+import { recordNo, type SaveMatch } from '../src/shared/matchData.ts';
 import type { AimAngles, Device, HostToPhone, ServerToHost, ServerToPhone } from '../src/shared/protocol.ts';
 import type { SeenPhone, Store } from './db.ts';
 
@@ -189,7 +189,8 @@ export class Relay {
       return this.send(conn, { type: 'calibrationError', reason: 'tooSoon' });
     }
     this.lastSave.set(conn.id, now);
-    const phone = phoneId === undefined ? undefined : room.phones.get(phoneId);
+    // Also one that has left: a game's throws are sent after it, one phone after the other.
+    const phone = phoneId === undefined ? undefined : (room.phones.get(phoneId) ?? room.seen.get(phoneId));
     const named = (data as { phone?: unknown }).phone;
     const name = phone?.name ?? (typeof named === 'string' ? named.slice(0, 32) : '');
     void (async () => {
@@ -253,7 +254,7 @@ export class Relay {
         this.savingMatch.delete(conn.id);
       }
     }
-    this.send(conn, { type: 'matchSaved', id: m.id, no: m.record?.point.no ?? null, ok });
+    this.send(conn, { type: 'matchSaved', id: m.id, no: recordNo(m.record), ok });
   }
 
   private toPhone(room: Room, clientId: string, msg: HostToPhone): void {

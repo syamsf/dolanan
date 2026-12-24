@@ -2,6 +2,7 @@ import type { Game, GameRules } from '../../core/game.ts';
 import { BOWL_AI } from './ai.ts';
 import { FIT } from './arm.ts';
 import { createBowlingBoard } from './board.ts';
+import { PLAYER_COLORS } from './colors.ts';
 import { LIMITS, loadPhysics } from './lane.ts';
 import { BowlingMatch } from './match.ts';
 import { createBowlingScene } from './render/scene.ts';
@@ -22,4 +23,4 @@ export const bowlingRules: GameRules = {
   tuning: (d) => ({ ai: BOWL_AI[d], limits: LIMITS, fit: FIT }),
 };
 
-export const bowling: Game = { ...bowlingRules, createScene: createBowlingScene, createBoard: createBowlingBoard };
+export const bowling: Game = { ...bowlingRules, colors: PLAYER_COLORS, createScene: createBowlingScene, createBoard: createBowlingBoard };

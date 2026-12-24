@@ -148,7 +148,8 @@ describe('a sport played each for themselves', () => {
     const over = (winners: number[]): MatchSession => session({ winner: 0, winners }).s;
     expect(over([2]).title()).toBe('Ben wins!');
     expect(over([3]).title()).toBe('The computer wins!');
-    expect(over([0, 3]).title()).toBe('It\u2019s a draw!');
+    expect(over([0, 3]).title()).toBe('Ann and the computer share the win!');
+    expect(over([0, 1, 2, 3]).title()).toBe('It\u2019s a draw!');
     expect(over([2]).phoneState(0).banner).toBe('Ben wins!');
   });
 
@@ -182,6 +183,46 @@ describe('a sport played each for themselves', () => {
     const s = new MatchSession({ ...tennisRules, throws: true }, cfg, { 0: 'Ann', 2: 'Ben' });
     s.left(2);
     expect(s.phoneState(0)).toMatchObject({ screen: 'paused', lane: 'watch' });
+  });
+
+  const totals = new Map([[0, 90], [1, 112], [2, 112], [3, 40]]);
+
+  it('puts everyone in order, with equal totals in the same place', () => {
+    expect(session({ totals }).s.standings()).toEqual([
+      { slot: 1, name: 'Computer 1', total: 112, place: 1 }, { slot: 2, name: 'Ben', total: 112, place: 1 },
+      { slot: 0, name: 'Ann', total: 90, place: 3 }, { slot: 3, name: 'Computer 2', total: 40, place: 4 },
+    ]);
+    expect(solo().standings()).toEqual([]);
+  });
+
+  it('tells a phone its own total when there are more than two, and its place at the end', () => {
+    const at = (view: object, slot: number | null): string => session({ totals, scoreLabel: 'all', resultLabel: 'end', ...view }).s.phoneState(slot).score;
+    expect(at({}, 0)).toBe('You: 90');
+    expect(at({}, null)).toBe('all');
+    expect(at({ winner: 0, winners: [1, 2] }, 0)).toBe('3rd place \u00b7 90');
+    expect(at({ winner: 0, winners: [1, 2] }, 2)).toBe('1st place \u00b7 112');
+    expect(at({ winner: 0, winners: [1, 2] }, null)).toBe('end');
+  });
+
+  it('tells a waiting player whose turn it is', () => {
+    const players = (up: number): object => ({ players: [0, 1, 2, 3].map((slot) => ({ slot, team: 0, pos: { x: 0, y: 0, z: 0 }, swinging: 0, owner: slot === up })) });
+    const banner = (up: number, slot: number): string | null => session(players(up)).s.phoneState(slot).banner;
+    expect(banner(2, 0)).toBe('Ben\u2019s turn');
+    expect(banner(2, 2)).toBeNull();
+    expect(banner(3, 0)).toBeNull(); // the phone says that itself, with Skip
+  });
+
+  it('asks how it felt only of someone who played against the computer', () => {
+    const over = (controllers: GameConfig['controllers']): MatchSession => {
+      const s = new MatchSession({ ...tennisRules, each: true }, { mode: 'singles', length: 1, controllers, difficulty: 'normal', seed: 1 }, {});
+      Object.assign(s, { current: { ...s.view, winner: 0, winners: [0] } });
+      return s;
+    };
+    expect(over({ 0: 'human', 2: 'ai' }).phoneState(0)).toHaveProperty('ask', true);
+    expect(over({ 0: 'human', 2: 'human' }).phoneState(0)).not.toHaveProperty('ask');
+    const pair = new MatchSession({ ...tennisRules, each: true }, { mode: 'doubles', slots: [0, 1], length: 1, controllers: { 0: 'human', 1: 'human' }, difficulty: 'normal', seed: 1 }, {});
+    Object.assign(pair, { current: { ...pair.view, winner: 0, winners: [0] } });
+    expect(pair.phoneState(0)).not.toHaveProperty('ask'); // both sit on the side of team A
   });
 
   it('lets go of its match', () => {

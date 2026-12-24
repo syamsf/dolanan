@@ -4,6 +4,7 @@ import { isBehind, summaryRowText, swingReadout, type LatencyColor, type SlotCar
 import type { Mode } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
 import type { GameBoard, HudScore } from './game.ts';
+import type { Standing } from './session.ts';
 import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
 import { wordmarkHtml } from '../shared/logo.ts';
@@ -94,6 +95,8 @@ export interface LobbyModel {
   pair: boolean;
   /** Everyone plays for themselves: no teams, and nothing to time. */
   each: boolean;
+  /** Each player's colour, by slot, where they do not have their team's. */
+  colors?: readonly string[];
   /** How to play it from the keyboard. */
   keys: string;
   /** About the sport just picked: it is loading, or could not be. */
@@ -125,7 +128,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
 
   const cards = el('div', 'slots');
   const bench = el('div', 'bench');
-  const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['solo2', 'Solo 2v2'], ['versus', 'Versus'], ['doubles', 'Doubles'], ['calibrate', 'Calibrate']], h.onMode);
+  const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['solo2', 'Solo 2v2'], ['versus', 'Versus'], ['doubles', 'Doubles'], ['friends', 'Friends'], ['calibrate', 'Calibrate']], h.onMode);
   const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
   const game = el('div', 'seg-slot');
   const lengthSlot = el('div', 'seg-slot');
@@ -158,7 +161,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     code.textContent = m.room ?? '\u2026';
     url.textContent = m.url ?? 'Creating room\u2026';
 
-    const key = JSON.stringify([m.slots, m.each]);
+    const key = JSON.stringify([m.slots, m.each, m.colors]);
     if (key !== cardsKey) {
       cardsKey = key;
       const slots = m.each ? m.slots.filter((s) => s.kind !== 'off') : m.slots;
@@ -168,7 +171,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
           el('div', 'slot-name', s.label, s.kind === 'human' ? [dot(s.latency)] : []),
           ...(s.kind === 'human' && !s.ready ? [el('div', 'slot-setup', 'Setting up\u2026')] : []),
         ]);
-        card.style.borderColor = TEAM_COLORS[s.team];
+        card.style.borderColor = m.colors?.[s.slot] ?? TEAM_COLORS[s.team];
         return card;
       }));
     }
@@ -188,12 +191,13 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     }
     lengthSeg.set(m.length);
     lengthSlot.hidden = m.mode === 'calibrate';
-    ai.node.hidden = m.mode === 'calibrate'; // a calibration has no AI
+    ai.node.hidden = m.mode === 'calibrate' || m.mode === 'friends'; // no AI plays there
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
     mode.show('calibrate', m.calibrate);
     mode.show('solo2', m.pair);
     mode.show('versus', !m.each);
     mode.show('doubles', !m.each);
+    mode.show('friends', m.each);
     mode.set(m.mode);
     ai.set(m.difficulty);
     delayNow = m.screenDelay;
@@ -478,10 +482,19 @@ export class Hud {
 
 // ---- results ------------------------------------------------------------------
 
-/** `note` says something about the match just played, such as that it was not saved; empty for nothing. */
-export function resultsView(winner: string, score: string, onAgain: (() => void) | null): { root: HTMLElement; note: (text: string) => void } {
+/**
+ * `score`: a line of text, or in a sport played each for themselves everyone in order. `note` says something about
+ * the match just played, such as that it was not saved; empty for nothing.
+ */
+export function resultsView(
+  winner: string, score: string | Standing[], onAgain: (() => void) | null, colors?: readonly string[],
+): { root: HTMLElement; note: (text: string) => void } {
   const note = el('p', 'note');
-  const kids: Node[] = [el('h1', '', winner), el('p', 'big', score)];
+  const kids: Node[] = [el('h1', '', winner), typeof score === 'string' ? el('p', 'big', score) : el('div', 'standings', '', score.map((p) => {
+    const row = el('div', 'standing', '', [el('span', '', String(p.place)), el('b', '', p.name), el('span', 'total', String(p.total))]);
+    row.style.borderColor = colors?.[p.slot] ?? '';
+    return row;
+  }))];
   if (onAgain) kids.push(button('Play again', onAgain, 'btn primary big'));
   kids.push(note);
   return { root: el('div', 'panel title results', '', kids), note: (text) => { note.textContent = text; } };
