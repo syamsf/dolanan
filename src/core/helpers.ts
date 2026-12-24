@@ -95,23 +95,24 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
   };
 }
 
-/** The first app with the buttons and the throw for a sport of throwing. */
-const THROWING_APP = [1, 4] as const;
+/** The first app with what a sport needs on the phone: the buttons and the throw, or the bow. */
+const NEEDS_APP = { throws: [1, 4], bow: [1, 6] } as const;
 
-function canThrow(p: LobbyPlayer): boolean {
+function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
   if (p.clientId.startsWith(KEYBOARD_PREFIX)) return true;
   const [major = 0, minor = 0] = (p.app ?? '').split('.').map((n) => Number.parseInt(n, 10) || 0);
-  return major > THROWING_APP[0] || (major === THROWING_APP[0] && minor >= THROWING_APP[1]);
+  return major > least[0] || (major === least[0] && minor >= least[1]);
 }
 
 /** Whether the match may begin. `loading`: the sport that is being loaded. */
-export function mayStart(lobby: Lobby, game: Pick<GameRules, 'each' | 'throws'>, loading: unknown): { ok: boolean; reason?: string } {
+export function mayStart(lobby: Lobby, game: Pick<GameRules, 'each' | 'throws' | 'bow'>, loading: unknown): { ok: boolean; reason?: string } {
   if (loading) return { ok: false };
   const may = lobby.canStart();
   const several = lobby.players().filter((p) => p.connected).length > 1;
   if (!may.ok) return game.each && several && lobby.mode === 'solo' ? { ok: false, reason: 'Solo is for one player \u2014 pick Friends' } : may;
-  const old = game.throws && lobby.players().find((p) => p.slot >= 0 && !canThrow(p));
-  return old ? { ok: false, reason: `${old.name} needs the new app (${THROWING_APP.join('.')} or later) for this one` } : may;
+  const least = game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
+  const old = least && lobby.players().find((p) => p.slot >= 0 && !hasApp(p, least));
+  return old ? { ok: false, reason: `${old.name} needs the new app (${least.join('.')} or later) for this one` } : may;
 }
 
 /** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; Calibrate and Solo 2v2 fall back to Solo in a game without them. */

@@ -1,0 +1,338 @@
+import { describe, expect, it } from 'vitest';
+import type { GameConfig, GameEvent } from '../../../src/core/game.ts';
+import { MatchSession } from '../../../src/core/session.ts';
+import { rightAim } from '../../../src/games/archery/ai.ts';
+import { archeryRules } from '../../../src/games/archery/index.ts';
+import { ArcheryMatch, type ArcheryView } from '../../../src/games/archery/match.ts';
+import { badmintonRules } from '../../../src/games/badminton/index.ts';
+import { tennisRules } from '../../../src/games/tennis/index.ts';
+
+const match = (o: Partial<GameConfig> = {}): ArcheryMatch =>
+  new ArcheryMatch({ mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1, ...o });
+const people = { controllers: { 0: 'human', 2: 'human' } } as const;
+const view = (m: ArcheryMatch): ArcheryView => m.view.scene as ArcheryView;
+const DT = 1 / 60;
+
+function until(m: ArcheryMatch, stop: () => boolean, dt = DT, sec = 60): GameEvent[] {
+  const events: GameEvent[] = [];
+  for (let t = 0; !stop(); t += dt) {
+    if (t > sec) throw new Error(`still ${view(m).phase} after ${sec} s`);
+    events.push(...m.step(dt));
+  }
+  return events;
+}
+const run = (m: ArcheryMatch, sec: number, dt = DT): GameEvent[] => {
+  const events: GameEvent[] = [];
+  for (let i = 0; i < Math.round(sec / dt); i++) events.push(...m.step(dt));
+  return events;
+};
+const toAim = (m: ArcheryMatch): void => { until(m, () => view(m).phase === 'aim' || view(m).phase === 'over'); };
+/** Whoever's turn it is shoots a ten, or `off` degrees beside it, and the arrow lands. */
+function loose(m: ArcheryMatch, off = 0): GameEvent[] {
+  toAim(m);
+  const v = view(m);
+  const aim = rightAim(v.spec, v.wind, clockOf(m));
+  m.input(v.slot, { kind: 'loose', pull: 1, yaw: aim.yaw + off, pitch: aim.pitch });
+  return until(m, () => view(m).phase === 'show');
+}
+/** The match's own clock, read off the moving target's formula is not possible, so it is asked for. */
+const clockOf = (m: ArcheryMatch): number => view(m).clock;
+const scores = (m: ArcheryMatch, slot: number): readonly (readonly number[])[] => view(m).scores.get(slot)!;
+const toasts = (events: GameEvent[]): string[] => events.flatMap((e) => (e.type === 'toast' ? [e.text] : []));
+const names = (events: GameEvent[]): string[] => events.flatMap((e) => (e.type === 'fx' ? [e.name] : []));
+
+describe('a turn', () => {
+  it('goes from aiming to the flight, the show and the next arrow', () => {
+    const m = match(people);
+    expect(view(m)).toMatchObject({ phase: 'aim', slot: 0, target: 0, arrow: 0, pull: null, flying: null });
+    m.input(0, { kind: 'loose', pull: 1, yaw: 0, pitch: 0 });
+    expect(names(m.step(DT))).toContain('loose');
+    expect(view(m)).toMatchObject({ phase: 'fly' });
+    expect(view(m).flying!.pos.z).toBeLessThan(0);
+    until(m, () => view(m).phase === 'show');
+    expect(view(m).flying).toBeNull();
+    toAim(m);
+    expect(view(m)).toMatchObject({ slot: 0, arrow: 1 });
+  });
+
+  it('is three arrows, and another player starts at each target', () => {
+    const m = match({ ...people, mode: 'doubles', controllers: { 0: 'human', 1: 'human', 2: 'human' }, slots: [0, 1, 2] });
+    const order: number[] = [];
+    while (view(m).phase !== 'over') { order.push(view(m).slot); loose(m); toAim(m); }
+    const three = (s: number): number[] => [s, s, s];
+    expect(order).toEqual([0, 1, 2, 1, 2, 0, 2, 0, 1].flatMap(three));
+  });
+
+  it('has the same wind for everyone, and three of them at a target', () => {
+    const m = match(people);
+    const winds = new Map<string, number[]>();
+    while (view(m).phase !== 'over') {
+      const { slot, target, wind } = view(m);
+      const key = `${slot} ${target}`;
+      winds.set(key, [...(winds.get(key) ?? []), wind]);
+      loose(m);
+      toAim(m);
+    }
+    for (const k of [0, 1, 2]) expect(winds.get(`0 ${k}`)).toEqual(winds.get(`2 ${k}`));
+    expect(winds.get('0 0')).toEqual([0, 0, 0]);
+  });
+
+  it('counts what the arrow hit, and keeps it in the target until everyone has shot', () => {
+    const m = match(people);
+    const events = loose(m);
+    expect(toasts(events)).toEqual(['BULLSEYE!']);
+    expect(names(events)).toEqual(expect.arrayContaining(['thud', 'ten']));
+    expect(view(m).result).toMatchObject({ points: 10, stuck: true });
+    expect(toasts(loose(m, 1))).toEqual(['7 points']); // 26 cm aside at 15 m
+    expect(toasts(loose(m, 20))).toEqual(['Miss']);
+    expect(scores(m, 0)[0]).toEqual([10, 7, 0]);
+    toAim(m);
+    expect(view(m)).toMatchObject({ slot: 2, target: 0, arrow: 0 });
+    expect(view(m).stuck).toHaveLength(2);
+    expect(view(m).lost).toHaveLength(1);
+    for (let i = 0; i < 3; i++) loose(m);
+    toAim(m);
+    expect(view(m)).toMatchObject({ target: 1, slot: 2, stuck: [], lost: [] });
+  });
+
+  it('celebrates three tens at a target', () => {
+    const m = match(people);
+    expect([loose(m), loose(m), loose(m)].flatMap(toasts)).toEqual(['BULLSEYE!', 'BULLSEYE!', 'THREE IN A ROW!']);
+  });
+});
+
+describe('the keys', () => {
+  const hold = { kind: 'keys', x: 0, y: 0, pull: true } as const;
+  const none = { kind: 'keys', x: 0, y: 0, pull: false } as const;
+
+  it('pull the string, aim slowly and then faster, and let go', () => {
+    const m = match(people);
+    m.input(0, { ...hold, x: 1 });
+    run(m, 0.1);
+    const early = view(m).aim.yaw;
+    expect(early).toBeGreaterThan(0.05);
+    expect(early).toBeLessThan(0.3);
+    run(m, 1.4);
+    expect(view(m).pull).toBe(1);
+    expect(view(m).aim.yaw).toBeGreaterThan(6);
+    m.input(0, { ...hold, y: 1 });
+    run(m, 0.2);
+    expect(view(m).aim.pitch).toBeGreaterThan(0.2);
+    m.input(0, none);
+    expect(view(m).phase).toBe('fly');
+  });
+
+  it('cost no arrow when let go too soon', () => {
+    const m = match(people);
+    m.input(0, hold);
+    run(m, 0.1);
+    m.input(0, none);
+    run(m, 1);
+    expect(view(m)).toMatchObject({ phase: 'aim', arrow: 0, pull: null, aim: { yaw: 0, pitch: 0 } });
+  });
+
+  it('held since someone else\u2019s turn pull nothing until pressed again', () => {
+    const m = match(people);
+    for (let i = 0; i < 3; i++) loose(m);
+    m.input(2, hold); // still in the show
+    toAim(m);
+    run(m, 1);
+    expect(view(m)).toMatchObject({ slot: 2, phase: 'aim', pull: null });
+    m.input(2, none);
+    m.input(2, hold);
+    run(m, 1);
+    expect(view(m).pull).toBe(1);
+  });
+
+  it('do nothing for the one whose turn it is not', () => {
+    const m = match(people);
+    m.input(2, { ...hold, x: 1 });
+    m.input(2, { kind: 'loose', pull: 1, yaw: 0, pitch: 0 });
+    run(m, 1);
+    expect(view(m)).toMatchObject({ slot: 0, phase: 'aim', pull: null });
+  });
+});
+
+describe('a phone\u2019s bow', () => {
+  it('moves the string and the aim, can be let down, and shoots where it was aimed', () => {
+    const m = match(people);
+    m.input(0, { kind: 'draw', pull: 0.6, yaw: 3, pitch: -1 });
+    expect(view(m)).toMatchObject({ pull: 0.6, aim: { yaw: 3, pitch: -1 } });
+    m.input(0, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
+    expect(view(m)).toMatchObject({ pull: null, phase: 'aim' });
+    m.input(0, { kind: 'loose', pull: 0.1, yaw: 3, pitch: -1 });
+    expect(view(m).phase).toBe('aim');
+    m.input(0, { kind: 'loose', pull: 0.7, yaw: 3, pitch: -1 });
+    expect(view(m)).toMatchObject({ phase: 'fly', aim: { yaw: 3, pitch: -1 } });
+  });
+
+  it('cannot shoot with numbers that are none', () => {
+    const m = match(people);
+    m.input(0, { kind: 'loose', pull: NaN, yaw: NaN, pitch: 0 });
+    m.input(0, { kind: 'draw', pull: 5, yaw: Infinity, pitch: -900 });
+    run(m, 0.1);
+    expect(view(m).phase).toBe('aim');
+    expect(view(m).pull).toBe(1);
+    expect(Math.abs(view(m).aim.yaw) + Math.abs(view(m).aim.pitch)).toBeLessThan(200);
+  });
+});
+
+describe('a pause', () => {
+  it('puts the arrow back, and stops the target', () => {
+    const m = match(people);
+    m.input(0, { kind: 'draw', pull: 1, yaw: 2, pitch: 0 });
+    m.setPaused(true);
+    const { clock } = view(m);
+    run(m, 1);
+    m.input(0, { kind: 'loose', pull: 1, yaw: 0, pitch: 0 });
+    expect(view(m)).toMatchObject({ phase: 'aim', pull: null, clock });
+    m.setPaused(false);
+    run(m, 1);
+    expect(view(m)).toMatchObject({ phase: 'aim', arrow: 0, pull: null });
+  });
+
+  it('said again every frame, as a session does, does not let go of the string', () => {
+    const s = new MatchSession(archeryRules, { mode: 'singles', length: 3, controllers: people.controllers, difficulty: 'normal', seed: 1 }, {});
+    s.input(0, { kind: 'keys', x: 0, y: 0, pull: true });
+    for (let i = 0; i < 70; i++) s.step(DT);
+    expect((s.view.scene as ArcheryView).pull).toBe(1);
+  });
+});
+
+describe('the computer', () => {
+  const afterMine = (seed: number, o: Partial<GameConfig> = {}): ArcheryMatch => {
+    const m = match({ seed, ...o });
+    for (let i = 0; i < 3; i++) loose(m);
+    toAim(m);
+    return m;
+  };
+
+  it('pulls, aims and shoots in about 3 s an arrow', () => {
+    const m = afterMine(1);
+    expect(view(m)).toMatchObject({ slot: 2, human: false });
+    expect(m.view.skippable).toBe(true);
+    let sec = 0;
+    until(m, () => { sec += DT; return view(m).slot !== 2 || view(m).target !== 0; });
+    expect(sec / 3).toBeGreaterThan(2.4);
+    expect(sec / 3).toBeLessThan(3.9);
+    expect(scores(m, 2)[0]).toHaveLength(3);
+  });
+
+  it('scores the same skipped at any moment, and what comes next is the same', () => {
+    for (const seed of [1, 2, 3]) {
+      const seen = afterMine(seed);
+      const turn = (m: ArcheryMatch): boolean => view(m).target === 0;
+      until(seen, () => !turn(seen));
+      const clock = clockOf(seen);
+      for (const after of [0, 0.4, 1.8, 2.2, 3.1, 5, 8, 9.7]) {
+        const m = afterMine(seed);
+        run(m, after);
+        if (!turn(m)) continue;
+        m.input(0, { kind: 'skip' });
+        const events = m.step(DT);
+        expect(scores(m, 2)[0], `seed ${seed}, after ${after}`).toEqual(scores(seen, 2)[0]);
+        expect(view(m)).toMatchObject({ target: 1, slot: 2, arrow: 0, phase: 'aim' });
+        expect(Math.abs(clockOf(m) - clock)).toBeLessThan(0.05);
+        const sum = scores(seen, 2)[0]!.reduce((a, b) => a + b, 0);
+        expect(toasts(events)).toEqual([`Computer: ${sum} points`]);
+        expect(names(events)).toEqual([]);
+      }
+    }
+  });
+
+  it('skipped, leaves the person\u2019s next turn alone', () => {
+    const m = afterMine(1);
+    m.input(0, { kind: 'skip' });
+    m.step(DT); // at target 2 the computer starts
+    m.input(0, { kind: 'skip' });
+    m.step(DT);
+    expect(view(m)).toMatchObject({ target: 1, slot: 0, arrow: 0, phase: 'aim' });
+    m.input(0, { kind: 'skip' });
+    run(m, 1);
+    expect(view(m)).toMatchObject({ slot: 0, arrow: 0, phase: 'aim' });
+  });
+
+  it('is skipped by the swing key too, but not by one pressed as its turn began', () => {
+    const swing = { kind: 'swing', ageSec: 0, power: 0.7, side: 'auto' } as const;
+    const m = afterMine(1);
+    m.input(0, swing);
+    m.step(DT);
+    expect(view(m)).toMatchObject({ slot: 2, target: 0 });
+    run(m, 0.6);
+    m.input(0, swing);
+    m.step(DT);
+    expect(view(m).target).toBe(1);
+  });
+
+  it('takes over in the middle of a pull, and starts afresh', () => {
+    const m = match(people);
+    m.input(0, { kind: 'draw', pull: 1, yaw: 4, pitch: 0 });
+    m.setController(0, 'ai');
+    expect(view(m)).toMatchObject({ phase: 'aim', pull: null, arrow: 0, human: false });
+    until(m, () => view(m).phase === 'show');
+    expect(scores(m, 0)[0]).toHaveLength(1);
+    m.setController(0, 'human');
+    toAim(m);
+    run(m, 5);
+    expect(view(m)).toMatchObject({ phase: 'aim', slot: 0, arrow: 1 });
+  });
+
+  it('cannot be skipped when only computers play', () => {
+    expect(match({ controllers: {}, mode: 'doubles' }).view.skippable).toBe(false);
+  });
+});
+
+describe('the end', () => {
+  it('comes after the last arrow, with the highest total winning', () => {
+    const m = match(people);
+    const events: GameEvent[] = [];
+    while (view(m).phase !== 'over') {
+      events.push(...loose(m, view(m).slot === 0 ? 0 : 1.2), ...until(m, () => view(m).phase !== 'show'));
+    }
+    expect(m.view.totals!.get(0)).toBe(90);
+    expect(m.view.winners).toEqual([0]);
+    expect(events.filter((e) => e.type === 'match')).toEqual([{ type: 'match', team: 0 }]);
+    expect(m.view.resultLabel).toBe(`90 \u2013 ${m.view.totals!.get(2)}`);
+    expect(m.step(1)).toEqual([]);
+  });
+
+  it('can be a draw', () => {
+    const m = match({ ...people, length: 2 });
+    while (view(m).phase !== 'over') { loose(m); toAim(m); }
+    expect(m.view.winners).toEqual([0, 2]);
+  });
+
+  it.each([2, 3, 4])('comes for four computers at %i targets', (length) => {
+    const m = match({ mode: 'doubles', controllers: {}, length });
+    until(m, () => m.view.winner !== null, 1 / 30, 300);
+    for (const s of [0, 1, 2, 3]) expect(scores(m, s).map((l) => l.length)).toEqual(Array(length).fill(3));
+  });
+});
+
+it('plays the same at any frame rate', () => {
+  const play = (steps: (i: number) => number): unknown => {
+    const m = match({ controllers: {}, mode: 'doubles', length: 4, seed: 9 });
+    for (let i = 0; m.view.winner === null; i++) m.step(steps(i));
+    return [0, 1, 2, 3].map((s) => scores(m, s));
+  };
+  const at60 = play(() => 1 / 60);
+  expect(play(() => 1 / 30)).toEqual(at60);
+  expect(play(() => 1 / 144)).toEqual(at60);
+  expect(play((i) => [0.003, 0.05, 0.0167, 0.031][i % 4]!)).toEqual(at60);
+});
+
+it('is shown on a phone without a bowling lane', () => {
+  const s = new MatchSession(archeryRules, { mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 }, { 0: 'Ann' });
+  expect(s.phoneState(0)).not.toHaveProperty('lane');
+  expect(s.phoneState(0).debug).toBe(false);
+});
+
+it('gives the other sports nothing they trip over', () => {
+  for (const rules of [tennisRules, badmintonRules]) {
+    const m = rules.createMatch({ mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 });
+    m.input(0, { kind: 'keys', x: 1, y: 0, pull: true });
+    m.input(0, { kind: 'loose', pull: 1, yaw: 0, pitch: 0 });
+    expect(() => m.step(DT)).not.toThrow();
+    expect(m.view.serveWaitSlot).toBe(0);
+  }
+});

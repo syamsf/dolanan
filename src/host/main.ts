@@ -26,7 +26,7 @@ import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { MatchSession } from '../core/session.ts';
-import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
+import { PlainRecorder, type RecordedMatch, type RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { Hud, calibrationView, lobbyView, messageView, resultsView, screenDelayView, titleView, type LobbyModel } from '../core/ui.ts';
 
@@ -67,7 +67,7 @@ let screen: ScreenName = 'title';
 let session = aiSession();
 let live = false;
 /** The record of the match a player is in, or of the last one until the next begins. */
-let record: { recorder: MatchRecorder | ThrowRecorder; saver: MatchSaver } | null = null;
+let record: { recorder: MatchRecorder | ThrowRecorder | PlainRecorder; saver: MatchSaver } | null = null;
 /** Each match's saver, by match: one can still be saving when the next match begins. */
 const savers = new Map<string, MatchSaver>();
 const throws = new ThrowLog();
@@ -276,7 +276,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     game: game.id, mode: game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
-  const recorder = game.throws ? new ThrowRecorder(match) : new MatchRecorder(match);
+  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new PlainRecorder(match) : new MatchRecorder(match);
   const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };
@@ -591,6 +591,7 @@ bindKeyboard(
       changed();
     }
   },
+  () => game.bow === true,
 );
 
 /** Calibration keys, only while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. */
@@ -631,7 +632,7 @@ function onEvents(events: GameEvent[]): void {
         if (record?.recorder instanceof ThrowRecorder) record.saver.save(record.recorder.thrown(e.throw));
         break;
       case 'match':
-        if (record?.recorder instanceof ThrowRecorder) record.saver.save(); // the last throw was stored before there was a winner
+        if (record && !(record.recorder instanceof MatchRecorder)) record.saver.save(); // the last throw was stored before there was a winner
         showResults();
         break;
       case 'fx': {

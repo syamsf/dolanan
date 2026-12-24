@@ -63,3 +63,38 @@ it('still swings with Space and Enter', () => {
   key('keydown', 'Enter');
   expect(sent).toEqual([[0, expect.objectContaining({ kind: 'swing' })], [2, expect.objectContaining({ kind: 'swing' })]]);
 });
+
+describe('a bow from the keyboard', () => {
+  let bow: [number, PlayerInput][] = [];
+  beforeEach(() => {
+    unbind();
+    bow = [];
+    unbind = bindKeyboard((slot, i) => { if (i.kind === 'keys') bow.push([slot, i]); }, undefined, () => true);
+  });
+  const last = (slot: number): PlayerInput | undefined => bow.filter(([s]) => s === slot).at(-1)?.[1];
+
+  it('aims for whoever\u2019s turn it is, and pulls only the string of the one whose key it is', () => {
+    key('keydown', 'ArrowUp');
+    key('keydown', 'ArrowLeft');
+    expect(last(0)).toEqual({ kind: 'keys', x: -1, y: 1, pull: false });
+    expect(last(2)).toEqual(last(0));
+    key('keydown', 'Space');
+    expect(last(0)).toEqual({ kind: 'keys', x: -1, y: 1, pull: true });
+    expect(last(2)).toEqual({ kind: 'keys', x: -1, y: 1, pull: false });
+    key('keyup', 'Space');
+    expect(last(0)).toEqual({ kind: 'keys', x: -1, y: 1, pull: false });
+  });
+
+  it('says each change once', () => {
+    key('keydown', 'Space');
+    key('keydown', 'Space', true);
+    expect(bow).toEqual([[0, { kind: 'keys', x: 0, y: 0, pull: true }]]);
+  });
+
+  it('lets go when the page loses the keyboard', () => {
+    key('keydown', 'Enter');
+    key('keydown', 'ArrowDown');
+    window.dispatchEvent(new Event('blur'));
+    expect(last(2)).toEqual({ kind: 'keys', x: 0, y: 0, pull: false });
+  });
+});

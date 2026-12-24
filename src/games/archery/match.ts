@@ -1,0 +1,371 @@
+import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput } from '../../core/game.ts';
+import { createRng, type Rng } from '../../core/rng.ts';
+import { teamOf } from '../../core/tally.ts';
+import { v3, type Vec3 } from '../../core/vec.ts';
+import { aimFor, ARCHERY_AI } from './ai.ts';
+import { ARROWS, centreAt, course, shoot, type Hit, type Target } from './course.ts';
+import { landing, LEAST_PULL, placeAt, wayAt, type Aim, type Arrow } from './flight.ts';
+
+/** Aiming, also with the string pulled; the arrow on its way; what it hit; and the end. */
+export type Phase = 'aim' | 'fly' | 'show' | 'over';
+
+/** An arrow in the target, from its middle to the archer's right and up, m. */
+export interface Stuck { slot: number; dx: number; dy: number }
+/** One that went past: where it came down, and the way it went. */
+export interface Lost { slot: number; pos: Vec3; way: Vec3 }
+export interface Result { points: number; call: string; missCm: number; stuck: boolean }
+
+export interface ArcheryView {
+  phase: Phase;
+  /** How long the phase has lasted, and the match without its pauses, s. */
+  t: number;
+  clock: number;
+  /** Whose turn it is, and everyone in the order of the scoreboard. */
+  slot: number;
+  slots: readonly number[];
+  human: boolean;
+  /** From 0. */
+  target: number;
+  arrow: number;
+  targetCount: number;
+  spec: Target;
+  /** Where the target's middle is now. */
+  centre: Vec3;
+  wind: number;
+  aim: Aim;
+  /** How far the string is back, 0..1; null when it is not. */
+  pull: number | null;
+  flying: { pos: Vec3; way: Vec3 } | null;
+  stuck: readonly Stuck[];
+  lost: readonly Lost[];
+  /** By slot, then by target. */
+  scores: ReadonlyMap<number, readonly (readonly number[])[]>;
+  result: Result | null;
+  winners: readonly number[] | null;
+}
+
+const STEP = 1 / 120;
+/** s. The show: after a person's arrow, and after the computer's. */
+export const TIMES = { show: [2.2, 1.1], think: 0.3, draw: 1.4 } as const;
+/** A key counts as a skip only once it has been seen to be the computer's turn, s. */
+const SKIP_FROM = 0.5;
+/** The keys: how fast they aim at first and after a while, degrees/s, and how long a full pull takes, s. */
+const KEYS = { slow: 1.2, fast: 7, after: 0.5, pull: 0.9 } as const;
+/** As far as anyone can turn, degrees. */
+const MOST = { yaw: 80, pitch: 60 } as const;
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Number.isNaN(v) ? 0 : v));
+const AHEAD: Aim = { yaw: 0, pitch: 0 };
+const NO_KEYS = { x: 0, y: 0, pull: false } as const;
+type Keys = { x: number; y: number; pull: boolean };
+
+/** `length`: the number of targets. Everyone plays for themselves. */
+export class ArcheryMatch implements GameMatch {
+  private readonly rng: Rng;
+  private readonly slots: readonly number[];
+  private readonly ctrl: Record<number, 'human' | 'ai'>;
+  private readonly targets: readonly Target[];
+  private readonly scores: Map<number, number[][]>;
+  private readonly keys: Map<number, Keys>;
+  private phase: Phase = 'aim';
+  private steps = 0;
+  /** Steps since this player's turn at this target began. */
+  private turnSteps = 0;
+  /** Steps of the whole match. The moving target goes by it. */
+  private clockSteps = 0;
+  private acc = 0;
+  private target = 0;
+  /** How many have had their turn at this target. */
+  private turn = 0;
+  private arrow = 0;
+  private aim: Aim = AHEAD;
+  private pull: number | null = null;
+  /** The string is pulled by a key, and each way has been held for so long, s. */
+  private byKey = false;
+  private heldFor = { x: 0, y: 0 };
+  /** The computer's aim for its next arrow. */
+  private plan: Aim | null = null;
+  private shot: { arrow: Arrow; hit: Hit | null; end: number; pos: Vec3 } | null = null;
+  private stuck: Stuck[] = [];
+  private lost: Lost[] = [];
+  private result: Result | null = null;
+  private skip = false;
+  private paused = false;
+
+  constructor(private readonly cfg: GameConfig) {
+    this.rng = createRng(cfg.seed);
+    this.slots = slotsOf(cfg);
+    this.ctrl = Object.fromEntries(this.slots.map((s) => [s, cfg.controllers[s] ?? 'ai']));
+    this.targets = course(cfg.seed, cfg.length);
+    this.scores = new Map(this.slots.map((s) => [s, this.targets.map(() => [])]));
+    this.keys = new Map(this.slots.map((s) => [s, NO_KEYS]));
+  }
+
+  /** Another player starts at each target, as whoever comes later can learn from the arrows before theirs. */
+  private get slot(): number { return this.slots[(this.target + this.turn) % this.slots.length]!; }
+  private get spec(): Target { return this.targets[this.target]!; }
+  private get wind(): number { return this.spec.winds[this.arrow]!; }
+  private get clock(): number { return this.clockSteps * STEP; }
+
+  input(slot: number, i: PlayerInput): void {
+    if (i.kind === 'keys' && this.keys.has(slot)) this.press(slot, i);
+    if (this.paused || this.ctrl[slot] !== 'human') return;
+    if (slot !== this.slot) {
+      // The key that pulls also skips, but one pressed as the turn changes was meant for the string.
+      const key = i.kind === 'swing' && this.turnSteps * STEP >= SKIP_FROM;
+      if ((i.kind === 'skip' || key) && this.skippable) this.skip = true;
+      return;
+    }
+    if (this.phase !== 'aim') return;
+    if (i.kind === 'draw') {
+      this.pull = i.pull === null ? null : clamp(i.pull, 0, 1);
+      this.aim = this.pull === null ? AHEAD : turned(i.yaw, i.pitch);
+    } else if (i.kind === 'loose') this.loose(clamp(i.pull, 0, 1), turned(i.yaw, i.pitch));
+  }
+
+  /** Only a key that goes down in one's own turn pulls the string: one held since before was meant for something else. */
+  private press(slot: number, { x, y, pull }: Keys): void {
+    const was = this.keys.get(slot)!;
+    this.keys.set(slot, { x, y, pull });
+    if (this.paused || slot !== this.slot || this.phase !== 'aim' || this.ctrl[slot] !== 'human') return;
+    if (pull && !was.pull) {
+      this.letDown();
+      this.byKey = true;
+      this.pull = 0;
+    } else if (!pull && this.byKey) this.loose(this.pull ?? 0, this.aim);
+  }
+
+  private letDown(): void {
+    this.pull = null;
+    this.aim = AHEAD;
+    this.byKey = false;
+    this.heldFor = { x: 0, y: 0 };
+  }
+
+  private loose(pull: number, aim: Aim): void {
+    if (pull < LEAST_PULL) {
+      this.letDown();
+      return;
+    }
+    const arrow: Arrow = { aim, pull, wind: this.wind };
+    const hit = shoot(arrow, this.spec, this.clock);
+    const end = hit ? { t: hit.t, pos: placeAt(arrow, hit.t) } : landing(arrow);
+    this.shot = { arrow, hit, end: end.t, pos: end.pos };
+    this.go('fly');
+    this.aim = aim; // stays, for the camera and the figure to follow
+    this.told = false;
+  }
+  /** The arrow's leaving has been told. */
+  private told = true;
+
+  /** The computer's turn, as long as there is something of it to be seen. */
+  private get skippable(): boolean {
+    return this.ctrl[this.slot] === 'ai' && this.phase !== 'over' && this.slots.some((s) => this.ctrl[s] === 'human');
+  }
+
+  private go(phase: Phase): void {
+    this.phase = phase;
+    this.steps = 0;
+    this.letDown();
+  }
+
+  setPaused(p: boolean): void {
+    if (p === this.paused) return; // said every frame: only a change lets go of the string
+    this.paused = p;
+    if (this.phase === 'aim' && this.ctrl[this.slot] === 'human') this.letDown();
+  }
+
+  setController(slot: number, c: 'human' | 'ai'): void {
+    if (!this.slots.includes(slot) || this.ctrl[slot] === c) return;
+    this.ctrl[slot] = c;
+    this.skip = false;
+    if (slot !== this.slot || this.phase !== 'aim') return;
+    // The one who was to shoot has changed: the new one starts afresh.
+    this.plan = null;
+    this.turnSteps = 0;
+    this.go('aim');
+  }
+
+  step(dt: number): GameEvent[] {
+    const ev: GameEvent[] = [];
+    if (this.paused || this.phase === 'over') return ev;
+    if (this.skip) this.playOut(ev);
+    this.acc += dt;
+    while (this.acc >= STEP - 1e-9 && !this.over()) {
+      this.acc -= STEP;
+      this.substep(ev);
+    }
+    return ev;
+  }
+
+  private over(): boolean { return this.phase === 'over'; }
+
+  /** The rest of the computer's arrows at this target, step for step as they would have been, but not to be seen. */
+  private playOut(ev: GameEvent[]): void {
+    this.skip = false;
+    const { slot, target } = this;
+    const unseen: GameEvent[] = [];
+    while (this.slot === slot && this.target === target && !this.over()) this.substep(unseen);
+    const sum = this.scores.get(slot)![target]!.reduce((a, b) => a + b, 0);
+    ev.push({ type: 'toast', text: `Computer: ${sum} points` }, ...unseen.filter((e) => e.type === 'match'));
+  }
+
+  private substep(ev: GameEvent[]): void {
+    this.steps++;
+    this.turnSteps++;
+    this.clockSteps++;
+    const t = this.steps * STEP;
+    if (!this.told) {
+      this.told = true;
+      ev.push({ type: 'fx', name: 'loose' });
+    }
+    switch (this.phase) {
+      case 'aim':
+        if (this.ctrl[this.slot] === 'ai') this.computer(t, ev);
+        else if (this.byKey) this.followKeys();
+        this.creak(ev);
+        break;
+      case 'fly':
+        if (t >= this.shot!.end) this.count(ev);
+        break;
+      case 'show':
+        if (t >= TIMES.show[this.ctrl[this.slot] === 'ai' ? 1 : 0]) this.next(ev);
+        break;
+      case 'over':
+    }
+  }
+
+  private pulling = false;
+  /** Once for each pull, as the string begins to tighten. */
+  private creak(ev: GameEvent[]): void {
+    const now = (this.pull ?? 0) > 0.05;
+    if (now && !this.pulling) ev.push({ type: 'fx', name: 'creak' });
+    this.pulling = now;
+  }
+
+  private followKeys(): void {
+    const { x, y } = this.keys.get(this.slot)!;
+    this.pull = Math.min(1, (this.pull ?? 0) + STEP / KEYS.pull);
+    const by = (way: number, axis: 'x' | 'y'): number => {
+      this.heldFor[axis] = way === 0 ? 0 : this.heldFor[axis] + STEP;
+      return way * STEP * (KEYS.slow + (KEYS.fast - KEYS.slow) * Math.min(1, this.heldFor[axis] / KEYS.after) ** 2);
+    };
+    this.aim = turned(this.aim.yaw + by(x, 'x'), this.aim.pitch + by(y, 'y'));
+  }
+
+  private computer(t: number, ev: GameEvent[]): void {
+    const shootsAt = TIMES.think + TIMES.draw;
+    // Decided at once for the moment the arrow will leave, so that a moving target is led from there.
+    this.plan ??= aimFor(this.spec, this.wind, this.clock - t + shootsAt, ARCHERY_AI[this.cfg.difficulty], this.rng);
+    if (t < TIMES.think) return;
+    const k = Math.min(1, (t - TIMES.think) / TIMES.draw);
+    this.pull = Math.min(1, k * 1.5);
+    const near = 1 - (1 - k) ** 3;
+    this.aim = { yaw: this.plan.yaw * near, pitch: this.plan.pitch * near };
+    if (t >= shootsAt - 1e-9) {
+      this.loose(1, this.plan);
+      this.told = true;
+      ev.push({ type: 'fx', name: 'loose' });
+    }
+  }
+
+  private count(ev: GameEvent[]): void {
+    const { hit, arrow, end, pos } = this.shot!;
+    const points = hit?.points ?? 0;
+    const mine = this.scores.get(this.slot)![this.target]!;
+    mine.push(points);
+    if (hit) this.stuck.push({ slot: this.slot, dx: hit.dx, dy: hit.dy });
+    else this.lost.push({ slot: this.slot, pos, way: wayAt(arrow, end) });
+    const call = callFor(points, mine);
+    this.result = { points, call, missCm: hit ? Math.round(Math.hypot(hit.dx, hit.dy) * 100) : 0, stuck: hit !== null };
+    this.shot = null;
+    this.phase = 'show'; // not go(): the archer keeps their aim until the arrow is counted
+    this.steps = 0;
+    if (hit) ev.push({ type: 'fx', name: 'thud' });
+    if (points === 10) ev.push({ type: 'fx', name: 'ten' });
+    ev.push({ type: 'toast', text: call });
+  }
+
+  private next(ev: GameEvent[]): void {
+    this.result = null;
+    this.plan = null;
+    this.arrow++;
+    if (this.arrow === ARROWS) {
+      this.arrow = 0;
+      this.turn++;
+      this.turnSteps = 0;
+    }
+    if (this.turn === this.slots.length) {
+      if (this.target === this.targets.length - 1) {
+        this.arrow = ARROWS - 1;
+        this.turn = this.slots.length - 1;
+        this.go('over');
+        ev.push({ type: 'match', team: teamOf(this.winners()[0]!) });
+        return;
+      }
+      this.turn = 0;
+      this.target++;
+      this.stuck = [];
+      this.lost = [];
+    }
+    this.go('aim');
+  }
+
+  private total(slot: number): number { return this.scores.get(slot)!.flat().reduce((a, b) => a + b, 0); }
+
+  private winners(): number[] {
+    const best = Math.max(...this.slots.map((s) => this.total(s)));
+    return this.slots.filter((s) => this.total(s) === best);
+  }
+
+  private scene(winners: readonly number[] | null): ArcheryView {
+    const part = Math.min(this.acc, STEP);
+    const t = this.steps * STEP + part;
+    const clock = this.clock + part;
+    const { shot } = this;
+    const at = shot && Math.min(t, shot.end);
+    return {
+      phase: this.phase, t, clock,
+      slot: this.slot, slots: this.slots, human: this.ctrl[this.slot] === 'human',
+      target: this.target, arrow: this.arrow, targetCount: this.targets.length,
+      spec: this.spec, centre: centreAt(this.spec, clock), wind: this.wind,
+      aim: this.aim, pull: this.pull,
+      flying: shot && { pos: placeAt(shot.arrow, at!), way: wayAt(shot.arrow, at!) },
+      stuck: this.stuck, lost: this.lost, scores: this.scores, result: this.result, winners,
+    };
+  }
+
+  get view(): GameView {
+    const waiting = this.phase === 'aim';
+    const winners = this.phase === 'over' ? this.winners() : null;
+    const totals = this.slots.map((s) => String(this.total(s))).join(' \u2013 ');
+    const nowhere = v3(0, 0, 0);
+    return {
+      phase: this.phase,
+      serveWaitSlot: waiting ? this.slot : null,
+      atServeBoundary: waiting,
+      paused: this.paused,
+      players: this.slots.map((slot) => ({ slot, team: teamOf(slot), pos: nowhere, swinging: 0, owner: slot === this.slot })),
+      scoreLabel: totals,
+      hudScore: { games: null, points: ['', ''], serving: teamOf(this.slot) },
+      resultLabel: totals,
+      totals: new Map(this.slots.map((s) => [s, this.total(s)])),
+      winner: winners && teamOf(winners[0]!),
+      skippable: this.skippable,
+      ...(winners ? { winners } : {}),
+      ball: null,
+      contact: null,
+      landing: null,
+      threat: null,
+      scene: this.scene(winners),
+    };
+  }
+}
+
+const turned = (yaw: number, pitch: number): Aim => ({ yaw: clamp(yaw, -MOST.yaw, MOST.yaw), pitch: clamp(pitch, -MOST.pitch, MOST.pitch) });
+
+function callFor(points: number, atTarget: readonly number[]): string {
+  if (points === 10) return atTarget.length === ARROWS && atTarget.every((p) => p === 10) ? 'THREE IN A ROW!' : 'BULLSEYE!';
+  if (points === 0) return 'Miss';
+  return points === 1 ? '1 point' : `${points} points`;
+}

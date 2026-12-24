@@ -58,8 +58,16 @@ export type LaneInput =
   /** The computer's turn need not be seen. */
   | { kind: 'skip' };
 
+/** What a sport with a bow is played with. Angles in degrees from where the pull began, + = right and up. */
+export type BowInput =
+  /** Keys that are held: to aim, and the string. Goes on until the next one says otherwise. */
+  | { kind: 'keys'; x: -1 | 0 | 1; y: -1 | 0 | 1; pull: boolean }
+  /** How far the string is back, 0..1; null = let down without a shot. */
+  | { kind: 'draw'; pull: number | null; yaw: number; pitch: number }
+  | { kind: 'loose'; pull: number; yaw: number; pitch: number };
+
 /** A sport ignores what it has no use for. */
-export type PlayerInput = CourtInput | LaneInput;
+export type PlayerInput = CourtInput | LaneInput | BowInput;
 
 /** `stumble`: how much of a stumble is left, 1 just after an off-balance hit down to 0. */
 /** `goal`: where the player is running to. */
@@ -145,8 +153,8 @@ export interface GameMatch {
   dispose?(): void;
 }
 
-/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. */
-export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | { pins: number };
+/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits. */
+export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | { pins: number };
 
 /**
  * The core plays the hit sound for `hit` (by quality and hardness) and the cheer for `point` itself;
@@ -207,6 +215,8 @@ export interface Game {
   load?: () => Promise<void>;
   /** Aimed and thrown, with the phone's buttons for that (LaneInput), not swung at. */
   throws?: true;
+  /** Shot with a bow (BowInput). */
+  bow?: true;
   /** Everyone plays for themselves, not in two teams. */
   each?: true;
   /** ... in a colour of their own, by slot. */

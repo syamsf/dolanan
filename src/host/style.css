@@ -138,6 +138,27 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .bowl-pins .on { background: var(--player); }
 .bowl-speed { position: absolute; inset: auto 0 0.15em; text-align: center; font-size: 0.85em; font-weight: 800; }
 
+/* Archery: each player's arrows at this target, how far it is, and the wind. */
+.arch-board { display: flex; align-items: flex-start; gap: 0.6em; font-size: 0.9em; }
+.arch-sheet { display: grid; gap: 0.3em; }
+.arch-row { display: flex; height: 2.5em; border-radius: 0.7em; overflow: hidden; background: var(--paper); box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); line-height: 2.5em; text-align: center; font-weight: 900; font-variant-numeric: tabular-nums; }
+.arch-row.up { outline: 0.16em solid var(--player); }
+.arch-name { width: 7.5em; padding: 0 0.7em; background: var(--player); color: #fff; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arch-shot { width: 2.5em; border-left: 1px solid var(--line); }
+.arch-shot.next { background: #fff3c4; }
+.arch-shot.ten { background: var(--yellow); }
+.arch-total { min-width: 3em; background: var(--ink); color: #fff; }
+.arch-side { display: grid; gap: 0.3em; text-align: center; font-weight: 900; }
+.arch-place { padding: 0.2em 0.9em 0.35em; border-radius: 0.7em; background: var(--paper); font-size: 1.25em; line-height: 1.2; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
+.arch-place::after { content: attr(data-of); display: block; font-size: 0.55em; font-weight: 700; color: var(--soft); }
+.arch-wind { display: flex; align-items: center; justify-content: center; gap: 0.5em; min-width: 8em; height: 2.3em; padding: 0 0.7em; border-radius: 0.7em; background: var(--ink); color: #fff; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
+.arch-arrow { height: 0.95em; background: var(--yellow); clip-path: polygon(0 32%, calc(100% - 0.75em) 32%, calc(100% - 0.75em) 0, 100% 50%, calc(100% - 0.75em) 100%, calc(100% - 0.75em) 68%, 0 68%); }
+.arch-arrow[hidden] { display: none; }
+.arch-arrow.left { transform: scaleX(-1); }
+.arch-board.over .arch-side { display: none; }
+.arch-board.one-row .arch-row:not(.up) { display: none; }
+.own-board:has(.arch-board) .toast { top: 78%; }
+
 @media (prefers-reduced-motion: reduce) {
   .label, .toast span, .chance { animation: none; }
 }

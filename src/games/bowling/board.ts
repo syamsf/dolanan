@@ -1,6 +1,6 @@
 import type { GameBoard } from '../../core/game.ts';
 import { el } from '../../core/ui.ts';
-import { PLAYER_COLORS } from './colors.ts';
+import { PLAYER_COLORS } from '../../core/render/player.ts';
 import { LANE, SPOTS } from './lane.ts';
 import type { BowlingView } from './match.ts';
 import { marks, type Frame } from './scoring.ts';

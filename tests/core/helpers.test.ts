@@ -205,6 +205,11 @@ describe('an app too old to throw with', () => {
     for (const app of ['1.4', '1.4.1', '1.10', '2.0']) expect(mayStart(lobby('c1', app), { throws: true }, null), app).toEqual({ ok: true });
     expect(mayStart(lobby('kb-0'), { throws: true }, null)).toEqual({ ok: true });
   });
+  it('needs a newer one still for a bow', () => {
+    expect(mayStart(lobby('c1', '1.5'), { each: true, bow: true }, null)).toEqual({ ok: false, reason: 'Ann needs the new app (1.6 or later) for this one' });
+    expect(mayStart(lobby('c1', '1.6'), { each: true, bow: true }, null)).toEqual({ ok: true });
+    expect(mayStart(lobby('kb-0'), { each: true, bow: true }, null)).toEqual({ ok: true });
+  });
   it('is asked about again when the phone comes back with a newer one', () => {
     const l = lobby('c1', '1.3');
     l.join('c1', 'Ann', '1.4');

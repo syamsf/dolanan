@@ -1,0 +1,23 @@
+import type { Game, GameRules } from '../../core/game.ts';
+import { PLAYER_COLORS } from '../../core/render/player.ts';
+import { ARCHERY_AI } from './ai.ts';
+import { createArcheryBoard } from './board.ts';
+import { ArcheryMatch } from './match.ts';
+import { createArcheryScene } from './render/scene.ts';
+
+/** Everything but the scene. `cfg.length` is the number of targets. */
+export const archeryRules: GameRules = {
+  id: 'archery',
+  name: 'Archery',
+  lengths: [{ value: 2, label: '2 targets' }, { value: 3, label: '3 targets' }, { value: 4, label: '4 targets' }],
+  defaultLength: 3,
+  lengthTitle: 'Targets',
+  serve: 'swing',
+  each: true,
+  bow: true,
+  keys: 'hold Space to pull the string, arrows to aim, let go to shoot',
+  createMatch: (c) => new ArcheryMatch(c),
+  tuning: (d) => ({ ai: ARCHERY_AI[d] }),
+};
+
+export const archery: Game = { ...archeryRules, colors: PLAYER_COLORS, createScene: createArcheryScene, createBoard: createArcheryBoard };

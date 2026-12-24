@@ -100,6 +100,30 @@ export class Sfx {
     }
   }
 
+  creak(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    // Wood and string under strain: little dry ticks that come closer together.
+    for (let i = 0, at = 0; i < 9; i++, at += 0.12 - i * 0.008) {
+      const t = ctx.currentTime + at;
+      this.noiseThrough(this.envelope(t, [[0, 0.05 + i * 0.012], [0.03, 0]]), { type: 'bandpass', freq: 420 + i * 45, q: 9 }, t, 0.03);
+    }
+  }
+
+  loose(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.thump(210, 0.16, 0.5);
+    const t = ctx.currentTime;
+    // The arrow on its way, going further off.
+    this.noiseThrough(this.envelope(t, [[0, 0.3], [0.08, 0.16], [0.45, 0]]), { type: 'bandpass', freq: 2300, q: 1.2 }, t, 0.45);
+  }
+
+  thud(): void {
+    this.thump(120, 0.14, 0.9);
+    this.noise(0.07, 0.4, { type: 'lowpass', freq: 900 });
+  }
+
   cheer(): void {
     const ctx = this.ctx;
     if (!ctx) return;

@@ -15,12 +15,14 @@ const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 
  * Dev keyboard controls. A swing key swings (or tosses and serves) with the shot from a held
  * modifier: ArrowUp = lob, ArrowDown = slice, Shift = topspin, none = flat. Holding D makes it a
  * drop shot. In a sport of aiming and throwing the left and right arrows step aside, A and D turn, and Z and X
- * throw a curve; these go to both keyboard players, as the match knows whose turn it is. "K" calls onAddPlayer.
+ * throw a curve; these go to both keyboard players, as the match knows whose turn it is. With a `bow` the arrows aim
+ * and a held swing key pulls that player's string. "K" calls onAddPlayer.
  * Keys pressed on a focused button are left to the button. Returns an unbind function.
  */
 export function bindKeyboard(
   onInput: (slot: number, i: PlayerInput) => void,
   onAddPlayer: () => void = () => {},
+  bow: () => boolean = () => false,
 ): () => void {
   const held = new Set<string>();
 
@@ -35,12 +37,26 @@ export function bindKeyboard(
     aim = `${move} ${turn}`;
     toBoth({ kind: 'aim', move, turn });
   };
+  const bows = new Map<number, string>();
+  const sendBow = (): void => {
+    if (!bow()) return;
+    const way = (less: string, more: string): -1 | 0 | 1 => ((held.has(more) ? 1 : 0) - (held.has(less) ? 1 : 0)) as -1 | 0 | 1;
+    const [x, y] = [way('ArrowLeft', 'ArrowRight'), way('ArrowDown', 'ArrowUp')];
+    for (const slot of new Set(Object.values(SWING_KEYS))) {
+      const pull = Object.entries(SWING_KEYS).some(([code, s]) => s === slot && held.has(code));
+      const now = `${x} ${y} ${pull}`;
+      if (now === (bows.get(slot) ?? '0 0 false')) continue;
+      bows.set(slot, now);
+      onInput(slot, { kind: 'keys', x, y, pull });
+    }
+  };
   const toBoth = (i: PlayerInput): void => { for (const slot of new Set(Object.values(SWING_KEYS))) onInput(slot, i); };
 
   const down = (e: KeyboardEvent): void => {
     if (e.target instanceof HTMLButtonElement) return;
     held.add(e.code);
     sendAim();
+    sendBow();
     const curve = CURVE_KEYS[e.code];
     if (curve !== undefined && !e.repeat) toBoth({ kind: 'throw', power: CURVE_POWER, curve });
     const slot = SWING_KEYS[e.code];
@@ -56,10 +72,12 @@ export function bindKeyboard(
   const up = (e: KeyboardEvent): void => {
     held.delete(e.code);
     sendAim();
+    sendBow();
   };
   const blur = (): void => {
     held.clear();
     sendAim();
+    sendBow();
   };
 
   window.addEventListener('keydown', down);

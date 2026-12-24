@@ -62,7 +62,7 @@ export function buildComplex(o: ComplexOptions): { group: Group; stands: Stands 
 }
 
 /** Sky, towers and water beyond the far end. */
-function addView(group: Group, backZ: number, rng: Rng): void {
+export function addView(group: Group, backZ: number, rng: Rng): void {
   const map = canvasTexture(4, 256, (g) => {
     const fade = g.createLinearGradient(0, 0, 0, 256);
     for (const [at, color] of [[0, '#2c86e0'], [0.36, '#7cc3f2'], [0.5, '#d7f0f6'], [1, '#8fc7cf']] as const) fade.addColorStop(at, color);
@@ -85,7 +85,7 @@ function addView(group: Group, backZ: number, rng: Rng): void {
   group.add(water);
 }
 
-function addTrees(group: Group, backZ: number, rows: number, rng: Rng): void {
+export function addTrees(group: Group, backZ: number, rows: number, rng: Rng): void {
   const crowns: Instance[] = [];
   const trunks: Instance[] = [];
   for (let i = 0; i < 26; i++) {

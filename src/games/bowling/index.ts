@@ -1,8 +1,8 @@
 import type { Game, GameRules } from '../../core/game.ts';
+import { PLAYER_COLORS } from '../../core/render/player.ts';
 import { BOWL_AI } from './ai.ts';
 import { FIT } from './arm.ts';
 import { createBowlingBoard } from './board.ts';
-import { PLAYER_COLORS } from './colors.ts';
 import { LIMITS, loadPhysics } from './lane.ts';
 import { BowlingMatch } from './match.ts';
 import { createBowlingScene } from './render/scene.ts';

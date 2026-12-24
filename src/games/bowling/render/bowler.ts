@@ -1,10 +1,10 @@
 import { Group, Vector3 } from 'three';
 import { MOUTH_Y, buildBody, type Body } from '../../../core/render/figure/body.ts';
+import { breathing, idle } from '../../../core/render/figure/idle.ts';
 import { ARM, blend, clamp, ease, freeHandOf, handOf, makePose, mix, shoulderOf, smooth, trunkOf, turned, type Pose, type Trunk } from '../../../core/render/figure/pose.ts';
 import { setArm, setHead, setLeg, setTrunk } from '../../../core/render/figure/rig.ts';
 import type { Foot } from '../../../core/render/figure/stride.ts';
-import { LOOKS, type Mood } from '../../../core/render/player.ts';
-import { PLAYER_COLORS } from '../colors.ts';
+import { LOOKS, PLAYER_COLORS, type Mood } from '../../../core/render/player.ts';
 import { LANE } from '../lane.ts';
 import { TIMES } from '../match.ts';
 import { ballMesh } from './ball.ts';
@@ -30,7 +30,6 @@ const STEPS: readonly { foot: 0 | 1; from: number; to: number; z: number; x: num
   { foot: 1, from: 0.76, to: 0.98, z: 0.35, x: -0.02 },
 ];
 const APART = 0.13;
-const CHEER = { rate: 6.6, hop: 0.2, calmSec: 2.4, least: 0.35 } as const;
 
 function armAngle(t: number): number {
   const i = ARC.findIndex(([at]) => at >= t);
@@ -169,22 +168,14 @@ export class Bowler {
 
   private standing(holds: boolean, mood: Mood | null): Moves {
     const feet: Foot[] = [APART, -APART].map((x) => ({ at: { x, y: 0, z: 0 }, lift: 0, yaw: 0, planted: true }));
-    const m: Moves = { want: this.ready(holds), feet, z: this.z, bob: 0, run: 0 };
-    const age = this.moodAge;
-    if (mood === 'cheer') {
-      const beat = Math.abs(Math.sin(age * CHEER.rate));
-      m.bob = beat * CHEER.hop * Math.max(CHEER.least, 1 - age / CHEER.calmSec);
-      m.want = makePose({ yaw: Math.sin(age * CHEER.rate) * 0.22, pitch: -0.12, drop: 0.1 * (1 - beat) }, [0.4, 1.8, -0.1], [0.12, 1, -0.12], [0, 0, -1], [-0.4, 1.78, -0.12]);
-    } else if (mood === 'droop') {
-      m.want = makePose({ yaw: Math.sin(age * 1.8) * 0.1, pitch: 0.4, drop: 0.06 }, [0.33, 0.86, -0.2], [0.1, -0.9, -0.4], [1, 0, 0], [-0.32, 0.84, -0.2]);
-    }
-    return m;
+    const { want, bob } = idle(this.time, mood, this.moodAge);
+    return { want: holds && !mood ? this.ready(true) : want, bob, feet, z: this.z, run: 0 };
   }
 
   private ready(holds: boolean): Pose {
-    const breath = Math.sin(this.time * 2.2) * 0.008;
-    if (holds) return makePose({ yaw: 0.06, pitch: 0.1, drop: 0.02 }, [HELD.x, HELD.y + breath, HELD.z], [1, 0, 0], [0, 1, 0], [-0.13, HELD.y + breath, HELD.z]);
-    return makePose({ yaw: Math.sin(this.time) * 0.05, pitch: 0, drop: 0.01 }, [0.33, 0.84 + breath, -0.03], [0, 1, 0], [0, 0, -1], [-0.33, 0.84 + breath, -0.03]);
+    if (!holds) return idle(this.time, null, 0).want;
+    const breath = breathing(this.time);
+    return makePose({ yaw: 0.06, pitch: 0.1, drop: 0.02 }, [HELD.x, HELD.y + breath, HELD.z], [1, 0, 0], [0, 1, 0], [-0.13, HELD.y + breath, HELD.z]);
   }
 }
 

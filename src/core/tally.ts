@@ -99,3 +99,11 @@ export class Tally {
     return null;
   }
 }
+
+/** Keeps a match as a whole, in a sport whose shots are not kept one by one. */
+export class PlainRecorder extends Tally {
+  frame(view: GameView, dt: number, frameMs: number, isHuman: (slot: number) => boolean): null {
+    this.tick(view, dt, frameMs, isHuman);
+    return null;
+  }
+}

@@ -1,9 +1,9 @@
 # Dolanan
 
-Tennis, badminton and bowling games that run in the browser on your laptop. Phones are the rackets:
+Tennis, badminton, bowling and archery games that run in the browser on your laptop. Phones are the rackets:
 swing your phone and the player on screen swings. In bowling you swing
-your arm and the ball goes. Up to four people can play, and the AI fills any empty spot (in bowling you play
-either against the computer or against each other).
+your arm and the ball goes. Archery is played with the keyboard for now. Up to four people can play, and the AI
+fills any empty spot (in bowling and archery you play either against the computer or against each other).
 
 ## Requirements
 
@@ -25,14 +25,14 @@ browser on the laptop. It is plain http, so there is no certificate warning.
 Press Start on the title screen to reach the lobby:
 
 - **QR code and room code.** Players join by scanning the code (see Phones below).
-- **Game.** Tennis, Badminton or Bowling. The court behind the lobby changes with your pick.
+- **Game.** Tennis, Badminton, Bowling or Archery. The court behind the lobby changes with your pick.
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
-  Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling has Solo and
-  Friends: two to four people with a phone each, everyone for themselves.
+  Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling and archery have
+  Solo and Friends: two to four people, everyone for themselves.
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
-  points (rally scoring, win by two). Bowling: 3, 5 or 10 frames.
+  points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
@@ -70,10 +70,23 @@ In bowling:
 During the computer's turn, Space, Z or X shows its result at once. With two keyboard players in Friends the
 second one throws straight with Enter; the other keys work for whoever's turn it is.
 
+In archery:
+
+| Key | Action |
+| --- | --- |
+| Space, held down | Pull the string; a full pull takes about a second |
+| Arrows | Aim, while the string is pulled |
+| Space, let go | Shoot (let go at once and the arrow goes back) |
+
+The first target is 15 m away in calm air: put the sight on the gold. From 25 m an arrow drops a little and the
+wind pushes it, so aim a little higher and into the wind. The pinwheel and the arrow at the top show the wind.
+The third target moves. During the computer's turn, Space shows its result at once. The second keyboard player
+pulls with Enter.
+
 ## Demo mode
 
 Open the page with `?demo` added to the URL (for example `http://192.168.1.20:5173/?demo`), or
-`?demo=badminton` or `?demo=bowling`, to watch the AI play a match of four on its own, restarting
+`?demo=badminton`, `?demo=bowling` or `?demo=archery`, to watch the AI play a match of four on its own, restarting
 after each one. Click once on the page to enable sound.
 
 ## Calibrate
@@ -278,5 +291,6 @@ npm run typecheck  # TypeScript
 npm run balance    # how often a simulated player beats the AI, in badminton or tennis (options in the script);
                    # `npm run balance -- normal recorded` plays like the first person whose matches were stored
 npm run balance:bowling -- normal 100   # the computer's average in bowling, over 100 games
+npm run balance:archery -- normal       # the computer's average in archery, over 1000 games
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```

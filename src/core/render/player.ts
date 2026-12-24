@@ -10,6 +10,8 @@ import { READY, SwingTrack, type NextHit } from './figure/swings.ts';
 
 export type { NextHit } from './figure/swings.ts';
 export const TEAM_COLORS = ['#ff6a2b', '#2f86ff'] as const;
+/** Each player's own in a sport without teams, by slot. */
+export const PLAYER_COLORS = [TEAM_COLORS[0], '#8a4fd8', TEAM_COLORS[1], '#12a594'] as const;
 
 /** What tells the four players apart, by slot. */
 export const LOOKS: readonly Omit<Look, 'team'>[] = [

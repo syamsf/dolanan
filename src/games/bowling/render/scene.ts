@@ -2,8 +2,7 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'thre
 import type { GameEvent, OwnScene, SoundCue } from '../../../core/game.ts';
 import { smooth } from '../../../core/render/figure/pose.ts';
 import { canvasTexture, matte } from '../../../core/render/kit.ts';
-import type { Mood } from '../../../core/render/player.ts';
-import { PLAYER_COLORS } from '../colors.ts';
+import { PLAYER_COLORS, type Mood } from '../../../core/render/player.ts';
 import { LANE } from '../lane.ts';
 import { SWEPT, TIMES, type BowlingView } from '../match.ts';
 import { ballMesh } from './ball.ts';
