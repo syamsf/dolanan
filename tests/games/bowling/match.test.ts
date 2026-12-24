@@ -98,7 +98,7 @@ describe('a turn', () => {
     }
   }, 20_000);
 
-  it('keeps the aim within reach, and for the next turn of the same player', () => {
+  it('keeps the aim within reach, and the place for the next turn of the same player, who then faces a full rack straight', () => {
     const m = match(twoPeople);
     aimAway(m);
     m.input(0, { kind: 'aim', move: 0, turn: 0 });
@@ -110,7 +110,29 @@ describe('a turn', () => {
     bowl(m);
     bowl(m);
     until(m, () => view(m).slot === 0 && view(m).phase === 'aim');
-    expect(view(m).aim).toEqual({ x: LIMITS.x, angle: LIMITS.angle });
+    expect(view(m).aim).toEqual({ x: LIMITS.x, angle: 0 });
+  });
+
+  it('keeps the turn for the second ball, at the pins that are left', () => {
+    const m = match(twoPeople);
+    aimAway(m);
+    m.input(0, { kind: 'aim', move: 0, turn: 0 });
+    const { angle } = view(m).aim;
+    bowl(m);
+    until(m, () => view(m).phase === 'aim');
+    expect(view(m)).toMatchObject({ slot: 0, ball: 1, aim: { angle } });
+  });
+
+  it('turns a little for a tap, and faster when the button is held', () => {
+    const after = (sec: number): number => {
+      const m = match(twoPeople);
+      m.input(0, { kind: 'aim', move: 0, turn: 1 });
+      for (let t = 0; t < sec - 1e-9; t += 1 / 60) m.step(1 / 60);
+      return view(m).aim.angle * (180 / Math.PI);
+    };
+    expect(after(0.25)).toBeGreaterThan(0.2);
+    expect(after(0.25)).toBeLessThan(0.5);
+    expect(after(0.8)).toBeGreaterThan(2.5);
   });
 
   it('lets go of the aim when the ball is thrown', () => {
@@ -327,6 +349,20 @@ describe('a throw with the phone', () => {
     expect(rolls(m, 0)).toEqual([]);
   });
 
+  it.each([{ line: 'evenly', every: 2 }, { line: 'in bursts, as over Wi-Fi', every: 8 }])('has the bowler move on without a stop while the arm is told $line', ({ every }) => {
+    const m = match(twoPeople);
+    const at: number[] = [];
+    for (let f = 0; f < 60; f++) {
+      if (f % every === 0) m.input(0, { kind: 'arm', swing: f / 60 }); // back in a second
+      m.step(1 / 60);
+      at.push(view(m).throwing ?? 0);
+    }
+    const speed = at.slice(1).map((x, i) => (x - at[i]!) * 60).slice(every + 4);
+    expect(Math.min(...speed)).toBeGreaterThan(0.3);
+    expect(Math.max(...speed)).toBeLessThan(1.7);
+    expect(at.at(-1)).toBeGreaterThan(0.65); // and is not far behind
+  });
+
   it.each([{ swing: null }, { swing: 0 }, { swing: 1 }, { swing: 1.7 }])('sends the ball at most 0.35 s after it, with the arm at $swing', ({ swing }) => {
     const m = match(twoPeople);
     if (swing !== null) m.input(0, { kind: 'arm', swing });
@@ -367,10 +403,10 @@ describe('a throw with the phone', () => {
       until(m, () => view(m).phase === 'show');
       return { speed: view(m).result!.speed, angle, x };
     };
-    const plain = ball({ dir: 100 }, { dir: 100 });
-    expect(ball({ dir: 100 }, { dir: 100, dps: 780 }).speed).toBeGreaterThan(plain.speed + 2);
-    expect(ball({ dir: 100 }, { dir: 100, twist: 80 }).x).toBeLessThan(plain.x - 0.1);
-    expect(ball({ dir: 100 }, { dir: 100, twist: -80 }).x).toBeGreaterThan(plain.x + 0.1);
+    const plain = ball({ dir: 100 }, { dir: 100, dps: 375 });
+    expect(ball({ dir: 100 }, { dir: 100, dps: 540 }).speed).toBeGreaterThan(plain.speed + 2);
+    expect(ball({ dir: 100 }, { dir: 100, dps: 375, twist: 80 }).x).toBeLessThan(plain.x - 0.1);
+    expect(ball({ dir: 100 }, { dir: 100, dps: 375, twist: -80 }).x).toBeGreaterThan(plain.x + 0.1);
     expect(ball({ dir: 100 }, { dir: 110 }).angle - plain.angle).toBeCloseTo(0.0035);
   });
 
@@ -475,7 +511,7 @@ describe('played through a session, as in the game', () => {
     s.input(0, { kind: 'arm', swing: 1 });
     for (let i = 0; i < 30; i++) s.step(1 / 60);
     expect(scene().aim.x).toBeCloseTo(0.3);
-    expect(scene().aim.angle).toBeLessThan(-0.04);
+    expect(scene().aim.angle).toBeLessThan(-0.02);
     expect(scene().throwing).toBeGreaterThan(0.8);
     s.left(0);
     s.step(1 / 60);

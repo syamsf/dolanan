@@ -62,7 +62,7 @@ export async function archeryComputer({ all, head, line }: Lines, begin: (text: 
   begin('The computer at archery');
   for (const g of games) {
     head(`${title(g.difficulty)}, ${g.length} targets, settings ${g.rules_id}`);
-    line('Average', `${g.mean} over ${g.games} ${n(g.games) === 1 ? 'game' : 'games'}${n(g.length) === 3 ? '; tuned to about 45, 60 and 75 for Easy, Normal and Hard' : ''}`);
+    line('Average', `${g.mean} over ${g.games} ${n(g.games) === 1 ? 'game' : 'games'}${n(g.length) === 3 ? '; now tuned to about 45, 70 and 80 for Easy, Normal and Hard' : ''}`);
     line('Tens', share(g.tens, g.n));
     line('Misses', share(g.misses, g.n));
   }

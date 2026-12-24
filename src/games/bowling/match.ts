@@ -51,9 +51,13 @@ const COMPUTER = { thinks: 0.9, skipFrom: 0.5 } as const;
 /** As the ball hits the pins everything on the lane slows down for a moment. */
 const IMPACT = { speed: 0.45, sec: 0.55 } as const;
 /** How fast a player steps aside, m/s, and turns, rad/s. */
-const AIMING = { move: 0.6, turn: 0.09 } as const;
-/** The bowler follows the player's arm at most this many times as fast as a throw goes by itself, and once it is let go they finish it in this long, s. */
-const FOLLOW = { rate: 2.6, finish: 0.35 } as const;
+const AIMING = { move: 0.6, turn: 0.09, /** the turn starts at this part of that for so long, s: a tap is a small step, 0.4 degrees and not 1.2 */ gently: 0.3, gentle: 0.3 } as const;
+/**
+ * The bowler follows the player's arm at most `rate` times as fast as a throw goes by itself, and once it is let go they finish it
+ * in `finish` s. The arm is told now and then, over Wi-Fi in bursts: `pull`, 1/s, is how hard they are drawn to it. Harder follows
+ * sooner, but stops and starts with each message.
+ */
+const FOLLOW = { rate: 2.6, finish: 0.35, pull: 20 } as const;
 /** Nobody throws the same ball twice: one standard deviation in direction, rad, and in speed, m/s. */
 const HAND = { angle: 0.003, speed: 0.2 } as const;
 /** How long a player's steps are remembered, s: longer than anyone at another screen can be behind. */
@@ -96,6 +100,8 @@ export class BowlingMatch implements GameMatch {
   /** Where the player's arm is, and how far into the throw the bowler has followed it, s; null when not throwing. */
   private arm: number | null = null;
   private windup: number | null = null;
+  /** How fast that goes, as many times as fast as a throw by itself. */
+  private pace = 0;
   /** The run-up: from how far into the throw, and how long it takes, s. */
   private run: { from: number; sec: number } = { from: 0, sec: TIMES.run[0] };
   private phase: Phase = 'aim';
@@ -218,6 +224,7 @@ export class BowlingMatch implements GameMatch {
     this.since = { move: 0, turn: 0 };
     this.arm = null;
     this.windup = null;
+    this.pace = 0;
   }
 
   setPaused(p: boolean): void {
@@ -272,7 +279,8 @@ export class BowlingMatch implements GameMatch {
         }
         const aim = this.aims.get(this.slot)!;
         aim.x = clamp(aim.x + this.held.move * AIMING.move * STEP, -LIMITS.x, LIMITS.x);
-        aim.angle = clamp(aim.angle + this.held.turn * AIMING.turn * STEP, -LIMITS.angle, LIMITS.angle);
+        const turning = AIMING.turn * ((this.steps - this.since.turn) * STEP <= AIMING.gentle ? AIMING.gently : 1);
+        aim.angle = clamp(aim.angle + this.held.turn * turning * STEP, -LIMITS.angle, LIMITS.angle);
         this.stood.push({ ...aim });
         if (this.stood.length > STEPS_KEPT / STEP) this.stood.shift();
         break;
@@ -297,8 +305,12 @@ export class BowlingMatch implements GameMatch {
     if (this.arm === null && this.windup === null) return;
     const to = this.arm === null ? 0 : armTime(this.arm);
     const at = this.windup ?? 0;
-    this.windup = at + clamp(to - at, -FOLLOW.rate * STEP, FOLLOW.rate * STEP);
-    if (this.arm === null && this.windup <= 0) this.windup = null;
+    const { rate, pull } = FOLLOW;
+    this.pace = clamp(this.pace + (pull * (to - at) - 2 * this.pace) * pull * STEP, -rate, rate);
+    this.windup = Math.max(0, at + this.pace * STEP);
+    if (this.arm !== null || this.windup > 0.01) return;
+    this.windup = null;
+    this.pace = 0;
   }
 
   private release(ev: GameEvent[]): void {
@@ -420,6 +432,7 @@ export class BowlingMatch implements GameMatch {
     this.turnSteps = 0;
     if (this.frame < this.cfg.length) {
       this.result = null;
+      if (this.fresh) this.aims.get(this.slot)!.angle = 0; // turned for the pins that were left, not for a full rack
       this.go('aim');
       return;
     }

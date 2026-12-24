@@ -6,11 +6,14 @@ import { EYE, type Aim } from './flight.ts';
 /** One standard deviation each: how far its hand is off, degrees, and by which part it misjudges the drop, the wind and a moving target. */
 export interface Skill { hand: number; judge: number }
 
-/** Average over 9 arrows in simulation (npm run balance:archery). */
+/**
+ * Average over 9 arrows in simulation (npm run balance:archery): 45, 70 and 80 of 90. Normal was 60, and its first player,
+ * at about 74, found it easy.
+ */
 export const ARCHERY_AI: Record<Difficulty, Skill> = {
   easy: { hand: 0.85, judge: 0.7 },
-  normal: { hand: 0.57, judge: 0.45 },
-  hard: { hand: 0.32, judge: 0.3 },
+  normal: { hand: 0.4, judge: 0.4 },
+  hard: { hand: 0.24, judge: 0.25 },
 };
 
 const DEG = 180 / Math.PI;

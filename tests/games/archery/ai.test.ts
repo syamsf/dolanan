@@ -32,6 +32,6 @@ function average(level: Difficulty, games: number): number {
   return sum / games;
 }
 
-it.each([['easy', 45], ['normal', 60], ['hard', 75]] as const)('averages on %s about %i of 90', (level, points) => {
+it.each([['easy', 45], ['normal', 70], ['hard', 80]] as const)('averages on %s about %i of 90', (level, points) => {
   expect(Math.abs(average(level, 1000) - points)).toBeLessThan(3);
 });

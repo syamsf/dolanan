@@ -190,7 +190,7 @@ Each stage ends with all tests passing and something the user can try.
 - 9 arrows as the usual game. With two people that is about four minutes.
 - One range with growing distance and wind, instead of several places.
 - The sight is exact only at 15 m; beyond that you aim higher.
-- The computer's averages: 45, 60 and 75 of 90.
+- The computer's averages: 45, 60 and 75 of 90 (since the first real games: 45, 70 and 80).
 - Kites as the hidden targets, each to be hit once in a match.
 - Another player starts at each target.
 - The usual game includes the moving target; the 40 m one comes only in a game of 4.
