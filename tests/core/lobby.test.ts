@@ -248,3 +248,38 @@ describe('Lobby, friends', () => {
     expect(l.players().map((p) => p.slot)).toEqual([0, 1]);
   });
 });
+
+describe('players at another screen', () => {
+  const seated = (): Lobby => {
+    const l = new Lobby();
+    l.setMode('versus');
+    l.join('a', 'Ann');
+    l.join('b', 'Bo', '1.6', 'tv');
+    l.setReady('a', true);
+    l.setReady('b', true);
+    return l;
+  };
+  it('can play, but not when their screen has gone', () => {
+    const l = seated();
+    expect(l.canStart().ok).toBe(true);
+    l.setDark('tv', true);
+    expect(l.canStart()).toMatchObject({ ok: false, reason: expect.stringContaining('Bo\u2019s screen is gone') });
+    l.setDark('tv', false);
+    expect(l.canStart().ok).toBe(true);
+  });
+  it('move to this screen by scanning its code', () => {
+    const l = seated();
+    l.setDark('tv', true);
+    l.join('b', 'Bo', '1.6');
+    l.setReady('b', true);
+    expect(l.players()[1]!.screen).toBeUndefined();
+    expect(l.canStart().ok).toBe(true);
+  });
+  it('cannot calibrate', () => {
+    const l = new Lobby();
+    l.setMode('calibrate');
+    l.join('b', 'Bo', '1.6', 'tv');
+    l.setReady('b', true);
+    expect(l.canStart()).toEqual({ ok: false, reason: 'Calibrate is for a player at this screen' });
+  });
+});

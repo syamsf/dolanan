@@ -87,9 +87,33 @@ export type HostToPhone =
 /** A player's learned aim directions, degrees from the phone's forward (see src/core/aim.ts). */
 export interface AimAngles { left: number; middle: number; right: number }
 
+/** The most one message to another screen may hold. */
+export const MAX_SCREEN_MSG = 64 * 1024;
+
+/**
+ * From another screen to the host, a few times a second. `s`: the time there. `at`: the newest moment of the match it has, and
+ * `late`: how late its people see the match, its own screen's delay included. Times in ms, `at` on the host's clock.
+ */
+export interface Got { type: 'got'; s: number; at: number | null; late: number }
+
+// another screen -> server; all it says after joining is `got`
+/** `id`: its own, so that it keeps its room code when it comes back. `slow`: pretend that it is far away, for a trial. */
+export interface ScreenJoin { type: 'screen'; v: number; room: string; id: string; slow?: true }
+
+// server -> another screen; what the host sends it comes unwrapped (src/core/online/messages.ts)
+export type ServerToScreen =
+  /** `room`: the code for its own phones. Said again when the host's page has been reloaded: all begins anew. */
+  | { type: 'screenJoined'; room: string }
+  /** `replaced`: the same page was opened once more, and that one goes on. */
+  | { type: 'error'; reason: 'noRoom' | 'full' | 'outdated' | 'badMessage' | 'replaced' }
+  | { type: 'ended' };
+
 // host -> server
 export type HostMsg =
-  | { type: 'host' }
+  /** `key`: a secret of this page; with it, a page that was reloaded gets its room back if other screens were there. */
+  | { type: 'host'; key?: string }
+  /** `msg`: see ToScreen in src/core/online/messages.ts */
+  | { type: 'toScreen'; screen: string; msg: object }
   | { type: 'toPhone'; clientId: string | '*'; msg: HostToPhone }
   /** `phoneId`: the calibrated phone, so the run is stored with its player (absent for a keyboard player). */
   | { type: 'saveCalibration'; game: string; data: unknown; phoneId?: string }
@@ -102,8 +126,12 @@ export type HostMsg =
 // server -> host
 export type ServerToHost =
   | { type: 'roomCreated'; room: string }
-  /** `app`: the version of the phone's app, when it says so */
-  | { type: 'phoneJoined'; clientId: string; name: string; app?: string }
+  /** `app`: the version of the phone's app, when it says so; `screen`: the other screen whose code it used; `ready`: it was so before the page was reloaded */
+  | { type: 'phoneJoined'; clientId: string; name: string; app?: string; screen?: string; ready?: true }
+  /** Another screen is there, with this code for its phones; or not any more. */
+  | { type: 'screenJoined'; screen: string; room: string }
+  | { type: 'screenLeft'; screen: string }
+  | { type: 'fromScreen'; screen: string; msg: Got }
   | { type: 'phoneLeft'; clientId: string }
   | { type: 'fromPhone'; clientId: string; msg: PhoneMsg }
   /** `stored`: whether the run also went into the database (absent when the relay has none). */
@@ -136,6 +164,8 @@ const MAX_TRACE = 600;
 const DBG_NUMS = ['peak', 'tilt', 'faceElev', 'elev', 'zHeading', 'zHoriz', 'faceAt', 'travel', 'tipDir', 'fwd', 'rise'] as const;
 const GAME_ID = /^[a-z0-9-]{1,32}$/;
 const CLIENT_ID = /^[A-Za-z0-9-]{1,64}$/;
+const ROOM = /^[A-Z]{4}$/;
+const HOST_KEY = /^[A-Za-z0-9-]{16,64}$/;
 
 type Obj = Record<string, unknown>;
 
@@ -215,6 +245,20 @@ function hostToPhone(v: unknown): HostToPhone | null {
   }
 }
 
+export function parseScreenJoin(raw: string): ScreenJoin | null {
+  const m = parseObj(raw);
+  if (m?.type !== 'screen' || !num(m.v) || !str(m.room) || !str(m.id)) return null;
+  const room = m.room.trim().toUpperCase();
+  if (!ROOM.test(room) || !CLIENT_ID.test(m.id)) return null;
+  return { type: 'screen', v: m.v, room, id: m.id, ...(m.slow === true ? { slow: true } : {}) };
+}
+
+export function parseGot(raw: string): Got | null {
+  const m = parseObj(raw);
+  if (m?.type !== 'got' || !num(m.s) || !(m.at === null || num(m.at)) || !num(m.late)) return null;
+  return { type: 'got', s: m.s, at: m.at, late: m.late };
+}
+
 export function parsePhoneMsg(raw: string): PhoneMsg | null {
   const m = parseObj(raw);
   if (!m) return null;
@@ -222,7 +266,7 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
     case 'join': {
       if (!num(m.v) || !str(m.room) || !str(m.name) || !str(m.clientId)) return null;
       const room = m.room.trim().toUpperCase();
-      if (!/^[A-Z]{4}$/.test(room) || !CLIENT_ID.test(m.clientId)) return null;
+      if (!ROOM.test(room) || !CLIENT_ID.test(m.clientId)) return null;
       const device = parseDevice(m.device);
       return { type: 'join', v: m.v, room, name: m.name.trim().slice(0, 12), clientId: m.clientId, ...(device ? { device } : {}) };
     }
@@ -298,7 +342,11 @@ function aimAngles(v: unknown): AimAngles | null {
 export function parseHostMsg(raw: string): HostMsg | null {
   const m = parseObj(raw);
   if (!m) return null;
-  if (m.type === 'host') return { type: 'host' };
+  if (m.type === 'host') return { type: 'host', ...(str(m.key) && HOST_KEY.test(m.key) ? { key: m.key } : {}) };
+  if (m.type === 'toScreen') {
+    if (!str(m.screen) || !CLIENT_ID.test(m.screen) || raw.length > MAX_SCREEN_MSG) return null;
+    return m.msg !== null && typeof m.msg === 'object' && !Array.isArray(m.msg) ? { type: 'toScreen', screen: m.screen, msg: m.msg } : null;
+  }
   if (m.type === 'toPhone') {
     if (!str(m.clientId) || !m.clientId) return null;
     const msg = hostToPhone(m.msg);

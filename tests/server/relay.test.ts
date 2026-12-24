@@ -1,6 +1,6 @@
 import { MATCH_ID, save, shot, thrown } from '../shared/matchData.ts';
-import { describe, it, expect } from 'vitest';
-import { CalibrationFullError, Relay, SAVE_INTERVAL_MS, makeRoomCode, type Conn } from '../../server/relay';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { CalibrationFullError, HOST_BACK_MS, Relay, SAVE_INTERVAL_MS, makeRoomCode, type Conn } from '../../server/relay';
 import type { Store } from '../../server/db';
 
 class FakeConn implements Conn {
@@ -528,5 +528,184 @@ describe('Relay with the database', () => {
     await flush();
     expect(phone.last()).toEqual({ type: 'error', reason: 'badMessage' });
     expect(calls).toEqual([]);
+  });
+});
+
+describe('other screens', () => {
+  const KEY = 'a-secret-of-this-page';
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** A room HOST; other screens get SCRA, SCRB ... */
+  function room(key: string | null = KEY) {
+    const relay = new Relay({ makeCode: makeCodes('HOST', 'SCRA', 'SCRB', 'SCRC', 'SCRD') });
+    const says = (c: Conn, m: object): void => relay.onMessage(c, JSON.stringify(m));
+    const host = new FakeConn('h');
+    says(host, { type: 'host', ...(key ? { key } : {}) });
+    const screen = (id: string, o: object = {}): FakeConn => {
+      const c = new FakeConn(`${id}-${Math.random()}`);
+      says(c, { type: 'screen', v: 4, room: 'HOST', id, ...o });
+      return c;
+    };
+    const phone = (code: string, clientId: string): FakeConn => {
+      const c = new FakeConn(`${clientId}-${Math.random()}`);
+      join(relay, c, code, clientId);
+      return c;
+    };
+    return { relay, host, says, screen, phone };
+  }
+
+  it('get a code of their own, and the phones that use it play in the same room', () => {
+    const { host, says, screen, phone } = room();
+    const tv = screen('tv');
+    expect(tv.last()).toEqual({ type: 'screenJoined', room: 'SCRA' });
+    expect(host.last()).toEqual({ type: 'screenJoined', screen: 'tv', room: 'SCRA' });
+    const p = phone('SCRA', 'c1');
+    expect(p.last()).toEqual({ type: 'joined', room: 'SCRA' });
+    expect(host.last()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann', screen: 'tv' });
+    says(p, { type: 'swing', t: 1, power: 1, side: 'fore', shot: 'flat' });
+    expect(host.last()).toMatchObject({ type: 'fromPhone', clientId: 'c1' });
+    says(host, { type: 'toScreen', screen: 'tv', msg: { type: 'moment', at: 5, view: { a: { $map: [[0, 1]] } } } });
+    expect(tv.last()).toEqual({ type: 'moment', at: 5, view: { a: { $map: [[0, 1]] } } });
+  });
+
+  it('may say what they have got, and nothing else', () => {
+    const { host, says, screen } = room();
+    const tv = screen('tv');
+    says(tv, { type: 'got', s: 1, at: null, late: 120 });
+    expect(host.last()).toEqual({ type: 'fromScreen', screen: 'tv', msg: { type: 'got', s: 1, at: null, late: 120 } });
+    const n = host.sent.length;
+    for (const m of [
+      { type: 'host' }, { type: 'toPhone', clientId: '*', msg: { type: 'ping', id: 1, h0: 1 } }, { type: 'loadAim', game: 'tennis', phoneId: 'c1' },
+      { type: 'saveCalibration', game: 'tennis', data: {} }, { type: 'toScreen', screen: 'tv', msg: {} }, { type: 'ready' }, { type: 'swing', t: 1, power: 1, side: 'fore', shot: 'flat' },
+      { type: 'join', v: 4, room: 'HOST', name: 'x', clientId: 'x' }, { type: 'screen', v: 4, room: 'HOST', id: 'other' }, { type: 'got', s: 'x', at: 1, late: 1 },
+    ]) {
+      says(tv, m);
+      expect(tv.last()).toEqual({ type: 'error', reason: 'badMessage' });
+    }
+    expect(host.sent.length).toBe(n);
+  });
+
+  it('are three at most, and need the right code and version', () => {
+    const { relay, screen } = room();
+    ['a', 'b', 'c'].forEach((id) => expect(screen(id).last().type).toBe('screenJoined'));
+    expect(screen('d').last()).toEqual({ type: 'error', reason: 'full' });
+    const c = new FakeConn('x');
+    relay.onMessage(c, JSON.stringify({ type: 'screen', v: 4, room: 'NONE', id: 'x' }));
+    expect(c.last()).toEqual({ type: 'error', reason: 'noRoom' });
+    expect(screen('e', { v: 3 }).last()).toEqual({ type: 'error', reason: 'outdated', v: 4 });
+  });
+
+  it('keep their code and their phones when they go and come back', () => {
+    const { relay, host, screen, phone, says } = room();
+    const tv = screen('tv');
+    const p = phone('SCRA', 'c1');
+    relay.onClose(tv);
+    expect(host.last()).toEqual({ type: 'screenLeft', screen: 'tv' });
+    says(p, { type: 'ready' });
+    expect(host.last()).toMatchObject({ type: 'fromPhone', clientId: 'c1' });
+    expect(screen('tv').last()).toEqual({ type: 'screenJoined', room: 'SCRA' });
+    expect(host.last()).toEqual({ type: 'screenJoined', screen: 'tv', room: 'SCRA' });
+  });
+
+  it('a page opened twice replaces the first, whose going then means nothing', () => {
+    const { relay, host, screen } = room();
+    const first = screen('tv');
+    screen('tv');
+    expect(first.last()).toEqual({ type: 'error', reason: 'replaced' }); // so that it does not come back and throw out the second
+    expect(first.closed).toBe(true);
+    relay.onClose(first);
+    expect(host.last().type).toBe('screenJoined');
+  });
+
+  it('stay with their phones when the host\u2019s page is reloaded', () => {
+    const { relay, host, says, screen, phone } = room();
+    const tv = screen('tv');
+    const p = phone('SCRA', 'c1');
+    says(p, { type: 'ready' });
+    const near = phone('HOST', 'c2');
+    relay.onClose(host);
+    vi.advanceTimersByTime(HOST_BACK_MS - 1000);
+    const again = new FakeConn('h2');
+    says(again, { type: 'host', key: KEY });
+    expect(again.sent).toEqual([
+      { type: 'roomCreated', room: 'HOST' },
+      { type: 'screenJoined', screen: 'tv', room: 'SCRA' },
+      { type: 'phoneJoined', clientId: 'c1', name: 'Ann', screen: 'tv', ready: true },
+      { type: 'phoneJoined', clientId: 'c2', name: 'Ann' },
+    ]);
+    expect(tv.last()).toEqual({ type: 'screenJoined', room: 'SCRA' });
+    vi.advanceTimersByTime(HOST_BACK_MS * 2);
+    expect([p, near].some((c) => c.sent.some((m) => m.reason === 'hostLeft'))).toBe(false);
+  });
+
+  it('are named to a reloaded host also while they are away, as their phones are', () => {
+    const { relay, host, says, screen, phone } = room();
+    const tv = screen('tv');
+    phone('SCRA', 'c1');
+    relay.onClose(tv);
+    relay.onClose(host);
+    const again = new FakeConn('h2');
+    says(again, { type: 'host', key: KEY });
+    expect(again.sent.map((m) => m.type)).toEqual(['roomCreated', 'screenJoined', 'screenLeft', 'phoneJoined']);
+  });
+
+  it('nor anyone else can bring the server down with a strange message', () => {
+    const { relay, host, screen } = room();
+    const tv = screen('tv');
+    const stranger = new FakeConn('s');
+    const deep = '['.repeat(20_000) + ']'.repeat(20_000);
+    for (const raw of ['{"type":{"toString":0,"valueOf":0}}', '{"type":["join"]}', 'null', '[]', '7', '"join"', deep, `{"type":"join","v":4,"room":${deep}}`]) {
+      expect(() => relay.onMessage(stranger, raw)).not.toThrow();
+      expect(stranger.last()).toEqual({ type: 'error', reason: 'badMessage' });
+    }
+    expect(() => relay.onMessage(host, `{"type":"toScreen","screen":"tv","msg":{"a":${deep}}}`)).not.toThrow();
+    expect(() => relay.onMessage(host, `{"type":"saveCalibration","game":"tennis","data":{"a":${deep}}}`)).not.toThrow();
+    expect(tv.last().type).toBe('screenJoined');
+  });
+
+  it('are told that the game has ended when the host stays away, or comes back as someone else', () => {
+    const { relay, host, says, screen, phone } = room();
+    const tv = screen('tv');
+    const p = phone('SCRA', 'c1');
+    relay.onClose(host);
+    const other = new FakeConn('h2');
+    says(other, { type: 'host', key: 'another-secret-of-a-page' });
+    expect(other.last()).toEqual({ type: 'roomCreated', room: 'SCRB' });
+    vi.advanceTimersByTime(HOST_BACK_MS + 1);
+    expect(tv.last()).toEqual({ type: 'ended' });
+    expect(p.last()).toEqual({ type: 'error', reason: 'hostLeft' });
+    expect(relay.roomCount()).toBe(1);
+    says(host, { type: 'host', key: KEY });
+    expect(phone('SCRA', 'c1').last().type).toBe('error');
+  });
+
+  it('are what a room waits for: without any it ends at once', () => {
+    const { relay, host, phone } = room();
+    const p = phone('HOST', 'c1');
+    relay.onClose(host);
+    expect(p.last()).toEqual({ type: 'error', reason: 'hostLeft' });
+    expect(relay.roomCount()).toBe(0);
+  });
+
+  it('can be made to look far away, with their phones and nobody else', () => {
+    const { host, says, screen, phone } = room();
+    const tv = screen('tv', { slow: true });
+    expect(tv.sent).toEqual([]);
+    vi.advanceTimersByTime(200);
+    expect(tv.last()).toEqual({ type: 'screenJoined', room: 'SCRA' });
+    const far = phone('SCRA', 'c1');
+    const near = phone('HOST', 'c2');
+    vi.advanceTimersByTime(200);
+    const n = host.sent.length;
+    says(near, { type: 'ready' });
+    expect(host.sent.length).toBe(n + 1);
+    says(far, { type: 'ready' });
+    expect(host.sent.length).toBe(n + 1);
+    vi.advanceTimersByTime(200);
+    expect(host.sent.length).toBe(n + 2);
+    says(host, { type: 'toPhone', clientId: '*', msg: { type: 'ping', id: 1, h0: 1 } });
+    expect(near.last().type).toBe('ping');
+    expect(far.last().type).toBe('joined');
   });
 });

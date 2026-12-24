@@ -19,7 +19,7 @@ export class Callouts {
    * One frame's events: the message to show, or null. `atServe`: the match now waits for a serve.
    * `solo`: one player against the AI, so points are told from their side (team A).
    */
-  take(events: GameEvent[], atServe: boolean, solo: boolean): Callout | null {
+  take(events: readonly GameEvent[], atServe: boolean, solo: boolean): Callout | null {
     let toast: string | null = null;
     let point: Callout | null = null;
     for (const e of events) {

@@ -20,6 +20,8 @@ export const MATCH = {
   paused_s: 'num', fps_median: 'num?', /** of the slowest 5% of frames */ fps_low: 'num?',
   /** the screen delay setting, already taken off every timing_ms; null in matches from before it */
   screen_delay_ms: 'num?',
+  /** someone played at another screen; null in matches from before that */
+  online: 'bool?',
 } as const satisfies Columns;
 
 export const PLAYER = {
@@ -31,6 +33,8 @@ export const PLAYER = {
   felt: 'word?',
   /** their own score, in a sport played each for themselves */
   total: 'int?',
+  /** at another screen: how late they usually saw the match, already taken off every timing_ms */
+  seen_late_ms: 'num?',
 } as const satisfies Columns;
 
 export const POINT = {

@@ -3,6 +3,8 @@ import type { Lane } from './aim.ts';
 import type { Object3D } from 'three';
 import type { Calibration } from './calibration.ts';
 import type { MatchLog } from './matchlog.ts';
+import type { SceneBlend } from './online/blend.ts';
+import type { Reach } from './reach.ts';
 import type { Difficulty } from './types.ts';
 import type { Vec3 } from './vec.ts';
 
@@ -48,7 +50,7 @@ export type CourtInput =
 /** What a sport of aiming first and then throwing is played with. */
 export type LaneInput =
   /** Step sideways and turn, + = right; goes on until the next one says otherwise. */
-  | { kind: 'aim'; move: -1 | 0 | 1; turn: -1 | 0 | 1 }
+  | { kind: 'aim'; move: -1 | 0 | 1; turn: -1 | 0 | 1; /** how long before now */ ageSec?: number }
   /** `power`: 0..1. `curve`: from -1, to the right, to 1, to the left. */
   | { kind: 'throw'; power: number; curve: number }
   /** How far the player's own arm is, for the one on screen: 0 ready, 1 fully back, towards 2 swinging forward; null = not throwing. */
@@ -163,6 +165,8 @@ export interface GameMatch {
   step(dt: number, nowMs?: number): GameEvent[];
   setPaused(p: boolean): void;
   setController(slot: number, c: 'human' | 'ai'): void;
+  /** What lies between the player in `slot` and the match; until it is said, `screenDelay` and nothing else. */
+  setReach?(slot: number, r: Reach): void;
   /** The match is over or dropped: let go of what it holds outside JavaScript's own memory. */
   dispose?(): void;
 }
@@ -223,6 +227,8 @@ export interface Game {
   serve: 'toss' | 'swing';
   createMatch(cfg: GameConfig): GameMatch;
   createScene(): GameScene;
+  /** GameView.scene between two moments, for a screen that is sent only some of them. */
+  blend: SceneBlend;
   createBoard?(): GameBoard;
   /** The phone shows a drop-shot button. */
   dropShot?: true;

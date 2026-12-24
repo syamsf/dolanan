@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS matches (
   game_version text,
 ${columns(MATCH)}
 );
-ALTER TABLE matches ADD COLUMN IF NOT EXISTS screen_delay_ms double precision;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS screen_delay_ms double precision, ADD COLUMN IF NOT EXISTS online boolean;
 CREATE INDEX IF NOT EXISTS matches_started ON matches (started_at);
 CREATE TABLE IF NOT EXISTS match_players (
   match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
@@ -30,7 +30,7 @@ ${columns(PLAYER)},
   PRIMARY KEY (match_id, slot),
   FOREIGN KEY (phone_id) REFERENCES players ON DELETE SET NULL
 );
-ALTER TABLE match_players ADD COLUMN IF NOT EXISTS total integer;
+ALTER TABLE match_players ADD COLUMN IF NOT EXISTS total integer, ADD COLUMN IF NOT EXISTS seen_late_ms double precision;
 CREATE INDEX IF NOT EXISTS match_players_phone ON match_players (phone_id);
 CREATE TABLE IF NOT EXISTS points (
   match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
@@ -58,13 +58,14 @@ ${columns(ARROW)},
 );
 -- Each player's side of each match. \`who\` tells two phones with one name apart; every keyboard player is 'keyboard'.
 -- In solo 2v2 one phone has two slots: \`main\` is true for only one of them, for counting matches.
--- \`level\` is the AI level they played against, or 'people' when someone was on the other side.
+-- \`level\` is the AI level they played against, or 'people' when someone was on the other side;
+-- a match with another screen is kept apart, as in 'normal online'.
 DROP VIEW IF EXISTS player_shots;
 DROP VIEW IF EXISTS player_matches;
 CREATE VIEW player_matches AS
 SELECT mp.match_id, mp.slot, mp.team, mp.kind AS player, CASE mp.kind WHEN 'phone' THEN COALESCE(mp.phone_id, 'removed') ELSE mp.kind END AS who,
        m.game, m.mode, m.length, m.difficulty, left(md5(m.rules::text), 6) AS rules_id, m.game_version, m.started_at, m.ended, m.winner,
-       CASE WHEN EXISTS (SELECT 1 FROM match_players o WHERE o.match_id = mp.match_id AND o.team <> mp.team AND o.kind <> 'ai') THEN 'people' ELSE m.difficulty END AS level,
+       CASE WHEN EXISTS (SELECT 1 FROM match_players o WHERE o.match_id = mp.match_id AND o.team <> mp.team AND o.kind <> 'ai') THEN 'people' ELSE m.difficulty || CASE WHEN m.online THEN ' online' ELSE '' END END AS level,
        mp.disconnects, mp.felt, m.fps_median, m.fps_low, m.screen_delay_ms, m.mode <> 'solo2v2' OR mp.slot <> 1 AS main
 FROM match_players mp JOIN matches m ON m.id = mp.match_id;
 -- Every shot with its match, player and point, for the report and for your own questions. \`won\`: their side won the point.

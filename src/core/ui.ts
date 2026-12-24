@@ -75,6 +75,8 @@ export function messageView(text: string): HTMLElement {
 
 // ---- lobby ------------------------------------------------------------------
 
+export const MODE_NAME: Record<Mode, string> = { solo: 'Solo', solo2: 'Solo 2v2', versus: 'Versus', doubles: 'Doubles', friends: 'Friends', calibrate: 'Calibrate' };
+
 export interface LobbyModel {
   room: string | null;
   url: string | null;
@@ -103,6 +105,9 @@ export interface LobbyModel {
   note: string | null;
   /** The screen delay setting, ms. */
   screenDelay: number;
+  /** What to open for another screen, and how many there are. */
+  screenUrl: string | null;
+  screens: number;
 }
 
 export interface LobbyHandlers {
@@ -115,6 +120,67 @@ export interface LobbyHandlers {
   onStart(): void;
 }
 
+/** How late the screen shows the picture, with buttons to change it. */
+function delayField(onChange: (ms: number) => void, also: HTMLElement[] = []): { node: HTMLElement; set(ms: number): void } {
+  let now = 0;
+  const less = button('\u2212', () => onChange(now - SCREEN_DELAY.step));
+  const more = button('+', () => onChange(now + SCREEN_DELAY.step));
+  less.setAttribute('aria-label', 'Less screen delay');
+  more.setAttribute('aria-label', 'More screen delay');
+  const text = el('div', 'delay-value');
+  const node = el('div', 'field', '', [el('div', 'field-title', 'Screen'), el('div', 'seg delay', '', [less, text, more, ...also])]);
+  return {
+    node,
+    set(ms) {
+      now = ms;
+      text.textContent = `${ms} ms late`;
+      less.disabled = ms <= 0;
+      more.disabled = ms >= SCREEN_DELAY.max;
+    },
+  };
+}
+
+export interface FriendModel {
+  /** The code for the phones at this screen, and where it leads. */
+  room: string | null;
+  url: string | null;
+  qr: string | null;
+  players: readonly { name: string; slot: number; here: boolean }[];
+  line: string;
+  screenDelay: number;
+}
+
+/** The lobby at another screen: its own code to scan, and what is about to be played. The rest is up to the host. */
+export function friendView(onScreenDelay: (ms: number) => void): { root: HTMLElement; update(m: FriendModel): void } {
+  const qr = el('img', 'qr');
+  qr.alt = 'QR code to join';
+  const code = el('div', 'room-code', '\u2026');
+  const url = el('div', 'url');
+  const players = el('div', 'slots');
+  const line = el('div', 'line');
+  const delay = delayField(onScreenDelay);
+  const root = el('div', 'panel lobby', '', [
+    el('div', 'join', '', [el('div', 'field-title', 'Scan with your phone'), qr, url, el('div', 'field-title', 'Room'), code]),
+    el('div', 'setup', '', [line, players, delay.node, el('div', 'reason', 'Waiting for the host to start\u2026')]),
+  ]);
+  return {
+    root,
+    update(m) {
+      if (m.qr && qr.src !== m.qr) qr.src = m.qr;
+      qr.hidden = !m.qr;
+      code.textContent = m.room ?? '\u2026';
+      url.textContent = m.url ?? '';
+      line.textContent = m.line;
+      players.replaceChildren(...m.players.filter((p) => p.slot >= 0).map((p) => {
+        const card = el('div', 'slot slot-human', '', [el('div', 'slot-team', p.here ? 'At this screen' : 'At another screen'), el('div', 'slot-name', p.name)]);
+        card.style.borderColor = TEAM_COLORS[p.slot < 2 ? 0 : 1];
+        return card;
+      }));
+      delay.set(m.screenDelay);
+    },
+  };
+}
+
 /**
  * The lobby. Its controls are built once and updated in place, so a click is never lost to a
  * rebuild; only the slot cards (which hold no buttons) are re-created, and only when they change.
@@ -124,28 +190,21 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   qr.alt = 'QR code to join';
   const code = el('div', 'room-code', '\u2026');
   const url = el('div', 'url', 'Creating room\u2026');
-  const join = el('div', 'join', '', [el('div', 'field-title', 'Scan to join'), qr, url, el('div', 'field-title', 'Room'), code]);
+  const others = el('div', 'others');
+  const join = el('div', 'join', '', [el('div', 'field-title', 'Scan to join'), qr, url, el('div', 'field-title', 'Room'), code, others]);
 
   const cards = el('div', 'slots');
   const bench = el('div', 'bench');
-  const mode = segmented<Mode>('Mode', [['solo', 'Solo'], ['solo2', 'Solo 2v2'], ['versus', 'Versus'], ['doubles', 'Doubles'], ['friends', 'Friends'], ['calibrate', 'Calibrate']], h.onMode);
+  const mode = segmented<Mode>('Mode', Object.entries(MODE_NAME) as [Mode, string][], h.onMode);
   const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
   const game = el('div', 'seg-slot');
   const lengthSlot = el('div', 'seg-slot');
-  let delayNow = 0;
-  const less = button('\u2212', () => h.onScreenDelay(delayNow - SCREEN_DELAY.step));
-  const more = button('+', () => h.onScreenDelay(delayNow + SCREEN_DELAY.step));
-  less.setAttribute('aria-label', 'Less screen delay');
-  more.setAttribute('aria-label', 'More screen delay');
-  const delayText = el('div', 'delay-value');
-  const delay = el('div', 'field', '', [
-    el('div', 'field-title', 'Screen'), el('div', 'seg delay', '', [less, delayText, more, button('Measure', h.onMeasure)]),
-  ]);
+  const delay = delayField(h.onScreenDelay, [button('Measure', h.onMeasure)]);
   const start = button('Start match', h.onStart, 'btn primary big');
   const reason = el('div', 'reason');
   const hint = el('div', 'hint');
   const setup = el('div', 'setup', '', [
-    game, cards, bench, mode.node, ai.node, lengthSlot, delay, start, reason,
+    game, cards, bench, mode.node, ai.node, lengthSlot, delay.node, start, reason,
     hint,
   ]);
   const root = el('div', 'panel lobby', '', [join, setup]);
@@ -160,6 +219,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     qr.hidden = !m.qr;
     code.textContent = m.room ?? '\u2026';
     url.textContent = m.url ?? 'Creating room\u2026';
+    others.textContent = m.screens > 0 ? (m.screens === 1 ? '1 other screen is connected' : `${m.screens} other screens are connected`) : m.screenUrl ? `Another screen? Open ${m.screenUrl} on it` : '';
 
     const key = JSON.stringify([m.slots, m.each, m.colors]);
     if (key !== cardsKey) {
@@ -169,7 +229,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
         const card = el('div', `slot slot-${s.kind}${s.connected ? '' : ' gone'}`, '', [
           el('div', 'slot-team', m.each ? `Player ${i + 1}` : `${s.team === 0 ? 'A' : 'B'} \u00b7 P${s.slot + 1}`),
           el('div', 'slot-name', s.label, s.kind === 'human' ? [dot(s.latency)] : []),
-          ...(s.kind === 'human' && !s.ready ? [el('div', 'slot-setup', 'Setting up\u2026')] : []),
+          ...(s.kind === 'human' && !s.ready ? [el('div', 'slot-setup', 'Setting up\u2026')] : s.elsewhere ? [el('div', 'slot-setup', s.elsewhere)] : []),
         ]);
         card.style.borderColor = m.colors?.[s.slot] ?? TEAM_COLORS[s.team];
         return card;
@@ -200,11 +260,8 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     mode.show('friends', m.each);
     mode.set(m.mode);
     ai.set(m.difficulty);
-    delayNow = m.screenDelay;
-    delayText.textContent = `${m.screenDelay} ms late`;
-    less.disabled = m.screenDelay <= 0;
-    more.disabled = m.screenDelay >= SCREEN_DELAY.max;
-    delay.hidden = m.mode === 'calibrate' || m.each; // it is about timing in a match only
+    delay.set(m.screenDelay);
+    delay.node.hidden = m.mode === 'calibrate' || m.each; // it is about timing in a match only
     start.textContent = m.mode === 'calibrate' ? 'Start calibration' : 'Start match';
     start.disabled = !m.canStart.ok;
     reason.textContent = m.note ?? (m.canStart.ok ? '' : (m.canStart.reason ?? ''));
@@ -440,7 +497,7 @@ export class Hud {
     if (this.rally.textContent !== text) this.rally.textContent = text;
   }
 
-  setChips(chips: Chip[]): void {
+  setChips(chips: readonly Chip[]): void {
     const key = JSON.stringify(chips);
     if (key === this.chipKey) return;
     this.chipKey = key;
@@ -493,7 +550,7 @@ export class Hud {
  * the match just played, such as that it was not saved; empty for nothing.
  */
 export function resultsView(
-  winner: string, score: string | Standing[], onAgain: (() => void) | null, colors?: readonly string[],
+  winner: string, score: string | readonly Standing[], onAgain: (() => void) | null, colors?: readonly string[],
 ): { root: HTMLElement; note: (text: string) => void } {
   const note = el('p', 'note');
   const kids: Node[] = [el('h1', '', winner), typeof score === 'string' ? el('p', 'big', score) : el('div', 'standings', '', score.map((p) => {

@@ -1,5 +1,6 @@
 import type { BowTurn, HostToPhone, LaneTurn } from '../shared/protocol.ts';
 import { slotsOf, TEAM_NAME, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput } from './game.ts';
+import type { Reach } from './reach.ts';
 import { Takeover } from './takeover.ts';
 
 export type PhoneState = Extract<HostToPhone, { type: 'state' }>;
@@ -109,6 +110,11 @@ export class MatchSession {
 
   private setController(slot: number, c: 'human' | 'ai'): void {
     for (const s of this.slots) if (this.phoneSlot(s) === slot) this.match.setController(s, c);
+  }
+
+  /** How far the phone in `slot` and its player are from the match. */
+  setReach(slot: number, r: Reach): void {
+    for (const s of this.slots) if (this.phoneSlot(s) === slot) this.match.setReach?.(s, r);
   }
 
   /** The phone holding `slot` disconnected. */

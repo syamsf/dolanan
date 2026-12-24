@@ -1,8 +1,9 @@
 import { slotsOf, type ArrowFacts, type ArrowPhone, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput } from '../../core/game.ts';
 import { LEAST_PULL } from '../../core/bowHand.ts';
+import type { Reach } from '../../core/reach.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { teamOf } from '../../core/tally.ts';
-import { v3, type Vec3 } from '../../core/vec.ts';
+import { add, scale, v3, type Vec3 } from '../../core/vec.ts';
 import { aimFor, ARCHERY_AI } from './ai.ts';
 import { ARROWS, centreAt, course, crossing, shoot, type Hit, type Target } from './course.ts';
 import { hitsKite, kitesOf } from './kites.ts';
@@ -93,7 +94,9 @@ export class ArcheryMatch implements GameMatch {
   private heldFor = { x: 0, y: 0 };
   /** The computer's aim for its next arrow. */
   private plan: Aim | null = null;
-  private shot: { arrow: Arrow; hit: Hit | null; kite: boolean; end: number; pos: Vec3; facts: ArrowFacts } | null = null;
+  /** `bend`: how far the target will have moved on from where it was hit, for a player who saw it late. */
+  private shot: { arrow: Arrow; hit: Hit | null; kite: boolean; end: number; pos: Vec3; bend: Vec3; facts: ArrowFacts } | null = null;
+  private readonly reach = new Map<number, Reach>();
   private stuck: Stuck[] = [];
   private lost: Lost[] = [];
   private result: Result | null = null;
@@ -132,6 +135,16 @@ export class ArcheryMatch implements GameMatch {
     } else if (i.kind === 'loose') this.loose(clamp(i.pull, 0, 1), turned(i.yaw, i.pitch), i.phone);
   }
 
+  setReach(slot: number, r: Reach): void {
+    this.reach.set(slot, r);
+  }
+
+  /** How long ago a player at another screen saw the target that they shot at, s. */
+  private seenAgo(phone: ArrowPhone | null): number {
+    const r = this.reach.get(this.slot);
+    return r?.waits && this.ctrl[this.slot] === 'human' ? r.delay + Math.min(phone?.ageSec ?? 0, r.transit) : 0;
+  }
+
   /** Only a key that goes down in one's own turn pulls the string: one held since before was meant for something else. */
   private press(slot: number, { x, y, pull }: Keys): void {
     const was = this.keys.get(slot)!;
@@ -157,17 +170,19 @@ export class ArcheryMatch implements GameMatch {
       return;
     }
     const arrow: Arrow = { aim, pull, wind: this.wind };
-    const hit = shoot(arrow, this.spec, this.clock);
+    const clock = this.clock - this.seenAgo(phone);
+    const hit = shoot(arrow, this.spec, clock);
     const kite = this.kites[this.target]; // never behind the target, so an arrow has one or the other
     const at = hit?.t ?? (kite ? hitsKite(arrow, kite) : null);
     const end = at !== null ? { t: at, pos: placeAt(arrow, at) } : landing(arrow);
     const hitKite = !hit && at !== null;
-    const past = hit ?? (hitKite ? null : crossing(arrow, this.spec, this.clock));
+    const past = hit ?? (hitKite ? null : crossing(arrow, this.spec, clock));
     const facts: ArrowFacts = {
       slot: this.slot, ai: this.ctrl[this.slot] === 'ai', target: this.target + 1, arrow: this.arrow + 1, dist: this.spec.dist, moving: this.spec.sway > 0, wind: this.wind,
       ...aim, pull, dx: past?.dx ?? null, dy: past?.dy ?? null, points: hitKite ? 10 : hit?.points ?? 0, kite: hitKite, phone,
     };
-    this.shot = { arrow, hit, kite: hitKite, end: end.t, pos: end.pos, facts };
+    const bend = hit ? add(centreAt(this.spec, this.clock + end.t), scale(centreAt(this.spec, clock + end.t), -1)) : v3(0, 0, 0);
+    this.shot = { arrow, hit, kite: hitKite, end: end.t, pos: end.pos, bend, facts };
     this.go('fly');
     this.aim = aim; // stays, for the camera and the figure to follow
     this.told = false;
@@ -358,7 +373,7 @@ export class ArcheryMatch implements GameMatch {
       target: this.target, arrow: this.arrow, targetCount: this.targets.length,
       spec: this.spec, centre: centreAt(this.spec, clock), wind: this.wind,
       aim: this.aim, pull: this.pull,
-      flying: shot && { pos: placeAt(shot.arrow, at!), way: wayAt(shot.arrow, at!), kite: shot.kite },
+      flying: shot && { pos: add(placeAt(shot.arrow, at!), scale(shot.bend, at! / shot.end)), way: wayAt(shot.arrow, at!), kite: shot.kite },
       kite: kite && { pos: kite, hit: this.result?.kite ? t : null },
       stuck: this.stuck, lost: this.lost, scores: this.scores, result: this.result, winners,
     };

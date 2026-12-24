@@ -190,6 +190,26 @@ side against the computer, the screen stays whole and shows the court from behin
 - **Look around.** Not everything worth points is on the target.
 - **Skip** on the phone shows the result of the computer's turn at once.
 
+## A second screen
+
+Two rooms, or two people who each want their own picture: open the address that stands under the room code in
+the lobby (`http://192.168.1.20:5173/?room=ABCD`) on another computer or TV in the same Wi-Fi network, and press Start.
+Up to three more screens can join.
+
+- **Each screen has its own code.** Scan the one on the screen you look at. The game then knows where you
+  sit, and shows your side of the court there. All four sports work.
+- **One laptop runs the match.** Pick the game and press Start match there. The other screens show the
+  match 0.1 to 0.3 s later, and their players are judged by what they saw.
+- **The ball waits.** When someone at another screen has to hit, the ball stands still for a moment on the
+  laptop, until their swing has had time to arrive.
+- **Lost a screen?** It comes back by itself, also after a reload. After 3 s without it the match waits for its players,
+  and then the AI takes over, as with a lost phone.
+
+To feel what a friend over the internet will feel, add `&line=slow` to the address on the other screen. It
+makes that screen and its phones as late as a real internet line.
+
+This is for your own Wi-Fi only. Never put `npm run dev` on the internet: it can show the files of this folder.
+
 ## Match data
 
 With the database running (`npm run db:up`), every match someone plays is stored on this laptop: the

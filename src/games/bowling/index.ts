@@ -1,7 +1,9 @@
 import type { Game, GameRules } from '../../core/game.ts';
+import type { SceneBlend } from '../../core/online/blend.ts';
 import { PLAYER_COLORS } from '../../core/render/player.ts';
 import { BOWL_AI } from './ai.ts';
 import { FIT } from './arm.ts';
+import { blendBowling } from './blend.ts';
 import { createBowlingBoard } from './board.ts';
 import { LIMITS, loadPhysics } from './lane.ts';
 import { BowlingMatch } from './match.ts';
@@ -20,6 +22,7 @@ export const bowlingRules: GameRules = {
   keys: 'left and right to move, A and D to turn, Space to throw, Z or X to curve',
   load: loadPhysics,
   createMatch: (c) => new BowlingMatch(c),
+  blend: blendBowling as SceneBlend,
   tuning: (d) => ({ ai: BOWL_AI[d], limits: LIMITS, fit: FIT }),
 };
 

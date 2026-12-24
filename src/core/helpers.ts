@@ -19,6 +19,9 @@ export function joinUrl(lanIp: string | null, hostname: string, port: string, ro
   return `http://${host}${port ? `:${port}` : ''}/join?room=${room}`;
 }
 
+/** What another screen opens to show the match in `room`, from the phones' `joinUrl`. */
+export const screenUrl = (join: string): string => join.replace('/join?', '/?');
+
 export type LatencyColor = 'green' | 'yellow' | 'red' | 'none';
 
 /** Latency dot for a phone's round-trip time in ms (null: no sample yet). */
@@ -44,13 +47,13 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
   };
 }
 
-/** One picture from behind each side that people play on; `controllers` as the match starts with. */
-export function viewsFor(mode: Mode, controllers: GameConfig['controllers']): readonly View[] {
-  if (mode === 'solo') return [{ side: 0, camera: 'solo' }];
-  if (mode !== 'versus' && mode !== 'doubles') return FULL_VIEW;
-  const sides = ([0, 1] as const).filter((side) => Object.entries(controllers).some(([slot, c]) => c === 'human' && sideOf(Number(slot)) === side));
+/** One picture from behind each side that people at this screen play on; `controllers` as the match starts with, `here`: who sits here. */
+export function viewsFor(mode: Mode, controllers: GameConfig['controllers'], here: (slot: number) => boolean = () => true): readonly View[] {
+  if (mode === 'friends' || mode === 'calibrate') return FULL_VIEW;
+  const sides = ([0, 1] as const).filter((side) => Object.entries(controllers).some(([slot, c]) => c === 'human' && sideOf(Number(slot)) === side && here(Number(slot))));
   if (sides.length === 2) return sides.map((side) => ({ side, camera: 'half' }));
-  return [{ side: sides[0] ?? 0, camera: 'broadcast' }];
+  if (sides.length === 0) return FULL_VIEW;
+  return [{ side: sides[0]!, camera: mode === 'solo' || mode === 'versus' ? 'solo' : 'broadcast' }];
 }
 
 /** The two names on the scoreboard: the player and AI in both solo modes, both players in versus, the teams in doubles. */
@@ -68,6 +71,8 @@ export interface SlotCard {
   connected: boolean;
   ready: boolean;
   latency: LatencyColor;
+  /** They are not in front of this screen. */
+  elsewhere?: string;
 }
 
 /** The four lobby slot cards: the player's name, AI, Empty, or off (not used in this mode). */
@@ -76,7 +81,7 @@ export function slotCards(lobby: Lobby, rttOf: (clientId: string) => number | nu
   return [0, 1, 2, 3].map((slot) => {
     const team = slot < 2 ? 0 : 1;
     const p = lobby.players().find((q) => q.slot === (lobby.mode === 'solo2' && slot === 1 ? 0 : slot)); // one phone plays both
-    if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)) };
+    if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)), ...(p.screen === undefined ? {} : { elsewhere: p.dark ? 'Screen gone' : 'At another screen' }) };
     const on = lobby.mode === 'friends' || active.includes(slot);
     const ai = on && (lobby.mode === 'doubles' || (lobby.mode === 'solo' && slot === 2) || (lobby.mode === 'solo2' && slot >= 2));
     const kind = !on ? 'off' : ai ? 'ai' : 'empty';

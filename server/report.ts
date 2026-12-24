@@ -41,7 +41,8 @@ export async function report(db: Queryable): Promise<string> {
     const who = phone
       ? `${phone.name} \u00b7 ${phone.model ?? 'unknown phone'} \u00b7 ID ${String(g.who).slice(0, 8)}`
       : g.who === 'keyboard' ? 'Keyboard' : 'Removed phones';
-    const against = `against ${g.level === 'people' ? 'people' : `${title(g.level)} AI`}`;
+    const [ai, online] = String(g.level).split(' ');
+    const against = `against ${ai === 'people' ? 'people' : `${title(ai)} AI${online ? ', online' : ''}`}`;
     const how = g.mode === 'friends' ? 'with friends' : g.mode === 'solo' ? against : `${g.mode === 'solo2v2' ? 'solo 2v2' : g.mode} ${against}`;
     out.push('', `=== ${who} \u00b7 ${title(g.game)} ${how} ===`);
     const own = g.game === 'bowling' ? bowlingPart : g.game === 'archery' ? archeryPart : null;
@@ -177,7 +178,7 @@ export async function report(db: Queryable): Promise<string> {
             round(sqrt(avg((ai->>'timing_ms')::float8 ^ 2))) AS spread,
             count(*) FILTER (WHERE faced_kind = 'drop') AS drops, count(*) FILTER (WHERE (ai->>'fooled')::boolean) AS fooled,
             count(*) FILTER (WHERE shot = 'smash') AS smashes
-     FROM player_shots WHERE by_ai AND NOT serve AND ai IS NOT NULL AND NOT (outcome = 'missed' AND won) GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
+     FROM player_shots WHERE by_ai AND NOT serve AND ai IS NOT NULL AND match_id NOT IN (SELECT id FROM matches WHERE online) AND NOT (outcome = 'missed' AND won) GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
   );
   if (ai.length) out.push('', '=== The AI, against everyone ===');
   for (const r of ai) {

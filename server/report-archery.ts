@@ -56,7 +56,7 @@ export async function archeryComputer({ all, head, line }: Lines, begin: (text: 
     `SELECT m.difficulty, m.length, left(md5(m.rules::text), 6) AS rules_id, count(*) AS games, round(avg(p.total)) AS mean, sum(t.n) AS n, sum(t.tens) AS tens, sum(t.misses) AS misses
      FROM match_players p JOIN matches m ON m.id = p.match_id
      CROSS JOIN LATERAL (SELECT count(*) AS n, ${TENS} AS tens, ${MISSES} AS misses FROM arrows WHERE match_id = p.match_id AND slot = p.slot) t
-     WHERE m.game = 'archery' AND p.kind = 'ai' AND m.ended = 'finished' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
+     WHERE m.game = 'archery' AND p.kind = 'ai' AND m.ended = 'finished' AND m.online IS NOT TRUE GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
   );
   if (games.length === 0) return;
   begin('The computer at archery');

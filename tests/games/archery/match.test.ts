@@ -395,3 +395,32 @@ it('gives the other sports nothing they trip over', () => {
     expect(m.view.serveWaitSlot).toBe(0);
   }
 });
+
+describe('an archer at another screen', () => {
+  /** The first arrow at the target that sways, aimed at where it was `late` s ago; `said`: whether the match knows. */
+  function shot(late: number, age: number, said: boolean) {
+    const m = match(people);
+    while (view(m).target < 2) loose(m);
+    toAim(m);
+    run(m, 1.3);
+    const v = view(m);
+    if (said) m.setReach(v.slot, { delay: late, transit: 0.3, waits: true });
+    const aim = rightAim(v.spec, v.wind, v.clock - late - age);
+    m.input(v.slot, { kind: 'loose', pull: 1, yaw: aim.yaw, pitch: aim.pitch, phone: { hold: 'upright', shake: 0, jerk: 0, sec: 2, ageSec: age } });
+    let last = view(m);
+    until(m, () => { if (view(m).phase === 'fly') last = view(m); return view(m).phase === 'show'; }, 1 / 120);
+    return { v: view(m), last };
+  }
+  it('hits what they aimed at, however late they saw it', () => {
+    for (const [late, age] of [[0.1, 0.05], [0.3, 0.2], [0.5, 0.3]] as const) {
+      const { v } = shot(late, age, true);
+      expect(v.result).toMatchObject({ points: 10, missCm: 0 });
+    }
+    expect(shot(0.5, 0.3, false).v.result!.missCm).toBeGreaterThan(20);
+  });
+  it('sees the arrow fly to where the target is by then', () => {
+    const { last, v } = shot(0.5, 0.3, true);
+    const d = Math.hypot(last.flying!.pos.x - v.centre.x, last.flying!.pos.y - v.centre.y);
+    expect(d).toBeLessThan(0.1);
+  });
+});

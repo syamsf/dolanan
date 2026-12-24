@@ -5,7 +5,7 @@ import { COURT, netHeightAt, serverX, type CourtMode, type ServeSide } from './c
 import { gaussian, type Rng } from '../../core/rng.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
 
-export const HIT = { window: 0.25, perfect: 0.06, good: 0.15, transitGrace: 0.15 } as const;
+export const HIT = { window: 0.25, perfect: 0.06, good: 0.15 } as const;
 export const SERVE = { window: 0.3, perfect: 0.08, good: 0.18, noise: 0.8 } as const;
 
 /** Serve flight by timing quality: a flatter path and a higher speed cap reward a well-timed toss. */

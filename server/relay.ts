@@ -1,12 +1,17 @@
-import { PROTOCOL_VERSION, parseHostMsg, parseJson, parsePhoneMsg } from '../src/shared/protocol.ts';
+import { PROTOCOL_VERSION, parseGot, parseHostMsg, parseJson, parsePhoneMsg, parseScreenJoin } from '../src/shared/protocol.ts';
 import { recordNo, type SaveMatch } from '../src/shared/matchData.ts';
-import type { AimAngles, Device, HostToPhone, ServerToHost, ServerToPhone } from '../src/shared/protocol.ts';
+import type { AimAngles, Device, HostToPhone, ScreenJoin, ServerToHost, ServerToPhone, ServerToScreen } from '../src/shared/protocol.ts';
 import type { SeenPhone, Store } from './db.ts';
+import { slowLine } from './slowLine.ts';
 
 export const MAX_PHONE_MSG = 4096;
 export const MAX_CALIBRATION_BYTES = 256 * 1024;
 /** A host connection may save at most once in this long. A real run saves once. */
 export const SAVE_INTERVAL_MS = 5000;
+/** Other screens in one room. */
+export const MAX_SCREENS = 3;
+/** With other screens there, a room waits this long for its host's page to come back. */
+export const HOST_BACK_MS = 60_000;
 
 /** Thrown by a save function when the calibration folder holds as many files as it may. */
 export class CalibrationFullError extends Error {
@@ -26,10 +31,20 @@ export function makeRoomCode(rand: () => number = Math.random): string {
   return s;
 }
 
+interface Phone { conn: Conn; name: string; app?: string; screen?: string; ready?: true }
+
+/** Another screen; it keeps its code while it is away. */
+interface Screen { id: string; code: string; conn: Conn | null; slow: boolean }
+
 interface Room {
   code: string;
-  host: Conn;
-  phones: Map<string, { conn: Conn; name: string }>;
+  /** null while its page is being reloaded; `key` is how it is known again. */
+  host: Conn | null;
+  key?: string;
+  /** Ends the room when the host does not come back. */
+  ending?: ReturnType<typeof setTimeout>;
+  phones: Map<string, Phone>;
+  screens: Map<string, Screen>;
   /** Every phone that joined, also once it has left: only these can be named in a match record. */
   seen: Map<string, SeenPhone>;
 }
@@ -37,7 +52,7 @@ interface Room {
 /** Phones a room remembers. */
 const MAX_SEEN = 64;
 
-type Member = { room: Room; role: 'host' } | { room: Room; role: 'phone'; clientId: string };
+type Member = { room: Room; role: 'host' } | { room: Room; role: 'phone'; clientId: string } | { room: Room; role: 'screen'; id: string };
 
 /** A database failure is logged once in a while, not per request. */
 let lastDbWarn = 0;
@@ -51,6 +66,10 @@ function dbWarn(err: unknown): void {
 export class Relay {
   private rooms = new Map<string, Room>();
   private members = new Map<string, Member>();
+  /** The codes of other screens. */
+  private screenCodes = new Map<string, { room: Room; screen: Screen }>();
+  /** Connections that are made to look far away. */
+  private slow = new Map<string, { in: (raw: string) => void; out: (raw: string) => void }>();
   private makeCode: () => string;
   private maxPhones: number;
   private save?: (game: string, json: string) => Promise<string>;
@@ -90,6 +109,29 @@ export class Relay {
   roomCount(): number { return this.rooms.size; }
 
   onMessage(conn: Conn, raw: string): void {
+    const line = this.slow.get(conn.id);
+    if (line) line.in(raw);
+    else this.handle(conn, raw);
+  }
+
+  private slowDown(conn: Conn): void {
+    if (this.slow.has(conn.id)) return;
+    this.slow.set(conn.id, {
+      in: slowLine((raw) => { if (this.members.has(conn.id)) this.handle(conn, raw); }),
+      out: slowLine((raw) => conn.send(raw)),
+    });
+  }
+
+  /** Whatever anyone on the network sends, the server goes on for the others. */
+  private handle(conn: Conn, raw: string): void {
+    try {
+      this.take(conn, raw);
+    } catch { // such as one nested too deep to be written out again
+      this.bad(conn);
+    }
+  }
+
+  private take(conn: Conn, raw: string): void {
     const member = this.members.get(conn.id);
     if (member?.role !== 'host' && raw.length > MAX_PHONE_MSG) return this.bad(conn);
     if (member?.role === 'host') {
@@ -97,6 +139,7 @@ export class Relay {
       // only saveCalibration needs a large frame; what goes to a phone keeps the phone cap
       if (m?.type === 'toPhone' && raw.length > MAX_PHONE_MSG) this.bad(conn);
       else if (m?.type === 'toPhone') this.toPhone(member.room, m.clientId, m.msg);
+      else if (m?.type === 'toScreen') this.toScreen(member.room, m.screen, m.msg);
       else if (m?.type === 'saveCalibration') this.saveCalibration(conn, member.room, m.game, m.data, m.phoneId);
       else if (m?.type === 'loadAim') void this.loadAim(conn, member.room, m.game, m.phoneId);
       else if (m?.type === 'saveAim') void this.saveAim(conn, member.room, m.game, m.phoneId, m.profile);
@@ -107,25 +150,32 @@ export class Relay {
     if (member?.role === 'phone') {
       const m = parsePhoneMsg(raw);
       if (!m || m.type === 'join') return this.bad(conn);
+      const phone = member.room.phones.get(member.clientId);
+      if (m.type === 'ready' && phone) phone.ready = true;
       this.sendHost(member.room, { type: 'fromPhone', clientId: member.clientId, msg: m });
       return;
     }
+    if (member?.role === 'screen') {
+      const m = parseGot(raw);
+      if (!m) return this.bad(conn);
+      return this.sendHost(member.room, { type: 'fromScreen', screen: member.id, msg: m });
+    }
     // not yet assigned a role
     const h = parseHostMsg(raw);
-    if (h?.type === 'host') return this.createRoom(conn);
-    const obj = parseJson<unknown>(raw);
-    if (
-      obj !== null && typeof obj === 'object' && !Array.isArray(obj) &&
-      (obj as { type?: unknown }).type === 'join' && (obj as { v?: unknown }).v !== PROTOCOL_VERSION
-    ) {
+    if (h?.type === 'host') return this.takeBack(conn, h.key) ? undefined : this.createRoom(conn, h.key);
+    const obj = parseJson<{ type?: unknown; v?: unknown } | null>(raw);
+    if ((obj?.type === 'join' || obj?.type === 'screen') && obj.v !== PROTOCOL_VERSION) {
       return this.send(conn, { type: 'error', reason: 'outdated', v: PROTOCOL_VERSION });
     }
+    const s = parseScreenJoin(raw);
+    if (s) return this.joinScreen(conn, s);
     const p = parsePhoneMsg(raw);
     if (p?.type === 'join') return this.join(conn, p.room, p.name, p.clientId, p.device);
     this.bad(conn);
   }
 
   onClose(conn: Conn): void {
+    this.slow.delete(conn.id);
     this.lastSave.delete(conn.id);
     this.lastAimSave.delete(conn.id);
     this.matchVersion.delete(conn.id);
@@ -134,12 +184,15 @@ export class Relay {
     this.members.delete(conn.id);
     const { room } = member;
     if (member.role === 'host') {
-      this.rooms.delete(room.code);
-      for (const [clientId, p] of room.phones) {
-        this.members.delete(p.conn.id);
-        this.send(p.conn, { type: 'error', reason: 'hostLeft' });
-        room.phones.delete(clientId);
-      }
+      room.host = null;
+      if (room.key === undefined || room.screens.size === 0) return this.end(room);
+      room.ending = setTimeout(() => this.end(room), HOST_BACK_MS);
+      room.ending.unref?.();
+    } else if (member.role === 'screen') {
+      const screen = room.screens.get(member.id);
+      if (screen?.conn !== conn) return;
+      screen.conn = null;
+      this.sendHost(room, { type: 'screenLeft', screen: screen.id });
     } else if (room.phones.get(member.clientId)?.conn === conn) {
       // forget the phone (the host keeps its own rejoin memory); a rejoin is a normal join
       room.phones.delete(member.clientId);
@@ -147,17 +200,95 @@ export class Relay {
     }
   }
 
-  private createRoom(conn: Conn): void {
+  /** The game is over for everyone in it. */
+  private end(room: Room): void {
+    clearTimeout(room.ending);
+    this.rooms.delete(room.code);
+    for (const p of room.phones.values()) {
+      this.members.delete(p.conn.id);
+      this.send(p.conn, { type: 'error', reason: 'hostLeft' });
+    }
+    room.phones.clear();
+    for (const s of room.screens.values()) {
+      this.screenCodes.delete(s.code);
+      if (!s.conn) continue;
+      this.members.delete(s.conn.id);
+      this.send(s.conn, { type: 'ended' });
+    }
+    room.screens.clear();
+  }
+
+  private newCode(): string {
     let code = this.makeCode();
-    while (this.rooms.has(code)) code = this.makeCode();
-    const room: Room = { code, host: conn, phones: new Map(), seen: new Map() };
+    while (this.rooms.has(code) || this.screenCodes.has(code)) code = this.makeCode();
+    return code;
+  }
+
+  private createRoom(conn: Conn, key?: string): void {
+    const code = this.newCode();
+    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), ...(key !== undefined ? { key } : {}) };
     this.rooms.set(code, room);
     this.members.set(conn.id, { room, role: 'host' });
     this.send(conn, { type: 'roomCreated', room: code } satisfies ServerToHost);
   }
 
+  /** The host's page was reloaded: its room, and everyone in it, is told to it as if they had just come. */
+  private takeBack(conn: Conn, key?: string): boolean {
+    const room = key === undefined ? undefined : [...this.rooms.values()].find((r) => r.key === key);
+    if (!room) return false;
+    clearTimeout(room.ending);
+    if (room.host) { // the old page has not been missed yet
+      this.members.delete(room.host.id);
+      room.host.close();
+    }
+    room.host = conn;
+    this.members.set(conn.id, { room, role: 'host' });
+    this.send(conn, { type: 'roomCreated', room: room.code } satisfies ServerToHost);
+    for (const s of room.screens.values()) {
+      if (s.conn) this.send(s.conn, { type: 'screenJoined', room: s.code });
+      this.sendHost(room, { type: 'screenJoined', screen: s.id, room: s.code });
+      if (!s.conn) this.sendHost(room, { type: 'screenLeft', screen: s.id }); // its phones may still be there
+    }
+    for (const [clientId, p] of room.phones) this.tellPhone(room, clientId, p);
+    return true;
+  }
+
+  private joinScreen(conn: Conn, m: ScreenJoin): void {
+    const room = this.rooms.get(m.room);
+    if (!room) return this.send(conn, { type: 'error', reason: 'noRoom' });
+    let screen = room.screens.get(m.id);
+    if (!screen) {
+      if (room.screens.size >= MAX_SCREENS) {
+        const gone = [...room.screens.values()].find((s) => !s.conn);
+        if (!gone) return this.send(conn, { type: 'error', reason: 'full' });
+        room.screens.delete(gone.id);
+        this.screenCodes.delete(gone.code);
+      }
+      screen = { id: m.id, code: this.newCode(), conn: null, slow: false };
+      room.screens.set(m.id, screen);
+      this.screenCodes.set(screen.code, { room, screen });
+    }
+    if (screen.conn) {
+      this.members.delete(screen.conn.id);
+      screen.conn.send(JSON.stringify({ type: 'error', reason: 'replaced' } satisfies ServerToScreen)); // at once, also on a slow line
+      screen.conn.close();
+    }
+    screen.conn = conn;
+    screen.slow = m.slow === true;
+    this.members.set(conn.id, { room, role: 'screen', id: m.id });
+    if (screen.slow) this.slowDown(conn);
+    this.send(conn, { type: 'screenJoined', room: screen.code });
+    this.sendHost(room, { type: 'screenJoined', screen: screen.id, room: screen.code });
+  }
+
+  private toScreen(room: Room, id: string, msg: object): void {
+    const conn = room.screens.get(id)?.conn;
+    if (conn) this.write(conn, msg);
+  }
+
   private join(conn: Conn, code: string, name: string, clientId: string, device?: Device): void {
-    const room = this.rooms.get(code);
+    const at = this.screenCodes.get(code);
+    const room = at?.room ?? this.rooms.get(code);
     if (!room) return this.send(conn, { type: 'error', reason: 'noRoom' });
     const existing = room.phones.get(clientId);
     if (!existing && room.phones.size >= this.maxPhones) {
@@ -167,13 +298,19 @@ export class Relay {
       this.members.delete(existing.conn.id);
       existing.conn.close();
     }
-    room.phones.set(clientId, { conn, name });
+    const phone: Phone = { conn, name, ...(device ? { app: device.app } : {}), ...(at ? { screen: at.screen.id } : {}) };
+    room.phones.set(clientId, phone);
     room.seen.delete(clientId); // to the end: the oldest go first
     room.seen.set(clientId, { name, ...(device ? { device } : {}) });
     if (room.seen.size > MAX_SEEN) room.seen.delete(room.seen.keys().next().value!);
     this.members.set(conn.id, { room, role: 'phone', clientId });
+    if (at?.screen.slow) this.slowDown(conn);
     this.send(conn, { type: 'joined', room: code });
-    this.sendHost(room, { type: 'phoneJoined', clientId, name, ...(device ? { app: device.app } : {}) });
+    this.tellPhone(room, clientId, phone);
+  }
+
+  private tellPhone(room: Room, clientId: string, { name, app, screen, ready }: Phone): void {
+    this.sendHost(room, { type: 'phoneJoined', clientId, name, ...(app !== undefined ? { app } : {}), ...(screen !== undefined ? { screen } : {}), ...(ready ? { ready } : {}) });
   }
 
   /** Writes the run's file and, with a database, a row linked to the calibrated phone when it is in the room. */
@@ -267,14 +404,21 @@ export class Relay {
   }
 
   private sendHost(room: Room, msg: ServerToHost): void {
-    this.send(room.host, msg);
+    if (room.host) this.send(room.host, msg);
   }
 
   private bad(conn: Conn): void {
     this.send(conn, { type: 'error', reason: 'badMessage' });
   }
 
-  private send(conn: Conn, msg: ServerToHost | ServerToPhone): void {
-    conn.send(JSON.stringify(msg));
+  private send(conn: Conn, msg: ServerToHost | ServerToPhone | ServerToScreen): void {
+    this.write(conn, msg);
+  }
+
+  private write(conn: Conn, msg: object): void {
+    const raw = JSON.stringify(msg);
+    const line = this.slow.get(conn.id);
+    if (line) line.out(raw);
+    else conn.send(raw);
   }
 }

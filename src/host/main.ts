@@ -1,19 +1,13 @@
-import './style.css';
 import { loadFont } from './font.ts';
-import QRCode from 'qrcode';
 import type { HostToPhone, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
-import { iconUrl } from '../shared/logo.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
-import { aidsFor } from '../core/aids.ts';
-import { FULL_VIEW, sideOf, type View } from '../core/follow.ts';
-import { Sfx } from '../core/audio.ts';
-import { Callouts } from '../core/callouts.ts';
+import { FULL_VIEW, type View } from '../core/follow.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, joinUrl, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, slotCards, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, screenUrl, slotCards, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { GAMES } from '../games/index.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
@@ -21,9 +15,9 @@ import { MatchSaver, matchId } from './matchSaver.ts';
 import { ThrowLog } from './throwLog.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
-import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
-import { labelLook, labelPlace, labelSide, labelText, labelX } from '../core/labels.ts';
-import { GameRenderer } from '../core/render/scene.ts';
+import { HostNet, KEYBOARD_PREFIX, tabSecret } from '../core/net.ts';
+import type { About } from '../core/online/messages.ts';
+import { near } from '../core/reach.ts';
 import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
@@ -31,7 +25,10 @@ import { MatchSession } from '../core/session.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
-import { Hud, calibrationView, lobbyView, messageView, resultsView, screenDelayView, titleView, type LobbyModel } from '../core/ui.ts';
+import { calibrationView, lobbyView, messageView, MODE_NAME, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
+import { attract, Display, show } from './display.ts';
+import { JoinCode } from './joinCode.ts';
+import { Screens } from './screens.ts';
 
 type ScreenName = 'title' | 'lobby' | 'match' | 'results' | 'calibrate' | 'measure';
 
@@ -40,34 +37,23 @@ const DEMO = params.has('demo');
 const MAX_DT = 0.05;
 const PING_MS = 1000;
 const DEMO_RESTART_MS = 4000;
-/** How often the lobby re-checks the laptop's LAN address, so a Wi-Fi switch can't leave a stale QR code. */
-const LAN_CHECK_MS = 5000;
-const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
 
-document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: iconUrl() }));
-const stage = document.getElementById('stage')!;
-const canvas = document.getElementById('game') as HTMLCanvasElement;
-const layer = document.getElementById('screen')!;
 /** The game on screen: the lobby's pick, or in demo mode `?demo=badminton` (anything else is tennis). */
 let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) : null) ?? GAMES[0]!;
 await loadFont(); // the scenes draw words with it, once, when they are built
-const renderer = startRenderer();
+const display = new Display();
+const { hud, sfx } = display;
 await game.load?.(); // only ever the demo's: the lobby starts with a sport that needs nothing
-renderer.setGame(game.createScene());
-new ResizeObserver(() => renderer.resize()).observe(stage);
-const hud = new Hud();
-hud.setBoard(game.createBoard?.() ?? null);
-document.getElementById('hud')!.append(hud.root);
+display.setGame(game);
 
-const sfx = new Sfx();
 const lobby = new Lobby();
 const clocks = new PhoneClocks();
 const net = new HostNet(onServer, () => show(messageView('Lost the connection to the server \u2014 reload the page')));
 
 let screen: ScreenName = 'title';
 /** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
-let session = aiSession();
+let session = attract(game);
 let live = false;
 /** The record of the match a player is in, or of the last one until the next begins. */
 let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder; saver: MatchSaver } | null = null;
@@ -80,10 +66,7 @@ const bowHands = new Map<string, BowHand>();
 /** The server takes one calibration save in 5 s (SAVE_INTERVAL_MS in server/relay.ts). */
 const BETWEEN_SAVES_MS = 5500;
 let resultsUi: ReturnType<typeof resultsView> | null = null;
-let callouts = new Callouts();
-let room: string | null = null;
-let url: string | null = null;
-let qr: string | null = null;
+const code = new JoinCode(changed);
 /** How late this screen shows the picture, ms (kept in this browser). */
 let screenDelay = loadScreenDelay(() => localStorage);
 /** The measurement on screen 'measure'. */
@@ -91,21 +74,9 @@ let measuring: { test: ScreenDelayTest; ui: ReturnType<typeof screenDelayView>; 
 let lobbyUi: ReturnType<typeof lobbyView> | null = null;
 const sentState = new Map<string, string>(); // last state JSON sent to each phone
 let pingId = 0;
-/** What the picture shows: one view, or two next to each other. */
-let views: readonly View[] = FULL_VIEW;
-function showViews(next: readonly View[]): void {
-  views = next;
-  renderer.setViews(next);
-  hud.setSplit(next.length > 1);
-}
-/** Labels in flight, each kept beside its player, in the view from their side if the screen is split. `width`: in px. */
-let labels: { node: HTMLElement; slot: number; side: 'left' | 'right'; view: number; width: number }[] = [];
-function addLabel(text: string, look: string, slot: number): void {
-  const x = session.view.players.find((p) => p.slot === slot)?.pos.x ?? 0;
-  const view = Math.max(0, views.findIndex((v) => v.side === sideOf(slot)));
-  const node = hud.label(text, look);
-  labels.push({ node, slot, side: labelSide(slot, x, views[view]!.side), view, width: node.offsetWidth });
-}
+/** Counts the matches, so that another screen knows one from the next. */
+let matchNo = 0;
+const screens = new Screens((screen, msg) => net.send({ type: 'toScreen', screen, msg }), screenDark);
 /** The calibration on screen 'calibrate': its run, panel and save. */
 /** Each phone's learned aim per game: asked of the database (through the relay) when it joins, and set by calibration. */
 const aims = new AimCache();
@@ -114,46 +85,31 @@ const aims = new AimCache();
 let calShownReady = false;
 let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; save: CalibrationSave; clientId: string; aimKept: boolean; aimNote: string | null } | null = null;
 
-function aiSession(): MatchSession {
-  const cfg: GameConfig = { mode: 'doubles', length: game.lengths[game.lengths.length - 1]!.value, controllers: {}, difficulty: 'hard', seed: Date.now() };
-  return new MatchSession(game, cfg, {});
-}
-
-/** A browser can refuse 3D graphics, as Chrome does once its graphics process has crashed a few times: say so, not a blank page. */
-function startRenderer(): GameRenderer {
-  try {
-    return new GameRenderer(canvas);
-  } catch (err) {
-    show(messageView('This browser has turned 3D graphics off, so the game can\u2019t start. Quit the browser completely, open it again, then come back to this page.'));
-    throw err;
-  }
-}
-
 /** Another match on screen: the one before is let go of. */
 function play(next: MatchSession): void {
   session.dispose();
   session = next;
 }
 
-function show(node: Node | null): void {
-  layer.replaceChildren(...(node ? [node] : []));
-}
-
 const isKeyboard = (clientId: string): boolean => clientId.startsWith(KEYBOARD_PREFIX);
 const findPlayer = (clientId: string): LobbyPlayer | undefined => lobby.players().find((p) => p.clientId === clientId);
 const slotOf = (clientId: string): number => findPlayer(clientId)?.slot ?? -1;
+/** Whether the one who plays `slot` sits at `screen`; without one, at this. */
+const sitsAt = (screen?: string) => (slot: number): boolean => {
+  const p = lobby.players().find((q) => q.slot === session.phoneSlot(slot));
+  return p !== undefined && p.screen === screen;
+};
+const viewsAt = (screen?: string): readonly View[] => (DEMO ? FULL_VIEW : viewsFor(lobby.mode, session.cfg.controllers, sitsAt(screen)));
 
 // ---- screens ------------------------------------------------------------------
 
 function showTitle(): void {
   screen = 'title';
-  showViews(FULL_VIEW);
   show(titleView(() => {
     sfx.unlock();
     net.connect();
-    net.send({ type: 'host' });
+    net.send({ type: 'host', key: tabSecret('host') });
     setInterval(pingAll, PING_MS);
-    setInterval(() => void refreshJoinUrl(), LAN_CHECK_MS);
     showLobby();
   }));
 }
@@ -164,10 +120,8 @@ function showLobby(): void {
   screen = 'lobby';
   for (const p of lobby.players()) if (!p.connected) forget(p.clientId);
   live = false;
-  play(aiSession());
-  showViews(FULL_VIEW);
-  sfx.stopCrowd();
-  hud.hide();
+  play(attract(game));
+  display.end();
   lobbyUi = lobbyView({
     onMode: (m) => { lobby.setMode(m); changed(); },
     onDifficulty: (d) => { lobby.difficulty = d; changed(); },
@@ -224,9 +178,8 @@ function switchGame(next: Game): void {
   lobby.setGame(next.id, next.defaultLength);
   const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true);
   if (mode !== lobby.mode) lobby.setMode(mode);
-  renderer.setGame(next.createScene());
-  hud.setBoard(next.createBoard?.() ?? null);
-  play(aiSession());
+  display.setGame(next);
+  play(attract(game));
   loadAims();
   changed();
 }
@@ -241,7 +194,7 @@ function loadAims(): void {
 function lobbyModel(): LobbyModel {
   const slots = slotCards(lobby, (id) => (isKeyboard(id) ? null : clocks.rtt(id)));
   return {
-    room, url, qr, slots,
+    room: code.room, url: code.url, qr: code.qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
     games: GAMES.map((g) => ({ id: g.id, name: g.name })), gameId: (picker.loading ?? game).id,
     lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
@@ -254,6 +207,7 @@ function lobbyModel(): LobbyModel {
     calibrate: game.calibration !== undefined,
     pair: game.soloPair === true,
     screenDelay,
+    screenUrl: code.url && screenUrl(code.url), screens: screens.count,
   };
 }
 
@@ -261,7 +215,9 @@ function lobbyModel(): LobbyModel {
 function changed(): void {
   if (screen === 'lobby') lobbyUi?.update(lobbyModel());
   if (screen === 'calibrate') calibrationChanged();
+  if (screen === 'match') display.showViews(viewsAt()); // someone may have moved to another screen
   pushStates();
+  tellScreens();
 }
 
 function startMatch(): void {
@@ -275,7 +231,7 @@ function startMatch(): void {
   const cfg = gameConfigFrom(lobby, Date.now(), screenDelay);
   record = startRecord(cfg);
   play(new MatchSession(game, { ...cfg, ...(record.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
-  beginMatch(viewsFor(lobby.mode, cfg.controllers));
+  beginMatch();
 }
 
 /** Keep a record of the match about to begin (what is in it: src/shared/matchData.ts). */
@@ -302,22 +258,19 @@ function showSaved(): void {
   if (screen === 'results') resultsUi?.note(record?.saver.failed ? 'This match was not saved: the game\u2019s database is not running.' : '');
 }
 
-function beginMatch(next: readonly View[]): void {
+function beginMatch(): void {
   live = true;
-  callouts = new Callouts();
+  matchNo++;
   screen = 'match';
-  showViews(next);
   show(null);
-  hud.show();
-  sfx.startCrowd();
+  display.begin(viewsAt());
   pushStates();
+  tellScreens();
 }
 
 function showResults(): void {
   screen = 'results';
-  sfx.stopCrowd();
-  hud.setWaiting(null);
-  hud.clearToast();
+  display.over();
   const standings = session.standings();
   resultsUi = resultsView(session.title(), standings.length > 0 ? standings : session.view.resultLabel, DEMO ? null : showLobby, game.colors);
   show(resultsUi.root);
@@ -328,12 +281,13 @@ function showResults(): void {
     setTimeout(() => net.send({ type: 'saveCalibration', game: id, data: named, phoneId }), i * BETWEEN_SAVES_MS);
   });
   pushStates();
+  tellScreens();
   if (DEMO) setTimeout(startDemo, DEMO_RESTART_MS);
 }
 
 function startDemo(): void {
-  play(aiSession());
-  beginMatch(FULL_VIEW);
+  play(attract(game));
+  beginMatch();
 }
 
 // ---- calibration ----------------------------------------------------------------
@@ -357,7 +311,7 @@ function startCalibration(): void {
   const phone = isKeyboard(p.clientId) ? {} : { phoneId: p.clientId };
   const save = new CalibrationSave(run, () => net.send({ type: 'saveCalibration', game: gameId, data: run.toFile(), ...phone }), changed);
   cal = { run, game, ui, save, clientId: p.clientId, aimKept: false, aimNote: null };
-  play(aiSession()); // a new match has no ball in play yet; it stays frozen there
+  play(attract(game)); // a new match has no ball in play yet; it stays frozen there
   screen = 'calibrate';
   show(ui.root);
   changed();
@@ -403,13 +357,15 @@ function calibrationInput(clientId: string, act: (r: CalibrationRun) => void): v
 function onServer(m: ServerToHost): void {
   switch (m.type) {
     case 'roomCreated':
-      room = m.room;
+      code.set(m.room);
       changed();
-      void refreshJoinUrl();
       break;
     case 'phoneJoined':
       if (isKeyboard(m.clientId)) break; // keyboard ids are the host's own; a phone can't claim one
-      phoneJoined(m.clientId, m.name, m.app);
+      phoneJoined(m.clientId, m.name, m.app, m.screen);
+      if (!m.ready) break;
+      readyUp(m.clientId);
+      changed();
       break;
     case 'phoneLeft':
       phoneLeft(m.clientId);
@@ -417,6 +373,17 @@ function onServer(m: ServerToHost): void {
     case 'fromPhone':
       if (isKeyboard(m.clientId)) break;
       fromPhone(m.clientId, m.msg);
+      break;
+    case 'screenJoined':
+      screens.joined(m.screen, performance.now());
+      changed();
+      break;
+    case 'screenLeft':
+      screens.left(m.screen);
+      changed();
+      break;
+    case 'fromScreen':
+      screens.got(m.screen, m.msg, performance.now());
       break;
     case 'calibrationSaved':
     case 'calibrationError':
@@ -437,35 +404,51 @@ function onServer(m: ServerToHost): void {
   }
 }
 
-/**
- * Looks up the laptop's LAN address and rebuilds the join URL and QR code if it changed. Runs on
- * room creation and every LAN_CHECK_MS, because the address is only known at lookup time: a laptop
- * that hops Wi-Fi networks would otherwise keep showing a QR code for an address it no longer has.
- */
-async function refreshJoinUrl(): Promise<void> {
-  const forRoom = room;
-  if (!forRoom) return;
-  const info = await fetch('/api/info')
-    .then((r) => r.json() as Promise<{ lanIp: string | null }>)
-    .catch(() => null);
-  if (!info && url) return; // a failed check keeps the code already on screen
-  const next = joinUrl(info?.lanIp ?? null, location.hostname, location.port, forRoom);
-  if (room !== forRoom || next === url) return; // a newer room took over, or nothing changed
-  url = next;
-  changed();
-  try {
-    const image = await QRCode.toDataURL(next, { width: 280, margin: 1 });
-    if (url === next) {
-      qr = image;
-      changed();
+/** Another screen has gone, with all who look at it, or is back. */
+function screenDark(id: string, dark: boolean): void {
+  lobby.setDark(id, dark);
+  if (screen === 'match') {
+    for (const p of lobby.players()) {
+      if (p.screen !== id || p.slot < 0 || !p.connected) continue;
+      if (!dark && p.ready) session.joined(p.slot, p.name);
+      if (!dark) continue;
+      session.left(p.slot);
+      record?.recorder.left(p.slot);
     }
-  } catch (err) {
-    console.error('QR code failed; the join URL is still shown', err);
   }
+  changed();
 }
 
-function phoneJoined(clientId: string, name: string, app?: string): void {
-  const p = lobby.join(clientId, name, app);
+/** What a screen shows around the match. */
+function about(id: string): About {
+  const wait = live ? waiting() : null;
+  const standings = screen === 'results' ? session.standings() : [];
+  return {
+    game: (live ? game : (picker.loading ?? game)).id,
+    match: matchNo,
+    stage: screen === 'match' || screen === 'results' ? screen : 'lobby',
+    views: live ? viewsAt(id) : FULL_VIEW,
+    names: [...session.playerNames()],
+    teams: teamNames(lobby),
+    here: live ? [0, 1, 2, 3].filter((s) => session.inMatch(s) && session.isHuman(s) && sitsAt(id)(s)) : [],
+    chips: live ? chips() : [],
+    solo: playsAlone() && sitsAt(id)(0),
+    players: lobby.players().map((p) => ({ name: p.name, slot: p.slot, here: p.screen === id })),
+    line: `${(picker.loading ?? game).name}, ${MODE_NAME[lobby.mode]}`,
+    waiting: wait,
+    title: screen === 'results' ? session.title() : '',
+    result: standings.length > 0 ? standings : session.view.resultLabel,
+  };
+}
+
+/** Each other screen gets what it shows around the match, if that has changed. */
+function tellScreens(): void {
+  if (screens.count > 0) screens.about(about);
+}
+
+function phoneJoined(clientId: string, name: string, app?: string, at?: string): void {
+  const p = lobby.join(clientId, name, app, at);
+  if (at !== undefined && screens.isDark(at)) lobby.setDark(at, true);
   sentState.delete(clientId);
   if (!isKeyboard(clientId)) {
     clocks.reset(clientId);
@@ -482,7 +465,7 @@ function phoneJoined(clientId: string, name: string, app?: string): void {
 function readyUp(clientId: string): void {
   lobby.setReady(clientId, true);
   const p = findPlayer(clientId);
-  if (screen === 'match' && p && p.slot >= 0) session.joined(p.slot, p.name);
+  if (screen === 'match' && p && p.slot >= 0 && !p.dark) session.joined(p.slot, p.name);
   if (screen === 'calibrate' && p?.slot === 0) cal?.run.setPaused(false);
 }
 
@@ -544,7 +527,7 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   if (msg.type === 'draw' || msg.type === 'loose') return bowInput(clientId, msg);
   if (msg.type === 'throwTrace') throws.trace(clientId, msg);
   else if (msg.type === 'throw' && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) throws.thrown(clientId, msg, aboutTurn());
-  const input = phoneInput(msg, 't' in msg ? clocks.ageSec(clientId, msg.t, now) : 0, now, aims.get(game.id, clientId));
+  const input = phoneInput(msg, 't' in msg ? clocks.ageSec(clientId, msg.t, now) : (clocks.rtt(clientId) ?? 0) / 2000, now, aims.get(game.id, clientId));
   if (input) matchInput(clientId, input);
 }
 
@@ -637,27 +620,17 @@ window.addEventListener('keydown', (e) => {
 
 // ---- loop -----------------------------------------------------------------------
 
+const playsAlone = (): boolean => !DEMO && (lobby.mode === 'solo' || lobby.mode === 'solo2');
+
 function onEvents(events: GameEvent[]): void {
-  const callout = callouts.take(events, session.view.atServeBoundary, !DEMO && (lobby.mode === 'solo' || lobby.mode === 'solo2'));
-  if (callout) hud.toast(callout.text, callout.team);
-  sfx.setRally(callouts.rally);
+  display.happened(events, session.view, playsAlone());
   for (const e of events) {
-    renderer.onEvent(e);
     switch (e.type) {
-      case 'hit': {
-        sfx.hit(e.quality, e.hard);
-        addLabel(labelText(e.label), labelLook(e), e.slot);
+      case 'hit':
         buzz(e.slot, { type: 'hit', quality: e.quality, ...(e.kind ? { kind: e.kind } : {}) });
         break;
-      }
       case 'buzz':
         buzz(e.slot, { type: 'hit', quality: e.quality ?? (e.kind === 'strike' ? 'perfect' : 'good'), kind: e.kind });
-        break;
-      case 'swingMissed':
-        addLabel(MISSED_TEXT[e.why], 'weak', e.slot);
-        break;
-      case 'point':
-        sfx.cheer();
         break;
       case 'thrown':
         if (record?.recorder instanceof ThrowRecorder) record.saver.save(record.recorder.thrown(e.throw));
@@ -669,11 +642,6 @@ function onEvents(events: GameEvent[]): void {
         if (record && !(record.recorder instanceof MatchRecorder)) record.saver.save(); // the last throw was stored before there was a winner
         showResults();
         break;
-      case 'fx': {
-        const cue = renderer.sound(e);
-        if (cue) sfx.cue(cue);
-        break;
-      }
     }
   }
 }
@@ -684,33 +652,36 @@ function buzz(slot: number, hit: Extract<HostToPhone, { type: 'hit' }>): void {
   if (phone && session.isHuman(slot)) net.toPhone(phone.clientId, hit);
 }
 
-function updateHud(): void {
-  const view = session.view;
-  hud.seeThrough(view.ball ? renderer.shownAt(view.ball) : []); // first: it measures the page, the rest changes it
-  labels = labels.filter((l) => l.node.isConnected);
-  for (const l of labels) {
-    const p = view.players.find((q) => q.slot === l.slot);
-    if (!p) continue;
-    const at = renderer.worldToScreen(labelPlace(p.slot, p.pos, l.side, views[l.view]!.side), l.view);
-    Hud.placeLabel(l.node, { x: labelX(at.x, l.side, l.width, renderer.room(l.view)), y: at.y }, l.side);
-  }
-  if (!hud.updateBoard(view.scene, session.playerNames())) hud.setScore(DEMO ? TEAM_NAME : teamNames(lobby), view.hudScore);
-  hud.setRally(callouts.rally);
-  hud.setChance(!DEMO && !view.paused && view.chance != null && session.isHuman(view.chance) ? sideOf(view.chance) : null);
-  hud.setChips(
-    lobby.players()
-      .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
-      .map((p) => ({
-        name: p.name,
-        team: p.slot < 2 ? 0 : 1,
-        latency: latencyColor(isKeyboard(p.clientId) ? null : clocks.rtt(p.clientId)),
-        connected: p.connected,
-      })),
-  );
+function waiting(): string | null {
   const wait = session.waitingFor();
-  hud.setWaiting(wait && `Waiting for ${wait.name}\u2026\nAI takes over in ${wait.secondsLeft} s`);
+  return wait && `Waiting for ${wait.name}\u2026\nAI takes over in ${wait.secondsLeft} s`;
 }
 
+/** Everyone who plays, with how good their phone's connection is. */
+function chips(): Chip[] {
+  return lobby.players()
+    .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
+    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, latency: latencyColor(isKeyboard(p.clientId) ? null : clocks.rtt(p.clientId)), connected: p.connected }));
+}
+
+/** A person plays `slot` in front of this screen. */
+const isHere = (slot: number): boolean => !DEMO && session.isHuman(slot) && sitsAt()(slot);
+
+/** Players at another screen see the match later than those here, and are judged by what they saw. */
+function setReaches(note: boolean): void {
+  for (const p of lobby.players()) {
+    if (p.slot < 0) continue;
+    const reach = p.screen === undefined ? near(screenDelay / 1000) : screens.reach(p.screen, clocks.rtt(p.clientId));
+    session.setReach(p.slot, reach);
+    if (note && reach.waits) record?.recorder.seenLate(p.slot, reach.delay * 1000);
+  }
+}
+
+const TELL_MS = 100;
+let toldAt = 0;
+/** How often it is noted for the record how late they see it. */
+const NOTE_MS = 1000;
+let notedAt = 0;
 let last = performance.now();
 function frame(t: number): void {
   requestAnimationFrame(frame);
@@ -718,6 +689,12 @@ function frame(t: number): void {
   const frameMs = t - last;
   const stepStart = last; // the host-clock time the sim is currently at
   last = t;
+  screens.tick(t);
+  if (live) { // also with nobody elsewhere: someone may have just come over to this screen
+    const note = screen === 'match' && t - notedAt >= NOTE_MS;
+    if (note) notedAt = t;
+    setReaches(note);
+  }
   // While calibrating or measuring, the attract match is frozen: the court is drawn, nothing moves.
   const events = screen === 'calibrate' || screen === 'measure' ? [] : session.step(dt, stepStart);
   if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out
@@ -727,15 +704,19 @@ function frame(t: number): void {
     const point = record.recorder.frame(view, dt, frameMs, (slot) => session.isHuman(slot));
     if (point) record.saver.save(point);
   }
-  const aids = live && screen === 'match' && !DEMO ? views.map((v) => aidsFor(view, (slot) => session.isHuman(slot), views.length > 1 ? v.side : 'both')) : [];
-  renderer.render(view, dt, aids);
+  display.draw(view, dt, live && screen === 'match' ? isHere : null);
   if (live) {
+    screens.frame(t, () => session.view, events); // before what follows from them: a match's end comes last
     onEvents(events);
-    updateHud();
+    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, chips: chips(), waiting: waiting() });
     pushStates();
+    if (t - toldAt >= TELL_MS) {
+      toldAt = t;
+      tellScreens();
+    }
   } else {
-    for (const e of events) renderer.onEvent(e, false); // the look only: no sound, no HUD, a still camera
-    if (session.view.winner !== null) play(aiSession());
+    display.quietly(events);
+    if (session.view.winner !== null) play(attract(game));
   }
 }
 

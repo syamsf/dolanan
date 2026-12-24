@@ -1,6 +1,7 @@
 import type { ContactView, CourtInput, Difficulty, GameConfig, GameEvent, GameMatch, GameView, HitKind, PlayerInput, Quality } from '../../core/game.ts';
 import type { MatchLog } from '../../core/matchlog.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
+import { near, type Reach } from '../../core/reach.ts';
 import { ranTo } from '../../core/run.ts';
 import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
@@ -34,11 +35,6 @@ const POINT_PAUSE = 1.5;
 const SWING_ANIM = 0.35;
 /** Rally states kept so a late-arriving human swing is judged where the shuttle was when it was swung. */
 const HISTORY_SEC = 0.6;
-/**
- * A swing arriving this long past the window is reported as lag (or late) instead of judged. A landing
- * waits as long before it is ruled on, for a swing made before it that is still on its way.
- */
-const TRANSIT_GRACE = 0.15;
 const SERVE = {
   /** Swings made this soon after the serve wait began are stray motions, ignored. */
   guard: 0.3,
@@ -207,7 +203,12 @@ export class BadmintonMatch implements GameMatch {
 
   private readonly log: MatchLog | undefined;
   private readonly mode: BadmintonMode;
-  private readonly screenDelay: number;
+  private readonly near: Reach;
+  private readonly reach = new Map<number, Reach>();
+  /** The latest anyone sees the match, s. */
+  private latest: number;
+  /** How long the match has stood still since the ball was last hit s, for a swing on its way from another screen. */
+  private stood = 0;
   private readonly difficulty: Difficulty;
   private readonly rng: Rng;
   private readonly ctrl: Record<number, 'human' | 'ai'>;
@@ -265,7 +266,8 @@ export class BadmintonMatch implements GameMatch {
   constructor(cfg: GameConfig) {
     this.log = cfg.log;
     this.mode = cfg.mode;
-    this.screenDelay = cfg.screenDelay ?? 0;
+    this.near = near(cfg.screenDelay ?? 0);
+    this.latest = this.near.delay;
     this.difficulty = cfg.difficulty;
     this.rng = createRng(cfg.seed);
     this.ctrl = { ...cfg.controllers };
@@ -370,6 +372,34 @@ export class BadmintonMatch implements GameMatch {
     if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + BHIT.window) this.logPlan(this.scheduleAi(o, this.t));
   }
 
+  setReach(slot: number, r: Reach): void {
+    this.reach.set(slot, r);
+    this.latest = Math.max(this.near.delay, ...[...this.reach.values()].map((q) => q.delay));
+  }
+
+  private reachOf(slot: number): Reach {
+    return this.reach.get(slot) ?? this.near;
+  }
+
+  /** The time it would be if the match had not stood still. Swings are judged by it. */
+  private get clock(): number {
+    return this.t + this.stood;
+  }
+
+  /** The shuttle is at a player of another screen, and their swing may still be on its way. */
+  private standsStill(): boolean {
+    const o = this.owner;
+    if (this.phase !== 'rally' || !o || this.t < o.contactTime || this.isAi(o.slot) || !this.reachOf(o.slot).waits) return false;
+    if (this.pendingHuman) return this.clock < this.strikeTime(this.pendingHuman, o);
+    return !this.attempted.has(o.slot) && this.clock < o.contactTime + BHIT.window + this.lagOf(o.slot);
+  }
+
+  /** When an in-window swing is struck: at the contact, but one that may be a wind-up waits past it for the real swing. It is back-dated to the contact either way. */
+  private strikeTime(sw: HumanSwing, o: Latch): number {
+    const r = this.reachOf(sw.slot);
+    return o.contactTime + (mayBeWindUp(sw.side, sw.power) ? Math.max(WINDUP_HOLD_S, r.transit) + r.delay : 0);
+  }
+
   /**
    * Advance by `dt`. `nowMs` is the host clock (ms) at the sim time this step starts from: an input
    * stamped with `arrivedMs` is aged by the gap, so `ageSec` is measured against the sim time it is applied at.
@@ -411,9 +441,13 @@ export class BadmintonMatch implements GameMatch {
     return (this.ctrl[slot] ?? 'ai') === 'ai';
   }
 
-  /** On a late screen a swing in time is made, and so arrives, that much later. */
-  private get transitGrace(): number {
-    return TRANSIT_GRACE + this.screenDelay;
+  /**
+   * How long after the moment they swung at a swing of `slot` may come; on a late screen it is also made later. One that
+   * comes later still is reported as lag (or late) instead of judged, and a landing waits as long before it is ruled on.
+   */
+  private lagOf(slot: number): number {
+    const { delay, transit } = this.reachOf(slot);
+    return delay + transit;
   }
 
   private player(slot: number): BPlayer | undefined {
@@ -447,17 +481,18 @@ export class BadmintonMatch implements GameMatch {
   private applyInput(slot: number, i: CourtInput, ev: GameEvent[]): void {
     const p = this.player(slot);
     if (!p || this.isAi(slot) || i.kind !== 'swing') return;
-    const made = this.t - i.ageSec;
+    const { delay, waits } = this.reachOf(slot);
+    const made = this.clock - i.ageSec;
     if (this.phase === 'serveWait') {
-      if (p === this.server && made >= this.serveWaitStart + SERVE.guard) {
+      if (p === this.server && made - (waits ? delay : 0) >= this.serveWaitStart + SERVE.guard) {
         this.serveSwing(p, Math.max(made, this.t - SERVE.backdateMax), made, i, ev);
       }
       return;
     }
-    const swingTime = made - this.screenDelay; // the moment they saw and swung at
+    const swingTime = made - delay; // the moment they saw and swung at
     const o = this.owner;
     const last = this.lastLatch;
-    if (last && last.slot === slot && this.t > last.contactTime + BHIT.window + this.transitGrace) {
+    if (last && last.slot === slot && this.clock > last.contactTime + BHIT.window + this.lagOf(slot)) {
       // Arrived after the shuttle went past (possibly after the point ended): ignored, but said so.
       if (this.attempted.has(slot)) {
         this.log?.swung(slot, 'extra', null, i, this.t);
@@ -514,7 +549,7 @@ export class BadmintonMatch implements GameMatch {
 
   /** Whether `sw` may be a wind-up whose real swing, made at the shuttle as they see it, is still to come. */
   private holds(sw: HumanSwing, o: Latch): boolean {
-    return mayBeWindUp(sw.side, sw.power) && this.t < o.contactTime + this.screenDelay;
+    return mayBeWindUp(sw.side, sw.power) && this.clock < o.contactTime + this.reachOf(sw.slot).delay;
   }
 
   /** Strike a human's in-window swing at the latched contact: the shuttle and player as they were then. */
@@ -529,6 +564,10 @@ export class BadmintonMatch implements GameMatch {
 
   private substep(ev: GameEvent[]): void {
     const h = SHUTTLE.dt;
+    if (this.standsStill()) {
+      this.stood += h;
+      return;
+    }
     if (this.pendingMove && this.t >= this.pendingMove.at) this.applyPendingMove();
     switch (this.phase) {
       case 'serveWait':
@@ -537,10 +576,7 @@ export class BadmintonMatch implements GameMatch {
         break;
       case 'rally':
         this.record();
-        // A held swing that may be a wind-up waits WINDUP_HOLD_S past the contact for the real swing;
-        // the strike is back-dated to the contact either way.
-        if (this.pendingHuman && this.owner
-          && this.t >= this.owner.contactTime + (mayBeWindUp(this.pendingHuman.side, this.pendingHuman.power) ? WINDUP_HOLD_S + this.screenDelay : 0)) {
+        if (this.pendingHuman && this.owner && this.clock >= this.strikeTime(this.pendingHuman, this.owner)) {
           const sw = this.pendingHuman;
           this.pendingHuman = null;
           this.humanHit(sw, ev);
@@ -566,7 +602,7 @@ export class BadmintonMatch implements GameMatch {
 
   private record(): void {
     this.history.push({ t: this.t, shuttle: cloneShuttle(this.shuttle!), pos: this.players.map((p) => ({ ...p.pos })) });
-    while (this.history[0]!.t < this.t - HISTORY_SEC - this.screenDelay) this.history.shift();
+    while (this.history[0]!.t < this.t - HISTORY_SEC - this.latest) this.history.shift();
   }
 
   /** The rally state at `time`, clamped to the oldest one kept (never before the current flight's hit). */
@@ -585,6 +621,7 @@ export class BadmintonMatch implements GameMatch {
 
   private enterServeWait(): void {
     this.phase = 'serveWait';
+    this.stood = 0;
     this.serveWaitStart = this.t;
     this.pendingServe = null;
     this.flight = null;
@@ -631,7 +668,7 @@ export class BadmintonMatch implements GameMatch {
       return;
     }
     if (mayBeWindUp(side, power)) {
-      this.pendingServe = { p, at, swingTime, power, side, until: this.t + WINDUP_HOLD_S };
+      this.pendingServe = { p, at, swingTime, power, side, until: this.t + Math.max(WINDUP_HOLD_S, this.reachOf(p.slot).transit) };
       return;
     }
     const { shot, depth } = humanServe(power);
@@ -646,7 +683,9 @@ export class BadmintonMatch implements GameMatch {
     this.serve(held.p, shot, depth, held.at, ev);
   }
 
-  private serve(p: BPlayer, shot: BShot, depth: number, at: number, ev: GameEvent[]): void {
+  private serve(p: BPlayer, shot: BShot, depth: number, swungAt: number, ev: GameEvent[]): void {
+    // From another screen it leaves now: back-dated, it would take its delay out of the receiver's time.
+    const at = !this.isAi(p.slot) && this.reachOf(p.slot).waits ? this.t : swungAt;
     const receiving = other(p.team);
     const halfWidth = this.mode === 'singles' ? BCOURT.singlesHalfWidth : BCOURT.doublesHalfWidth;
     const [d0, d1] = ZONE[shot];
@@ -719,6 +758,7 @@ export class BadmintonMatch implements GameMatch {
    */
   private startFlight(p: BPlayer, launch: Shuttle, hitTime: number, ev: GameEvent[], serve: boolean): void {
     this.shuttle = launch;
+    this.stood = 0;
     this.flight = { hitterTeam: p.team, serve };
     this.flightStart = hitTime;
     this.landing = this.findLanding(launch, hitTime, other(p.team));
@@ -852,9 +892,11 @@ export class BadmintonMatch implements GameMatch {
       } else {
         const o = this.owner;
         const lastChance = o ? o.contactTime + BHIT.window : 0; // of the shuttle as they see it
-        const canStillHit = o && !this.isAi(o.slot) && t <= lastChance + this.screenDelay
+        const { delay, waits } = this.reachOf(o?.slot ?? 0);
+        // The match has already stood still for a player at another screen.
+        const canStillHit = o && !this.isAi(o.slot) && !(waits && o.contactTime <= t) && t <= lastChance + delay
           && (this.pendingHuman || !this.attempted.has(o.slot));
-        if (canStillHit) this.landed = { at: t, until: Math.min(t, lastChance) + this.transitGrace, pos: e.pos };
+        if (canStillHit) this.landed = { at: t, until: Math.min(t, lastChance) + this.lagOf(o.slot), pos: e.pos };
         else this.ruleLanding(e.pos, ev);
       }
     }

@@ -504,3 +504,67 @@ describe('played through a session, as in the game', () => {
     s.dispose();
   });
 });
+
+describe('a bowler at another screen', () => {
+  const far = { delay: 0.25, transit: 0.3, waits: true };
+  /** Steps aside and turns for 1 s as they see it, and lets go: the word of it comes 0.3 s after what they saw. */
+  function stop(said: boolean, sec = 1): { x: number; angle: number } {
+    const m = match(twoPeople);
+    if (said) m.setReach(0, far);
+    until(m, () => view(m).phase === 'aim');
+    for (let i = 0; i < 60; i++) m.step(1 / 120);
+    m.input(0, { kind: 'aim', move: 1, turn: 1, ageSec: 0.05 });
+    for (let i = 0; i < Math.round((sec + 0.3) * 120); i++) m.step(1 / 120);
+    m.input(0, { kind: 'aim', move: 0, turn: 0, ageSec: 0.05 });
+    m.step(1 / 120);
+    return view(m).aim;
+  }
+  it('stops where they saw themselves stop', () => {
+    const m = match(twoPeople);
+    until(m, () => view(m).phase === 'aim');
+    m.input(0, { kind: 'aim', move: 1, turn: 1 });
+    for (let i = 0; i < 60; i++) m.step(1 / 120);
+    const home = view(m).aim;
+    expect(stop(true, 0.5).x).toBeCloseTo(home.x, 2);
+    expect(stop(true, 0.5).angle).toBeCloseTo(home.angle, 2);
+    expect(stop(false, 0.5).x).toBeGreaterThan(home.x + 0.1);
+  });
+  /** Taps after having walked the other way before, if they did, and says how far the tap moved them. */
+  function tap(held: number, delay: number, before = 0): number {
+    const m = match(twoPeople);
+    if (delay > 0) m.setReach(0, { ...far, delay });
+    until(m, () => view(m).phase === 'aim');
+    const hold = (move: 1 | -1, sec: number): void => {
+      m.input(0, { kind: 'aim', move, turn: 0, ageSec: 0.03 });
+      for (let i = 0; i < Math.round(sec * 120); i++) m.step(1 / 120);
+      m.input(0, { kind: 'aim', move: 0, turn: 0, ageSec: 0.03 });
+    };
+    if (before > 0) hold(1, before);
+    for (let i = 0; i < 12; i++) m.step(1 / 120);
+    const { x } = view(m).aim;
+    hold(-1, held);
+    return view(m).aim.x - x;
+  }
+  it('takes a short step with a short tap, as at the laptop', () => {
+    for (const held of [0.05, 0.1, 0.2]) {
+      for (const delay of [0.1, 0.25, 0.5]) {
+        expect(tap(held, delay)).toBeCloseTo(tap(held, 0), 3);
+        expect(tap(held, delay, 0.4)).toBeCloseTo(tap(held, 0, 0.4), 3);
+      }
+    }
+  });
+  it('never steps less for holding it longer', () => {
+    const steps = Array.from({ length: 12 }, (_, i) => -tap(0.05 + i * 0.07, 0.25));
+    steps.reduce((a, b) => { expect(b).toBeGreaterThanOrEqual(a - 1e-9); return b; });
+  });
+  it('keeps going one way when only the other button is let go', () => {
+    const m = match(twoPeople);
+    m.setReach(0, far);
+    until(m, () => view(m).phase === 'aim');
+    m.input(0, { kind: 'aim', move: 1, turn: 1 });
+    for (let i = 0; i < 60; i++) m.step(1 / 120);
+    const { x } = view(m).aim;
+    m.input(0, { kind: 'aim', move: 1, turn: 0 });
+    expect(view(m).aim.x).toBe(x);
+  });
+});

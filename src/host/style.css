@@ -54,7 +54,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .seg { display: flex; gap: 8px; }
 .seg .btn { flex: 1; white-space: nowrap; padding-inline: 10px; }
 .seg-slot { display: contents; }
-.seg.delay .btn:not(:last-child) { flex: 0 0 48px; }
+.seg.delay .btn[aria-label] { flex: 0 0 48px; }
 .delay-value { align-self: center; flex: 1; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .delay-rings { position: relative; width: 270px; height: 270px; }
 .delay-rings div { position: absolute; inset: 90px; border: 6px solid var(--ink); border-radius: 50%; }
@@ -195,3 +195,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .cal-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cal-saved { font-family: ui-monospace, monospace; font-size: 0.85rem; font-weight: 400; word-break: break-all; }
 .cal-done .btn { align-self: center; }
+
+/* Another screen, and the ones who look at it. */
+.others { max-width: 300px; margin-top: 8px; font-size: 0.85rem; color: var(--soft); text-align: center; overflow-wrap: anywhere; }
+.lobby .line { font-size: 1.35rem; font-weight: 700; }

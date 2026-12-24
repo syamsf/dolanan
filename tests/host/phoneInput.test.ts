@@ -35,7 +35,7 @@ describe('phoneInput', () => {
   });
 
   it('passes on aiming, the arm, a throw and a skip', () => {
-    expect(phoneInput({ type: 'aim', move: -1, turn: 0 }, 0, 1)).toEqual({ kind: 'aim', move: -1, turn: 0 });
+    expect(phoneInput({ type: 'aim', move: -1, turn: 0 }, 0.02, 1)).toEqual({ kind: 'aim', move: -1, turn: 0, ageSec: 0.02 });
     expect(phoneInput({ type: 'arm', swing: 0.4 }, 0, 1)).toEqual({ kind: 'arm', swing: 0.4 });
     expect(phoneInput({ type: 'arm' }, 0, 1)).toEqual({ kind: 'arm', swing: null });
     expect(phoneInput({ type: 'throw', t: 5, dps: 500, twist: -40, dir: 12 }, 0, 1)).toEqual({ kind: 'release', dps: 500, twist: -40, dir: 12, ageSec: 0 });

@@ -1,0 +1,82 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { GameConfig, GameEvent, GameRules, GameView } from '../../src/core/game.ts';
+import { blendViews } from '../../src/core/online/blend.ts';
+import { pack, unpack } from '../../src/core/online/wire.ts';
+import { archeryRules } from '../../src/games/archery/index.ts';
+import { badmintonRules } from '../../src/games/badminton/index.ts';
+import { bowlingRules } from '../../src/games/bowling/index.ts';
+import type { ArcheryView } from '../../src/games/archery/match.ts';
+import { tennisRules } from '../../src/games/tennis/index.ts';
+
+const GAMES: GameRules[] = [tennisRules, badmintonRules, bowlingRules, archeryRules];
+
+/** A match of computers, a moment every 1/30 s. */
+function moments(game: GameRules, sec: number): { views: GameView[]; events: GameEvent[] } {
+  const cfg: GameConfig = { mode: 'doubles', length: game.lengths[0]!.value, controllers: {}, difficulty: 'hard', seed: 3 };
+  const m = game.createMatch(cfg);
+  const views = [m.view];
+  const events: GameEvent[] = [];
+  for (let t = 0; t < sec && m.view.winner === null; t += 1 / 30) {
+    events.push(...m.step(1 / 60), ...m.step(1 / 60));
+    views.push(m.view);
+  }
+  m.dispose?.();
+  return { views, events };
+}
+
+/** Every number in `v`, by where it is. */
+function numbers(v: unknown, at = '', out = new Map<string, number>()): Map<string, number> {
+  if (typeof v === 'number') out.set(at, v);
+  else if (v instanceof Map) for (const [k, x] of v) numbers(x, `${at}/${k}`, out);
+  else if (v !== null && typeof v === 'object') for (const [k, x] of Object.entries(v)) numbers(x, `${at}/${k}`, out);
+  return out;
+}
+/** Places, turns and times: what may be anything in between. */
+const FLOWS = /^\/ball\/|\/(pos|turn|way|centre|aim|t|clock|inSec|swinging|stumble|throwing|pull|hit)(\/|$)/;
+
+beforeAll(async () => { for (const g of GAMES) await g.load?.(); });
+
+describe.each(GAMES)('a match of $id for another screen', (game) => {
+  const sec = 60;
+  let all: ReturnType<typeof moments>;
+  beforeAll(() => { all = moments(game, sec); });
+
+  it('comes back the same, in less than 4 KB a moment', () => {
+    let most = 0;
+    for (const v of all.views) {
+      const sent = pack(v);
+      most = Math.max(most, sent.length);
+      const back = unpack<GameView>(sent);
+      if (pack(back) !== sent) expect(back).toEqual(v); // quick first: there are thousands
+    }
+    expect(unpack(pack(all.views[40]))).toEqual(all.views[40]);
+    expect(unpack(pack(all.views.at(-1)))).toEqual(all.views.at(-1));
+    expect(most).toBeLessThan(4096);
+    expect(unpack(pack(all.events))).toEqual(all.events);
+  });
+
+  it('is blended without making up a score, a turn or a pin', () => {
+    for (let i = 1; i < all.views.length; i++) {
+      const [a, b] = [all.views[i - 1]!, all.views[i]!];
+      const got = blendViews(a, b, 0.4, b, game.blend);
+      const was = numbers(a);
+      for (const [at, n] of numbers(got)) {
+        if (FLOWS.test(at)) expect(Number.isFinite(n)).toBe(true);
+        else if (n !== was.get(at)) expect(`${at} ${n}`).toBe(`${at} ${was.get(at)}`);
+      }
+    }
+  });
+});
+
+describe('an archer at another screen', () => {
+  it('sees their own aim as it is now, and the rest as it was', () => {
+    const v = (yaw: number, x: number, o: Partial<ArcheryView> = {}): ArcheryView => ({
+      phase: 'aim', t: 1, clock: 1, slot: 0, slots: [0, 2], human: true, target: 0, arrow: 1, targetCount: 3, spec: {} as never, centre: { x, y: 1, z: -30 }, wind: 0,
+      aim: { yaw, pitch: 0 }, pull: 1, flying: null, kite: null, stuck: [], lost: [], scores: new Map(), result: null, winners: null, ...o,
+    });
+    const seen = (newest: ArcheryView) => archeryRules.blend(v(1, 0), v(2, 1), 0.5, newest) as ArcheryView;
+    expect(seen(v(5, 4))).toMatchObject({ aim: { yaw: 5 }, centre: { x: 0.5 } });
+    expect(seen(v(6, 4, { phase: 'fly', pull: null }))).toMatchObject({ aim: { yaw: 6 }, pull: 1 }); // until the arrow is seen to go
+    expect(seen(v(9, 4, { arrow: 2 })).aim.yaw).toBe(1.5);
+  });
+});

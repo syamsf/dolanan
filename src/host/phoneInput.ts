@@ -15,7 +15,7 @@ export function phoneInput(msg: PhoneMsg, ageSec: number, arrivedMs: number, pro
   }
   switch (msg.type) {
     case 'serveReady': return { kind: 'serveReady', ageSec, arrivedMs };
-    case 'aim': return { kind: 'aim', move: msg.move, turn: msg.turn };
+    case 'aim': return { kind: 'aim', move: msg.move, turn: msg.turn, ageSec };
     case 'arm': return { kind: 'arm', swing: msg.swing ?? null };
     case 'throw': return { kind: 'release', dps: msg.dps, twist: msg.twist, ...(msg.dir !== undefined ? { dir: msg.dir } : {}), ageSec };
     case 'skip': return { kind: 'skip' };

@@ -1,0 +1,195 @@
+import type { Game } from '../core/game.ts';
+import { ClockSync } from '../core/clock.ts';
+import { FULL_VIEW } from '../core/follow.ts';
+import { ScreenNet, tabSecret } from '../core/net.ts';
+import type { About, ToScreen } from '../core/online/messages.ts';
+import { Playback } from '../core/online/playback.ts';
+import { loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
+import { friendView, messageView, resultsView, titleView } from '../core/ui.ts';
+import { GAMES } from '../games/index.ts';
+import type { ServerToScreen } from '../shared/protocol.ts';
+import { attract, Display, show } from './display.ts';
+import { loadFont } from './font.ts';
+import { JoinCode } from './joinCode.ts';
+
+/** One more screen for a match that runs on another computer: it shows what it is sent, from its own people's side. */
+
+const params = new URLSearchParams(location.search);
+const MAX_DT = 0.05;
+/** How often the host is told what has arrived here, ms. */
+const GOT_MS = 200;
+const ERRORS = {
+  noRoom: 'This game is not running. Ask for a new link.', full: 'There are already three other screens in this game.',
+  outdated: 'This page is not the same version as the game. Reload it.', badMessage: 'Something went wrong. Reload the page.',
+  replaced: 'This screen was opened again in another tab. Go on there, or reload this page.',
+} as const;
+
+let game: Game = GAMES[0]!;
+await loadFont(); // the scenes draw words with it, once, when they are built
+const display = new Display();
+display.setGame(game);
+
+const playback = new Playback();
+let clock = new ClockSync();
+/** Played here behind the title and the lobby, for the look only. */
+let behind = attract(game);
+let about: About | null = null;
+/** The match on screen, by its number; null while there is none. */
+let playing: number | null = null;
+/** The sport being fetched. */
+let loading: string | null = null;
+let panel: 'title' | 'lobby' | 'results' | 'message' | null = 'title';
+let lost = false;
+let screenDelay = loadScreenDelay(() => localStorage);
+const code = new JoinCode(lobby);
+
+const lobbyUi = friendView((ms) => {
+  screenDelay = screenDelayMs(ms);
+  saveScreenDelay(() => localStorage, screenDelay);
+  lobby();
+});
+
+/** The time on the laptop, ms; null until it is known, a moment after the line is there: nothing can be shown at its time before. */
+const hostNow = (now: number): number | null => {
+  const off = clock.offset();
+  return off === null ? null : now + off;
+};
+
+const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('screen'), slow: params.get('line') === 'slow' }, onMessage, () => { lost = true; });
+
+show(titleView(() => {
+  display.sfx.unlock();
+  net.connect();
+  setInterval(tell, GOT_MS);
+  message('Joining\u2026');
+}));
+
+function message(text: string): void {
+  panel = 'message';
+  show(messageView(text));
+}
+
+function lobby(): void {
+  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: code.url, qr: code.qr, players: about?.players ?? [], line: about?.line ?? '', screenDelay });
+}
+
+function tell(): void {
+  net.send({ type: 'got', s: performance.now(), at: playback.newest, late: playback.past + screenDelay });
+}
+
+function onMessage(m: ServerToScreen | ToScreen): void {
+  const now = performance.now();
+  const at = hostNow(now);
+  switch (m.type) {
+    case 'screenJoined': // also after the laptop's page was reloaded: its clock begins anew
+      lost = false;
+      clock = new ClockSync();
+      playback.clear();
+      about = null;
+      playing = null;
+      code.set(m.room);
+      tell();
+      break;
+    case 'clock':
+      clock.addSample(m.s, m.h, now);
+      break;
+    case 'about':
+      about = m.about;
+      void follow();
+      break;
+    case 'moment':
+      if (at !== null) playback.moment(m.at, m.view, at);
+      break;
+    case 'events':
+      if (at !== null) playback.events(m.at, m.events);
+      break;
+    case 'ended':
+      stop('The game has ended.');
+      break;
+    case 'error':
+      stop(ERRORS[m.reason]);
+      break;
+  }
+}
+
+function stop(why: string): void {
+  about = null;
+  playing = null;
+  display.end();
+  message(why);
+}
+
+/** Show what the match is about now: the sport, the lobby, the match or the results. */
+async function follow(): Promise<void> {
+  if (!about) return;
+  if (about.game !== game.id) {
+    if (loading === about.game) return;
+    const next = GAMES.find((g) => g.id === about!.game);
+    if (!next) return;
+    loading = next.id;
+    await next.load?.();
+    loading = null;
+    if (!about || about.game !== next.id) return follow(); // another one was picked meanwhile
+    game = next;
+    display.setGame(game);
+    behind.dispose();
+    behind = attract(game);
+  }
+  if (about.stage === 'lobby') {
+    if (playing !== null || panel !== 'lobby') {
+      playing = null;
+      display.end();
+      panel = 'lobby';
+      show(lobbyUi.root);
+    }
+    lobby();
+    return;
+  }
+  if (playing !== about.match) {
+    playback.clear(); // of the match before
+    playing = about.match;
+    display.begin(about.views);
+  }
+  display.showViews(about.views);
+  if (about.stage === 'match') {
+    if (panel !== null) show(null);
+    panel = null;
+  }
+}
+
+/** The end is shown when it has been seen here. */
+function results(a: About): void {
+  if (panel === 'results') return;
+  panel = 'results';
+  display.over();
+  show(resultsView(a.title, a.result, null, game.colors).root);
+}
+
+const NOTHING = { view: null, events: [], stalled: true } as const;
+let last = performance.now();
+function frame(t: number): void {
+  requestAnimationFrame(frame);
+  const dt = Math.min(Math.max((t - last) / 1000, 0), MAX_DT);
+  last = t;
+  const a = about;
+  const at = hostNow(t);
+  const { view, events, stalled } = at === null ? NOTHING : playback.frame(at, game.blend);
+  if (playing === null || !a || loading !== null || !view) {
+    display.quietly(behind.step(dt));
+    display.draw(behind.view, dt, null);
+    if (behind.view.winner !== null) {
+      behind.dispose();
+      behind = attract(game);
+    }
+    return;
+  }
+  const here = (slot: number): boolean => a.here.includes(slot);
+  display.draw(view, dt, a.stage === 'match' ? here : null);
+  display.happened(events, view, a.solo);
+  const waiting = lost ? 'Lost the connection\u2026\nTrying again' : a.waiting ?? (stalled && a.stage === 'match' ? 'Waiting for the host\u2026' : null);
+  display.around(view, { names: new Map(a.names), teams: a.teams, here, chips: a.chips, waiting });
+  if (a.stage === 'results' && view.winner !== null) results(a);
+}
+
+display.showViews(FULL_VIEW);
+requestAnimationFrame(frame);

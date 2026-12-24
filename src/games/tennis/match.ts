@@ -20,6 +20,7 @@ import {
 import { isOffBalance, netTarget, OFF_BALANCE, SMASH_POWER, strain, strainFree, weakTarget } from './pressure.ts';
 import type { MatchLog } from '../../core/matchlog.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
+import { near, type Reach } from '../../core/reach.ts';
 import { ranTo } from '../../core/run.ts';
 import { createScore, gamesLabel, pointLabel, pointWon, serveSide, type Score } from './scoring.ts';
 import { AiServer, placeForServe, TOSS_APEX, tossBall, tossDropped } from './serve.ts';
@@ -242,10 +243,16 @@ export class Match {
 
   /** On a late screen: how the point ended at `at`, ruled on at `until` unless the human owner's swing arrives first. */
   private ruled: { out: Extract<FlightOutcome, { kind: 'point' }>; at: number; until: number } | null = null;
-  private readonly screenDelay: number;
+  private readonly near: Reach;
+  private readonly reach = new Map<number, Reach>();
+  /** The latest anyone sees the match, s. */
+  private latest: number;
+  /** How long the match has stood still since the ball was last hit or tossed, s, for a swing on its way from another screen. */
+  private stood = 0;
 
   constructor(cfg: MatchConfig) {
-    this.screenDelay = cfg.screenDelay ?? 0;
+    this.near = near(cfg.screenDelay ?? 0);
+    this.latest = this.near.delay;
     this.cfg = cfg;
     this.rng = createRng(cfg.seed);
     this.ctrl = { ...cfg.controllers };
@@ -352,6 +359,39 @@ export class Match {
     if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + HIT.window) this.logPlan(this.scheduleAi(o, this.t));
   }
 
+  setReach(slot: number, r: Reach): void {
+    this.reach.set(slot, r);
+    this.latest = Math.max(this.near.delay, ...[...this.reach.values()].map((q) => q.delay));
+  }
+
+  private reachOf(slot: number): Reach {
+    return this.reach.get(slot) ?? this.near;
+  }
+
+  /** The time it would be if the match had not stood still. Swings are judged by it. */
+  private get clock(): number {
+    return this.t + this.stood;
+  }
+
+  /** The ball is at a player of another screen, or a toss of theirs at its top, and their swing may still be on its way. */
+  private standsStill(): boolean {
+    const o = this.owner;
+    const toss = this.phase === 'toss' && !this.serveStruck;
+    const slot = toss ? this.server.slot : this.phase === 'rally' ? o?.slot : undefined;
+    if (slot === undefined || this.isAi(slot) || !this.reachOf(slot).waits) return false;
+    const r = this.reachOf(slot);
+    if (toss) return this.t >= this.apexTime && this.clock < (this.pendingServe?.until ?? this.apexTime + SERVE.window + r.transit + r.delay);
+    if (this.t < o!.contactTime) return false;
+    if (this.pendingHuman) return this.clock < this.strikeTime(this.pendingHuman, o!);
+    return !this.attempted.has(slot) && this.clock < o!.contactTime + HIT.window + r.transit + r.delay;
+  }
+
+  /** When an in-window swing is struck: at the contact, but one that may be a wind-up waits past it for the real swing. It is back-dated to the contact either way. */
+  private strikeTime(sw: { slot: number; side: SwingSide; power: number }, o: Latch): number {
+    const r = this.reachOf(sw.slot);
+    return o.contactTime + (mayBeWindUp(sw.side, sw.power) ? Math.max(WINDUP_HOLD_S, r.transit) + r.delay : 0);
+  }
+
   /**
    * Advance by `dt`. `nowMs` is the host clock (ms) at the sim time this step starts from: an input
    * stamped with `arrivedMs` is aged by the gap, so `ageSec` is measured against the sim time it is applied at.
@@ -405,6 +445,12 @@ export class Match {
     return this.player(this.score.serverSlot) as Player;
   }
 
+  /** How long after they made it a swing of the server may come. */
+  private get serverLag(): number {
+    const { delay, transit } = this.reachOf(this.server.slot);
+    return delay + transit;
+  }
+
   private get serverIsAi(): boolean {
     return this.isAi(this.score.serverSlot);
   }
@@ -429,14 +475,15 @@ export class Match {
       return;
     }
     if (i.kind !== 'swing') return;
-    const swingTime = this.t - i.ageSec - this.screenDelay; // the moment they saw and swung at
+    const { delay, transit } = this.reachOf(slot);
+    const swingTime = this.clock - i.ageSec - delay; // the moment they saw and swung at
     if (this.phase === 'toss' && isServer && !this.serveStruck) {
       this.serveSwing(swingTime, i, ev);
       return;
     }
     const o = this.owner;
     const last = this.lastLatch;
-    if (last && last.slot === slot && this.t > last.contactTime + HIT.window + HIT.transitGrace + this.screenDelay) {
+    if (last && last.slot === slot && this.clock > last.contactTime + HIT.window + transit + delay) {
       // Arrived after the ball went past (possibly after the point ended): ignored, but said so.
       if (this.attempted.has(slot)) {
         this.cfg.log?.swung(slot, 'extra', null, i, this.t);
@@ -489,7 +536,7 @@ export class Match {
     this.swingAt.set(slot, this.t);
     const swing = { slot, dt, power: i.power, side: i.side, shot: i.shot, ...(i.lane ? { lane: i.lane } : {}) };
     // One that may be a wind-up waits for the real swing, made at the ball as they see it.
-    if (o.contactTime <= this.t && !(mayBeWindUp(swing.side, swing.power) && this.t < o.contactTime + this.screenDelay)) this.humanHit(swing, ev);
+    if (o.contactTime <= this.t && !(mayBeWindUp(swing.side, swing.power) && this.clock < o.contactTime + delay)) this.humanHit(swing, ev);
     else this.pendingHuman = swing; // early: struck when the ball gets there
   }
 
@@ -512,6 +559,10 @@ export class Match {
 
   private substep(ev: MatchEvent[]): void {
     const h = PHYS.dt;
+    if (this.standsStill()) {
+      this.stood += h;
+      return;
+    }
     if (this.pendingMove && this.t >= this.pendingMove.at) this.applyPendingMove();
     switch (this.phase) {
       case 'serveWait':
@@ -523,22 +574,19 @@ export class Match {
           this.advance(this.t, ev);
           break;
         }
-        if (this.pendingServe && this.t >= this.pendingServe.until) this.releaseServe(ev);
+        if (this.pendingServe && this.clock >= this.pendingServe.until) this.releaseServe(ev);
         if (this.serveStruck) break;
         const power = this.serverIsAi ? this.aiServer.swingDue(this.t, this.apexTime) : null;
         if (power !== null) this.tryServe(this.t, power, ev);
         if (this.serveStruck) break;
         this.ball = tossBall(this.server, this.t + h - this.tossStart);
         // Re-toss, no fault; but not while a serve in time with the toss they see can still be on its way.
-        if (tossDropped(this.ball) && !this.pendingServe && this.t >= this.apexTime + SERVE.window + HIT.transitGrace + this.screenDelay) this.enterServeWait();
+        if (tossDropped(this.ball) && !this.pendingServe && this.clock >= this.apexTime + SERVE.window + this.serverLag) this.enterServeWait();
         break;
       }
       case 'rally':
         this.record();
-        // A held swing that may be a wind-up waits WINDUP_HOLD_S past the contact for the real swing;
-        // the strike is back-dated to the contact either way.
-        if (this.pendingHuman && this.owner
-          && this.t >= this.owner.contactTime + (mayBeWindUp(this.pendingHuman.side, this.pendingHuman.power) ? WINDUP_HOLD_S + this.screenDelay : 0)) {
+        if (this.pendingHuman && this.owner && this.clock >= this.strikeTime(this.pendingHuman, this.owner)) {
           const sw = this.pendingHuman;
           this.pendingHuman = null;
           this.humanHit(sw, ev);
@@ -567,7 +615,7 @@ export class Match {
 
   private record(): void {
     this.history.push({ t: this.t, ball: cloneBall(this.ball!), pos: this.players.map((p) => ({ ...p.pos })) });
-    while (this.history[0]!.t < this.t - HISTORY_SEC - this.screenDelay) this.history.shift();
+    while (this.history[0]!.t < this.t - HISTORY_SEC - this.latest) this.history.shift();
   }
 
   /** The rally state at `time`, clamped to the oldest one kept (never before the current flight's bounce-in or hit). */
@@ -609,6 +657,7 @@ export class Match {
   /** `ageSec`: how long ago the flick happened; the toss is back-dated so it matches the player's hand. */
   private startToss(ageSec = 0): void {
     this.phase = 'toss';
+    this.stood = 0;
     const back = Math.min(Math.max(ageSec, 0), TOSS_BACKDATE_MAX);
     this.tossStart = this.t - back;
     this.ball = tossBall(this.server, back);
@@ -629,7 +678,7 @@ export class Match {
       if (!mayBeWindUp(side, power)) this.releaseServe(ev);
       return;
     }
-    if (mayBeWindUp(side, power)) this.pendingServe = { swingTime, power, side, until: this.t + WINDUP_HOLD_S };
+    if (mayBeWindUp(side, power)) this.pendingServe = { swingTime, power, side, until: this.clock + Math.max(WINDUP_HOLD_S, this.reachOf(this.server.slot).transit) };
     else this.tryServe(swingTime, power, ev);
   }
 
@@ -650,7 +699,8 @@ export class Match {
       return;
     }
     this.serveStruck = true;
-    this.launch(s, res, at, ev, true, at - this.apexTime, 'serve');
+    // From another screen it leaves now: back-dated, it would take its delay out of the receiver's time.
+    this.launch(s, res, !this.isAi(s.slot) && this.reachOf(s.slot).waits ? this.t : at, ev, true, at - this.apexTime, 'serve');
   }
 
   private fault(ev: MatchEvent[]): void {
@@ -725,6 +775,7 @@ export class Match {
     ev.push({ type: 'hit', slot: p.slot, quality: res.quality, timing: res.timing, pos: { ...pos }, serve, speed: Math.hypot(vel.x, vel.y, vel.z), ...(kind ? { kind } : {}) });
     this.flight.launch(p.team, hitTime, this.ball, serve ? serveSide(this.score) : null);
     this.history = [];
+    this.stood = 0;
     this.ruled = null;
     this.aiSwing = null;
     this.owner = null;
@@ -876,7 +927,7 @@ export class Match {
         return this.fault(ev);
       case 'point':
         if (this.canStillHit(t)) {
-          this.ruled = { out, at: t, until: Math.min(t, this.owner!.contactTime + HIT.window) + HIT.transitGrace + this.screenDelay };
+          this.ruled = { out, at: t, until: Math.min(t, this.owner!.contactTime + HIT.window) + this.reachOf(this.owner!.slot).transit + this.reachOf(this.owner!.slot).delay };
           return;
         }
         return this.endPoint(out.team, out.reason, ev);
@@ -885,11 +936,14 @@ export class Match {
 
   /**
    * The ball is down at `t`, but on a late screen a human still sees it in play: a swing in time may be on its way.
-   * With no delay the point ends at once, as a swing in time has always arrived by then.
+   * With no delay the point ends at once, as a swing in time has always arrived by then; and so it does for a player
+   * at another screen, whose swing the match has stood still for.
    */
   private canStillHit(t: number): boolean {
     const o = this.owner;
-    return this.screenDelay > 0 && !!o && !this.isAi(o.slot) && o.contactTime <= t && t <= o.contactTime + HIT.window + this.screenDelay
+    if (!o || this.isAi(o.slot)) return false;
+    const { delay, waits } = this.reachOf(o.slot);
+    return delay > 0 && !waits && o.contactTime <= t && t <= o.contactTime + HIT.window + delay
       && (this.pendingHuman !== null || !this.attempted.has(o.slot));
   }
 

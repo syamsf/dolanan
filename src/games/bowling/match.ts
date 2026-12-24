@@ -1,5 +1,6 @@
 import type { BallKind } from '../../shared/protocol.ts';
 import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput, type ThrowFacts } from '../../core/game.ts';
+import type { Reach } from '../../core/reach.ts';
 import { createRng, gaussian, type Rng } from '../../core/rng.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
 import { aimAt, BOWL_AI } from './ai.ts';
@@ -55,6 +56,10 @@ const AIMING = { move: 0.6, turn: 0.09 } as const;
 const FOLLOW = { rate: 2.6, finish: 0.35 } as const;
 /** Nobody throws the same ball twice: one standard deviation in direction, rad, and in speed, m/s. */
 const HAND = { angle: 0.003, speed: 0.2 } as const;
+/** How long a player's steps are remembered, s: longer than anyone at another screen can be behind. */
+const STEPS_KEPT = 0.8;
+/** Nobody lets go of a button because of what they see sooner than this, s. */
+const TAP = 0.2;
 const FULL: readonly boolean[] = SPOTS.map(() => true);
 const UPRIGHT: readonly Body[] = SPOTS.map(({ x, z }) => ({ pos: v3(x, 0, z), turn: [0, 0, 0, 1] }));
 
@@ -62,7 +67,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 const ROLL = { ball: null, pins: [] } as const;
 
 /** Where a body is `k` of the way from one step to the next. */
-function between(a: Body | null | undefined, b: Body | null, k: number): Body | null {
+export function between(a: Body | null | undefined, b: Body | null, k: number): Body | null {
   if (!a || !b) return b;
   const mix = (p: number, q: number): number => p + (q - p) * k;
   // The same turn can be written with either sign: take the one that is near.
@@ -82,6 +87,11 @@ export class BowlingMatch implements GameMatch {
   private readonly rolls: Map<number, number[]>;
   private readonly aims: Map<number, { x: number; angle: number }>;
   private held = { move: 0, turn: 0 };
+  private readonly reach = new Map<number, Reach>();
+  /** Where the player stood at each step of late, the newest last. */
+  private stood: { x: number; angle: number }[] = [];
+  /** The step at which what is held changed last. */
+  private since = { move: 0, turn: 0 };
   private readonly headings: ReadonlyMap<number, Headings>;
   /** Where the player's arm is, and how far into the throw the bowler has followed it, s; null when not throwing. */
   private arm: number | null = null;
@@ -139,7 +149,7 @@ export class BowlingMatch implements GameMatch {
       return;
     }
     if (this.phase !== 'aim') return;
-    if (i.kind === 'aim') this.held = { move: i.move, turn: i.turn };
+    if (i.kind === 'aim') this.steer(slot, i.move, i.turn, i.ageSec ?? 0);
     else if (i.kind === 'throw') this.throwBall(i.power, i.curve);
     else if (i.kind === 'swing') this.throwBall(i.power, 0);
     else if (i.kind === 'arm') this.arm = i.swing;
@@ -150,6 +160,34 @@ export class BowlingMatch implements GameMatch {
       const { kind: _, ...phone } = i;
       this.from!.phone = phone;
     }
+  }
+
+  setReach(slot: number, r: Reach): void {
+    this.reach.set(slot, r);
+  }
+
+  /**
+   * A player at another screen who lets go of a button stops where they saw themselves then. They saw nothing of a
+   * short tap before it was over: that one moves them for as long as they held it.
+   */
+  private steer(slot: number, move: number, turn: number, ageSec: number): void {
+    const r = this.reach.get(slot);
+    const late = r?.waits ? r.delay + Math.min(ageSec, r.transit) : 0;
+    const aim = this.aims.get(slot)!;
+    const then = (since: number): { x: number; angle: number } => {
+      const held = (this.steps - since) * STEP;
+      const ago = Math.round(Math.min(late, Math.max(0, held - TAP)) / STEP);
+      return this.stood[Math.max(0, this.stood.length - 1 - ago)] ?? aim;
+    };
+    if (move !== this.held.move) {
+      if (late > 0 && this.held.move !== 0) aim.x = then(this.since.move).x;
+      this.since.move = this.steps;
+    }
+    if (turn !== this.held.turn) {
+      if (late > 0 && this.held.turn !== 0) aim.angle = then(this.since.turn).angle;
+      this.since.turn = this.steps;
+    }
+    this.held = { move, turn };
   }
 
   /** The computer's turn, its ball not yet counted. */
@@ -176,6 +214,8 @@ export class BowlingMatch implements GameMatch {
     this.phase = phase;
     this.steps = 0;
     this.held = { move: 0, turn: 0 };
+    this.stood = [];
+    this.since = { move: 0, turn: 0 };
     this.arm = null;
     this.windup = null;
   }
@@ -233,6 +273,8 @@ export class BowlingMatch implements GameMatch {
         const aim = this.aims.get(this.slot)!;
         aim.x = clamp(aim.x + this.held.move * AIMING.move * STEP, -LIMITS.x, LIMITS.x);
         aim.angle = clamp(aim.angle + this.held.turn * AIMING.turn * STEP, -LIMITS.angle, LIMITS.angle);
+        this.stood.push({ ...aim });
+        if (this.stood.length > STEPS_KEPT / STEP) this.stood.shift();
         break;
       }
       case 'run':

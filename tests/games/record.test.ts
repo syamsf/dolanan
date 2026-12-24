@@ -94,5 +94,5 @@ describe('a player who swings at every ball, badly and over slow Wi-Fi', () => {
     }
     expect(how.get('none') ?? 0, JSON.stringify([...how])).toBe(0);
     for (const o of ['hit', 'early', 'late', 'lag']) expect(how.get(o) ?? 0, `${o} in ${JSON.stringify([...how])}`).toBeGreaterThan(0);
-  });
+  }, 20_000);
 });

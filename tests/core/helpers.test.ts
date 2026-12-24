@@ -91,6 +91,29 @@ describe('gameConfigFrom', () => {
   });
 });
 
+describe('what each of two screens shows', () => {
+  const at = (...slots: number[]) => (s: number): boolean => slots.includes(s);
+  const [h, ai] = ['human', 'ai'] as const;
+  const versus = { 0: h, 2: h };
+  const doubles = { 0: h, 1: h, 2: h, 3: ai };
+  it('is its own people\u2019s side, from close behind in singles', () => {
+    expect(viewsFor('versus', versus, at(0))).toEqual([{ side: 0, camera: 'solo' }]);
+    expect(viewsFor('versus', versus, at(2))).toEqual([{ side: 1, camera: 'solo' }]);
+    expect(viewsFor('solo', { 0: h, 2: ai }, at(0))).toEqual([{ side: 0, camera: 'solo' }]);
+  });
+  it('is from behind the pair in doubles', () => {
+    expect(viewsFor('doubles', doubles, at(0, 1))).toEqual([{ side: 0, camera: 'broadcast' }]);
+    expect(viewsFor('doubles', doubles, at(2))).toEqual([{ side: 1, camera: 'broadcast' }]);
+  });
+  it('is split when they play on both sides', () => {
+    expect(viewsFor('doubles', doubles, at(1, 2)).map((v) => [v.side, v.camera])).toEqual([[0, 'half'], [1, 'half']]);
+  });
+  it('is the whole court when nobody there plays, and the turn in bowling and archery', () => {
+    for (const mode of ['solo', 'versus', 'doubles', 'friends'] as const) expect(viewsFor(mode, versus, at())).toEqual([{ side: 0, camera: 'broadcast' }]);
+    expect(viewsFor('friends', versus, at(2))).toEqual([{ side: 0, camera: 'broadcast' }]);
+  });
+});
+
 describe('viewsFor', () => {
   const [one, whole, blue] = [{ side: 0, camera: 'solo' }, { side: 0, camera: 'broadcast' }, { side: 1, camera: 'broadcast' }];
   const split = [{ side: 0, camera: 'half' }, { side: 1, camera: 'half' }];

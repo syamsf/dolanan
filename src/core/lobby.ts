@@ -12,6 +12,8 @@ export interface LobbyPlayer {
   connected: boolean;
   ready: boolean; // the phone is calibrated and can swing
   app?: string; // the version of the phone's app, when it says so
+  screen?: string; // the other screen they play at
+  dark?: boolean; // that screen has gone
 }
 
 export class Lobby {
@@ -42,7 +44,7 @@ export class Lobby {
     return `Player ${n}`;
   }
 
-  join(clientId: string, name: string, app?: string): LobbyPlayer {
+  join(clientId: string, name: string, app?: string, screen?: string): LobbyPlayer {
     const trimmed = name.trim();
     const existing = this.roster.find((p) => p.clientId === clientId);
     if (existing) {
@@ -50,10 +52,12 @@ export class Lobby {
       existing.ready = false; // a rejoin must say `ready` again
       if (trimmed) existing.name = trimmed;
       existing.app = app;
+      existing.screen = screen;
+      existing.dark = false;
       return existing;
     }
     const slot = this.assignable().find((s) => !this.holder(s)) ?? -1;
-    const player: LobbyPlayer = { clientId, name: trimmed, slot, connected: true, ready: false, app };
+    const player: LobbyPlayer = { clientId, name: trimmed, slot, connected: true, ready: false, app, ...(screen !== undefined ? { screen } : {}) };
     this.roster.push(player);
     if (!trimmed) player.name = this.fallbackName(player);
     return player;
@@ -65,6 +69,11 @@ export class Lobby {
       p.connected = false;
       p.ready = false;
     }
+  }
+
+  /** Another screen has gone, or is back. */
+  setDark(screen: string, dark: boolean): void {
+    for (const p of this.roster) if (p.screen === screen) p.dark = dark;
   }
 
   setReady(clientId: string, ready: boolean): void {
@@ -137,9 +146,12 @@ export class Lobby {
     } else if (this.mode === 'calibrate') {
       // Only the phone in slot 0 calibrates; anyone else may wait on the bench.
       if (!this.holder(0)?.connected) return { ok: false, reason: 'Calibrate uses the phone in P1' };
+      if (this.holder(0)?.screen !== undefined) return { ok: false, reason: 'Calibrate is for a player at this screen' };
     }
     const waiting = connected.find((p) => p.slot >= 0 && !p.ready);
     if (waiting) return { ok: false, reason: `Waiting for ${waiting.name} to finish setup` };
+    const unseeing = connected.find((p) => p.slot >= 0 && p.dark);
+    if (unseeing) return { ok: false, reason: `${unseeing.name}\u2019s screen is gone: open it again, or let ${unseeing.name} scan the code here` };
     return { ok: true };
   }
 }

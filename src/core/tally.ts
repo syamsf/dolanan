@@ -9,7 +9,7 @@ export interface RecordedMatch {
   each?: boolean;
 }
 
-interface PlayerTally { delays: number[]; disconnects: number; aiSec: number; felt: Felt | null }
+interface PlayerTally { delays: number[]; late: number[]; disconnects: number; aiSec: number; felt: Felt | null }
 
 export const round = (v: number, digits = 3): number => Number(v.toFixed(digits)) + 0; // + 0: never -0
 export const teamOf = (slot: number): 0 | 1 => (slot < 2 ? 0 : 1);
@@ -34,7 +34,7 @@ export class Tally {
   private totals: ReadonlyMap<number, number> | undefined;
 
   constructor(private readonly m: RecordedMatch) {
-    for (const p of m.players) this.tallies.set(p.slot, { delays: [], disconnects: 0, aiSec: 0, felt: null });
+    for (const p of m.players) this.tallies.set(p.slot, { delays: [], late: [], disconnects: 0, aiSec: 0, felt: null });
   }
 
   /** Once a frame, after the match has stepped `dt` s; `frameMs` is how long the frame really took. */
@@ -52,6 +52,11 @@ export class Tally {
   /** What a player did arrived this much later. */
   protected delayed(slot: number, sec: number): void {
     this.tallies.get(slot)?.delays.push(sec * 1000);
+  }
+
+  /** Now and then, for someone at another screen: how late they see the match, ms. */
+  seenLate(slot: number, ms: number): void {
+    this.tallies.get(slot)?.late.push(ms);
   }
 
   left(slot: number): void {
@@ -76,13 +81,14 @@ export class Tally {
       ended: this.over ? 'finished' : 'cut', seconds: round(this.clock, 1),
       game, mode, length, difficulty, seed, rules, score: this.score, winner: this.winner,
       paused_s: round(this.pausedSec, 1), fps_median: this.fps(0.5), fps_low: this.fps(0.95), screen_delay_ms: screenDelayMs,
+      online: [...this.tallies.values()].some((t) => t.late.length > 0),
       players: players.map((p) => {
         const t = this.tallies.get(p.slot)!;
-        const delay = (share: number): number | null => { const d = quantile(t.delays, share); return d === null ? null : round(d, 0); };
+        const whole = (d: number | null): number | null => (d === null ? null : round(d, 0));
         return {
           slot: p.slot, team: each ? p.slot : teamOf(p.slot), kind: p.kind, phone_id: p.phoneId, name: p.name, aim: p.aim,
-          delay_ms_median: delay(0.5), delay_ms_high: delay(0.95), disconnects: t.disconnects, ai_took_over_s: round(t.aiSec, 1), felt: t.felt,
-          total: this.totals?.get(p.slot) ?? null,
+          delay_ms_median: whole(quantile(t.delays, 0.5)), delay_ms_high: whole(quantile(t.delays, 0.95)), disconnects: t.disconnects, ai_took_over_s: round(t.aiSec, 1), felt: t.felt,
+          total: this.totals?.get(p.slot) ?? null, seen_late_ms: whole(quantile(t.late, 0.5)),
         };
       }),
     };

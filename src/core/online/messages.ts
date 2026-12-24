@@ -1,0 +1,41 @@
+import type { View } from '../follow.ts';
+import type { GameEvent, GameView } from '../game.ts';
+import type { Standing } from '../session.ts';
+import type { Chip } from '../ui.ts';
+
+/** What another screen shows around the match itself. All times of these messages are in ms, on the laptop's clock unless said otherwise. */
+export interface About {
+  /** The sport, by its id. */
+  game: string;
+  /** Another number, another match. */
+  match: number;
+  stage: 'lobby' | 'match' | 'results';
+  /** The pictures of this screen. */
+  views: readonly View[];
+  /** What to call the player in each slot, and each side on the scoreboard. */
+  names: readonly (readonly [number, string])[];
+  teams: readonly [string, string];
+  /** The slots played by people in front of this screen. */
+  here: readonly number[];
+  chips: readonly Chip[];
+  /** Someone in front of it plays against the computer, alone (see callouts.ts). */
+  solo: boolean;
+  /** Everyone in the lobby; `here`: at this screen. */
+  players: readonly { name: string; slot: number; here: boolean }[];
+  /** What will be played, for the lobby. */
+  line: string;
+  /** Why the match stands still. */
+  waiting: string | null;
+  /** On the results. */
+  title: string;
+  result: string | readonly Standing[];
+}
+
+/** From the laptop to another screen, through the relay. */
+export type ToScreen =
+  | { type: 'about'; about: About }
+  /** What the match looks like at `at`. */
+  | { type: 'moment'; at: number; view: GameView }
+  | { type: 'events'; at: number; events: readonly GameEvent[] }
+  /** The answer to `got`: its `s`, and the time here. */
+  | { type: 'clock'; s: number; h: number };

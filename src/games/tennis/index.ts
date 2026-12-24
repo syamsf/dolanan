@@ -1,6 +1,8 @@
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type HitKind, type CourtInput } from '../../core/game.ts';
 import type { ShotType } from '../../shared/protocol.ts';
+import type { SceneBlend } from '../../core/online/blend.ts';
 import { AI } from './ai.ts';
+import { blendTennis } from './blend.ts';
 import { tennisCalibration } from './calibration.ts';
 import { createTennisScene } from './render/scene.ts';
 import { Match, type MatchEvent, type MatchView, type PlayerInput } from './match.ts';
@@ -97,6 +99,7 @@ export function tennisMatch(cfg: GameConfig): GameMatch {
     step: (dt, nowMs) => m.step(dt, nowMs).flatMap(toGameEvents),
     setPaused: (p) => m.setPaused(p),
     setController: (slot, c) => m.setController(slot, c),
+    setReach: (slot, r) => m.setReach(slot, r),
   };
 }
 
@@ -111,7 +114,9 @@ export const tennisRules: GameRules = {
   soloPair: true,
   calibration: tennisCalibration,
   createMatch: tennisMatch,
-  tuning: (d) => ({ ai: AI[d], hit: HIT, serve: SERVE, serveTiers: SERVE_TIERS, speedCap: SPEED_CAP, aim: AIM, move: MOVE, offBalance: OFF_BALANCE, smashPower: SMASH_POWER }),
+  blend: blendTennis as SceneBlend,
+  // `transitGrace` is part of a player's reach now (core/reach.ts), and stays here so that the matches from before are put together with the ones since.
+  tuning: (d) => ({ ai: AI[d], hit: { ...HIT, transitGrace: 0.15 }, serve: SERVE, serveTiers: SERVE_TIERS, speedCap: SPEED_CAP, aim: AIM, move: MOVE, offBalance: OFF_BALANCE, smashPower: SMASH_POWER }),
 };
 
 export const tennis: Game = { ...tennisRules, createScene: createTennisScene };

@@ -64,7 +64,7 @@ export async function bowlingComputer({ all, head, line }: Lines, begin: (text: 
      FROM match_players p JOIN matches m ON m.id = p.match_id
      CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE fresh) AS firsts, count(*) FILTER (WHERE fresh AND ${CLEARED}) AS strikes, count(*) FILTER (WHERE NOT fresh) AS seconds,
                                 count(*) FILTER (WHERE NOT fresh AND ${CLEARED}) AS spares FROM throws WHERE match_id = p.match_id AND slot = p.slot) t
-     WHERE m.game = 'bowling' AND p.kind = 'ai' AND m.ended = 'finished' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
+     WHERE m.game = 'bowling' AND p.kind = 'ai' AND m.ended = 'finished' AND m.online IS NOT TRUE GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
   );
   if (games.length === 0) return;
   begin('The computer at bowling');

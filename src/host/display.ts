@@ -1,0 +1,145 @@
+import type { Game, GameEvent, GameView } from '../core/game.ts';
+import { aidsFor } from '../core/aids.ts';
+import { Sfx } from '../core/audio.ts';
+import { Callouts } from '../core/callouts.ts';
+import { FULL_VIEW, sideOf, type View } from '../core/follow.ts';
+import { labelLook, labelPlace, labelSide, labelText, labelX } from '../core/labels.ts';
+import { GameRenderer } from '../core/render/scene.ts';
+import { MatchSession } from '../core/session.ts';
+import { Hud, messageView, type Chip } from '../core/ui.ts';
+
+const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
+
+/** What is shown around a match. */
+export interface Around {
+  /** What to call the player in each slot, and each side on the scoreboard. */
+  names: ReadonlyMap<number, string>;
+  teams: readonly [string, string];
+  /** Whether a person at this screen plays `slot`. */
+  here: (slot: number) => boolean;
+  chips: readonly Chip[];
+  /** Why the match stands still. */
+  waiting: string | null;
+}
+
+/** A match of computers, to look at behind the title and the lobby. */
+export const attract = (game: Game): MatchSession =>
+  new MatchSession(game, { mode: 'doubles', length: game.lengths.at(-1)!.value, controllers: {}, difficulty: 'hard', seed: Date.now() }, {});
+
+/** The panel over the picture: the title, the lobby, the results. */
+export function show(node: Node | null): void {
+  document.getElementById('screen')!.replaceChildren(...(node ? [node] : []));
+}
+
+/** The picture, the sound and the scoreboard of a match, wherever it runs. */
+export class Display {
+  readonly sfx = new Sfx();
+  readonly hud = new Hud();
+  private readonly renderer: GameRenderer;
+  private callouts = new Callouts();
+  /** What the picture shows: one view, or two next to each other. */
+  private views: readonly View[] = FULL_VIEW;
+  /** Labels in flight, each kept beside its player, in the view from their side if the screen is split. `width`: in px. */
+  private labels: { node: HTMLElement; slot: number; side: 'left' | 'right'; view: number; width: number }[] = [];
+
+  constructor() {
+    const canvas = document.getElementById('game') as HTMLCanvasElement;
+    try {
+      this.renderer = new GameRenderer(canvas);
+    } catch (err) {
+      // A browser can refuse 3D graphics, as Chrome does once its graphics process has crashed a few times: say so, not a blank page.
+      show(messageView('This browser has turned 3D graphics off, so the game can\u2019t start. Quit the browser completely, open it again, then come back to this page.'));
+      throw err;
+    }
+    new ResizeObserver(() => this.renderer.resize()).observe(document.getElementById('stage')!);
+    document.getElementById('hud')!.append(this.hud.root);
+  }
+
+  setGame(game: Game): void {
+    this.renderer.setGame(game.createScene());
+    this.hud.setBoard(game.createBoard?.() ?? null);
+  }
+
+  showViews(next: readonly View[]): void {
+    if (JSON.stringify(next) === JSON.stringify(this.views)) return;
+    this.views = next;
+    this.renderer.setViews(next);
+    this.hud.setSplit(next.length > 1);
+  }
+
+  /** A match begins that is to be seen and heard. */
+  begin(views: readonly View[]): void {
+    this.callouts = new Callouts();
+    this.showViews(views);
+    this.hud.show();
+    this.sfx.startCrowd();
+  }
+
+  /** It is over: its picture and score stay. */
+  over(): void {
+    this.sfx.stopCrowd();
+    this.hud.setWaiting(null);
+    this.hud.clearToast();
+  }
+
+  /** Nothing is played any more. */
+  end(): void {
+    this.showViews(FULL_VIEW);
+    this.sfx.stopCrowd();
+    this.hud.hide();
+  }
+
+  /** `here`: whom to help with rings and marks; null for nobody. */
+  draw(view: GameView, dt: number, here: ((slot: number) => boolean) | null): void {
+    this.renderer.render(view, dt, here ? this.views.map((v) => aidsFor(view, here, this.views.length > 1 ? v.side : 'both')) : []);
+  }
+
+  /** The look only: no sound, no HUD, a still camera. */
+  quietly(events: readonly GameEvent[]): void {
+    for (const e of events) this.renderer.onEvent(e, false);
+  }
+
+  /** `solo`: someone plays alone against the computer, and points are told from their side. */
+  happened(events: readonly GameEvent[], view: GameView, solo: boolean): void {
+    const callout = this.callouts.take(events, view.atServeBoundary, solo);
+    if (callout) this.hud.toast(callout.text, callout.team);
+    this.sfx.setRally(this.callouts.rally);
+    for (const e of events) {
+      this.renderer.onEvent(e);
+      if (e.type === 'hit') {
+        this.sfx.hit(e.quality, e.hard);
+        this.addLabel(labelText(e.label), labelLook(e), e.slot, view);
+      } else if (e.type === 'swingMissed') this.addLabel(MISSED_TEXT[e.why], 'weak', e.slot, view);
+      else if (e.type === 'point') this.sfx.cheer();
+      else if (e.type === 'fx') {
+        const cue = this.renderer.sound(e);
+        if (cue) this.sfx.cue(cue);
+      }
+    }
+  }
+
+  private addLabel(text: string, look: string, slot: number, match: GameView): void {
+    const x = match.players.find((p) => p.slot === slot)?.pos.x ?? 0;
+    const view = Math.max(0, this.views.findIndex((v) => v.side === sideOf(slot)));
+    const node = this.hud.label(text, look);
+    this.labels.push({ node, slot, side: labelSide(slot, x, this.views[view]!.side), view, width: node.offsetWidth });
+  }
+
+  around(view: GameView, a: Around): void {
+    const { hud, renderer } = this;
+    hud.seeThrough(view.ball ? renderer.shownAt(view.ball) : []); // first: it measures the page, the rest changes it
+    this.labels = this.labels.filter((l) => l.node.isConnected);
+    for (const l of this.labels) {
+      const p = view.players.find((q) => q.slot === l.slot);
+      const seen = this.views[l.view];
+      if (!p || !seen) continue;
+      const at = renderer.worldToScreen(labelPlace(p.slot, p.pos, l.side, seen.side), l.view);
+      Hud.placeLabel(l.node, { x: labelX(at.x, l.side, l.width, renderer.room(l.view)), y: at.y }, l.side);
+    }
+    if (!hud.updateBoard(view.scene, a.names)) hud.setScore(a.teams, view.hudScore);
+    hud.setRally(this.callouts.rally);
+    hud.setChance(!view.paused && view.chance != null && a.here(view.chance) ? sideOf(view.chance) : null);
+    hud.setChips(a.chips);
+    hud.setWaiting(a.waiting);
+  }
+}

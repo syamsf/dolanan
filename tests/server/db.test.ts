@@ -190,6 +190,27 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect(await report(pool)).toMatch(/Screen delay set to +0 to 40 ms/);
   });
 
+  it('keeps matches with another screen apart from the numbers on the computer, also next to matches from before', async () => {
+    await pool.query('ALTER TABLE matches DROP COLUMN online CASCADE');
+    await pool.query('ALTER TABLE match_players DROP COLUMN seen_late_ms');
+    const store = pgStore(pool, { maxRuns: 3, maxPlayers: 2, maxMatches: 5 });
+    await store.ready();
+    const seen = new Map([['aaaa1111', { name: 'Sam' }]]);
+    const { records, head: h } = play(badmintonRules, 6, true, 'singles', 'aaaa1111');
+    const save = async (k: number, online: boolean | null): Promise<void> => {
+      for (const record of records) await store.saveMatch({ id: id(k), age: 60, head: { ...h, online, players: h.players.map((p) => (p.slot === 0 && online ? { ...p, seen_late_ms: 130 } : p)) }, record }, seen, 'v1');
+    };
+    const returned = async (): Promise<string> => (await report(pool)).split('=== The AI, against everyone ===')[1]!;
+    await save(1, null);
+    const before = await returned();
+    await save(2, true);
+    expect(await returned()).toBe(before);
+    const text = await report(pool);
+    expect(text).toContain('Badminton singles against Normal AI ===');
+    expect(text).toContain('Badminton singles against Normal AI, online ===');
+    expect((await pool.query('SELECT seen_late_ms FROM match_players WHERE slot = 0 ORDER BY match_id')).rows).toEqual([{ seen_late_ms: null }, { seen_late_ms: 130 }]);
+  });
+
   it('reports on real matches, each phone by itself though both have one name', async () => {
     const store = pgStore(pool); // room for these four matches
     expect(await report(pool)).toContain('No matches stored yet');
