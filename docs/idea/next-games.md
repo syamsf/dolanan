@@ -30,10 +30,32 @@ Design the whole game only if that feels right.
 
 ## 2. Kampung games
 
-Sack race, tug of war, spinning tops. A set of small games.
+Games people play in the village or at 17 Agustus parties, as a set of small games.
 
 - Good: fits the name Dolanan, and Nintendo Switch Sports has nothing like it. Everyone can play at once, so it suits parties.
 - Less good: each one is small, so it needs three or four to make a set.
+
+Games that suit one phone for each person:
+
+| Game | What you do with the phone |
+|---|---|
+| Balap kelereng (marble on a spoon) | Hold the phone flat like the spoon and tilt it to keep the marble on. Hurry too much and it falls. |
+| Tarik tambang (tug of war) | Hold it like a rope and pull back together with your team. Pulling on the beat counts more than pulling hard. |
+| Balap karung (sack race) | Hold it against your chest and hop. Hop too fast and you fall over. |
+| Layangan (kite fight) | Pull and let out the string to steer your kite, and cut the other kite's string. |
+| Gasing (spinning tops) | Throw the top with a quick flick. The last one spinning wins. |
+| Egrang (stilts) | Tilt left and right in a steady rhythm to walk without falling. |
+| Bakiak (team clogs) | Two or three people step at the same time. Out of step, everyone falls. |
+| Panjat pinang (greasy pole) | Make climbing pulls, and stop to grip before you slide down. |
+
+Left out: congklak (a board game, no movement needed) and makan kerupuk (eating a hanging cracker does not work well with a
+phone).
+
+Suggested first set, a small "17 Agustus" party: balap kelereng (balance), tarik tambang (teamwork), balap karung (energy) and
+layangan (skill). Everyone plays at once, a round lasts about a minute, and the points add up to one winner.
+
+Start with balap kelereng: probably the easiest to build, because the phone's tilt is all it needs. It is funny to watch and
+needs little space. Balap karung needs the most care: people really jump, so they need room and a firm grip on the phone.
 
 ## 3. Golf
 
