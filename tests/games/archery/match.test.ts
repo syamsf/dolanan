@@ -140,6 +140,19 @@ describe('the keys', () => {
     expect(view(m).phase).toBe('fly');
   });
 
+  it('put the arrow back when the page loses the keyboard', () => {
+    const m = match(people);
+    m.input(0, hold);
+    run(m, 1);
+    m.input(0, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
+    m.input(0, none);
+    run(m, 1);
+    expect(view(m)).toMatchObject({ phase: 'aim', arrow: 0, pull: null });
+    m.input(0, hold);
+    run(m, 1);
+    expect(view(m).pull).toBe(1);
+  });
+
   it('cost no arrow when let go too soon', () => {
     const m = match(people);
     m.input(0, hold);
@@ -293,6 +306,34 @@ describe('the computer', () => {
     toAim(m);
     run(m, 5);
     expect(view(m)).toMatchObject({ phase: 'aim', slot: 0, arrow: 1 });
+  });
+
+  it('is told of, when skipped, with the points of its own arrows only', () => {
+    const m = match(people);
+    loose(m);
+    loose(m);
+    toAim(m);
+    m.setController(0, 'ai');
+    m.input(2, { kind: 'skip' });
+    const events = m.step(DT);
+    expect(scores(m, 0)[0]).toHaveLength(3);
+    expect(toasts(events)).toEqual([`Computer: ${scores(m, 0)[0]![2]} points`]);
+  });
+
+  it('gives the turn back to someone who returned, though another skips', () => {
+    const s = new MatchSession(archeryRules, { mode: 'singles', length: 3, controllers: people.controllers, difficulty: 'normal', seed: 1 }, { 0: 'Ann', 2: 'Bob' });
+    const scene = (): ArcheryView => s.view.scene as ArcheryView;
+    const go = (stop: () => boolean): void => { for (let t = 0; !stop(); t += DT) { if (t > 30) throw new Error('stuck'); s.step(DT); } };
+    s.left(0);
+    go(() => scene().phase === 'fly'); // the computer's first arrow for Ann
+    expect(s.phoneState(2).bow).toBe('skip');
+    s.joined(0, 'Ann');
+    expect(s.phoneState(2).bow).toBe('watch');
+    s.input(2, { kind: 'skip' });
+    go(() => scene().phase === 'aim');
+    s.step(DT);
+    expect(scene()).toMatchObject({ slot: 0, arrow: 1, human: true });
+    expect(s.phoneState(0).bow).toBe('shoot');
   });
 
   it('cannot be skipped when only computers play', () => {

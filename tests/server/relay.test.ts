@@ -1,4 +1,4 @@
-import { MATCH_ID, save, thrown } from '../shared/matchData.ts';
+import { MATCH_ID, save, shot, thrown } from '../shared/matchData.ts';
 import { describe, it, expect } from 'vitest';
 import { CalibrationFullError, Relay, SAVE_INTERVAL_MS, makeRoomCode, type Conn } from '../../server/relay';
 import type { Store } from '../../server/db';
@@ -422,10 +422,10 @@ describe('Relay with the database', () => {
     expect(calls[0]![1]).toMatchObject({ phoneId: 'c1', name: 'Ann' });
   });
 
-  it('answers for a throw by its number', async () => {
+  it.each([['a throw', { throw: thrown(7) }], ['an arrow', { arrow: shot(7) }]])('answers for %s by its number', async (_, record) => {
     const { store } = fakeStore({});
     const { relay, host } = room(store);
-    send(relay, host, { type: 'saveMatch', ...save({ record: { throw: thrown(7) } }) });
+    send(relay, host, { type: 'saveMatch', ...save({ record }) });
     await flush();
     expect(host.last()).toEqual({ type: 'matchSaved', id: MATCH_ID, no: 7, ok: true });
   });

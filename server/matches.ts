@@ -1,4 +1,4 @@
-import { MATCH, PLAYER, POINT, SHOT, THROW, type Columns, type SaveMatch } from '../src/shared/matchData.ts';
+import { ARROW, MATCH, PLAYER, POINT, SHOT, THROW, type Columns, type SaveMatch } from '../src/shared/matchData.ts';
 import type { Queryable } from './db.ts';
 
 /** The match tables, made from the column lists in src/shared/matchData.ts, and how a match is written and removed. */
@@ -50,6 +50,12 @@ CREATE TABLE IF NOT EXISTS throws (
 ${columns(THROW)},
   PRIMARY KEY (match_id, no)
 );
+-- The same goes for this one.
+CREATE TABLE IF NOT EXISTS arrows (
+  match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
+${columns(ARROW)},
+  PRIMARY KEY (match_id, no)
+);
 -- Each player's side of each match. \`who\` tells two phones with one name apart; every keyboard player is 'keyboard'.
 -- In solo 2v2 one phone has two slots: \`main\` is true for only one of them, for counting matches.
 -- \`level\` is the AI level they played against, or 'people' when someone was on the other side.
@@ -77,16 +83,17 @@ RETURNING (xmax = 0) AS added`;
 const SAVE_PLAYERS = `INSERT INTO match_players (match_id, app_version, ${names(PLAYER)})
 SELECT $1, app_version, ${names(PLAYER)} FROM jsonb_populate_recordset(null::match_players, $2::jsonb)
 ON CONFLICT (match_id, slot) DO UPDATE SET app_version = COALESCE(EXCLUDED.app_version, match_players.app_version), ${updates(PLAYER)}`;
-const SAVE_POINT = `INSERT INTO points (match_id, ${names(POINT)})
-SELECT $1, ${names(POINT)} FROM jsonb_populate_record(null::points, $2::jsonb) ON CONFLICT DO NOTHING`;
 const SAVE_SHOTS = `INSERT INTO shots (match_id, point_no, ${names(SHOT)})
 SELECT $1, $2, ${names(SHOT)} FROM jsonb_populate_recordset(null::shots, $3::jsonb) ON CONFLICT DO NOTHING`;
-const SAVE_THROW = `INSERT INTO throws (match_id, ${names(THROW)})
-SELECT $1, ${names(THROW)} FROM jsonb_populate_record(null::throws, $2::jsonb) ON CONFLICT DO NOTHING`;
+const saveOne = (table: string, cols: Columns): string => `INSERT INTO ${table} (match_id, ${names(cols)})
+SELECT $1, ${names(cols)} FROM jsonb_populate_record(null::${table}, $2::jsonb) ON CONFLICT DO NOTHING`;
+const SAVE_POINT = saveOne('points', POINT);
+const SAVE_THROW = saveOne('throws', THROW);
+const SAVE_ARROW = saveOne('arrows', ARROW);
 const DROP_OLDEST = 'DELETE FROM matches WHERE id IN (SELECT id FROM matches ORDER BY started_at DESC, id OFFSET $1)';
 
 /**
- * Writes the match as it stands, then the new point and its shots, or the new throw. Not one transaction: each step can be
+ * Writes the match as it stands, then the new point and its shots, or the new throw or arrow. Not one transaction: each step can be
  * repeated, and the host sends a point again until every step has worked.
  */
 export async function writeMatch(db: Queryable, m: SaveMatch, version: string | null, app: (phoneId: string) => string | null, maxMatches: number): Promise<void> {
@@ -98,6 +105,10 @@ export async function writeMatch(db: Queryable, m: SaveMatch, version: string | 
   if (!m.record) return;
   if ('throw' in m.record) {
     await db.query(SAVE_THROW, [m.id, JSON.stringify(m.record.throw)]);
+    return;
+  }
+  if ('arrow' in m.record) {
+    await db.query(SAVE_ARROW, [m.id, JSON.stringify(m.record.arrow)]);
     return;
   }
   await db.query(SAVE_POINT, [m.id, JSON.stringify(m.record.point)]);

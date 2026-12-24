@@ -9,7 +9,7 @@ import { Sfx } from '../core/audio.ts';
 import { Callouts } from '../core/callouts.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
-import { BowHand } from '../core/bowHand.ts';
+import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
   aimSavedText, calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, slotCards, teamNames,
@@ -27,8 +27,9 @@ import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { MatchSession } from '../core/session.ts';
-import { PlainRecorder, type RecordedMatch, type RecordedPlayer } from '../core/tally.ts';
+import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
+import { ArrowRecorder } from '../core/arrowRecorder.ts';
 import { Hud, calibrationView, lobbyView, messageView, resultsView, screenDelayView, titleView, type LobbyModel } from '../core/ui.ts';
 
 type ScreenName = 'title' | 'lobby' | 'match' | 'results' | 'calibrate' | 'measure';
@@ -68,7 +69,7 @@ let screen: ScreenName = 'title';
 let session = aiSession();
 let live = false;
 /** The record of the match a player is in, or of the last one until the next begins. */
-let record: { recorder: MatchRecorder | ThrowRecorder | PlainRecorder; saver: MatchSaver } | null = null;
+let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder; saver: MatchSaver } | null = null;
 /** Each match's saver, by match: one can still be saving when the next match begins. */
 const savers = new Map<string, MatchSaver>();
 const throws = new ThrowLog('throws');
@@ -280,7 +281,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     game: game.id, mode: game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
-  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new PlainRecorder(match) : new MatchRecorder(match);
+  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : new MatchRecorder(match);
   const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };
@@ -458,7 +459,8 @@ function phoneJoined(clientId: string, name: string, app?: string): void {
   sentState.delete(clientId);
   if (!isKeyboard(clientId)) {
     clocks.reset(clientId);
-    bowHands.delete(clientId); // it may have dropped out in the middle of a pull
+    bowHands.delete(clientId); // it may have dropped out in the middle of a pull, also without anyone noticing
+    matchInput(clientId, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     ping(clientId);
     loadAims();
   }
@@ -542,11 +544,11 @@ function bowInput(clientId: string, msg: Extract<PhoneMsg, { type: 'draw' | 'loo
   if (!hand) bowHands.set(clientId, hand = new BowHand());
   const i = msg.type === 'draw' ? hand.draw(msg) : hand.loose(msg);
   if (!i) return;
-  if (i.kind === 'loose' && i.pull > 0 && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) {
+  if (i.kind === 'loose' && i.pull >= LEAST_PULL && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) {
     const { target, arrow, spec, wind, clock } = session.view.scene as Record<string, unknown>;
     arrows.add(clientId, { ...hand.last, aim: [i.yaw, i.pitch] }, { target, arrow, spec, wind, clock });
   }
-  matchInput(clientId, i);
+  matchInput(clientId, i.kind === 'loose' && hand.last ? { ...i, phone: { ...hand.last, ageSec: clocks.ageSec(clientId, msg.t, performance.now()) } } : i);
 }
 
 /** Which ball a throw was, for the log. */
@@ -649,6 +651,9 @@ function onEvents(events: GameEvent[]): void {
         break;
       case 'thrown':
         if (record?.recorder instanceof ThrowRecorder) record.saver.save(record.recorder.thrown(e.throw));
+        break;
+      case 'arrow':
+        if (record?.recorder instanceof ArrowRecorder) record.saver.save(record.recorder.shot(e.arrow));
         break;
       case 'match':
         if (record && !(record.recorder instanceof MatchRecorder)) record.saver.save(); // the last throw was stored before there was a winner

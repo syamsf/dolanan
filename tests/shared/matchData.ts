@@ -1,4 +1,4 @@
-import type { MatchHead, PointRecord, SaveMatch, ThrowRow } from '../../src/shared/matchData.ts';
+import type { ArrowRow, MatchHead, PointRecord, SaveMatch, ThrowRow } from '../../src/shared/matchData.ts';
 
 /** A small valid match record. */
 export const MATCH_ID = '00000000-0000-4000-8000-000000000001';
@@ -26,4 +26,9 @@ export const save = (over: Partial<SaveMatch> = {}): SaveMatch => ({ id: MATCH_I
 export const thrown = (no = 1, over: Partial<ThrowRow> = {}): ThrowRow => ({
   no, slot: 0, by_ai: false, frame: 1, ball: 1, fresh: true, at_s: 6.5, place_m: 0.05, aimed_deg: 0.2, angle_deg: 0.31, speed_kmh: 27.5, curve: 0.4, gutter: false,
   stood: '1111111111', remained: '0000001000', felled: 9, dps: 540, twist_deg: 52.5, heading_deg: -12, delay_ms: 28, ...over,
+});
+
+export const shot = (no = 1, over: Partial<ArrowRow> = {}): ArrowRow => ({
+  no, slot: 0, by_ai: false, target: 1, arrow: 1, at_s: 6.5, dist_m: 15, moving: false, wind_ms: -1.2, yaw_deg: 4.21, pitch_deg: 1.35, pull: 0.96,
+  off_x_m: 0.05, off_y_m: -0.112, points: 9, kite: false, hold: 'upright', shake_deg: 0.12, jerk_deg: 0.2, aim_s: 4.7, delay_ms: 28, ...over,
 });

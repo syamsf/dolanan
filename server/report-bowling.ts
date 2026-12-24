@@ -1,35 +1,15 @@
+import { connection, median, ownRows, results } from './report-each.ts';
 import { ENOUGH, n, share, title, type Lines } from './share.ts';
 
 const CLEARED = "remained = '0000000000'";
-const median = (col: string, at = 0.5): string => `percentile_cont(${at}) WITHIN GROUP (ORDER BY ${col})::numeric`;
 const side = (v: number, unit: string, right = 'right', left = 'left'): string => (v === 0 ? 'neither way' : `${Math.abs(v)} ${unit} to the ${v > 0 ? right : left}`);
 const few = (count: unknown): string => (n(count) < ENOUGH ? ' (too few to say)' : '');
 
 /** One player's bowling at one level. `key`: who, game, mode and level. */
-export async function bowlingPart({ all, head, line }: Lines, key: unknown[]): Promise<void> {
-  const group = 'who = $1 AND game = $2 AND mode = $3 AND level = $4';
-  /** Their own throws, not the computer's while it stood in. */
-  const mine = `FROM throws t JOIN player_matches pm USING (match_id, slot) JOIN matches m ON m.id = match_id
-    WHERE who = $1 AND pm.game = $2 AND pm.mode = $3 AND level = $4 AND NOT by_ai`;
-
-  head('1. Results');
-  // A game the computer bowled part of says nothing about how well they play.
-  const own = "ended = 'finished' AND NOT helped";
-  for (const r of await all(
-    `SELECT rules_id, length, min(started_at)::date::text AS since, count(*) FILTER (WHERE ${own}) AS done,
-            count(*) FILTER (WHERE winner = pm.team AND ${own}) AS won, count(*) FILTER (WHERE ${own} AND winner IS NULL) AS drawn,
-            count(*) FILTER (WHERE ended <> 'finished') AS cut, count(*) FILTER (WHERE ended = 'finished' AND helped) AS helped,
-            round(avg(total) FILTER (WHERE ${own})) AS mean, max(total) FILTER (WHERE ${own}) AS best,
-            count(*) FILTER (WHERE pm.felt = 'easy') AS easy, count(*) FILTER (WHERE pm.felt = 'right') AS fair, count(*) FILTER (WHERE pm.felt = 'hard') AS hard
-     FROM player_matches pm JOIN match_players mp USING (match_id, slot)
-     CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM throws t WHERE t.match_id = pm.match_id AND t.slot = pm.slot AND by_ai) AS helped) h WHERE ${group} GROUP BY 1, 2 ORDER BY min(started_at)`, key,
-  )) {
-    line(`Settings ${r.rules_id}`, `from ${r.since}, games of ${r.length} frames`);
-    line('  games won', share(r.won, r.done) + (n(r.drawn) ? `, ${r.drawn} drawn` : '') + (n(r.cut) ? `, ${r.cut} not finished` : '')
-      + (n(r.helped) ? `, ${r.helped} left out: the computer bowled part` : ''));
-    if (n(r.done)) line('  Average', `${r.mean}, best ${r.best}, over ${r.done} ${n(r.done) === 1 ? 'game' : 'games'}`);
-    if (n(r.easy) + n(r.fair) + n(r.hard)) line('  felt', `too easy ${r.easy}, about right ${r.fair}, too hard ${r.hard}`);
-  }
+export async function bowlingPart(lines: Lines, key: unknown[]): Promise<void> {
+  const { all, head, line } = lines;
+  const mine = ownRows('throws');
+  await results(lines, key, { table: 'throws', of: 'frames', did: 'bowled' });
 
   head('2. Pins');
   const [p] = await all(
@@ -73,9 +53,7 @@ export async function bowlingPart({ all, head, line }: Lines, key: unknown[]): P
     line('  too small to curve', share(a!.still, a!.n));
     if (a!.delay !== null) line('Throw delay', `${a!.delay} ms, one in twenty over ${a!.late} ms`);
   }
-  const [w] = await all(`SELECT sum(disconnects) AS drops, round(${median('fps_median')}) AS fps, round(min(fps_low)) AS low FROM player_matches WHERE ${group}`, key);
-  line('Connection lost', `${n(w!.drops)} times`);
-  if (w!.fps !== null) line('Picture', `${w!.fps} frames a second, ${w!.low} at the worst`);
+  await connection(lines, key);
 }
 
 /** How the computer bowls, to compare with what it was tuned to in simulation. */

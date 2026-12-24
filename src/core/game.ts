@@ -64,7 +64,10 @@ export type BowInput =
   | { kind: 'keys'; x: -1 | 0 | 1; y: -1 | 0 | 1; pull: boolean }
   /** How far the string is back, 0..1; null = let down without a shot. */
   | { kind: 'draw'; pull: number | null; yaw: number; pitch: number }
-  | { kind: 'loose'; pull: number; yaw: number; pitch: number };
+  | { kind: 'loose'; pull: number; yaw: number; pitch: number; phone?: ArrowPhone };
+
+/** A shot as the phone measured it, degrees and s: how it was held, how unsteady the hand was, how far lifting the finger moved it, since the pull began, and how late the shot came. */
+export interface ArrowPhone { hold: 'upright' | 'flat'; shake: number; jerk: number; sec: number; ageSec: number }
 
 /** A sport ignores what it has no use for. */
 export type PlayerInput = CourtInput | LaneInput | BowInput;
@@ -130,6 +133,15 @@ export interface ThrowFacts {
   phone: { dps: number; twist: number; dir?: number; ageSec?: number } | null;
 }
 
+/**
+ * An arrow and what came of it. `target` and `arrow` count from 1; `dist`: m; `wind`: m/s, + = to the right; `yaw`, `pitch`: the
+ * aim, degrees; `dx`, `dy`: from the target's middle where it crossed its plane, m, + = right and up, null when it did not or hit a kite.
+ */
+export interface ArrowFacts {
+  slot: number; ai: boolean; target: number; arrow: number; dist: number; moving: boolean; wind: number;
+  yaw: number; pitch: number; pull: number; dx: number | null; dy: number | null; points: number; kite: boolean; phone: ArrowPhone | null;
+}
+
 export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
@@ -139,6 +151,8 @@ export type GameEvent =
   | { type: 'match'; team: 0 | 1 }
   /** In a sport of throwing: a throw, now that it is counted. For the record only. */
   | { type: 'thrown'; throw: ThrowFacts }
+  /** The same in a sport with a bow. */
+  | { type: 'arrow'; arrow: ArrowFacts }
   /** What a player feels in their phone, apart from hits. */
   | { type: 'buzz'; slot: number; kind: BallKind; quality?: 'perfect' | 'good' | 'weak' }
   | { type: 'fx'; name: string; pos?: Vec3; data?: unknown };

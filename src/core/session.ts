@@ -96,7 +96,14 @@ export class MatchSession {
     return this.cfg.pair && slot === 1 ? 0 : slot;
   }
 
+  /** The computer is playing the turn of someone who is back: theirs again in a moment, so it is not to be skipped. */
+  private get turnTaken(): boolean {
+    const up = this.current.players.find((p) => p.owner)?.slot;
+    return this.game.each === true && up !== undefined && this.takeover.isPending(up);
+  }
+
   input(slot: number, i: PlayerInput): void {
+    if (this.turnTaken && (i.kind === 'skip' || i.kind === 'swing')) return;
     if (this.inMatch(slot)) this.match.input(this.cfg.pair && slot === 0 ? this.acting : slot, i);
   }
 
@@ -157,7 +164,7 @@ export class MatchSession {
     }
     const wait = this.waitingFor();
     const serve = !wait && mine !== null && v.serveWaitSlot !== null && this.phoneSlot(v.serveWaitSlot) === mine && this.isHuman(mine);
-    const skip = !wait && mine !== null && v.skippable === true && this.isHuman(mine);
+    const skip = !wait && mine !== null && v.skippable === true && !this.turnTaken && this.isHuman(mine);
     const lane: LaneTurn = serve ? 'throw' : skip ? 'skip' : 'watch';
     const bow: BowTurn = serve ? 'shoot' : lane === 'skip' ? 'skip' : 'watch';
     const prompt = !serve || this.game.throws || this.game.bow ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';

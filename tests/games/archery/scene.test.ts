@@ -123,6 +123,20 @@ describe('the scene', () => {
     disposeTree(scene.root);
   }, 20_000);
 
+  it('does not leave an arrow hanging in the air behind the bank', () => {
+    for (const pitch of [3, 5, 7, 9, 14]) {
+      const scene = createArcheryScene();
+      const m = match();
+      m.input(0, { kind: 'loose', pull: 1, yaw: -30, pitch });
+      while (view(m).phase !== 'show') frame(scene, m);
+      frame(scene, m);
+      const [lost] = view(m).lost;
+      let seen = false;
+      scene.root.traverseVisible((o) => { if (o.position.distanceTo(new Vector3(lost!.pos.x, lost!.pos.y, lost!.pos.z)) < 1e-6) seen = true; });
+      expect(seen, `${pitch} degrees up, at ${JSON.stringify(lost!.pos)}`).toBe(lost!.pos.z > -67);
+    }
+  });
+
   it('has a sound for the pull, the release, the hit and a ten', () => {
     const scene = createArcheryScene();
     expect(scene.sound({ type: 'fx', name: 'creak' })).toBe('creak');

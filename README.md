@@ -179,17 +179,21 @@ While you play, the screen helps with timing (never in demo mode):
   fifth of the way and the arrow goes back; nothing is lost.
 - **A full pull flies straightest.** With less the arrow is slower and drops more.
 - **Wind and drop.** At 15 m neither matters. From 25 m aim a little higher, and into the wind.
+- **Friends.** Two to four people, each with a phone. Everyone shoots three arrows at a target, and another player starts
+  at each. The highest total wins, and equal totals share the win. If a phone drops out, the game waits 10 seconds,
+  then the computer shoots for that player until the phone is back.
+- **Look around.** Not everything worth points is on the target.
 - **Skip** on the phone shows the result of the computer's turn at once.
-- After a game each arrow's aim, steadiness and target go to `calibration/`, to tune the game by.
 
 ## Match data
 
 With the database running (`npm run db:up`), every match someone plays is stored on this laptop: the
 score, how each point ended, and each chance to hit with its timing, delay and result. It is for tuning
 the AI and the controls. In bowling it is every throw: where the ball started, its direction, speed and curve,
-what the phone measured, and the pins before and after. Demo matches are not stored. For now the full motion of
-a finished bowling game's throws is kept too, in the database and in `calibration/`, to
-fit how a swing becomes a ball. If the database is off, the match plays as normal
+what the phone measured, and the pins before and after. In archery it is every arrow: the aim, the pull, the wind, where
+it landed, and how steady the hand was. Demo matches are not stored. For now the full motion of a finished game's
+throws or arrows is kept too, in the database and in `calibration/`, to fit how a swing becomes a ball and how a hand
+becomes an aim. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
 Players are told apart by the random ID the phone app makes for itself, not by name, so two phones both
@@ -198,10 +202,10 @@ Uninstalling the app makes a new ID. The newest 5,000 matches are kept.
 
 | Command | What it does |
 | --- | --- |
-| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level; in bowling averages, strikes, spares and the spread of the throws |
+| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level; in bowling averages, strikes, spares and the spread of the throws; in archery averages, tens, misses and which way the arrows go at each distance |
 | `npm run data:forget` | Lists the phones with stored data |
 | `npm run data:forget -- <ID>` | Shows what is stored for one phone; add `--yes` to delete it all |
-| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot, the `throws` table one for each ball in bowling |
+| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot, the `throws` table one for each ball in bowling, the `arrows` table one for each arrow |
 
 After a match against the AI, the phone asks if it was too easy, about right or too hard.
 

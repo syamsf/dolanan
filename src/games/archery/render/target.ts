@@ -3,7 +3,7 @@ import { boxMesh, canvasTexture, matte } from '../../../core/render/kit.ts';
 import { PLAYER_COLORS } from '../../../core/render/player.ts';
 import { BLADE, BLADES, FOLD, PIN, TILE } from '../../../shared/logo.ts';
 import { ARROWS, centreAt, RADIUS, type Target } from '../course.ts';
-import { ground } from '../flight.ts';
+import { BANK, ground } from '../flight.ts';
 import type { ArcheryView, Lost, Stuck } from '../match.ts';
 import { ArrowMesh } from './bow.ts';
 
@@ -141,9 +141,9 @@ export class TargetMesh {
     a.group.rotation.set(0.05 + s.dy * 0.05, s.dx * 0.06, 0);
   }
 
-  /** One that was still in the air when it was given up is not to be seen. */
+  /** One that was still in the air when it was given up, or came down behind the bank, is not to be seen. */
   private drop(a: ArrowMesh, l: Lost | undefined): void {
-    a.group.visible = l !== undefined && l.pos.y < ground(l.pos.z) + 0.1;
+    a.group.visible = l !== undefined && l.pos.y < ground(l.pos.z) + 0.1 && l.pos.z > -BANK.from - BANK.deep;
     if (!l || !a.group.visible) return;
     a.show(PLAYER_COLORS[l.slot]!);
     a.fly(l.pos, l.way);

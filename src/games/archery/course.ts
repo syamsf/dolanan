@@ -1,6 +1,6 @@
 import { createRng } from '../../core/rng.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
-import { FULL_SPEED, ground, placeAt, wayAt, type Arrow } from './flight.ts';
+import { reach, type Arrow } from './flight.ts';
 
 /** The face, from its middle to its edge, m: ten rings. */
 export const RADIUS = 0.8;
@@ -56,17 +56,9 @@ export const pointsAt = (miss: number): number => (miss > RADIUS + 1e-9 ? 0 : 10
 
 /** Where an arrow that leaves `clock` s into the match crosses the target's plane; null when it does not get there. */
 export function crossing(a: Arrow, target: Target, clock: number): Omit<Hit, 'points'> | null {
-  // Along the line from the archer to the target the wind only pushes a little, so this closes in fast.
-  const n = v3(Math.sin(target.yaw * RAD), 0, -Math.cos(target.yaw * RAD));
-  let t = target.dist / FULL_SPEED;
-  for (let i = 0; i < 12; i++) {
-    const [p, v] = [placeAt(a, t), wayAt(a, t)];
-    const speed = v.x * n.x + v.z * n.z;
-    if (speed <= 1) return null; // away from it, or nearly straight up
-    t += (target.dist - (p.x * n.x + p.z * n.z)) / speed;
-  }
-  const p = placeAt(a, t);
-  if (!(t > 0) || p.y <= ground(p.z)) return null;
+  const at = reach(a, target.yaw, target.dist);
+  if (!at) return null;
+  const { t, pos: p } = at;
   const c = centreAt(target, clock + t);
   const r = rightOf(target);
   return { t, dx: (p.x - c.x) * r.x + (p.z - c.z) * r.z, dy: p.y - c.y };

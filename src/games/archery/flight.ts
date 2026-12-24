@@ -5,8 +5,6 @@ import { v3, type Vec3 } from '../../core/vec.ts';
  * time since the arrow left, so a shot is settled as it leaves and is the same at any frame rate.
  */
 export const EYE = 1.6;
-/** Less than this and the arrow is put back. */
-export const LEAST_PULL = 0.2;
 export const FULL_SPEED = 70;
 /** The part of the full speed that an arrow would have without any pull. */
 const SLOWEST = 0.35;
@@ -18,8 +16,8 @@ const PUSH = 0.5;
 const TRUE_AT = 15;
 /** So the arrow leaves this much higher than the sight points, rad. */
 const LIFT = (GRAVITY * TRUE_AT) / (2 * FULL_SPEED ** 2);
-/** The bank behind the targets: from here, that steep. */
-export const BANK = { from: 52, rise: 0.42 } as const;
+/** The bank behind the targets: from here, that steep, and as long as this. */
+export const BANK = { from: 52, rise: 0.42, deep: 15 } as const;
 /** Nobody waits longer for an arrow to come down, s. */
 const FLY_MOST = 3;
 const TICK = 1 / 240;
@@ -49,6 +47,21 @@ export function wayAt(a: Arrow, t: number): Vec3 {
 }
 
 export const ground = (z: number): number => Math.max(0, (-z - BANK.from) * BANK.rise);
+
+/** Where and when it is `dist` m away in the direction `yaw`, degrees; null when it does not get there. */
+export function reach(a: Arrow, yaw: number, dist: number): { t: number; pos: Vec3 } | null {
+  // On its way there the wind only pushes a little, so this closes in fast.
+  const [x, z] = [Math.sin(yaw * RAD), -Math.cos(yaw * RAD)];
+  let t = dist / FULL_SPEED;
+  for (let i = 0; i < 12; i++) {
+    const [p, v] = [placeAt(a, t), wayAt(a, t)];
+    const speed = v.x * x + v.z * z;
+    if (speed <= 1) return null; // away from it, or nearly straight up
+    t += (dist - (p.x * x + p.z * z)) / speed;
+  }
+  const pos = placeAt(a, t);
+  return t > 0 && pos.y > ground(pos.z) ? { t, pos } : null;
+}
 
 /** Where and when it comes down if nothing is in its way, or where it is when that takes too long. */
 export function landing(a: Arrow): { t: number; pos: Vec3 } {

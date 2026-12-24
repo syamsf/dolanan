@@ -8,8 +8,7 @@ import { BANK } from '../flight.ts';
 export const RANGE_SKY = COMPLEX_SKY;
 const GRASS = '#7cc062';
 const WHITE = '#f4f6f8';
-/** How far the bank goes back, and how wide everything is, m. */
-const DEEP = 15;
+/** How wide everything is, m. */
 const WIDE = 110;
 /** White lines across the grass, at each target's distance, m. */
 const LINES = [15, 25, 30, 40] as const;
@@ -29,9 +28,9 @@ export function buildRange(): Group {
   });
   group.add(floorPlane(WIDE, 100, surface(repeat(lawn, WIDE / 5, 20), GRASS, 1), 0, 0, 50 - BANK.from));
 
-  const bank = new Mesh(new PlaneGeometry(WIDE, Math.hypot(DEEP, DEEP * BANK.rise)), matte('#6bb158', 1));
+  const bank = new Mesh(new PlaneGeometry(WIDE, Math.hypot(BANK.deep, BANK.deep * BANK.rise)), matte('#6bb158', 1));
   bank.rotation.x = Math.atan(BANK.rise) - Math.PI / 2;
-  bank.position.set(0, (DEEP * BANK.rise) / 2, -BANK.from - DEEP / 2);
+  bank.position.set(0, (BANK.deep * BANK.rise) / 2, -BANK.from - BANK.deep / 2);
   group.add(bank);
 
   addView(group, -46, rng);

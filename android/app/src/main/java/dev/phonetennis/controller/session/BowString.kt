@@ -25,7 +25,8 @@ class BowString(private val onTick: (Int) -> Unit, private val onLoose: (Double)
         pull = p
         val now = (p * TICKS + 1e-9).toInt()
         for (n in tick + 1..now) onTick(n)
-        tick = now
+        // A finger resting on a step trembles over it, so it has to go back by half of one before that step ticks again.
+        tick = maxOf(now, minOf(tick, (p * TICKS + 0.5).toInt()))
     }
 
     fun lift() = letGo(pull)

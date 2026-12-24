@@ -74,15 +74,28 @@ export const THROW = {
   dps: 'num?', twist_deg: 'num?', heading_deg: 'num?', delay_ms: 'num?',
 } as const satisfies Columns;
 
+/** One row per arrow in a sport with a bow. */
+export const ARROW = {
+  no: 'int', slot: 'int', by_ai: 'bool', /** from 1 */ target: 'int', arrow: 'int', /** match time of the count, s */ at_s: 'num',
+  dist_m: 'num', moving: 'bool', /** + = to the right */ wind_ms: 'num',
+  // the shot: + = right and up; the string from 0 to 1
+  yaw_deg: 'num', pitch_deg: 'num', pull: 'num',
+  /** from the target's middle where it crossed its plane, also beside it, + = right and up; null when it did not, or hit a kite */
+  off_x_m: 'num?', off_y_m: 'num?', points: 'int', kite: 'bool',
+  // as the phone measured it: upright or flat, how unsteady it was before the shot, how far lifting the finger moved it, and since the pull began
+  hold: 'word?', shake_deg: 'num?', jerk_deg: 'num?', aim_s: 'num?', delay_ms: 'num?',
+} as const satisfies Columns;
+
 export type MatchHead = Row<typeof MATCH> & { players: Row<typeof PLAYER>[] };
 export type PointRow = Row<typeof POINT>;
 export type ShotRow = Row<typeof SHOT>;
 export type ThrowRow = Row<typeof THROW>;
+export type ArrowRow = Row<typeof ARROW>;
 export interface PointRecord { point: PointRow; shots: ShotRow[] }
-/** What a match is stored by: point by point, or throw by throw. */
-export type MatchRecord = PointRecord | { throw: ThrowRow };
+/** What a match is stored by: by the point, the throw or the arrow. */
+export type MatchRecord = PointRecord | { throw: ThrowRow } | { arrow: ArrowRow };
 /** Its number in the match, from 1; null for none. */
-export const recordNo = (r: MatchRecord | undefined): number | null => (r === undefined ? null : 'throw' in r ? r.throw.no : r.point.no);
+export const recordNo = (r: MatchRecord | undefined): number | null => (r === undefined ? null : ('throw' in r ? r.throw : 'arrow' in r ? r.arrow : r.point).no);
 
 /** `id` is made by the host, `age` is how long ago the match began, s. Sending the same record again is harmless. */
 export interface SaveMatch { id: string; age: number; head: MatchHead; record?: MatchRecord }
@@ -142,6 +155,10 @@ export function parseSaveMatch(m: Record<string, unknown>): SaveMatch | null {
   if (m.record.throw !== undefined) {
     const thrown = row(THROW, m.record.throw);
     return numbered(thrown) ? { id: m.id, age, head: full, record: { throw: thrown! } } : null;
+  }
+  if (m.record.arrow !== undefined) {
+    const arrow = row(ARROW, m.record.arrow);
+    return numbered(arrow) ? { id: m.id, age, head: full, record: { arrow: arrow! } } : null;
   }
   const point = row(POINT, m.record.point);
   const shots = rows(SHOT, m.record.shots, LIMITS.shots);

@@ -1,10 +1,12 @@
-import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput } from '../../core/game.ts';
+import { slotsOf, type ArrowFacts, type ArrowPhone, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput } from '../../core/game.ts';
+import { LEAST_PULL } from '../../core/bowHand.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { teamOf } from '../../core/tally.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
 import { aimFor, ARCHERY_AI } from './ai.ts';
-import { ARROWS, centreAt, course, shoot, type Hit, type Target } from './course.ts';
-import { landing, LEAST_PULL, placeAt, wayAt, type Aim, type Arrow } from './flight.ts';
+import { ARROWS, centreAt, course, crossing, shoot, type Hit, type Target } from './course.ts';
+import { hitsKite, kitesOf } from './kites.ts';
+import { landing, placeAt, wayAt, type Aim, type Arrow } from './flight.ts';
 
 /** Aiming, also with the string pulled; the arrow on its way; what it hit; and the end. */
 export type Phase = 'aim' | 'fly' | 'show' | 'over';
@@ -13,7 +15,7 @@ export type Phase = 'aim' | 'fly' | 'show' | 'over';
 export interface Stuck { slot: number; dx: number; dy: number }
 /** One that went past: where it came down, and the way it went. */
 export interface Lost { slot: number; pos: Vec3; way: Vec3 }
-export interface Result { points: number; call: string; missCm: number; stuck: boolean }
+export interface Result { points: number; call: string; missCm: number; stuck: boolean; kite: boolean }
 
 export interface ArcheryView {
   phase: Phase;
@@ -35,7 +37,10 @@ export interface ArcheryView {
   aim: Aim;
   /** How far the string is back, 0..1; null when it is not. */
   pull: number | null;
-  flying: { pos: Vec3; way: Vec3 } | null;
+  /** `kite`: it is going to hit that. */
+  flying: { pos: Vec3; way: Vec3; kite: boolean } | null;
+  /** The one that hides here, until it has been hit; `hit`: how long ago that was, s. */
+  kite: { pos: Vec3; hit: number | null } | null;
   stuck: readonly Stuck[];
   lost: readonly Lost[];
   /** By slot, then by target. */
@@ -65,6 +70,7 @@ export class ArcheryMatch implements GameMatch {
   private readonly slots: readonly number[];
   private readonly ctrl: Record<number, 'human' | 'ai'>;
   private readonly targets: readonly Target[];
+  private readonly kites: (Vec3 | null)[];
   private readonly scores: Map<number, number[][]>;
   private readonly keys: Map<number, Keys>;
   private phase: Phase = 'aim';
@@ -78,6 +84,8 @@ export class ArcheryMatch implements GameMatch {
   /** How many have had their turn at this target. */
   private turn = 0;
   private arrow = 0;
+  /** Points the computer has shot in this turn. */
+  private byComputer = 0;
   private aim: Aim = AHEAD;
   private pull: number | null = null;
   /** The string is pulled by a key, and each way has been held for so long, s. */
@@ -85,7 +93,7 @@ export class ArcheryMatch implements GameMatch {
   private heldFor = { x: 0, y: 0 };
   /** The computer's aim for its next arrow. */
   private plan: Aim | null = null;
-  private shot: { arrow: Arrow; hit: Hit | null; end: number; pos: Vec3 } | null = null;
+  private shot: { arrow: Arrow; hit: Hit | null; kite: boolean; end: number; pos: Vec3; facts: ArrowFacts } | null = null;
   private stuck: Stuck[] = [];
   private lost: Lost[] = [];
   private result: Result | null = null;
@@ -97,6 +105,7 @@ export class ArcheryMatch implements GameMatch {
     this.slots = slotsOf(cfg);
     this.ctrl = Object.fromEntries(this.slots.map((s) => [s, cfg.controllers[s] ?? 'ai']));
     this.targets = course(cfg.seed, cfg.length);
+    this.kites = kitesOf(cfg.seed, this.targets);
     this.scores = new Map(this.slots.map((s) => [s, this.targets.map(() => [])]));
     this.keys = new Map(this.slots.map((s) => [s, NO_KEYS]));
   }
@@ -120,7 +129,7 @@ export class ArcheryMatch implements GameMatch {
     if (i.kind === 'draw') {
       this.pull = i.pull === null ? null : clamp(i.pull, 0, 1);
       this.aim = this.pull === null ? AHEAD : turned(i.yaw, i.pitch);
-    } else if (i.kind === 'loose') this.loose(clamp(i.pull, 0, 1), turned(i.yaw, i.pitch));
+    } else if (i.kind === 'loose') this.loose(clamp(i.pull, 0, 1), turned(i.yaw, i.pitch), i.phone);
   }
 
   /** Only a key that goes down in one's own turn pulls the string: one held since before was meant for something else. */
@@ -142,15 +151,23 @@ export class ArcheryMatch implements GameMatch {
     this.heldFor = { x: 0, y: 0 };
   }
 
-  private loose(pull: number, aim: Aim): void {
+  private loose(pull: number, aim: Aim, phone: ArrowPhone | null = null): void {
     if (pull < LEAST_PULL) {
       this.letDown();
       return;
     }
     const arrow: Arrow = { aim, pull, wind: this.wind };
     const hit = shoot(arrow, this.spec, this.clock);
-    const end = hit ? { t: hit.t, pos: placeAt(arrow, hit.t) } : landing(arrow);
-    this.shot = { arrow, hit, end: end.t, pos: end.pos };
+    const kite = this.kites[this.target]; // never behind the target, so an arrow has one or the other
+    const at = hit?.t ?? (kite ? hitsKite(arrow, kite) : null);
+    const end = at !== null ? { t: at, pos: placeAt(arrow, at) } : landing(arrow);
+    const hitKite = !hit && at !== null;
+    const past = hit ?? (hitKite ? null : crossing(arrow, this.spec, this.clock));
+    const facts: ArrowFacts = {
+      slot: this.slot, ai: this.ctrl[this.slot] === 'ai', target: this.target + 1, arrow: this.arrow + 1, dist: this.spec.dist, moving: this.spec.sway > 0, wind: this.wind,
+      ...aim, pull, dx: past?.dx ?? null, dy: past?.dy ?? null, points: hitKite ? 10 : hit?.points ?? 0, kite: hitKite, phone,
+    };
+    this.shot = { arrow, hit, kite: hitKite, end: end.t, pos: end.pos, facts };
     this.go('fly');
     this.aim = aim; // stays, for the camera and the figure to follow
     this.told = false;
@@ -205,9 +222,12 @@ export class ArcheryMatch implements GameMatch {
     this.skip = false;
     const { slot, target } = this;
     const unseen: GameEvent[] = [];
-    while (this.slot === slot && this.target === target && !this.over()) this.substep(unseen);
-    const sum = this.scores.get(slot)![target]!.reduce((a, b) => a + b, 0);
-    ev.push({ type: 'toast', text: `Computer: ${sum} points` }, ...unseen.filter((e) => e.type === 'match'));
+    let sum = this.byComputer;
+    while (this.slot === slot && this.target === target && !this.over()) {
+      this.substep(unseen);
+      sum = this.byComputer || sum; // it begins at 0 again as the turn ends
+    }
+    ev.push({ type: 'toast', text: `Computer: ${sum} points` }, ...unseen.filter((e) => e.type === 'match' || e.type === 'arrow'));
   }
 
   private substep(ev: GameEvent[]): void {
@@ -270,26 +290,29 @@ export class ArcheryMatch implements GameMatch {
   }
 
   private count(ev: GameEvent[]): void {
-    const { hit, arrow, end, pos } = this.shot!;
-    const points = hit?.points ?? 0;
+    const { hit, kite, arrow, end, pos, facts } = this.shot!;
+    const { points } = facts;
+    ev.push({ type: 'arrow', arrow: facts });
     const mine = this.scores.get(this.slot)![this.target]!;
     mine.push(points);
+    if (facts.ai) this.byComputer += points;
     if (hit) this.stuck.push({ slot: this.slot, dx: hit.dx, dy: hit.dy });
-    else this.lost.push({ slot: this.slot, pos, way: wayAt(arrow, end) });
-    const call = callFor(points, mine);
-    this.result = { points, call, missCm: hit ? Math.round(Math.hypot(hit.dx, hit.dy) * 100) : 0, stuck: hit !== null };
+    else if (!kite) this.lost.push({ slot: this.slot, pos, way: wayAt(arrow, end) });
+    const call = callFor(points, mine, kite);
+    this.result = { points, call, missCm: hit ? Math.round(Math.hypot(hit.dx, hit.dy) * 100) : 0, stuck: hit !== null, kite };
     this.shot = null;
     this.phase = 'show'; // not go(): the archer keeps their aim until the arrow is counted
     this.steps = 0;
     if (hit) ev.push({ type: 'fx', name: 'thud' });
     if (points === 10) ev.push({ type: 'fx', name: 'ten' });
     ev.push({ type: 'toast', text: call });
-    if (hit && this.ctrl[this.slot] === 'human') {
+    if (points > 0 && this.ctrl[this.slot] === 'human') {
       ev.push({ type: 'buzz', slot: this.slot, kind: points === 10 ? 'ten' : 'arrow', quality: points >= 8 ? 'perfect' : points >= 5 ? 'good' : 'weak' });
     }
   }
 
   private next(ev: GameEvent[]): void {
+    if (this.result?.kite) this.kites[this.target] = null;
     this.result = null;
     this.plan = null;
     this.arrow++;
@@ -297,6 +320,7 @@ export class ArcheryMatch implements GameMatch {
       this.arrow = 0;
       this.turn++;
       this.turnSteps = 0;
+      this.byComputer = 0;
     }
     if (this.turn === this.slots.length) {
       if (this.target === this.targets.length - 1) {
@@ -326,6 +350,7 @@ export class ArcheryMatch implements GameMatch {
     const t = this.steps * STEP + part;
     const clock = this.clock + part;
     const { shot } = this;
+    const kite = this.kites[this.target] ?? null;
     const at = shot && Math.min(t, shot.end);
     return {
       phase: this.phase, t, clock,
@@ -333,7 +358,8 @@ export class ArcheryMatch implements GameMatch {
       target: this.target, arrow: this.arrow, targetCount: this.targets.length,
       spec: this.spec, centre: centreAt(this.spec, clock), wind: this.wind,
       aim: this.aim, pull: this.pull,
-      flying: shot && { pos: placeAt(shot.arrow, at!), way: wayAt(shot.arrow, at!) },
+      flying: shot && { pos: placeAt(shot.arrow, at!), way: wayAt(shot.arrow, at!), kite: shot.kite },
+      kite: kite && { pos: kite, hit: this.result?.kite ? t : null },
       stuck: this.stuck, lost: this.lost, scores: this.scores, result: this.result, winners,
     };
   }
@@ -367,7 +393,8 @@ export class ArcheryMatch implements GameMatch {
 
 const turned = (yaw: number, pitch: number): Aim => ({ yaw: clamp(yaw, -MOST.yaw, MOST.yaw), pitch: clamp(pitch, -MOST.pitch, MOST.pitch) });
 
-function callFor(points: number, atTarget: readonly number[]): string {
+function callFor(points: number, atTarget: readonly number[], kite: boolean): string {
+  if (kite) return 'KITE! 10 points';
   if (points === 10) return atTarget.length === ARROWS && atTarget.every((p) => p === 10) ? 'THREE IN A ROW!' : 'BULLSEYE!';
   if (points === 0) return 'Miss';
   return points === 1 ? '1 point' : `${points} points`;

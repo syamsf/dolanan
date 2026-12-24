@@ -8,7 +8,8 @@ import { openTestDb } from './testDb.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import { play } from '../games/play.ts';
-import { MATCH_ID, head, record, save, thrown } from '../shared/matchData.ts';
+import { MATCH_ID, head, record, save, shot, thrown } from '../shared/matchData.ts';
+import { playArchery } from '../games/archery/play.ts';
 import { playBowling } from '../games/bowling/play.ts';
 import { loadPhysics } from '../../src/games/bowling/lane.ts';
 import type { SaveMatch } from '../../src/shared/matchData.ts';
@@ -56,7 +57,7 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     await store.ready();
     const db = (await pool.query<{ db: string }>('SELECT current_database() AS db')).rows[0]!.db;
     expect(db).toBe('game_test'); // never wipe the real game database
-    await pool.query('TRUNCATE players, aim_profiles, calibration_runs, matches, match_players, points, shots RESTART IDENTITY CASCADE');
+    await pool.query('TRUNCATE players, aim_profiles, calibration_runs, matches, match_players, points, shots, throws, arrows RESTART IDENTITY CASCADE');
   });
 
   it('keeps a player\u2019s aim per game, replaces it, and drops it', async () => {
@@ -316,6 +317,27 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect(await all('SELECT 1 FROM throws')).toEqual([]);
   });
 
+  it('stores arrows, every column as sent and each once, and lets them go with their match', async () => {
+    const h = head({ game: 'archery', mode: 'solo' });
+    const seen = new Map([['c1', { name: 'Sam' }]]);
+    const rows = [shot(1), shot(2, { off_x_m: null, off_y_m: null, points: 10, kite: true, hold: null, shake_deg: null, jerk_deg: null, aim_s: null, delay_ms: null })];
+    for (const arrow of [rows[0]!, rows[0]!, rows[1]!]) await store.saveMatch({ id: id(1), age: 20, head: h, record: { arrow } }, seen, null);
+    expect(await all('SELECT * FROM arrows ORDER BY no')).toEqual(rows.map((r) => ({ match_id: id(1), ...r })));
+    expect(await all('SELECT 1 FROM points UNION ALL SELECT 1 FROM throws')).toEqual([]);
+    expect(await forgetPhone(pool, 'c1')).toMatchObject({ matches: 1 });
+    expect(await all('SELECT 1 FROM arrows')).toEqual([]);
+  });
+
+  it('takes a database from before archery along, and leaves it fit for the game from before', async () => {
+    await pool.query('DROP TABLE arrows');
+    const store = pgStore(pool);
+    await store.ready();
+    await store.saveMatch(save({ record: { arrow: shot() } }), new Map(), null);
+    expect(await all('SELECT count(*)::int AS n FROM arrows')).toEqual([{ n: 1 }]);
+    await pool.query('DROP VIEW player_shots; DROP VIEW player_matches');
+    await pgStore(pool).ready();
+  });
+
   it('takes a database from before bowling along, and leaves it fit for the game from before', async () => {
     await pool.query('ALTER TABLE match_players DROP COLUMN total; DROP TABLE throws');
     const store = pgStore(pool);
@@ -369,6 +391,62 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     const lee = text.slice(text.indexOf('ID cccc3333')).split('\n=== ')[0]!;
     expect(lee).toMatch(new RegExp(`games won +\\d+% \\(${three.head.winner === 3 ? 1 : 0} of 2.*, 1 drawn`));
   }, 60_000);
+
+  it('reports on archery: alone, with friends, and the computer', async () => {
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }], ['bbbb2222', { name: 'Kim' }], ['cccc3333', { name: 'Lee' }]]);
+    let k = 0;
+    const keep = async (g: ReturnType<typeof playArchery>): Promise<ReturnType<typeof playArchery>> => {
+      k++;
+      for (const arrow of g.arrows) await store.saveMatch({ id: id(k), age: 60, head: g.head, record: { arrow } }, seen, 'v1');
+      await store.saveMatch({ id: id(k), age: 60, head: g.head }, seen, 'v1');
+      return g;
+    };
+    const phones = ['aaaa1111'];
+    const off = (n: number): { yaw: number; pitch: number } => (n % 7 === 6 ? { yaw: 8, pitch: 0 } : { yaw: 0.3, pitch: -0.1 * (n % 4) });
+    const alone = [await keep(playArchery({ seed: 5, phones, off })), await keep(playArchery({ seed: 6, phones, off })), await keep(playArchery({ seed: 7, phones, off, sec: 40 }))];
+    await keep(playArchery({ seed: 8, slots: [0, 1, 3], phones: ['aaaa1111', 'bbbb2222', 'cccc3333'] }));
+    const text = await report(pool);
+    if (process.env.SHOW_REPORT) writeFileSync(`${process.env.SHOW_REPORT}.archery`, text);
+    expect(text.match(/^=== .*$/gm)!.sort()).toEqual([
+      '=== Kim \u00b7 unknown phone \u00b7 ID bbbb2222 \u00b7 Archery with friends ===', '=== Lee \u00b7 unknown phone \u00b7 ID cccc3333 \u00b7 Archery with friends ===',
+      '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Archery against Normal AI ===', '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Archery with friends ===',
+      '=== The computer at archery ===',
+    ]);
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
+    const mine = text.slice(text.indexOf('Archery against Normal AI')).split('\n=== ')[0]!;
+
+    // Worked out here from the arrows themselves.
+    const totals = alone.slice(0, 2).map((g) => g.head.players[0]!.total!);
+    expect(mine).toMatch(new RegExp(`Average +${Math.round((totals[0]! + totals[1]!) / 2)}, best ${Math.max(...totals)}, over 2 games`));
+    expect(mine).toMatch(/games of 3 targets/);
+    expect(mine).toMatch(/games won .*, 1 not finished/);
+    const shots = alone.flatMap((g) => g.arrows).filter((a) => a.slot === 0);
+    const tens = (l: typeof shots): number => l.filter((a) => a.points === 10 && !a.kite).length;
+    expect(shares(mine, 'Tens')).toEqual([[tens(shots), shots.length]]);
+    expect(shares(mine, 'Misses')).toEqual([[shots.filter((a) => a.points === 0).length, shots.length]]);
+    for (const dist of [15, 25, 30]) {
+      const here = shots.filter((a) => a.dist_m === dist);
+      const mean = here.reduce((sum, a) => sum + a.points, 0) / here.length;
+      expect(mine).toMatch(new RegExp(`${dist} m${dist === 30 ? ', moving' : ''} +${mean.toFixed(1)} an arrow`));
+    }
+    expect(mine).toMatch(/15 m +.*\d+ cm to the right/);
+    expect(mine).toMatch(/Hand shake +0\.12 degrees/);
+    expect(mine).toMatch(/Held +upright 100%/);
+  }, 60_000);
+
+  it('does not credit a player with a game the computer partly shot for them', async () => {
+    const h = head({ game: 'archery', mode: 'solo', ended: 'finished', winner: 0 });
+    h.players[1]!.team = 2;
+    const store = pgStore(pool);
+    for (const [k, total, by_ai] of [[1, 50, false], [2, 88, true]] as const) {
+      const mine = { ...h, players: [{ ...h.players[0]!, total }, h.players[1]!] };
+      for (const [no, ai] of [[1, false], [2, by_ai]] as const) await store.saveMatch({ id: id(k), age: 20, head: mine, record: { arrow: shot(no, { by_ai: ai }) } }, new Map([['c1', { name: 'Sam' }]]), null);
+    }
+    const text = await report(pool);
+    expect(text).toMatch(/games won +100% \(1 of 1.*, 1 left out: the computer shot part/);
+    expect(text).toMatch(/Average +50, best 50, over 1 game\n/);
+  });
 
   it('does not credit a player with a game the computer bowled for them', async () => {
     const h = head({ game: 'bowling', mode: 'solo', ended: 'finished', winner: 0 });

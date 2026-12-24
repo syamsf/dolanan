@@ -14,6 +14,8 @@ const FOV = { open: 50, full: 24, dist: 15, power: 0.62 } as const;
 const INTO = 0.35;
 /** In front of the target: towards the archer, to the right and up, m. */
 const CLOSE = { back: 4.2, aside: 1.3, up: 0.5, fov: 36 } as const;
+/** ... and of a kite with an arrow in it, which falls. */
+const AT_KITE = { back: 6.5, aside: 1.2, up: 0.3, down: 0.6 } as const;
 /** How fast it goes after the arrow, part of the way per s: after a person's, and after the computer's. */
 const RATE = [5.5, 8] as const;
 /** On everyone, once it is over. */
@@ -71,15 +73,21 @@ export class RangeCamera {
 
   private after(v: ArcheryView, dt: number): CameraPose {
     this.way = 0;
-    const [sin, cos] = [Math.sin(v.spec.yaw * RAD), Math.cos(v.spec.yaw * RAD)];
-    const c = v.centre;
-    const back = v.result && !v.result.stuck ? CLOSE.back * 1.7 : CLOSE.back;
-    const to: CameraPose = {
-      pos: v3(c.x - sin * back + cos * CLOSE.aside, c.y + CLOSE.up, c.z + cos * back + sin * CLOSE.aside),
-      look: v3(c.x, c.y - 0.05, c.z), fov: CLOSE.fov,
-    };
+    const to = v.kite && (v.flying?.kite || v.result?.kite) ? atKite(v.kite.pos) : atTarget(v);
     const from = this.pose ?? to;
     const k = ease(RATE[v.human ? 0 : 1], dt);
     return { pos: near(from.pos, to.pos, k), look: near(from.look, to.look, k), fov: mix(from.fov, to.fov, k) };
   }
+}
+
+function atTarget(v: ArcheryView): CameraPose {
+  const back = v.result && !v.result.stuck ? CLOSE.back * 1.7 : CLOSE.back;
+  return inFront(v.centre, v.spec.yaw * RAD, back, CLOSE.aside, CLOSE.up, 0.05);
+}
+const atKite = (k: Vec3): CameraPose => inFront(k, Math.atan2(k.x, -k.z), AT_KITE.back, AT_KITE.aside, AT_KITE.up, AT_KITE.down);
+
+/** Close to `c`, which is `yaw` rad to the side of straight ahead, from where the archer is, looking a little under it. */
+function inFront(c: Vec3, yaw: number, back: number, aside: number, up: number, under: number): CameraPose {
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+  return { pos: v3(c.x - sin * back + cos * aside, c.y + up, c.z + cos * back + sin * aside), look: v3(c.x, c.y - under, c.z), fov: CLOSE.fov };
 }

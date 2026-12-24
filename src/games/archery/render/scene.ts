@@ -8,6 +8,7 @@ import type { ArcheryView } from '../match.ts';
 import { Archer } from './archer.ts';
 import { ArrowMesh, Bow } from './bow.ts';
 import { EYES, RangeCamera, wayOf } from './camera.ts';
+import { KiteMesh } from './kite.ts';
 import { buildRange, RANGE_SKY } from './range.ts';
 import { TargetMesh } from './target.ts';
 
@@ -35,6 +36,7 @@ class ArcheryScene implements OwnScene {
   /** The bow in the archer's own eyes. */
   private readonly own = new Group();
   private readonly target = new TargetMesh();
+  private readonly kite = new KiteMesh();
   private readonly flying = new ArrowMesh();
   private readonly sight = sightMesh();
   private readonly lens = new RangeCamera();
@@ -50,7 +52,7 @@ class ArcheryScene implements OwnScene {
       this.own.add(b.group);
     }
     this.flying.group.scale.set(FAT, FAT, 1);
-    this.root.add(buildRange(), this.target.group, this.flying.group, this.own, this.sight, ...this.archers.map((a) => a.group));
+    this.root.add(buildRange(), this.target.group, this.kite.group, this.flying.group, this.own, this.sight, ...this.archers.map((a) => a.group));
   }
 
   update(view: unknown, dt: number): void {
@@ -63,6 +65,7 @@ class ArcheryScene implements OwnScene {
     this.loosed = v.phase === 'fly' ? v.t : v.phase === 'show' && this.loosed !== null ? this.loosed + dt : null;
     this.moveArchers(v, dt);
     this.target.update(v, dt);
+    this.kite.update(v);
     this.moveArrow(v);
   }
 

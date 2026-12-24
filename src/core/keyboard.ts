@@ -75,6 +75,8 @@ export function bindKeyboard(
     sendBow();
   };
   const blur = (): void => {
+    // Nobody let go on purpose: the string is let down, not shot.
+    for (const [slot, said] of bows) if (said.endsWith('true')) onInput(slot, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     held.clear();
     sendAim();
     sendBow();

@@ -1,4 +1,5 @@
 import type { Queryable } from './db.ts';
+import { archeryComputer, archeryPart } from './report-archery.ts';
 import { bowlingComputer, bowlingPart } from './report-bowling.ts';
 import { ENOUGH, n, share, title, type Rec } from './share.ts';
 
@@ -43,8 +44,9 @@ export async function report(db: Queryable): Promise<string> {
     const against = `against ${g.level === 'people' ? 'people' : `${title(g.level)} AI`}`;
     const how = g.mode === 'friends' ? 'with friends' : g.mode === 'solo' ? against : `${g.mode === 'solo2v2' ? 'solo 2v2' : g.mode} ${against}`;
     out.push('', `=== ${who} \u00b7 ${title(g.game)} ${how} ===`);
-    if (g.game === 'bowling') {
-      await bowlingPart({ all, head, line }, key);
+    const own = g.game === 'bowling' ? bowlingPart : g.game === 'archery' ? archeryPart : null;
+    if (own) {
+      await own({ all, head, line }, key);
       continue;
     }
     /** Their own shots (not the AI's while it stood in), for this group. */
@@ -185,6 +187,6 @@ export async function report(db: Queryable): Promise<string> {
     line('Returns that were smashes', share(r.smashes, r.hit));
     if (r.game === 'badminton') line('Drops that fooled it', share(r.fooled, r.drops));
   }
-  await bowlingComputer({ all, head, line }, (text) => { out.push('', `=== ${text} ===`); });
+  for (const computer of [bowlingComputer, archeryComputer]) await computer({ all, head, line }, (text) => { out.push('', `=== ${text} ===`); });
   return out.join('\n').trimStart();
 }

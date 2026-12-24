@@ -69,7 +69,7 @@ describe('a bow from the keyboard', () => {
   beforeEach(() => {
     unbind();
     bow = [];
-    unbind = bindKeyboard((slot, i) => { if (i.kind === 'keys') bow.push([slot, i]); }, undefined, () => true);
+    unbind = bindKeyboard((slot, i) => { if (i.kind === 'keys' || i.kind === 'draw') bow.push([slot, i]); }, undefined, () => true);
   });
   const last = (slot: number): PlayerInput | undefined => bow.filter(([s]) => s === slot).at(-1)?.[1];
 
@@ -91,10 +91,12 @@ describe('a bow from the keyboard', () => {
     expect(bow).toEqual([[0, { kind: 'keys', x: 0, y: 0, pull: true }]]);
   });
 
-  it('lets go when the page loses the keyboard', () => {
+  it('puts the arrow back when the page loses the keyboard, and shoots nothing', () => {
     key('keydown', 'Enter');
     key('keydown', 'ArrowDown');
     window.dispatchEvent(new Event('blur'));
+    const said = bow.filter(([slot]) => slot === 2).map(([, i]) => i);
+    expect(said.at(-2)).toEqual({ kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     expect(last(2)).toEqual({ kind: 'keys', x: 0, y: 0, pull: false });
   });
 });

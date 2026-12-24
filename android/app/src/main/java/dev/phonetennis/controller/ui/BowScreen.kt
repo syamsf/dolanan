@@ -2,8 +2,6 @@ package dev.phonetennis.controller.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,26 +76,35 @@ private fun StringPad(string: BowString, modifier: Modifier) {
     Box(
         modifier.background(CourtLight, RoundedCornerShape(28.dp)).pointerInput(string) {
             val full = minOf(FULL_PULL.toPx(), size.height * MOST_OF_PAD)
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                if (down.position.y > size.height * BEGIN_ABOVE) return@awaitEachGesture
-                string.take()
-                shown = 0f
-                try {
-                    while (true) {
-                        val c = awaitPointerEvent().changes.find { it.id == down.id } ?: break
-                        if (!c.pressed) {
-                            // Android marks a touch that it takes away, for a gesture of its own, as already used.
-                            if (!c.isConsumed) string.lift()
-                            break
+            // Not awaitEachGesture: that waits until every finger is up, and the hand that holds the phone may be resting on it.
+            awaitPointerEventScope {
+                fun PointerEvent.taking() = changes.find { it.changedToDown() && it.position.y <= size.height * BEGIN_ABOVE }
+                while (true) {
+                    var finger = awaitPointerEvent().taking() ?: continue
+                    string.take()
+                    shown = 0f
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            // The one that took it was only resting there: this one means to pull.
+                            if (shown!! < LEAST_PULL) event.taking()?.let {
+                                finger = it
+                                string.take()
+                            }
+                            val c = event.changes.find { it.id == finger.id } ?: break
+                            if (!c.pressed) {
+                                // Android marks a touch that it takes away, for a gesture of its own, as already used.
+                                if (!c.isConsumed) string.lift()
+                                break
+                            }
+                            val to = ((c.position.y - finger.position.y) / full).coerceIn(0f, 1f)
+                            string.move(to.toDouble())
+                            shown = to
                         }
-                        val to = ((c.position.y - down.position.y) / full).coerceIn(0f, 1f)
-                        string.move(to.toDouble())
-                        shown = to
+                    } finally {
+                        string.breakOff() // nothing, after a lift
+                        shown = null
                     }
-                } finally {
-                    string.breakOff() // nothing, after a lift
-                    shown = null
                 }
             }
         },

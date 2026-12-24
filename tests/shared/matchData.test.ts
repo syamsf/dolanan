@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS, parseSaveMatch, recordNo } from '../../src/shared/matchData.ts';
 import { parseHostMsg } from '../../src/shared/protocol.ts';
-import { head, record, save, thrown } from './matchData.ts';
+import { head, record, save, shot, thrown } from './matchData.ts';
 
 const parse = (m: object): unknown => parseSaveMatch(JSON.parse(JSON.stringify(m)) as Record<string, unknown>);
 
@@ -22,6 +22,16 @@ describe('parseSaveMatch', () => {
       expect(parse({ ...m, record: { throw: { ...thrown(), ...bad } } }), JSON.stringify(bad)).toBeNull();
     }
     expect(parse({ ...m, record: {} })).toBeNull();
+  });
+
+  it('takes an arrow in place of a point', () => {
+    const m = { id: save().id, age: 20, head: head(), record: { arrow: shot(3) } };
+    expect(parse(m)).toEqual(m);
+    expect(recordNo(m.record)).toBe(3);
+    expect(parse({ ...m, record: { arrow: shot(3, { off_x_m: null, off_y_m: null, hold: null }) } })).not.toBeNull();
+    for (const bad of [{ no: 0 }, { no: LIMITS.points + 1 }, { points: 1.5 }, { kite: 'no' }, { yaw_deg: null }]) {
+      expect(parse({ ...m, record: { arrow: { ...shot(), ...bad } } }), JSON.stringify(bad)).toBeNull();
+    }
   });
 
   it('leaves out what is not a column, and reads a missing optional value as null', () => {

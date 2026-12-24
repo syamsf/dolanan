@@ -37,6 +37,16 @@ class BowStringTest {
         assertEquals(BowString.TICKS, ticks.size)
     }
 
+    @Test fun aFingerThatTremblesOnAStepDoesNotTickAgain() {
+        string.take()
+        for (step in listOf(0.5, 1.0)) {
+            string.move(step)
+            val before = ticks.size
+            repeat(20) { string.move(step - 0.01); string.move(step) }
+            assertEquals(before, ticks.size)
+        }
+    }
+
     @Test fun goingBackAndForthTicksAgainOnlyOnTheWayBack() {
         string.take()
         string.move(0.5)

@@ -11,6 +11,8 @@ interface Reading { t: number; raw: Aim; calm: Aim }
 /** What is to be known about a shot, for tuning. Degrees. `shake`: how unsteady the hand was before it; `jerk`: how far the phone moved as the finger lifted. */
 export interface ShotFacts { hold: Hold; pull: number; sec: number; shake: number; jerk: number; /** the last readings: ms before the shot, yaw and pitch */ trace: number[][] }
 
+/** Less of a pull than this and the arrow is put back. */
+export const LEAST_PULL = 0.2;
 const DEG = 180 / Math.PI;
 /** Smoothing: this many Hz while the hand is still, and so many more for each degree/s. */
 const CALM = { rest: 1.5, perSpeed: 0.12 } as const;
