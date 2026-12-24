@@ -20,7 +20,9 @@ android {
     defaultConfig {
         applicationId = "dev.phonetennis.controller"
         minSdk = 26
-        targetSdk = 37
+        // Not 37: Android 17 then blocks the home network, and with it the laptop, until the player allows it
+        // (ACCESS_LOCAL_NETWORK). An app that targets 36 has it with INTERNET.
+        targetSdk = 36
         versionCode = 5
         versionName = "1.4"
     }
