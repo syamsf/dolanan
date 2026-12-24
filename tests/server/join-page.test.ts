@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { joinPageHtml } from '../../server/join-page';
+import { iconUrl, wordmarkHtml } from '../../src/shared/logo.ts';
 
 describe('joinPageHtml', () => {
   it('has the intent link with an APK fallback for a valid room', () => {
@@ -10,7 +11,8 @@ describe('joinPageHtml', () => {
     );
     expect(html).toContain('Open Dolanan');
     expect(html).toContain('<title>Dolanan</title>');
-    expect(html).toContain('<h1>Dolanan</h1>');
+    expect(html).toContain(`<h1 aria-label="Dolanan">${wordmarkHtml()}</h1>`);
+    expect(html).toContain(`<link rel="icon" href="${iconUrl()}">`);
     expect(html).toContain('ABCD');
     expect(html).toContain('Download the app');
     expect(html).toContain('/dolanan.apk');

@@ -22,7 +22,7 @@ export function createBadmintonScene(): GameScene {
     boardZ: BCOURT.halfLength + 4,
     boardX: BCOURT.doublesHalfWidth + 4,
     rows: 4,
-    words: 'DOLANAN BADMINTON      ',
+    words: 'DOLANAN BADMINTON',
     benchX: BCOURT.doublesHalfWidth + 2.3,
     shadow: { x: 9.5, z: 11 },
   });

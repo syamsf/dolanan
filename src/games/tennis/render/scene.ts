@@ -19,7 +19,7 @@ export function createTennisScene(): GameScene {
     boardZ: DEEPEST + 0.5,
     boardX: COURT.doublesHalfWidth + 6,
     rows: 5,
-    words: 'DOLANAN TENNIS      ',
+    words: 'DOLANAN TENNIS',
     benchX: COURT.doublesHalfWidth + 3.4,
     shadow: { x: 15, z: DEEPEST },
   });

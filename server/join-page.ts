@@ -1,3 +1,5 @@
+import { iconUrl, wordmarkHtml } from '../src/shared/logo.ts';
+
 const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -27,9 +29,10 @@ export function joinPageHtml(o: JoinPageOptions): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dolanan</title>
+<link rel="icon" href="${iconUrl()}">
 <style>
   body { font-family: system-ui, sans-serif; background: #0b1b2b; color: #fff; margin: 0; padding: 24px; text-align: center; }
-  h1 { margin-top: 32px; }
+  h1 { margin-top: 32px; font-size: 48px; font-weight: 900; letter-spacing: -.035em; line-height: 1; white-space: nowrap; }
   .label { opacity: .7; margin-bottom: 0; }
   .room { font-size: 56px; font-weight: 700; letter-spacing: .15em; margin: 4px 0 24px; }
   .btn { display: block; margin: 12px auto; max-width: 320px; padding: 16px; border-radius: 12px; background: #24435f; color: #fff; text-decoration: none; font-size: 18px; }
@@ -38,7 +41,7 @@ export function joinPageHtml(o: JoinPageOptions): string {
 </style>
 </head>
 <body>
-<h1>Dolanan</h1>
+<h1 aria-label="Dolanan">${wordmarkHtml()}</h1>
 ${roomBlock}
 ${apkBlock}
 </body>

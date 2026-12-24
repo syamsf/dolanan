@@ -1,9 +1,15 @@
 package dev.phonetennis.controller.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -18,14 +24,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import dev.phonetennis.controller.AppViewModel
+import dev.phonetennis.controller.R
 
 @Composable
 fun JoinScreen(vm: AppViewModel, serverError: String?) {
@@ -38,6 +48,7 @@ fun JoinScreen(vm: AppViewModel, serverError: String?) {
     LaunchedEffect(focus) { if (focus > 0) nameFocus.requestFocus() }
 
     Screen {
+        Logo()
         Text("Dolanan", style = MaterialTheme.typography.headlineLarge, color = Ball)
         OutlinedButton(onClick = { vm.scan(context) }, modifier = Modifier.fillMaxWidth()) {
             Text("Scan code")
@@ -77,4 +88,15 @@ private fun Column2(content: @Composable androidx.compose.foundation.layout.Colu
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
+}
+
+/** The app's icon: the launcher shows the middle two thirds of the drawing, and so does this. */
+@Composable
+private fun Logo() {
+    Box(
+        Modifier.size(84.dp).clip(RoundedCornerShape(19.dp)).background(colorResource(R.color.logo_tile)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.requiredSize(126.dp))
+    }
 }

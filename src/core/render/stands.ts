@@ -1,7 +1,7 @@
 import { CapsuleGeometry, Color, Group, MeshStandardMaterial, SphereGeometry, type InstancedMesh } from 'three';
 import type { GameEvent } from '../game.ts';
 import { createRng } from '../rng.ts';
-import { FONT, boxMesh, canvasTexture, instances, matte } from './kit.ts';
+import { FONT, boxMesh, canvasTexture, drawIcon, instances, matte } from './kit.ts';
 
 export interface StandsOptions {
   /** Distance from the court's centre to the boards behind the far baseline, and to those at the sides, m. */
@@ -11,12 +11,13 @@ export interface StandsOptions {
   stand: string;
   seat: string;
   board: string;
-  /** Repeated along the boards. */
+  /** Repeated along the boards, each time after the logo. */
   words: string;
 }
 
 const ROW_RISE = 0.62;
 const ROW_DEPTH = 0.95;
+const BOARD_HEIGHT = 0.85;
 const SHIRTS = ['#ff6a2b', '#2f86ff', '#e0a92f', '#e4487a', '#39b88a', '#7a5cd6'] as const;
 const SKINS = ['#f0c19a', '#8d5a3a', '#f5d2b3', '#c68a5e', '#5d3a27'] as const;
 
@@ -73,25 +74,38 @@ export class Stands {
     for (const p of people) this.seats.push({ y: p.y, phase: rng() * Math.PI * 2, keen: 0.3 + rng() * 0.7 });
     this.group.add(this.bodies, this.heads);
 
-    const text = canvasTexture(2048, 96, (g) => {
-      g.fillStyle = o.board;
-      g.fillRect(0, 0, 2048, 96);
-      g.fillStyle = '#ffffff';
-      g.font = `800 56px ${FONT}`;
-      // Stretched a little, so a whole number of repeats fits and no word is cut off at a corner.
-      const w = Math.max(g.measureText(o.words).width, 1);
-      const n = Math.max(1, Math.round(2048 / w));
-      g.scale(2048 / (n * w), 1);
-      for (let i = 0; i < n; i++) g.fillText(o.words, i * w + 12, 68);
-    });
     const plain = matte(o.board, 0.6);
-    const front = text ? new MeshStandardMaterial({ map: text, roughness: 0.6, emissive: '#ffffff', emissiveMap: text, emissiveIntensity: 0.25 }) : plain;
-    const board = [plain, plain, plain, plain, front, plain]; // the words only on the +z side, which faces the court
-    const far = boxMesh(2 * boardX, 0.85, 0.15, board, 0, 0.42, -boardZ, true);
+    const front = (length: number): MeshStandardMaterial => {
+      const text = canvasTexture(2048, 96, (g) => {
+        g.fillStyle = o.board;
+        g.fillRect(0, 0, 2048, 96);
+        g.font = `800 56px ${FONT}`;
+        // The picture is pulled over the whole board, so it is drawn narrower or wider to come out in proportion.
+        const across = 2048 / length / (96 / BOARD_HEIGHT);
+        const icon = { size: 68, gap: 18 };
+        const least = 30; // between one name and the next
+        const w = icon.size + icon.gap + g.measureText(o.words).width;
+        // Spread a little, so a whole number of repeats fits and no word is cut off at a corner.
+        const n = Math.max(1, Math.floor(2048 / ((w + least) * across)));
+        const step = 2048 / across / n;
+        g.scale(across, 1);
+        for (let i = 0; i < n; i++) {
+          const x = i * step + (step - w) / 2;
+          drawIcon(g, x, 14, icon.size);
+          g.fillStyle = '#ffffff';
+          g.fillText(o.words, x + icon.size + icon.gap, 68);
+        }
+      });
+      return text ? new MeshStandardMaterial({ map: text, roughness: 0.6, emissive: '#ffffff', emissiveMap: text, emissiveIntensity: 0.25 }) : plain;
+    };
+    const board = (length: number): MeshStandardMaterial[] => [plain, plain, plain, plain, front(length), plain]; // the words only on the +z side, which faces the court
+    const sideLength = 2 * boardZ * 0.9;
+    const sideBoard = board(sideLength);
+    const far = boxMesh(2 * boardX, BOARD_HEIGHT, 0.15, board(2 * boardX), 0, 0.42, -boardZ, true);
     far.name = 'board-far';
     this.group.add(far);
     for (const s of [-1, 1]) {
-      const side = boxMesh(2 * boardZ * 0.9, 0.85, 0.15, board, s * boardX, 0.42, -boardZ * 0.1, true);
+      const side = boxMesh(sideLength, BOARD_HEIGHT, 0.15, sideBoard, s * boardX, 0.42, -boardZ * 0.1, true);
       side.name = s < 0 ? 'board-left' : 'board-right';
       side.rotation.y = (-s * Math.PI) / 2;
       this.group.add(side);

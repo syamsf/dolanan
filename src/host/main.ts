@@ -2,6 +2,7 @@ import './style.css';
 import { loadFont } from './font.ts';
 import QRCode from 'qrcode';
 import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
+import { iconUrl } from '../shared/logo.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { aidsFor } from '../core/aids.ts';
 import { Sfx } from '../core/audio.ts';
@@ -37,6 +38,7 @@ const LAN_CHECK_MS = 5000;
 const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
 
+document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: iconUrl() }));
 const stage = document.getElementById('stage')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const layer = document.getElementById('screen')!;

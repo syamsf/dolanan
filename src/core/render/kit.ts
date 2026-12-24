@@ -3,6 +3,7 @@ import {
   type BufferGeometry, type Material,
 } from 'three';
 import type { Rng } from '../rng.ts';
+import { BLADE, BLADES, FOLD, PIN, TILE, TILE_PIN, TILE_ROUND, TILE_SIZE } from '../../shared/logo.ts';
 
 /** The game's font (style.css), for words drawn in a scene. */
 export const FONT = '"Figtree", system-ui, sans-serif';
@@ -27,6 +28,32 @@ export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingCon
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   return t;
+}
+
+/** The logo's tile, `size` px wide with its top left corner at (x, y). */
+export function drawIcon(g: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  g.save();
+  g.translate(x + size / 2, y + size / 2);
+  g.scale(size / TILE_SIZE, size / TILE_SIZE);
+  g.fillStyle = TILE;
+  g.beginPath();
+  g.roundRect(-TILE_SIZE / 2, -TILE_SIZE / 2, TILE_SIZE, TILE_SIZE, TILE_ROUND);
+  g.fill();
+  const [blade, fold] = [new Path2D(BLADE), new Path2D(FOLD)];
+  for (const b of BLADES) {
+    g.save();
+    g.rotate((b.turn * Math.PI) / 180);
+    g.fillStyle = b.color;
+    g.fill(blade);
+    g.fillStyle = b.fold;
+    g.fill(fold);
+    g.restore();
+  }
+  g.fillStyle = TILE_PIN;
+  g.beginPath();
+  g.arc(0, 0, PIN, 0, 2 * Math.PI);
+  g.fill();
+  g.restore();
 }
 
 export function repeat(t: CanvasTexture | null, x: number, y: number): CanvasTexture | null {

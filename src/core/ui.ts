@@ -6,6 +6,7 @@ import type { CalDemo } from './calibration.ts';
 import type { HudScore } from './game.ts';
 import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
+import { wordmarkHtml } from '../shared/logo.ts';
 
 const LABEL_MS = 900; // as long as its animation in style.css
 const TOAST_MS = 1500; // as long as its animation in style.css
@@ -57,9 +58,12 @@ const dot = (c: LatencyColor): HTMLElement => el('span', `dot dot-${c}`);
 // ---- title ------------------------------------------------------------------
 
 export function titleView(onStart: () => void): HTMLElement {
+  const name = el('h1', 'wordmark');
+  name.ariaLabel = 'Dolanan';
+  name.innerHTML = wordmarkHtml(); // our own constant, nothing from outside
   return el('div', 'panel title', '', [
-    el('h1', '', 'Dolanan'),
-    el('p', 'note', 'Your phone is the racket. Up to four players on one big screen.'),
+    name,
+    el('p', 'note', 'Your phone is the gear. Up to four players on one big screen.'),
     button('Start', onStart, 'btn primary big'),
   ]);
 }
