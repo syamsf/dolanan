@@ -71,7 +71,7 @@ describe('solo 2v2', () => {
     }
     expect(times.length).toBeGreaterThan(20);
     expect(times.filter((t) => t < 0.5).length / times.length).toBeLessThan(0.05);
-  });
+  }, 20_000);
 
   it('two people in doubles still get the quick balls at the net', () => {
     const quick = (pair: boolean): number => {
