@@ -5,10 +5,12 @@ export type SwingSide = 'fore' | 'back' | 'auto';
 export type Screen = 'lobby' | 'match' | 'paused' | 'results';
 
 export type HitKind = 'smash' | 'drop' | 'save' | 'offBalance';
-/** What a thrown ball did, for the thrower's phone to buzz. */
-export type BallKind = 'pins' | 'strike';
+/** What a thrown ball or an arrow did, for that player's phone to buzz. */
+export type BallKind = 'pins' | 'strike' | 'arrow' | 'ten';
 /** What a phone shows in a sport of throwing: the buttons to aim and throw, one to skip the computer's turn, or nothing to do. */
 export type LaneTurn = 'throw' | 'skip' | 'watch';
+/** The same in a sport with a bow: its string to pull. */
+export type BowTurn = 'shoot' | 'skip' | 'watch';
 
 export const PROTOCOL_VERSION = 4;
 
@@ -47,6 +49,10 @@ export type PhoneMsg =
   | { type: 'throw'; t: number; dps: number; twist: number; dir?: number }
   /** only when `state.debug`: the turning rates around the throw at `t`, x y z in deg/s for every `step` ms, from the turn (w x y z) `q` */
   | { type: 'throwTrace'; t: number; q: [number, number, number, number]; step: number; g: number[] }
+  /** about 65 times a second while a finger holds the string: how far back it is, 0..1, and the phone's turn (w x y z) in a world whose z is up */
+  | { type: 'draw'; t: number; pull: number; q: [number, number, number, number] }
+  /** the finger left the string; `pull` 0: broken off, not to be a shot */
+  | { type: 'loose'; t: number; pull: number }
   /** no need to see the computer's turn */
   | { type: 'skip' }
   /** how the match felt, asked by `state.ask` */
@@ -67,6 +73,8 @@ export type HostToPhone =
       debug: boolean;
       /** a sport of throwing: what this phone is for now */
       lane?: LaneTurn;
+      /** a sport with a bow: what this phone is for now */
+      bow?: BowTurn;
       /** show the drop-shot button */
       drop?: true;
       /** on the results: ask how hard the match felt */
@@ -117,8 +125,9 @@ const SIDES: readonly string[] = ['fore', 'back', 'auto'];
 const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
-const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike'];
+const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten'];
 const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
+const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
 /** An arm is not faster than this, deg/s. */
 const MAX_DPS = 3000;
 /** Two seconds of a trace, every 10 ms. */
@@ -147,6 +156,8 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const str = (v: unknown): v is string => typeof v === 'string';
 const way = (v: unknown): v is Way => v === -1 || v === 0 || v === 1;
 const nums = (v: unknown): v is number[] => Array.isArray(v) && v.every(num);
+const quat = (v: unknown): v is [number, number, number, number] => nums(v) && v.length === 4;
+const part = (v: unknown): v is number => num(v) && v >= 0 && v <= 1;
 
 /** Short plain text from a phone, or nothing when any part is missing. */
 function parseDevice(v: unknown): Device | null {
@@ -185,6 +196,7 @@ function hostToPhone(v: unknown): HostToPhone | null {
         type: 'state', screen: m.screen as Screen, slot: m.slot, team: m.team,
         score: m.score, prompt: m.prompt, banner: m.banner, debug: m.debug,
         ...(LANE_TURNS.includes(m.lane) ? { lane: m.lane as LaneTurn } : {}),
+        ...(BOW_TURNS.includes(m.bow) ? { bow: m.bow as BowTurn } : {}),
         ...(m.drop === true ? { drop: true } : {}),
         ...(m.ask === true ? { ask: true } : {}),
       };
@@ -258,8 +270,12 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
       // Lenient: without its heading a throw goes where it was aimed.
       return { type: 'throw', t: m.t, dps: m.dps, twist: m.twist, ...(angle(m.dir) ? { dir: m.dir } : {}) };
     case 'throwTrace':
-      if (!num(m.t) || !num(m.step) || !nums(m.q) || m.q.length !== 4 || !nums(m.g) || m.g.length % 3 !== 0 || m.g.length > MAX_TRACE) return null;
-      return { type: 'throwTrace', t: m.t, q: m.q as [number, number, number, number], step: m.step, g: m.g };
+      if (!num(m.t) || !num(m.step) || !quat(m.q) || !nums(m.g) || m.g.length % 3 !== 0 || m.g.length > MAX_TRACE) return null;
+      return { type: 'throwTrace', t: m.t, q: m.q, step: m.step, g: m.g };
+    case 'draw':
+      return num(m.t) && part(m.pull) && quat(m.q) ? { type: 'draw', t: m.t, pull: m.pull, q: m.q } : null;
+    case 'loose':
+      return num(m.t) && part(m.pull) ? { type: 'loose', t: m.t, pull: m.pull } : null;
     case 'skip':
       return { type: 'skip' };
     case 'felt':

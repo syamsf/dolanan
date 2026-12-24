@@ -284,6 +284,9 @@ export class ArcheryMatch implements GameMatch {
     if (hit) ev.push({ type: 'fx', name: 'thud' });
     if (points === 10) ev.push({ type: 'fx', name: 'ten' });
     ev.push({ type: 'toast', text: call });
+    if (hit && this.ctrl[this.slot] === 'human') {
+      ev.push({ type: 'buzz', slot: this.slot, kind: points === 10 ? 'ten' : 'arrow', quality: points >= 8 ? 'perfect' : points >= 5 ? 'good' : 'weak' });
+    }
   }
 
   private next(ev: GameEvent[]): void {

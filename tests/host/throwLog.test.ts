@@ -19,11 +19,17 @@ describe('ThrowLog', () => {
     expect(log.take()).toEqual([]);
   });
 
+  it('keeps arrows too, under their own name', () => {
+    const log = new ThrowLog('arrows');
+    log.add('a', { hold: 'upright' }, { target: 1 });
+    expect(log.take()).toEqual([{ phoneId: 'a', data: { kind: 'arrows', arrows: [{ hold: 'upright', target: 1 }] } }]);
+  });
+
   it('does not grow without end', () => {
     const log = new ThrowLog();
     for (let t = 0; t < 100; t++) log.thrown('a', thrown(t), {});
     const { data } = log.take()[0]!;
     expect(data.throws).toHaveLength(60);
-    expect(data.throws.at(-1)).toMatchObject({ t: 99 });
+    expect((data.throws as unknown[]).at(-1)).toMatchObject({ t: 99 });
   });
 });

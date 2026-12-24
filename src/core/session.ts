@@ -1,4 +1,4 @@
-import type { HostToPhone, LaneTurn } from '../shared/protocol.ts';
+import type { BowTurn, HostToPhone, LaneTurn } from '../shared/protocol.ts';
 import { slotsOf, TEAM_NAME, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput } from './game.ts';
 import { Takeover } from './takeover.ts';
 
@@ -28,7 +28,7 @@ export class MatchSession {
   private acting = 0;
 
   /** `names`: the human player in each slot. */
-  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'throws' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
+  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'throws' | 'bow' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
     this.match = game.createMatch(cfg);
     this.slots = slotsOf(cfg);
     // In solo 2v2 the phone in slot 0 also plays slot 1: it leaves, returns and is asked to serve for both.
@@ -159,7 +159,8 @@ export class MatchSession {
     const serve = !wait && mine !== null && v.serveWaitSlot !== null && this.phoneSlot(v.serveWaitSlot) === mine && this.isHuman(mine);
     const skip = !wait && mine !== null && v.skippable === true && this.isHuman(mine);
     const lane: LaneTurn = serve ? 'throw' : skip ? 'skip' : 'watch';
-    const prompt = !serve || this.game.throws ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';
+    const bow: BowTurn = serve ? 'shoot' : lane === 'skip' ? 'skip' : 'watch';
+    const prompt = !serve || this.game.throws || this.game.bow ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';
     const up = each ? v.players.find((p) => p.owner)?.slot : undefined;
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;
@@ -172,6 +173,7 @@ export class MatchSession {
       // For now, so that the numbers a throw is judged by can be fitted to real ones.
       debug: this.game.throws === true,
       ...(this.game.throws ? { lane } : {}),
+      ...(this.game.bow ? { bow } : {}),
       ...(this.game.dropShot && !wait && mine !== null && this.isHuman(mine) ? { drop: true } : {}),
     };
   }

@@ -266,6 +266,69 @@
         "quality": "perfect",
         "kind": "strike"
       }
+    },
+    {
+      "name": "state of a bow, shoot",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": null,
+        "score": "29 \u2013 25",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "bow": "shoot"
+      }
+    },
+    {
+      "name": "state of a bow, skip",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": null,
+        "score": "29 \u2013 25",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "bow": "skip"
+      }
+    },
+    {
+      "name": "state of a bow, watch",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": null,
+        "score": "29 \u2013 25",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "bow": "watch"
+      }
+    },
+    {
+      "name": "hit arrow",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "weak",
+        "kind": "arrow"
+      }
+    },
+    {
+      "name": "hit ten",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "perfect",
+        "kind": "ten"
+      }
     }
   ],
   "invalid": [

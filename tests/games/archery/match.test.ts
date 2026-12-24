@@ -101,6 +101,24 @@ describe('a turn', () => {
   });
 });
 
+describe('the shooter\u2019s phone', () => {
+  const buzzes = (events: GameEvent[]): GameEvent[] => events.filter((e) => e.type === 'buzz');
+
+  it('buzzes for a hit, by its ring, and for a ten in its own way, but not for a miss', () => {
+    const m = match(people);
+    expect(buzzes(loose(m))).toEqual([{ type: 'buzz', slot: 0, kind: 'ten', quality: 'perfect' }]);
+    expect(buzzes(loose(m, 0.6))).toEqual([{ type: 'buzz', slot: 0, kind: 'arrow', quality: 'perfect' }]); // 16 cm: an 8 or a 9
+    expect(buzzes(loose(m, 1.5))).toEqual([{ type: 'buzz', slot: 0, kind: 'arrow', quality: 'good' }]);
+    expect(buzzes(loose(m, 2.8))).toEqual([{ type: 'buzz', slot: 2, kind: 'arrow', quality: 'weak' }]);
+    expect(buzzes(loose(m, 20))).toEqual([]);
+  });
+
+  it('does not buzz for the computer', () => {
+    const m = match({ controllers: {} });
+    expect(buzzes(until(m, () => view(m).phase === 'show'))).toEqual([]);
+  });
+});
+
 describe('the keys', () => {
   const hold = { kind: 'keys', x: 0, y: 0, pull: true } as const;
   const none = { kind: 'keys', x: 0, y: 0, pull: false } as const;

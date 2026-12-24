@@ -1,0 +1,122 @@
+package dev.phonetennis.controller.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import dev.phonetennis.controller.protocol.PhoneMsg
+import dev.phonetennis.controller.protocol.ToPhone
+import dev.phonetennis.controller.session.BowString
+import dev.phonetennis.controller.session.LEAST_PULL
+
+/** A full pull, about 5 cm, or less on a small screen. */
+private val FULL_PULL = 320.dp
+private const val MOST_OF_PAD = 0.5f
+/** The dot's place, and how far down a pull may begin, so that there is room for all of it: parts of the pad's height. */
+private const val DOT_AT = 0.16f
+private const val BEGIN_ABOVE = 0.45f
+
+/** For a sport with a bow: in your turn its string to pull, in the computer's a button to skip that. */
+@Composable
+fun BowScreen(state: ToPhone.State, string: BowString, canAim: Boolean, send: (PhoneMsg) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(Court).systemBarsPadding().padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(state.score, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+        Text(
+            when {
+                state.screen == "paused" -> "Paused"
+                state.bow == "shoot" -> "Your turn"
+                state.bow == "skip" -> "The computer\u2019s turn"
+                else -> "Watch the screen"
+            },
+            style = MaterialTheme.typography.titleLarge, color = if (state.bow == "shoot") Ball else Color.Unspecified,
+        )
+        state.banner?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
+        when {
+            !canAim -> Text("This phone can\u2019t tell how it is turned, so it can\u2019t aim.", color = Warn, textAlign = TextAlign.Center)
+            state.bow == "shoot" -> StringPad(string, Modifier.fillMaxWidth().weight(1f))
+        }
+        if (state.bow == "skip") {
+            Box(Modifier.weight(1f))
+            Pad("Skip", "Skip", Modifier.fillMaxWidth().weight(1.2f), { send(PhoneMsg.Skip) }, {})
+        }
+    }
+}
+
+/** Only a finger put down here, in this turn, takes the string: when this goes away in a pull, nothing is shot. */
+@Composable
+private fun StringPad(string: BowString, modifier: Modifier) {
+    /** As [BowString.pull], for drawing. */
+    var shown by remember { mutableStateOf<Float?>(null) }
+    Box(
+        modifier.background(CourtLight, RoundedCornerShape(28.dp)).pointerInput(string) {
+            val full = minOf(FULL_PULL.toPx(), size.height * MOST_OF_PAD)
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                if (down.position.y > size.height * BEGIN_ABOVE) return@awaitEachGesture
+                string.take()
+                shown = 0f
+                try {
+                    while (true) {
+                        val c = awaitPointerEvent().changes.find { it.id == down.id } ?: break
+                        if (!c.pressed) {
+                            // Android marks a touch that it takes away, for a gesture of its own, as already used.
+                            if (!c.isConsumed) string.lift()
+                            break
+                        }
+                        val to = ((c.position.y - down.position.y) / full).coerceIn(0f, 1f)
+                        string.move(to.toDouble())
+                        shown = to
+                    }
+                } finally {
+                    string.breakOff() // nothing, after a lift
+                    shown = null
+                }
+            }
+        },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val top = size.height * DOT_AT
+            val y = top + (shown ?: 0f) * minOf(FULL_PULL.toPx(), size.height * MOST_OF_PAD)
+            val dot = Offset(size.width / 2, y)
+            for (x in listOf(0f, size.width)) drawLine(Ball, Offset(x, top), dot, 8f)
+            drawCircle(Ball, (if (shown == null) 18.dp else 22.dp + 12.dp * shown!!).toPx(), dot)
+        }
+        val pull = shown
+        Text(
+            when {
+                pull == null -> "Hold the phone up like a bow, its back to the TV.\n\nFinger on the dot, slide it down, aim with the phone, lift to shoot."
+                pull >= 1f -> "Full pull"
+                pull < LEAST_PULL -> "Lift now to put the arrow back"
+                else -> "Pull\u2026"
+            },
+            Modifier.align(Alignment.BottomCenter).padding(24.dp),
+            style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+        )
+    }
+}

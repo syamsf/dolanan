@@ -27,8 +27,10 @@ import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.protocol.ToPhone
 import dev.phonetennis.controller.scan.Scanner
 import dev.phonetennis.controller.sensors.SensorSource
+import dev.phonetennis.controller.session.BowString
 import dev.phonetennis.controller.session.DropHold
 import dev.phonetennis.controller.session.HoldButton
+import dev.phonetennis.controller.session.LEAST_PULL
 import dev.phonetennis.controller.session.PhoneSession
 import dev.phonetennis.controller.session.PromptTracker
 import dev.phonetennis.controller.session.calibrationActive
@@ -71,8 +73,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Used on the sensor thread only. */
     private val throws = ThrowDetector()
 
+    /** The bow's string on the screen. */
+    val bowString = BowString(
+        onTick = { haptics.tick(it, BowString.TICKS) },
+        onLoose = { pull ->
+            session.send(PhoneMsg.Loose(SystemClock.elapsedRealtimeNanos() / 1e6, pull))
+            if (pull >= LEAST_PULL) haptics.loosed(pull)
+        },
+    )
+    /** When the string was last told about, ms; used on the sensor thread only. */
+    private var drawnAt = 0.0
+
     private val sensors = SensorSource(app, ::onSample)
     val hasGyroscope: Boolean = sensors.hasGyroscope
+    /** Whether it can tell how it is turned, to aim a bow. */
+    val canAim: Boolean = sensors.hasRotation
 
     private val _form = MutableStateFlow(
         JoinForm(address = prefs.lastAddress, name = prefs.name),
@@ -220,7 +235,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun onSample(s: MotionSample) {
         setupRun?.let { return setupStep(it, s) }
         val u = session.ui.value
-        (u as? UiState.Match)?.state?.let { if (it.lane != null) return throwStep(it, s) }
+        (u as? UiState.Match)?.state?.let {
+            if (it.bow != null) return bowStep(s)
+            if (it.lane != null) return throwStep(it, s)
+        }
         val prompt = (u as? UiState.Match)?.state?.prompt
         val serving = prompt == "serve"
         val out = synchronized(pipelineLock) {
@@ -252,6 +270,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             is ThrowEvent.Trace -> session.send(PhoneMsg.ThrowTrace(e.t, listOf(e.q.w, e.q.x, e.q.y, e.q.z), e.step, e.g))
         }
+    }
+
+    /** A sport with a bow: while a finger holds the string, how far it is back and how the phone is turned. The laptop does the rest. */
+    private fun bowStep(s: MotionSample) {
+        val pull = bowString.pull ?: return
+        val q = s.rot ?: return
+        if (s.t - drawnAt < DRAW_EVERY_MS) return
+        drawnAt = s.t
+        session.send(PhoneMsg.Draw(s.t, pull, listOf(q.w, q.x, q.y, q.z)))
     }
 
     private fun rearm(prompt: Boolean) {
@@ -311,5 +338,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** `adb logcat -s PhoneTennis` shows swings, aim and forward changes. */
         const val LOG_TAG = "PhoneTennis"
         const val HINT_AFTER_MS = 5000.0
+        /** About 65 a second: as smooth as the screen, and light on the Wi-Fi. */
+        const val DRAW_EVERY_MS = 14.0
     }
 }

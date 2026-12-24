@@ -20,6 +20,12 @@ fun patternFor(quality: String, kind: String?): Buzz = when (kind) {
     "offBalance" -> Buzz(listOf(0, 12, 40, 12, 40, 12))
     "drop" -> Buzz(listOf(0, 20))
     "pins" -> Buzz(listOf(0, 80))
+    "arrow" -> when (quality) {
+        "perfect" -> Buzz(listOf(0, 95), 230)
+        "good" -> Buzz(listOf(0, 65), 150)
+        else -> Buzz(listOf(0, 40), 90)
+    }
+    "ten" -> Buzz(listOf(0, 70, 50, 70, 50, 160), 255)
     "strike" -> Buzz(listOf(0, 90, 60, 90, 60, 260), 255)
     else -> when (quality) {
         "perfect" -> Buzz(listOf(0, 60))
@@ -27,6 +33,9 @@ fun patternFor(quality: String, kind: String?): Buzz = when (kind) {
         else -> Buzz(listOf(0, 15, 60, 15))
     }
 }
+
+/** The string's tick number [n] of [of] as it tightens; the last one says that it is fully back. */
+fun tickFor(n: Int, of: Int): Buzz = Buzz(listOf(0, if (n >= of) 30 else 12), (40 + 200 * n / of).coerceIn(1, 255))
 
 class Haptics(context: Context) {
     private val vibrator: Vibrator? =
@@ -59,6 +68,11 @@ class Haptics(context: Context) {
 
     /** The ball has left the hand. */
     fun thrown() = play(Buzz(listOf(0, 45)))
+
+    fun tick(n: Int, of: Int) = play(tickFor(n, of))
+
+    /** The arrow has left the string, [pull] (0..1) of the way back. */
+    fun loosed(pull: Double) = play(Buzz(listOf(0, 50), (255 * pull).toInt().coerceIn(1, 255)))
 
     /** Calibration hold captured: time to swing. */
     fun ready() = play(Buzz(listOf(0, 120)))

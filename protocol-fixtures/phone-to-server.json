@@ -328,6 +328,28 @@
       "json": {
         "type": "skip"
       }
+    },
+    {
+      "name": "draw",
+      "json": {
+        "type": "draw",
+        "t": 1234.5,
+        "pull": 0.42,
+        "q": [
+          0.5,
+          -0.5,
+          0.5,
+          0.5
+        ]
+      }
+    },
+    {
+      "name": "loose",
+      "json": {
+        "type": "loose",
+        "t": 1240.25,
+        "pull": 1
+      }
     }
   ],
   "invalid": [
@@ -378,6 +400,26 @@
     {
       "name": "throwTrace with half a sample",
       "raw": "{\"type\": \"throwTrace\", \"t\": 1, \"q\": [1, 0, 0, 0], \"step\": 10, \"g\": [1, 2]}"
+    },
+    {
+      "name": "draw with a short turn",
+      "raw": "{\"type\": \"draw\", \"t\": 1, \"pull\": 0.4, \"q\": [1, 0, 0]}"
+    },
+    {
+      "name": "draw with words for a turn",
+      "raw": "{\"type\": \"draw\", \"t\": 1, \"pull\": 0.4, \"q\": [\"a\", 0, 0, 0]}"
+    },
+    {
+      "name": "draw pulled too far",
+      "raw": "{\"type\": \"draw\", \"t\": 1, \"pull\": 1.5, \"q\": [0.5, -0.5, 0.5, 0.5]}"
+    },
+    {
+      "name": "loose without a pull",
+      "raw": "{\"type\": \"loose\", \"t\": 1}"
+    },
+    {
+      "name": "loose without a time",
+      "raw": "{\"type\": \"loose\", \"pull\": 1}"
     }
   ],
   "lenient": [

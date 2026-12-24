@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameConfig, GameMatch, GameRules } from '../../src/core/game.ts';
+import { archeryRules } from '../../src/games/archery/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import type { MatchView } from '../../src/games/tennis/match.ts';
 import { MatchSession } from '../../src/core/session.ts';
@@ -176,6 +177,17 @@ describe('a sport played each for themselves', () => {
     expect(lane({}, 0)).toMatchObject({ lane: 'watch' });
     expect(lane({ serveWaitSlot: 2, skippable: true }, null)).toMatchObject({ lane: 'watch', banner: 'Watching' });
     expect(solo().phoneState(0)).not.toHaveProperty('lane');
+  });
+
+  it('tells each phone what it is for in a sport with a bow', () => {
+    const cfg: GameConfig = { mode: 'singles', length: 2, controllers: { 0: 'human', 2: 'human' }, difficulty: 'normal', seed: 1 };
+    const s = new MatchSession(archeryRules, cfg, { 0: 'Ann', 2: 'Ben' });
+    expect(s.phoneState(0)).toMatchObject({ bow: 'shoot', prompt: null, debug: false });
+    expect(s.phoneState(0)).not.toHaveProperty('lane');
+    expect(s.phoneState(2)).toMatchObject({ bow: 'watch', banner: 'Ann\u2019s turn' });
+    s.left(2);
+    expect(s.phoneState(0)).toMatchObject({ screen: 'paused', bow: 'watch' });
+    expect(solo().phoneState(0)).not.toHaveProperty('bow');
   });
 
   it('gives a phone nothing to do while the match waits for someone', () => {

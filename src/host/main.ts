@@ -9,6 +9,7 @@ import { Sfx } from '../core/audio.ts';
 import { Callouts } from '../core/callouts.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
+import { BowHand } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
   aimSavedText, calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, slotCards, teamNames,
@@ -70,7 +71,10 @@ let live = false;
 let record: { recorder: MatchRecorder | ThrowRecorder | PlainRecorder; saver: MatchSaver } | null = null;
 /** Each match's saver, by match: one can still be saving when the next match begins. */
 const savers = new Map<string, MatchSaver>();
-const throws = new ThrowLog();
+const throws = new ThrowLog('throws');
+const arrows = new ThrowLog('arrows');
+/** By phone: what it measures in a sport with a bow, made into an aim. */
+const bowHands = new Map<string, BowHand>();
 /** The server takes one calibration save in 5 s (SAVE_INTERVAL_MS in server/relay.ts). */
 const BETWEEN_SAVES_MS = 5500;
 let resultsUi: ReturnType<typeof resultsView> | null = null;
@@ -308,7 +312,7 @@ function showResults(): void {
   show(resultsUi.root);
   showSaved();
   const { id } = game;
-  throws.take().forEach(({ phoneId, data }, i) => {
+  [...throws.take(), ...arrows.take()].forEach(({ phoneId, data }, i) => {
     const named = { phone: findPlayer(phoneId)?.name ?? '', ...data }; // now: they may have left by the time it is sent
     setTimeout(() => net.send({ type: 'saveCalibration', game: id, data: named, phoneId }), i * BETWEEN_SAVES_MS);
   });
@@ -454,6 +458,7 @@ function phoneJoined(clientId: string, name: string, app?: string): void {
   sentState.delete(clientId);
   if (!isKeyboard(clientId)) {
     clocks.reset(clientId);
+    bowHands.delete(clientId); // it may have dropped out in the middle of a pull
     ping(clientId);
     loadAims();
   }
@@ -524,10 +529,24 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     else if (msg.type === 'swingFollow') calibrationInput(clientId, (r) => r.follow(msg.t, msg.follow, msg.tipEnd));
     return;
   }
+  if (msg.type === 'draw' || msg.type === 'loose') return bowInput(clientId, msg);
   if (msg.type === 'throwTrace') throws.trace(clientId, msg);
   else if (msg.type === 'throw' && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) throws.thrown(clientId, msg, aboutTurn());
   const input = phoneInput(msg, 't' in msg ? clocks.ageSec(clientId, msg.t, now) : 0, now, aims.get(game.id, clientId));
   if (input) matchInput(clientId, input);
+}
+
+/** A phone with a finger on the string, or one that has just let go. */
+function bowInput(clientId: string, msg: Extract<PhoneMsg, { type: 'draw' | 'loose' }>): void {
+  let hand = bowHands.get(clientId);
+  if (!hand) bowHands.set(clientId, hand = new BowHand());
+  const i = msg.type === 'draw' ? hand.draw(msg) : hand.loose(msg);
+  if (!i) return;
+  if (i.kind === 'loose' && i.pull > 0 && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) {
+    const { target, arrow, spec, wind, clock } = session.view.scene as Record<string, unknown>;
+    arrows.add(clientId, { ...hand.last, aim: [i.yaw, i.pitch] }, { target, arrow, spec, wind, clock });
+  }
+  matchInput(clientId, i);
 }
 
 /** Which ball a throw was, for the log. */
@@ -620,7 +639,7 @@ function onEvents(events: GameEvent[]): void {
         break;
       }
       case 'buzz':
-        buzz(e.slot, { type: 'hit', quality: e.kind === 'strike' ? 'perfect' : 'good', kind: e.kind });
+        buzz(e.slot, { type: 'hit', quality: e.quality ?? (e.kind === 'strike' ? 'perfect' : 'good'), kind: e.kind });
         break;
       case 'swingMissed':
         addLabel(MISSED_TEXT[e.why], 'weak', e.slot);

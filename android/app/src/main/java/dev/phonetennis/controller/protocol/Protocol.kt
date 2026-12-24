@@ -93,6 +93,14 @@ sealed interface PhoneMsg {
     @Serializable @SerialName("throwTrace")
     data class ThrowTrace(val t: Double, val q: List<Double>, val step: Double, val g: List<Int>) : PhoneMsg
 
+    /** While a finger holds the bow's string: how far back it is, 0..1, and the phone's turn (w x y z) in a world whose z is up. */
+    @Serializable @SerialName("draw")
+    data class Draw(val t: Double, val pull: Double, val q: List<Double>) : PhoneMsg
+
+    /** The finger left the string; [pull] 0: broken off, not to be a shot. */
+    @Serializable @SerialName("loose")
+    data class Loose(val t: Double, val pull: Double) : PhoneMsg
+
     /** No need to see the computer's turn. */
     @Serializable @SerialName("skip")
     data object Skip : PhoneMsg
@@ -123,6 +131,8 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
         is PhoneMsg.Aim -> m.move in WAYS && m.turn in WAYS
         is PhoneMsg.Throw -> m.dps in 0.0..MAX_DPS && (m.dir == null || m.dir in -180.0..180.0)
         is PhoneMsg.ThrowTrace -> m.q.size == 4 && m.g.size % 3 == 0 && m.g.size <= MAX_TRACE
+        is PhoneMsg.Draw -> m.pull in 0.0..1.0 && m.q.size == 4
+        is PhoneMsg.Loose -> m.pull in 0.0..1.0
         is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, is PhoneMsg.Arm, PhoneMsg.Ready, PhoneMsg.Skip -> true
     }
     return if (ok) m else null
@@ -148,6 +158,8 @@ sealed interface ToPhone {
         val debug: Boolean,
         /** A sport of throwing, and what this phone is for now: throw, skip (the computer's turn) or watch. */
         val lane: String? = null,
+        /** A sport with a bow, and what this phone is for now: shoot, skip (the computer's turn) or watch. */
+        val bow: String? = null,
         /** Show the drop-shot button. */
         val drop: Boolean? = null,
         /** On the results: ask how hard the match felt. */
@@ -157,7 +169,7 @@ sealed interface ToPhone {
     @Serializable @SerialName("hit")
     data class Hit(
         val quality: String,
-        /** What was special about it (smash, drop, save, offBalance, pins, strike), for the vibration. */
+        /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten), for the vibration. */
         val kind: String? = null,
     ) : ToPhone
 

@@ -23,6 +23,8 @@ class SensorSource(context: Context, private val onSample: (MotionSample) -> Uni
     private val rotationSensor: Sensor? = manager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
 
     val hasGyroscope: Boolean get() = gyro != null
+    /** Whether samples say how the phone is turned. */
+    val hasRotation: Boolean get() = gyro != null && rotationSensor != null
 
     private var thread: HandlerThread? = null
     private var gravity: FloatArray? = null

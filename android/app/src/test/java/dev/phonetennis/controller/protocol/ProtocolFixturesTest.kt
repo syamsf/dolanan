@@ -93,6 +93,13 @@ class ProtocolFixturesTest {
     }
 
     @Test
+    fun theBowIsOptionalAndSaysWhatThisPhoneIsFor() {
+        val base = """"type":"state","screen":"match","slot":0,"team":null,"score":"9","prompt":null,"banner":null,"debug":false"""
+        assertNull((decodeToPhone("{$base}") as ToPhone.State).bow)
+        assertEquals("shoot", (decodeToPhone("{$base,\"bow\":\"shoot\"}") as ToPhone.State).bow)
+    }
+
+    @Test
     fun malformedAndUnknownRejected() {
         assertNull(decodeToPhone("nope"))
         assertNull(decodeToPhone("""{"type":"bogus"}"""))

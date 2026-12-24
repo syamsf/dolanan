@@ -140,7 +140,7 @@ export type GameEvent =
   /** In a sport of throwing: a throw, now that it is counted. For the record only. */
   | { type: 'thrown'; throw: ThrowFacts }
   /** What a player feels in their phone, apart from hits. */
-  | { type: 'buzz'; slot: number; kind: BallKind }
+  | { type: 'buzz'; slot: number; kind: BallKind; quality?: 'perfect' | 'good' | 'weak' }
   | { type: 'fx'; name: string; pos?: Vec3; data?: unknown };
 
 export interface GameMatch {

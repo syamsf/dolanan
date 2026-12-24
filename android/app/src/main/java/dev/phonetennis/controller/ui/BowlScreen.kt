@@ -101,7 +101,7 @@ private fun AimRow(name: String, left: String, right: String, go: (Int) -> Unit)
 
 /** A button that tells when a finger is on it and when it has gone. */
 @Composable
-private fun Pad(text: String, whileDown: String, modifier: Modifier, onDown: () -> Unit, onUp: () -> Unit, size: TextStyle = MaterialTheme.typography.headlineSmall) {
+internal fun Pad(text: String, whileDown: String, modifier: Modifier, onDown: () -> Unit, onUp: () -> Unit, size: TextStyle = MaterialTheme.typography.headlineSmall) {
     var down by remember { mutableStateOf(false) }
     val press by rememberUpdatedState(onDown)
     val letGo by rememberUpdatedState(onUp)

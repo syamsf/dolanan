@@ -27,6 +27,19 @@ class HapticsPatternTest {
         for (kind in listOf("smash", "save", "drop", "pins", null)) assertTrue("$kind", on(strike) > on(patternFor("perfect", kind)))
     }
 
+    @Test fun anArrowIsFeltByItsRingAndATenIsItsOwn() {
+        val (weak, good, best) = listOf("weak", "good", "perfect").map { patternFor(it, "arrow") }
+        assertTrue(weak.strength < good.strength && good.strength < best.strength)
+        assertTrue(weak.timings[1] < good.timings[1] && good.timings[1] < best.timings[1])
+        assertTrue(patternFor("perfect", "ten").timings.size > best.timings.size)
+    }
+
+    @Test fun theStringTicksHarderAsItTightens() {
+        val ticks = (1..8).map { tickFor(it, 8) }
+        assertEquals(ticks.sortedBy { it.strength }, ticks)
+        assertTrue(ticks.all { it.strength in 1..255 && it.timings.last() <= 30 })
+    }
+
     @Test fun anUnknownKindFallsBackToTheQuality() = assertEquals(patternFor("good", null), patternFor("good", "volley"))
 
     @Test fun strengthIsOffInTheGapsAndOnInTheBuzzes() {

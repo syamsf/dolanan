@@ -2,8 +2,8 @@
 
 Tennis, badminton, bowling and archery games that run in the browser on your laptop. Phones are the rackets:
 swing your phone and the player on screen swings. In bowling you swing
-your arm and the ball goes. Archery is played with the keyboard for now. Up to four people can play, and the AI
-fills any empty spot (in bowling and archery you play either against the computer or against each other).
+your arm and the ball goes. In archery your finger pulls the string and the phone
+is the bow. Up to four people can play, and the AI fills any empty spot (in bowling and archery you play either against the computer or against each other).
 
 ## Requirements
 
@@ -169,6 +169,18 @@ While you play, the screen helps with timing (never in demo mode):
 - **Where the ball hits decides what falls.** The pins are real physics. A steady ball at the
   front pin is a strike about one time in three; more than about 10 cm beside it, clearly less often.
 - **Curves** turn late, near the pins. Start from the side and let the ball curl back into them.
+
+### Archery
+
+- **Hold the phone up like a bow** (app 1.6 or later), its back to the TV, in your front hand. Lying flat with the
+  top edge to the TV works too; the game tells them apart.
+- **Shoot.** Put a finger on the dot and slide it down: the phone ticks as the string tightens. Turn the phone to
+  move the sight, which starts in the middle at each pull. Lift the finger and the arrow goes. Lift it before a
+  fifth of the way and the arrow goes back; nothing is lost.
+- **A full pull flies straightest.** With less the arrow is slower and drops more.
+- **Wind and drop.** At 15 m neither matters. From 25 m aim a little higher, and into the wind.
+- **Skip** on the phone shows the result of the computer's turn at once.
+- After a game each arrow's aim, steadiness and target go to `calibration/`, to tune the game by.
 
 ## Match data
 
