@@ -17,14 +17,18 @@ import dev.phonetennis.controller.motion.Calibrator
 import dev.phonetennis.controller.motion.ForehandWindow
 import dev.phonetennis.controller.motion.MotionPipeline
 import dev.phonetennis.controller.motion.MotionSample
+import dev.phonetennis.controller.motion.ThrowDetector
+import dev.phonetennis.controller.motion.ThrowEvent
 import dev.phonetennis.controller.motion.steadyUpright
 import dev.phonetennis.controller.net.OkHttpConnector
 import dev.phonetennis.controller.prefs.Prefs
 import dev.phonetennis.controller.protocol.Device
 import dev.phonetennis.controller.protocol.PhoneMsg
+import dev.phonetennis.controller.protocol.ToPhone
 import dev.phonetennis.controller.scan.Scanner
 import dev.phonetennis.controller.sensors.SensorSource
 import dev.phonetennis.controller.session.DropHold
+import dev.phonetennis.controller.session.HoldButton
 import dev.phonetennis.controller.session.PhoneSession
 import dev.phonetennis.controller.session.PromptTracker
 import dev.phonetennis.controller.session.calibrationActive
@@ -61,6 +65,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The match screen's drop-shot button. */
     val dropHold = DropHold { SystemClock.elapsedRealtimeNanos() / 1e6 }
+
+    /** The button held to throw. */
+    val throwHold = HoldButton()
+    /** Used on the sensor thread only. */
+    private val throws = ThrowDetector()
 
     private val sensors = SensorSource(app, ::onSample)
     val hasGyroscope: Boolean = sensors.hasGyroscope
@@ -211,6 +220,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun onSample(s: MotionSample) {
         setupRun?.let { return setupStep(it, s) }
         val u = session.ui.value
+        (u as? UiState.Match)?.state?.let { if (it.lane != null) return throwStep(it, s) }
         val prompt = (u as? UiState.Match)?.state?.prompt
         val serving = prompt == "serve"
         val out = synchronized(pipelineLock) {
@@ -227,6 +237,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         for (m in out) {
             session.send(if (m is PhoneMsg.Swing && dropShown && dropHold.heldNear(m.t)) m.copy(drop = true) else m)
             if (m is PhoneMsg.ServeReady) haptics.toss()
+        }
+    }
+
+    /** A sport of throwing: there are no swings, only the throw while the button is held. */
+    private fun throwStep(state: ToPhone.State, s: MotionSample) {
+        val held = state.lane == "throw" && state.screen == "match" && throwHold.down
+        for (e in throws.push(s, held, trace = state.debug)) when (e) {
+            is ThrowEvent.Arm -> session.send(PhoneMsg.Arm(e.swing))
+            is ThrowEvent.Thrown -> {
+                haptics.thrown()
+                session.send(PhoneMsg.Throw(e.t, e.dps, e.twist, e.dir))
+                Log.d(LOG_TAG, "throw dps=${e.dps.toInt()} twist=${e.twist.toInt()} dir=${e.dir?.toInt() ?: "none"}")
+            }
+            is ThrowEvent.Trace -> session.send(PhoneMsg.ThrowTrace(e.t, listOf(e.q.w, e.q.x, e.q.y, e.q.z), e.step, e.g))
         }
     }
 

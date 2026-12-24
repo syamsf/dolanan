@@ -5,6 +5,10 @@ export type SwingSide = 'fore' | 'back' | 'auto';
 export type Screen = 'lobby' | 'match' | 'paused' | 'results';
 
 export type HitKind = 'smash' | 'drop' | 'save' | 'offBalance';
+/** What a thrown ball did, for the thrower's phone to buzz. */
+export type BallKind = 'pins' | 'strike';
+/** What a phone shows in a sport of throwing: the buttons to aim and throw, one to skip the computer's turn, or nothing to do. */
+export type LaneTurn = 'throw' | 'skip' | 'watch';
 
 export const PROTOCOL_VERSION = 4;
 
@@ -25,6 +29,8 @@ export interface Device { model: string; android: string; app: string }
 // Swing and serve times come from the triggering sensor event, converted to that clock.
 // The host converts them to its own clock with its clock-offset estimate.
 
+export type Way = -1 | 0 | 1;
+
 // phone -> server
 export type PhoneMsg =
   | { type: 'join'; v: number; room: string; name: string; clientId: string; device?: Device }
@@ -33,6 +39,16 @@ export type PhoneMsg =
   | { type: 'swingFollow'; t: number; follow?: number; tipEnd?: number }
   | { type: 'serveReady'; t: number }
   | { type: 'pickTeam'; team: 0 | 1 }
+  /** step aside and turn, + = right, until the next one */
+  | { type: 'aim'; move: Way; turn: Way }
+  /** while the throw button is held, how far the arm is: 0 ready, 1 fully back, then towards 2 swinging forward; absent = let go */
+  | { type: 'arm'; swing?: number }
+  /** the arm swung a ball: how fast at `t`, deg/s; how far the wrist turned meanwhile, degrees, + = to the left; the compass heading of the swing, only good for comparing throws */
+  | { type: 'throw'; t: number; dps: number; twist: number; dir?: number }
+  /** only when `state.debug`: the turning rates around the throw at `t`, x y z in deg/s for every `step` ms, from the turn (w x y z) `q` */
+  | { type: 'throwTrace'; t: number; q: [number, number, number, number]; step: number; g: number[] }
+  /** no need to see the computer's turn */
+  | { type: 'skip' }
   /** how the match felt, asked by `state.ask` */
   | { type: 'felt'; felt: Felt }
   | { type: 'pong'; id: number; h0: number; p: number };
@@ -47,15 +63,17 @@ export type HostToPhone =
       score: string;
       prompt: 'serve' | 'serveSwing' | null;
       banner: string | null;
-      /** true only during calibration: the phone then attaches dbg and swingFollow */
+      /** during calibration: the phone then attaches dbg and swingFollow; with `lane`: it sends throwTrace */
       debug: boolean;
+      /** a sport of throwing: what this phone is for now */
+      lane?: LaneTurn;
       /** show the drop-shot button */
       drop?: true;
       /** on the results: ask how hard the match felt */
       ask?: true;
     }
   /** `kind`: what was special about it, for the vibration; absent for an ordinary hit */
-  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind }
+  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind | BallKind }
   | { type: 'ping'; id: number; h0: number };
 
 /** A player's learned aim directions, degrees from the phone's forward (see src/core/aim.ts). */
@@ -76,7 +94,8 @@ export type HostMsg =
 // server -> host
 export type ServerToHost =
   | { type: 'roomCreated'; room: string }
-  | { type: 'phoneJoined'; clientId: string; name: string }
+  /** `app`: the version of the phone's app, when it says so */
+  | { type: 'phoneJoined'; clientId: string; name: string; app?: string }
   | { type: 'phoneLeft'; clientId: string }
   | { type: 'fromPhone'; clientId: string; msg: PhoneMsg }
   /** `stored`: whether the run also went into the database (absent when the relay has none). */
@@ -98,7 +117,12 @@ const SIDES: readonly string[] = ['fore', 'back', 'auto'];
 const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
-const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance'];
+const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike'];
+const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
+/** An arm is not faster than this, deg/s. */
+const MAX_DPS = 3000;
+/** Two seconds of a trace, every 10 ms. */
+const MAX_TRACE = 600;
 
 const DBG_NUMS = ['peak', 'tilt', 'faceElev', 'elev', 'zHeading', 'zHoriz', 'faceAt', 'travel', 'tipDir', 'fwd', 'rise'] as const;
 const GAME_ID = /^[a-z0-9-]{1,32}$/;
@@ -121,6 +145,8 @@ function parseObj(raw: string): Obj | null {
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown): v is string => typeof v === 'string';
+const way = (v: unknown): v is Way => v === -1 || v === 0 || v === 1;
+const nums = (v: unknown): v is number[] => Array.isArray(v) && v.every(num);
 
 /** Short plain text from a phone, or nothing when any part is missing. */
 function parseDevice(v: unknown): Device | null {
@@ -158,6 +184,7 @@ function hostToPhone(v: unknown): HostToPhone | null {
       return {
         type: 'state', screen: m.screen as Screen, slot: m.slot, team: m.team,
         score: m.score, prompt: m.prompt, banner: m.banner, debug: m.debug,
+        ...(LANE_TURNS.includes(m.lane) ? { lane: m.lane as LaneTurn } : {}),
         ...(m.drop === true ? { drop: true } : {}),
         ...(m.ask === true ? { ask: true } : {}),
       };
@@ -166,7 +193,7 @@ function hostToPhone(v: unknown): HostToPhone | null {
         ? {
           type: 'hit', quality: m.quality as 'perfect' | 'good' | 'weak',
           // Lenient: an unknown kind is dropped, the hit still buzzes.
-          ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind } : {}),
+          ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind | BallKind } : {}),
         }
         : null;
     case 'ping':
@@ -222,6 +249,19 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
       return num(m.t) ? { type: 'serveReady', t: m.t } : null;
     case 'pickTeam':
       return m.team === 0 || m.team === 1 ? { type: 'pickTeam', team: m.team } : null;
+    case 'aim':
+      return way(m.move) && way(m.turn) ? { type: 'aim', move: m.move, turn: m.turn } : null;
+    case 'arm':
+      return { type: 'arm', ...(num(m.swing) ? { swing: Math.min(2, Math.max(0, m.swing)) } : {}) };
+    case 'throw':
+      if (!num(m.t) || !num(m.dps) || m.dps < 0 || m.dps > MAX_DPS || !num(m.twist)) return null;
+      // Lenient: without its heading a throw goes where it was aimed.
+      return { type: 'throw', t: m.t, dps: m.dps, twist: m.twist, ...(angle(m.dir) ? { dir: m.dir } : {}) };
+    case 'throwTrace':
+      if (!num(m.t) || !num(m.step) || !nums(m.q) || m.q.length !== 4 || !nums(m.g) || m.g.length % 3 !== 0 || m.g.length > MAX_TRACE) return null;
+      return { type: 'throwTrace', t: m.t, q: m.q as [number, number, number, number], step: m.step, g: m.g };
+    case 'skip':
+      return { type: 'skip' };
     case 'felt':
       return (FELT as readonly unknown[]).includes(m.felt) ? { type: 'felt', felt: m.felt as Felt } : null;
     case 'pong':

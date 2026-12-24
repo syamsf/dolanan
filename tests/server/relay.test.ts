@@ -48,6 +48,14 @@ describe('Relay', () => {
     expect(host.last()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann' });
   });
 
+  it('tells the host which app a phone has', () => {
+    const { relay, host } = setup();
+    const p = new FakeConn('p1');
+    relay.onConnect(p);
+    relay.onMessage(p, JSON.stringify({ type: 'join', v: 4, room: 'ABCD', name: 'Ann', clientId: 'c1', device: { model: 'X', android: '16', app: '1.4' } }));
+    expect(host.last()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Ann', app: '1.4' });
+  });
+
   it('a clientId of * is a badMessage', () => {
     const { relay } = setup();
     const p = new FakeConn('p1');

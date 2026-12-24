@@ -1,8 +1,9 @@
 # Dolanan
 
 Tennis, badminton and bowling games that run in the browser on your laptop. Phones are the rackets:
-swing your phone and the player on screen swings. Bowling is new and played with the keyboard for now. Up to four people can play, and the AI fills any empty
-spot.
+swing your phone and the player on screen swings. In bowling you swing
+your arm and the ball goes. Up to four people can play tennis and badminton, one plays bowling, and the AI
+fills any empty spot.
 
 ## Requirements
 
@@ -140,6 +141,12 @@ While you play, the screen helps with timing (never in demo mode):
 
 ### Bowling
 
+- **Throw with the phone** (app 1.4 or later). Aim with the Move and Turn buttons; the aim stays for your next
+  turn. Then hold the big button, bring your arm back and swing it forward. The ball goes by itself as your arm
+  passes straight down. Let go before the forward swing and nothing is thrown. Hold on tight to your phone.
+- **Speed** comes from how fast your arm swings, and **a curve** from turning your wrist as the ball goes. A small
+  turn of the wrist does nothing.
+- **Skip** on the phone shows the result of the computer's turn at once.
 - **Ten-pin rules.** Two balls a frame, bonuses for strikes and spares, up to three balls in the last
   frame. You and the computer take turns, frame by frame. The highest total wins.
 - **Where the ball hits decides what falls.** The pins are real physics. A ball dead in the middle
@@ -150,7 +157,9 @@ While you play, the screen helps with timing (never in demo mode):
 
 With the database running (`npm run db:up`), every match someone plays is stored on this laptop: the
 score, how each point ended, and each chance to hit with its timing, delay and result. It is for tuning
-the AI and the controls. Demo matches and bowling are not stored. If the database is off, the match plays as normal
+the AI and the controls. Demo matches and bowling matches are not stored,
+but the phone's measurements of a finished bowling game's throws are, in the database and in `calibration/`, to
+fit how a swing becomes a ball. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
 Players are told apart by the random ID the phone app makes for itself, not by name, so two phones both

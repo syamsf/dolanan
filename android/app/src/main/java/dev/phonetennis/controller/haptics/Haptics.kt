@@ -19,6 +19,8 @@ fun patternFor(quality: String, kind: String?): Buzz = when (kind) {
     "save" -> Buzz(listOf(0, 40, 50, 60))
     "offBalance" -> Buzz(listOf(0, 12, 40, 12, 40, 12))
     "drop" -> Buzz(listOf(0, 20))
+    "pins" -> Buzz(listOf(0, 80))
+    "strike" -> Buzz(listOf(0, 90, 60, 90, 60, 260), 255)
     else -> when (quality) {
         "perfect" -> Buzz(listOf(0, 60))
         "good" -> Buzz(listOf(0, 35))
@@ -54,6 +56,9 @@ class Haptics(context: Context) {
     fun hit(quality: String, kind: String?) = play(patternFor(quality, kind))
 
     fun toss() = play(Buzz(listOf(0, 20)))
+
+    /** The ball has left the hand. */
+    fun thrown() = play(Buzz(listOf(0, 45)))
 
     /** Calibration hold captured: time to swing. */
     fun ready() = play(Buzz(listOf(0, 120)))

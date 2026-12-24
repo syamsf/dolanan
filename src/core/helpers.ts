@@ -2,7 +2,8 @@ import type { HostToPhone, ServerToHost } from '../shared/protocol.ts';
 import { aimText } from './aim.ts';
 import type { CalibrationRun } from './calibration.ts';
 import { TEAM_NAME, type GameConfig, type GameRules } from './game.ts';
-import type { Lobby, Mode } from './lobby.ts';
+import type { Lobby, LobbyPlayer, Mode } from './lobby.ts';
+import { KEYBOARD_PREFIX } from './net.ts';
 import type { CalibrationModel } from './ui.ts';
 
 const isLoopback = (h: string): boolean => h === 'localhost' || h.startsWith('127.') || h === '::1' || h === '[::1]';
@@ -92,12 +93,23 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
   };
 }
 
+/** The first app with the buttons and the throw for a sport of throwing. */
+const THROWING_APP = [1, 4] as const;
+
+function canThrow(p: LobbyPlayer): boolean {
+  if (p.clientId.startsWith(KEYBOARD_PREFIX)) return true;
+  const [major = 0, minor = 0] = (p.app ?? '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  return major > THROWING_APP[0] || (major === THROWING_APP[0] && minor >= THROWING_APP[1]);
+}
+
 /** Whether the match may begin. `loading`: the sport that is being loaded. */
-export function mayStart(lobby: Lobby, game: Pick<GameRules, 'each'>, loading: unknown): { ok: boolean; reason?: string } {
+export function mayStart(lobby: Lobby, game: Pick<GameRules, 'each' | 'throws'>, loading: unknown): { ok: boolean; reason?: string } {
   if (loading) return { ok: false };
   const may = lobby.canStart();
   const several = lobby.players().filter((p) => p.connected).length > 1;
-  return !may.ok && game.each && several ? { ok: false, reason: 'One player for now: the others can leave the room and watch' } : may;
+  if (!may.ok) return game.each && several ? { ok: false, reason: 'One player for now: the others can leave the room and watch' } : may;
+  const old = game.throws && lobby.players().find((p) => p.slot >= 0 && !canThrow(p));
+  return old ? { ok: false, reason: `${old.name} needs the new app (${THROWING_APP.join('.')} or later) for this one` } : may;
 }
 
 /** The lobby mode after switching games: one the new game doesn't offer (Calibrate, Solo 2v2, and teams when `each` plays for themselves) falls back to Solo. */

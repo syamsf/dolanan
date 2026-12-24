@@ -30,6 +30,16 @@ describe('protocol', () => {
     expect(dropped).not.toBeNull();
     expect(dropped).not.toHaveProperty('tip');
   });
+  it('keeps a throw trace within what a phone may send', () => {
+    const trace = (n: number) => parsePhoneMsg(JSON.stringify({ type: 'throwTrace', t: 1, q: [1, 0, 0, 0], step: 10, g: Array(n).fill(0) }));
+    expect(trace(600)).not.toBeNull();
+    expect(trace(603)).toBeNull();
+  });
+  it('drops what it does not know about a lane from a state, and keeps the state', () => {
+    const m = parseHostMsg('{"type":"toPhone","clientId":"c1","msg":{"type":"state","screen":"match","slot":0,"team":0,"score":"","prompt":null,"banner":null,"debug":false,"lane":"dance"}}');
+    expect(m).not.toBeNull();
+    expect(m).not.toHaveProperty('msg.lane');
+  });
   it('trims and limits join name to 12 chars, rejects empty room', () => {
     expect(parsePhoneMsg('{"type":"join","v":4,"room":"ABCD","name":"  Alexandria the Great ","clientId":"c1"}'))
       .toEqual({ type: 'join', v: 4, room: 'ABCD', name: 'Alexandria t', clientId: 'c1' });

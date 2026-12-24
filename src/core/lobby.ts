@@ -9,6 +9,7 @@ export interface LobbyPlayer {
   slot: number; // -1 = benched
   connected: boolean;
   ready: boolean; // the phone is calibrated and can swing
+  app?: string; // the version of the phone's app, when it says so
 }
 
 export class Lobby {
@@ -38,17 +39,18 @@ export class Lobby {
     return `Player ${n}`;
   }
 
-  join(clientId: string, name: string): LobbyPlayer {
+  join(clientId: string, name: string, app?: string): LobbyPlayer {
     const trimmed = name.trim();
     const existing = this.roster.find((p) => p.clientId === clientId);
     if (existing) {
       existing.connected = true;
       existing.ready = false; // a rejoin must say `ready` again
       if (trimmed) existing.name = trimmed;
+      existing.app = app;
       return existing;
     }
     const slot = this.assignable().find((s) => !this.holder(s)) ?? -1;
-    const player: LobbyPlayer = { clientId, name: trimmed, slot, connected: true, ready: false };
+    const player: LobbyPlayer = { clientId, name: trimmed, slot, connected: true, ready: false, app };
     this.roster.push(player);
     if (!trimmed) player.name = this.fallbackName(player);
     return player;

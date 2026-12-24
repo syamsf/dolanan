@@ -173,7 +173,7 @@ export class Relay {
     if (room.seen.size > MAX_SEEN) room.seen.delete(room.seen.keys().next().value!);
     this.members.set(conn.id, { room, role: 'phone', clientId });
     this.send(conn, { type: 'joined', room: code });
-    this.sendHost(room, { type: 'phoneJoined', clientId, name });
+    this.sendHost(room, { type: 'phoneJoined', clientId, name, ...(device ? { app: device.app } : {}) });
   }
 
   /** Writes the run's file and, with a database, a row linked to the calibrated phone when it is in the room. */

@@ -349,7 +349,7 @@ export class BadmintonMatch implements GameMatch {
   }
 
   input(slot: number, i: PlayerInput): void {
-    if (i.kind === 'aim' || i.kind === 'throw') return;
+    if (i.kind !== 'swing' && i.kind !== 'serveReady') return;
     this.queue.push({ slot, i });
   }
 

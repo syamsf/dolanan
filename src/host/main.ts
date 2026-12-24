@@ -1,7 +1,7 @@
 import './style.css';
 import { loadFont } from './font.ts';
 import QRCode from 'qrcode';
-import type { PhoneMsg, ServerToHost } from '../shared/protocol.ts';
+import type { HostToPhone, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { iconUrl } from '../shared/logo.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { aidsFor } from '../core/aids.ts';
@@ -16,6 +16,7 @@ import {
 import { GAMES } from '../games/index.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
 import { MatchSaver, matchId } from './matchSaver.ts';
+import { ThrowLog } from './throwLog.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
@@ -67,6 +68,7 @@ let live = false;
 let record: { recorder: MatchRecorder; saver: MatchSaver } | null = null;
 /** Each match's saver, by match: one can still be saving when the next match begins. */
 const savers = new Map<string, MatchSaver>();
+const throws = new ThrowLog();
 let resultsUi: ReturnType<typeof resultsView> | null = null;
 let callouts = new Callouts();
 let room: string | null = null;
@@ -295,6 +297,7 @@ function showResults(): void {
   resultsUi = resultsView(session.title(), session.view.resultLabel, DEMO ? null : showLobby);
   show(resultsUi.root);
   showSaved();
+  for (const { phoneId, data } of throws.take()) net.send({ type: 'saveCalibration', game: game.id, data, phoneId });
   pushStates();
   if (DEMO) setTimeout(startDemo, DEMO_RESTART_MS);
 }
@@ -377,7 +380,7 @@ function onServer(m: ServerToHost): void {
       break;
     case 'phoneJoined':
       if (isKeyboard(m.clientId)) break; // keyboard ids are the host's own; a phone can't claim one
-      phoneJoined(m.clientId, m.name);
+      phoneJoined(m.clientId, m.name, m.app);
       break;
     case 'phoneLeft':
       phoneLeft(m.clientId);
@@ -432,8 +435,8 @@ async function refreshJoinUrl(): Promise<void> {
   }
 }
 
-function phoneJoined(clientId: string, name: string): void {
-  const p = lobby.join(clientId, name);
+function phoneJoined(clientId: string, name: string, app?: string): void {
+  const p = lobby.join(clientId, name, app);
   sentState.delete(clientId);
   if (!isKeyboard(clientId)) {
     clocks.reset(clientId);
@@ -507,10 +510,16 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     else if (msg.type === 'swingFollow') calibrationInput(clientId, (r) => r.follow(msg.t, msg.follow, msg.tipEnd));
     return;
   }
-  if (msg.type === 'swing' || msg.type === 'serveReady') {
-    const input = phoneInput(msg, clocks.ageSec(clientId, msg.t, now), now, aims.get(game.id, clientId));
-    if (input) matchInput(clientId, input);
-  }
+  if (msg.type === 'throwTrace') throws.trace(clientId, msg);
+  else if (msg.type === 'throw' && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) throws.thrown(clientId, msg, aboutTurn());
+  const input = phoneInput(msg, 't' in msg ? clocks.ageSec(clientId, msg.t, now) : 0, now, aims.get(game.id, clientId));
+  if (input) matchInput(clientId, input);
+}
+
+/** Which ball a throw was, for the log. */
+function aboutTurn(): Record<string, unknown> {
+  const { frame, ball, aim } = session.view.scene as { frame?: number; ball?: number; aim?: unknown };
+  return { frame, ball, aim };
 }
 
 function matchInput(clientId: string, i: PlayerInput): void {
@@ -592,10 +601,12 @@ function onEvents(events: GameEvent[]): void {
       case 'hit': {
         sfx.hit(e.quality, e.hard);
         addLabel(labelText(e.label), labelLook(e), e.slot);
-        const phone = lobby.players().find((q) => q.slot === session.phoneSlot(e.slot) && q.connected);
-        if (phone && session.isHuman(e.slot)) net.toPhone(phone.clientId, { type: 'hit', quality: e.quality, ...(e.kind ? { kind: e.kind } : {}) });
+        buzz(e.slot, { type: 'hit', quality: e.quality, ...(e.kind ? { kind: e.kind } : {}) });
         break;
       }
+      case 'buzz':
+        buzz(e.slot, { type: 'hit', quality: e.kind === 'strike' ? 'perfect' : 'good', kind: e.kind });
+        break;
       case 'swingMissed':
         addLabel(MISSED_TEXT[e.why], 'weak', e.slot);
         break;
@@ -612,6 +623,12 @@ function onEvents(events: GameEvent[]): void {
       }
     }
   }
+}
+
+/** The phone that plays `slot` buzzes, if a person does. */
+function buzz(slot: number, hit: Extract<HostToPhone, { type: 'hit' }>): void {
+  const phone = lobby.players().find((q) => q.slot === session.phoneSlot(slot) && q.connected);
+  if (phone && session.isHuman(slot)) net.toPhone(phone.clientId, hit);
 }
 
 function updateHud(): void {

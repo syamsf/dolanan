@@ -260,6 +260,74 @@
         "type": "felt",
         "felt": "hard"
       }
+    },
+    {
+      "name": "aim left while turning right",
+      "json": {
+        "type": "aim",
+        "move": -1,
+        "turn": 1
+      }
+    },
+    {
+      "name": "arm half back",
+      "json": {
+        "type": "arm",
+        "swing": 0.5
+      }
+    },
+    {
+      "name": "arm let go",
+      "json": {
+        "type": "arm"
+      }
+    },
+    {
+      "name": "throw",
+      "json": {
+        "type": "throw",
+        "t": 1234.5,
+        "dps": 512.5,
+        "twist": -31.5,
+        "dir": 172.5
+      }
+    },
+    {
+      "name": "throw without a heading",
+      "json": {
+        "type": "throw",
+        "t": 1234.5,
+        "dps": 512.5,
+        "twist": 0
+      }
+    },
+    {
+      "name": "throwTrace",
+      "json": {
+        "type": "throwTrace",
+        "t": 1234.5,
+        "q": [
+          0.5,
+          0.5,
+          -0.5,
+          0.5
+        ],
+        "step": 10,
+        "g": [
+          1,
+          -2,
+          3,
+          400,
+          -500,
+          600
+        ]
+      }
+    },
+    {
+      "name": "skip",
+      "json": {
+        "type": "skip"
+      }
     }
   ],
   "invalid": [
@@ -286,6 +354,30 @@
     {
       "name": "felt unknown",
       "raw": "{\"type\": \"felt\", \"felt\": \"meh\"}"
+    },
+    {
+      "name": "aim of 2",
+      "raw": "{\"type\": \"aim\", \"move\": 2, \"turn\": 0}"
+    },
+    {
+      "name": "aim without turn",
+      "raw": "{\"type\": \"aim\", \"move\": 1}"
+    },
+    {
+      "name": "throw with words for speed",
+      "raw": "{\"type\": \"throw\", \"t\": 1, \"dps\": \"fast\", \"twist\": 0}"
+    },
+    {
+      "name": "throw backwards",
+      "raw": "{\"type\": \"throw\", \"t\": 1, \"dps\": -5, \"twist\": 0}"
+    },
+    {
+      "name": "throwTrace with three numbers for the turn",
+      "raw": "{\"type\": \"throwTrace\", \"t\": 1, \"q\": [1, 0, 0], \"step\": 10, \"g\": [1, 2, 3]}"
+    },
+    {
+      "name": "throwTrace with half a sample",
+      "raw": "{\"type\": \"throwTrace\", \"t\": 1, \"q\": [1, 0, 0, 0], \"step\": 10, \"g\": [1, 2]}"
     }
   ],
   "lenient": [
@@ -389,6 +481,24 @@
         "room": "ABCD",
         "name": "Ann",
         "clientId": "c1"
+      }
+    },
+    {
+      "name": "throw heading out of range",
+      "raw": "{\"type\": \"throw\", \"t\": 1, \"dps\": 500, \"twist\": 0, \"dir\": 400}",
+      "json": {
+        "type": "throw",
+        "t": 1,
+        "dps": 500,
+        "twist": 0
+      }
+    },
+    {
+      "name": "arm swing out of range",
+      "raw": "{\"type\": \"arm\", \"swing\": 7}",
+      "json": {
+        "type": "arm",
+        "swing": 2
       }
     }
   ]

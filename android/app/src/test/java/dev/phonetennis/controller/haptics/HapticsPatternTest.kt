@@ -18,6 +18,15 @@ class HapticsPatternTest {
         assertEquals(listOf(0L, 20L), patternFor("good", "drop").timings)
     }
 
+    @Test fun aStrikeIsTheStrongestAndLongest() {
+        val strike = patternFor("perfect", "strike")
+        val pins = patternFor("good", "pins")
+        assertEquals(255, strike.strength)
+        assertEquals(listOf(0L, 80L), pins.timings)
+        fun on(b: Buzz) = b.timings.filterIndexed { i, _ -> i % 2 == 1 }.sum()
+        for (kind in listOf("smash", "save", "drop", "pins", null)) assertTrue("$kind", on(strike) > on(patternFor("perfect", kind)))
+    }
+
     @Test fun anUnknownKindFallsBackToTheQuality() = assertEquals(patternFor("good", null), patternFor("good", "volley"))
 
     @Test fun strengthIsOffInTheGapsAndOnInTheBuzzes() {

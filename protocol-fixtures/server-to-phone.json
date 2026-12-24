@@ -203,6 +203,69 @@
         "debug": false,
         "ask": true
       }
+    },
+    {
+      "name": "state of a lane, throw",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "35 \u2013 20",
+        "prompt": null,
+        "banner": null,
+        "debug": true,
+        "lane": "throw"
+      }
+    },
+    {
+      "name": "state of a lane, skip",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "35 \u2013 20",
+        "prompt": null,
+        "banner": null,
+        "debug": true,
+        "lane": "skip"
+      }
+    },
+    {
+      "name": "state of a lane, watch",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "35 \u2013 20",
+        "prompt": null,
+        "banner": null,
+        "debug": true,
+        "lane": "watch"
+      }
+    },
+    {
+      "name": "hit pins",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "pins"
+      }
+    },
+    {
+      "name": "hit strike",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "perfect",
+        "kind": "strike"
+      }
     }
   ],
   "invalid": [

@@ -1,5 +1,6 @@
 import type { Game, GameRules } from '../../core/game.ts';
 import { BOWL_AI } from './ai.ts';
+import { FIT } from './arm.ts';
 import { createBowlingBoard } from './board.ts';
 import { LIMITS, loadPhysics } from './lane.ts';
 import { BowlingMatch } from './match.ts';
@@ -14,10 +15,11 @@ export const bowlingRules: GameRules = {
   lengthTitle: 'Frames',
   serve: 'swing',
   each: true,
+  throws: true,
   keys: 'left and right to move, A and D to turn, Space to throw, Z or X to curve',
   load: loadPhysics,
   createMatch: (c) => new BowlingMatch(c),
-  tuning: (d) => ({ ai: BOWL_AI[d], limits: LIMITS }),
+  tuning: (d) => ({ ai: BOWL_AI[d], limits: LIMITS, fit: FIT }),
 };
 
 export const bowling: Game = { ...bowlingRules, createScene: createBowlingScene, createBoard: createBowlingBoard };

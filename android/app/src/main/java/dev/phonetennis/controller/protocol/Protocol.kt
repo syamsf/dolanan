@@ -15,6 +15,9 @@ private val SIDES = setOf("fore", "back", "auto")
 private val SHOTS = setOf("flat", "topspin", "lob", "slice")
 private val SCREENS = setOf("lobby", "match", "paused", "results")
 private val QUALITIES = setOf("perfect", "good", "weak")
+private val WAYS = -1..1
+private const val MAX_DPS = 3000.0
+private const val MAX_TRACE = 600
 private val FELT = setOf("easy", "right", "hard")
 private val CLIENT_ID = Regex("^[A-Za-z0-9-]{1,64}$")
 private val ROOM = Regex("^[A-Z]{4}$")
@@ -71,6 +74,29 @@ sealed interface PhoneMsg {
     @Serializable @SerialName("pickTeam")
     data class PickTeam(val team: Int) : PhoneMsg
 
+    /** Step aside and turn, + = right, until the next one. */
+    @Serializable @SerialName("aim")
+    data class Aim(val move: Int, val turn: Int) : PhoneMsg
+
+    /** While the throw button is held, how far the arm is: 0 ready, 1 fully back, then towards 2 swinging forward; null = let go. */
+    @Serializable @SerialName("arm")
+    data class Arm(val swing: Double? = null) : PhoneMsg
+
+    /**
+     * The arm swung a ball: how fast at [t], deg/s; how far the wrist turned meanwhile, degrees, + = to the left;
+     * and the compass heading of the swing, only good for comparing throws.
+     */
+    @Serializable @SerialName("throw")
+    data class Throw(val t: Double, val dps: Double, val twist: Double, val dir: Double? = null) : PhoneMsg
+
+    /** The turning rates around the throw at [t]: x y z in deg/s for every [step] ms, from the turn (w x y z) [q]. */
+    @Serializable @SerialName("throwTrace")
+    data class ThrowTrace(val t: Double, val q: List<Double>, val step: Double, val g: List<Int>) : PhoneMsg
+
+    /** No need to see the computer's turn. */
+    @Serializable @SerialName("skip")
+    data object Skip : PhoneMsg
+
     /** How the match felt: easy, right or hard. Asked by [ToPhone.State.ask]. */
     @Serializable @SerialName("felt")
     data class Felt(val felt: String) : PhoneMsg
@@ -94,7 +120,10 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
             (m.point == null || m.point in -180.0..180.0)
         is PhoneMsg.PickTeam -> m.team == 0 || m.team == 1
         is PhoneMsg.Felt -> m.felt in FELT
-        is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, PhoneMsg.Ready -> true
+        is PhoneMsg.Aim -> m.move in WAYS && m.turn in WAYS
+        is PhoneMsg.Throw -> m.dps in 0.0..MAX_DPS && (m.dir == null || m.dir in -180.0..180.0)
+        is PhoneMsg.ThrowTrace -> m.q.size == 4 && m.g.size % 3 == 0 && m.g.size <= MAX_TRACE
+        is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, is PhoneMsg.Arm, PhoneMsg.Ready, PhoneMsg.Skip -> true
     }
     return if (ok) m else null
 }
@@ -117,6 +146,8 @@ sealed interface ToPhone {
         val prompt: String?,
         val banner: String?,
         val debug: Boolean,
+        /** A sport of throwing, and what this phone is for now: throw, skip (the computer's turn) or watch. */
+        val lane: String? = null,
         /** Show the drop-shot button. */
         val drop: Boolean? = null,
         /** On the results: ask how hard the match felt. */
@@ -126,7 +157,7 @@ sealed interface ToPhone {
     @Serializable @SerialName("hit")
     data class Hit(
         val quality: String,
-        /** What was special about it (smash, drop, save, offBalance), for the vibration. */
+        /** What was special about it (smash, drop, save, offBalance, pins, strike), for the vibration. */
         val kind: String? = null,
     ) : ToPhone
 

@@ -2,8 +2,6 @@ package dev.phonetennis.controller.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.phonetennis.controller.AppViewModel
@@ -43,7 +40,8 @@ fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
         }
     }
     Box(Modifier.fillMaxSize()) {
-        Screen {
+        if (state.lane != null) BowlScreen(state, vm.throwHold, vm.session::send)
+        else Screen {
             Text(state.score, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
             if (state.screen == "paused") Text("Paused", style = MaterialTheme.typography.titleLarge)
             if (state.prompt == "serve") {
@@ -60,7 +58,7 @@ fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
             }
             state.banner?.let { Text(it, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center) }
         }
-        DropButton(vm.dropHold, state.drop == true, Modifier.align(Alignment.BottomCenter))
+        if (state.lane == null) DropButton(vm.dropHold, state.drop == true, Modifier.align(Alignment.BottomCenter))
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = flash.value }.background(flashColor.value),
         )
@@ -78,21 +76,7 @@ private fun DropButton(hold: DropHold, shown: Boolean, modifier: Modifier) {
     Box(
         modifier.fillMaxWidth().fillMaxHeight(0.5f).systemBarsPadding().padding(24.dp)
             .background(if (!shown) Color.Transparent else if (down) Ball else CourtLight, RoundedCornerShape(28.dp))
-            .pointerInput(hold) {
-                awaitEachGesture {
-                    awaitFirstDown()
-                    hold.press()
-                    down = true
-                    try {
-                        do {
-                            val event = awaitPointerEvent()
-                        } while (event.changes.any { it.pressed })
-                    } finally {
-                        hold.release()
-                        down = false
-                    }
-                }
-            },
+            .held(hold, { hold.press(); down = true }, { hold.release(); down = false }),
         contentAlignment = Alignment.Center,
     ) {
         if (shown) Text(

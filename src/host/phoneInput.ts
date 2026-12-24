@@ -4,7 +4,7 @@ import type { PlayerInput } from '../core/game.ts';
 import type { PhoneMsg } from '../shared/protocol.ts';
 
 /**
- * The match input for a phone `swing` or `serveReady` message (null for any other message).
+ * The match input for what a player does with their phone (null for any other message).
  * `ageSec` is the message's age on the host clock, `arrivedMs` the host time it arrived; `profile`
  * is the player's learned aim, which turns a forehand's racket direction into a lane.
  */
@@ -13,8 +13,14 @@ export function phoneInput(msg: PhoneMsg, ageSec: number, arrivedMs: number, pro
     const lane = aimLane(profile, msg.point, msg.side);
     return { kind: 'swing', ageSec, arrivedMs, power: msg.power, side: msg.side, shot: msg.shot, aim: msg.aim, tip: msg.tip, ...(msg.point !== undefined ? { point: msg.point } : {}), ...(lane ? { lane } : {}), ...(msg.drop ? { drop: true } : {}) };
   }
-  if (msg.type === 'serveReady') return { kind: 'serveReady', ageSec, arrivedMs };
-  return null;
+  switch (msg.type) {
+    case 'serveReady': return { kind: 'serveReady', ageSec, arrivedMs };
+    case 'aim': return { kind: 'aim', move: msg.move, turn: msg.turn };
+    case 'arm': return { kind: 'arm', swing: msg.swing ?? null };
+    case 'throw': return { kind: 'release', dps: msg.dps, twist: msg.twist, ...(msg.dir !== undefined ? { dir: msg.dir } : {}) };
+    case 'skip': return { kind: 'skip' };
+    default: return null;
+  }
 }
 
 /** A phone `swing` as a calibration swing: phone time `t` (swingFollow matches on it), host arrival `atMs`. */

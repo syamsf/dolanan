@@ -130,7 +130,7 @@ function moodOf(v: BowlingView, slot: number, shown: number): Mood | null {
 
 /** How far into the throw the bowler is, s; null when standing. */
 function throwTime(v: BowlingView): number | null {
-  if (v.phase === 'run') return (v.t * RELEASE) / TIMES.run[v.quick ? 1 : 0];
+  if (v.throwing !== null) return v.throwing;
   const t = v.phase === 'roll' ? RELEASE + v.t : null;
   return t !== null && t < THROW_SEC ? t : null;
 }

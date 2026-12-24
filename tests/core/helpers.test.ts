@@ -173,6 +173,30 @@ describe('mayStart', () => {
   });
 });
 
+describe('an app too old to throw with', () => {
+  const lobby = (id: string, app?: string): Lobby => {
+    const l = new Lobby();
+    l.join(id, 'Ann', app);
+    l.setReady(id, true);
+    return l;
+  };
+  it('keeps a sport of throwing from starting, and says whose it is', () => {
+    const old = { ok: false, reason: 'Ann needs the new app (1.4 or later) for this one' };
+    for (const app of ['1.3', '1.0', '0.9', undefined]) expect(mayStart(lobby('c1', app), { throws: true }, null), app).toEqual(old);
+    expect(mayStart(lobby('c1', '1.3'), {}, null)).toEqual({ ok: true });
+  });
+  it('is not one of 1.4 or later, nor a keyboard', () => {
+    for (const app of ['1.4', '1.4.1', '1.10', '2.0']) expect(mayStart(lobby('c1', app), { throws: true }, null), app).toEqual({ ok: true });
+    expect(mayStart(lobby('kb-0'), { throws: true }, null)).toEqual({ ok: true });
+  });
+  it('is asked about again when the phone comes back with a newer one', () => {
+    const l = lobby('c1', '1.3');
+    l.join('c1', 'Ann', '1.4');
+    l.setReady('c1', true);
+    expect(mayStart(l, { throws: true }, null)).toEqual({ ok: true });
+  });
+});
+
 describe('modeForGame', () => {
   it('falls back from calibrate to solo when the game has no calibration', () => {
     expect(modeForGame('calibrate', false, true)).toBe('solo');

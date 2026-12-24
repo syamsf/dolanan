@@ -1,4 +1,4 @@
-import type { HitKind } from '../shared/protocol.ts';
+import type { BallKind, HitKind } from '../shared/protocol.ts';
 import type { Lane } from './aim.ts';
 import type { Object3D } from 'three';
 import type { Calibration } from './calibration.ts';
@@ -45,7 +45,13 @@ export type LaneInput =
   /** Step sideways and turn, + = right; goes on until the next one says otherwise. */
   | { kind: 'aim'; move: -1 | 0 | 1; turn: -1 | 0 | 1 }
   /** `power`: 0..1. `curve`: from -1, to the right, to 1, to the left. */
-  | { kind: 'throw'; power: number; curve: number };
+  | { kind: 'throw'; power: number; curve: number }
+  /** How far the player's own arm is, for the one on screen: 0 ready, 1 fully back, towards 2 swinging forward; null = not throwing. */
+  | { kind: 'arm'; swing: number | null }
+  /** A throw as the phone measured it: the arm's speed, deg/s, the wrist's turn, degrees, + to the left, and the swing's compass heading. */
+  | { kind: 'release'; dps: number; twist: number; dir?: number }
+  /** The computer's turn need not be seen. */
+  | { kind: 'skip' };
 
 /** A sport ignores what it has no use for. */
 export type PlayerInput = CourtInput | LaneInput;
@@ -82,6 +88,8 @@ export interface GameView {
   winner: 0 | 1 | null;
   /** In a sport played each for themselves, who won: several after a draw. `winner` then only says that it is over. */
   winners?: readonly number[];
+  /** A computer's turn that a player may skip. */
+  skippable?: boolean;
   /** Where the ball or shuttle is, while there is one. */
   ball: Vec3 | null;
   contact: ContactView | null;
@@ -102,6 +110,8 @@ export type GameEvent =
   | { type: 'toast'; text: string }
   | { type: 'point'; team: 0 | 1 }
   | { type: 'match'; team: 0 | 1 }
+  /** What a player feels in their phone, apart from hits. */
+  | { type: 'buzz'; slot: number; kind: BallKind }
   | { type: 'fx'; name: string; pos?: Vec3; data?: unknown };
 
 export interface GameMatch {
@@ -174,6 +184,8 @@ export interface Game {
   tuning?: (d: Difficulty) => unknown;
   /** To be done before the first match and scene, for a sport that needs something big. */
   load?: () => Promise<void>;
+  /** Aimed and thrown, with the phone's buttons for that (LaneInput), not swung at. */
+  throws?: true;
   /** Everyone plays for themselves, not in two teams. */
   each?: true;
   /** How to play it from the keyboard, for the lobby. */

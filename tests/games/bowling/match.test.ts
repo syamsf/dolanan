@@ -2,6 +2,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { GameConfig, GameEvent } from '../../../src/core/game.ts';
 import { LIMITS, loadPhysics } from '../../../src/games/bowling/lane.ts';
 import { BowlingMatch, type BowlingView } from '../../../src/games/bowling/match.ts';
+import { MatchSession } from '../../../src/core/session.ts';
+import { bowlingRules } from '../../../src/games/bowling/index.ts';
 import { badmintonRules } from '../../../src/games/badminton/index.ts';
 import { tennisRules } from '../../../src/games/tennis/index.ts';
 
@@ -264,4 +266,176 @@ it('court sports take no notice of aiming and throwing', () => {
     m.step(1 / 60);
     expect(m.view.serveWaitSlot).toBe(0);
   }
+});
+
+describe('a throw with the phone', () => {
+  const release = { kind: 'release', dps: 525, twist: 0 } as const;
+  const steps = (m: BowlingMatch, sec: number): GameEvent[] => {
+    const events: GameEvent[] = [];
+    for (let t = 0; t < sec; t += 1 / 60) events.push(...m.step(1 / 60));
+    return events;
+  };
+
+  it('has the bowler follow the arm, there and back', () => {
+    const m = match(twoPeople);
+    expect(view(m).throwing).toBeNull();
+    m.input(0, { kind: 'arm', swing: 1 });
+    steps(m, 0.1);
+    const soon = view(m).throwing!;
+    expect(soon).toBeGreaterThan(0);
+    expect(soon).toBeLessThan(0.5); // no jump
+    steps(m, 1);
+    expect(view(m)).toMatchObject({ phase: 'aim', throwing: expect.closeTo(0.86) });
+    m.input(0, { kind: 'arm', swing: null });
+    steps(m, 0.1);
+    expect(view(m).throwing).toBeGreaterThan(0.3);
+    steps(m, 1);
+    expect(view(m).throwing).toBeNull();
+    expect(rolls(m, 0)).toEqual([]);
+  });
+
+  it.each([{ swing: null }, { swing: 0 }, { swing: 1 }, { swing: 1.7 }])('sends the ball at most 0.35 s after it, with the arm at $swing', ({ swing }) => {
+    const m = match(twoPeople);
+    if (swing !== null) m.input(0, { kind: 'arm', swing });
+    steps(m, 1);
+    m.input(0, release);
+    let sec = 0;
+    until(m, () => { sec += 1 / 60; return view(m).phase === 'roll'; });
+    expect(sec).toBeLessThan(0.4);
+  });
+
+  it('never moves the arm backwards from there on', () => {
+    const m = match(twoPeople);
+    m.input(0, { kind: 'arm', swing: 1 });
+    steps(m, 1);
+    m.input(0, release);
+    let at = view(m).throwing!;
+    until(m, () => {
+      if (view(m).phase !== 'run') return true;
+      expect(view(m).throwing!).toBeGreaterThanOrEqual(at);
+      at = view(m).throwing!;
+      return false;
+    });
+    expect(at).toBeGreaterThan(1);
+  });
+
+  it('is as fast as the arm, curves with the wrist and goes a little to the side the swing went', () => {
+    const ball = (first: object, second: object): { speed: number; angle: number; x: number } => {
+      const m = match({ ...twoPeople, seed: 9 });
+      for (const more of [first, second]) {
+        until(m, () => view(m).phase === 'aim');
+        m.input(view(m).slot, { ...release, ...more });
+        until(m, () => view(m).phase === 'roll');
+      }
+      const { angle } = view(m).aim;
+      const at = (): number => view(m).rolling!.pos.x;
+      until(m, () => view(m).rolling!.pos.z < -15);
+      const x = at();
+      until(m, () => view(m).phase === 'show');
+      return { speed: view(m).result!.speed, angle, x };
+    };
+    const plain = ball({ dir: 100 }, { dir: 100 });
+    expect(ball({ dir: 100 }, { dir: 100, dps: 780 }).speed).toBeGreaterThan(plain.speed + 2);
+    expect(ball({ dir: 100 }, { dir: 100, twist: 80 }).x).toBeLessThan(plain.x - 0.1);
+    expect(ball({ dir: 100 }, { dir: 100, twist: -80 }).x).toBeGreaterThan(plain.x + 0.1);
+    expect(ball({ dir: 100 }, { dir: 110 }).angle - plain.angle).toBeCloseTo(0.0035);
+  });
+
+  it('forgets the arm when the game is paused or the computer takes over', () => {
+    for (const stop of [(m: BowlingMatch) => { m.setPaused(true); m.setPaused(false); }, (m: BowlingMatch) => m.setController(0, 'ai')]) {
+      const m = match(twoPeople);
+      m.input(0, { kind: 'arm', swing: 1 });
+      steps(m, 0.5);
+      stop(m);
+      steps(m, 0.8);
+      expect(view(m).phase === 'aim' ? view(m).throwing : null).toBeNull();
+    }
+  });
+
+  it('listens to nobody whose turn it is not', () => {
+    const m = match(twoPeople);
+    m.input(2, { kind: 'arm', swing: 1 });
+    m.input(2, release);
+    steps(m, 0.5);
+    expect(view(m)).toMatchObject({ phase: 'aim', slot: 0, throwing: null });
+  });
+
+  it('shows the keyboard\u2019s throw from start to end, as before', () => {
+    const m = match(twoPeople);
+    m.input(0, PIN_THROW);
+    m.step(1 / 60);
+    expect(view(m).throwing).toBeLessThan(0.05);
+    let sec = 0;
+    until(m, () => { sec += 1 / 60; return view(m).phase === 'roll'; });
+    expect(sec).toBeCloseTo(1.12, 1);
+  });
+});
+
+describe('the skip button', () => {
+  it('is there only in the computer\u2019s turn, works at once and changes nothing else', () => {
+    const play = (skip: boolean): number[] => {
+      const m = match();
+      expect(m.view.skippable).toBe(false);
+      m.input(0, { kind: 'skip' });
+      expect(view(m).phase).toBe('aim');
+      while (view(m).slot === 0) { bowl(m); until(m, () => view(m).phase === 'aim'); }
+      expect(m.view.skippable).toBe(true);
+      if (skip) {
+        m.input(0, { kind: 'skip' });
+        expect(m.view.skippable).toBe(false);
+      }
+      let sec = 0;
+      until(m, () => { sec += 1 / 60; return view(m).phase === 'show'; });
+      if (skip) expect(sec).toBeLessThan(0.2);
+      expect(m.view.skippable).toBe(false);
+      return rolls(m, 2);
+    };
+    expect(play(true)).toEqual(play(false));
+  });
+});
+
+describe('what the thrower feels', () => {
+  const buzzes = (m: BowlingMatch): GameEvent[] => {
+    const events: GameEvent[] = [];
+    while (view(m).phase !== 'over') {
+      if (view(m).phase === 'aim' && m.view.players.some((p) => p.owner && p.slot === 0)) m.input(0, PIN_THROW);
+      events.push(...m.step(1 / 60));
+    }
+    return events.filter((e) => e.type === 'buzz');
+  };
+
+  it('is the pins once a ball, and a strike, and nothing of the computer\u2019s', () => {
+    let strikes = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = match({ seed });
+      const felt = buzzes(m);
+      const balls = rolls(m, 0);
+      expect(felt.every((e) => e.type === 'buzz' && e.slot === 0)).toBe(true);
+      expect(felt.filter((e) => e.type === 'buzz' && e.kind === 'pins')).toHaveLength(balls.filter((n) => n > 0).length);
+      const clean = [...m.view.scene ? (view(m).sheets.get(0) ?? []) : []].flatMap((f) => f.balls.filter((n, i) => n === 10 && (i === 0 || f.balls[i - 1] === 10)));
+      expect(felt.filter((e) => e.type === 'buzz' && e.kind === 'strike')).toHaveLength(clean.length);
+      strikes += clean.length;
+    }
+    expect(strikes).toBeGreaterThan(0);
+  });
+});
+
+describe('played through a session, as in the game', () => {
+  it('goes on aiming and following the arm from frame to frame', () => {
+    const s = new MatchSession(bowlingRules, { mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 }, { 0: 'Ann' });
+    const scene = (): BowlingView => s.view.scene as BowlingView;
+    s.input(0, { kind: 'aim', move: 1, turn: -1 });
+    s.input(0, { kind: 'arm', swing: 1 });
+    for (let i = 0; i < 30; i++) s.step(1 / 60);
+    expect(scene().aim.x).toBeCloseTo(0.3);
+    expect(scene().aim.angle).toBeLessThan(-0.04);
+    expect(scene().throwing).toBeGreaterThan(0.8);
+    s.left(0);
+    s.step(1 / 60);
+    s.joined(0, 'Ann');
+    const { x } = scene().aim;
+    for (let i = 0; i < 60; i++) s.step(1 / 60);
+    expect(scene()).toMatchObject({ aim: { x }, throwing: null }); // a phone that dropped out holds nothing any more
+    s.dispose();
+  });
 });

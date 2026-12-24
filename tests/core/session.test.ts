@@ -161,6 +161,29 @@ describe('a sport played each for themselves', () => {
     expect([...solo().playerNames()]).toEqual([[0, 'Ann'], [2, 'Computer']]);
   });
 
+  it('tells each phone what it is for in a sport of throwing', () => {
+    const lane = (view: object, slot: number | null): unknown => {
+      const createMatch = (c: GameConfig): GameMatch => {
+        const m = tennisRules.createMatch(c);
+        return { get view() { return { ...m.view, serveWaitSlot: null, ...view }; }, input: () => {}, step: () => [], setPaused: () => {}, setController: () => {} };
+      };
+      const cfg: GameConfig = { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 };
+      return new MatchSession({ ...tennisRules, serve: 'swing', each: true, throws: true, createMatch }, cfg, { 0: 'Ann' }).phoneState(slot);
+    };
+    expect(lane({ serveWaitSlot: 0 }, 0)).toMatchObject({ lane: 'throw', prompt: null });
+    expect(lane({ skippable: true }, 0)).toMatchObject({ lane: 'skip', prompt: null });
+    expect(lane({}, 0)).toMatchObject({ lane: 'watch' });
+    expect(lane({ serveWaitSlot: 2, skippable: true }, null)).toMatchObject({ lane: 'watch', banner: 'Watching' });
+    expect(solo().phoneState(0)).not.toHaveProperty('lane');
+  });
+
+  it('gives a phone nothing to do while the match waits for someone', () => {
+    const cfg: GameConfig = { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'human' }, difficulty: 'normal', seed: 1 };
+    const s = new MatchSession({ ...tennisRules, throws: true }, cfg, { 0: 'Ann', 2: 'Ben' });
+    s.left(2);
+    expect(s.phoneState(0)).toMatchObject({ screen: 'paused', lane: 'watch' });
+  });
+
   it('lets go of its match', () => {
     const { s, disposed } = session({});
     s.dispose();
