@@ -294,6 +294,25 @@ could install a new version. Never commit it; its passwords live in the git-igno
 
 `npm run apk` finds a JDK by itself, builds the signed APK and runs the Android unit tests.
 
+### Release the app
+
+GitHub tests and builds the app on every change to it. To put a new version on the Releases page:
+
+1. Raise `versionCode` and `versionName` in `android/app/build.gradle.kts`, commit and push.
+2. Push a tag with the same version:
+
+```
+git tag v1.8
+git push origin v1.8
+```
+
+GitHub builds `dolanan.apk`, signs it and publishes it. It stops if the tag is not the app's version, a test
+fails, or the key is not the one on the players' phones.
+
+The key and its passwords are secrets of the `release` environment on GitHub (`KEYSTORE_BASE64`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), which only `v*` tags can use. Keep your own backup: GitHub never
+shows a secret again.
+
 ### Install it on a phone
 
 Scan the lobby QR code with the camera. It opens the `/join` page on the laptop: tap

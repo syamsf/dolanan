@@ -1,0 +1,36 @@
+# Tests and builds the Android app on every change to it. Nothing is signed or published here: see release.yml.
+name: Android
+
+on:
+  push:
+    branches: [master]
+    paths: ['android/**', 'protocol-fixtures/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', 'protocol-fixtures/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+      - name: Test and build
+        working-directory: android
+        run: ./gradlew test assembleDebug
