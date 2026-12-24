@@ -1,7 +1,7 @@
 import type { HostToPhone, ServerToHost } from '../shared/protocol.ts';
 import { aimText } from './aim.ts';
 import type { CalibrationRun } from './calibration.ts';
-import { TEAM_NAME, type GameConfig } from './game.ts';
+import { TEAM_NAME, type GameConfig, type GameRules } from './game.ts';
 import type { Lobby, Mode } from './lobby.ts';
 import type { CalibrationModel } from './ui.ts';
 
@@ -92,9 +92,17 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
   };
 }
 
-/** The lobby mode after switching games: one the new game doesn't offer (Calibrate, Solo 2v2) falls back to Solo. */
-export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean): Mode {
-  return (mode === 'calibrate' && !hasCalibration) || (mode === 'solo2' && !hasPair) ? 'solo' : mode;
+/** Whether the match may begin. `loading`: the sport that is being loaded. */
+export function mayStart(lobby: Lobby, game: Pick<GameRules, 'each'>, loading: unknown): { ok: boolean; reason?: string } {
+  if (loading) return { ok: false };
+  const may = lobby.canStart();
+  const several = lobby.players().filter((p) => p.connected).length > 1;
+  return !may.ok && game.each && several ? { ok: false, reason: 'One player for now: the others can leave the room and watch' } : may;
+}
+
+/** The lobby mode after switching games: one the new game doesn't offer (Calibrate, Solo 2v2, and teams when `each` plays for themselves) falls back to Solo. */
+export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean, each = false): Mode {
+  return each || (mode === 'calibrate' && !hasCalibration) || (mode === 'solo2' && !hasPair) ? 'solo' : mode;
 }
 
 /** What the calibration panel shows for `run` (`total`: the game's step count; `saved`: the save result text). */

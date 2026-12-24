@@ -1,4 +1,4 @@
-import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type HitKind, type PlayerInput as CoreInput } from '../../core/game.ts';
+import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type HitKind, type CourtInput } from '../../core/game.ts';
 import type { ShotType } from '../../shared/protocol.ts';
 import { AI } from './ai.ts';
 import { tennisCalibration } from './calibration.ts';
@@ -30,7 +30,7 @@ function hitLabel(e: Extract<MatchEvent, { type: 'hit' }>): string {
 
 const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 
-function toTennisInput(i: CoreInput): PlayerInput {
+function toTennisInput(i: CourtInput): PlayerInput {
   if (i.kind === 'serveReady') return i;
   const shot: ShotType = i.shot !== undefined && SHOTS.includes(i.shot) ? (i.shot as ShotType) : 'flat';
   return { kind: 'swing', ageSec: i.ageSec, arrivedMs: i.arrivedMs, power: i.power, side: i.side, shot, tip: i.tip, point: i.point, ...(i.lane ? { lane: i.lane } : {}) };
@@ -93,7 +93,7 @@ export function tennisMatch(cfg: GameConfig): GameMatch {
   });
   return {
     get view() { return toGameView(m.view); },
-    input: (slot, i) => m.input(slot, toTennisInput(i)),
+    input: (slot, i) => { if (i.kind === 'swing' || i.kind === 'serveReady') m.input(slot, toTennisInput(i)); },
     step: (dt, nowMs) => m.step(dt, nowMs).flatMap(toGameEvents),
     setPaused: (p) => m.setPaused(p),
     setController: (slot, c) => m.setController(slot, c),

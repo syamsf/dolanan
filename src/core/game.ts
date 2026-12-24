@@ -27,7 +27,8 @@ export interface GameConfig {
   log?: MatchLog;
 }
 
-export type PlayerInput =
+/** What a court sport is played with. */
+export type CourtInput =
   | {
     kind: 'swing'; ageSec: number; arrivedMs?: number; power: number; side: 'fore' | 'back' | 'auto'; shot?: string; aim?: number; tip?: number;
     /** The player's learned aim this swing's direction matches (core/aim.ts); absent = aim by timing. */
@@ -38,6 +39,16 @@ export type PlayerInput =
     point?: number;
   }
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
+
+/** What a sport of aiming first and then throwing is played with. */
+export type LaneInput =
+  /** Step sideways and turn, + = right; goes on until the next one says otherwise. */
+  | { kind: 'aim'; move: -1 | 0 | 1; turn: -1 | 0 | 1 }
+  /** `power`: 0..1. `curve`: from -1, to the right, to 1, to the left. */
+  | { kind: 'throw'; power: number; curve: number };
+
+/** A sport ignores what it has no use for. */
+export type PlayerInput = CourtInput | LaneInput;
 
 /** `stumble`: how much of a stumble is left, 1 just after an off-balance hit down to 0. */
 /** `goal`: where the player is running to. */
@@ -69,6 +80,8 @@ export interface GameView {
   /** Results screen score. */
   resultLabel: string;
   winner: 0 | 1 | null;
+  /** In a sport played each for themselves, who won: several after a draw. `winner` then only says that it is over. */
+  winners?: readonly number[];
   /** Where the ball or shuttle is, while there is one. */
   ball: Vec3 | null;
   contact: ContactView | null;
@@ -97,18 +110,28 @@ export interface GameMatch {
   step(dt: number, nowMs?: number): GameEvent[];
   setPaused(p: boolean): void;
   setController(slot: number, c: 'human' | 'ai'): void;
+  /** The match is over or dropped: let go of what it holds outside JavaScript's own memory. */
+  dispose?(): void;
 }
 
-export type SoundCue = 'bounce' | 'net';
+/** `pins`: how many fell at once. */
+export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'gutter' | { pins: number };
 
 /**
  * The core plays the hit sound for `hit` (by quality and hardness) and the cheer for `point` itself;
  * `sound` maps only `fx` events.
  */
-export interface GameScene {
+interface Scenery {
   readonly root: Object3D;
   /** The colour far away, and how far off things start and finish fading into it, m. */
   readonly sky: { background: string; fogNear: number; fogFar: number };
+  update(view: unknown, dt: number): void;
+  onEvent(e: GameEvent): void;
+  sound(e: GameEvent): SoundCue | null;
+}
+
+/** A court: the core draws the players, the ball's trail and the play aids in it. */
+export interface CourtScene extends Scenery {
   /** The colour of the trail behind the ball. */
   readonly trail: string;
   /** Its origin is the hand; its +y runs from the grip to the head. */
@@ -119,10 +142,19 @@ export interface GameScene {
   held(view: unknown): Vec3 | null;
   /** `solo` follows the player in slot 0: `at` is where to look after (see soloFocus). */
   cameras: { solo: (at: Vec3) => CameraPose; broadcast: CameraPose };
-  update(view: unknown, dt: number): void;
-  onEvent(e: GameEvent): void;
-  sound(e: GameEvent): SoundCue | null;
 }
+
+/** A scene that draws its own players and steers the camera itself. */
+export interface OwnScene extends Scenery {
+  camera(view: unknown, dt: number): CameraPose;
+  /** What comes next is another match: go there at once. */
+  cut(): void;
+}
+
+export type GameScene = CourtScene | OwnScene;
+
+/** A sport's own scoreboard, in place of the usual one. `names`: each player's, by slot. */
+export interface GameBoard { readonly root: HTMLElement; update(scene: unknown, names: ReadonlyMap<number, string>): void }
 
 export interface Game {
   id: string;
@@ -133,15 +165,22 @@ export interface Game {
   serve: 'toss' | 'swing';
   createMatch(cfg: GameConfig): GameMatch;
   createScene(): GameScene;
+  createBoard?(): GameBoard;
   /** The phone shows a drop-shot button. */
   dropShot?: true;
   /** One person can play for a whole pair against two AI players. */
   soloPair?: true;
   /** The AI settings and tuning numbers a match at this level is played with, for the record. */
   tuning?: (d: Difficulty) => unknown;
+  /** To be done before the first match and scene, for a sport that needs something big. */
+  load?: () => Promise<void>;
+  /** Everyone plays for themselves, not in two teams. */
+  each?: true;
+  /** How to play it from the keyboard, for the lobby. */
+  keys?: string;
   /** Guided calibration for this game, if it has one. */
   calibration?: Calibration;
 }
 
 /** A game without its scene: what the session needs (and what exists before a game's scene is written). */
-export type GameRules = Omit<Game, 'createScene'>;
+export type GameRules = Omit<Game, 'createScene' | 'createBoard'>;

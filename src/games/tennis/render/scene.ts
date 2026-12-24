@@ -1,5 +1,5 @@
 import { Group } from 'three';
-import type { GameScene } from '../../../core/game.ts';
+import type { CourtScene } from '../../../core/game.ts';
 import { COMPLEX_SKY, buildComplex } from '../../../core/render/complex.ts';
 import { v3 } from '../../../core/vec.ts';
 import { COURT } from '../court.ts';
@@ -12,7 +12,7 @@ import { buildUmpire } from './umpire.ts';
 /** Hard hitting pushes players up to 23.3 m from the net: they need room before the boards, and a shadow. */
 const DEEPEST = 24;
 
-export function createTennisScene(): GameScene {
+export function createTennisScene(): CourtScene {
   const root = new Group();
   const { group, stands } = buildComplex({
     indoor: false,

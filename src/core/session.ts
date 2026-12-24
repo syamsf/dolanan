@@ -24,7 +24,7 @@ export class MatchSession {
   private acting = 0;
 
   /** `names`: the human player in each slot. */
-  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
+  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
     this.match = game.createMatch(cfg);
     this.slots = cfg.mode === 'doubles' ? [0, 1, 2, 3] : [0, 2];
     // In solo 2v2 the phone in slot 0 also plays slot 1: it leaves, returns and is asked to serve for both.
@@ -37,6 +37,27 @@ export class MatchSession {
 
   get view(): GameView {
     return this.current;
+  }
+
+  /** Who won, once the match is over. */
+  title(): string {
+    const { winner, winners } = this.current;
+    if (winners && winners.length > 1) return 'It\u2019s a draw!';
+    if (winners) return `${this.names.get(winners[0]!) ?? 'The computer'} wins!`;
+    return `${TEAM_NAME[winner ?? 0]} wins!`;
+  }
+
+  /** What to call the player in each slot. */
+  playerNames(): Map<number, string> {
+    const computers = this.slots.filter((s) => !this.names.has(s));
+    return new Map(this.slots.map((s) => [
+      s, this.names.get(s) ?? (computers.length > 1 ? `Computer ${computers.indexOf(s) + 1}` : 'Computer'),
+    ]));
+  }
+
+  /** The match is not needed any more. */
+  dispose(): void {
+    this.match.dispose?.();
   }
 
   inMatch(slot: number): boolean {
@@ -103,9 +124,9 @@ export class MatchSession {
     if (v.winner !== null) {
       return {
         type: 'state', screen: 'results', slot: mine, team, score: v.resultLabel,
-        prompt: null, banner: `${TEAM_NAME[v.winner]} wins!`,
+        prompt: null, banner: this.title(),
         debug: false,
-        ...(mine !== null && this.cfg.controllers[mine] === 'human' && this.slots.every((s) => teamOf(s) === team || this.cfg.controllers[s] !== 'human') ? { ask: true } : {}),
+        ...(!this.game.each && mine !== null && this.cfg.controllers[mine] === 'human' && this.slots.every((s) => teamOf(s) === team || this.cfg.controllers[s] !== 'human') ? { ask: true } : {}),
       };
     }
     const wait = this.waitingFor();
@@ -113,7 +134,7 @@ export class MatchSession {
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;
     else if (mine === null) banner = 'Watching';
-    else if (this.takeover.isPending(mine)) banner = 'You\u2019re back in at the next serve';
+    else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${this.game.each ? 'turn' : 'serve'}`;
     return {
       type: 'state', screen: wait ? 'paused' : 'match', slot: mine, team,
       score: v.scoreLabel, prompt: serve ? (this.game.serve === 'toss' ? 'serve' : 'serveSwing') : null, banner,

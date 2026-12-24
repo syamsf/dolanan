@@ -112,6 +112,26 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .hud .wait { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--paper); padding: 0.8em 1.3em; border-radius: 1em; font-size: 1.2em; font-weight: 700; text-align: center; white-space: pre-line; box-shadow: 0 0.25em 0.9em rgba(29, 43, 69, 0.35); }
 .chance { background: var(--yellow); border-radius: 999px; padding: 0.15em 0.8em 0.22em; font-size: 1.45em; font-weight: 900; line-height: 1.1; white-space: nowrap; box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); animation: chance 0.18s ease-out; }
 @keyframes chance { from { opacity: 0; transform: scale(0.7); } }
+/* A sport's own scoreboard. Bowling: a score sheet, and the pins still standing. */
+.own-board .chips { display: none; }
+.own-board .toast { top: 64%; font-size: 3em; }
+.bowl-board { display: flex; align-items: flex-start; gap: 0.6em; font-size: 0.86em; }
+.bowl-sheet { display: grid; gap: 0.3em; }
+.bowl-row { display: flex; height: 2.7em; border-radius: 0.7em; overflow: hidden; background: var(--paper); box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
+.bowl-row.up { outline: 0.16em solid var(--player); }
+.bowl-name { width: 7.5em; padding: 0 0.7em; background: var(--player); color: #fff; font-weight: 900; line-height: 2.7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bowl-frame { min-width: 3em; padding: 0.15em 0.2em 0; border-left: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; }
+.bowl-frame.now { background: #fff3c4; }
+.bowl-boxes { display: flex; }
+.bowl-boxes b { width: 1.1em; height: 1.2em; font-size: 0.95em; line-height: 1.2; text-align: center; }
+.bowl-frame em { height: 1.2em; font-style: normal; font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.bowl-total { min-width: 3em; background: var(--ink); color: #fff; font-size: 1.4em; font-weight: 900; line-height: 1.9; text-align: center; font-variant-numeric: tabular-nums; }
+.bowl-side { position: relative; width: 6em; height: 5.7em; border-radius: 0.8em; background: var(--paper); box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
+.bowl-pins { position: absolute; inset: 0.3em 0.3em 1.4em; }
+.bowl-pins i { position: absolute; width: 0.85em; height: 0.85em; margin: -0.42em; border-radius: 50%; background: #c3ccd9; }
+.bowl-pins .on { background: var(--player); }
+.bowl-speed { position: absolute; inset: auto 0 0.15em; text-align: center; font-size: 0.85em; font-weight: 800; }
+
 @media (prefers-reduced-motion: reduce) {
   .label, .toast span, .chance { animation: none; }
 }

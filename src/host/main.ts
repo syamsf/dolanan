@@ -11,7 +11,7 @@ import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, measuringState, modeForGame, slotCards, teamNames,
+  aimSavedText, calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, slotCards, teamNames,
 } from '../core/helpers.ts';
 import { GAMES } from '../games/index.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
@@ -21,6 +21,7 @@ import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
 import { labelLook, labelPlace, labelSide, labelText } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
+import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder, type RecordedPlayer } from '../core/recorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { MatchSession } from '../core/session.ts';
@@ -46,9 +47,11 @@ const layer = document.getElementById('screen')!;
 let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) : null) ?? GAMES[0]!;
 await loadFont(); // the scenes draw words with it, once, when they are built
 const renderer = startRenderer();
+await game.load?.(); // only ever the demo's: the lobby starts with a sport that needs nothing
 renderer.setGame(game.createScene());
 new ResizeObserver(() => renderer.resize()).observe(stage);
 const hud = new Hud();
+hud.setBoard(game.createBoard?.() ?? null);
 document.getElementById('hud')!.append(hud.root);
 
 const sfx = new Sfx();
@@ -105,6 +108,12 @@ function startRenderer(): GameRenderer {
   }
 }
 
+/** Another match on screen: the one before is let go of. */
+function play(next: MatchSession): void {
+  session.dispose();
+  session = next;
+}
+
 function show(node: Node | null): void {
   layer.replaceChildren(...(node ? [node] : []));
 }
@@ -134,14 +143,14 @@ function showLobby(): void {
   screen = 'lobby';
   for (const p of lobby.players()) if (!p.connected) forget(p.clientId);
   live = false;
-  session = aiSession();
+  play(aiSession());
   renderer.setCamera('broadcast');
   sfx.stopCrowd();
   hud.hide();
   lobbyUi = lobbyView({
     onMode: (m) => { lobby.setMode(m); changed(); },
     onDifficulty: (d) => { lobby.difficulty = d; changed(); },
-    onGame: switchGame,
+    onGame: pickGame,
     onLength: (g) => { lobby.length = g; changed(); },
     onScreenDelay: setScreenDelay,
     onMeasure: startMeasuring,
@@ -177,16 +186,26 @@ function measureFrame(now: number): void {
   else changed();
 }
 
-/** The lobby picked another game: swap the scene and attract match, keep players, slots, mode and difficulty. */
-function switchGame(id: string): void {
+const picker = new GamePicker<Game>(switchGame, changed);
+
+function pickGame(id: string): void {
   const next = GAMES.find((g) => g.id === id);
-  if (!next || next.id === game.id) return;
+  if (next && next.id !== (picker.loading ?? game).id) picker.pick(next);
+}
+
+/** The lobby picked another game: swap the scene and attract match, keep players, slots, mode and difficulty. */
+function switchGame(next: Game): void {
+  if (next.id === game.id) { // back to it while another was loading
+    changed();
+    return;
+  }
   game = next;
   lobby.setGame(next.id, next.defaultLength);
-  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true);
+  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true);
   if (mode !== lobby.mode) lobby.setMode(mode);
   renderer.setGame(next.createScene());
-  session = aiSession();
+  hud.setBoard(next.createBoard?.() ?? null);
+  play(aiSession());
   loadAims();
   changed();
 }
@@ -203,10 +222,13 @@ function lobbyModel(): LobbyModel {
   return {
     room, url, qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
-    games: GAMES.map((g) => ({ id: g.id, name: g.name })), gameId: game.id,
+    games: GAMES.map((g) => ({ id: g.id, name: g.name })), gameId: (picker.loading ?? game).id,
     lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     bench: lobby.bench().map((p) => p.name),
-    canStart: lobby.canStart(),
+    canStart: mayStart(lobby, game, picker.loading),
+    each: game.each === true,
+    keys: game.keys ?? 'Space / Enter to swing',
+    note: picker.note,
     calibrate: game.calibration !== undefined,
     pair: game.soloPair === true,
     screenDelay,
@@ -221,7 +243,7 @@ function changed(): void {
 }
 
 function startMatch(): void {
-  if (!lobby.canStart().ok) return;
+  if (!mayStart(lobby, game, picker.loading).ok) return;
   if (lobby.mode === 'calibrate') {
     startCalibration();
     return;
@@ -229,8 +251,8 @@ function startMatch(): void {
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   const cfg = gameConfigFrom(lobby, Date.now(), screenDelay);
-  record = startRecord(cfg);
-  session = new MatchSession(game, { ...cfg, log: record.recorder }, names);
+  record = game.each ? null : startRecord(cfg); // the record knows teams, rallies and swings only
+  play(new MatchSession(game, { ...cfg, ...(record ? { log: record.recorder } : {}) }, names));
   beginMatch(cameraFor(lobby.mode));
 }
 
@@ -265,12 +287,12 @@ function beginMatch(camera: 'solo' | 'broadcast'): void {
   pushStates();
 }
 
-function showResults(team: 0 | 1): void {
+function showResults(): void {
   screen = 'results';
   sfx.stopCrowd();
   hud.setWaiting(null);
   hud.clearToast();
-  resultsUi = resultsView(`${TEAM_NAME[team]} wins!`, session.view.resultLabel, DEMO ? null : showLobby);
+  resultsUi = resultsView(session.title(), session.view.resultLabel, DEMO ? null : showLobby);
   show(resultsUi.root);
   showSaved();
   pushStates();
@@ -278,7 +300,7 @@ function showResults(team: 0 | 1): void {
 }
 
 function startDemo(): void {
-  session = aiSession();
+  play(aiSession());
   beginMatch('broadcast');
 }
 
@@ -303,7 +325,7 @@ function startCalibration(): void {
   const phone = isKeyboard(p.clientId) ? {} : { phoneId: p.clientId };
   const save = new CalibrationSave(run, () => net.send({ type: 'saveCalibration', game: gameId, data: run.toFile(), ...phone }), changed);
   cal = { run, game, ui, save, clientId: p.clientId, aimKept: false, aimNote: null };
-  session = aiSession(); // a new match has no ball in play yet; it stays frozen there
+  play(aiSession()); // a new match has no ball in play yet; it stays frozen there
   screen = 'calibrate';
   show(ui.root);
   changed();
@@ -581,11 +603,11 @@ function onEvents(events: GameEvent[]): void {
         sfx.cheer();
         break;
       case 'match':
-        showResults(e.team);
+        showResults();
         break;
       case 'fx': {
         const cue = renderer.sound(e);
-        if (cue) sfx[cue]();
+        if (cue) sfx.cue(cue);
         break;
       }
     }
@@ -601,7 +623,7 @@ function updateHud(): void {
     if (!p) continue;
     Hud.placeLabel(l.node, renderer.worldToScreen(labelPlace(p.slot, p.pos, l.side)), l.side);
   }
-  hud.setScore(DEMO ? TEAM_NAME : teamNames(lobby), view.hudScore);
+  if (!hud.updateBoard(view.scene, session.playerNames())) hud.setScore(DEMO ? TEAM_NAME : teamNames(lobby), view.hudScore);
   hud.setRally(callouts.rally);
   hud.setChance(!DEMO && !view.paused && view.chance != null && session.isHuman(view.chance));
   hud.setChips(
@@ -642,7 +664,7 @@ function frame(t: number): void {
     pushStates();
   } else {
     for (const e of events) renderer.onEvent(e, false); // the look only: no sound, no HUD, a still camera
-    if (session.view.winner !== null) session = aiSession();
+    if (session.view.winner !== null) play(aiSession());
   }
 }
 

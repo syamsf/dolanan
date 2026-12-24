@@ -1,4 +1,4 @@
-import type { Quality } from './game.ts';
+import type { Quality, SoundCue } from './game.ts';
 
 const THUMP_HZ: Record<Quality, number> = { perfect: 180, good: 150, weak: 110 };
 const CROWD = { rest: 0.035, most: 0.09, fromHits: 2, toHits: 12, riseSec: 0.4, fallSec: 1.2 } as const;
@@ -9,11 +9,17 @@ export function crowdGain(rally: number): number {
   return CROWD.rest + (CROWD.most - CROWD.rest) * Math.min(Math.max(k, 0), 1);
 }
 
+/** A ball rolling down a lane: it swells as it goes, and dies away if nothing stops it. */
+const ROLL = { sec: 4, gain: 0.5 } as const;
+/** Pins falling: that many clacks, this far apart, s. */
+const PINS = { apart: 0.028, gain: 0.5 } as const;
+
 /** Synthesized sound effects. Every method is a no-op until unlock() runs in a user gesture. */
 export class Sfx {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
+  private rolling: GainNode | null = null;
   private crowd: { src: AudioBufferSourceNode; gain: GainNode; rally: number } | null = null;
 
   unlock(): void {
@@ -51,6 +57,49 @@ export class Sfx {
     this.noise(0.22, 0.6, { type: 'lowpass', freq: 350 });
   }
 
+  cue(c: SoundCue): void {
+    if (typeof c === 'object') this.pins(c.pins);
+    else this[c]();
+  }
+
+  roll(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.stopRoll();
+    this.thump(70, 0.16, 0.7); // the ball meets the lane
+    const t = ctx.currentTime;
+    const g = this.envelope(t, [[0, 0], [0.12, ROLL.gain * 0.6], [ROLL.sec * 0.6, ROLL.gain], [ROLL.sec, 0]]);
+    this.noiseThrough(g, { type: 'lowpass', freq: 190 }, t, ROLL.sec);
+    this.rolling = g;
+  }
+
+  stopRoll(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.rolling) return;
+    this.rolling.gain.cancelScheduledValues(ctx.currentTime);
+    this.rolling.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
+    this.rolling = null;
+  }
+
+  gutter(): void {
+    this.thump(62, 0.3, 0.9);
+    this.noise(0.3, 0.35, { type: 'lowpass', freq: 500 });
+  }
+
+  /** `n` pins fall at once: a clack each, with a crack under them when there are many. */
+  private pins(n: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.stopRoll();
+    if (n >= 3) this.noise(0.16, Math.min(0.6, 0.12 * n), { type: 'bandpass', freq: 1300 });
+    for (let i = 0; i < n; i++) {
+      const t = ctx.currentTime + (i + Math.random()) * PINS.apart;
+      const loud = PINS.gain / Math.sqrt(n);
+      const g = this.envelope(t, [[0, loud], [0.05, loud * 0.25], [0.13, 0]]);
+      this.noiseThrough(g, { type: 'bandpass', freq: 900 + Math.random() * 900, q: 5 }, t, 0.13);
+    }
+  }
+
   cheer(): void {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -82,6 +131,7 @@ export class Sfx {
   }
 
   stopCrowd(): void {
+    this.stopRoll();
     this.crowd?.src.stop();
     this.crowd = null;
   }

@@ -1,4 +1,4 @@
-import type { ContactView, Difficulty, GameConfig, GameEvent, GameMatch, GameView, HitKind, PlayerInput, Quality } from '../../core/game.ts';
+import type { ContactView, CourtInput, Difficulty, GameConfig, GameEvent, GameMatch, GameView, HitKind, PlayerInput, Quality } from '../../core/game.ts';
 import type { MatchLog } from '../../core/matchlog.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { ranTo } from '../../core/run.ts';
@@ -223,7 +223,7 @@ export class BadmintonMatch implements GameMatch {
   private flightStart = 0;
   /** Where the shuttle in flight comes down on the receivers' side, and when. */
   private landing: { team: 0 | 1; pos: Vec3; at: number } | null = null;
-  private queue: { slot: number; i: PlayerInput }[] = [];
+  private queue: { slot: number; i: CourtInput }[] = [];
   private swingAt = new Map<number, number>();
   private history: Snapshot[] = [];
   private serveWaitStart = 0;
@@ -349,6 +349,7 @@ export class BadmintonMatch implements GameMatch {
   }
 
   input(slot: number, i: PlayerInput): void {
+    if (i.kind === 'aim' || i.kind === 'throw') return;
     this.queue.push({ slot, i });
   }
 
@@ -443,7 +444,7 @@ export class BadmintonMatch implements GameMatch {
     return k >= 1 ? 0 : Math.max(k, 0.01);
   }
 
-  private applyInput(slot: number, i: PlayerInput, ev: GameEvent[]): void {
+  private applyInput(slot: number, i: CourtInput, ev: GameEvent[]): void {
     const p = this.player(slot);
     if (!p || this.isAi(slot) || i.kind !== 'swing') return;
     const made = this.t - i.ageSec;

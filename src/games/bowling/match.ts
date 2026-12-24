@@ -1,0 +1,383 @@
+import type { GameConfig, GameEvent, GameMatch, GameView, PlayerInput } from '../../core/game.ts';
+import { createRng, gaussian, type Rng } from '../../core/rng.ts';
+import { v3, type Vec3 } from '../../core/vec.ts';
+import { aimAt, BOWL_AI } from './ai.ts';
+import { LANE, Lane, LIMITS, SPOTS, STEP, type Body, type Throw } from './lane.ts';
+import { frameDone, frames, totalOf, type Frame } from './scoring.ts';
+
+/** Aiming, the run-up, the ball on its way, the count on show until the next ball, and the end. */
+export type Phase = 'aim' | 'run' | 'roll' | 'show' | 'over';
+
+/** What a throw came to. `speed`: of the ball as it was thrown, m/s. */
+export interface Result { felled: number; left: number; call: string; clear: boolean; speed: number }
+
+export interface BowlingView {
+  phase: Phase;
+  /** How long the phase has lasted, s. */
+  t: number;
+  /** Whose turn it is, and everyone in order of play. */
+  slot: number;
+  slots: readonly number[];
+  /** From 0. */
+  frame: number;
+  ball: number;
+  frameCount: number;
+  aim: { x: number; angle: number };
+  rolling: Body | null;
+  /** The ten pins; null for one that is not on the lane this time. */
+  pins: readonly (Body | null)[];
+  standing: readonly boolean[];
+  sheets: ReadonlyMap<number, readonly Frame[]>;
+  result: Result | null;
+  /** A computer player's turn, played faster. */
+  quick: boolean;
+  /** The ball has got to the pins. */
+  hit: boolean;
+  /** Who won, once it is over. */
+  winners: readonly number[] | null;
+}
+
+/** How long things take, s: for a player, and for the computer. */
+export const TIMES = { run: [1.12, 0.8], show: [2.9, 1.7] } as const;
+/** The bar has swept the lane, and the next pins come down, after this part of the show. */
+export const SWEPT = 0.6;
+/** The computer throws this long after its turn began; a skip counts only once it has been seen to be its turn. */
+const COMPUTER = { thinks: 0.9, skipFrom: 0.5 } as const;
+/** As the ball hits the pins everything on the lane slows down for a moment. */
+const IMPACT = { speed: 0.45, sec: 0.55 } as const;
+/** How fast a player steps aside, m/s, and turns, rad/s. */
+const AIMING = { move: 0.6, turn: 0.09 } as const;
+/** Nobody throws the same ball twice: one standard deviation in direction, rad, and in speed, m/s. */
+const HAND = { angle: 0.003, speed: 0.2 } as const;
+const FULL: readonly boolean[] = SPOTS.map(() => true);
+const UPRIGHT: readonly Body[] = SPOTS.map(({ x, z }) => ({ pos: v3(x, 0, z), turn: [0, 0, 0, 1] }));
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : 0));
+const ROLL = { ball: null, pins: [] } as const;
+
+/** Where a body is `k` of the way from one step to the next. */
+function between(a: Body | null | undefined, b: Body | null, k: number): Body | null {
+  if (!a || !b) return b;
+  const mix = (p: number, q: number): number => p + (q - p) * k;
+  // The same turn can be written with either sign: take the one that is near.
+  const sign = a.turn.reduce((sum, v, i) => sum + v * b.turn[i]!, 0) < 0 ? -1 : 1;
+  const [x, y, z, w] = a.turn.map((v, i) => mix(v * sign, b.turn[i]!)) as [number, number, number, number];
+  const long = Math.hypot(x, y, z, w);
+  return { pos: v3(mix(a.pos.x, b.pos.x), mix(a.pos.y, b.pos.y), mix(a.pos.z, b.pos.z)), turn: [x / long, y / long, z / long, w / long] };
+}
+const stand = (up: readonly boolean[]): (Body | null)[] => UPRIGHT.map((b, i) => (up[i] ? b : null));
+
+/** `length`: the number of frames. Slots 0 and 2 play in singles, all four in doubles; each for themselves. */
+export class BowlingMatch implements GameMatch {
+  private readonly cfg: GameConfig;
+  private readonly rng: Rng;
+  private readonly slots: readonly number[];
+  private readonly ctrl: Record<number, 'human' | 'ai'>;
+  private readonly rolls: Map<number, number[]>;
+  private readonly aims: Map<number, { x: number; angle: number }>;
+  private held = { move: 0, turn: 0 };
+  private phase: Phase = 'aim';
+  private steps = 0;
+  /** Steps since this ball's turn began, whatever the phase. */
+  private turnSteps = 0;
+  private acc = 0;
+  private turn = 0;
+  private frame = 0;
+  private up: readonly boolean[] = FULL;
+  /** The computer's throw, or the player's once they have thrown. */
+  private planned: Throw | null = null;
+  private lane: Lane | null = null;
+  /** Lane steps still to be made: a part of one, between two of them. */
+  private laneSteps = 0;
+  /** Everything on the lane one step ago, so that it can be drawn in between: frames and steps rarely coincide. */
+  private before: { ball: Body | null; pins: readonly (Body | null)[] } = ROLL;
+  private slowFor = 0;
+  private fallen = new Set<number>();
+  private gutter = false;
+  private quick = false;
+  private skip = false;
+  private result: Result | null = null;
+  private paused = false;
+  private disposed = false;
+
+  constructor(cfg: GameConfig) {
+    this.cfg = cfg;
+    this.rng = createRng(cfg.seed);
+    this.slots = cfg.mode === 'singles' ? [0, 2] : [0, 1, 2, 3];
+    this.ctrl = Object.fromEntries(this.slots.map((s) => [s, cfg.controllers[s] ?? 'ai']));
+    this.rolls = new Map(this.slots.map((s) => [s, []]));
+    this.aims = new Map(this.slots.map((s) => [s, { x: 0, angle: 0 }]));
+  }
+
+  private get slot(): number { return this.slots[this.turn]!; }
+  private sheet(slot = this.slot): Frame[] { return frames(this.rolls.get(slot)!, this.cfg.length); }
+
+  input(slot: number, i: PlayerInput): void {
+    if (this.paused || this.disposed) return;
+    if (this.ctrl[slot] !== 'human') return;
+    if (slot !== this.slot) {
+      const asked = i.kind === 'throw' || i.kind === 'swing';
+      if (asked && this.ctrl[this.slot] === 'ai' && this.phase !== 'show' && this.turnSteps * STEP >= COMPUTER.skipFrom) this.skip = true;
+      return;
+    }
+    if (this.phase !== 'aim') return;
+    if (i.kind === 'aim') this.held = { move: i.move, turn: i.turn };
+    else if (i.kind === 'throw') this.throwBall(i.power, i.curve);
+    else if (i.kind === 'swing') this.throwBall(i.power, 0);
+  }
+
+  private throwBall(power: number, curve: number): void {
+    const { slowest, fastest, spin } = LIMITS;
+    const { x, angle } = this.aims.get(this.slot)!;
+    this.planned = {
+      x,
+      angle: angle + gaussian(this.rng) * HAND.angle,
+      speed: clamp(slowest + clamp(power, 0, 1) * (fastest - slowest) + gaussian(this.rng) * HAND.speed, slowest, fastest),
+      spin: clamp(curve, -1, 1) * spin,
+    };
+    this.quick = false;
+    this.go('run');
+  }
+
+  private go(phase: Phase): void {
+    this.phase = phase;
+    this.steps = 0;
+    this.held = { move: 0, turn: 0 };
+  }
+
+  setPaused(p: boolean): void {
+    this.paused = p;
+    this.held = { move: 0, turn: 0 };
+  }
+
+  setController(slot: number, c: 'human' | 'ai'): void {
+    if (!this.slots.includes(slot) || this.ctrl[slot] === c) return;
+    this.ctrl[slot] = c;
+    if (slot !== this.slot || this.phase !== 'aim') return;
+    // The one who was to throw has changed: the new one starts afresh.
+    this.planned = null;
+    this.turnSteps = 0;
+    this.go('aim');
+  }
+
+  step(dt: number): GameEvent[] {
+    const ev: GameEvent[] = [];
+    if (this.paused || this.disposed || this.phase === 'over') return ev;
+    const before = this.fallen.size;
+    this.acc += dt;
+    while (this.acc >= STEP - 1e-9 && !this.over()) {
+      this.acc -= STEP;
+      this.substep(ev);
+    }
+    // Together, so that a rack that bursts is one big sound and not ten.
+    if (this.fallen.size > before) ev.unshift({ type: 'fx', name: 'pins', pos: UPRIGHT[0]!.pos, data: { n: this.fallen.size - before } });
+    return ev;
+  }
+
+  private over(): boolean { return this.phase === 'over'; }
+
+  private substep(ev: GameEvent[]): void {
+    this.steps++;
+    this.turnSteps++;
+    const t = this.steps * STEP;
+    const who = this.quick ? 1 : 0;
+    switch (this.phase) {
+      case 'aim': {
+        if (this.ctrl[this.slot] === 'ai') {
+          this.planned ??= aimAt(this.up, BOWL_AI[this.cfg.difficulty], this.rng);
+          this.quick = true;
+          if (this.skip || t >= COMPUTER.thinks) this.go('run');
+          break;
+        }
+        const aim = this.aims.get(this.slot)!;
+        aim.x = clamp(aim.x + this.held.move * AIMING.move * STEP, -LIMITS.x, LIMITS.x);
+        aim.angle = clamp(aim.angle + this.held.turn * AIMING.turn * STEP, -LIMITS.angle, LIMITS.angle);
+        break;
+      }
+      case 'run':
+        if (!this.skip && t < TIMES.run[who]) break;
+        this.release(ev);
+        break;
+      case 'roll':
+        this.roll(ev);
+        break;
+      case 'show':
+        if (this.lane && t < TIMES.show[who] * SWEPT) this.advance();
+        else this.sweep();
+        if (t >= TIMES.show[who]) this.next(ev);
+        break;
+      case 'over':
+    }
+  }
+
+  private release(ev: GameEvent[]): void {
+    this.lane = new Lane(this.up);
+    this.lane.bowl(this.planned!);
+    this.before = ROLL;
+    this.laneSteps = 0;
+    this.slowFor = 0;
+    this.gutter = false;
+    this.go('roll');
+    ev.push({ type: 'fx', name: 'release', pos: this.lane.ball!.pos });
+  }
+
+  /** Lane steps to a step of the match. */
+  private rate(): number {
+    const hit = this.phase === 'roll' && this.lane!.hitAt !== null && !this.gutter;
+    return hit && this.slowFor < IMPACT.sec ? IMPACT.speed : 1;
+  }
+
+  private roll(ev: GameEvent[]): void {
+    const lane = this.lane!;
+    if (this.skip) {
+      while (!lane.settled) this.stepLane(ev);
+    } else {
+      this.laneSteps += this.rate();
+      if (this.rate() < 1) this.slowFor += STEP;
+      while (this.laneSteps >= 1 && !lane.settled) {
+        this.laneSteps--;
+        this.stepLane(ev);
+      }
+    }
+    if (lane.settled) this.count(ev);
+  }
+
+  private advance(): void {
+    const lane = this.lane!;
+    this.before = { ball: lane.ball, pins: SPOTS.map((_, i) => lane.pin(i)) };
+    lane.step();
+  }
+
+  private stepLane(ev: GameEvent[]): void {
+    this.advance();
+    const lane = this.lane!;
+    const { x, y, z } = lane.ball!.pos;
+    if (!this.gutter && y < LANE.ball / 2 && Math.abs(x) > LANE.half && z > -LANE.head) {
+      this.gutter = true;
+      ev.push({ type: 'fx', name: 'gutter', pos: lane.ball!.pos });
+    }
+    this.up.forEach((up, i) => { if (up && lane.down(i)) this.fallen.add(i); });
+  }
+
+  private count(ev: GameEvent[]): void {
+    const first = this.up.every(Boolean);
+    // What has fallen stays fallen, also if the heap shifts.
+    this.up = this.up.map((up, i) => up && !this.fallen.has(i));
+    const felled = this.fallen.size;
+    const left = this.up.filter(Boolean).length;
+    this.rolls.get(this.slot)!.push(felled);
+    const call = this.call(first, felled, left);
+    this.result = { felled, left, call, clear: left === 0, speed: this.planned!.speed };
+    this.skip = false;
+    this.laneSteps = 0;
+    this.go('show');
+    ev.push({ type: 'toast', text: call });
+    if (left === 0) ev.push({ type: 'fx', name: 'clear', data: { strike: first } });
+  }
+
+  private call(first: boolean, felled: number, left: number): string {
+    if (left === 0) {
+      if (!first) return 'SPARE!';
+      const row = [...this.rolls.get(this.slot)!].reverse().findIndex((n) => n !== SPOTS.length);
+      const strikes = row < 0 ? this.rolls.get(this.slot)!.length : row;
+      return ['STRIKE!', 'DOUBLE!', 'TURKEY!'][strikes - 1] ?? `${strikes} IN A ROW!`;
+    }
+    if (felled === 0) return this.gutter ? 'Gutter ball' : 'Miss';
+    return felled === 1 ? '1 pin' : `${felled} pins`;
+  }
+
+  /** The lane is cleared, and the pins for the next ball are set up. */
+  private sweep(): void {
+    if (!this.lane) return;
+    this.lane.free();
+    this.lane = null;
+    this.fallen = new Set();
+    if (this.frameOver() || this.result!.clear) this.up = FULL;
+  }
+
+  private frameOver(): boolean {
+    return frameDone(this.sheet()[this.frame]!, this.frame === this.cfg.length - 1);
+  }
+
+  private next(ev: GameEvent[]): void {
+    if (this.frameOver()) {
+      this.turn = (this.turn + 1) % this.slots.length;
+      if (this.turn === 0) this.frame++;
+    }
+    this.planned = null;
+    this.quick = false;
+    this.turnSteps = 0;
+    if (this.frame < this.cfg.length) {
+      this.result = null;
+      this.go('aim');
+      return;
+    }
+    this.frame = this.cfg.length - 1;
+    this.turn = this.slots.length - 1;
+    this.go('over');
+    ev.push({ type: 'match', team: teamOf(this.winners()[0]!) });
+  }
+
+  private winners(): number[] {
+    const best = Math.max(...this.slots.map((s) => this.total(s)));
+    return this.slots.filter((s) => this.total(s) === best);
+  }
+
+  private total(slot: number): number { return totalOf(this.rolls.get(slot)!, this.cfg.length); }
+
+  dispose(): void {
+    this.lane?.free();
+    this.lane = null;
+    this.disposed = true;
+  }
+
+  private scene(winners: readonly number[] | null): BowlingView {
+    const { lane, planned } = this;
+    const counted = this.phase === 'show';
+    const k = lane ? clamp(this.laneSteps + (this.acc / STEP) * this.rate(), 0, 1) : 1;
+    return {
+      phase: this.phase,
+      t: this.steps * STEP + Math.min(this.acc, STEP),
+      slot: this.slot,
+      slots: this.slots,
+      frame: this.frame,
+      ball: counted || this.phase === 'over' ? this.sheet()[this.frame]!.balls.length - 1 : (this.sheet()[this.frame]?.balls.length ?? 0),
+      frameCount: this.cfg.length,
+      aim: planned ? { x: planned.x, angle: planned.angle } : { ...this.aims.get(this.slot)! },
+      rolling: lane && between(this.before.ball, lane.ball, k),
+      pins: lane ? SPOTS.map((_, i) => between(this.before.pins[i], lane.pin(i), k)) : stand(this.up),
+      standing: counted ? this.up : this.up.map((up, i) => up && !this.fallen.has(i)),
+      sheets: new Map(this.slots.map((s) => [s, this.sheet(s)])),
+      result: this.result,
+      quick: this.quick,
+      hit: lane !== null && lane.hitAt !== null,
+      winners,
+    };
+  }
+
+  get view(): GameView {
+    const waiting = this.phase === 'aim';
+    const winners = this.phase === 'over' ? this.winners() : null;
+    const totals = this.slots.map((s) => String(this.total(s))).join(' \u2013 ');
+    const nowhere: Vec3 = v3(0, 0, 0);
+    return {
+      phase: this.phase,
+      serveWaitSlot: waiting ? this.slot : null,
+      atServeBoundary: waiting,
+      paused: this.paused,
+      players: this.slots.map((slot) => ({ slot, team: teamOf(slot), pos: nowhere, swinging: 0, owner: slot === this.slot })),
+      scoreLabel: totals,
+      hudScore: { games: null, points: ['', ''], serving: teamOf(this.slot) },
+      resultLabel: totals,
+      winner: winners && teamOf(winners[0]!),
+      ...(winners ? { winners } : {}),
+      ball: null,
+      contact: null,
+      landing: null,
+      threat: null,
+      scene: this.scene(winners),
+    };
+  }
+}
+
+const teamOf = (slot: number): 0 | 1 => (slot < 2 ? 0 : 1);

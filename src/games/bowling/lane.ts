@@ -1,0 +1,199 @@
+import type { Collider, ColliderDesc, RigidBody, World } from '@dimforge/rapier3d-deterministic-compat';
+import { v3, type Vec3 } from '../../core/vec.ts';
+
+/**
+ * One lane with its pins and a ball, in a physics engine. Real sizes, in m, kg and s. The bowler is at +z, the foul
+ * line at z = 0 and the front pin at z = -head; +x is the bowler's right.
+ */
+export const LANE = { head: 18.288, half: 0.527, gutter: 0.235, ball: 0.1085, end: -(18.288 + 0.86) } as const;
+/** Pins 1 to 10, as bowlers number them. */
+export const SPOTS: readonly { x: number; z: number }[] = [0, 1, 2, 3].flatMap((row) =>
+  Array.from({ length: row + 1 }, (_, i) => ({ x: (i - row / 2) * 0.3048, z: -(LANE.head + row * 0.264) })));
+const INCH = 0.0254;
+/** A pin's outline from the floor up: height and radius. */
+export const PIN: readonly (readonly [y: number, r: number])[] = ([
+  [0, 2.031], [0.75, 2.828], [2.25, 3.906], [3.375, 4.51], [4.5, 4.766], [5.875, 4.563], [7.25, 3.703], [8.625, 2.472], [9.375, 1.965],
+  [10, 1.797], [10.875, 1.87], [11.75, 2.094], [12.625, 2.406], [13.5, 2.547], [14.3, 2.1], [14.8, 1.2], [15, 0],
+] as const).map(([y, wide]) => [y * INCH, (wide * INCH) / 2]);
+
+/** The physics moves in steps of this long, whatever the frame rate: only then is the same throw always the same. */
+export const STEP = 1 / 120;
+const PIN_BODY = { mass: 1.53, middle: 0.1473, tumble: 0.0145, twirl: 0.0017, bounce: 0.6, grip: 0.25, drag: 0.25 } as const;
+const BALL = { mass: 6.35, bounce: 0.55, /** how much of a full roll it has when it lands */ roll: 0.35 } as const;
+/** How well the lane grips the ball: hardly on the oil, and well on the dry part, where it then curls. */
+const GRIP = { oil: 0.035, dry: 0.24, pins: 0.2, dryFrom: -12 } as const;
+const STILL = { move: 0.03, turn: 0.15, steps: 30 } as const;
+/** The count is made at the latest this long after the ball got to the pins, and after it was thrown. */
+const LONGEST = { hit: 7, throw: 14 } as const;
+/** A pin leaning further than this has fallen (the cosine of its tilt), as has one this far below the lane. */
+const FALLEN = { lean: 0.75, y: -0.05 } as const;
+
+/** `x`: where on the foul line. `angle`: rad, + to the right. `speed`: m/s. `spin`: rad/s, + curls to the left. */
+export interface Throw { x: number; angle: number; speed: number; spin: number }
+/** What a player can do: how far from the middle, how much to a side, how fast and how much spin. */
+export const LIMITS = { x: 0.42, angle: 0.07, slowest: 4.5, fastest: 10.5, spin: 16 } as const;
+/** `turn`: a quaternion x, y, z, w. */
+export interface Body { pos: Vec3; turn: readonly [number, number, number, number] }
+
+type Physics = typeof import('@dimforge/rapier3d-deterministic-compat');
+let physics: Physics | null = null;
+
+/** Must be done before the first Lane. It is a few MB, so it is only fetched for bowling. */
+export async function loadPhysics(): Promise<void> {
+  if (physics) return;
+  const engine = await import('@dimforge/rapier3d-deterministic-compat');
+  await engine.init();
+  physics = engine;
+}
+
+function engine(): Physics {
+  if (!physics) throw new Error('loadPhysics() has not finished');
+  return physics;
+}
+
+function hull(rows: readonly (readonly [number, number])[]): ColliderDesc {
+  const sides = 14;
+  const points = rows.flatMap(([y, r]) => r === 0 ? [0, y, 0] : Array.from({ length: sides }, (_, i) => {
+    const a = (i / sides) * 2 * Math.PI;
+    return [Math.cos(a) * r, y, Math.sin(a) * r];
+  }).flat());
+  return engine().ColliderDesc.convexHull(new Float32Array(points))!;
+}
+
+function bodyOf(b: RigidBody): Body {
+  const p = b.translation();
+  const q = b.rotation();
+  return { pos: v3(p.x, p.y, p.z), turn: [q.x, q.y, q.z, q.w] };
+}
+
+export class Lane {
+  private readonly world: World;
+  private readonly pins: (RigidBody | null)[];
+  private thrown: { body: RigidBody; shape: Collider } | null = null;
+  private steps = 0;
+  private hitStep: number | null = null;
+  private stillFor = 0;
+
+  /** `up`: which pins stand. */
+  constructor(up: readonly boolean[]) {
+    const { World } = engine();
+    this.world = new World({ x: 0, y: -9.81, z: 0 });
+    this.world.timestep = STEP;
+    this.world.numSolverIterations = 8;
+    this.build();
+    this.pins = SPOTS.map((spot, i) => (up[i] ? this.stand(spot) : null));
+  }
+
+  private build(): void {
+    const { ColliderDesc, CoefficientCombineRule: Rule } = engine();
+    const { half, gutter, end } = LANE;
+    const long = 13; // half the length: on beyond the foul line
+    const block = (hx: number, hy: number, hz: number, x: number, y: number, z: number, grip: number, bounce: number): void => {
+      this.world.createCollider(ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(grip).setRestitution(bounce)
+        .setFrictionCombineRule(Rule.Multiply).setRestitutionCombineRule(Rule.Multiply));
+    };
+    block(half, 0.1, long, 0, -0.1, end + long, 1, 0);
+    for (const s of [-1, 1]) {
+      block(gutter / 2, 0.1, long, s * (half + gutter / 2), -0.19, end + long, 0.5, 0.2);
+      block(0.05, 0.5, 10, s * (half + gutter + 0.05), -0.5, end + long, 0.3, 0.3);
+      block(0.05, 0.6, 1.2, s * (half + gutter + 0.05), 0.4, end + 0.1, 0.4, 0.6); // the walls beside the pins
+    }
+    block(1, 0.1, 0.8, 0, -0.45, end - 0.8, 0.8, 0.1); // the pit, and the cushion behind it
+    block(1, 0.8, 0.1, 0, 0.3, end - 1.1, 0.8, 0.1);
+  }
+
+  private stand({ x, z }: { x: number; z: number }): RigidBody {
+    const { ColliderDesc, CoefficientCombineRule: Rule, RigidBodyDesc } = engine();
+    const { mass, middle, tumble, twirl, bounce, grip, drag } = PIN_BODY;
+    const pin = this.world.createRigidBody(RigidBodyDesc.dynamic().setTranslation(x, 0, z).setCcdEnabled(true).setAngularDamping(drag)
+      .setAdditionalMassProperties(mass, { x: 0, y: middle, z: 0 }, { x: tumble, y: twirl, z: tumble }, { x: 0, y: 0, z: 0, w: 1 }));
+    // A many-sided foot rocks by itself until the pin falls over; a round one stands.
+    const foot = ColliderDesc.cylinder(0.01, PIN[0]![1]).setTranslation(0, 0.01, 0);
+    for (const shape of [foot, hull(PIN.slice(1, 7)), hull(PIN.slice(6, 10)), hull(PIN.slice(9))]) {
+      this.world.createCollider(shape.setDensity(0).setFriction(grip).setRestitution(bounce)
+        .setFrictionCombineRule(Rule.Average).setRestitutionCombineRule(Rule.Average), pin);
+    }
+    return pin;
+  }
+
+  bowl({ x, angle, speed, spin }: Throw): void {
+    const { ColliderDesc, CoefficientCombineRule: Rule, RigidBodyDesc } = engine();
+    const body = this.world.createRigidBody(RigidBodyDesc.dynamic().setTranslation(x, LANE.ball + 0.01, -0.05).setCcdEnabled(true)
+      .setLinvel(Math.sin(angle) * speed, 0, -Math.cos(angle) * speed)
+      .setAngvel({ x: (-speed / LANE.ball) * BALL.roll, y: 0, z: spin }));
+    const shape = this.world.createCollider(ColliderDesc.ball(LANE.ball).setMass(BALL.mass).setRestitution(BALL.bounce)
+      .setFrictionCombineRule(Rule.Multiply).setRestitutionCombineRule(Rule.Average), body);
+    this.thrown = { body, shape };
+    this.steps = 0;
+  }
+
+  step(): void {
+    if (this.thrown) {
+      const { z } = this.thrown.body.translation();
+      this.thrown.shape.setFriction(z > GRIP.dryFrom ? GRIP.oil : z > -LANE.head + 0.3 ? GRIP.dry : GRIP.pins);
+      this.steps++;
+      if (this.hitStep === null && z < -LANE.head + 0.25) this.hitStep = this.steps;
+    }
+    this.world.step();
+    this.stillFor = this.quiet() ? this.stillFor + 1 : 0;
+  }
+
+  get ball(): Body | null {
+    return this.thrown && bodyOf(this.thrown.body);
+  }
+
+  /** Pin `i`, from 0; null when it was not set up. */
+  pin(i: number): Body | null {
+    const p = this.pins[i];
+    return p ? bodyOf(p) : null;
+  }
+
+  /** Not standing on the lane: fallen, gone, or never set up. */
+  down(i: number): boolean {
+    const p = this.pins[i];
+    if (!p) return true;
+    const q = p.rotation();
+    return 1 - 2 * (q.x * q.x + q.z * q.z) < FALLEN.lean || p.translation().y < FALLEN.y;
+  }
+
+  /** How many steps after the throw the ball got to the pins, or passed them in the gutter. */
+  get hitAt(): number | null {
+    return this.hitStep;
+  }
+
+  /** Nothing moves any more that could fell a pin, so they may be counted. */
+  get settled(): boolean {
+    if (!this.thrown) return false;
+    if (this.steps * STEP >= LONGEST.throw || (this.hitStep !== null && (this.steps - this.hitStep) * STEP >= LONGEST.hit)) return true;
+    return this.stillFor >= STILL.steps;
+  }
+
+  /** The ball has gone by the pins or stopped, and no pin on the lane moves. */
+  private quiet(): boolean {
+    if (!this.thrown) return false;
+    const { body } = this.thrown;
+    if (body.translation().z > LANE.end && !still(body)) return false;
+    return this.pins.every((p) => !p || p.translation().y < -0.2 || still(p));
+  }
+
+  /** The engine's memory is not freed by itself. */
+  free(): void {
+    this.world.free();
+  }
+}
+
+function still(b: RigidBody): boolean {
+  const v = b.linvel();
+  const w = b.angvel();
+  return Math.hypot(v.x, v.y, v.z) < STILL.move && Math.hypot(w.x, w.y, w.z) < STILL.turn;
+}
+
+/** Which of the pins `up` still stand after a throw, all at once. */
+export function playOut(up: readonly boolean[], t: Throw): boolean[] {
+  const lane = new Lane(up);
+  lane.bowl(t);
+  while (!lane.settled) lane.step();
+  const left = up.map((_, i) => !lane.down(i));
+  lane.free();
+  return left;
+}

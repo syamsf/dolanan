@@ -1,5 +1,5 @@
 import { Group } from 'three';
-import type { GameScene } from '../../../core/game.ts';
+import type { CourtScene } from '../../../core/game.ts';
 import { COMPLEX_SKY, buildComplex } from '../../../core/render/complex.ts';
 import { v3 } from '../../../core/vec.ts';
 import { BCOURT } from '../court.ts';
@@ -15,7 +15,7 @@ function inHand({ pos, vel }: Shuttle): Shuttle {
   return { pos: v3(pos.x - 0.42 * face, pos.y, pos.z - 0.25 * face), vel };
 }
 
-export function createBadmintonScene(): GameScene {
+export function createBadmintonScene(): CourtScene {
   const root = new Group();
   const { group, stands } = buildComplex({
     indoor: true,

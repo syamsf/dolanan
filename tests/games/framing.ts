@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { easePose, soloFocus } from '../../src/core/follow.ts';
-import type { CameraPose, GameMatch, GameScene } from '../../src/core/game.ts';
+import type { CameraPose, GameMatch, CourtScene } from '../../src/core/game.ts';
 import type { Vec3 } from '../../src/core/vec.ts';
 
 export interface Framing { frames: number; feet: number; head: number; contacts: number; contact: number }
@@ -10,7 +10,7 @@ export interface Framing { frames: number; feet: number; head: number; contacts:
  * when the contact comes. Counts the frames with the player's feet, head and, from 0.9 s before it, the
  * next contact on a 16:9 screen (the timing ring is still fading in before that).
  */
-export function soloFraming(scene: GameScene, matches: GameMatch[], seconds: number): Framing {
+export function soloFraming(scene: CourtScene, matches: GameMatch[], seconds: number): Framing {
   const cam = new PerspectiveCamera(50, 16 / 9, 0.1, 200);
   const v = new Vector3();
   const visible = (p: Vec3, y: number): boolean => {
@@ -52,7 +52,7 @@ export function soloFraming(scene: GameScene, matches: GameMatch[], seconds: num
 }
 
 /** Doubles matches seen by the fixed camera: the share of frames with all four players on screen, head to feet. */
-export function doublesFraming(scene: GameScene, matches: GameMatch[], seconds: number): number {
+export function doublesFraming(scene: CourtScene, matches: GameMatch[], seconds: number): number {
   const { pos, look, fov } = scene.cameras.broadcast;
   const cam = new PerspectiveCamera(fov, 16 / 9, 0.1, 200);
   cam.position.set(pos.x, pos.y, pos.z);

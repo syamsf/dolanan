@@ -1,0 +1,23 @@
+import type { Game, GameRules } from '../../core/game.ts';
+import { BOWL_AI } from './ai.ts';
+import { createBowlingBoard } from './board.ts';
+import { LIMITS, loadPhysics } from './lane.ts';
+import { BowlingMatch } from './match.ts';
+import { createBowlingScene } from './render/scene.ts';
+
+/** Everything but the scene. `cfg.length` is the number of frames. */
+export const bowlingRules: GameRules = {
+  id: 'bowling',
+  name: 'Bowling',
+  lengths: [{ value: 3, label: '3 frames' }, { value: 5, label: '5 frames' }, { value: 10, label: '10 frames' }],
+  defaultLength: 5,
+  lengthTitle: 'Frames',
+  serve: 'swing',
+  each: true,
+  keys: 'left and right to move, A and D to turn, Space to throw, Z or X to curve',
+  load: loadPhysics,
+  createMatch: (c) => new BowlingMatch(c),
+  tuning: (d) => ({ ai: BOWL_AI[d], limits: LIMITS }),
+};
+
+export const bowling: Game = { ...bowlingRules, createScene: createBowlingScene, createBoard: createBowlingBoard };

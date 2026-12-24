@@ -3,7 +3,7 @@ import type { Difficulty } from './types.ts';
 import { isBehind, summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
 import type { Mode } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
-import type { HudScore } from './game.ts';
+import type { GameBoard, HudScore } from './game.ts';
 import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
 import { wordmarkHtml } from '../shared/logo.ts';
@@ -92,6 +92,12 @@ export interface LobbyModel {
   calibrate: boolean;
   /** ... and this one Solo 2v2. */
   pair: boolean;
+  /** Everyone plays for themselves: no teams, and nothing to time. */
+  each: boolean;
+  /** How to play it from the keyboard. */
+  keys: string;
+  /** About the sport just picked: it is loading, or could not be. */
+  note: string | null;
   /** The screen delay setting, ms. */
   screenDelay: number;
 }
@@ -134,9 +140,10 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   ]);
   const start = button('Start match', h.onStart, 'btn primary big');
   const reason = el('div', 'reason');
+  const hint = el('div', 'hint');
   const setup = el('div', 'setup', '', [
     game, cards, bench, mode.node, ai.node, lengthSlot, delay, start, reason,
-    el('div', 'hint', 'No phone? Press K to add a keyboard player \u2014 Space / Enter to swing.'),
+    hint,
   ]);
   const root = el('div', 'panel lobby', '', [join, setup]);
   let cardsKey = '';
@@ -151,12 +158,13 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     code.textContent = m.room ?? '\u2026';
     url.textContent = m.url ?? 'Creating room\u2026';
 
-    const key = JSON.stringify(m.slots);
+    const key = JSON.stringify([m.slots, m.each]);
     if (key !== cardsKey) {
       cardsKey = key;
-      cards.replaceChildren(...m.slots.map((s) => {
+      const slots = m.each ? m.slots.filter((s) => s.kind !== 'off') : m.slots;
+      cards.replaceChildren(...slots.map((s, i) => {
         const card = el('div', `slot slot-${s.kind}${s.connected ? '' : ' gone'}`, '', [
-          el('div', 'slot-team', `${s.team === 0 ? 'A' : 'B'} \u00b7 P${s.slot + 1}`),
+          el('div', 'slot-team', m.each ? `Player ${i + 1}` : `${s.team === 0 ? 'A' : 'B'} \u00b7 P${s.slot + 1}`),
           el('div', 'slot-name', s.label, s.kind === 'human' ? [dot(s.latency)] : []),
           ...(s.kind === 'human' && !s.ready ? [el('div', 'slot-setup', 'Setting up\u2026')] : []),
         ]);
@@ -184,16 +192,19 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
     mode.show('calibrate', m.calibrate);
     mode.show('solo2', m.pair);
+    mode.show('versus', !m.each);
+    mode.show('doubles', !m.each);
     mode.set(m.mode);
     ai.set(m.difficulty);
     delayNow = m.screenDelay;
     delayText.textContent = `${m.screenDelay} ms late`;
     less.disabled = m.screenDelay <= 0;
     more.disabled = m.screenDelay >= SCREEN_DELAY.max;
-    delay.hidden = m.mode === 'calibrate'; // it is about the match only
+    delay.hidden = m.mode === 'calibrate' || m.each; // it is about timing in a match only
     start.textContent = m.mode === 'calibrate' ? 'Start calibration' : 'Start match';
     start.disabled = !m.canStart.ok;
-    reason.textContent = m.canStart.ok ? '' : (m.canStart.reason ?? '');
+    reason.textContent = m.note ?? (m.canStart.ok ? '' : (m.canStart.reason ?? ''));
+    hint.textContent = `No phone? Press K to add a keyboard player: ${m.keys}.`;
   }
 
   return { root, update };
@@ -345,6 +356,8 @@ export class Hud {
   private readonly chanceBox = el('div', 'chance', 'Chance! Smash it');
   private readonly toastBox = el('div', 'toast');
   private readonly waitBox = el('div', 'wait');
+  /** The sport's own scoreboard, if it has one. */
+  private own: GameBoard | null = null;
   private boardKey = '';
   private chipKey = '';
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -361,6 +374,18 @@ export class Hud {
 
   show(): void {
     this.root.hidden = false;
+  }
+
+  setBoard(own: GameBoard | null): void {
+    this.own = own;
+    this.root.classList.toggle('own-board', own !== null);
+    this.scoreboard.replaceChildren(...(own ? [own.root] : [this.board, this.chanceBox, this.rally]));
+  }
+
+  /** The sport's own scoreboard draws itself from its scene view: true if there is one. */
+  updateBoard(scene: unknown, names: ReadonlyMap<number, string>): boolean {
+    this.own?.update(scene, names);
+    return this.own !== null;
   }
 
   hide(): void {

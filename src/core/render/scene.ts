@@ -1,7 +1,7 @@
 import { Color, Fog, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Aids } from '../aids.ts';
 import { easePose, soloFocus } from '../follow.ts';
-import type { CameraPose, GameEvent, GameScene, GameView, SoundCue } from '../game.ts';
+import type { CameraPose, CourtScene, GameEvent, GameScene, GameView, OwnScene, SoundCue } from '../game.ts';
 import { reducedMotion } from '../motion.ts';
 import { Shake } from '../shake.ts';
 import type { Vec3 } from '../vec.ts';
@@ -11,8 +11,9 @@ import { Effects } from './effects.ts';
 import { PlayerMesh, moodAfter, nextHit } from './player.ts';
 
 const SLOTS = 4;
+const isOwn = (s: GameScene): s is OwnScene => 'camera' in s;
 
-/** The game-neutral shell: renderer, camera, player figures. The game supplies the world through its GameScene. */
+/** The game-neutral shell: renderer, camera, player figures. The game supplies the world through its GameScene, and some also the figures and the camera. */
 export class GameRenderer {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
@@ -52,13 +53,15 @@ export class GameRenderer {
     this.scene.add(scene.root);
     this.scene.background = new Color(scene.sky.background);
     this.scene.fog = new Fog(scene.sky.background, scene.sky.fogNear, scene.sky.fogFar);
-    this.effects.setTrail(scene.trail);
     this.players = [];
-    for (let slot = 0; slot < SLOTS; slot++) {
-      const p = new PlayerMesh(slot, scene.racket());
-      p.group.visible = false;
-      this.players.push(p);
-      this.scene.add(p.group);
+    if (!isOwn(scene)) {
+      this.effects.setTrail(scene.trail);
+      for (let slot = 0; slot < SLOTS; slot++) {
+        const p = new PlayerMesh(slot, scene.racket());
+        p.group.visible = false;
+        this.players.push(p);
+        this.scene.add(p.group);
+      }
     }
     this.setCamera(this.kind);
   }
@@ -85,14 +88,17 @@ export class GameRenderer {
     this.shake.stop();
     this.winner = null; // a cut is to another match
     for (const p of this.players) p.reset();
+    if (this.game && isOwn(this.game)) this.game.cut();
   }
 
-  private moveCamera(view: GameView, dt: number): void {
-    if (!this.game) return;
-    const { solo, broadcast } = this.game.cameras;
+  private moveCamera(game: CourtScene, view: GameView, dt: number): void {
+    const { solo, broadcast } = game.cameras;
     const target = this.kind === 'solo' ? solo(soloFocus(view)) : broadcast;
-    const c = this.pose ? easePose(this.pose, target, dt) : target;
-    this.pose = c;
+    this.pose = this.pose ? easePose(this.pose, target, dt) : target;
+    this.aim(this.pose, dt);
+  }
+
+  private aim(c: CameraPose, dt: number): void {
     this.camera.position.set(c.pos.x, c.pos.y, c.pos.z);
     this.camera.fov = c.fov;
     this.camera.updateProjectionMatrix();
@@ -106,9 +112,18 @@ export class GameRenderer {
 
   /** Draw a frame. `aids`: what to show the human players, null for none. */
   render(view: GameView, dt: number, aids: Aids | null): void {
-    const serve = this.game?.serve ?? 'hand';
-    const held = this.game?.held(view.scene) ?? null;
-    this.moveCamera(view, dt);
+    const game = this.game;
+    if (game && isOwn(game)) {
+      game.update(view.scene, dt);
+      this.aim(game.camera(view.scene, dt), dt);
+      this.aids.update(null, [], this.camera, dt);
+      this.effects.update(null, this.camera.position, dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    const serve = game?.serve ?? 'hand';
+    const held = game?.held(view.scene) ?? null;
+    if (game) this.moveCamera(game, view, dt);
     if (view.atServeBoundary) this.winner = null;
     const shown = new Set<number>();
     for (const p of view.players) {
@@ -124,7 +139,7 @@ export class GameRenderer {
       m.group.visible = false;
       m.reset();
     });
-    this.game?.update(view.scene, dt);
+    game?.update(view.scene, dt);
     this.effects.update(view.ball, this.camera.position, dt);
     this.aids.update(aids, view.players, this.camera, dt);
     this.renderer.render(this.scene, this.camera);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GameRules } from '../../src/core/game.ts';
+import type { GameConfig, GameMatch, GameRules } from '../../src/core/game.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import type { MatchView } from '../../src/games/tennis/match.ts';
 import { MatchSession } from '../../src/core/session.ts';
@@ -126,5 +126,45 @@ describe('MatchSession', () => {
     expect(over({ 0: 'human', 2: 'human' }).phoneState(0)).not.toHaveProperty('ask');
     expect(over({ 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' }).phoneState(1)).toHaveProperty('ask', true);
     expect(over({ 0: 'human', 1: 'ai', 2: 'human', 3: 'ai' }).phoneState(0)).not.toHaveProperty('ask');
+  });
+});
+
+describe('a sport played each for themselves', () => {
+  /** A match that only shows what the test gives it. */
+  function session(view: object): { s: MatchSession; disposed: () => number } {
+    let gone = 0;
+    const createMatch = (c: GameConfig): GameMatch => {
+      const m = tennisRules.createMatch(c);
+      return {
+        get view() { return { ...m.view, ...view }; },
+        input: () => {}, step: () => [], setPaused: () => {}, setController: () => {}, dispose: () => { gone++; },
+      };
+    };
+    const cfg: GameConfig = { mode: 'doubles', length: 1, controllers: { 0: 'human', 1: 'ai', 2: 'human', 3: 'ai' }, difficulty: 'normal', seed: 1 };
+    return { s: new MatchSession({ ...tennisRules, each: true, createMatch }, cfg, { 0: 'Ann', 2: 'Ben' }), disposed: () => gone };
+  }
+
+  it('names the player who won, the computer, or a draw', () => {
+    const over = (winners: number[]): MatchSession => session({ winner: 0, winners }).s;
+    expect(over([2]).title()).toBe('Ben wins!');
+    expect(over([3]).title()).toBe('The computer wins!');
+    expect(over([0, 3]).title()).toBe('It\u2019s a draw!');
+    expect(over([2]).phoneState(0).banner).toBe('Ben wins!');
+  });
+
+  it('still names the team in other sports', () => {
+    expect(session({ winner: 1 }).s.title()).toBe('Team B wins!');
+  });
+
+  it('names everyone, and tells the computers apart when there are more', () => {
+    expect([...session({}).s.playerNames()]).toEqual([[0, 'Ann'], [1, 'Computer 1'], [2, 'Ben'], [3, 'Computer 2']]);
+    expect([...solo().playerNames()]).toEqual([[0, 'Ann'], [2, 'Computer']]);
+  });
+
+  it('lets go of its match', () => {
+    const { s, disposed } = session({});
+    s.dispose();
+    expect(disposed()).toBe(1);
+    solo().dispose(); // a match with nothing to let go of
   });
 });

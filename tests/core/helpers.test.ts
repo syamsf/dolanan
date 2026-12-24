@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isBehind, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, teamNames,
-  modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
+  mayStart, modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
 import { CalibrationRun, type Calibration } from '../../src/core/calibration.ts';
@@ -154,6 +154,25 @@ describe('lobbyState', () => {
   });
 });
 
+describe('mayStart', () => {
+  const lobby = (...names: string[]): Lobby => {
+    const l = new Lobby();
+    for (const n of names) { l.join(n, n); l.setReady(n, true); }
+    return l;
+  };
+  it('is as the lobby says for the usual sports', () => {
+    expect(mayStart(lobby('Ann'), {}, null)).toEqual({ ok: true });
+    expect(mayStart(lobby('Ann', 'Ben'), {}, null)).toEqual(lobby('Ann', 'Ben').canStart());
+  });
+  it('waits for a sport that is loading', () => {
+    expect(mayStart(lobby('Ann'), {}, { id: 'bowling' })).toEqual({ ok: false });
+  });
+  it('does not send two players to a mode this sport does not have', () => {
+    expect(mayStart(lobby('Ann', 'Ben'), { each: true }, null)).toEqual({ ok: false, reason: 'One player for now: the others can leave the room and watch' });
+    expect(mayStart(lobby(), { each: true }, null).reason).toBe('Scan the QR code to join');
+  });
+});
+
 describe('modeForGame', () => {
   it('falls back from calibrate to solo when the game has no calibration', () => {
     expect(modeForGame('calibrate', false, true)).toBe('solo');
@@ -162,6 +181,10 @@ describe('modeForGame', () => {
     expect(modeForGame('solo2', true, true)).toBe('solo2');
     expect(modeForGame('doubles', false, false)).toBe('doubles');
     expect(modeForGame('versus', true, false)).toBe('versus');
+  });
+  it('knows only Solo for a game played each for themselves', () => {
+    for (const mode of ['versus', 'doubles', 'solo2', 'calibrate'] as const) expect(modeForGame(mode, false, false, true)).toBe('solo');
+    expect(modeForGame('solo', false, false, true)).toBe('solo');
   });
   it('with Lobby.setMode keeps P1 seated and the rest on the bench', () => {
     const l = new Lobby();

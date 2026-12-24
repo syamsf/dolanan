@@ -2,6 +2,11 @@ import type { ShotType } from '../shared/protocol.ts';
 import type { PlayerInput } from './game.ts';
 
 const POWER = 0.7;
+/** Left and right, for stepping aside and for turning. */
+const AIM_KEYS = { move: ['ArrowLeft', 'ArrowRight'], turn: ['KeyA', 'KeyD'] } as const;
+/** Throws that curve, + to the left. */
+const CURVE_KEYS: Record<string, number> = { KeyZ: 0.5, KeyX: -0.5 };
+const CURVE_POWER = 0.5;
 
 /** Keyboard slot for each swing key: Space plays for keyboard player 0, Enter for keyboard player 2. */
 const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 };
@@ -9,7 +14,8 @@ const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 
 /**
  * Dev keyboard controls. A swing key swings (or tosses and serves) with the shot from a held
  * modifier: ArrowUp = lob, ArrowDown = slice, Shift = topspin, none = flat. Holding D makes it a
- * drop shot. "K" calls onAddPlayer.
+ * drop shot. In a sport of aiming and throwing the left and right arrows step aside, A and D turn, and Z and X
+ * throw a curve; these go to both keyboard players, as the match knows whose turn it is. "K" calls onAddPlayer.
  * Keys pressed on a focused button are left to the button. Returns an unbind function.
  */
 export function bindKeyboard(
@@ -21,14 +27,27 @@ export function bindKeyboard(
   const shot = (shift: boolean): ShotType =>
     held.has('ArrowUp') ? 'lob' : held.has('ArrowDown') ? 'slice' : shift ? 'topspin' : 'flat';
 
+  let aim = '0 0';
+  const sendAim = (): void => {
+    const way = ([left, right]: readonly [string, string]): -1 | 0 | 1 => ((held.has(right) ? 1 : 0) - (held.has(left) ? 1 : 0)) as -1 | 0 | 1;
+    const [move, turn] = [way(AIM_KEYS.move), way(AIM_KEYS.turn)];
+    if (`${move} ${turn}` === aim) return;
+    aim = `${move} ${turn}`;
+    toBoth({ kind: 'aim', move, turn });
+  };
+  const toBoth = (i: PlayerInput): void => { for (const slot of new Set(Object.values(SWING_KEYS))) onInput(slot, i); };
+
   const down = (e: KeyboardEvent): void => {
     if (e.target instanceof HTMLButtonElement) return;
     held.add(e.code);
+    sendAim();
+    const curve = CURVE_KEYS[e.code];
+    if (curve !== undefined && !e.repeat) toBoth({ kind: 'throw', power: CURVE_POWER, curve });
     const slot = SWING_KEYS[e.code];
     if (slot !== undefined) {
       e.preventDefault();
       if (!e.repeat) onInput(slot, { kind: 'swing', ageSec: 0, power: POWER, side: 'auto', shot: shot(e.shiftKey), ...(held.has('KeyD') ? { drop: true } : {}) });
-    } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+    } else if (e.code.startsWith('Arrow')) {
       e.preventDefault();
     } else if (e.code === 'KeyK' && !e.repeat) {
       onAddPlayer();
@@ -36,8 +55,12 @@ export function bindKeyboard(
   };
   const up = (e: KeyboardEvent): void => {
     held.delete(e.code);
+    sendAim();
   };
-  const blur = (): void => held.clear();
+  const blur = (): void => {
+    held.clear();
+    sendAim();
+  };
 
   window.addEventListener('keydown', down);
   window.addEventListener('keyup', up);

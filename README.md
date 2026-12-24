@@ -1,7 +1,7 @@
 # Dolanan
 
-Tennis and badminton games that run in the browser on your laptop. Phones are the rackets:
-swing your phone and the player on screen swings. Up to four people can play, and the AI fills any empty
+Tennis, badminton and bowling games that run in the browser on your laptop. Phones are the rackets:
+swing your phone and the player on screen swings. Bowling is new and played with the keyboard for now. Up to four people can play, and the AI fills any empty
 spot.
 
 ## Requirements
@@ -24,13 +24,13 @@ browser on the laptop. It is plain http, so there is no certificate warning.
 Press Start on the title screen to reach the lobby:
 
 - **QR code and room code.** Players join by scanning the code (see Phones below).
-- **Game.** Tennis or Badminton. The court behind the lobby changes with your pick.
+- **Game.** Tennis, Badminton or Bowling. The court behind the lobby changes with your pick.
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
-  Calibrate runs a guided swing check instead of a match (see Calibrate below).
+  Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling has only Solo so far.
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
-  points (rally scoring, win by two).
+  points (rally scoring, win by two). Bowling: 3, 5 or 10 frames.
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
@@ -56,10 +56,21 @@ one.
   power). Later presses return the shuttle. The shot comes from the contact height, and the
   lob, slice and topspin keys do nothing.
 
+In bowling:
+
+| Key | Action |
+| --- | --- |
+| Left and right arrows | Step aside |
+| A and D | Turn left and right |
+| Space | Throw straight |
+| Z and X | Throw a curve, to the left and to the right |
+
+During the computer's turn, Space, Z or X shows its result at once.
+
 ## Demo mode
 
 Open the page with `?demo` added to the URL (for example `http://192.168.1.20:5173/?demo`), or
-`?demo=badminton` for badminton, to watch the AI play a doubles match on its own, restarting
+`?demo=badminton` or `?demo=bowling`, to watch the AI play a match of four on its own, restarting
 after each one. Click once on the page to enable sound.
 
 ## Calibrate
@@ -127,11 +138,19 @@ While you play, the screen helps with timing (never in demo mode):
   direction and tilt are not used.
 - **Serve.** Just swing: there is no toss.
 
+### Bowling
+
+- **Ten-pin rules.** Two balls a frame, bonuses for strikes and spares, up to three balls in the last
+  frame. You and the computer take turns, frame by frame. The highest total wins.
+- **Where the ball hits decides what falls.** The pins are real physics. A ball dead in the middle
+  rarely fells all ten: aim just beside the front pin.
+- **Curves** turn late, near the pins. Start from the side and let the ball curl back into them.
+
 ## Match data
 
 With the database running (`npm run db:up`), every match someone plays is stored on this laptop: the
 score, how each point ended, and each chance to hit with its timing, delay and result. It is for tuning
-the AI and the controls. Demo matches are not stored. If the database is off, the match plays as normal
+the AI and the controls. Demo matches and bowling are not stored. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
 Players are told apart by the random ID the phone app makes for itself, not by name, so two phones both
@@ -244,5 +263,6 @@ npm test           # unit tests
 npm run typecheck  # TypeScript
 npm run balance    # how often a simulated player beats the AI, in badminton or tennis (options in the script);
                    # `npm run balance -- normal recorded` plays like the first person whose matches were stored
+npm run balance:bowling -- normal 100   # the computer's average in bowling, over 100 games
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```

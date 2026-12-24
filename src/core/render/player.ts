@@ -12,7 +12,7 @@ export type { NextHit } from './figure/swings.ts';
 export const TEAM_COLORS = ['#ff6a2b', '#2f86ff'] as const;
 
 /** What tells the four players apart, by slot. */
-const LOOKS: readonly Omit<Look, 'team'>[] = [
+export const LOOKS: readonly Omit<Look, 'team'>[] = [
   { skin: '#f0c19a', hair: '#4a2d1c', bun: false, number: 7 },
   { skin: '#8d5a3a', hair: '#1d191d', bun: true, number: 12 },
   { skin: '#f5d2b3', hair: '#c9722e', bun: false, number: 9 },
