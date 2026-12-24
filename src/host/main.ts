@@ -1,5 +1,5 @@
 import { loadFont } from './font.ts';
-import type { HostToPhone, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
+import type { HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
 import { PhoneClocks } from '../core/clocks.ts';
@@ -67,6 +67,8 @@ const bowHands = new Map<string, BowHand>();
 const BETWEEN_SAVES_MS = 5500;
 let resultsUi: ReturnType<typeof resultsView> | null = null;
 const code = new JoinCode(changed);
+/** Whether friends elsewhere can join, as the server says. */
+let online: OnlineState = { state: 'off' };
 /** How late this screen shows the picture, ms (kept in this browser). */
 let screenDelay = loadScreenDelay(() => localStorage);
 /** The measurement on screen 'measure'. */
@@ -130,6 +132,7 @@ function showLobby(): void {
     onScreenDelay: setScreenDelay,
     onMeasure: startMeasuring,
     onStart: startMatch,
+    onOnline: (on) => net.send({ type: 'online', on }),
   });
   show(lobbyUi.root);
   changed();
@@ -208,6 +211,7 @@ function lobbyModel(): LobbyModel {
     pair: game.soloPair === true,
     screenDelay,
     screenUrl: code.url && screenUrl(code.url), screens: screens.count,
+    online,
   };
 }
 
@@ -356,6 +360,10 @@ function calibrationInput(clientId: string, act: (r: CalibrationRun) => void): v
 
 function onServer(m: ServerToHost): void {
   switch (m.type) {
+    case 'online':
+      online = m;
+      changed();
+      break;
     case 'roomCreated':
       code.set(m.room);
       changed();
@@ -527,7 +535,7 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   if (msg.type === 'draw' || msg.type === 'loose') return bowInput(clientId, msg);
   if (msg.type === 'throwTrace') throws.trace(clientId, msg);
   else if (msg.type === 'throw' && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) throws.thrown(clientId, msg, aboutTurn());
-  const input = phoneInput(msg, 't' in msg ? clocks.ageSec(clientId, msg.t, now) : (clocks.rtt(clientId) ?? 0) / 2000, now, aims.get(game.id, clientId));
+  const input = phoneInput(msg, 't' in msg && msg.t !== undefined ? clocks.ageSec(clientId, msg.t, now) : (clocks.rtt(clientId) ?? 0) / 2000, now, aims.get(game.id, clientId));
   if (input) matchInput(clientId, input);
 }
 

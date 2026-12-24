@@ -1,4 +1,5 @@
 import { SCREEN_DELAY, type ScreenDelayTest } from './screenDelay.ts';
+import type { OnlineState } from '../shared/protocol.ts';
 import type { Difficulty } from './types.ts';
 import { isBehind, summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
 import type { Mode } from './lobby.ts';
@@ -56,6 +57,17 @@ function segmented<T>(
 
 const dot = (c: LatencyColor): HTMLElement => el('span', `dot dot-${c}`);
 
+/** The app, straight from this page. Not there when this computer has not built it. */
+function appLink(cls: string): HTMLElement {
+  const a = el('a', cls, 'Download the app');
+  a.href = '/dolanan.apk';
+  a.download = 'dolanan.apk';
+  const node = el('div', 'app', '', [a, el('span', 'app-note', 'For Android phones')]);
+  node.hidden = true;
+  void fetch(a.href, { method: 'HEAD' }).then((r) => { node.hidden = !r.ok; }, () => {});
+  return node;
+}
+
 // ---- title ------------------------------------------------------------------
 
 export function titleView(onStart: () => void): HTMLElement {
@@ -66,6 +78,7 @@ export function titleView(onStart: () => void): HTMLElement {
     name,
     el('p', 'note', 'Your phone is the gear. Up to four players on one big screen.'),
     button('Start', onStart, 'btn primary big'),
+    appLink('btn'),
   ]);
 }
 
@@ -108,6 +121,8 @@ export interface LobbyModel {
   /** What to open for another screen, and how many there are. */
   screenUrl: string | null;
   screens: number;
+  /** Whether friends elsewhere can join, and how. */
+  online: OnlineState;
 }
 
 export interface LobbyHandlers {
@@ -118,6 +133,49 @@ export interface LobbyHandlers {
   onScreenDelay(ms: number): void;
   onMeasure(): void;
   onStart(): void;
+  onOnline(on: boolean): void;
+}
+
+/** Why friends elsewhere cannot join, when they could or should. */
+const OFFLINE: Record<NonNullable<Extract<OnlineState, { state: 'off' }>['why']>, string> = {
+  missing: 'This needs the program cloudflared. The README says how to get it.',
+  failed: 'No link could be made. Is this computer on the internet?',
+  slow: 'The link did not answer. Try again.',
+  address: 'Your own address does not lead to the game. See "Your own address" in the README.',
+  ended: 'The link has ended. You can make a new one.',
+  elsewhere: 'Only the computer that runs the game can do this. Open the lobby there.',
+  dev: 'To play online, stop the game and start it with: npm start',
+};
+
+/** A way in for friends elsewhere: a button, and then the link to send them. */
+function onlineField(onOnline: (on: boolean) => void): { node: HTMLElement; set(s: OnlineState): void } {
+  const go = button('Play online', () => onOnline(true));
+  const say = el('div', 'others');
+  const link = el('input', 'link');
+  link.readOnly = true;
+  link.setAttribute('aria-label', 'Link for your friends');
+  link.addEventListener('focus', () => link.select());
+  const copy = button('Copy link', () => {
+    link.select();
+    const done = (): void => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy link'; }, 1500); };
+    // The clipboard is for safe addresses only, such as localhost; the older way works on the others.
+    if (navigator.clipboard) void navigator.clipboard.writeText(link.value).then(done, () => {});
+    else if (document.execCommand('copy')) done();
+  });
+  const stop = button('Stop', () => onOnline(false));
+  const node = el('div', 'online', '', [go, say, link, el('div', 'seg', '', [copy, stop])]);
+  return {
+    node,
+    set(s) {
+      go.hidden = s.state !== 'off';
+      stop.hidden = s.state === 'off';
+      copy.hidden = link.hidden = s.state !== 'on';
+      const url = s.state === 'on' ? s.url : '';
+      if (link.value !== url) link.value = url;
+      say.textContent = s.state === 'on' ? 'Send this link to your friends:' : s.state === 'starting' ? 'Making a link for your friends. This takes about 20 seconds\u2026' : s.why ? OFFLINE[s.why] : '';
+      say.hidden = say.textContent === '';
+    },
+  };
 }
 
 /** How late the screen shows the picture, with buttons to change it. */
@@ -148,6 +206,8 @@ export interface FriendModel {
   players: readonly { name: string; slot: number; here: boolean }[];
   line: string;
   screenDelay: number;
+  /** The line to the host is broken for now. */
+  lost: boolean;
 }
 
 /** The lobby at another screen: its own code to scan, and what is about to be played. The rest is up to the host. */
@@ -159,9 +219,10 @@ export function friendView(onScreenDelay: (ms: number) => void): { root: HTMLEle
   const players = el('div', 'slots');
   const line = el('div', 'line');
   const delay = delayField(onScreenDelay);
+  const reason = el('div', 'reason');
   const root = el('div', 'panel lobby', '', [
-    el('div', 'join', '', [el('div', 'field-title', 'Scan with your phone'), qr, url, el('div', 'field-title', 'Room'), code]),
-    el('div', 'setup', '', [line, players, delay.node, el('div', 'reason', 'Waiting for the host to start\u2026')]),
+    el('div', 'join', '', [el('div', 'field-title', 'Scan with your phone'), qr, url, el('div', 'field-title', 'Room'), code, appLink('app-link')]),
+    el('div', 'setup', '', [line, players, delay.node, reason]),
   ]);
   return {
     root,
@@ -177,6 +238,7 @@ export function friendView(onScreenDelay: (ms: number) => void): { root: HTMLEle
         return card;
       }));
       delay.set(m.screenDelay);
+      reason.textContent = m.lost ? 'Lost the connection. Trying again\u2026' : 'Waiting for the host to start\u2026';
     },
   };
 }
@@ -191,7 +253,8 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   const code = el('div', 'room-code', '\u2026');
   const url = el('div', 'url', 'Creating room\u2026');
   const others = el('div', 'others');
-  const join = el('div', 'join', '', [el('div', 'field-title', 'Scan to join'), qr, url, el('div', 'field-title', 'Room'), code, others]);
+  const online = onlineField(h.onOnline);
+  const join = el('div', 'join', '', [el('div', 'field-title', 'Scan to join'), qr, url, el('div', 'field-title', 'Room'), code, appLink('app-link'), others, online.node]);
 
   const cards = el('div', 'slots');
   const bench = el('div', 'bench');
@@ -220,6 +283,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     code.textContent = m.room ?? '\u2026';
     url.textContent = m.url ?? 'Creating room\u2026';
     others.textContent = m.screens > 0 ? (m.screens === 1 ? '1 other screen is connected' : `${m.screens} other screens are connected`) : m.screenUrl ? `Another screen? Open ${m.screenUrl} on it` : '';
+    online.set(m.online);
 
     const key = JSON.stringify([m.slots, m.each, m.colors]);
     if (key !== cardsKey) {

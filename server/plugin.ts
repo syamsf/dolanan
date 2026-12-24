@@ -1,14 +1,16 @@
 import { execFile } from 'node:child_process';
-import { createReadStream, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import type { Server as HttpServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import pg from 'pg';
 import type { Connect, Plugin } from 'vite';
-import { WebSocketServer, type WebSocket } from 'ws';
 import { dbConfig, parseEnv, pgStore, type Store } from './db.ts';
-import { joinPageHtml } from './join-page.ts';
-import { CalibrationFullError, MAX_CALIBRATION_BYTES, Relay, type Conn } from './relay.ts';
+import { fromHome, Live, originAllowed, refuse } from './live.ts';
+import { onlineBy, ownAddress, type OnlineOptions } from './online.ts';
+import { CalibrationFullError, MAX_CALIBRATION_BYTES, Relay } from './relay.ts';
+import { sendApk, sendJoinPage } from './routes.ts';
 
 function lanIp(): string | null {
   for (const addrs of Object.values(networkInterfaces())) {
@@ -56,23 +58,6 @@ export async function writeCalibrationFile(
 }
 
 /**
- * Whether a /ws upgrade may proceed: a request with no Origin (the native app sends none) or one whose
- * Origin host:port matches its Host header (the host page). A browser always sends Origin, so a page
- * on any other site cannot open the relay.
- */
-export function originAllowed(origin: string | undefined, host: string | undefined): boolean {
-  if (origin === undefined) return true;
-  if (!host) return false;
-  try {
-    const o = new URL(origin);
-    if (o.protocol !== 'http:' && o.protocol !== 'https:') return false;
-    return o.host === new URL(`${o.protocol}//${host}`).host;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * The database store from `root`/docker/.env, or null when there is no such file or it names no user
  * and password; then the relay saves files only. The pool connects on first use, so a database that
  * is down costs nothing here: each request then fails and the relay answers without it.
@@ -100,112 +85,52 @@ export function gameVersion(root: string): Promise<string | null> {
   });
 }
 
-const HOST_RE = /^[A-Za-z0-9.-]+(?::(\d{1,5}))?$/;
+export interface RelayPluginOptions {
+  /** How often every socket is pinged (ms). */
+  pingIntervalMs?: number;
+  /** A socket with no pong for this long is terminated (ms). */
+  pongTimeoutMs?: number;
+  /** For tests: see OnlineOptions. */
+  online?: Pick<OnlineOptions, 'command' | 'look' | 'lookMs' | 'ownPort'>;
+}
 
-/** The HTTP routes shared by the dev and preview servers. */
-function addRoutes(middlewares: Connect.Server, root: string): void {
-  const apkPath = join(root, 'dist-apk', 'dolanan.apk');
-  const apkExists = (): boolean => {
-    try { return statSync(apkPath).isFile(); } catch { return false; }
-  };
+/** What the game needs on top of its page: the relay at /ws, the join page, the app. With `dist`, the built page, it can also go online. */
+function serve(httpServer: HttpServer, middlewares: Connect.Server, root: string, opts: RelayPluginOptions, dist?: string): void {
+  const apk = join(root, 'dist-apk', 'dolanan.apk');
+  const db = openStore(root);
+  const relay: Relay = new Relay({
+    save: (game, json) => writeCalibrationFile(root, game, json), store: db?.store, version: () => gameVersion(root),
+    ...(dist !== undefined ? { online: onlineBy({ relay: () => relay, dist, apk, own: () => ownAddress(root), ...opts.online }) } : {}),
+  });
+  // the relay itself caps non-host messages at 4096 bytes
+  const live = new Live(relay, { maxPayload: 2 * MAX_CALIBRATION_BYTES, pingIntervalMs: opts.pingIntervalMs, pongTimeoutMs: opts.pongTimeoutMs });
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    if ((req.url ?? '').split('?')[0] !== '/ws') return; // leave Vite's own HMR upgrades alone
+    if (fromHome(req.headers) && originAllowed(req.headers.origin, req.headers.host)) live.accept(req, socket, head);
+    else refuse(socket, '403 Forbidden');
+  });
+  httpServer.on('close', () => { relay.close(); live.close(); void db?.close(); });
 
   middlewares.use('/api/info', (req, res, next) => {
     if (req.method !== 'GET') return next();
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ lanIp: lanIp() }));
   });
-
-  middlewares.use('/join', (req, res, next) => {
-    if (req.method !== 'GET') return next();
-    const m = HOST_RE.exec(req.headers.host ?? '');
-    if (!m) {
-      res.statusCode = 400;
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.end('Bad Host header');
-      return;
-    }
-    const hostname = (req.headers.host ?? '').split(':')[0];
-    const port = m[1] ? Number(m[1]) : 80;
-    const raw = new URL(req.url ?? '/', 'http://x').searchParams.get('room')?.toUpperCase() ?? '';
-    const room = /^[A-Z]{4}$/.test(raw) ? raw : null;
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.end(joinPageHtml({ host: hostname, port, room, apk: apkExists() }));
-  });
-
-  middlewares.use('/dolanan.apk', (req, res, next) => {
-    if (req.method !== 'GET') return next();
-    if (!apkExists()) {
-      res.statusCode = 404;
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.end('APK not built yet — run npm run apk');
-      return;
-    }
-    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', 'attachment; filename="dolanan.apk"');
-    res.setHeader('Content-Length', String(statSync(apkPath).size));
-    createReadStream(apkPath).on('error', () => res.destroy()).pipe(res);
-  });
-}
-
-export interface RelayPluginOptions {
-  /** How often every socket is pinged (ms). */
-  pingIntervalMs?: number;
-  /** A socket with no pong for this long is terminated (ms). */
-  pongTimeoutMs?: number;
+  middlewares.use('/join', (req, res, next) => (req.method === 'GET' ? sendJoinPage(req, res, apk) : next()));
+  middlewares.use('/dolanan.apk', (req, res, next) => (req.method === 'GET' || req.method === 'HEAD' ? sendApk(req, res, apk) : next()));
 }
 
 export function relayPlugin(opts: RelayPluginOptions = {}): Plugin {
-  const pingIntervalMs = opts.pingIntervalMs ?? 2000;
-  const pongTimeoutMs = opts.pongTimeoutMs ?? 5000;
   return {
     name: 'phone-tennis-relay',
     configureServer(server) {
-      const httpServer = server.httpServer;
-      if (!httpServer) return;
-      const root = server.config.root;
-      const db = openStore(root);
-      const relay = new Relay({ save: (game, json) => writeCalibrationFile(root, game, json), store: db?.store, version: () => gameVersion(root) });
-      // the relay itself caps non-host messages at 4096 bytes
-      const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * MAX_CALIBRATION_BYTES });
-      let nextId = 0;
-      const lastPong = new WeakMap<WebSocket, number>();
-
-      // A phone that vanishes silently (no TCP close) is found by missing pongs.
-      const heartbeat = setInterval(() => {
-        const now = Date.now();
-        for (const ws of wss.clients) {
-          if (now - (lastPong.get(ws) ?? now) > pongTimeoutMs) ws.terminate();
-          else ws.ping();
-        }
-      }, pingIntervalMs);
-
-      httpServer.on('upgrade', (req, socket, head) => {
-        const pathname = (req.url ?? '').split('?')[0];
-        if (pathname !== '/ws') return; // leave Vite's own HMR upgrades alone
-        if (!originAllowed(req.headers.origin, req.headers.host)) {
-          socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
-          return;
-        }
-        wss.handleUpgrade(req, socket, head, (ws: WebSocket) => {
-          lastPong.set(ws, Date.now());
-          ws.on('pong', () => lastPong.set(ws, Date.now()));
-          const conn: Conn = {
-            id: String(++nextId),
-            send: (data) => { if (ws.readyState === ws.OPEN) ws.send(data); },
-            close: () => ws.close(),
-          };
-          relay.onConnect(conn);
-          ws.on('message', (data) => relay.onMessage(conn, data.toString()));
-          ws.on('close', () => relay.onClose(conn));
-          ws.on('error', () => ws.terminate());
-        });
-      });
-      httpServer.on('close', () => { clearInterval(heartbeat); wss.close(); void db?.close(); });
-
-      addRoutes(server.middlewares, root);
+      if (server.httpServer) serve(server.httpServer as HttpServer, server.middlewares, server.config.root, opts);
     },
+    // `npm start`
     configurePreviewServer(server) {
-      addRoutes(server.middlewares, server.config.root);
+      const { root, build } = server.config;
+      serve(server.httpServer as HttpServer, server.middlewares, root, opts, resolve(root, build.outDir));
     },
   };
 }

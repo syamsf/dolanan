@@ -31,4 +31,11 @@ describe('joinPageHtml', () => {
     const html = joinPageHtml({ host: '"><script>x</script>', port: 1, room: null, apk: true });
     expect(html).not.toContain('<script>x');
   });
+  it('sends a friend from the internet over https, and an app that is too old to the download', () => {
+    const html = joinPageHtml({ host: 'a-b.trycloudflare.com', port: 443, room: 'ABCD', apk: true, key: 'KEY_1-x' });
+    const fallback = encodeURIComponent('https://a-b.trycloudflare.com/dolanan.apk');
+    expect(html).toContain(`intent://online?host=a-b.trycloudflare.com&amp;port=443&amp;room=ABCD&amp;key=KEY_1-x#Intent;scheme=phonetennis;package=dev.phonetennis.controller;S.browser_fallback_url=${fallback};end`);
+    expect(html).toContain('version 1.7');
+    expect(html).toContain('with your name and the model of your phone');
+  });
 });

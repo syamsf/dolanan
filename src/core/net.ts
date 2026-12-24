@@ -6,8 +6,8 @@ import { pack, unpack } from './online/wire.ts';
 /** Keyboard pseudo-players have clientIds with this prefix; nothing is sent to them. */
 export const KEYBOARD_PREFIX = 'kb-';
 
-function socket(): WebSocket {
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+function socket(key: string | null = null): WebSocket {
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${key === null ? '' : `?key=${encodeURIComponent(key)}`}`);
   // A browser may keep a page that was left, with its line open: everyone else would go on waiting for it.
   addEventListener('pagehide', () => ws.close(), { once: true });
   return ws;
@@ -66,23 +66,31 @@ export class HostNet {
   }
 }
 
-/** ms between two tries to get back. */
+/** ms between two tries to get back, and how long it goes on: a little longer than the room is kept (server/relay.ts). */
 const AGAIN_MS = 1000;
+const GIVE_UP_MS = 75_000;
+/** Tries to get in at all: a wrong link does not get better. */
+const FIRST_TRIES = 6;
 
 /** Another screen's WebSocket to the relay. It comes back by itself, until the game has ended or cannot be joined. */
 export class ScreenNet {
   private ws: WebSocket | null = null;
   private over = false;
+  /** When it was last in; null before. */
+  private wasIn: number | null = null;
+  private tries = 0;
 
   constructor(
-    private readonly join: { room: string; id: string; slow: boolean },
+    /** `key`: of the link, when it came over the internet. */
+    private readonly join: { room: string; id: string; slow: boolean; key: string | null },
     private readonly onMsg: (m: ServerToScreen | ToScreen) => void,
-    private readonly onLost: () => void,
+    /** Once for each try that failed; `end`: there will be no more, as it was in before (`gone`) or never was (`noEntry`). */
+    private readonly onLost: (end: 'gone' | 'noEntry' | null) => void,
   ) {}
 
   connect(): void {
     if (this.over) return;
-    const ws = socket();
+    const ws = socket(this.join.key);
     this.ws = ws;
     ws.addEventListener('open', () => {
       const { room, id, slow } = this.join;
@@ -92,6 +100,7 @@ export class ScreenNet {
       const m = unpack<ServerToScreen | ToScreen>(String(e.data));
       if (!m || typeof m !== 'object') return;
       if (this.over) return;
+      this.wasIn = performance.now();
       if (m.type === 'ended' || m.type === 'error') {
         this.over = true;
         ws.close();
@@ -100,8 +109,11 @@ export class ScreenNet {
     });
     ws.addEventListener('close', () => {
       if (this.over) return;
-      this.onLost();
-      setTimeout(() => this.connect(), AGAIN_MS);
+      this.tries++;
+      const end = this.wasIn === null ? (this.tries >= FIRST_TRIES ? 'noEntry' : null) : performance.now() - this.wasIn > GIVE_UP_MS ? 'gone' : null;
+      this.over = end !== null;
+      this.onLost(end);
+      if (!this.over) setTimeout(() => this.connect(), AGAIN_MS);
     });
   }
 

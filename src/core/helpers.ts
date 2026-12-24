@@ -19,6 +19,9 @@ export function joinUrl(lanIp: string | null, hostname: string, port: string, ro
   return `http://${host}${port ? `:${port}` : ''}/join?room=${room}`;
 }
 
+/** The same for a friend who comes over the internet: by the address of the page they have open, with the key that was in their link. */
+export const onlineJoinUrl = (origin: string, key: string, room: string): string => `${origin}/join?room=${room}&key=${encodeURIComponent(key)}`;
+
 /** What another screen opens to show the match in `room`, from the phones' `joinUrl`. */
 export const screenUrl = (join: string): string => join.replace('/join?', '/?');
 

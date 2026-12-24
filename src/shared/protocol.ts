@@ -41,8 +41,8 @@ export type PhoneMsg =
   | { type: 'swingFollow'; t: number; follow?: number; tipEnd?: number }
   | { type: 'serveReady'; t: number }
   | { type: 'pickTeam'; team: 0 | 1 }
-  /** step aside and turn, + = right, until the next one */
-  | { type: 'aim'; move: Way; turn: Way }
+  /** step aside and turn, + = right, until the next one; `t`: when, from app 1.7 on */
+  | { type: 'aim'; move: Way; turn: Way; t?: number }
   /** while the throw button is held, how far the arm is: 0 ready, 1 fully back, then towards 2 swinging forward; absent = let go */
   | { type: 'arm'; swing?: number }
   /** the arm swung a ball: how fast at `t`, deg/s; how far the wrist turned meanwhile, degrees, + = to the left; the compass heading of the swing, only good for comparing throws */
@@ -108,6 +108,15 @@ export type ServerToScreen =
   | { type: 'error'; reason: 'noRoom' | 'full' | 'outdated' | 'badMessage' | 'replaced' }
   | { type: 'ended' };
 
+/**
+ * Whether friends elsewhere can join, and the link to send them. `why` it is off, when that was not asked for: no `cloudflared` on this
+ * computer; it could not make a link; the link never answered; it broke off; asked from another computer; or served by `npm run dev`.
+ */
+export type OnlineState =
+  | { state: 'off'; why?: 'missing' | 'failed' | 'slow' | 'address' | 'ended' | 'elsewhere' | 'dev' }
+  | { state: 'starting' }
+  | { state: 'on'; url: string };
+
 // host -> server
 export type HostMsg =
   /** `key`: a secret of this page; with it, a page that was reloaded gets its room back if other screens were there. */
@@ -115,6 +124,8 @@ export type HostMsg =
   /** `msg`: see ToScreen in src/core/online/messages.ts */
   | { type: 'toScreen'; screen: string; msg: object }
   | { type: 'toPhone'; clientId: string | '*'; msg: HostToPhone }
+  /** Open the room to friends elsewhere, or close it again; answered by `online`. */
+  | { type: 'online'; on: boolean }
   /** `phoneId`: the calibrated phone, so the run is stored with its player (absent for a keyboard player). */
   | { type: 'saveCalibration'; game: string; data: unknown; phoneId?: string }
   | { type: 'loadAim'; game: string; phoneId: string }
@@ -132,6 +143,7 @@ export type ServerToHost =
   | { type: 'screenJoined'; screen: string; room: string }
   | { type: 'screenLeft'; screen: string }
   | { type: 'fromScreen'; screen: string; msg: Got }
+  | ({ type: 'online' } & OnlineState)
   | { type: 'phoneLeft'; clientId: string }
   | { type: 'fromPhone'; clientId: string; msg: PhoneMsg }
   /** `stored`: whether the run also went into the database (absent when the relay has none). */
@@ -306,7 +318,7 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
     case 'pickTeam':
       return m.team === 0 || m.team === 1 ? { type: 'pickTeam', team: m.team } : null;
     case 'aim':
-      return way(m.move) && way(m.turn) ? { type: 'aim', move: m.move, turn: m.turn } : null;
+      return way(m.move) && way(m.turn) ? { type: 'aim', move: m.move, turn: m.turn, ...(num(m.t) ? { t: m.t } : {}) } : null;
     case 'arm':
       return { type: 'arm', ...(num(m.swing) ? { swing: Math.min(2, Math.max(0, m.swing)) } : {}) };
     case 'throw':
@@ -343,6 +355,7 @@ export function parseHostMsg(raw: string): HostMsg | null {
   const m = parseObj(raw);
   if (!m) return null;
   if (m.type === 'host') return { type: 'host', ...(str(m.key) && HOST_KEY.test(m.key) ? { key: m.key } : {}) };
+  if (m.type === 'online') return typeof m.on === 'boolean' ? { type: 'online', on: m.on } : null;
   if (m.type === 'toScreen') {
     if (!str(m.screen) || !CLIENT_ID.test(m.screen) || raw.length > MAX_SCREEN_MSG) return null;
     return m.msg !== null && typeof m.msg === 'object' && !Array.isArray(m.msg) ? { type: 'toScreen', screen: m.screen, msg: m.msg } : null;

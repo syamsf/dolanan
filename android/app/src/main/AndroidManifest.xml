@@ -27,6 +27,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="phonetennis" android:host="join" />
             </intent-filter>
+            <!-- Over the internet, from 1.7 on: the phone of an older app goes to the download instead. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="phonetennis" android:host="online" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

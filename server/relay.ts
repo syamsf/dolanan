@@ -1,6 +1,6 @@
 import { PROTOCOL_VERSION, parseGot, parseHostMsg, parseJson, parsePhoneMsg, parseScreenJoin } from '../src/shared/protocol.ts';
 import { recordNo, type SaveMatch } from '../src/shared/matchData.ts';
-import type { AimAngles, Device, HostToPhone, ScreenJoin, ServerToHost, ServerToPhone, ServerToScreen } from '../src/shared/protocol.ts';
+import type { AimAngles, Device, HostToPhone, OnlineState, ScreenJoin, ServerToHost, ServerToPhone, ServerToScreen } from '../src/shared/protocol.ts';
 import type { SeenPhone, Store } from './db.ts';
 import { slowLine } from './slowLine.ts';
 
@@ -21,7 +21,18 @@ export class CalibrationFullError extends Error {
   }
 }
 
-export interface Conn { id: string; send(data: string): void; close(): void }
+export interface Conn {
+  id: string;
+  send(data: string): void;
+  close(): void;
+  /** Came from the internet: it may only be a screen or a phone, in the room with this code. */
+  guest?: string;
+  /** Came from the computer that this runs on. */
+  own?: boolean;
+}
+
+/** Opens a room to the internet and says how that goes, until it is stopped. After telling `off` it is stopped too. */
+export type GoOnline = (room: string, tell: (s: OnlineState) => void) => { stop(): void };
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -34,7 +45,7 @@ export function makeRoomCode(rand: () => number = Math.random): string {
 interface Phone { conn: Conn; name: string; app?: string; screen?: string; ready?: true }
 
 /** Another screen; it keeps its code while it is away. */
-interface Screen { id: string; code: string; conn: Conn | null; slow: boolean }
+interface Screen { id: string; code: string; conn: Conn | null; slow: boolean; guest: boolean }
 
 interface Room {
   code: string;
@@ -53,6 +64,8 @@ interface Room {
 const MAX_SEEN = 64;
 
 type Member = { room: Room; role: 'host' } | { room: Room; role: 'phone'; clientId: string } | { room: Room; role: 'screen'; id: string };
+
+const mayCome = (conn: Conn, room: Room): boolean => conn.guest === undefined || conn.guest === room.code;
 
 /** A database failure is logged once in a while, not per request. */
 let lastDbWarn = 0;
@@ -83,6 +96,10 @@ export class Relay {
   /** Host connections with a match being written, and the version of the match each last wrote. */
   private savingMatch = new Set<string>();
   private matchVersion = new Map<string, { id: string; version: string | null }>();
+  /** Absent in `npm run dev`, which must not be opened to the internet. */
+  private goOnline?: GoOnline;
+  /** The one room that is open to friends elsewhere. */
+  private up: { room: Room; state: OnlineState; stop: () => void } | null = null;
   /** When each host connection last saved an aim. */
   private lastAimSave = new Map<string, number>();
 
@@ -95,7 +112,9 @@ export class Relay {
     now?: () => number;
     store?: Store;
     version?: () => Promise<string | null>;
+    online?: GoOnline;
   } = {}) {
+    this.goOnline = opts.online;
     this.save = opts.save;
     this.store = opts.store;
     this.version = opts.version ?? (async () => null);
@@ -132,6 +151,7 @@ export class Relay {
   }
 
   private take(conn: Conn, raw: string): void {
+    if (conn.guest !== undefined && conn.guest !== this.up?.room.code) return; // the door is closing
     const member = this.members.get(conn.id);
     if (member?.role !== 'host' && raw.length > MAX_PHONE_MSG) return this.bad(conn);
     if (member?.role === 'host') {
@@ -140,6 +160,7 @@ export class Relay {
       if (m?.type === 'toPhone' && raw.length > MAX_PHONE_MSG) this.bad(conn);
       else if (m?.type === 'toPhone') this.toPhone(member.room, m.clientId, m.msg);
       else if (m?.type === 'toScreen') this.toScreen(member.room, m.screen, m.msg);
+      else if (m?.type === 'online') this.online(conn, member.room, m.on);
       else if (m?.type === 'saveCalibration') this.saveCalibration(conn, member.room, m.game, m.data, m.phoneId);
       else if (m?.type === 'loadAim') void this.loadAim(conn, member.room, m.game, m.phoneId);
       else if (m?.type === 'saveAim') void this.saveAim(conn, member.room, m.game, m.phoneId, m.profile);
@@ -162,7 +183,7 @@ export class Relay {
     }
     // not yet assigned a role
     const h = parseHostMsg(raw);
-    if (h?.type === 'host') return this.takeBack(conn, h.key) ? undefined : this.createRoom(conn, h.key);
+    if (h?.type === 'host' && conn.guest === undefined) return this.takeBack(conn, h.key) ? undefined : this.createRoom(conn, h.key);
     const obj = parseJson<{ type?: unknown; v?: unknown } | null>(raw);
     if ((obj?.type === 'join' || obj?.type === 'screen') && obj.v !== PROTOCOL_VERSION) {
       return this.send(conn, { type: 'error', reason: 'outdated', v: PROTOCOL_VERSION });
@@ -185,7 +206,7 @@ export class Relay {
     const { room } = member;
     if (member.role === 'host') {
       room.host = null;
-      if (room.key === undefined || room.screens.size === 0) return this.end(room);
+      if (room.key === undefined || (room.screens.size === 0 && this.up?.room !== room)) return this.end(room);
       room.ending = setTimeout(() => this.end(room), HOST_BACK_MS);
       room.ending.unref?.();
     } else if (member.role === 'screen') {
@@ -216,6 +237,56 @@ export class Relay {
       this.send(s.conn, { type: 'ended' });
     }
     room.screens.clear();
+    if (this.up?.room === room) this.offline(room, { state: 'off' });
+  }
+
+  private online(conn: Conn, room: Room, on: boolean): void {
+    if (!on) return this.offline(room, { state: 'off' });
+    if (this.up?.room === room) return this.sendHost(room, { type: 'online', ...this.up.state });
+    // Whoever is on the same Wi-Fi can open the game's page, but not this computer to the internet.
+    if (!this.goOnline || !conn.own) return this.sendHost(room, { type: 'online', state: 'off', why: this.goOnline ? 'elsewhere' : 'dev' });
+    if (this.up) this.offline(this.up.room, { state: 'off', why: 'ended' });
+    const up: NonNullable<typeof this.up> = { room, state: { state: 'starting' }, stop: () => {} };
+    this.up = up;
+    this.sendHost(room, { type: 'online', ...up.state });
+    const going = this.goOnline(room.code, (s) => {
+      if (this.up !== up) return;
+      if (s.state === 'off') return this.offline(room, s);
+      up.state = s;
+      this.sendHost(room, { type: 'online', ...s });
+    });
+    if (this.up === up) up.stop = going.stop;
+    else going.stop();
+  }
+
+  /** Friends elsewhere are told that it is over; everyone at home goes on. */
+  private offline(room: Room, s: OnlineState): void {
+    const up = this.up?.room === room ? this.up : null;
+    if (up) this.up = null;
+    for (const [clientId, p] of room.phones) {
+      if (p.conn.guest === undefined) continue;
+      this.members.delete(p.conn.id);
+      room.phones.delete(clientId);
+      this.send(p.conn, { type: 'error', reason: 'hostLeft' });
+      this.sendHost(room, { type: 'phoneLeft', clientId });
+    }
+    for (const screen of room.screens.values()) {
+      if (!screen.guest) continue;
+      room.screens.delete(screen.id);
+      this.screenCodes.delete(screen.code);
+      if (!screen.conn) continue;
+      this.members.delete(screen.conn.id);
+      this.send(screen.conn, { type: 'ended' });
+      this.sendHost(room, { type: 'screenLeft', screen: screen.id });
+    }
+    up?.stop();
+    this.sendHost(room, { type: 'online', ...s });
+  }
+
+  /** The server stops. */
+  close(): void {
+    this.up?.stop();
+    this.up = null;
   }
 
   private newCode(): string {
@@ -250,12 +321,13 @@ export class Relay {
       if (!s.conn) this.sendHost(room, { type: 'screenLeft', screen: s.id }); // its phones may still be there
     }
     for (const [clientId, p] of room.phones) this.tellPhone(room, clientId, p);
+    if (this.up?.room === room) this.sendHost(room, { type: 'online', ...this.up.state });
     return true;
   }
 
   private joinScreen(conn: Conn, m: ScreenJoin): void {
     const room = this.rooms.get(m.room);
-    if (!room) return this.send(conn, { type: 'error', reason: 'noRoom' });
+    if (!room || !mayCome(conn, room)) return this.noRoom(conn);
     let screen = room.screens.get(m.id);
     if (!screen) {
       if (room.screens.size >= MAX_SCREENS) {
@@ -264,7 +336,7 @@ export class Relay {
         room.screens.delete(gone.id);
         this.screenCodes.delete(gone.code);
       }
-      screen = { id: m.id, code: this.newCode(), conn: null, slow: false };
+      screen = { id: m.id, code: this.newCode(), conn: null, slow: false, guest: false };
       room.screens.set(m.id, screen);
       this.screenCodes.set(screen.code, { room, screen });
     }
@@ -275,6 +347,7 @@ export class Relay {
     }
     screen.conn = conn;
     screen.slow = m.slow === true;
+    screen.guest = conn.guest !== undefined;
     this.members.set(conn.id, { room, role: 'screen', id: m.id });
     if (screen.slow) this.slowDown(conn);
     this.send(conn, { type: 'screenJoined', room: screen.code });
@@ -289,7 +362,7 @@ export class Relay {
   private join(conn: Conn, code: string, name: string, clientId: string, device?: Device): void {
     const at = this.screenCodes.get(code);
     const room = at?.room ?? this.rooms.get(code);
-    if (!room) return this.send(conn, { type: 'error', reason: 'noRoom' });
+    if (!room || !mayCome(conn, room)) return this.noRoom(conn);
     const existing = room.phones.get(clientId);
     if (!existing && room.phones.size >= this.maxPhones) {
       return this.send(conn, { type: 'error', reason: 'full' });
@@ -405,6 +478,11 @@ export class Relay {
 
   private sendHost(room: Room, msg: ServerToHost): void {
     if (room.host) this.send(room.host, msg);
+  }
+
+  private noRoom(conn: Conn): void {
+    this.send(conn, { type: 'error', reason: 'noRoom' });
+    if (conn.guest !== undefined) conn.close(); // no trying one code after the other
   }
 
   private bad(conn: Conn): void {

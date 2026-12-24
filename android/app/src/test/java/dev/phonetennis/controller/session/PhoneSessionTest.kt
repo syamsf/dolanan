@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,6 +64,40 @@ class PhoneSessionTest {
         c.sockets[0].listener.onOpen()
         assertEquals(listOf(encode(PhoneMsg.Join(PROTOCOL_VERSION, "ABCD", "Ann", "cid-1"))), c.sockets[0].sent)
         assertTrue(c.sockets[0].sent[0].contains("\"v\":4"))
+    }
+
+    @Test fun aGameOverTheInternetIsJoinedSafelyWithItsKey() = runTest {
+        val (s, c) = make()
+        s.join(JoinTarget("a.trycloudflare.com", 443, "ABCD", "0123456789abcdef"), "Ann", "cid-1", null)
+        assertEquals("wss://a.trycloudflare.com:443/ws?key=0123456789abcdef", c.sockets[0].url)
+        c.sockets[0].listener.onClosed()
+        assertEquals(UiState.Reconnecting("a.trycloudflare.com:443", unreachable = false, online = true), s.ui.value)
+    }
+
+    @Test fun aGameOverTheInternetThatStaysAwayIsGivenUp() = runTest {
+        val c = FakeConnector()
+        var now = 0.0
+        val s = PhoneSession(c, { now }, backgroundScope)
+        for ((key, gone) in listOf("0123456789abcdef" to true, null to false)) {
+            now = 0.0
+            s.join(JoinTarget("a.example", 443, "ABCD", key), "Ann", "cid-1", cal)
+            c.sockets.last().listener.onOpen()
+            c.sockets.last().listener.onMessage(joined())
+            c.sockets.last().listener.onClosed()
+            assertFalse((s.ui.value as UiState.Reconnecting).unreachable)
+            now = GONE_MS
+            advanceTimeBy(10_000); runCurrent()
+            c.sockets.last().listener.onClosed()
+            assertEquals(gone, (s.ui.value as UiState.Reconnecting).unreachable)
+        }
+    }
+
+    @Test fun anAddressThatCannotBeIsSaidNotThrown() = runTest {
+        val s = PhoneSession(object : WsConnector {
+            override fun connect(url: String, listener: WsListener): WsHandle = throw IllegalArgumentException("Invalid URL host")
+        }, { 0.0 }, backgroundScope)
+        s.join(target, "Ann", "cid-1", null)
+        assertTrue(s.ui.value is UiState.Fatal)
     }
 
     @Test fun joinSaysWhatThePhoneIs() = runTest {

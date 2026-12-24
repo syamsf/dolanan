@@ -116,7 +116,7 @@ class PhoneSession(
         generation++
         val gen = generation
         open = false
-        socket = connector.connect("ws://${t.host}:${t.port}/ws", object : WsListener {
+        val listener = object : WsListener {
             override fun onOpen() = synchronized(lock) {
                 if (gen != generation) return@synchronized
                 open = true
@@ -129,7 +129,12 @@ class PhoneSession(
             override fun onClosed() = synchronized(lock) {
                 if (gen == generation) droppedLocked()
             }
-        })
+        }
+        try {
+            socket = connector.connect(t.socketUrl, listener)
+        } catch (_: IllegalArgumentException) { // an address no one can have
+            fatalLocked("That address doesn't work")
+        }
     }
 
     private fun droppedLocked() {
@@ -137,12 +142,15 @@ class PhoneSession(
         if (_ui.value is UiState.Fatal) return
         val t = target ?: return
         failedTries++
-        _ui.value = UiState.Reconnecting(
-            address = "${t.host}:${t.port}",
-            unreachable = !everJoined && failedTries >= UNREACHABLE_AFTER,
-        )
         val now = clockMs()
         val dropAt = dropAtMs ?: now.also { dropAtMs = it }
+        val online = t.key != null
+        _ui.value = UiState.Reconnecting(
+            address = "${t.host}:${t.port}",
+            // Online the address dies with the game, and nobody can say so any more.
+            unreachable = (!everJoined && failedTries >= UNREACHABLE_AFTER) || (online && now - dropAt >= GONE_MS),
+            online = online,
+        )
         val wait = reconnectDelayMs((now - dropAt).toLong())
         retryJob = scope.launch {
             delay(wait)

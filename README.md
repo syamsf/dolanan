@@ -8,14 +8,17 @@ is the bow. Up to four people can play, and the AI fills any empty spot (in bowl
 ## Requirements
 
 - Node 24
-- The laptop and the phones on the same Wi-Fi network
+- The laptop and the phones on the same Wi-Fi network (friends elsewhere: see Playing online)
 
 ## Run it
 
 ```
 npm install
-npm run dev
+npm start
 ```
+
+This builds the game, which takes some seconds, and starts it. Ctrl+C stops it. While you change the code, use
+`npm run dev` instead: it shows changes at once, but cannot be played online.
 
 The terminal prints a `Network` URL such as `http://192.168.1.20:5173/`. Open that URL in a
 browser on the laptop. It is plain http, so there is no certificate warning.
@@ -208,7 +211,43 @@ Up to three more screens can join.
 To feel what a friend over the internet will feel, add `&line=slow` to the address on the other screen. It
 makes that screen and its phones as late as a real internet line.
 
-This is for your own Wi-Fi only. Never put `npm run dev` on the internet: it can show the files of this folder.
+## Playing online
+
+A friend can play from their own home, on their own computer or TV, with their own Android phone.
+
+1. Start the game with `npm start` and open the lobby **on the laptop itself**.
+2. Press **Play online**. After about 20 seconds there is a link. Send it to your friend.
+3. Your friend opens the link in a browser and presses Start. Their screen shows a code of its own.
+4. They scan that code with their phone (the app can also be downloaded from the big screen's page) and tap **Open Dolanan**, then **Join** in the app. The page also offers the app to
+   download; it must be version 1.7 or newer.
+5. You choose the sport and press Start match.
+
+This needs the free program `cloudflared` on the laptop, and no account:
+[how to get it](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/). Your friend installs only the app.
+
+- **The link is new each time.** It ends when you press **Stop**, when you stop the game, or when the lobby's page has been closed for a minute.
+- **Whoever has the link can join**, so send it only to the people you play with. Up to three screens and four phones in all.
+- **What the internet can reach:** the game's page, the app, and a seat in this one game. Not your files, not the database, and not
+  other games. Cloudflare carries the traffic and could read it: names, swings and positions.
+- **What is kept:** the match goes into your own database as always, with your friend's name and phone model.
+- **A slow line:** the ball stands still for a moment while your friend's swing is on its way, and their picture is up to 0.3 s late.
+  A cable or a place near the Wi-Fi helps, on both ends.
+
+### Your own address
+
+If you have a Cloudflare tunnel of your own on this laptop, the game can use it instead. The link then always starts with the
+same address, is ready in a few seconds, and still ends with a new key each time.
+
+1. In the Cloudflare dashboard, under **Networking** > **Tunnels**, select your tunnel and add a route of the kind **Published application**.
+   Choose the address, for example `play.example.com`, and as **Service URL** enter `http://localhost:5180`. Not 5173: that is the
+   game at home. Port 5180 only answers while you play online.
+2. Write the address into a file named `.env` in this folder: `ONLINE_URL=https://play.example.com`
+3. Press **Play online**.
+
+Without that line the game makes a new address each time, as above.
+
+Do not put `npm start` or `npm run dev` on the internet yourself, for example with a tunnel of your own to port 5173. They are for
+your home: whoever reaches them has the rights of the host, and `npm run dev` can show the files of this folder.
 
 ## Match data
 

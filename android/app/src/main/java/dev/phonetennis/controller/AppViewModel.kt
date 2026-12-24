@@ -43,6 +43,8 @@ data class JoinForm(
     val address: String = "",
     val room: String = "",
     val name: String = "",
+    /** From the link of a game over the internet; it belongs to [address]. */
+    val key: String? = null,
 )
 
 /** Calibration progress shown on the Setup screen. */
@@ -136,7 +138,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- form ----
 
-    fun setAddress(v: String) { _form.value = _form.value.copy(address = v); _localError.value = null }
+    fun setAddress(v: String) { _form.value = _form.value.copy(address = v, key = null); _localError.value = null }
     fun setRoom(v: String) { _form.value = _form.value.copy(room = v.uppercase().take(4)); _localError.value = null }
     fun setName(v: String) { _form.value = _form.value.copy(name = v.take(MAX_NAME_LENGTH)); _localError.value = null }
 
@@ -154,8 +156,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (name.isEmpty()) return fail("Enter your name")
         _localError.value = null
         prefs.name = name
-        prefs.lastAddress = "${addr.first}:${addr.second}"
-        session.join(JoinTarget(addr.first, addr.second, room), name, prefs.clientId, prefs.calibration)
+        if (f.key == null) prefs.lastAddress = "${addr.first}:${addr.second}" // one over the internet is new each time
+        session.join(JoinTarget(addr.first, addr.second, room, f.key), name, prefs.clientId, prefs.calibration)
     }
 
     private fun fail(text: String) { _localError.value = text }
@@ -175,11 +177,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         link ?: return
         val t = parseJoinLink(link)
         if (t == null) { _localError.value = "That isn't a Dolanan code"; return }
-        fillAndJoin(t)
+        if (t.key == null) return fillAndJoin(t)
+        // Any website can make such a link, to any server: it is the player who presses Join.
+        session.leave()
+        fill(t)
+        if (_form.value.name.isBlank()) _focusName.value += 1
+    }
+
+    private fun fill(t: JoinTarget) {
+        _localError.value = null
+        _form.value = _form.value.copy(address = "${t.host}:${t.port}", room = t.room ?: "", key = t.key)
     }
 
     private fun fillAndJoin(t: JoinTarget) {
-        _form.value = _form.value.copy(address = "${t.host}:${t.port}", room = t.room ?: "")
+        fill(t)
         if (_form.value.name.isNotBlank() && t.room != null) join() else _focusName.value += 1
     }
 

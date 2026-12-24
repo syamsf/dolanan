@@ -270,6 +270,15 @@
       }
     },
     {
+      "name": "aim with its time",
+      "json": {
+        "type": "aim",
+        "move": 1,
+        "turn": 0,
+        "t": 1234.5
+      }
+    },
+    {
       "name": "arm half back",
       "json": {
         "type": "arm",

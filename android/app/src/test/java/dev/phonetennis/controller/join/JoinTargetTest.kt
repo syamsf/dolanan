@@ -29,10 +29,27 @@ class JoinTargetTest {
         )
     }
 
+    private val key = "abcDEF_-0123456789012345"
+
+    @Test
+    fun linksOverTheInternet() {
+        val t = JoinTarget("a-b-c.trycloudflare.com", 443, "ABCD", key)
+        assertEquals(t, parseJoinLink("https://a-b-c.trycloudflare.com/join?room=ABCD&key=$key"))
+        assertEquals(t, parseJoinLink("phonetennis://online?host=a-b-c.trycloudflare.com&port=443&room=ABCD&key=$key"))
+        assertEquals("wss://a-b-c.trycloudflare.com:443/ws?key=$key", t.socketUrl)
+        assertEquals("ws://10.0.0.5:5173/ws", JoinTarget("10.0.0.5", 5173, "ABCD").socketUrl)
+    }
+
     @Test
     fun badLinksRejected() {
         val bad = listOf(
             "https://192.168.1.20:5173/join?room=ABCD",
+            "phonetennis://online?host=a..b&port=443&room=ABCD&key=$key",
+            "phonetennis://join?host=..&port=5173&room=ABCD",
+            "phonetennis://join?host=${"a".repeat(64)}.com&port=5173&room=ABCD",
+            "https://a.trycloudflare.com/join?room=ABCD&key=short",
+            "https://a.trycloudflare.com/join?room=ABCD&key=abcDEF%260123456789012345",
+            "phonetennis://online?host=a.trycloudflare.com&port=443&room=ABCD",
             "http://192.168.1.20:0/join?room=ABCD",
             "http://192.168.1.20:70000/join?room=ABCD",
             "http://example.com:5173/other",

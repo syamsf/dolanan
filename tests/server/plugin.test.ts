@@ -5,8 +5,10 @@ import { connect, type AddressInfo } from 'node:net';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MAX_CALIBRATION_FILES, calibrationFileName, openStore, originAllowed, relayPlugin, writeCalibrationFile } from '../../server/plugin';
+import { MAX_CALIBRATION_FILES, calibrationFileName, openStore, relayPlugin, writeCalibrationFile } from '../../server/plugin';
+import { fromHome, originAllowed } from '../../server/live';
 import { CalibrationFullError } from '../../server/relay';
+import { talk } from './ws.ts';
 
 function open(url: string, origin?: string): Promise<{ ws: WebSocket; next: () => Promise<any> }> {
   return new Promise((resolve, reject) => {
@@ -69,6 +71,7 @@ describe('relayPlugin', () => {
       ws.on('error', () => {});
     });
     expect(status).toBe(403);
+    await expect(talk(`ws://127.0.0.1:${port}/ws`, { host: `evil.example:${port}`, origin: `http://evil.example:${port}` })).rejects.toThrow('403');
     const same = await open(`ws://127.0.0.1:${port}/ws`, `http://127.0.0.1:${port}`);
     sockets.push(same.ws);
     same.ws.send(JSON.stringify({ type: 'host' }));
@@ -236,6 +239,16 @@ describe('originAllowed', () => {
     expect(originAllowed('null', '192.168.1.5:5173')).toBe(false);
     expect(originAllowed('', '192.168.1.5:5173')).toBe(false);
     expect(originAllowed('http://192.168.1.5:5173', undefined)).toBe(false);
+  });
+});
+
+describe('fromHome', () => {
+  it('takes the addresses and names of a home network', () => {
+    for (const host of ['localhost:5173', '127.0.0.1:5173', '192.168.1.5:5173', '192.168.1.5', '[::1]:5173', 'laptop.local:5173', 'laptop:5173']) expect(fromHome({ host }), host).toBe(true);
+  });
+  it('refuses a name from the internet, and whatever a tunnel or a proxy passes on', () => {
+    for (const host of [undefined, '', 'evil.example', 'evil.example:5173', 'a-b.trycloudflare.com', '127.0.0.1.evil.example', '127.0.0.1.nip.io:5173', 'local.evil.example']) expect(fromHome({ host }), String(host)).toBe(false);
+    for (const h of ['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'forwarded']) expect(fromHome({ host: 'localhost:5173', [h]: '1.2.3.4' }), h).toBe(false);
   });
 });
 

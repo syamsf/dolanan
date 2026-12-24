@@ -105,14 +105,14 @@ link has ended and offers a new one. If `cloudflared` is missing, it says how to
 
 ### The door
 
-It serves only: the built page and its files, from a list made when it opens; the join page; the app to download; and the
-live connection, `/ws`, with the right key. Anything else is "not found".
+It serves only: the built page and its files, from a list made when it opens; the app to download; and, with the
+right key, the join page and the live connection, `/ws`. Anything else is "not found".
 
 Someone who comes through the door can only be a friend's **screen** or a **phone**. They cannot make a room, save, or
 read anything from the database. Those stay with the page on the laptop.
 
-Limits: 12 live connections; 4 KB a message; 200 messages a second from each; after 20 wrong keys the door refuses new
-connections for a minute. At most 3 friends' screens and, as today, 4 phones.
+Limits: 12 live connections; 4 KB a message; 200 messages a second from each. Wrong keys are only
+refused: the key cannot be guessed, and a pause would shut friends out whenever someone opens a broken link. At most 3 friends' screens and, as today, 4 phones.
 
 Cloudflare carries the traffic and could read it: names, swings and positions. As at home, matches are stored in your
 database with the name and phone model of everyone who played; the friend's join page says so in one line.

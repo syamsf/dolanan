@@ -8,13 +8,17 @@ export interface JoinPageOptions {
   port: number;
   room: string | null;
   apk: boolean;
+  /** For a friend who comes over the internet. */
+  key?: string;
 }
 
 /** The page a phone lands on from the QR code: opens the app, or points at the APK download. */
 export function joinPageHtml(o: JoinPageOptions): string {
-  const apkUrl = `http://${o.host}:${o.port}/dolanan.apk`;
+  const online = o.key !== undefined;
+  const apkUrl = online ? `https://${o.host}${o.port === 443 ? '' : `:${o.port}`}/dolanan.apk` : `http://${o.host}:${o.port}/dolanan.apk`;
+  // An app from before 1.7 does not know `online`: its phone goes on to the download.
   const intent = o.room
-    ? `intent://join?host=${o.host}&port=${o.port}&room=${o.room}#Intent;scheme=phonetennis;package=dev.phonetennis.controller;S.browser_fallback_url=${encodeURIComponent(apkUrl)};end`
+    ? `intent://${online ? 'online' : 'join'}?host=${o.host}&port=${o.port}&room=${o.room}${online ? `&key=${o.key}` : ''}#Intent;scheme=phonetennis;package=dev.phonetennis.controller;S.browser_fallback_url=${encodeURIComponent(apkUrl)};end`
     : null;
   const roomBlock = o.room
     ? `<p class="label">Room</p><p class="room">${esc(o.room)}</p>
@@ -23,6 +27,10 @@ export function joinPageHtml(o: JoinPageOptions): string {
   const apkBlock = o.apk
     ? '<a class="btn" href="/dolanan.apk">Download the app</a>'
     : '<p class="note">APK not built yet — run npm run apk</p>';
+  const onlineBlock = online
+    ? `<p class="note">You need version 1.7 of the app or newer. If the app does not open, download it here and scan the code again.</p>
+    <p class="note">The match is kept on your friend's computer, with your name and the model of your phone.</p>`
+    : '';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -37,13 +45,13 @@ export function joinPageHtml(o: JoinPageOptions): string {
   .room { font-size: 56px; font-weight: 700; letter-spacing: .15em; margin: 4px 0 24px; }
   .btn { display: block; margin: 12px auto; max-width: 320px; padding: 16px; border-radius: 12px; background: #24435f; color: #fff; text-decoration: none; font-size: 18px; }
   .btn.primary { background: #2ea043; }
-  .note { opacity: .7; }
+  .note { opacity: .7; max-width: 340px; margin-left: auto; margin-right: auto; }
 </style>
 </head>
 <body>
 <h1 aria-label="Dolanan">${wordmarkHtml()}</h1>
 ${roomBlock}
-${apkBlock}
+${apkBlock}${onlineBlock && `\n${onlineBlock}`}
 </body>
 </html>
 `;

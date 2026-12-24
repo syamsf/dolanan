@@ -1,5 +1,6 @@
 package dev.phonetennis.controller.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,7 +84,7 @@ private fun AimButtons(send: (PhoneMsg) -> Unit) {
     fun aim(m: Int, t: Int) {
         move = m
         turn = t
-        send(PhoneMsg.Aim(m, t))
+        send(PhoneMsg.Aim(m, t, SystemClock.elapsedRealtimeNanos() / 1e6))
     }
     AimRow("Move", "\u25C0", "\u25B6") { aim(it, turn) }
     AimRow("Turn", "\u21B6", "\u21B7") { aim(move, it) }

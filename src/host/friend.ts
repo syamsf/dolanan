@@ -23,6 +23,10 @@ const ERRORS = {
   outdated: 'This page is not the same version as the game. Reload it.', badMessage: 'Something went wrong. Reload the page.',
   replaced: 'This screen was opened again in another tab. Go on there, or reload this page.',
 } as const;
+const ENDS = {
+  noEntry: 'This link is not complete, or the game has ended. Ask for a new link.',
+  gone: 'The game has probably ended. Ask for a new link.',
+} as const;
 
 let game: Game = GAMES[0]!;
 await loadFont(); // the scenes draw words with it, once, when they are built
@@ -41,7 +45,8 @@ let loading: string | null = null;
 let panel: 'title' | 'lobby' | 'results' | 'message' | null = 'title';
 let lost = false;
 let screenDelay = loadScreenDelay(() => localStorage);
-const code = new JoinCode(lobby);
+const key = params.get('key');
+const code = new JoinCode(lobby, key);
 
 const lobbyUi = friendView((ms) => {
   screenDelay = screenDelayMs(ms);
@@ -55,7 +60,11 @@ const hostNow = (now: number): number | null => {
   return off === null ? null : now + off;
 };
 
-const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('screen'), slow: params.get('line') === 'slow' }, onMessage, () => { lost = true; });
+const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('screen'), slow: params.get('line') === 'slow', key }, onMessage, (end) => {
+  lost = true;
+  if (end) stop(ENDS[end]);
+  else lobby();
+});
 
 show(titleView(() => {
   display.sfx.unlock();
@@ -70,7 +79,8 @@ function message(text: string): void {
 }
 
 function lobby(): void {
-  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: code.url, qr: code.qr, players: about?.players ?? [], line: about?.line ?? '', screenDelay });
+  // The address with the key is too long to type: the picture is enough.
+  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], line: about?.line ?? '', screenDelay, lost });
 }
 
 function tell(): void {

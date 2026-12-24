@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, teamNames, viewsFor,
+  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, teamNames, viewsFor,
   mayStart, modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
@@ -20,6 +20,9 @@ describe('joinUrl', () => {
   });
   it('falls back to the hostname without a LAN IP', () => {
     expect(joinUrl(null, 'laptop.local', '5173', 'ABCD')).toBe('http://laptop.local:5173/join?room=ABCD');
+  });
+  it('leads a friend’s phone to the address their page has, with the key', () => {
+    expect(onlineJoinUrl('https://a-b.trycloudflare.com', 'KEY_1-x', 'SCRA')).toBe('https://a-b.trycloudflare.com/join?room=SCRA&key=KEY_1-x');
   });
   it('omits the colon when the page has no explicit port', () => {
     expect(joinUrl('10.0.0.2', 'localhost', '', 'ABCD')).toBe('http://10.0.0.2/join?room=ABCD');

@@ -4,6 +4,8 @@ import { CalibrationFullError, HOST_BACK_MS, Relay, SAVE_INTERVAL_MS, makeRoomCo
 import type { Store } from '../../server/db';
 
 class FakeConn implements Conn {
+  guest?: string;
+  own = true;
   sent: any[] = [];
   closed = false;
   constructor(public id: string) {}
@@ -707,5 +709,149 @@ describe('other screens', () => {
     says(host, { type: 'toPhone', clientId: '*', msg: { type: 'ping', id: 1, h0: 1 } });
     expect(near.last().type).toBe('ping');
     expect(far.last().type).toBe('joined');
+  });
+});
+
+describe('friends over the internet', () => {
+  const KEY = 'a-secret-of-this-page';
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function setup(o: { dev?: boolean } = {}) {
+    const calls: { room: string; tell: (s: any) => void; stopped: number }[] = [];
+    const relay = new Relay({
+      makeCode: makeCodes('HOST', 'AAAA', 'BBBB', 'CCCC', 'DDDD'),
+      ...(o.dev ? {} : { online: (room: string, tell: (s: any) => void) => { const c = { room, tell, stopped: 0 }; calls.push(c); return { stop: () => { c.stopped++; } }; } }),
+    });
+    const says = (c: Conn, m: object): void => relay.onMessage(c, JSON.stringify(m));
+    let n = 0;
+    const conn = (guest?: string): FakeConn => { const c = new FakeConn(`n${++n}`); if (guest) { c.guest = guest; c.own = false; } return c; };
+    const host = conn();
+    says(host, { type: 'host', key: KEY });
+    const screen = (guest: string | undefined, id: string, code = 'HOST'): FakeConn => { const c = conn(guest); says(c, { type: 'screen', v: 4, room: code, id }); return c; };
+    const phone = (guest: string | undefined, code: string, id: string): FakeConn => { const c = conn(guest); join(relay, c, code, id); return c; };
+    return { relay, calls, says, conn, host, screen, phone };
+  }
+  const on = (s: ReturnType<typeof setup>): void => { s.says(s.host, { type: 'online', on: true }); s.calls.at(-1)!.tell({ state: 'on', url: 'https://x' }); };
+
+  it('a guest cannot be a host, whatever it says', () => {
+    const s = setup();
+    on(s);
+    const all = [
+      { type: 'host' }, { type: 'host', key: KEY }, { type: 'online', on: true }, { type: 'online', on: false }, { type: 'toPhone', clientId: '*', msg: { type: 'ping', id: 1, h0: 1 } },
+      { type: 'toScreen', screen: 'tv', msg: {} }, { type: 'saveCalibration', game: 'tennis', data: {} }, { type: 'loadAim', game: 'tennis', phoneId: 'c1' },
+      { type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: null }, { type: 'saveMatch' },
+    ];
+    const first = s.conn('HOST');
+    const tv = s.screen('HOST', 'tv');
+    const p = s.phone('HOST', 'AAAA', 'c1');
+    const before = s.host.sent.length;
+    for (const m of all) {
+      for (const c of [first, tv, p]) {
+        s.says(c, m);
+        expect(c.last()).toEqual({ type: 'error', reason: 'badMessage' });
+      }
+    }
+    expect(s.host.sent.length).toBe(before);
+    expect(s.relay.roomCount()).toBe(1);
+    expect(s.calls[0]!.stopped).toBe(0);
+  });
+
+  it('a guest comes only to the room that is online', () => {
+    const s = setup();
+    const other = s.conn();
+    s.says(other, { type: 'host' });
+    const room = other.last().room;
+    on(s);
+    expect(s.screen('HOST', 'tv', room).last()).toEqual({ type: 'error', reason: 'noRoom' });
+    expect(s.phone('HOST', room, 'c1').last()).toEqual({ type: 'error', reason: 'noRoom' });
+    const code = s.screen(undefined, 'tv2', room).last().room;
+    expect(s.phone('HOST', code, 'c1').last()).toEqual({ type: 'error', reason: 'noRoom' });
+    const tv = s.screen('HOST', 'tv');
+    expect(tv.last().type).toBe('screenJoined');
+    expect(s.phone('HOST', tv.last().room, 'c1').last().type).toBe('joined');
+  });
+
+  it('only the computer that runs the game can go online, and never in npm run dev', () => {
+    const s = setup();
+    s.host.own = false;
+    s.says(s.host, { type: 'online', on: true });
+    expect(s.host.last()).toEqual({ type: 'online', state: 'off', why: 'elsewhere' });
+    expect(s.calls.length).toBe(0);
+    const d = setup({ dev: true });
+    d.says(d.host, { type: 'online', on: true });
+    expect(d.host.last()).toEqual({ type: 'online', state: 'off', why: 'dev' });
+  });
+
+  it('says how it goes, and is stopped when it has failed', () => {
+    const s = setup();
+    s.says(s.host, { type: 'online', on: true });
+    expect(s.host.last()).toEqual({ type: 'online', state: 'starting' });
+    s.says(s.host, { type: 'online', on: true });
+    expect(s.calls.length).toBe(1);
+    expect(s.calls[0]!.room).toBe('HOST');
+    s.calls[0]!.tell({ state: 'on', url: 'https://x' });
+    expect(s.host.last()).toEqual({ type: 'online', state: 'on', url: 'https://x' });
+    s.calls[0]!.tell({ state: 'off', why: 'ended' });
+    expect(s.host.last()).toEqual({ type: 'online', state: 'off', why: 'ended' });
+    expect(s.calls[0]!.stopped).toBe(1);
+    const n = s.host.sent.length;
+    s.calls[0]!.tell({ state: 'on', url: 'https://late' });
+    expect(s.host.sent.length).toBe(n);
+  });
+
+  it('a reload keeps the link, also with nobody there yet, for 60 s', () => {
+    const s = setup();
+    on(s);
+    s.relay.onClose(s.host);
+    vi.advanceTimersByTime(HOST_BACK_MS - 1000);
+    const again = s.conn();
+    s.says(again, { type: 'host', key: KEY });
+    expect(again.sent).toEqual([{ type: 'roomCreated', room: 'HOST' }, { type: 'online', state: 'on', url: 'https://x' }]);
+    expect(s.calls[0]!.stopped).toBe(0);
+    s.relay.onClose(again);
+    vi.advanceTimersByTime(HOST_BACK_MS + 1);
+    expect(s.calls[0]!.stopped).toBe(1);
+    expect(s.relay.roomCount()).toBe(0);
+  });
+
+  it('stop sends guests away and leaves the others', () => {
+    const s = setup();
+    on(s);
+    const [near, far, away] = [s.screen(undefined, 'near'), s.screen('HOST', 'far'), s.screen('HOST', 'away')];
+    const [p1, p2] = [s.phone(undefined, near.last().room, 'c1'), s.phone('HOST', far.last().room, 'c2')];
+    s.relay.onClose(away);
+    s.says(s.host, { type: 'online', on: false });
+    expect(far.last()).toEqual({ type: 'ended' });
+    expect(p2.last()).toEqual({ type: 'error', reason: 'hostLeft' });
+    expect(near.last().type).toBe('screenJoined');
+    expect(p1.last().type).toBe('joined');
+    expect(s.host.sent.slice(-3)).toEqual([{ type: 'phoneLeft', clientId: 'c2' }, { type: 'screenLeft', screen: 'far' }, { type: 'online', state: 'off' }]);
+    expect(s.calls[0]!.stopped).toBe(1);
+    expect(s.phone(undefined, 'BBBB', 'c3').last().type).toBe('error');
+  });
+
+  it('nobody slips in while the door closes', () => {
+    const s = setup();
+    on(s);
+    const late = s.conn('HOST');
+    s.says(s.host, { type: 'online', on: false });
+    const n = s.host.sent.length;
+    join(s.relay, late, 'HOST', 'c1');
+    s.says(late, { type: 'screen', v: 4, room: 'HOST', id: 'tv' });
+    expect(s.host.sent.length).toBe(n);
+    expect(late.sent).toEqual([]);
+  });
+
+  it('another page that goes online takes over, and closing the server stops it', () => {
+    const s = setup();
+    on(s);
+    const other = s.conn();
+    s.says(other, { type: 'host' });
+    s.says(other, { type: 'online', on: true });
+    expect(s.host.last()).toEqual({ type: 'online', state: 'off', why: 'ended' });
+    expect(s.calls.map((c) => c.stopped)).toEqual([1, 0]);
+    s.relay.close();
+    expect(s.calls.map((c) => c.stopped)).toEqual([1, 1]);
   });
 });

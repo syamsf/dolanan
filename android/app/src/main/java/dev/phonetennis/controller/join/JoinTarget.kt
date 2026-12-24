@@ -2,13 +2,19 @@ package dev.phonetennis.controller.join
 
 import java.net.URI
 
-data class JoinTarget(val host: String, val port: Int, val room: String?)
+/** [key] is in the link of a game that is reached over the internet, which is always a safe connection. */
+data class JoinTarget(val host: String, val port: Int, val room: String?, val key: String? = null) {
+    val socketUrl: String
+        get() = if (key == null) "ws://$host:$port/ws" else "wss://$host:$port/ws?key=$key"
+}
 
 /** Same cap as the host (protocol.ts truncates names to 12). */
 const val MAX_NAME_LENGTH = 12
 
 private val ROOM = Regex("^[A-Z]{4}$")
-private val HOST = Regex("^[A-Za-z0-9.-]+$")
+private const val LABEL = "[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+private val HOST = Regex("^(?=.{1,253}$)$LABEL(\\.$LABEL)*$")
+private val KEY = Regex("^[A-Za-z0-9_-]{16,64}$")
 
 fun normalizeRoom(text: String): String? =
     text.trim().uppercase().takeIf { ROOM.matches(it) }
@@ -36,25 +42,28 @@ private fun query(uri: URI): Map<String, String>? = try {
     null
 }
 
+private fun key(q: Map<String, String>): String? = q["key"]?.takeIf { KEY.matches(it) }
+
 fun parseJoinLink(text: String): JoinTarget? {
     val uri = try { URI(text.trim()) } catch (_: java.net.URISyntaxException) { return null }
     val scheme = uri.scheme
-    if (scheme != "http" && scheme != "phonetennis") return null
     val q = query(uri) ?: return null
     return when (scheme) {
-        "http" -> {
+        "http", "https" -> {
+            val online = scheme == "https"
             val host = uri.host ?: return null
-            val port = if (uri.port == -1) 80 else uri.port
+            val port = if (uri.port != -1) uri.port else if (online) 443 else 80
             if (port !in 1..65535 || uri.path != "/join" || !HOST.matches(host)) return null
             val room = normalizeRoom(q["room"] ?: return null) ?: return null
-            JoinTarget(host, port, room)
+            JoinTarget(host, port, room, if (online) key(q) ?: return null else null)
         }
         "phonetennis" -> {
-            if (uri.host != "join") return null
+            val online = uri.host == "online"
+            if (!online && uri.host != "join") return null
             val host = q["host"]?.takeIf { HOST.matches(it) } ?: return null
             val port = validPort(q["port"] ?: return null) ?: return null
             val room = normalizeRoom(q["room"] ?: return null) ?: return null
-            JoinTarget(host, port, room)
+            JoinTarget(host, port, room, if (online) key(q) ?: return null else null)
         }
         else -> null
     }

@@ -74,9 +74,9 @@ sealed interface PhoneMsg {
     @Serializable @SerialName("pickTeam")
     data class PickTeam(val team: Int) : PhoneMsg
 
-    /** Step aside and turn, + = right, until the next one. */
+    /** Step aside and turn, + = right, until the next one; [t] is when. */
     @Serializable @SerialName("aim")
-    data class Aim(val move: Int, val turn: Int) : PhoneMsg
+    data class Aim(val move: Int, val turn: Int, val t: Double? = null) : PhoneMsg
 
     /** While the throw button is held, how far the arm is: 0 ready, 1 fully back, then towards 2 swinging forward; null = let go. */
     @Serializable @SerialName("arm")
