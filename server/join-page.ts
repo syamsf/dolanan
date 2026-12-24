@@ -10,23 +10,23 @@ export interface JoinPageOptions {
 
 /** The page a phone lands on from the QR code: opens the app, or points at the APK download. */
 export function joinPageHtml(o: JoinPageOptions): string {
-  const apkUrl = `http://${o.host}:${o.port}/phone-tennis.apk`;
+  const apkUrl = `http://${o.host}:${o.port}/dolanan.apk`;
   const intent = o.room
     ? `intent://join?host=${o.host}&port=${o.port}&room=${o.room}#Intent;scheme=phonetennis;package=dev.phonetennis.controller;S.browser_fallback_url=${encodeURIComponent(apkUrl)};end`
     : null;
   const roomBlock = o.room
     ? `<p class="label">Room</p><p class="room">${esc(o.room)}</p>
-    <a class="btn primary" href="${esc(intent!)}">Open Phone Tennis</a>`
+    <a class="btn primary" href="${esc(intent!)}">Open Dolanan</a>`
     : '<p>Ask for the room code on the big screen</p>';
   const apkBlock = o.apk
-    ? '<a class="btn" href="/phone-tennis.apk">Download the app</a>'
+    ? '<a class="btn" href="/dolanan.apk">Download the app</a>'
     : '<p class="note">APK not built yet — run npm run apk</p>';
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phone Tennis</title>
+<title>Dolanan</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #0b1b2b; color: #fff; margin: 0; padding: 24px; text-align: center; }
   h1 { margin-top: 32px; }
@@ -38,7 +38,7 @@ export function joinPageHtml(o: JoinPageOptions): string {
 </style>
 </head>
 <body>
-<h1>Phone Tennis</h1>
+<h1>Dolanan</h1>
 ${roomBlock}
 ${apkBlock}
 </body>

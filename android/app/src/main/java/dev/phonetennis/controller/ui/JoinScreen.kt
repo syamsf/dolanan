@@ -38,7 +38,7 @@ fun JoinScreen(vm: AppViewModel, serverError: String?) {
     LaunchedEffect(focus) { if (focus > 0) nameFocus.requestFocus() }
 
     Screen {
-        Text("Phone Tennis", style = MaterialTheme.typography.headlineLarge, color = Ball)
+        Text("Dolanan", style = MaterialTheme.typography.headlineLarge, color = Ball)
         OutlinedButton(onClick = { vm.scan(context) }, modifier = Modifier.fillMaxWidth()) {
             Text("Scan code")
         }

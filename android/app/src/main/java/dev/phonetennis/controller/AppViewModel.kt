@@ -141,7 +141,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             context,
             onResult = { raw ->
                 val t = parseJoinLink(raw)
-                if (t == null) _localError.value = "That isn't a Phone Tennis code" else fillAndJoin(t)
+                if (t == null) _localError.value = "That isn't a Dolanan code" else fillAndJoin(t)
             },
             onUnavailable = { _localError.value = "Scanner isn't available on this phone — enter the address and room by hand" },
         )
@@ -150,7 +150,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun handleLink(link: String?) {
         link ?: return
         val t = parseJoinLink(link)
-        if (t == null) { _localError.value = "That isn't a Phone Tennis code"; return }
+        if (t == null) { _localError.value = "That isn't a Dolanan code"; return }
         fillAndJoin(t)
     }
 

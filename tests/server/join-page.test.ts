@@ -4,14 +4,16 @@ import { joinPageHtml } from '../../server/join-page';
 describe('joinPageHtml', () => {
   it('has the intent link with an APK fallback for a valid room', () => {
     const html = joinPageHtml({ host: '192.168.1.20', port: 5173, room: 'ABCD', apk: true });
-    const fallback = encodeURIComponent('http://192.168.1.20:5173/phone-tennis.apk');
+    const fallback = encodeURIComponent('http://192.168.1.20:5173/dolanan.apk');
     expect(html).toContain(
       `intent://join?host=192.168.1.20&amp;port=5173&amp;room=ABCD#Intent;scheme=phonetennis;package=dev.phonetennis.controller;S.browser_fallback_url=${fallback};end`,
     );
-    expect(html).toContain('Open Phone Tennis');
+    expect(html).toContain('Open Dolanan');
+    expect(html).toContain('<title>Dolanan</title>');
+    expect(html).toContain('<h1>Dolanan</h1>');
     expect(html).toContain('ABCD');
     expect(html).toContain('Download the app');
-    expect(html).toContain('/phone-tennis.apk');
+    expect(html).toContain('/dolanan.apk');
   });
   it('says the APK is not built when apk is false', () => {
     const html = joinPageHtml({ host: '192.168.1.20', port: 5173, room: 'ABCD', apk: false });

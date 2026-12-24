@@ -58,7 +58,7 @@ const dot = (c: LatencyColor): HTMLElement => el('span', `dot dot-${c}`);
 
 export function titleView(onStart: () => void): HTMLElement {
   return el('div', 'panel title', '', [
-    el('h1', '', 'Phone Games'),
+    el('h1', '', 'Dolanan'),
     el('p', 'note', 'Your phone is the racket. Up to four players on one big screen.'),
     button('Start', onStart, 'btn primary big'),
   ]);

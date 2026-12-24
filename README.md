@@ -1,4 +1,4 @@
-# Phone Games
+# Dolanan
 
 Tennis and badminton games that run in the browser on your laptop. Phones are the rackets:
 swing your phone and the player on screen swings. Up to four people can play, and the AI fills any empty
@@ -158,7 +158,7 @@ You need a JDK 17 or newer and the Android SDK.
 
 ```
 npm run apk:keygen   # once: creates the signing key
-npm run apk          # builds dist-apk/phone-tennis.apk
+npm run apk          # builds dist-apk/dolanan.apk
 ```
 
 `npm run apk:keygen` creates `~/.config/phone-tennis/release.jks`. **Back that file up.**
@@ -171,7 +171,7 @@ could install a new version. Never commit it; its passwords live in the git-igno
 ### Install it on a phone
 
 Scan the lobby QR code with the camera. It opens the `/join` page on the laptop: tap
-**Download the app**, or send the `dist-apk/phone-tennis.apk` file to your friends another
+**Download the app**, or send the `dist-apk/dolanan.apk` file to your friends another
 way. The first time, Android asks you to allow installing unknown apps for the browser (or
 file manager) you used. Allow it once and install.
 
@@ -179,7 +179,7 @@ file manager) you used. Allow it once and install.
 
 Pick one:
 
-- Scan the lobby QR code with the phone camera, then tap **Open Phone Tennis** on the page.
+- Scan the lobby QR code with the phone camera, then tap **Open Dolanan** on the page.
 - Open the app and tap **Scan code** to use its built-in scanner.
 - Type the laptop address (for example `192.168.1.5:5173`) and the room code into the app,
   add your name and tap **Join**.

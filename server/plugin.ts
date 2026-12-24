@@ -104,7 +104,7 @@ const HOST_RE = /^[A-Za-z0-9.-]+(?::(\d{1,5}))?$/;
 
 /** The HTTP routes shared by the dev and preview servers. */
 function addRoutes(middlewares: Connect.Server, root: string): void {
-  const apkPath = join(root, 'dist-apk', 'phone-tennis.apk');
+  const apkPath = join(root, 'dist-apk', 'dolanan.apk');
   const apkExists = (): boolean => {
     try { return statSync(apkPath).isFile(); } catch { return false; }
   };
@@ -132,7 +132,7 @@ function addRoutes(middlewares: Connect.Server, root: string): void {
     res.end(joinPageHtml({ host: hostname, port, room, apk: apkExists() }));
   });
 
-  middlewares.use('/phone-tennis.apk', (req, res, next) => {
+  middlewares.use('/dolanan.apk', (req, res, next) => {
     if (req.method !== 'GET') return next();
     if (!apkExists()) {
       res.statusCode = 404;
@@ -141,7 +141,7 @@ function addRoutes(middlewares: Connect.Server, root: string): void {
       return;
     }
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', 'attachment; filename="phone-tennis.apk"');
+    res.setHeader('Content-Disposition', 'attachment; filename="dolanan.apk"');
     res.setHeader('Content-Length', String(statSync(apkPath).size));
     createReadStream(apkPath).on('error', () => res.destroy()).pipe(res);
   });

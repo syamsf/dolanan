@@ -173,7 +173,7 @@ describe('relayPlugin', () => {
     await s.listen();
     try {
       const port = (s.httpServer!.address() as AddressInfo).port;
-      const res = await fetch(`http://127.0.0.1:${port}/phone-tennis.apk`);
+      const res = await fetch(`http://127.0.0.1:${port}/dolanan.apk`);
       expect(res.status).toBe(404);
       expect(await res.text()).toContain('APK not built yet');
     } finally {
@@ -182,11 +182,11 @@ describe('relayPlugin', () => {
     }
   });
 
-  it('streams dist-apk/phone-tennis.apk with the Android package MIME type', async () => {
+  it('streams dist-apk/dolanan.apk with the Android package MIME type', async () => {
     const root = mkdtempSync(join(tmpdir(), 'pt-apk-'));
     mkdirSync(join(root, 'dist-apk'));
     const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
-    writeFileSync(join(root, 'dist-apk', 'phone-tennis.apk'), bytes);
+    writeFileSync(join(root, 'dist-apk', 'dolanan.apk'), bytes);
     const s = await createServer({
       configFile: false, logLevel: 'silent', root,
       plugins: [relayPlugin()], server: { host: '127.0.0.1', port: 0 },
@@ -194,10 +194,10 @@ describe('relayPlugin', () => {
     await s.listen();
     try {
       const port = (s.httpServer!.address() as AddressInfo).port;
-      const res = await fetch(`http://127.0.0.1:${port}/phone-tennis.apk`);
+      const res = await fetch(`http://127.0.0.1:${port}/dolanan.apk`);
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe('application/vnd.android.package-archive');
-      expect(res.headers.get('content-disposition')).toBe('attachment; filename="phone-tennis.apk"');
+      expect(res.headers.get('content-disposition')).toBe('attachment; filename="dolanan.apk"');
       expect(Buffer.from(await res.arrayBuffer()).equals(bytes)).toBe(true);
     } finally {
       await s.close();

@@ -32,7 +32,7 @@ if (r.status !== 0) fail('Gradle build failed');
 
 const apk = join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 if (!existsSync(apk)) fail(`Release APK not found at ${apk}`);
-const out = join(root, 'dist-apk', 'phone-tennis.apk');
+const out = join(root, 'dist-apk', 'dolanan.apk');
 mkdirSync(dirname(out), { recursive: true });
 copyFileSync(apk, out);
 console.log(`APK written to ${out}`);
