@@ -31,6 +31,7 @@ export function createBadmintonScene(): CourtScene {
 
   return {
     root,
+    surroundings: group,
     sky: COMPLEX_SKY,
     trail: '#ffffff',
     racket: buildRacket,
@@ -43,6 +44,10 @@ export function createBadmintonScene(): CourtScene {
       // It steps back with a player near the back line, whose feet would leave the screen.
       solo: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3 + Math.max(0, at.z - 5.2)), look: v3(0.2 * at.x, 1.05, -1), fov: 46 }),
       broadcast: { pos: v3(0, 7.8, 13.6), look: v3(0, 0.4, 0.5), fov: 41 },
+      half: {
+        one: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3 + Math.max(0, at.z - 5.2)), look: v3(0.2 * at.x, 1.05, -1), fov: 57 }),
+        two: (at) => ({ pos: v3(0.8 * at.x, 3.5, 11.3 + Math.max(0, at.z - 5.2)), look: v3(0.55 * at.x, 1.05, -1), fov: 62 }),
+      },
     },
     update(view, dt) {
       const v = view as BadmintonSceneView;

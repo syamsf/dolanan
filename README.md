@@ -126,6 +126,11 @@ While you play, the screen helps with timing (never in demo mode):
 - **Landing spot.** A yellow mark on your side shows where the shot will come down.
 - **Smash warning.** A red triangle shows above an AI opponent about to smash.
 
+**Split screen.** In tennis and badminton, when people play on both sides, the screen splits: orange on
+the left, blue on the right, each seen from behind. The ring, the landing spot, the warnings and the
+words for a hit show only in the half they are for. Partners share a half. When everyone is on one
+side against the computer, the screen stays whole and shows the court from behind them.
+
 ### Tennis
 
 - **Point the screen to aim.** Where the phone's screen faces when you hit the ball decides

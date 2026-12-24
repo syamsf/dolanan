@@ -24,6 +24,11 @@ const extent = (e: Effects): number => {
   const z = corners(e).map((c) => c.z);
   return z.length ? Math.max(...z) - Math.min(...z) : 0;
 };
+/** A frame seen by one camera. */
+function step(e: Effects, ball: Vec3 | null, dt: number): void {
+  e.update(ball, dt);
+  e.face(eye);
+}
 /** A ball flying away from the camera at 20 m/s for `sec`, drawn at `fps`. */
 function fly(e: Effects, sec: number, fps = 60, from = v3(0, 2, 5), hard = false): Vec3 {
   e.onEvent(hit(from, hard));
@@ -31,7 +36,7 @@ function fly(e: Effects, sec: number, fps = 60, from = v3(0, 2, 5), hard = false
   const n = Math.round(sec * fps);
   for (let i = 1; i <= n; i++) {
     at = v3(from.x, from.y, from.z - (20 * i) / fps);
-    e.update(at, eye, 1 / fps);
+    step(e, at, 1 / fps);
   }
   return at;
 }
@@ -39,7 +44,7 @@ function fly(e: Effects, sec: number, fps = 60, from = v3(0, 2, 5), hard = false
 describe('the trail', () => {
   it('is only there once the ball has been hit', () => {
     const e = new Effects();
-    for (let i = 0; i < 20; i++) e.update(v3(0, 1 + i * 0.05, 5), eye, DT); // held, or tossed up
+    for (let i = 0; i < 20; i++) step(e, v3(0, 1 + i * 0.05, 5), DT); // held, or tossed up
     expect(corners(e)).toHaveLength(0);
     fly(e, 0.2);
     expect(corners(e).length).toBeGreaterThan(4);
@@ -47,9 +52,9 @@ describe('the trail', () => {
 
   it('starts where the ball left the racket, also when it is first drawn further on', () => {
     const e = new Effects();
-    e.update(v3(3, 1, -4), eye, DT);
+    step(e, v3(3, 1, -4), DT);
     e.onEvent(hit(v3(0, 2, 5)));
-    e.update(v3(0, 2, 3), eye, DT); // a swing that arrived late: 2 m of flight already gone
+    step(e, v3(0, 2, 3), DT); // a swing that arrived late: 2 m of flight already gone
     const z = corners(e).map((c) => c.z);
     expect(Math.max(...z)).toBeCloseTo(5, 1);
     expect(Math.min(...z)).toBeCloseTo(3, 1);
@@ -88,7 +93,7 @@ describe('the trail', () => {
     e.onEvent(over);
     for (let i = 0; i < 40; i++) {
       at = v3(at.x, 0.1, at.z - 0.05);
-      e.update(at, eye, DT);
+      step(e, at, DT);
     }
     expect(corners(e)).toHaveLength(0);
   });
@@ -96,7 +101,7 @@ describe('the trail', () => {
   it('never produces a broken shape when the ball stands still', () => {
     const e = new Effects();
     e.onEvent(hit(v3(0, 2, 5)));
-    for (let i = 0; i < 10; i++) e.update(v3(0, 2, 5), eye, DT);
+    for (let i = 0; i < 10; i++) step(e, v3(0, 2, 5), DT);
     for (const c of corners(e)) expect(Number.isFinite(c.x + c.y + c.z)).toBe(true);
   });
 });
@@ -106,7 +111,7 @@ describe('the trail of a special hit', () => {
     const e = new Effects();
     e.setTrail('#ffffff');
     e.onEvent({ type: 'hit', slot: 0, quality: 'good', label: '', hard: kind === 'smash', pos: v3(0, 2, 5), ...(kind ? { kind } : {}) });
-    for (let i = 1; i <= 0.3 * fps; i++) e.update(v3(0, 2, 5 - (8 * i) / fps), eye, 1 / fps);
+    for (let i = 1; i <= 0.3 * fps; i++) step(e, v3(0, 2, 5 - (8 * i) / fps), 1 / fps);
     const g = part(e, 'trail').geometry as BufferGeometry;
     const [pos, col] = [g.getAttribute('position'), g.getAttribute('color')];
     const n = g.drawRange.count / 6 + 1;
@@ -137,11 +142,11 @@ describe('the starburst and sparks', () => {
   it('only come with a hard hit, at the hit, and are gone after half a second', () => {
     const e = new Effects();
     e.onEvent(hit(v3(1, 2, 5)));
-    e.update(v3(1, 2, 5), eye, DT);
+    step(e, v3(1, 2, 5), DT);
     expect([part(e, 'star'), part(e, 'sparks')].map(shown)).toEqual([false, false]);
 
     e.onEvent(hit(v3(1, 2.4, 5), true));
-    e.update(v3(1, 2.4, 5), eye, DT);
+    step(e, v3(1, 2.4, 5), DT);
     expect([part(e, 'star'), part(e, 'sparks')].map(shown)).toEqual([true, true]);
     expect(part(e, 'star').position.distanceTo(new Vector3(1, 2.4, 5))).toBeLessThan(0.01);
     const sparks = part(e, 'sparks') as InstancedMesh;
@@ -154,7 +159,7 @@ describe('the starburst and sparks', () => {
     }
     expect(near).toBe(20);
 
-    for (let i = 0; i < 30; i++) e.update(v3(0, 1, 0), eye, DT);
+    for (let i = 0; i < 30; i++) step(e, v3(0, 1, 0), DT);
     expect([part(e, 'star'), part(e, 'sparks')].map(shown)).toEqual([false, false]);
   });
 
@@ -162,8 +167,32 @@ describe('the starburst and sparks', () => {
     const e = new Effects();
     fly(e, 0.1, 60, v3(0, 2, 5), true);
     e.clear();
-    e.update(v3(0, 1, 0), eye, DT);
+    step(e, v3(0, 1, 0), DT);
     expect(corners(e)).toHaveLength(0);
     expect(['trail', 'star', 'sparks'].map((n) => shown(part(e, n)))).toEqual([false, false, false]);
+  });
+});
+
+describe('two pictures of one frame', () => {
+  const other = new Vector3(0, 4, -12);
+  it('look the same to a camera whether or not another was served first', () => {
+    const e = new Effects();
+    fly(e, 0.1, 60, v3(0, 2, 5), true); // the star is still there
+    expect(shown(part(e, 'star'))).toBe(true);
+    const before = corners(e).map((c) => c.toArray());
+    const turned = part(e, 'star').quaternion.toArray();
+    e.face(other);
+    expect(part(e, 'star').quaternion.toArray()).not.toEqual(turned);
+    e.face(eye);
+    expect(corners(e).map((c) => c.toArray())).toEqual(before);
+    expect(part(e, 'star').quaternion.toArray()).toEqual(turned);
+  });
+  it('turning to a camera takes no time', () => {
+    const e = new Effects();
+    fly(e, 0.3);
+    const long = extent(e);
+    for (let i = 0; i < 100; i++) e.face(i % 2 ? eye : other);
+    expect(extent(e)).toBeCloseTo(long, 1);
+    expect(shown(part(e, 'trail'))).toBe(true);
   });
 });

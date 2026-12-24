@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, teamNames,
+  isBehind, joinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, teamNames, viewsFor,
   mayStart, modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
@@ -70,7 +70,7 @@ describe('gameConfigFrom', () => {
     expect(gameConfigFrom(l, 1, 0)).toMatchObject({ mode: 'doubles', pair: true, controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' } });
     expect(slotCards(l, () => 20).map((c) => [c.kind, c.label])).toEqual([['human', 'Ann'], ['human', 'Ann'], ['ai', 'AI'], ['ai', 'AI']]);
     expect(teamNames(l)).toEqual(['Ann', 'AI']);
-    expect(cameraFor('solo2')).toBe('broadcast');
+    expect(viewsFor('solo2', gameConfigFrom(l, 1, 0).controllers)).toEqual([{ side: 0, camera: 'broadcast' }]);
     l.join('c2', 'Bo');
     expect(l.bench().map((p) => p.name)).toEqual(['Bo']);
     expect(l.canStart().ok).toBe(false);
@@ -91,12 +91,21 @@ describe('gameConfigFrom', () => {
   });
 });
 
-describe('cameraFor', () => {
-  it('solo camera only in Solo mode', () => {
-    expect(cameraFor('solo')).toBe('solo');
-    expect(cameraFor('versus')).toBe('broadcast');
-    expect(cameraFor('doubles')).toBe('broadcast');
+describe('viewsFor', () => {
+  const [one, whole, blue] = [{ side: 0, camera: 'solo' }, { side: 0, camera: 'broadcast' }, { side: 1, camera: 'broadcast' }];
+  const split = [{ side: 0, camera: 'half' }, { side: 1, camera: 'half' }];
+  const [h, ai] = ['human', 'ai'] as const;
+  it('splits the screen only when people play on both sides', () => {
+    expect(viewsFor('solo', { 0: h, 2: ai })).toEqual([one]);
+    expect(viewsFor('versus', { 0: h, 2: h })).toEqual(split);
+    expect(viewsFor('doubles', { 0: h, 1: h, 2: h, 3: h })).toEqual(split);
+    expect(viewsFor('doubles', { 0: ai, 1: h, 2: ai, 3: h })).toEqual(split);
   });
+  it('shows partners against the computer one picture, from behind them', () => {
+    expect(viewsFor('doubles', { 0: h, 1: h, 2: ai, 3: ai })).toEqual([whole]);
+    expect(viewsFor('doubles', { 0: ai, 1: ai, 2: h, 3: ai })).toEqual([blue]);
+  });
+  it('is one picture in sports where everyone takes turns', () => expect(viewsFor('friends', { 0: h, 1: h, 2: h })).toEqual([whole]));
 });
 
 describe('teamNames', () => {

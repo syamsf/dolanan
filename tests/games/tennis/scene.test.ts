@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tennisMatch } from '../../../src/games/tennis/index.ts';
 import { createTennisScene } from '../../../src/games/tennis/render/scene.ts';
-import { doublesFraming, furthest, soloFraming } from '../framing.ts';
+import { doublesFraming, furthest, halfFraming, soloFraming } from '../framing.ts';
 
 describe('tennis solo camera', () => {
   it('keeps the player, head to feet, and the timing ring on screen in every frame', () => {
@@ -11,6 +11,18 @@ describe('tennis solo camera', () => {
     expect(f.frames).toBeGreaterThan(10000);
     expect(f.contacts).toBeGreaterThan(1000);
     expect(f).toMatchObject({ feet: f.frames, head: f.frames, contact: f.contacts });
+  });
+
+  it.each(['singles', 'doubles'] as const)('on a split screen both sides see their own players and the timing ring in every frame: %s', (mode) => {
+    const slots = mode === 'singles' ? [0, 2] : [0, 1, 2, 3];
+    // Every other match is one person against hard hitters, who push them deeper and wider than people do.
+    const controllers = (seed: number) => Object.fromEntries(slots.map((s) => [s, seed % 2 || s === 0 ? 'human' as const : 'ai' as const]));
+    const matches = [1, 2, 3, 4].map((seed) => tennisMatch({ mode, length: 2, controllers: controllers(seed), difficulty: 'hard', seed }));
+    for (const f of halfFraming(createTennisScene(), matches, 90)) {
+      expect(f.frames).toBeGreaterThan(10000);
+      expect(f.contacts).toBeGreaterThan(1000);
+      expect(f).toMatchObject({ feet: f.frames, head: f.frames, contact: f.contacts });
+    }
   });
 });
 

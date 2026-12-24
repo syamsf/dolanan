@@ -50,6 +50,7 @@ export class Effects {
     new MeshBasicMaterial({ color: '#ffd23f', transparent: true, depthWrite: false, side: DoubleSide, ...EXACT }),
   );
   private starAge: number = STAR.life;
+  private starTurn = 0;
 
   private readonly sparks = new InstancedMesh(new OctahedronGeometry(0.05), new MeshBasicMaterial({ color: '#ffb02e', ...EXACT }), SPARKS.pool);
   private readonly bits = Array.from({ length: SPARKS.pool }, () => ({ at: new Vector3(), vel: new Vector3(), left: 0 }));
@@ -93,15 +94,23 @@ export class Effects {
     }
   }
 
-  /** `ball`: where it is now. `eye`: the camera, which the flat shapes turn to. */
-  update(ball: Vec3 | null, eye: Vector3, dt: number): void {
+  /** Moves on by `dt`. `ball`: where it is now. Nothing here depends on who is looking: see `face`. */
+  update(ball: Vec3 | null, dt: number): void {
     for (const p of this.points) p.age += dt;
     this.points = this.points.filter((p) => p.age < TRAIL.life);
     if (this.inPlay && ball) this.follow(ball, dt);
     if (this.points.length > TRAIL.points) this.points.splice(0, this.points.length - TRAIL.points);
-    this.drawTrail(eye);
-    this.drawStar(eye, dt);
+    this.trail.visible = this.points.length > 1;
+    this.drawStar(dt);
     this.drawSparks(dt);
+  }
+
+  /** Turns the flat shapes to a camera at `eye`: before each picture, if a frame has several. */
+  face(eye: Vector3): void {
+    if (this.trail.visible) this.drawTrail(eye);
+    if (!this.star.visible) return;
+    this.star.lookAt(eye);
+    this.star.rotateZ(this.starTurn);
   }
 
   /** Adds the ball's new place; for dots, also the places in between, so that they are as sharp at any frame rate. */
@@ -130,8 +139,6 @@ export class Effects {
   /** A ribbon through the points, turned to the camera, narrowing and fading towards its old end. */
   private drawTrail(eye: Vector3): void {
     const pts = this.points;
-    this.trail.visible = pts.length > 1;
-    if (!this.trail.visible) return;
     const look = this.hot || this.hitKind === 'save' ? TRAIL.hard : TRAIL.soft;
     const dots = this.hitKind === 'drop';
     this.side.set(1, 0, 0);
@@ -175,12 +182,11 @@ export class Effects {
     }
   }
 
-  private drawStar(eye: Vector3, dt: number): void {
+  private drawStar(dt: number): void {
     this.star.visible = this.starAge < STAR.life;
     if (!this.star.visible) return;
     const k = this.starAge / STAR.life;
-    this.star.lookAt(eye);
-    this.star.rotateZ(this.starAge * STAR.spin);
+    this.starTurn = this.starAge * STAR.spin;
     this.star.scale.setScalar(STAR.scale * (0.5 + 0.5 * k));
     (this.star.material as MeshBasicMaterial).opacity = 1 - k;
     this.starAge += dt;

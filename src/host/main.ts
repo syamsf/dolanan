@@ -5,6 +5,7 @@ import type { HostToPhone, PhoneMsg, ServerToHost } from '../shared/protocol.ts'
 import { iconUrl } from '../shared/logo.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
 import { aidsFor } from '../core/aids.ts';
+import { FULL_VIEW, sideOf, type View } from '../core/follow.ts';
 import { Sfx } from '../core/audio.ts';
 import { Callouts } from '../core/callouts.ts';
 import { PhoneClocks } from '../core/clocks.ts';
@@ -12,7 +13,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, cameraFor, joinUrl, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, slotCards, teamNames,
+  aimSavedText, calibrationModel, calibrationSavedText, joinUrl, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, slotCards, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { GAMES } from '../games/index.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
@@ -21,7 +22,7 @@ import { ThrowLog } from './throwLog.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX } from '../core/net.ts';
-import { labelLook, labelPlace, labelSide, labelText } from '../core/labels.ts';
+import { labelLook, labelPlace, labelSide, labelText, labelX } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
 import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
@@ -90,11 +91,20 @@ let measuring: { test: ScreenDelayTest; ui: ReturnType<typeof screenDelayView>; 
 let lobbyUi: ReturnType<typeof lobbyView> | null = null;
 const sentState = new Map<string, string>(); // last state JSON sent to each phone
 let pingId = 0;
-/** Labels in flight, each kept beside its player. */
-let labels: { node: HTMLElement; slot: number; side: 'left' | 'right' }[] = [];
+/** What the picture shows: one view, or two next to each other. */
+let views: readonly View[] = FULL_VIEW;
+function showViews(next: readonly View[]): void {
+  views = next;
+  renderer.setViews(next);
+  hud.setSplit(next.length > 1);
+}
+/** Labels in flight, each kept beside its player, in the view from their side if the screen is split. `width`: in px. */
+let labels: { node: HTMLElement; slot: number; side: 'left' | 'right'; view: number; width: number }[] = [];
 function addLabel(text: string, look: string, slot: number): void {
   const x = session.view.players.find((p) => p.slot === slot)?.pos.x ?? 0;
-  labels.push({ node: hud.label(text, look), slot, side: labelSide(slot, x) });
+  const view = Math.max(0, views.findIndex((v) => v.side === sideOf(slot)));
+  const node = hud.label(text, look);
+  labels.push({ node, slot, side: labelSide(slot, x, views[view]!.side), view, width: node.offsetWidth });
 }
 /** The calibration on screen 'calibrate': its run, panel and save. */
 /** Each phone's learned aim per game: asked of the database (through the relay) when it joins, and set by calibration. */
@@ -137,7 +147,7 @@ const slotOf = (clientId: string): number => findPlayer(clientId)?.slot ?? -1;
 
 function showTitle(): void {
   screen = 'title';
-  renderer.setCamera('broadcast');
+  showViews(FULL_VIEW);
   show(titleView(() => {
     sfx.unlock();
     net.connect();
@@ -155,7 +165,7 @@ function showLobby(): void {
   for (const p of lobby.players()) if (!p.connected) forget(p.clientId);
   live = false;
   play(aiSession());
-  renderer.setCamera('broadcast');
+  showViews(FULL_VIEW);
   sfx.stopCrowd();
   hud.hide();
   lobbyUi = lobbyView({
@@ -265,7 +275,7 @@ function startMatch(): void {
   const cfg = gameConfigFrom(lobby, Date.now(), screenDelay);
   record = startRecord(cfg);
   play(new MatchSession(game, { ...cfg, ...(record.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
-  beginMatch(cameraFor(lobby.mode));
+  beginMatch(viewsFor(lobby.mode, cfg.controllers));
 }
 
 /** Keep a record of the match about to begin (what is in it: src/shared/matchData.ts). */
@@ -292,11 +302,11 @@ function showSaved(): void {
   if (screen === 'results') resultsUi?.note(record?.saver.failed ? 'This match was not saved: the game\u2019s database is not running.' : '');
 }
 
-function beginMatch(camera: 'solo' | 'broadcast'): void {
+function beginMatch(next: readonly View[]): void {
   live = true;
   callouts = new Callouts();
   screen = 'match';
-  renderer.setCamera(camera);
+  showViews(next);
   show(null);
   hud.show();
   sfx.startCrowd();
@@ -323,7 +333,7 @@ function showResults(): void {
 
 function startDemo(): void {
   play(aiSession());
-  beginMatch('broadcast');
+  beginMatch(FULL_VIEW);
 }
 
 // ---- calibration ----------------------------------------------------------------
@@ -676,16 +686,17 @@ function buzz(slot: number, hit: Extract<HostToPhone, { type: 'hit' }>): void {
 
 function updateHud(): void {
   const view = session.view;
-  hud.seeThrough(view.ball && renderer.worldToScreen(view.ball)); // first: it measures the page, the rest changes it
+  hud.seeThrough(view.ball ? renderer.shownAt(view.ball) : []); // first: it measures the page, the rest changes it
   labels = labels.filter((l) => l.node.isConnected);
   for (const l of labels) {
     const p = view.players.find((q) => q.slot === l.slot);
     if (!p) continue;
-    Hud.placeLabel(l.node, renderer.worldToScreen(labelPlace(p.slot, p.pos, l.side)), l.side);
+    const at = renderer.worldToScreen(labelPlace(p.slot, p.pos, l.side, views[l.view]!.side), l.view);
+    Hud.placeLabel(l.node, { x: labelX(at.x, l.side, l.width, renderer.room(l.view)), y: at.y }, l.side);
   }
   if (!hud.updateBoard(view.scene, session.playerNames())) hud.setScore(DEMO ? TEAM_NAME : teamNames(lobby), view.hudScore);
   hud.setRally(callouts.rally);
-  hud.setChance(!DEMO && !view.paused && view.chance != null && session.isHuman(view.chance));
+  hud.setChance(!DEMO && !view.paused && view.chance != null && session.isHuman(view.chance) ? sideOf(view.chance) : null);
   hud.setChips(
     lobby.players()
       .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
@@ -716,7 +727,7 @@ function frame(t: number): void {
     const point = record.recorder.frame(view, dt, frameMs, (slot) => session.isHuman(slot));
     if (point) record.saver.save(point);
   }
-  const aids = live && screen === 'match' && !DEMO ? aidsFor(view, (slot) => session.isHuman(slot)) : null;
+  const aids = live && screen === 'match' && !DEMO ? views.map((v) => aidsFor(view, (slot) => session.isHuman(slot), views.length > 1 ? v.side : 'both')) : [];
   renderer.render(view, dt, aids);
   if (live) {
     onEvents(events);

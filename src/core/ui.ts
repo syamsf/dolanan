@@ -415,17 +415,23 @@ export class Hud {
     );
   }
 
-  /** Fades the score while the ball, at `p` in px, is behind it: a high shuttle often is, just before it has to be hit. */
-  seeThrough(p: { x: number; y: number } | null): void {
+  /** Whether the screen shows two halves: a line between them, and what is for one side goes in its half. */
+  setSplit(on: boolean): void {
+    this.root.classList.toggle('split', on);
+  }
+
+  /** Fades the score while the ball is behind it, at one of `ps` in px: a high shuttle often is, just before it has to be hit. */
+  seeThrough(ps: readonly { x: number; y: number }[]): void {
     const parts = [...this.board.children, this.rally, this.chanceBox].map((e) => e.getBoundingClientRect());
     const near = (parts[0]?.height ?? 0) / 2; // about the size of the shuttle
-    const behind = p !== null && parts.some((r) => isBehind(p, r, near));
+    const behind = ps.some((p) => parts.some((r) => isBehind(p, r, near)));
     this.scoreboard.classList.toggle('behind', behind);
   }
 
-  /** Tells a player that the other side is off balance. */
-  setChance(on: boolean): void {
-    if (this.chanceBox.hidden === on) this.chanceBox.hidden = !on;
+  /** Tells the players of a side that the other one is off balance. */
+  setChance(side: 0 | 1 | null): void {
+    if (side !== null) this.chanceBox.classList.toggle('blue', side === 1);
+    if (this.chanceBox.hidden === (side !== null)) this.chanceBox.hidden = side === null;
   }
 
   /** Shown from the second hit. */

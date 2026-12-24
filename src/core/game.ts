@@ -193,8 +193,13 @@ export interface CourtScene extends Scenery {
   readonly serve: 'hand' | 'toss';
   /** Where the server holds the ball before serving, as it is drawn; null when nobody does. */
   held(view: unknown): Vec3 | null;
-  /** `solo` follows the player in slot 0: `at` is where to look after (see soloFocus). */
-  cameras: { solo: (at: Vec3) => CameraPose; broadcast: CameraPose };
+  /** What stands around the court, and the sun: built to be seen from side 0, so it is turned round for side 1. */
+  readonly surroundings: Object3D;
+  /**
+   * All as for side 0. `solo` follows a lone player, and so does `half`, on half a screen (HALF_ASPECT): `one`
+   * player or `two`. `at` is where to look after (see focusOn).
+   */
+  cameras: { solo: (at: Vec3) => CameraPose; broadcast: CameraPose; half: { one: (at: Vec3) => CameraPose; two: (at: Vec3) => CameraPose } };
 }
 
 /** A scene that draws its own players and steers the camera itself. */

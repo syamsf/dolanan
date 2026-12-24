@@ -1,6 +1,6 @@
 import { Color, Fog, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Aids } from '../aids.ts';
-import { easePose, soloFocus } from '../follow.ts';
+import { easePose, focusOn, FULL_VIEW, HALF_ASPECT, turnPose, widen, type View } from '../follow.ts';
 import type { CameraPose, CourtScene, GameEvent, GameScene, GameView, OwnScene, SoundCue } from '../game.ts';
 import { reducedMotion } from '../motion.ts';
 import { Shake } from '../shake.ts';
@@ -11,23 +11,32 @@ import { Effects } from './effects.ts';
 import { PlayerMesh, moodAfter, nextHit } from './player.ts';
 
 const SLOTS = 4;
+/** A part of the canvas, in page px from its top left, and what is seen in it. */
+interface Pane {
+  view: View;
+  camera: PerspectiveCamera;
+  aids: AidsMesh;
+  x: number;
+  w: number;
+  h: number;
+  /** Where the camera is, as if the court were turned to its side; null after a cut, so the next frame starts right at its target. */
+  pose: CameraPose | null;
+}
+
 const isOwn = (s: GameScene): s is OwnScene => 'camera' in s;
 
-/** The game-neutral shell: renderer, camera, player figures. The game supplies the world through its GameScene, and some also the figures and the camera. */
+/** The game-neutral shell: renderer, cameras, player figures. One match may be seen from several sides at once, next to each other. The game supplies the world through its GameScene, and some also the figures and the camera. */
 export class GameRenderer {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(50, 16 / 9, 0.1, 200);
+  private panes: Pane[] = [];
+  private views = FULL_VIEW;
   private players: PlayerMesh[] = [];
   private game: GameScene | null = null;
-  private readonly aids = new AidsMesh();
   private readonly effects = new Effects();
   private readonly shake = new Shake();
-  private kind: 'solo' | 'broadcast' = 'solo';
   /** Who won the point just played, until the next serve is due. */
   private winner: 0 | 1 | null = null;
-  /** Where the camera is; null after a cut, so the next frame starts right at its target. */
-  private pose: CameraPose | null = null;
   private readonly scratch = new Vector3();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -35,11 +44,11 @@ export class GameRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = NeutralToneMapping;
-    this.scene.add(this.aids.group, this.effects.group);
-    this.resize();
+    this.scene.add(this.effects.group);
+    this.setViews(FULL_VIEW);
   }
 
-  /** Swap in a game's scene: replaces the world and rebuilds the figures with its racket. Keeps the camera kind. */
+  /** Swap in a game's scene: replaces the world and rebuilds the figures with its racket. Keeps the views. */
   setGame(scene: GameScene): void {
     if (this.game) {
       this.scene.remove(this.game.root);
@@ -63,7 +72,7 @@ export class GameRenderer {
         this.scene.add(p.group);
       }
     }
-    this.setCamera(this.kind);
+    this.setViews(this.views);
   }
 
   /** The current scene's sound for an event, if it has one. */
@@ -80,10 +89,17 @@ export class GameRenderer {
     if (shake && e.type === 'hit' && e.hard && !reducedMotion()) this.shake.hit();
   }
 
-  /** Cut to a camera. `solo` then follows the player in slot 0. */
-  setCamera(kind: 'solo' | 'broadcast'): void {
-    this.kind = kind;
-    this.pose = null;
+  /** Cut to these pictures of the match, from left to right. A scene with its own camera always gets the whole canvas. */
+  setViews(views: readonly View[]): void {
+    this.views = views;
+    const shown = this.game && isOwn(this.game) ? FULL_VIEW : views;
+    for (const p of this.panes) {
+      this.scene.remove(p.aids.group);
+      disposeTree(p.aids.group);
+    }
+    this.panes = shown.map((view) => ({ view, camera: new PerspectiveCamera(50, 16 / 9, 0.1, 200), aids: new AidsMesh(), x: 0, w: 1, h: 1, pose: null }));
+    for (const p of this.panes) this.scene.add(p.aids.group);
+    this.resize();
     this.effects.clear();
     this.shake.stop();
     this.winner = null; // a cut is to another match
@@ -91,39 +107,48 @@ export class GameRenderer {
     if (this.game && isOwn(this.game)) this.game.cut();
   }
 
-  private moveCamera(game: CourtScene, view: GameView, dt: number): void {
-    const { solo, broadcast } = game.cameras;
-    const target = this.kind === 'solo' ? solo(soloFocus(view)) : broadcast;
-    this.pose = this.pose ? easePose(this.pose, target, dt) : target;
-    this.aim(this.pose, dt);
+  /** Where the camera of `p` should be, as if the court were turned to its side. */
+  private target({ view: { side, camera } }: Pane, { cameras }: CourtScene, view: GameView): CameraPose {
+    if (camera === 'broadcast') return cameras.broadcast;
+    const at = focusOn(view, side);
+    if (camera === 'solo') return cameras.solo(at);
+    return view.players.filter((p) => p.team === side).length > 1 ? cameras.half.two(at) : cameras.half.one(at);
   }
 
-  private aim(c: CameraPose, dt: number): void {
-    this.camera.position.set(c.pos.x, c.pos.y, c.pos.z);
-    this.camera.fov = c.fov;
-    this.camera.updateProjectionMatrix();
-    this.camera.lookAt(c.look.x, c.look.y, c.look.z);
-    // On top of the pose, which stays where it was: a shake never moves the camera for good.
-    const shake = this.shake.step(dt);
-    this.camera.position.x += shake.x;
-    this.camera.position.y += shake.y;
-    this.camera.updateMatrixWorld();
+  /** `shake`: how far off its place the camera is. It never moves the camera for good. */
+  private aim(p: Pane, c: CameraPose, shake: { x: number; y: number }): void {
+    const { camera } = p;
+    camera.position.set(c.pos.x, c.pos.y, c.pos.z);
+    camera.fov = p.view.camera === 'half' ? widen(c.fov, camera.aspect, HALF_ASPECT) : c.fov;
+    camera.updateProjectionMatrix();
+    camera.lookAt(c.look.x, c.look.y, c.look.z);
+    camera.position.x += shake.x;
+    camera.position.y += shake.y;
+    camera.updateMatrixWorld();
   }
 
-  /** Draw a frame. `aids`: what to show the human players, null for none. */
-  render(view: GameView, dt: number, aids: Aids | null): void {
+  private draw(p: Pane): void {
+    for (const q of this.panes) q.aids.group.visible = q === p;
+    this.renderer.setViewport(p.x, 0, p.w, p.h);
+    this.renderer.setScissor(p.x, 0, p.w, p.h);
+    this.renderer.render(this.scene, p.camera);
+  }
+
+  /** Draw a frame. `aids`: what to show the human players in each view, null or nothing for none. */
+  render(view: GameView, dt: number, aids: readonly (Aids | null)[]): void {
     const game = this.game;
+    const shake = this.shake.step(dt);
     if (game && isOwn(game)) {
+      const pane = this.panes[0]!;
       game.update(view.scene, dt);
-      this.aim(game.camera(view.scene, dt), dt);
-      this.aids.update(null, [], this.camera, dt);
-      this.effects.update(null, this.camera.position, dt);
-      this.renderer.render(this.scene, this.camera);
+      this.aim(pane, game.camera(view.scene, dt), shake);
+      pane.aids.update(null, [], pane.camera, dt);
+      this.effects.update(null, dt);
+      this.draw(pane);
       return;
     }
     const serve = game?.serve ?? 'hand';
     const held = game?.held(view.scene) ?? null;
-    if (game) this.moveCamera(game, view, dt);
     if (view.atServeBoundary) this.winner = null;
     const shown = new Set<number>();
     for (const p of view.players) {
@@ -140,18 +165,39 @@ export class GameRenderer {
       m.reset();
     });
     game?.update(view.scene, dt);
-    this.effects.update(view.ball, this.camera.position, dt);
-    this.aids.update(aids, view.players, this.camera, dt);
-    this.renderer.render(this.scene, this.camera);
+    this.effects.update(view.ball, dt);
+    this.panes.forEach((p, i) => {
+      if (game) {
+        const target = this.target(p, game, view);
+        p.pose = p.pose ? easePose(p.pose, target, dt) : target;
+        this.aim(p, turnPose(p.pose, p.view.side), shake);
+        game.surroundings.rotation.y = p.view.side === 0 ? 0 : Math.PI;
+      }
+      p.aids.update(aids[i] ?? null, view.players, p.camera, dt);
+      this.effects.face(p.camera.position);
+      this.draw(p);
+    });
   }
 
-  worldToScreen(p: Vec3): { x: number; y: number } {
-    this.camera.updateMatrixWorld();
-    const v = this.scratch.set(p.x, p.y, p.z).project(this.camera);
-    return {
-      x: (v.x * 0.5 + 0.5) * this.canvas.clientWidth,
-      y: (-v.y * 0.5 + 0.5) * this.canvas.clientHeight,
-    };
+  /** Where `p` is on the page, px, in one of the views. */
+  worldToScreen(p: Vec3, view = 0): { x: number; y: number } {
+    const pane = this.panes[view] ?? this.panes[0]!;
+    const v = this.scratch.set(p.x, p.y, p.z).project(pane.camera);
+    return { x: pane.x + (v.x * 0.5 + 0.5) * pane.w, y: (-v.y * 0.5 + 0.5) * pane.h };
+  }
+
+  /** Where `p` is on the page in each view that has it: not behind its camera, nor off to the side, where the other half is. */
+  shownAt(p: Vec3): { x: number; y: number }[] {
+    return this.panes.flatMap(({ camera }, i) => {
+      const { x, z } = this.scratch.set(p.x, p.y, p.z).project(camera);
+      return Math.abs(x) <= 1 && z < 1 ? [this.worldToScreen(p, i)] : [];
+    });
+  }
+
+  /** The part of the page a view has, from left to right, px. */
+  room(view: number): { left: number; right: number } {
+    const { x, w } = this.panes[view] ?? this.panes[0]!;
+    return { left: x, right: x + w };
   }
 
   resize(): void {
@@ -159,7 +205,14 @@ export class GameRenderer {
     const h = this.canvas.clientHeight || 720;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    const n = this.panes.length;
+    this.renderer.setScissorTest(n > 1);
+    this.panes.forEach((p, i) => {
+      p.x = Math.round((w * i) / n);
+      p.w = Math.round((w * (i + 1)) / n) - p.x;
+      p.h = h;
+      p.camera.aspect = p.w / h;
+      p.camera.updateProjectionMatrix();
+    });
   }
 }

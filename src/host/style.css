@@ -116,6 +116,11 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .hud .wait { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--paper); padding: 0.8em 1.3em; border-radius: 1em; font-size: 1.2em; font-weight: 700; text-align: center; white-space: pre-line; box-shadow: 0 0.25em 0.9em rgba(29, 43, 69, 0.35); }
 .chance { background: var(--yellow); border-radius: 999px; padding: 0.15em 0.8em 0.22em; font-size: 1.45em; font-weight: 900; line-height: 1.1; white-space: nowrap; box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); animation: chance 0.18s ease-out; }
 @keyframes chance { from { opacity: 0; transform: scale(0.7); } }
+/* Two halves, orange's and blue's, with a line between them. The chance message goes in the half of who has it. */
+.hud.split::before { content: ''; position: absolute; inset: 0 auto 0 50%; width: 6px; margin-left: -3px; background: var(--paper); }
+.split .chance { position: absolute; top: 1.9em; left: 25%; translate: -50% 0; }
+.split .chance.blue { left: 75%; }
+.split .chance:not([hidden]) ~ .rally:not(:empty) { display: block; }
 /* A sport's own scoreboard. Bowling: a score sheet, and the pins still standing. */
 .own-board .chips { display: none; }
 .own-board .toast { top: 64%; font-size: 3em; }

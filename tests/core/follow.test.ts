@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { easePose, soloFocus } from '../../src/core/follow.ts';
+import { easePose, focusOn, turn, widen } from '../../src/core/follow.ts';
 import type { ContactView, GameView } from '../../src/core/game.ts';
 import { v3 } from '../../src/core/vec.ts';
 
@@ -25,11 +25,11 @@ describe('easePose', () => {
   it('does not move without time', () => expect(easePose(a, b, 0)).toEqual(a));
 });
 
-describe('soloFocus', () => {
-  const focus = (contact: Partial<ContactView> | null) => soloFocus({
+describe('focusOn', () => {
+  const focus = (contact: Partial<ContactView> | null) => focusOn({
     players: [{ slot: 0, team: 0, pos: v3(1, 0, 12), swinging: 0, owner: true }],
     contact: contact && { slot: 0, inSec: 1, pos: v3(4, 1, 18), perfectSec: 0.06, swung: false, ...contact },
-  } as GameView);
+  } as GameView, 0);
   it('is the player, or as deep as their next contact if that is further back', () => {
     expect(focus(null)).toEqual(v3(1, 0, 12));
     expect(focus({})).toEqual(v3(1, 0, 18));
@@ -38,5 +38,29 @@ describe('soloFocus', () => {
   it("ignores a contact already swung at, and the opponent's", () => {
     expect(focus({ swung: true })).toEqual(v3(1, 0, 12));
     expect(focus({ slot: 2 })).toEqual(v3(1, 0, 12));
+  });
+  it('is the middle of a pair and their next contact, as deep as the deepest', () => {
+    const players = [{ slot: 0, team: 0, pos: v3(3, 0, 12) }, { slot: 1, team: 0, pos: v3(-2, 0, 4) }, { slot: 2, team: 1, pos: v3(9, 0, -20) }];
+    expect(focusOn({ players, contact: null } as unknown as GameView, 0)).toEqual(v3(0.5, 0, 12));
+    const contact = { slot: 0, inSec: 1, pos: v3(5, 1, 18), perfectSec: 0.06, swung: false };
+    expect(focusOn({ players, contact } as unknown as GameView, 0)).toEqual(v3(1.5, 0, 18));
+  });
+  it('is the same for both sides of a turned court', () => {
+    const at = (side: 0 | 1) => focusOn({
+      players: [{ slot: side * 2, team: side, pos: turn(v3(1, 0, 12), side) }, { slot: 2 - side * 2, team: 1 - side, pos: turn(v3(4, 0, -9), side) }],
+      contact: { slot: side * 2, inSec: 1, pos: turn(v3(4, 1, 18), side), perfectSec: 0.06, swung: false },
+    } as unknown as GameView, side);
+    expect(at(1)).toEqual(at(0));
+    expect(at(0)).toEqual(v3(1, 0, 18));
+  });
+});
+
+describe('widen', () => {
+  const across = (fov: number, aspect: number): number => Math.tan((fov * Math.PI) / 360) * aspect;
+  it('keeps the width on a narrower picture, and does nothing on a wider one', () => {
+    expect(widen(56, 1, 8 / 9)).toBe(56);
+    expect(widen(56, 8 / 9, 8 / 9)).toBe(56);
+    expect(widen(56, 0.6, 8 / 9)).toBeGreaterThan(56);
+    expect(across(widen(56, 0.6, 8 / 9), 0.6)).toBeCloseTo(across(56, 8 / 9), 6);
   });
 });

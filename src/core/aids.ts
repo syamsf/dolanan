@@ -1,3 +1,4 @@
+import { sideOf, type Side } from './follow.ts';
 import type { GameView } from './game.ts';
 import type { Vec3 } from './vec.ts';
 
@@ -21,13 +22,14 @@ export interface Aids {
   warn: number | null;
 }
 
-export function aidsFor(view: GameView, isHuman: (slot: number) => boolean): Aids {
+/** The aids for the people on `side`, or on both when they share one picture: someone may join on either during a match. */
+export function aidsFor(view: GameView, isHuman: (slot: number) => boolean, side: Side | 'both'): Aids {
   const aids: Aids = { ring: null, landing: null, warn: null };
   if (view.paused) return aids;
-  const humanOn = (team: 0 | 1): boolean => view.players.some((p) => p.team === team && isHuman(p.slot));
+  const helps = (team: Side): boolean => (side === 'both' || side === team) && view.players.some((p) => p.team === team && isHuman(p.slot));
 
   const c = view.contact;
-  if (c && !c.swung && isHuman(c.slot) && c.inSec <= RING.lead && c.inSec >= -RING.linger) {
+  if (c && !c.swung && helps(sideOf(c.slot)) && isHuman(c.slot) && c.inSec <= RING.lead && c.inSec >= -RING.linger) {
     const off = Math.abs(c.inSec);
     aids.ring = {
       pos: c.pos,
@@ -35,8 +37,8 @@ export function aidsFor(view: GameView, isHuman: (slot: number) => boolean): Aid
       tone: off <= c.perfectSec ? 'now' : off <= RING.near ? 'near' : 'far',
     };
   }
-  if (view.landing && humanOn(view.landing.team)) aids.landing = view.landing.pos;
+  if (view.landing && helps(view.landing.team)) aids.landing = view.landing.pos;
   const from = view.players.find((p) => p.slot === view.threat?.slot);
-  if (from && !isHuman(from.slot) && humanOn(from.team === 0 ? 1 : 0)) aids.warn = from.slot;
+  if (from && !isHuman(from.slot) && helps(from.team === 0 ? 1 : 0)) aids.warn = from.slot;
   return aids;
 }

@@ -1,6 +1,7 @@
 import type { HostToPhone, ServerToHost } from '../shared/protocol.ts';
 import { aimText } from './aim.ts';
 import type { CalibrationRun } from './calibration.ts';
+import { FULL_VIEW, sideOf, type View } from './follow.ts';
 import { TEAM_NAME, type GameConfig, type GameRules } from './game.ts';
 import type { Lobby, LobbyPlayer, Mode } from './lobby.ts';
 import { KEYBOARD_PREFIX } from './net.ts';
@@ -43,8 +44,13 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
   };
 }
 
-export function cameraFor(mode: Mode): 'solo' | 'broadcast' {
-  return mode === 'solo' ? 'solo' : 'broadcast';
+/** One picture from behind each side that people play on; `controllers` as the match starts with. */
+export function viewsFor(mode: Mode, controllers: GameConfig['controllers']): readonly View[] {
+  if (mode === 'solo') return [{ side: 0, camera: 'solo' }];
+  if (mode !== 'versus' && mode !== 'doubles') return FULL_VIEW;
+  const sides = ([0, 1] as const).filter((side) => Object.entries(controllers).some(([slot, c]) => c === 'human' && sideOf(Number(slot)) === side));
+  if (sides.length === 2) return sides.map((side) => ({ side, camera: 'half' }));
+  return [{ side: sides[0] ?? 0, camera: 'broadcast' }];
 }
 
 /** The two names on the scoreboard: the player and AI in both solo modes, both players in versus, the teams in doubles. */
