@@ -65,7 +65,7 @@ function toGameView(v: MatchView): GameView {
     serveWaitSlot: waiting ? v.serverSlot : null,
     atServeBoundary: waiting,
     paused: v.paused,
-    players: v.players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner, stumble: p.stumble })),
+    players: v.players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner, stumble: p.stumble, goal: p.target })),
     scoreLabel: `${v.gamesLabel}  ${v.pointLabel}`,
     hudScore: { games: v.score.games, points: teamPoints(v.score), serving: v.serverSlot < 2 ? 0 : 1 },
     resultLabel: v.gamesLabel,

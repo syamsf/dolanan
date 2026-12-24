@@ -20,6 +20,7 @@ import {
 import { isOffBalance, netTarget, OFF_BALANCE, SMASH_POWER, strain, strainFree, weakTarget } from './pressure.ts';
 import type { MatchLog } from '../../core/matchlog.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
+import { ranTo } from '../../core/run.ts';
 import { createScore, gamesLabel, pointLabel, pointWon, serveSide, type Score } from './scoring.ts';
 import { AiServer, placeForServe, TOSS_APEX, tossBall, tossDropped } from './serve.ts';
 import { HIT, resolveHit, resolveServe, SERVE, solveLaunch, solveWeakLob, type HitResult, type Quality, type Timing } from './shot.ts';
@@ -129,8 +130,12 @@ interface AiSwing {
   power: number;
   shot: ShotType;
   smash: boolean;
+  /** Where the ball is at `at`. */
+  pos: Vec3;
   /** The ball wasn't legally playable when the swing came due. */
   deferred: boolean;
+  /** Whether it will swing in vain, once worked out; for the drawing only. */
+  miss?: boolean;
 }
 
 /** Ball and player positions at sim time `t`. */
@@ -141,6 +146,12 @@ interface Snapshot {
 }
 
 const cloneBall = (b: Ball): Ball => ({ pos: { ...b.pos }, vel: { ...b.vel }, spin: b.spin });
+/** Where the ball will be in `sec`. */
+function ballAfter(now: Ball, sec: number): Vec3 {
+  let pos = { ...now.pos };
+  simulate(now, sec, (b) => { pos = { ...b.pos }; });
+  return pos;
+}
 
 /**
  * The AI's swing moment: the time (s after the hit) nearest `wanted`, within [lo, hi], at which the
@@ -284,10 +295,39 @@ export class Match {
   private contactView(): ContactView | null {
     if (this.phase === 'toss' && !this.serveStruck) {
       const s = this.server;
-      return { slot: s.slot, inSec: this.apexTime - this.t, pos: tossBall(s, TOSS_APEX).pos, perfectSec: SERVE.perfect, swung: this.pendingServe !== null };
+      return { slot: s.slot, inSec: this.apexTime - this.t, pos: tossBall(s, TOSS_APEX).pos, perfectSec: SERVE.perfect, swung: this.pendingServe !== null, planned: this.plannedServe() };
     }
     const o = this.owner;
-    return o && { slot: o.slot, inSec: o.contactTime - this.t, pos: { ...o.pos }, perfectSec: HIT.perfect, swung: this.attempted.has(o.slot) };
+    return o && { slot: o.slot, inSec: o.contactTime - this.t, pos: { ...o.pos }, perfectSec: HIT.perfect, swung: this.attempted.has(o.slot), planned: this.plannedHit(o) };
+  }
+
+  private plannedServe(): ContactView['planned'] {
+    const at = this.serverIsAi ? this.aiServer.swingAt(this.apexTime) : null;
+    return at === null ? null : { inSec: at - this.t, pos: tossBall(this.server, at - this.tossStart).pos };
+  }
+
+  private plannedHit(o: Latch): ContactView['planned'] {
+    const a = this.aiSwing;
+    if (a) {
+      a.miss ??= this.willMiss(a, o);
+      return a.deferred ? null : { inSec: a.at - this.t, pos: { ...a.pos }, ...(a.miss ? { miss: true } : {}) };
+    }
+    return this.pendingHuman ? { inSec: Math.max(0, o.contactTime - this.t), pos: { ...o.pos } } : null;
+  }
+
+  /** Whether the computer's swing is lost already: mistimed, beaten after a weak lob, or too far a run. */
+  private willMiss(a: AiSwing, o: Latch): boolean {
+    if (Math.abs(a.dt) > HIT.window || (this.weak.has(a.slot) && o.strain > OFF_BALANCE.run)) return true;
+    // Step for step what is to come, so that it holds to the last centimetre.
+    const p = this.player(a.slot)!;
+    let { pos, target } = p;
+    let t = this.t;
+    for (; t < a.at; t += PHYS.dt) {
+      if (this.pendingMove && t >= this.pendingMove.at) target = this.pendingMove.target;
+      pos = ranTo(pos, target, this.speedOf(p, t) * PHYS.dt);
+    }
+    // half a step less: the look-ahead rounds up
+    return t > o.contactTime + HIT.window || !inReach(pos, ballAfter(this.ball!, t - this.t - PHYS.dt / 2), REACH_SLACK.ai);
   }
 
   input(slot: number, i: PlayerInput): void {
@@ -309,7 +349,7 @@ export class Match {
     }
     // AI takeover of the ball's owner: play it if the contact is still reachable in time.
     const o = this.owner;
-    if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + HIT.window) this.logPlan(this.scheduleAi(o));
+    if (o && o.slot === slot && !this.aiSwing && this.t <= o.contactTime + HIT.window) this.logPlan(this.scheduleAi(o, this.t));
   }
 
   /**
@@ -355,9 +395,9 @@ export class Match {
   }
 
   /** AI players run at their difficulty's speed (after its reaction delay); humans at MOVE.speed. */
-  private speedOf(p: Player): number {
+  private speedOf(p: Player, at = this.t): number {
     if (!this.isAi(p.slot)) return MOVE.speed; // also while stumbling: they can't steer, so must always get a fair swing
-    const stumbling = (this.stumbleEnd.get(p.slot) ?? 0) > this.t;
+    const stumbling = (this.stumbleEnd.get(p.slot) ?? 0) > at;
     return AI[this.cfg.difficulty].speed * (stumbling ? OFF_BALANCE.slow : 1);
   }
 
@@ -765,11 +805,12 @@ export class Match {
     }
     // The AI never plans a swing at a ball it couldn't hit: it shifts its timing to the nearest
     // moment the ball is at a hittable height, and runs to where the ball will be then.
-    const swing = this.scheduleAi(o);
+    const swing = this.scheduleAi(o, hitTime);
     const lo = Math.max(this.t - hitTime, contact.time - HIT.window);
     const point = aiSwingPoint(this.ball!, op, serve, swing.at - hitTime, lo, contact.time + HIT.window);
     if (point) {
       swing.at = hitTime + point.t;
+      swing.pos = point.pos;
       swing.dt = swing.at - o.contactTime;
     }
     this.logPlan(swing);
@@ -787,10 +828,11 @@ export class Match {
     this.pendingMove = null;
   }
 
-  private scheduleAi(o: Latch): AiSwing {
+  /** `now`: the sim time the ball in flight is at. */
+  private scheduleAi(o: Latch, now: number): AiSwing {
     const plan = planAiSwing(this.cfg.difficulty, this.rng, o.pos.z, this.lastKind === 'offBalance', o.strain > OFF_BALANCE.run);
     const at = Math.max(o.contactTime + plan.timingOffset, this.t);
-    this.aiSwing = { slot: o.slot, at, dt: at - o.contactTime, power: plan.power, shot: plan.shot, smash: plan.smash, deferred: false };
+    this.aiSwing = { slot: o.slot, at, dt: at - o.contactTime, power: plan.power, shot: plan.shot, smash: plan.smash, pos: ballAfter(this.ball!, at - now), deferred: false };
     return this.aiSwing;
   }
 

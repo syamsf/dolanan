@@ -12,7 +12,7 @@ export interface RacketShape {
 
 const HEAD_STRETCH = 1.24;
 
-/** A racket with its origin in the hand and its +y running from the grip to the head. */
+/** A racket with its origin in the hand and its +y running from the grip to the head; `userData.middle` is how far up the middle of the head is. */
 export function racketMesh(s: RacketShape): Group {
   const g = new Group();
   const add = (geo: BufferGeometry, m: Material, y: number, castShadow = true): Mesh => {
@@ -37,5 +37,6 @@ export function racketMesh(s: RacketShape): Group {
     o.scale.y = HEAD_STRETCH;
     o.rotation.y = Math.PI / 2; // the face looks along the swing
   }
+  g.userData.middle = headY;
   return g;
 }

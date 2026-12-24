@@ -72,6 +72,7 @@ export class GameRenderer {
   onEvent(e: GameEvent, shake = true): void {
     this.game?.onEvent(e);
     this.effects.onEvent(e);
+    if (e.type === 'hit') this.players[e.slot]?.hit(e.pos);
     if (e.type === 'point' || e.type === 'match') this.winner = e.team;
     if (shake && e.type === 'hit' && e.hard && !reducedMotion()) this.shake.hit();
   }
@@ -83,6 +84,7 @@ export class GameRenderer {
     this.effects.clear();
     this.shake.stop();
     this.winner = null; // a cut is to another match
+    for (const p of this.players) p.reset();
   }
 
   private moveCamera(view: GameView, dt: number): void {
@@ -104,6 +106,8 @@ export class GameRenderer {
 
   /** Draw a frame. `aids`: what to show the human players, null for none. */
   render(view: GameView, dt: number, aids: Aids | null): void {
+    const serve = this.game?.serve ?? 'hand';
+    const held = this.game?.held(view.scene) ?? null;
     this.moveCamera(view, dt);
     if (view.atServeBoundary) this.winner = null;
     const shown = new Set<number>();
@@ -113,7 +117,7 @@ export class GameRenderer {
       shown.add(p.slot);
       m.group.visible = true;
       m.setMood(moodAfter(p.slot, this.winner));
-      m.update(p, nextHit(view, p.slot), dt);
+      m.update(p, nextHit(view, p.slot, serve), dt, { ball: view.ball, held: p.slot === view.serveWaitSlot ? held : null });
     }
     this.players.forEach((m, slot) => {
       if (shown.has(slot)) return;

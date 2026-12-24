@@ -31,6 +31,11 @@ export function createTennisScene(): GameScene {
     sky: COMPLEX_SKY,
     trail: '#f2ff9a',
     racket: buildRacket,
+    serve: 'toss',
+    held: (view) => {
+      const { ball: b, phase } = view as MatchView;
+      return b && phase === 'serveWait' ? b.pos : null;
+    },
     cameras: {
       // Backs off with a player pushed deep behind the baseline, so the whole figure stays in view.
       solo: (at) => ({

@@ -67,6 +67,11 @@ export class AiServer {
     return t >= this.get(t).tossAt;
   }
 
+  /** toss: when it will swing; null if it has, or has made no plan yet. */
+  swingAt(apexTime: number): number | null {
+    return this.plan && !this.plan.swung ? apexTime + this.plan.dtFromApex : null;
+  }
+
   /** toss: the swing power once the planned swing time arrives (once per toss), else null. */
   swingDue(t: number, apexTime: number): number | null {
     const p = this.get(t);

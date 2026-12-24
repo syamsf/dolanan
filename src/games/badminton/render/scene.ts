@@ -34,6 +34,11 @@ export function createBadmintonScene(): GameScene {
     sky: COMPLEX_SKY,
     trail: '#ffffff',
     racket: buildRacket,
+    serve: 'hand',
+    held: (view) => {
+      const { shuttle: s, phase } = view as BadmintonSceneView;
+      return s && phase === 'serveWait' ? inHand(s).pos : null;
+    },
     cameras: {
       // It steps back with a player near the back line, whose feet would leave the screen.
       solo: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3 + Math.max(0, at.z - 5.2)), look: v3(0.2 * at.x, 1.05, -1), fov: 46 }),

@@ -40,13 +40,17 @@ export type PlayerInput =
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
 
 /** `stumble`: how much of a stumble is left, 1 just after an off-balance hit down to 0. */
-export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging: number; owner: boolean; stumble?: number }
+/** `goal`: where the player is running to. */
+export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging: number; owner: boolean; stumble?: number; goal?: Vec3 }
 
 /**
  * The next hit: who plays it, how long until the ideal moment (negative once past) and where. A swing
  * within `perfectSec` of that moment is perfect. `swung`: its one judged swing is already made.
+ * `planned`: when and where the racket will really meet the ball, once that is settled: for the computer from
+ * the start, unless it has to wait for the ball to be playable; for a person once their swing is made. With `miss`
+ * that is where the computer swings in vain. `fooled`: the computer still stands there, taken in by the last shot.
  */
-export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSec: number; swung: boolean }
+export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSec: number; swung: boolean; planned?: { inSec: number; pos: Vec3; miss?: true } | null; fooled?: true }
 
 /** The scoreboard, team A first. `games` is null in a sport without them. */
 export interface HudScore { games: [number, number] | null; points: [string, string]; serving: 0 | 1 }
@@ -109,6 +113,10 @@ export interface GameScene {
   readonly trail: string;
   /** Its origin is the hand; its +y runs from the grip to the head. */
   racket(): Object3D;
+  /** How a serve starts: hit out of the hand, or tossed up first. */
+  readonly serve: 'hand' | 'toss';
+  /** Where the server holds the ball before serving, as it is drawn; null when nobody does. */
+  held(view: unknown): Vec3 | null;
   /** `solo` follows the player in slot 0: `at` is where to look after (see soloFocus). */
   cameras: { solo: (at: Vec3) => CameraPose; broadcast: CameraPose };
   update(view: unknown, dt: number): void;
