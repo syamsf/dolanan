@@ -561,6 +561,15 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   if (input) matchInput(clientId, input);
 }
 
+/** Once a picture, before the match goes on: every bow aims where it does now, not where the last message that came said. */
+function aimBows(now: number): void {
+  for (const [id, hand] of bowHands) {
+    const t = clocks.phoneTime(id, now) ?? hand.heard;
+    const i = t === null ? null : hand.shown(t);
+    if (i) matchInput(id, i);
+  }
+}
+
 /** A phone with a finger on the string, or one that has just let go. */
 function bowInput(clientId: string, msg: Extract<PhoneMsg, { type: 'draw' | 'loose' }>): void {
   let hand = bowHands.get(clientId);
@@ -778,6 +787,7 @@ function frame(t: number): void {
     setReaches(note);
   }
   watchSwords(t);
+  aimBows(t);
   // While calibrating or measuring, the attract match is frozen: the court is drawn, nothing moves.
   const events = screen === 'calibrate' || screen === 'measure' ? [] : session.step(dt, stepStart);
   if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out

@@ -9,10 +9,12 @@ import type { ArcheryView } from '../match.ts';
 const RAD = Math.PI / 180;
 /** Behind the archer, a little to their right. */
 const BEHIND = { pos: v3(1.25, 2.25, 4.7), fov: 38 } as const;
-/** The picture as the string begins to move, and closer in a full pull: for 15 m, and closer still for what is further. */
-const FOV = { open: 50, full: 24, dist: 15, power: 0.62 } as const;
-/** From behind the archer into their eyes, s. */
-const INTO = 0.35;
+/** The picture in a full pull: for 15 m, and closer still for what is further. */
+const FOV = { full: 24, dist: 15, power: 0.62 } as const;
+/** From behind the archer into their eyes, s. It sets off at once, as the finger does, and comes to rest softly. */
+const INTO = 0.3;
+/** How closely the zoom keeps to the string, part of the way per s: only the steps of the phone's messages are smoothed. */
+const WITH = 28;
 /** In front of the target: towards the archer, to the right and up, m. */
 const CLOSE = { back: 4.2, aside: 1.3, up: 0.5, fov: 36 } as const;
 /** ... and of a kite with an arrow in it, which falls. */
@@ -36,6 +38,9 @@ const ALL: CameraPose = { pos: v3(0.2, 1.75, -6.4), look: v3(0.2, 1.05, 0.8), fo
 export const EYES = v3(0, EYE, 0);
 export const wayOf = ({ yaw, pitch }: Aim): Vec3 =>
   v3(Math.sin(yaw * RAD) * Math.cos(pitch * RAD), Math.sin(pitch * RAD), -Math.cos(yaw * RAD) * Math.cos(pitch * RAD));
+const gap = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+/** How big something `far` m away is in a picture `fov` degrees high. */
+const sizeOf = (far: number, fov: number): number => 1 / (far * Math.tan((fov / 2) * RAD));
 const near = (a: Vec3, b: Vec3, k: number): Vec3 => v3(mix(a.x, b.x, k), mix(a.y, b.y, k), mix(a.z, b.z, k));
 
 /** Behind the archer, in their eyes as they pull, after the arrow, and close on the target. */
@@ -43,9 +48,11 @@ export class RangeCamera {
   private pose: CameraPose | null = null;
   private turn = '';
   private way = 0;
+  /** How far the zoom is, 0..1: the pull, a moment later. */
+  private zoom = 0;
 
   /** How far it is from behind the archer into their eyes, 0..1. */
-  get inEyes(): number { return this.way; }
+  get inEyes(): number { return 1 - (1 - this.way) ** 2; }
 
   cut(): void {
     this.pose = null;
@@ -57,7 +64,7 @@ export class RangeCamera {
     if (turn !== this.turn) { // back to the line it cuts
       this.turn = turn;
       this.pose = null;
-      this.way = 0;
+      this.way = this.zoom = 0;
     }
     if (v.phase === 'over') {
       this.way = 0;
@@ -70,23 +77,25 @@ export class RangeCamera {
   private aiming(v: ArcheryView, dt: number): CameraPose {
     const pulling = v.human && v.pull !== null; // the computer's sight would tell what the wind does
     this.way = clamp(this.way + (pulling ? dt : -dt) / INTO, 0, 1);
-    const k = smooth(this.way);
+    this.zoom = mix(this.zoom, pulling ? v.pull! : 0, ease(WITH, dt));
+    const k = this.inEyes;
     const mid = centreAt(v.spec, 0);
-    const from: CameraPose = { pos: BEHIND.pos, look: v3(mid.x * 0.6, 1.35, mid.z), fov: BEHIND.fov };
     const way = wayOf(v.aim);
     const far = v.spec.dist;
-    const full = FOV.full * (FOV.dist / far) ** FOV.power;
-    const fov = pulling ? mix(FOV.open, full, smooth(v.pull!)) : from.fov;
+    const pos = near(BEHIND.pos, EYES, k);
+    // The target only ever gets bigger with the pull: as the eye moves, the angle makes up for the way it still is from there.
+    const [open, full] = [sizeOf(gap(BEHIND.pos, mid), BEHIND.fov), sizeOf(gap(EYES, mid), FOV.full * (FOV.dist / far) ** FOV.power)];
+    const size = open * (full / open) ** this.zoom;
     return {
-      pos: near(from.pos, EYES, k),
-      look: near(from.look, v3(way.x * far, EYE + way.y * far, way.z * far), k),
-      fov: this.pose ? mix(this.pose.fov, fov, ease(8, dt)) : fov,
+      pos,
+      look: near(v3(mid.x * 0.6, 1.35, mid.z), v3(way.x * far, EYE + way.y * far, way.z * far), k),
+      fov: (2 * Math.atan(1 / (gap(pos, mid) * size))) / RAD,
     };
   }
 
   private after(v: ArcheryView, dt: number): CameraPose {
-    if (v.phase === 'fly' && v.human && v.t < HOLD && this.way > 0.8 && this.pose) return this.pose;
-    this.way = 0;
+    if (v.phase === 'fly' && v.human && v.t < HOLD && this.inEyes > 0.8 && this.pose) return this.pose;
+    this.way = this.zoom = 0;
     const to = v.kite && (v.flying?.to === 'kite' || v.result?.kite) ? atKite(v.kite.pos) : intoHedge(v) ? atHedge(v) : atTarget(v);
     const from = this.pose ?? to;
     const k = ease(RATE[v.human ? 0 : 1], dt);

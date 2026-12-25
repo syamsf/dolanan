@@ -6,7 +6,8 @@ type Quat = readonly [w: number, x: number, y: number, z: number];
 export type Hold = 'upright' | 'flat';
 /** Degrees, + = right and up. */
 interface Aim { yaw: number; pitch: number }
-interface Reading { t: number; raw: Aim; calm: Aim }
+/** `speed`: how fast the hand turns, degrees/s. */
+interface Reading { t: number; raw: Aim; calm: Aim; speed: Aim }
 
 /** What is to be known about a shot, for tuning. Degrees. `shake`: how unsteady the hand was before it; `jerk`: how far the phone moved as the finger lifted. */
 export interface ShotFacts { hold: Hold; pull: number; sec: number; shake: number; jerk: number; /** the last readings: ms before the shot, yaw and pitch */ trace: number[][] }
@@ -14,8 +15,11 @@ export interface ShotFacts { hold: Hold; pull: number; sec: number; shake: numbe
 /** Less of a pull than this and the arrow is put back. */
 export const LEAST_PULL = 0.2;
 const DEG = 180 / Math.PI;
-/** Smoothing: this many Hz while the hand is still, and so many more for each degree/s. */
-const CALM = { rest: 1.5, perSpeed: 0.12 } as const;
+/** Smoothing: this many Hz while the hand is still, and so many more for each degree/s over `still`, which is only its shake. The speed itself is
+ * smoothed at `speed` Hz. In a slow move up or down the aim is some 15 ms late (it was 50 to 70, and that felt like lag: 2026-12-26). */
+const CALM = { rest: 1.2, perSpeed: 1.5, still: 1, speed: 2 } as const;
+/** Until the next reading comes the aim goes on as fast as the hand did, for so long at most, ms. */
+const ON = 40;
 /** The aim that counts is from this long before the finger lifts, ms: lifting it shakes the phone. */
 const BEFORE = 80;
 /** After a break this long in the readings the string was let go, though nobody said so, ms. */
@@ -41,13 +45,16 @@ const holdOf = (q: Quat): Hold => (Math.abs(pointing(q, 'flat').pitch) <= Math.a
 /** One Euro filter: calm while the hand is nearly still, quick when it moves. */
 class Calm {
   private x: number | null = null;
-  private speed = 0;
+  private raw = 0;
+  speed = 0;
 
   push(v: number, dt: number): number {
+    const was = this.raw;
+    this.raw = v;
     if (this.x === null) return (this.x = v);
     const part = (hz: number): number => 1 - Math.exp(-2 * Math.PI * hz * dt);
-    this.speed += part(1) * ((v - this.x) / dt - this.speed) * 0.5;
-    return (this.x += part(CALM.rest + CALM.perSpeed * Math.abs(this.speed)) * (v - this.x));
+    this.speed += part(CALM.speed) * ((v - was) / dt - this.speed);
+    return (this.x += part(CALM.rest + CALM.perSpeed * Math.max(0, Math.abs(this.speed) - CALM.still)) * (v - this.x));
   }
 }
 
@@ -73,8 +80,20 @@ class Pull {
     const raw = { yaw: wrap(p.yaw - this.from.yaw), pitch: p.pitch - this.from.pitch };
     const dt = last ? (t - last.t) / 1000 : 0.016;
     const calm = { yaw: this.yaw.push(raw.yaw, dt), pitch: this.pitch.push(raw.pitch, dt) };
-    this.readings.push({ t, raw, calm });
+    this.readings.push({ t, raw, calm, speed: { yaw: this.yaw.speed, pitch: this.pitch.speed } });
     return calm;
+  }
+
+  /** The aim at `t`, also between two readings and a little after the last one. */
+  aimAt(t: number): Aim {
+    const { readings } = this;
+    const i = readings.findLastIndex((r) => r.t <= t);
+    const [a, b] = [readings[Math.max(0, i)]!, readings[i + 1]];
+    if (i < 0) return a.calm;
+    const sec = Math.min(t - a.t, ON) / 1000;
+    const k = b ? (t - a.t) / (b.t - a.t) : 0;
+    const go = (of: 'yaw' | 'pitch'): number => a.calm[of] + (b ? k * (b.calm[of] - a.calm[of]) : sec * a.speed[of]);
+    return { yaw: go('yaw'), pitch: go('pitch') };
   }
 
   at(t: number): Reading { return this.readings.findLast((r) => r.t <= t) ?? this.readings[0]!; }
@@ -83,6 +102,8 @@ class Pull {
 /** Turns what one phone measures while its player holds the string into what the match understands. */
 export class BowHand {
   private pull: Pull | null = null;
+  /** How far the string is pulled, by the last reading. */
+  private drawn: number | null = null;
   /** When the last shot left, on the phone's clock, ms. */
   private shotAt = -Infinity;
   /** About the last shot. */
@@ -93,8 +114,20 @@ export class BowHand {
     if (t <= this.shotAt) return null; // made before the shot, though it came after it
     if (this.pull?.last && t - this.pull.last.t > BREAK) this.pull = null;
     this.pull ??= new Pull(q);
+    this.drawn = pull;
     return { kind: 'draw', pull, ...this.pull.push(t, q) };
   }
+
+  /** What to show in a picture drawn at `now` on the phone's clock, ms. Readings come unevenly, none for one picture and two for the next: shown as they
+   * come, the whole picture stutters, as it turns with the aim. Null while the string is not held. */
+  shown(now: number): BowInput | null {
+    const last = this.pull?.last;
+    if (!last || now - last.t > BREAK) return null;
+    return { kind: 'draw', pull: this.drawn, ...this.pull!.aimAt(now) };
+  }
+
+  /** When the last reading was made, on the phone's clock, ms. */
+  get heard(): number | null { return this.pull?.last?.t ?? null; }
 
   loose({ t, pull }: Extract<PhoneMsg, { type: 'loose' }>): BowInput | null {
     const p = this.pull;

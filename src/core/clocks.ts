@@ -6,7 +6,12 @@ const RTT_SAMPLES = 5;
 interface PhoneClock {
   sync: ClockSync;
   rtts: number[];
+  /** What `phoneTime` goes by: how far the phone's clock is ahead, and when that was last looked at. */
+  even: { ahead: number; at: number } | null;
 }
+
+/** `phoneTime` comes closer to the best estimate by this part of the time that goes by, so that it never jumps; unless it is off by more than so many ms. */
+const EVEN = { by: 0.02, most: 100 } as const;
 
 /** One ClockSync per phone (by clientId), plus its recent round-trip times. Times in ms. */
 export class PhoneClocks {
@@ -14,7 +19,7 @@ export class PhoneClocks {
 
   /** Start fresh for a (re)joining phone: a reloaded page has a new clock origin. */
   reset(clientId: string): void {
-    this.clocks.set(clientId, { sync: new ClockSync(), rtts: [] });
+    this.clocks.set(clientId, { sync: new ClockSync(), rtts: [], even: null });
   }
 
   remove(clientId: string): void {
@@ -46,5 +51,19 @@ export class PhoneClocks {
   ageSec(clientId: string, t: number, now: number): number {
     const hostT = this.clocks.get(clientId)?.sync.toHostTime(t) ?? now;
     return Math.max(0, (now - hostT) / 1000);
+  }
+
+  /** What the phone's clock says at `now`; to be asked once a picture. Null without a clock estimate. */
+  phoneTime(clientId: string, now: number): number | null {
+    const c = this.clocks.get(clientId);
+    const ahead = c?.sync.offset() ?? null;
+    if (!c || ahead === null) return null;
+    const { even } = c;
+    if (!even || Math.abs(ahead - even.ahead) > EVEN.most) c.even = { ahead, at: now };
+    else {
+      const step = EVEN.by * Math.max(0, now - even.at);
+      c.even = { ahead: even.ahead + Math.min(step, Math.max(-step, ahead - even.ahead)), at: now };
+    }
+    return now + c.even!.ahead;
   }
 }

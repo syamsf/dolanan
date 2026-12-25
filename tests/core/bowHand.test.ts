@@ -79,6 +79,56 @@ describe('the aim', () => {
   });
 });
 
+describe('the aim in the picture', () => {
+  /** Turns by `at(t)` degrees upwards. Readings are made every 15 ms and come a little late, some of them a lot; pictures are drawn 60 times a second. */
+  function watch(at: (t: number) => number, until: number): { t: number; pitch: number }[] {
+    const h = new BowHand();
+    let seed = 7;
+    const chance = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const news: { t: number; comes: number }[] = [];
+    for (let t = 0; t < until; t += 15) news.push({ t, comes: Math.max(news.at(-1)?.comes ?? 0, t + 3 + 5 * chance() + (chance() > 0.9 ? 18 * chance() : 0)) });
+    const seen: { t: number; pitch: number }[] = [];
+    for (let now = 5; now < until; now += 1000 / 60) {
+      while (news[0] && news[0].comes <= now) {
+        const { t } = news.shift()!;
+        h.draw({ type: 'draw', t, pull: 1, q: held('upright', 0, at(t)) });
+      }
+      const i = h.shown(now);
+      if (i?.kind === 'draw') seen.push({ t: now, pitch: i.pitch });
+    }
+    return seen;
+  }
+
+  it.each([3, 6, 12])('moves evenly and hardly late while the hand moves at %i degrees a second', (speed) => {
+    const seen = watch((t) => Math.max(0, t - 500) / 1000 * speed, 2500).filter((s) => s.t > 1100);
+    const steps = seen.slice(1).map((s, i) => s.pitch - seen[i]!.pitch);
+    const usual = speed / 60;
+    expect(Math.min(...steps)).toBeGreaterThan(0.75 * usual);
+    expect(Math.max(...steps)).toBeLessThan(1.25 * usual);
+    const late = seen.map((s) => s.t - 500 - (s.pitch / speed) * 1000);
+    expect(Math.max(...late)).toBeLessThan(35);
+  });
+
+  it('follows a small move at once, and stops where the hand stops', () => {
+    const seen = watch((t) => { const u = Math.min(1, Math.max(0, (t - 500) / 350)); return 2 * u * u * u * (10 - 15 * u + 6 * u * u); }, 2500);
+    expect(seen.find((s) => s.pitch >= 1)!.t - 675).toBeLessThan(40);
+    expect(Math.max(...seen.map((s) => s.pitch))).toBeLessThan(2.15);
+    expect(seen.at(-1)!.pitch).toBeCloseTo(2, 1);
+  });
+
+  it('does not run on when nothing comes any more, and is gone after a break or a shot', () => {
+    const h = new BowHand();
+    expect(h.shown(0)).toBeNull();
+    let t = 0;
+    for (; t < 600; t += 15) h.draw({ type: 'draw', t, pull: 0.7, q: held('upright', 0, t / 100) });
+    expect(h.shown(t + 200)).toEqual({ kind: 'draw', pull: 0.7, yaw: expect.closeTo(0, 3), pitch: expect.any(Number) });
+    expect((h.shown(t + 200) as { pitch: number }).pitch).toBeLessThan(6.6);
+    expect(h.shown(t + 400)).toBeNull();
+    h.loose({ type: 'loose', t, pull: 0.7 });
+    expect(h.shown(t)).toBeNull();
+  });
+});
+
 describe('what arrives late or not at all', () => {
   const q = held('upright', 10, 0);
 

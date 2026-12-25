@@ -22,6 +22,25 @@ describe('PhoneClocks', () => {
     expect(c.ageSec('p1', 7000, 1180)).toBe(0);
   });
 
+  it('phoneTime runs evenly, also when the estimate of its clock changes', () => {
+    const c = new PhoneClocks();
+    c.reset('p1');
+    expect(c.phoneTime('p1', 1000)).toBeNull();
+    c.pong('p1', 1000, 6010, 1020);
+    expect(c.phoneTime('p1', 1030)).toBeCloseTo(6030, 6);
+    for (let i = 0; i < 9; i++) c.pong('p1', 1040, 6051, 1050); // now 5006 ahead of the host
+    let was = 6030;
+    for (let now = 1050; now < 2050; now += 20) {
+      const t = c.phoneTime('p1', now)!;
+      expect(Math.abs(t - was - 20)).toBeLessThan(0.7);
+      was = t;
+    }
+    expect(was).toBeCloseTo(2030 + 5006, 1);
+    c.reset('p1');
+    c.pong('p1', 3000, 10, 3000); // the phone was started again
+    expect(c.phoneTime('p1', 3010)).toBeCloseTo(20, 6);
+  });
+
   it('reset discards old samples (a reloaded phone has a new clock origin); remove forgets the phone', () => {
     const c = new PhoneClocks();
     c.reset('p1');
