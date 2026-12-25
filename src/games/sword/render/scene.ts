@@ -6,7 +6,8 @@ import type { Mood } from '../../../core/render/player.ts';
 import { Sparks } from '../../../core/render/sparks.ts';
 import { v3 } from '../../../core/vec.ts';
 import type { SwordView } from '../match.ts';
-import { DECK, reachAt, WATER } from '../rules.ts';
+import { CHARGE, DECK, reachAt, WATER } from '../rules.ts';
+import { glow } from './blade.ts';
 import { DuelCamera } from './camera.ts';
 import { Deck, SWORD_SKY } from './deck.ts';
 import { Fighter } from './fighter.ts';
@@ -17,7 +18,10 @@ const SLIDE = 9;
 const PUSHED = 0.08;
 const UP = new Vector3(0, 1, 0);
 
-const SOUNDS: Record<string, SoundCue> = { hit: 'foam', glance: 'foam', block: 'clack', clash: 'clack', splash: 'splash', creak: 'creak', drop: 'thud' };
+const SOUNDS: Record<string, SoundCue> = { hit: 'foam', glance: 'foam', block: 'clack', clash: 'clack', splash: 'splash', creak: 'creak', drop: 'thud', full: { fanfare: 0 }, feint: { whoosh: 0.35 } };
+const GOLD = '#ffd34d';
+/** The yellow line while a guard that turns there is a perfect block. */
+const NOW = '#ffffff';
 
 /** A line in the air that shows a slope: where to swing, or how to hold the sword. */
 class Line {
@@ -31,6 +35,10 @@ class Line {
     this.mesh.add(dark);
     this.mesh.name = name;
     this.mesh.visible = false;
+  }
+
+  paint(color: string): void {
+    (this.mesh.material as MeshBasicMaterial).color.set(color);
   }
 
   /** `line`: its slope as the one who looks sees it, or null for none. `size`: 0..1. */
@@ -59,6 +67,7 @@ class SwordScene implements OwnScene {
   private last: [number, number] | null = null;
   private slide: [number, number] = [0, 0];
   private round = 0;
+  private time = 0;
 
   constructor() {
     this.root.add(this.deck.group, this.sparks.points, this.open.mesh, this.cover.mesh, ...this.fighters.flatMap((f) => [f.group, f.trail.mesh]));
@@ -73,6 +82,7 @@ class SwordScene implements OwnScene {
       this.last = null;
       for (const f of this.fighters) f.reset();
     }
+    this.time += dt;
     const reach = reachAt(v.clock);
     for (const i of [0, 1] as const) {
       const f = v.fighters[i];
@@ -87,6 +97,7 @@ class SwordScene implements OwnScene {
         mood, wet: f.fallen && (v.phase === 'over' || (f.pos.y < WATER && v.t > 0.9)), edge: f.fallen || down ? 0 : clamp((out - reach + 0.6) / 0.6, 0, 1),
       });
     }
+    this.fighters.forEach((f, i) => glow(f.group, v.fighters[i as 0 | 1].fallen ? 0 : v.fighters[i as 0 | 1].charge / CHARGE.blocks, this.time));
     this.last = [v.fighters[0].pos.z, v.fighters[1].pos.z];
     this.deck.update(v.clock, dt);
     this.sparks.update(dt);
@@ -118,6 +129,7 @@ class SwordScene implements OwnScene {
     const s = help?.side === 1 ? -1 : 1;
     const me = help?.side ?? 0;
     this.open.show(help?.open ?? null, 0, 1.2, z[1 - me as 0 | 1] + s * 0.35, 1, facing);
+    this.cover.paint(help?.now ? NOW : '#ffd21f');
     this.cover.show(help?.cover ?? null, s * 0.25, 1.25, z[me] - s * 0.75, help?.t ?? 0, facing);
     return pose;
   }
@@ -130,16 +142,18 @@ class SwordScene implements OwnScene {
 
   onEvent(e: GameEvent): void {
     if (e.type !== 'fx' || !e.pos) return;
-    const { team = 0, strength = 0.5 } = (e.data ?? {}) as { team?: 0 | 1; strength?: number };
+    const { team = 0, strength = 0.5, full = false, timely = false } = (e.data ?? {}) as { team?: 0 | 1; strength?: number; full?: boolean; timely?: boolean };
     if (e.name === 'hit' || e.name === 'glance') {
       const foe = this.last?.[team === 0 ? 1 : 0] ?? 0; // where they were just before
-      this.sparks.burst(v3(0, 1.2, foe), Math.round(10 + 26 * strength), 2.5 + 2 * strength, '#fff3c0');
-    } else if (e.name === 'block' || e.name === 'clash') this.sparks.burst(v3(0, 1.3, e.pos.z), 26, 3, '#ffffff');
+      this.sparks.burst(v3(0, 1.2, foe), Math.round(10 + 26 * strength) + (full ? 50 : 0), 2.5 + 2 * strength + (full ? 2 : 0), full ? GOLD : '#fff3c0');
+    } else if (e.name === 'block' || e.name === 'clash') this.sparks.burst(v3(0, 1.3, e.pos.z), timely ? 60 : 26, timely ? 4.5 : 3, timely ? GOLD : '#ffffff');
+    else if (e.name === 'full') this.sparks.burst(v3(0, 1.7, this.last?.[team] ?? 0), 30, 1.8, GOLD);
     else if (e.name === 'splash') this.sparks.burst(e.pos, 90, 2.6, '#e6f8ff', 5);
   }
 
   sound(e: GameEvent): SoundCue | null {
     if (e.type !== 'fx') return null;
+    if (e.name === 'hit' && (e.data as { full: boolean }).full) return { fanfare: 1 };
     if (e.name === 'whoosh') return { whoosh: (e.data as { fast: number }).fast };
     return SOUNDS[e.name] ?? null;
   }

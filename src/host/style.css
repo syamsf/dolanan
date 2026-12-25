@@ -186,6 +186,12 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .sword-dots { display: flex; flex: none; gap: 0.35em; }
 .sword-dots i { width: 0.85em; height: 0.85em; border-radius: 50%; border: 0.14em solid #fff; }
 .sword-dots .on { background: #fff; }
+.sword-charge { display: flex; flex: none; gap: 0.2em; margin-inline: auto 0; }
+.team-1 .sword-charge { margin-inline: 0 auto; }
+.sword-charge i { width: 0.42em; height: 1.05em; border-radius: 0.2em; transform: skewX(-14deg); background: rgba(22, 33, 58, 0.35); }
+.sword-charge .on { background: var(--yellow); }
+.sword-charge.full i { animation: charged 0.5s ease-in-out infinite alternate; }
+@keyframes charged { to { background: #fff; box-shadow: 0 0 0.5em 0.12em var(--yellow); } }
 .sword-time { min-width: 3.4em; padding: 0.25em 0.6em 0.32em; border-radius: 999px; background: var(--ink); color: #fff; text-align: center; font-size: 1.1em; font-variant-numeric: tabular-nums; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
 .sword-time.soon { background: #c8321a; }
 .sword-hint { position: absolute; top: calc(100% + 0.7em); left: 50%; translate: -50% 0; padding: 0.35em 1.2em 0.45em; border-radius: 1em; background: var(--paper); color: var(--ink); text-align: center; white-space: pre; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
@@ -196,7 +202,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .split.own-board:has(.sword-board) .toast:has(.team-1) { left: 50%; }
 
 @media (prefers-reduced-motion: reduce) {
-  .label, .toast span, .toast.big span, .toast small, .chance { animation: none; }
+  .label, .toast span, .toast.big span, .toast small, .chance, .sword-charge.full i { animation: none; }
 }
 
 .calibration { display: flex; flex-direction: column; gap: 14px; min-width: 620px; max-width: 92vw; padding: 24px 32px; }

@@ -20,7 +20,7 @@ export async function swordPart(lines: Lines, key: unknown[]): Promise<void> {
 
   head('2. Swings and stabs');
   const by = new Map((await all(
-    `SELECT kind, count(*) AS n, ${came('hit')} AS hit, ${came('counter')} AS counter, ${came('glance')} AS glance, ${STOPPED} AS stopped, count(*) FILTER (WHERE wild) AS wild,
+    `SELECT kind, count(*) AS n, ${came('hit')} AS hit, ${came('counter')} AS counter, ${came('glance')} AS glance, ${STOPPED} AS stopped, count(*) FILTER (WHERE wild) AS wild, count(*) FILTER (WHERE full_sword) AS mighty, count(full_sword) AS known,
             round(${median('strength')} * 100) AS strength ${mine} GROUP BY 1`, key,
   )).map((k) => [k.kind, k]));
   const [cuts, stabs] = [by.get('cut'), by.get('stab')];
@@ -31,6 +31,7 @@ export async function swordPart(lines: Lines, key: unknown[]): Promise<void> {
     line('Glanced off', share(cuts.glance, cuts.n));
     line('Stopped', share(cuts.stopped, cuts.n));
     line('Too wild', share(cuts.wild, cuts.n));
+    if (n(cuts.known)) line('With a full sword', share(cuts.mighty, cuts.known));
     line('Strength', `${cuts.strength}% of the most`);
     const slopes = await all(`SELECT mod(round(line_deg / 45)::int, 4) AS slope, count(*) AS n ${mine} AND line_deg IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1`, key);
     for (const s of slopes) line(`  ${LINES[n(s.slope)]}`, share(s.n, cuts.n));
@@ -39,12 +40,14 @@ export async function swordPart(lines: Lines, key: unknown[]): Promise<void> {
 
   head('3. Their guard');
   const [g] = await all(
-    `SELECT count(*) AS n, ${STOPPED} AS stopped, ${came('glance')} AS glance, count(*) FILTER (WHERE guard_deg IS NULL) AS none
+    `SELECT count(*) AS n, ${STOPPED} AS stopped, ${came('glance')} AS glance, count(*) FILTER (WHERE guard_deg IS NULL) AS none,
+            count(*) FILTER (WHERE timely) AS timely, count(timely) AS known
      FROM strikes t JOIN player_matches pm ON pm.match_id = t.match_id AND pm.slot <> t.slot
      WHERE who = $1 AND game = $2 AND mode = $3 AND level = $4 AND kind = 'cut' AND NOT ${stoodIn('strikes', 'anyone')}`, key,
   );
   line('Swings they stopped', share(g!.stopped, g!.n));
   if (n(g!.n)) {
+    if (n(g!.known)) line('  at the last moment', share(g!.timely, g!.known));
     line('  half stopped', share(g!.glance, g!.n));
     line('  met no guard', share(g!.none, g!.n));
   }

@@ -172,11 +172,11 @@ export interface ArrowFacts {
 /**
  * A swing or stab and what came of it. `round` counts from 1; `clock`: s into it; `line` and `guard`: degrees, as the one who swings sees them,
  * `guard` null when there was none; `strength`: 0..1; `push`: how far it pushed, m, and `edge`: how much deck was left behind the other one before;
- * `wild`: one too many at once; `ageSec`: how late it, or for the computer the news of its rival's guard, came.
+ * `wild`: one too many at once; `full`: with a full sword; `timely`: blocked by a guard that got there at the last moment; `ageSec`: how late it, or for the computer the news of its rival's guard, came.
  */
 export interface StrikeFacts {
   slot: number; ai: boolean; round: number; clock: number; stab: boolean; line: number; strength: number; guard: number | null;
-  came: 'hit' | 'counter' | 'glance' | 'blocked' | 'clash'; push: number; edge: number; wild: boolean; ageSec: number;
+  came: 'hit' | 'counter' | 'glance' | 'blocked' | 'clash'; push: number; edge: number; wild: boolean; full: boolean; timely: boolean; ageSec: number;
 }
 
 export type GameEvent =

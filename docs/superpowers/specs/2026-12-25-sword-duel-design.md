@@ -235,3 +235,27 @@ first, each time.
 - Help lines at Easy and Normal, none at Hard and between two people.
 - Between two people there is no warning before a swing; only the computer gives one.
 - Short pieces of the user's motion recordings as tests in the public repository.
+
+## Changed 2026-12-26: the charged sword
+
+Rounds were short (half of them under 7.4 s) and mostly a matter of swinging: of 175 swings in 8 matches the user made, few followed a block.
+Blocking now leads to the big moments.
+
+- **Charge.** Each block fills the sword by one of two bars, for the computer too. The next clean hit of a full sword pushes 0.85 m further and
+  empties it; a glance or a clash does not. Blocked, it is empty as well, and whoever blocked slides back 0.5 m, but stays at least 0.3 m from
+  the edge. One hit from the middle never ends a round on the whole deck, even after a perfect block. A new round begins with empty swords.
+- **Perfect block.** A guard that was not in the way 0.42 s before the swing lands, but is when it does: stunned for 1.4 s in place of 0.9 s,
+  pushed back 0.35 m, and time slows down. The yellow line is white from 0.35 s before. The computer makes none.
+- **A tired arm** takes the place of "too wild from the fourth swing": each swing tires by 1, up to 3, and 0.9 s of rest takes 1 away. For each 1
+  a hit pushes 30% less, but never less than 35% of it all. A block rests the arm.
+- **Pushes** are 0.3 to 0.8 m (before: 0.45 to 1.2), so that a round takes several exchanges.
+- **The computer** may turn a cut into another one on its way (Normal 1 in 5, Hard 3 in 10), always with its quick warning left to follow it, and
+  may add a second quick cut to one that got through (Normal 1 in 4, Hard 2 in 5). It holds its guards less long with every clean hit it takes.
+  After three stabs in someone's last four moves it mostly keeps its guard, which stops them all: else only stabbing won 4 in 10 on Hard.
+  A sword that has just filled up is shown first: it does not cut at once at someone it has just stunned.
+- **Levels.** The pretend player was fitted again to all 8 matches (it blocks less than before) and beats Easy, Normal and Hard in about 76, 55 and
+  25 of 100 matches, with rounds of 21 to 24 s. No single trick wins. A pretend player who follows both lines well wins nearly always at every
+  level, as before this change: that is for the later challenge mode.
+- **Stored:** `full_sword` and `timely` for each strike, null for older ones; the new numbers are in the settings of a match, so the report keeps
+  old and new matches apart.
+- **Left for later:** swords and bodies that move the way they were hit, the camera, the replay (part 2); a row of opponents (part 3).

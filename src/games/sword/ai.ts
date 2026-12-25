@@ -7,17 +7,22 @@ import { facing, judge, lineOf, snap } from './rules.ts';
  * `holds`: how long it keeps a guard, s. `learns`: how often it guards against the swing the other one likes best.
  * `quick`: the warning of a cut at someone who is stunned or keeps swinging, s.
  * `attacks`: how often a guard is followed by a cut, not by another guard. `strength`: of its cuts, 0..1.
+ * `answers`: how often it cuts at someone whom it has just blocked. `feints`: how often a cut turns into another one on its way.
+ * `doubles`: how often a second, quick cut follows one that got through.
  */
-export interface Skill { warn: number; sees: number; holds: readonly [number, number]; learns: number; quick: number; attacks: number; strength: number }
+export interface Skill {
+  warn: number; sees: number; holds: readonly [number, number]; learns: number; quick: number; attacks: number; strength: number;
+  answers: number; feints: number; doubles: number;
+}
 
 /**
- * A pretend player like the one in the recordings of 2026-12-25 beats these levels in about 76, 53 and 23 of 100 matches
- * (npm run balance:sword). `warn`, `sees`, `holds` and `learns` are from the design; the rest was fitted.
+ * A pretend player like the one in the recordings of 2026-12-25 beats these levels in about 76, 55 and 25 of 100 matches
+ * (npm run balance:sword). `warn`, `sees` and `holds` are from the design; the rest was fitted.
  */
 export const SWORD_AI: Record<Difficulty, Skill> = {
-  easy: { warn: 1.2, sees: 0.5, holds: [1.6, 2.8], learns: 0, quick: 0.65, attacks: 0.5, strength: 0.7 },
-  normal: { warn: 0.9, sees: 0.75, holds: [1.1, 2.2], learns: 0.3, quick: 0.6, attacks: 0.4, strength: 0.95 },
-  hard: { warn: 0.65, sees: 0.9, holds: [0.7, 1.5], learns: 0.5, quick: 0.45, attacks: 0.5, strength: 0.7 },
+  easy: { warn: 1.2, sees: 0.5, holds: [1.6, 2.8], learns: 0, quick: 0.65, attacks: 0.35, strength: 1, answers: 1, feints: 0, doubles: 0 },
+  normal: { warn: 0.9, sees: 0.75, holds: [1.1, 2.2], learns: 0.5, quick: 0.6, attacks: 0.3, strength: 1, answers: 1, feints: 0.2, doubles: 0.25 },
+  hard: { warn: 0.65, sees: 0.9, holds: [0.7, 1.5], learns: 0.5, quick: 0.45, attacks: 0.6, strength: 0.55, answers: 0.8, feints: 0.3, doubles: 0.4 },
 };
 
 const LINES = [0, 45, 90, 135] as const;
@@ -42,6 +47,14 @@ export function nextCut(guard: number | null, skill: Skill, rng: Rng): { x: numb
   const open = CUTS.filter((c) => judge(lineOf(c.x, c.y), guard === null ? null : facing(guard)) === 'hit');
   const from = rng() < skill.sees && open.length > 0 ? open : CUTS;
   return from[Math.floor(rng() * from.length)]!;
+}
+
+/** The way a cut goes on that began as another one: to be stopped by another guard, and past the one it sees, if there is such a way. */
+export function turnedCut(from: { x: number; y: number }, guard: number | null, rng: Rng): { x: number; y: number } {
+  const others = CUTS.filter((c) => coverFor(c) !== coverFor(from));
+  const open = others.filter((c) => judge(lineOf(c.x, c.y), guard === null ? null : facing(guard)) === 'hit');
+  const ways = open.length > 0 ? open : others;
+  return ways[Math.floor(rng() * ways.length)]!;
 }
 
 /** How the one opposite must hold their sword to stop a cut, as they see it. */

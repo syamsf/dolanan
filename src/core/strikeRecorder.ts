@@ -12,13 +12,13 @@ export class StrikeRecorder extends Tally {
     return null; // a round is told by its own event
   }
 
-  struck({ slot, ai, round: of, clock, stab, line, strength, guard, came, push, edge, wild, ageSec }: StrikeFacts): void {
+  struck({ slot, ai, round: of, clock, stab, line, strength, guard, came, push, edge, wild, full, timely, ageSec }: StrikeFacts): void {
     if (!ai) this.delayed(slot, ageSec);
     const off = Math.abs(line - (guard ?? 0)) % 180;
     this.rows.push({
       no: ++this.no, slot, by_ai: ai, round: of, at_s: round(this.clock, 1), clock_s: round(clock, 2), kind: stab ? 'stab' : 'cut',
       line_deg: stab ? null : round(line, 0), guard_deg: guard === null ? null : round(guard, 0), across_deg: stab || guard === null ? null : round(Math.min(off, 180 - off), 0),
-      came, strength: round(strength, 2), push_m: round(push, 2), edge_m: round(edge, 2), wild, delay_ms: round(ageSec * 1000, 0),
+      came, strength: round(strength, 2), push_m: round(push, 2), edge_m: round(edge, 2), wild, delay_ms: round(ageSec * 1000, 0), full_sword: full, timely,
     });
   }
 

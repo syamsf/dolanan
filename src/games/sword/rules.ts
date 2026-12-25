@@ -8,12 +8,25 @@ export const DECK = { reach: [3.5, 3.1, 2.7, 2.35], gap: 1.05 } as const;
 /** When the first ring falls, how long after it each next one does, and how long before that it shakes, s into a round. */
 export const SHRINK = { from: 45, every: 8, warn: 3 } as const;
 /** How far a hit pushes, from the weakest to the strongest, m. */
-export const PUSH = { least: 0.45, most: 1.2 } as const;
+export const PUSH = { least: 0.3, most: 0.8 } as const;
 /** A hit on someone stunned, or a stab, pushes so many times as far; and one that glances off. */
 export const COUNTER = 1.5;
 export const GLANCE = 0.45;
-/** So many swings within so many s are waving about: from then on they push so much less far, and the computer cuts at once, with this warning, s. */
-export const WILD = { swings: 4, within: 1.6, times: 0.4, warn: 0.3 } as const;
+/**
+ * Every block charges the sword; so many fill it. The next clean hit of a full sword pushes so much further, m, and empties it. Blocked, it is
+ * empty too, and the one who blocked slides back so far, but never nearer to the edge than `safe`.
+ */
+export const CHARGE = { blocks: 2, more: 0.85, slide: 0.5, safe: 0.3 } as const;
+/**
+ * A guard turned into the way of a swing no longer than `within` before it lands, s: the other one is stunned for longer, and slides back a little.
+ * The help line shows it from `shown` before: a bit less, as time may slow down for a moment on the way.
+ */
+export const TIMELY = { within: 0.42, shown: 0.35, stun: 1.4, slide: 0.35 } as const;
+/**
+ * Every swing tires the arm by 1, up to `most`, and it recovers by 1 in `rest` s. For each 1 a hit pushes `each` less far, but never less than `least` of it all;
+ * down to `wild` of it, it is waving about: the computer sees that and cuts at once, with this warning, s. A block rests the arm.
+ */
+export const TIRED = { most: 3, rest: 0.9, each: 0.3, least: 0.35, wild: 0.6, warn: 0.3 } as const;
 /** s: how long whoever is blocked can do nothing; how long there is no guard after a hit; and how close together two swings meet. */
 export const STUN = 0.9;
 export const AFTER_HIT = 0.2;
@@ -52,6 +65,9 @@ export function judgeCut(cut: number, guard: number | null): Judged {
 export const clashes = (a: number, b: number): boolean => cross(a, b) > ALONG;
 
 export const pushOf = (strength: number, times = 1): number => (PUSH.least + (PUSH.most - PUSH.least) * Math.min(1, Math.max(0, strength))) * times;
+
+/** How much of a hit is left with an arm that is so tired. */
+export const strengthOf = (tired: number): number => Math.max(TIRED.least, 1 - TIRED.each * Math.max(0, tired));
 
 /** How many rings have fallen, `clock` s into a round. */
 export const ringsGone = (clock: number): number =>

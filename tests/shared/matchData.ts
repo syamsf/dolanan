@@ -34,5 +34,5 @@ export const shot = (no = 1, over: Partial<ArrowRow> = {}): ArrowRow => ({
 });
 
 export const strike = (no = 1, over: Partial<StrikeRow> = {}): StrikeRow => ({
-  no, slot: 0, by_ai: false, round: 1, at_s: 6.5, clock_s: 4.25, kind: 'cut', line_deg: 88, guard_deg: 90, across_deg: 2, came: 'hit', strength: 0.6, push_m: 0.9, edge_m: 2.45, wild: false, delay_ms: 28, ...over,
+  no, slot: 0, by_ai: false, round: 1, at_s: 6.5, clock_s: 4.25, kind: 'cut', line_deg: 88, guard_deg: 90, across_deg: 2, came: 'hit', strength: 0.6, push_m: 0.9, edge_m: 2.45, wild: false, delay_ms: 28, full_sword: false, timely: null, ...over,
 });

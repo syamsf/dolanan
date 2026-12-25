@@ -102,7 +102,12 @@ Push the other one off the deck and into the water to win a round.
 - **Swing along their sword, not across it.** A swing across it is blocked and leaves you stunned for a moment;
   half across only glances off. On Easy and Normal a green line shows where they are open.
 - **Hold your sword across the cut that comes.** The other one winds up first, and on Easy and Normal a yellow line shows
-  how to hold it. A good block stuns them: hit then, it pushes further.
+  how to hold it. A block stuns them: hit then, it pushes further.
+- **Two blocks fill your sword.** It glows, and your next clean hit is a mighty one that sends them flying. The two bars beside
+  each name show how full a sword is. Theirs fills too: when it glows, block it. That pushes you back, but never into the water.
+- **Turn into the block at the last moment,** while the yellow line is white, for a perfect block: time slows down, and they are stunned for longer.
+- **Watch for tricks.** On Normal and Hard a cut may turn into another one on its way, or a second, quick one may follow a hit.
+- **Rest your arm.** Each swing that comes soon after the last pushes less. A pause or a block makes you fresh again.
 - **A stab** pushes far when they wind up or have no guard, but any guard stops it, and it takes longer to recover from.
 - **After 45 seconds** the deck begins to lose its outer rings.
 
@@ -228,7 +233,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
   are, or after 5 seconds. If the sword ever points the wrong way, point it at the TV and press a volume button.
 - **Hold still to guard, swing to hit, push forward to stab.** How to get past a guard and stop a cut is under "In the sword duel"
   above; it is the same here. Lifting the sword does nothing.
-- **Do not just wave it about.** From the fourth quick swing in a row your hits lose most of their force, and the computer cuts at once.
+- **Do not just wave it about.** Each quick swing in a row pushes less than the one before, and after a few the computer cuts at once.
 - **Your phone tells you** by feel: one thud for a hit, two heavy ones when you are hit, a double click for a block, a rattle when
   yours is blocked.
 - **Two people:** pick Versus. Each sees the fight from behind their own player, in half of the screen or at a screen of their own.

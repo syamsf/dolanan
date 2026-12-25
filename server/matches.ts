@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS strikes (
 ${columns(STRIKE)},
   PRIMARY KEY (match_id, no)
 );
+ALTER TABLE strikes ADD COLUMN IF NOT EXISTS full_sword boolean, ADD COLUMN IF NOT EXISTS timely boolean;
 -- Each player's side of each match. \`who\` tells two phones with one name apart; every keyboard player is 'keyboard'.
 -- In solo 2v2 one phone has two slots: \`main\` is true for only one of them, for counting matches.
 -- \`level\` is the AI level they played against, or 'people' when someone was on the other side;

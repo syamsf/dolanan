@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { swordRules } from '../../../src/games/sword/index.ts';
 import { SWORD_HAND } from '../../../src/core/swordHand.ts';
 import { SWORD_AI } from '../../../src/games/sword/ai.ts';
+import { CHARGE, PUSH, TIMELY, TIRED } from '../../../src/games/sword/rules.ts';
 import type { StrikeFacts } from '../../../src/core/game.ts';
 import { StrikeRecorder } from '../../../src/core/strikeRecorder.ts';
 import { LIMITS, parseSaveMatch } from '../../../src/shared/matchData.ts';
@@ -33,15 +34,15 @@ describe('a match', () => {
 
 it('a round with very many swings goes out in pieces, each once', () => {
   const rec = new StrikeRecorder({ game: 'sword', mode: 'singles', length: 2, difficulty: 'normal', seed: 1, rules: {}, screenDelayMs: 0, players: [{ slot: 0, kind: 'phone', phoneId: 'a', name: 'A', aim: null }] });
-  const facts: StrikeFacts = { slot: 0, ai: false, round: 1, clock: 1, stab: false, line: 170, strength: 0.5, guard: 10, came: 'hit', push: 0.4, edge: 2, wild: true, ageSec: 0.05 };
+  const facts: StrikeFacts = { slot: 0, ai: false, round: 1, clock: 1, stab: false, line: 170, strength: 0.5, guard: 10, came: 'hit', push: 0.4, edge: 2, wild: true, full: true, timely: false, ageSec: 0.05 };
   for (let i = 0; i < LIMITS.strikes + 5; i++) rec.struck(facts);
   const out = rec.take();
   expect(out.map((r) => r.strikes.length)).toEqual([LIMITS.strikes, 5]);
-  expect(out[1]!.strikes[4]).toMatchObject({ no: LIMITS.strikes + 5, across_deg: 20, delay_ms: 50, wild: true });
+  expect(out[1]!.strikes[4]).toMatchObject({ no: LIMITS.strikes + 5, across_deg: 20, delay_ms: 50, wild: true, full_sword: true, timely: false });
   expect(rec.take()).toEqual([]);
   expect(rec.head().players[0]).toMatchObject({ delay_ms_median: 50 });
 });
 
 it('the settings of a match say how hard the computer is and what full strength takes', () => {
-  expect(swordRules.tuning!('hard')).toEqual({ ai: SWORD_AI.hard, full: SWORD_HAND.strong });
+  expect(swordRules.tuning!('hard')).toEqual({ ai: SWORD_AI.hard, full: SWORD_HAND.strong, fight: { push: PUSH, charge: CHARGE, timely: TIMELY, tired: TIRED } });
 });

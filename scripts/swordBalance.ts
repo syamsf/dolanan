@@ -3,15 +3,16 @@
 //   npm run balance:sword -- normal 100 '{}' 'only stabs'
 import type { Difficulty } from '../src/core/game.ts';
 import { SWORD_AI } from '../src/games/sword/ai.ts';
-import { likeTheUser, play, TRICKS } from '../tests/games/sword/players.ts';
+import { likeTheUser, play, TRICKS, whoLearned } from '../tests/games/sword/players.ts';
 
+const LEARNED = 'has learned';
 const [level = 'normal', games = '300', changes = '{}', trick] = process.argv.slice(2);
-if (!(level in SWORD_AI) || (trick !== undefined && !(trick in TRICKS))) {
-  console.error(`Usage: npm run balance:sword -- [easy|normal|hard] [matches] [changes as JSON] [${Object.keys(TRICKS).join('|')}]`);
+if (!(level in SWORD_AI) || (trick !== undefined && trick !== LEARNED && !(trick in TRICKS))) {
+  console.error(`Usage: npm run balance:sword -- [easy|normal|hard] [matches] [changes as JSON] [${[LEARNED, ...Object.keys(TRICKS)].join('|')}]`);
   process.exit(1);
 }
 const at = level as Difficulty;
-const all = Array.from({ length: Number(games) }, (_, i) => play(trick ? TRICKS[trick]! : (rng) => likeTheUser(rng, at), at, 100 + i, 900, JSON.parse(changes) as object));
+const all = Array.from({ length: Number(games) }, (_, i) => play(trick === LEARNED ? (rng) => whoLearned(rng, at) : trick ? TRICKS[trick]! : (rng) => likeTheUser(rng, at), at, 100 + i, 900, JSON.parse(changes) as object));
 const sum = (of: (p: (typeof all)[number]) => number): number => all.reduce((a, p) => a + of(p), 0);
 const rounds = sum((p) => p.rounds);
 console.log(`${level}, ${trick ?? 'like the user'}: wins ${((100 * sum((p) => Number(p.won))) / all.length).toFixed(0)}%, ${(sum((p) => p.sec) / rounds).toFixed(0)} s a round`);

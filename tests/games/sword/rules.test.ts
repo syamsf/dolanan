@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clashes, cross, DECK, facing, guardOf, judge, lineOf, looseAt, pushOf, reachAt, snap } from '../../../src/games/sword/rules.ts';
+import { CHARGE, clashes, COUNTER, cross, DECK, facing, guardOf, judge, lineOf, looseAt, pushOf, reachAt, snap, strengthOf, TIMELY } from '../../../src/games/sword/rules.ts';
 
 const LINES = [0, 45, 90, 135];
 
@@ -51,9 +51,15 @@ describe('a swing at a guard', () => {
 });
 
 describe('the push', () => {
-  it('is 0.45 m to 1.2 m, and half as much again for a counter', () => {
-    expect([pushOf(0), pushOf(1), pushOf(-3), pushOf(7)]).toEqual([0.45, 1.2, 0.45, 1.2]);
-    expect(pushOf(1, 1.5)).toBeCloseTo(1.8);
+  it('is 0.3 m to 0.8 m, and half as much again for a counter', () => {
+    expect([pushOf(0), pushOf(1), pushOf(-3), pushOf(7)]).toEqual([0.3, 0.8, 0.3, 0.8]);
+    expect(pushOf(1, 1.5)).toBeCloseTo(1.2);
+  });
+  it('gets less with every swing that comes too soon, step by step, but never nothing', () => {
+    expect([0, 1, 2, 3, 9].map((t) => Math.round(strengthOf(t) * 100))).toEqual([100, 70, 40, 35, 35]);
+  });
+  it('of a full sword does not win a round with one hit from the middle of the whole deck, even after a perfect block', () => {
+    expect(DECK.gap + TIMELY.slide + pushOf(1, COUNTER) + CHARGE.more).toBeLessThan(DECK.reach[0]);
   });
 });
 

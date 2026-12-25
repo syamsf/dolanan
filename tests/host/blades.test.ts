@@ -59,7 +59,7 @@ describe('a watch on a phone', () => {
 });
 
 describe('Blades', () => {
-  const facts: StrikeFacts = { slot: 0, ai: false, round: 1, clock: 2, stab: false, line: 0, strength: 0.5, guard: 90, came: 'blocked', push: 0, edge: 2, wild: false, ageSec: 0.03 };
+  const facts: StrikeFacts = { slot: 0, ai: false, round: 1, clock: 2, stab: false, line: 0, strength: 0.5, guard: 90, came: 'blocked', push: 0, edge: 2, wild: false, full: false, timely: false, ageSec: 0.03 };
 
   it('makes inputs of a phone\u2019s messages and keeps its moves with what came of them', () => {
     const b = new Blades();

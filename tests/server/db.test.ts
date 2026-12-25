@@ -414,6 +414,9 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     const theirs = alone.flatMap((g) => g.strikes).filter((s) => s.slot === 2);
     expect(shares(mine, 'Swings they stopped')).toEqual([[count(theirs, 'blocked', 'clash'), theirs.length]]);
 
+    expect(shares(mine, 'With a full sword')).toEqual([[cuts.filter((s) => s.full_sword).length, cuts.length]]);
+    expect(shares(mine, '  at the last moment')).toEqual([[theirs.filter((s) => s.timely).length, theirs.length]]);
+
     const kim = text.slice(text.indexOf('ID bbbb2222')).split('\n=== ')[0]!;
     const hers = both.strikes.filter((s) => s.slot === 2 && s.kind === 'cut');
     expect(shares(kim, 'Swings that hit')).toEqual([[count(hers, 'hit', 'counter'), hers.length]]);
