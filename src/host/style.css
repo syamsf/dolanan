@@ -195,6 +195,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .sword-time { min-width: 3.4em; padding: 0.25em 0.6em 0.32em; border-radius: 999px; background: var(--ink); color: #fff; text-align: center; font-size: 1.1em; font-variant-numeric: tabular-nums; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
 .sword-time.soon { background: #c8321a; }
 .sword-hint { position: absolute; top: calc(100% + 0.7em); left: 50%; translate: -50% 0; padding: 0.35em 1.2em 0.45em; border-radius: 1em; background: var(--paper); color: var(--ink); text-align: center; white-space: pre; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
+.sword-replay { position: absolute; top: calc(100% + 0.5em); left: 50%; translate: -50% 0; padding: 0.2em 0.9em 0.3em; border-radius: 999px; background: #c8321a; color: #fff; }
 .own-board:has(.sword-board) .toast { top: 15%; }
 .own-board:has(.sword-hint:not([hidden])) .toast { top: 24%; }
 /* Between two people a word stands over the half of whom it is for. */

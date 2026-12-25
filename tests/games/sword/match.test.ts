@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameConfig, GameEvent, PlayerInput } from '../../../src/core/game.ts';
 import { coverFor, type Skill } from '../../../src/games/sword/ai.ts';
 import { SwordMatch, type SwordView } from '../../../src/games/sword/match.ts';
-import { CHARGE, DECK, facing, PUSH, pushOf, STUN, TIMELY, TIMES } from '../../../src/games/sword/rules.ts';
+import { CHARGE, DECK, facing, PUSH, pushOf, REPLAY, replayAt, STUN, TIMELY, TIMES } from '../../../src/games/sword/rules.ts';
 
 type Who = 'human' | 'ai';
 const make = (o: { a?: Who; b?: Who; level?: GameConfig['difficulty']; seed?: number; length?: number } = {}): SwordMatch =>
@@ -184,7 +184,7 @@ describe('two people', () => {
     expect(b.phase).toBe(a.phase);
     for (const i of [0, 1] as const) {
       const [p, q] = [a.fighters[i], b.fighters[1 - i]!];
-      expect({ ...q, slot: 0, pos: { ...q.pos, z: -q.pos.z + 0 } }).toEqual({ ...p, slot: 0, pos: { ...p.pos, z: p.pos.z + 0 } });
+      expect({ ...q, slot: 0, pos: { ...q.pos, x: -q.pos.x + 0, z: -q.pos.z + 0 } }).toEqual({ ...p, slot: 0, pos: { ...p.pos, x: p.pos.x + 0, z: p.pos.z + 0 } });
     }
     expect(a.won[0] + a.won[1]).toBe(1); // something happened
   });
@@ -417,6 +417,84 @@ describe('a round', () => {
     for (let i = 0; i < 80 * 120; i++) for (const e of m.step(1 / 120)) if (e.type === 'fx' && e.name in at) at[e.name]!.push(Math.round(see(m).clock * 10) / 10);
     expect(at).toEqual({ creak: [42, 50, 58], drop: [45, 53, 61] });
     expect(see(m).phase).toBe('fight'); // nobody was near an edge
+  });
+});
+
+describe('someone who is hit off the deck', () => {
+  /** The last hit of a round: `edge` m from the edge, along `way`. */
+  const last = (o: { x: number; y: number; strength?: number; full?: boolean; slot?: 0 | 2; won?: number; b?: Who }): { m: SwordMatch; ev: GameEvent[] } => {
+    const m = fight(make({ b: o.b }));
+    const by = o.slot ?? 0;
+    const inside = m as unknown as { mid: number; won: number[]; two: { charge: number }[] };
+    inside.mid = (by === 0 ? -1 : 1) * 2.3;
+    inside.won = [o.won ?? 0, o.won ?? 0];
+    if (o.full) inside.two[by / 2]!.charge = CHARGE.blocks;
+    m.input(by, { kind: 'cut', x: o.x, y: o.y, strength: o.strength ?? 1 });
+    return { m, ev: until(m, (v) => v.phase === 'fall') };
+  };
+  const lands = (o: Parameters<typeof last>[0]) => {
+    const { m } = last(o);
+    const ev = run(m, 3);
+    return (ev.find((e) => e.type === 'fx' && e.name === 'splash') as { pos: { x: number; y: number; z: number } }).pos;
+  };
+
+  it('flies the way the cut went, as either of them sees it', () => {
+    expect(lands({ x: 1, y: 0 }).x).toBeGreaterThan(0.8);
+    expect(lands({ x: -1, y: 0 }).x).toBeLessThan(-0.8);
+    expect(lands({ x: 0, y: -1 }).x).toBeCloseTo(0, 9);
+    expect(lands({ x: 1, y: 0, slot: 2 }).x).toBeCloseTo(-lands({ x: 1, y: 0 }).x, 9);
+    expect(lands({ x: 0, y: 1 }).z).toBeLessThan(lands({ x: 0, y: -1 }).z); // up lifts them, so it is further
+  });
+
+  it('flies further with a stronger cut, furthest with a full sword, and then turns over', () => {
+    const far = [{ strength: 0.3 }, { strength: 1 }, { strength: 1, full: true }].map((o) => -lands({ x: 1, y: 0, ...o }).z);
+    expect(far[1]!).toBeGreaterThan(far[0]! + 0.5);
+    expect(far[2]!).toBeGreaterThan(far[1]! + 0.3);
+    expect(see(last({ x: 1, y: 0 }).m).fighters[1].thrown).toMatchObject({ flip: false });
+    expect(see(last({ x: 1, y: 0, full: true }).m).fighters[1].thrown).toMatchObject({ flip: true });
+  });
+
+  it('is shown again only when that won the match, with a person there', () => {
+    const { m } = last({ x: 1, y: 0 });
+    const seen: (number | null)[] = [];
+    while (see(m).phase === 'fall') { m.step(1 / 60); seen.push(see(m).replay); }
+    expect(new Set(seen)).toEqual(new Set([null]));
+    const { m: end } = last({ x: 1, y: 0, won: 1 });
+    const again: number[] = [];
+    const ev: GameEvent[] = [];
+    while (see(end).phase === 'fall') { ev.push(...end.step(1 / 60)); const { replay } = see(end); if (replay !== null) again.push(replay); }
+    expect(again.length / 60).toBeCloseTo(REPLAY.sec, 0);
+    expect(again.every((k, i) => i === 0 || k >= again[i - 1]!)).toBe(true);
+    // The blow and the splash are seen and heard again, but count once.
+    expect(ev.filter((e) => e.type === 'fx').map((e) => e.name)).toEqual(['splash', 'hit', 'splash']);
+    expect(ev.filter((e) => e.type === 'point' || e.type === 'match').map((e) => e.type)).toEqual(['point', 'match']);
+    expect(end.view.winner).toBe(0);
+  });
+
+  it('is not shown again any longer than someone wants to see it', () => {
+    const { m } = last({ x: 1, y: 0, won: 1 });
+    until(m, (v) => v.replay !== null);
+    run(m, 0.5);
+    m.input(0, cut(0));
+    run(m, 0.1);
+    expect(see(m).replay).not.toBeNull(); // still swinging from the fight
+    run(m, 0.6);
+    m.input(2, cut(0));
+    run(m, 0.05);
+    expect(see(m).phase).toBe('over');
+  });
+});
+
+describe('the clock of the replay', () => {
+  it('goes from before the blow to after the longest flight, never back, and slowest through the blow', () => {
+    const at = Array.from({ length: 301 }, (_, i) => replayAt(i / 300));
+    expect(at[0]).toBeCloseTo(-REPLAY.before);
+    expect(at.at(-1)).toBeGreaterThan(1.35);
+    const speed = at.slice(1).map((t, i) => t - at[i]!);
+    expect(Math.min(...speed)).toBeGreaterThan(0);
+    const slowest = at[speed.indexOf(Math.min(...speed)) + 1]!;
+    expect(slowest).toBeGreaterThan(-0.01);
+    expect(slowest).toBeLessThan(0.13);
   });
 });
 

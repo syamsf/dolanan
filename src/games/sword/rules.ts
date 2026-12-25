@@ -83,6 +83,24 @@ export function looseAt(clock: number): number | null {
 /** A sword in a hand: a guard while slower than this, deg/s; quicker, it stops a cut that it crosses by this much, degrees. */
 export const HAND = { still: 200, sweeps: 45 } as const;
 
+/**
+ * The blow that wins the match is shown again, `at` s after it, for `sec` s; a swing ends it from `skipFrom` on. `parts`: each takes so long to
+ * show, and goes on to so long after the blow, s: slowly up to it, very slowly through it, then the flight.
+ */
+export const REPLAY = { at: 2.4, sec: 3, skipFrom: 1, before: 0.45, parts: [{ takes: 0.9, to: 0 }, { takes: 0.6, to: 0.12 }, { takes: 1.5, to: 1.5 }] } as const;
+/** How long after the blow (before: less than 0) it is that is shown `k` of the way through the replay, s. */
+export function replayAt(k: number): number {
+  let [left, from] = [Math.min(1, Math.max(0, k)) * REPLAY.sec, -REPLAY.before as number];
+  for (const { takes, to } of REPLAY.parts) {
+    if (left <= takes) return from + ((to - from) * left) / takes;
+    left -= takes;
+    from = to;
+  }
+  return from;
+}
+/** How someone flies off the deck, m/s: outwards, up, and to the side; each a little further with a stronger blow, and the way the cut went. */
+export const FLIGHT = { out: 3, up: 3.4, hard: { out: 2, up: 0.9 }, way: { up: 0.5, aside: 1.3 }, full: { out: 0.4, up: 0.3 } } as const;
+
 /** The water, m below the deck. */
 export const WATER = -1.4;
 /** The rounds to win, and how long things take, s. */

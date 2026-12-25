@@ -258,4 +258,17 @@ Blocking now leads to the big moments.
   level, as before this change: that is for the later challenge mode.
 - **Stored:** `full_sword` and `timely` for each strike, null for older ones; the new numbers are in the settings of a match, so the report keeps
   old and new matches apart.
-- **Left for later:** swords and bodies that move the way they were hit, the camera, the replay (part 2); a row of opponents (part 3).
+- **Left for later:** a row of opponents (part 3).
+
+## Changed 2026-12-26: the hit
+
+- **Soft swords.** The foam bends behind a quick swing and swings to and fro after a knock. A sword that is blocked springs back the way it came: only
+  that one is drawn away from where the phone says, for a third of a second, while its owner is stunned and it counts for nothing.
+- **The flight.** Whoever is hit off the deck flies the way the cut went: to that side, higher from a cut upwards, further from a strong one,
+  and once head over heels from a mighty one. This is part of the match, so it is the same on every screen; the turning is only drawn.
+- **The blow.** A star along the cut, a ring for a block, and the camera goes closer and shakes, by how hard it was. None of the camera's part with
+  reduced motion, and no turning over either.
+- **The replay.** The blow that wins the match is shown again from the side, 2.4 s after it, for 3 s, slowest through the blow. The match gives the clock
+  (`replay` in the view, `REPLAY` in the rules); each screen keeps the last seconds it has seen (`Tape`). A swing ends it after 1 s. Not between two computers.
+- **The splash.** A crown of water, drops and rings that run out. The water itself, the place and how a body on the deck gives way are left to the
+  "polished look" work; what is here is kept out of `fighter.ts` and was tried with its new characters.

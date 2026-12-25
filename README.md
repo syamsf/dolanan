@@ -97,7 +97,7 @@ In the sword duel:
 | Space | Swing along the way the sword is held; without an arrow, straight down |
 | S | Stab |
 
-Push the other one off the deck and into the water to win a round.
+Push the other one off the deck and into the water to win a round. The blow that wins the match is shown again; a swing goes on.
 
 - **Swing along their sword, not across it.** A swing across it is blocked and leaves you stunned for a moment;
   half across only glances off. On Easy and Normal a green line shows where they are open.

@@ -23,7 +23,9 @@ export function createSwordBoard(): GameBoard {
   const [a, b] = sides.map(({ name, dots, charge, i }) => el('div', `sword-side team-${i}`, '', i === 0 ? [name, charge, dots] : [dots, charge, name]));
   const hint = el('div', 'sword-hint');
   hint.hidden = true;
-  const root = el('div', 'sword-board', '', [a!, time, b!, hint]);
+  const again = el('div', 'sword-replay', 'Replay');
+  again.hidden = true;
+  const root = el('div', 'sword-board', '', [a!, time, b!, hint, again]);
   let key = '';
   return {
     root,
@@ -31,6 +33,7 @@ export function createSwordBoard(): GameBoard {
       const view = scene as SwordView;
       const { phase, clock, won, need, fighters } = view;
       const tip = hintFor(view);
+      again.hidden = view.replay === null;
       const soon = phase === 'fight' && (looseAt(clock) !== null || clock >= SHRINK.from);
       const now = phase === 'fall' || phase === 'over' ? time.textContent : timeText(clock); // the round is over, though its clock runs on
       const next = JSON.stringify([now, won, need, soon, tip, fighters.map((f) => [names.get(f.slot), f.charge])]);
