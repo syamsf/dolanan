@@ -20,7 +20,7 @@ export function noteOn({ stood, left, fresh, met, curve }: {
   if (!left.some(Boolean)) return !fresh ? null : Math.abs(curve) >= CURVED ? 'Big curve' : 'Perfect line';
   if (fresh) {
     const off = Math.abs(met);
-    return off < POCKET.from ? 'Dead centre' : off <= POCKET.to ? 'So close' : side(met);
+    return off < POCKET.from ? 'Dead centre: step a little to the side' : off <= POCKET.to ? 'So close' : side(met);
   }
   if (stood.some((up, i) => up && !left[i])) return null;
   // Missed them all: which way from the nearest one.

@@ -6,7 +6,7 @@ const only = (...pins: number[]): boolean[] => FULL.map((_, i) => pins.includes(
 
 it('says of the first ball where it met the pins', () => {
   const note = (met: number, left = only(7), curve = 0): string | null => noteOn({ stood: FULL, left, fresh: true, met, curve });
-  expect(note(0.01)).toBe('Dead centre');
+  expect(note(0.01)).toBe('Dead centre: step a little to the side');
   expect(note(-0.07)).toBe('So close');
   expect(note(0.2)).toBe('Too far right');
   expect(note(-0.6, FULL)).toBe('Too far left');

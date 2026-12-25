@@ -12,6 +12,7 @@ import { wordmarkHtml } from '../shared/logo.ts';
 
 const LABEL_MS = 900; // as long as its animation in style.css
 const TOAST_MS = 1500; // as long as its animation in style.css
+const NOTED_MS = 2500; // ... with advice to read below it
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -611,11 +612,13 @@ export class Hud {
 
   /** `team`: whose good news it is, for its colour. `note`: smaller, below it. `big`: a great moment. */
   toast(text: string, team: 0 | 1 | null, note?: string, big = false): void {
+    const noted = note !== undefined && !big;
     this.toastBox.classList.toggle('big', big);
+    this.toastBox.classList.toggle('noted', noted);
     this.toastBox.replaceChildren(el('span', team === null ? '' : `team-${team}`, text), ...(note ? [el('small', '', note)] : [])); // a new element, so its animation starts over
     this.toastBox.hidden = false;
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => (this.toastBox.hidden = true), TOAST_MS);
+    this.toastTimer = setTimeout(() => (this.toastBox.hidden = true), noted ? NOTED_MS : TOAST_MS);
   }
 
   clearToast(): void {
