@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { swordRules } from '../../../src/games/sword/index.ts';
+import { SWORD_HAND } from '../../../src/core/swordHand.ts';
+import { SWORD_AI } from '../../../src/games/sword/ai.ts';
 import type { StrikeFacts } from '../../../src/core/game.ts';
 import { StrikeRecorder } from '../../../src/core/strikeRecorder.ts';
 import { LIMITS, parseSaveMatch } from '../../../src/shared/matchData.ts';
@@ -37,4 +40,8 @@ it('a round with very many swings goes out in pieces, each once', () => {
   expect(out[1]!.strikes[4]).toMatchObject({ no: LIMITS.strikes + 5, across_deg: 20, delay_ms: 50, wild: true });
   expect(rec.take()).toEqual([]);
   expect(rec.head().players[0]).toMatchObject({ delay_ms_median: 50 });
+});
+
+it('the settings of a match say how hard the computer is and what full strength takes', () => {
+  expect(swordRules.tuning!('hard')).toEqual({ ai: SWORD_AI.hard, full: SWORD_HAND.strong });
 });

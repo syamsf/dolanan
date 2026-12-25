@@ -102,8 +102,9 @@ describe('a swing', () => {
 
   it('is stronger the quicker it is', () => {
     const strength = (dps: number): number => (aimed(level()).go(0.4, dps, RIGHT)[0] as { strength: number }).strength;
-    expect(strength(300)).toBeLessThan(0.3);
-    expect(strength(600)).toBe(1);
+    expect(strength(300)).toBeLessThan(0.2);
+    expect(strength(600)).toBeCloseTo(0.55, 1); // about as people swing: harder is still stronger
+    expect(strength(950)).toBe(1);
   });
 
   it('is not a slow move, a small one, a lift, or a turn about the blade', () => {

@@ -16,8 +16,8 @@ export const SWORD_HAND = {
   rest: 350,
   /** A move upwards only lifts the sword, unless it passes in front of the opponent: this near to it, and so much nearer than where it began. */
   front: 68, nearer: 20,
-  /** Speeds of the weakest and the strongest hit. */
-  weak: 230, strong: 560,
+  /** Speeds of the weakest and the strongest hit. Once someone knows the game they swing at 380 to 840, half of it over 650 (2026-12-25). */
+  weak: 230, strong: 900,
   /** A stab: pushed along the blade to this speed, up to that for the strongest, m/s, while turning no faster than this. The push is forgotten in so
    * long. It counts at its quickest, or this long after it began. */
   stab: 0.75, stabMost: 1.6, stabTurn: 350, forget: 350, stabWait: 70, stabRest: 800, stabOff: 65,

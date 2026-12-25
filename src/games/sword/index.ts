@@ -1,5 +1,6 @@
 import type { Game, GameRules } from '../../core/game.ts';
 import type { SceneBlend } from '../../core/online/blend.ts';
+import { SWORD_HAND } from '../../core/swordHand.ts';
 import { SWORD_AI } from './ai.ts';
 import { blendSword } from './blend.ts';
 import { createSwordBoard } from './board.ts';
@@ -19,7 +20,8 @@ export const swordRules: GameRules = {
   keys: 'arrows hold the sword (two together for a slant), Space swings along it, S stabs',
   createMatch: (c) => new SwordMatch(c),
   blend: blendSword as SceneBlend,
-  tuning: (d) => ({ ai: SWORD_AI[d] }),
+  // The strength of a hit too: with another scale the levels are not as hard as they were.
+  tuning: (d) => ({ ai: SWORD_AI[d], full: SWORD_HAND.strong }),
 };
 
 export const sword: Game = { ...swordRules, createScene: createSwordScene, createBoard: createSwordBoard };

@@ -29,7 +29,7 @@ function seenLate<T>(first: T): (now: T, late: number, dt: number) => T {
 
 /**
  * Plays as the user did in the recordings of 2026-12-25: 0.35 to 0.7 s between the swings of a combo and a pause after it, some
- * along the green line and most others level, strength 0.2 to 1, a sword at rest nearly upright. It sees a line after about 0.4 s and
+ * along the green line and most others level, strength 0.2 to 1 (as their later swings are, too, since full strength takes 900 deg/s), a sword at rest nearly upright. It sees a line after about 0.4 s and
  * tries 3 times in 5 to hold the sword as the yellow one says, about 30 degrees off. After a cut or a hit it takes a moment to
  * swing again. It stabs mostly into openings. There, of 7 cuts 3 were blocked, and of 16 swings at a guard 6 hit and 6 were blocked.
  */
