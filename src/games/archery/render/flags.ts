@@ -38,7 +38,7 @@ export class Flags {
       for (let i = 0; i < n; i++) {
         const s = i / CLOTH.parts;
         const wave = Math.sin(s * 5.5 - this.time * (3 + 5 * out) + k * 2.1) * s * (0.05 + 0.13 * out);
-        const x = s * CLOTH.long * (side * out + LIMP * (1 - out));
+        const x = s * CLOTH.long * (side * out + (wind < 0 ? -LIMP : LIMP) * (1 - out));
         const drop = s * CLOTH.long * (1 - out) * 0.85 + wave * 0.25;
         // The upper edge, and the lower one, which falls in towards the pole when it hangs.
         p.setXYZ(i, x, -drop, wave);

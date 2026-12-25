@@ -54,7 +54,7 @@ describe('the record of an archery game', () => {
     };
     const { pos } = (new ArcheryMatch({ mode: 'singles', length: 3, controllers: {}, difficulty: 'normal', seed: 1 }).view.scene as ArcheryView).kite!;
     const [yaw, dist] = [Math.atan2(pos.x, -pos.z) * DEG, Math.hypot(pos.x, pos.z)];
-    const aim = { yaw, pitch: Math.atan2(pos.y - 1.6, dist) * DEG + 2 };
+    const aim = { yaw, pitch: Math.atan2(pos.y - 1.6, dist) * DEG + 6 };
     for (let i = 0; i < 12; i++) aim.pitch += ((pos.y - reach({ aim, pull: 1, wind: 0 }, yaw, dist)!.pos.y) / dist) * DEG;
     expect(told(aim)).toMatchObject({ kite: true, points: 10, dx: null, dy: null });
     expect(told({ yaw: 0, pitch: -60 })).toMatchObject({ kite: false, points: 0, dx: null, dy: null });

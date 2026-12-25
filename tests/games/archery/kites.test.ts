@@ -13,7 +13,7 @@ const DT = 1 / 60;
 /** The aim that puts an arrow in the middle of a kite. */
 function aimAt(k: Vec3, wind: number): Aim {
   const [yaw, dist] = [Math.atan2(k.x, -k.z) * DEG, Math.hypot(k.x, k.z)];
-  const aim = { yaw, pitch: Math.atan2(k.y - EYE, dist) * DEG + 2 };
+  const aim = { yaw, pitch: Math.atan2(k.y - EYE, dist) * DEG + 6 };
   for (let i = 0; i < 12; i++) {
     const { pos } = reach({ aim, pull: 1, wind }, yaw, dist)!;
     aim.pitch += ((k.y - pos.y) / dist) * DEG;
@@ -67,7 +67,7 @@ describe('where the kites hide', () => {
     for (let seed = 0; seed < 300; seed++) {
       const targets = course(seed, 4);
       kitesOf(seed, targets).forEach((k, i) => {
-        for (const wind of targets[i]!.winds) for (const clock of [0, 3, 9]) expect(shoot({ aim: aimAt(k, wind), pull: 1, wind }, targets[i]!, clock), `seed ${seed}, target ${i}`).toBeNull();
+        for (const wind of [0, 7, -7]) for (const clock of [0, 3, 9]) expect(shoot({ aim: aimAt(k, wind), pull: 1, wind }, targets[i]!, clock), `seed ${seed}, target ${i}`).toBeNull();
       });
     }
   });

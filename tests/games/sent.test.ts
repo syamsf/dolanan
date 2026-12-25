@@ -34,7 +34,7 @@ function numbers(v: unknown, at = '', out = new Map<string, number>()): Map<stri
   return out;
 }
 /** Places, turns and times: what may be anything in between. */
-const FLOWS = /^\/ball\/|\/(pos|turn|way|centre|aim|t|clock|inSec|swinging|stumble|throwing|pull|hit)(\/|$)/;
+const FLOWS = /^\/ball\/|\/(pos|turn|way|centre|aim|t|clock|wind|coming|inSec|swinging|stumble|throwing|pull|hit)(\/|$)/;
 
 beforeAll(async () => { for (const g of GAMES) await g.load?.(); });
 
@@ -92,7 +92,7 @@ describe('someone with a sword at another screen', () => {
 describe('an archer at another screen', () => {
   it('sees their own aim as it is now, and the rest as it was', () => {
     const v = (yaw: number, x: number, o: Partial<ArcheryView> = {}): ArcheryView => ({
-      phase: 'aim', t: 1, clock: 1, slot: 0, slots: [0, 2], human: true, target: 0, arrow: 1, targetCount: 3, spec: {} as never, centre: { x, y: 1, z: -30 }, wind: 0,
+      phase: 'aim', t: 1, clock: 1, slot: 0, slots: [0, 2], human: true, target: 0, arrow: 1, targetCount: 3, spec: {} as never, centre: { x, y: 1, z: -30 }, wind: 0, coming: 0, flew: null,
       aim: { yaw, pitch: 0 }, pull: 1, flying: null, kite: null, stuck: [], lost: [], scores: new Map(), result: null, winners: null, ...o,
     });
     const seen = (newest: ArcheryView) => archeryRules.blend(v(1, 0), v(2, 1), 0.5, newest) as ArcheryView;

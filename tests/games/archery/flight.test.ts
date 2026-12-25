@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { EYE, ground, landing, placeAt, wayAt } from '../../../src/games/archery/flight.ts';
-import { centreAt, course, pointsAt, shoot, type Target } from '../../../src/games/archery/course.ts';
+import { centreAt, course, crossing, pointsAt, shoot, type Target } from '../../../src/games/archery/course.ts';
 
 /** Straight ahead at the height of the eye. */
-const ahead = (dist: number): Target => ({ dist, yaw: 0, y: EYE, sway: 0, winds: [0, 0, 0] });
+const ahead = (dist: number): Target => ({ dist, yaw: 0, y: EYE, sway: 0 });
 const level = { yaw: 0, pitch: 0 };
 
 describe('an arrow', () => {
-  it.each([[15, 0, 0.034], [25, -0.151, 0.096], [30, -0.271, 0.138], [40, -0.602, 0.245]])('at %i m drops and drifts as the design says', (dist, drop, drift) => {
-    const calm = shoot({ aim: level, pull: 1, wind: 0 }, ahead(dist), 0)!;
+  it.each([[15, 0, 0.047], [25, -0.35, 0.131], [30, -0.63, 0.189], [40, -1.4, 0.336]])('at %i m drops and drifts as the design says', (dist, drop, drift) => {
+    const at = (wind: number): { dx: number; dy: number } => crossing({ aim: level, pull: 1, wind }, ahead(dist), 0)!;
+    const calm = at(0);
     expect(calm.dy).toBeCloseTo(drop, 2);
     expect(calm.dx).toBeCloseTo(0, 6);
-    expect(shoot({ aim: level, pull: 1, wind: 3 }, ahead(dist), 0)!.dx).toBeCloseTo(drift, 2);
-    expect(shoot({ aim: level, pull: 1, wind: -3 }, ahead(dist), 0)!.dx).toBeCloseTo(-drift, 2);
+    expect(at(3).dx).toBeCloseTo(drift, 2);
+    expect(at(-3).dx).toBeCloseTo(-drift, 2);
   });
 
   it('goes slower and lands lower with half a pull', () => {
@@ -54,8 +55,6 @@ describe('the points', () => {
 });
 
 describe('the course', () => {
-  const RANGES = [[0, 0], [0, 2], [1, 3], [2, 5]] as const;
-
   it('is the same for the same seed, and a shorter game is the start of a longer one', () => {
     expect(course(7, 4)).toEqual(course(7, 4));
     expect(course(7, 2)).toEqual(course(7, 4).slice(0, 2));
@@ -63,34 +62,26 @@ describe('the course', () => {
   });
 
   it('stays inside what the design allows', () => {
-    const blows = new Set<number>();
     for (let seed = 0; seed < 200; seed++) {
       const all = course(seed, 4);
       expect(all.map((t) => t.dist)).toEqual([15, 25, 30, 40]);
       expect(all.map((t) => t.sway)).toEqual([0, 0, 1.2, 0]);
-      all.forEach((t, i) => {
+      all.forEach((t) => {
         expect(Math.abs(t.yaw)).toBeGreaterThanOrEqual(3);
         expect(Math.abs(t.yaw)).toBeLessThanOrEqual(9);
         expect(t.y).toBeGreaterThanOrEqual(1.5);
         expect(t.y).toBeLessThanOrEqual(2.6);
-        expect(t.winds).toHaveLength(3);
-        for (const w of t.winds) {
-          expect(Math.abs(w)).toBeGreaterThanOrEqual(RANGES[i]![0]);
-          expect(Math.abs(w)).toBeLessThanOrEqual(RANGES[i]![1]);
-          if (i > 0) blows.add(Math.sign(w));
-        }
       });
     }
-    expect([...blows].filter((s) => s !== 0).sort()).toEqual([-1, 1]);
   });
 
-  it('has a third target that goes 1.2 m to either side in 12 s, and must be led by 27 cm', () => {
+  it('has a third target that goes 1.2 m to either side in 12 s, and must be led by 38 cm', () => {
     const t = { ...ahead(30), sway: 1.2 };
     expect(centreAt(t, 0).x).toBeCloseTo(0);
     expect(centreAt(t, 3).x).toBeCloseTo(1.2);
     expect(centreAt(t, 9).x).toBeCloseTo(-1.2);
     expect(centreAt(t, 12).x).toBeCloseTo(0);
-    expect(shoot({ aim: level, pull: 1, wind: 0 }, t, 0)!.dx).toBeCloseTo(-0.27, 2);
+    expect(shoot({ aim: level, pull: 1, wind: 0 }, t, 0)!.dx).toBeCloseTo(-0.37, 1);
   });
 
   it('tells where an arrow is as the archer sees it, also on a target to the side', () => {

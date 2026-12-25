@@ -22,9 +22,9 @@ export function boardRows(v: Pick<ArcheryView, 'phase' | 'slot' | 'slots' | 'tar
   });
 }
 
-export const windText = (wind: number): string => (wind === 0 ? 'No wind' : `${Math.abs(wind).toFixed(1)} m/s`);
+export const windText = (wind: number): string => (Math.abs(wind) < 0.05 ? 'No wind' : `${Math.abs(wind).toFixed(1)} m/s`);
 
-/** A row per player along the top; beside it how far the target is, and the wind with an arrow that is longer the more it blows. */
+/** A row per player along the top; beside it how far the target is, and the wind with an arrow that is longer the more it blows: while an arrow flies, and until the next, the one it flew in. */
 export function createArcheryBoard(): GameBoard {
   const sheet = el('div', 'arch-sheet');
   const place = el('div', 'arch-place');
@@ -32,12 +32,22 @@ export function createArcheryBoard(): GameBoard {
   const wind = el('b');
   const root = el('div', 'arch-board', '', [sheet, el('div', 'arch-side', '', [place, el('div', 'arch-wind', '', [arrow, wind])])]);
   let key = '';
+  let blows = '';
   return {
     root,
     update(scene, names) {
       const v = scene as ArcheryView;
+      const speed = v.flew ?? v.wind;
+      const text = windText(speed);
+      if (`${text} ${speed < 0}` !== blows) {
+        blows = `${text} ${speed < 0}`;
+        wind.textContent = text;
+        arrow.hidden = Math.abs(speed) < 0.05;
+        arrow.style.width = `${1.1 + Math.abs(speed) * 0.45}em`;
+        arrow.classList.toggle('left', speed < 0);
+      }
       const rows = boardRows(v, names);
-      const next = JSON.stringify([rows, v.target, v.wind, v.phase]);
+      const next = JSON.stringify([rows, v.target, v.phase]);
       if (next === key) return;
       key = next;
       sheet.replaceChildren(...rows.map(row));
@@ -45,10 +55,6 @@ export function createArcheryBoard(): GameBoard {
       root.classList.toggle('one-row', v.slots.length > 2 && (v.phase === 'fly' || v.phase === 'show')); // more reach down to the target
       place.textContent = `${v.spec.dist} m`;
       place.dataset.of = `Target ${v.target + 1} of ${v.targetCount}`;
-      wind.textContent = windText(v.wind);
-      arrow.hidden = v.wind === 0;
-      arrow.style.width = `${1.1 + Math.abs(v.wind) * 0.55}em`;
-      arrow.classList.toggle('left', v.wind < 0);
     },
   };
 }

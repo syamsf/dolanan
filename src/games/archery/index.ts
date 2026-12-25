@@ -4,6 +4,7 @@ import { PLAYER_COLORS } from '../../core/render/player.ts';
 import { ARCHERY_AI } from './ai.ts';
 import { blendArchery } from './blend.ts';
 import { createArcheryBoard } from './board.ts';
+import { FULL_SPEED, GRAVITY, PUSH } from './flight.ts';
 import { ArcheryMatch } from './match.ts';
 import { createArcheryScene } from './render/scene.ts';
 
@@ -20,7 +21,7 @@ export const archeryRules: GameRules = {
   keys: 'hold Space to pull the string, arrows to aim, let go to shoot',
   createMatch: (c) => new ArcheryMatch(c),
   blend: blendArchery as SceneBlend,
-  tuning: (d) => ({ ai: ARCHERY_AI[d] }),
+  tuning: (d) => ({ ai: ARCHERY_AI[d], arrow: { speed: FULL_SPEED, gravity: GRAVITY, push: PUSH } }),
 };
 
 export const archery: Game = { ...archeryRules, colors: PLAYER_COLORS, createScene: createArcheryScene, createBoard: createArcheryBoard };

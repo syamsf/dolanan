@@ -93,7 +93,7 @@ export class TargetMesh {
     this.board.position.y = v.centre.y;
     const struck = v.phase === 'show' && v.result?.stuck ? v.result : null;
     this.rocks.rotation.x = struck ? -(ROCK.least + ROCK.ring * struck.points) * shake(v.t, ROCK) : 0;
-    this.wheel.update(v.wind, dt);
+    this.wheel.update(v.coming, dt);
     this.stuck.forEach((a, i) => this.stick(a, v.stuck[i], struck && i === v.stuck.length - 1 ? QUIVER.by * shake(v.t, QUIVER) : 0));
     this.lost.forEach((a, i) => this.drop(a, v.lost[i]));
   }

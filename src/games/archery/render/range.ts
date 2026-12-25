@@ -10,6 +10,7 @@ import type { ArcheryView } from '../match.ts';
 import { Flags } from './flags.ts';
 import { Grass } from './grass.ts';
 import { buildLanterns, glowTexture } from './lanterns.ts';
+import { Leaves } from './leaves.ts';
 import { lightAt, type Light } from './light.ts';
 
 const GRASS = '#7cc062';
@@ -21,8 +22,6 @@ const LINES = [15, 25, 30, 40] as const;
 
 /** So far away are the sun and the moon, m: behind the towers. */
 const FAR = 150;
-/** The wind picks up and dies down in the grass and flags at this rate a second. */
-const EASE = 2.5;
 
 /** An outdoor range in the sports complex: grass with a bank behind the targets, another time of day at each. The archer stands at the origin. */
 export class Range {
@@ -35,17 +34,18 @@ export class Range {
   private readonly night = new Group();
   private readonly grass: Grass;
   private readonly flags = new Flags();
+  private readonly leaves: Leaves;
   private light: Light;
-  private wind = 0;
 
   constructor() {
     const rng = createRng(8);
     this.view = buildGround(this.group, rng);
     this.grass = new Grass(rng);
+    this.leaves = new Leaves(rng);
     this.night.add(buildLanterns(), stars(rng));
     const map = glowTexture(0.2);
     if (map) this.disc.material.map = map;
-    this.group.add(this.around, this.sun, this.disc, this.night, this.grass.mesh, this.flags.group);
+    this.group.add(this.around, this.sun, this.disc, this.night, this.grass.mesh, this.flags.group, this.leaves.mesh);
     this.light = lightAt(0);
     this.paint(this.light);
   }
@@ -80,13 +80,8 @@ export class Range {
 
   update(v: ArcheryView, dt: number): void {
     const light = lightAt(v.spec.dist);
-    if (light !== this.light) {
-      this.paint(light);
-      this.wind = v.wind;
-    }
-    this.wind += (v.wind - this.wind) * (1 - Math.exp(-EASE * dt));
-    this.grass.update(this.wind, dt);
-    this.flags.update(this.wind, dt);
+    if (light !== this.light) this.paint(light);
+    for (const o of [this.grass, this.flags, this.leaves]) o.update(v.coming, dt);
   }
 }
 

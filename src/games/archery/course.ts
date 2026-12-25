@@ -8,12 +8,12 @@ const RING = RADIUS / 10;
 /** Arrows at each target. */
 export const ARROWS = 3;
 
-/** From easy to hard: how far, m, the wind from and to, m/s, and how far it goes to either side, m. */
+/** From easy to hard: how far, m, and how far it goes to either side, m. wind.ts has the wind at each distance. */
 const STAGES = [
-  { dist: 15, wind: [0, 0], sway: 0 },
-  { dist: 25, wind: [0, 2], sway: 0 },
-  { dist: 30, wind: [1, 3], sway: 1.2 },
-  { dist: 40, wind: [2, 5], sway: 0 },
+  { dist: 15, sway: 0 },
+  { dist: 25, sway: 0 },
+  { dist: 30, sway: 1.2 },
+  { dist: 40, sway: 0 },
 ] as const;
 /** There and back, s. */
 const SWAY_SEC = 12;
@@ -21,20 +21,18 @@ const SWAY_SEC = 12;
 const PLACE = { side: [3, 9], y: [1.5, 2.6] } as const;
 const RAD = Math.PI / 180;
 
-/** `yaw`: to the side of straight ahead, degrees, + = right. `y`: the height of its middle. `winds`: for each arrow, m/s, + = to the right. */
-export interface Target { dist: number; yaw: number; y: number; sway: number; winds: readonly number[] }
+/** `yaw`: to the side of straight ahead, degrees, + = right. `y`: the height of its middle. */
+export interface Target { dist: number; yaw: number; y: number; sway: number }
 
 /** The targets of a match, the same for everyone in it. */
 export function course(seed: number, count: number): Target[] {
   const rng = createRng(seed ^ 0x5a77);
   const from = ([a, b]: readonly [number, number]): number => a + (b - a) * rng();
   const side = (): number => (rng() < 0.5 ? -1 : 1);
-  const tenth = (v: number): number => Math.round(v * 10) / 10 + 0; // + 0: never -0
-  return STAGES.slice(0, count).map(({ dist, wind, sway }) => ({
+  return STAGES.slice(0, count).map(({ dist, sway }) => ({
     dist, sway,
     yaw: side() * from(PLACE.side),
     y: from(PLACE.y),
-    winds: Array.from({ length: ARROWS }, () => tenth(side() * from(wind))),
   }));
 }
 

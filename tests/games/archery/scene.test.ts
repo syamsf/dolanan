@@ -59,6 +59,29 @@ describe('the camera', () => {
     }
   });
 
+  it.each([[0, 30], [0, 60], [1, 60], [2, 60], [3, 60], [3, 144]])('stays behind the arrow and has it in the picture, at target %i and %i fps', (target, fps) => {
+    for (const ai of [false, true]) {
+      const scene = createArcheryScene();
+      const m = match({ length: 4, ai });
+      while (view(m).target < target || view(m).human === ai) {
+        if (view(m).human && view(m).phase === 'aim') shoot(m);
+        frame(scene, m, fps);
+      }
+      if (!ai) {
+        m.input(view(m).slot, { kind: 'draw', pull: 1, yaw: 0, pitch: 0 });
+        for (let i = 0; i < fps; i++) frame(scene, m, fps);
+        shoot(m);
+      }
+      while (view(m).phase !== 'show') {
+        const c = frame(scene, m, fps);
+        const { flying } = view(m);
+        if (!flying) continue;
+        expect(-flying.pos.z).toBeGreaterThan(-c.pos.z);
+        if (view(m).t > 0.1) expect(sees(c, flying.pos), `target ${target}, ${ai ? 'computer' : 'person'}, ${view(m).t} s`).toBe(true);
+      }
+    }
+  });
+
   it('comes closer the further off the target is, and goes back when the string is let down', () => {
     const scene = createArcheryScene();
     const m = match();
@@ -323,8 +346,32 @@ describe('the wind', () => {
   it('lifts the flags to the side it blows to; without any they hang', () => {
     expect(reach(4)).toBeGreaterThan(0.9);
     expect(reach(-4)).toBeLessThan(-0.9);
-    expect(Math.abs(reach(0))).toBeLessThan(0.5);
+    for (const calm of [0, 0.3, -0.3, 0.7, -0.7]) { // seen from the front also when they hang
+      expect(Math.abs(reach(calm))).toBeGreaterThan(0.3);
+      expect(Math.abs(reach(calm))).toBeLessThan(0.8);
+    }
     expect(reach(2)).toBeLessThan(reach(4));
+  });
+
+  it('carries leaves across the range in a gust, to its side, and none in a lull', () => {
+    const range = new Range();
+    const leaves = range.group.getObjectByName('leaves') as InstancedMesh;
+    const at = (i: number): number => leaves.instanceMatrix.array[i * 16 + 12]!;
+    const seen = (): number => Array.from({ length: leaves.count }, (_, i) => Math.hypot(...leaves.instanceMatrix.array.slice(i * 16, i * 16 + 3))).filter((s) => s > 0.5).length;
+    const blow = (coming: number, sec: number): void => { for (let t = 0; t < sec; t += 1 / 60) range.update({ spec: course(1, 4)[3]!, coming } as ArcheryView, 1 / 60); };
+    blow(1, 2);
+    expect(seen()).toBe(0);
+    blow(7, 2);
+    expect(seen()).toBe(leaves.count);
+    for (const [wind, way] of [[7, 1], [-7, -1]] as const) {
+      const before = Array.from({ length: leaves.count }, (_, i) => at(i));
+      blow(wind, 0.1);
+      const went = before.map((x, i) => Math.sign(at(i) - x));
+      expect(went.filter((w) => w === way).length).toBeGreaterThan(leaves.count * 0.8); // but for those that begin again at the other side
+    }
+    blow(2.5, 2);
+    expect(seen()).toBeGreaterThan(2);
+    expect(seen()).toBeLessThan(leaves.count / 2);
   });
 
   it('moves nothing that stands in the way of a target', () => {

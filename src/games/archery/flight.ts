@@ -5,13 +5,13 @@ import { v3, type Vec3 } from '../../core/vec.ts';
  * time since the arrow left, so a shot is settled as it leaves and is the same at any frame rate.
  */
 export const EYE = 1.6;
-export const FULL_SPEED = 70;
+export const FULL_SPEED = 50;
 /** The part of the full speed that an arrow would have without any pull. */
 const SLOWEST = 0.35;
 /** Gentler than on earth, m/s², so that the drop can be learned. */
-const GRAVITY = 5.9;
+export const GRAVITY = 7;
 /** How much each m/s of wind pushes, m/s². */
-const PUSH = 0.5;
+export const PUSH = 0.35;
 /** With a full pull in calm air an arrow is where the sight is at this distance, m. */
 const TRUE_AT = 15;
 /** So the arrow leaves this much higher than the sight points, rad. */

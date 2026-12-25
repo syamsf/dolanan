@@ -63,18 +63,43 @@ describe('a turn', () => {
     expect(order).toEqual([0, 1, 2, 1, 2, 0, 2, 0, 1].flatMap(three));
   });
 
-  it('has the same wind for everyone, and three of them at a target', () => {
-    const m = match(people);
-    const winds = new Map<string, number[]>();
-    while (view(m).phase !== 'over') {
-      const { slot, target, wind } = view(m);
-      const key = `${slot} ${target}`;
-      winds.set(key, [...(winds.get(key) ?? []), wind]);
-      loose(m);
-      toAim(m);
+  it('has the same wind for everyone, from the beginning of each turn, whatever they do in it', () => {
+    const m = match({ ...people, length: 4 });
+    const blown = new Map<string, number[]>();
+    for (let target = 0; target < 4; target++) for (const _ of [0, 1]) {
+      const { slot } = view(m);
+      const winds: number[] = [];
+      for (let i = 0; i < 40; i++) { // a look every quarter of a second, and arrows in between at other times for each
+        winds.push(view(m).wind);
+        if (i === 6 + slot && view(m).phase === 'aim') m.input(slot, { kind: 'loose', pull: 1, yaw: 20, pitch: 0 });
+        run(m, 0.25, 1 / 120);
+      }
+      blown.set(`${slot} ${target}`, winds);
+      while (view(m).slot === slot && view(m).target === target && view(m).phase !== 'over') { loose(m, 20); toAim(m); }
     }
-    for (const k of [0, 1, 2]) expect(winds.get(`0 ${k}`)).toEqual(winds.get(`2 ${k}`));
-    expect(winds.get('0 0')).toEqual([0, 0, 0]);
+    // A turn may begin in the middle of a step, so the looks are not at quite the same moments.
+    for (const k of [0, 1, 2, 3]) blown.get(`0 ${k}`)!.forEach((w, i) => expect(Math.abs(w - blown.get(`2 ${k}`)![i]!)).toBeLessThan(0.06));
+    expect(new Set(blown.get('0 0'))).toEqual(new Set([0]));
+    expect(Math.max(...blown.get('0 3')!.map(Math.abs))).toBeGreaterThan(4);
+  });
+
+  it('lets an arrow fly in the wind of the moment it left, and shows half a second before what comes', () => {
+    const m = match({ ...people, length: 4 });
+    while (view(m).target < 3) { loose(m, 20); toAim(m); }
+    until(m, () => Math.abs(view(m).coming) > Math.abs(view(m).wind) + 1);
+    const soon = view(m).coming;
+    run(m, 0.5, 1 / 120);
+    expect(view(m).wind).toBeCloseTo(soon, 6);
+    const { wind, slot } = view(m);
+    expect(view(m).flew).toBeNull();
+    m.input(slot, { kind: 'loose', pull: 1, yaw: 0, pitch: 4 });
+    const events = until(m, () => view(m).phase === 'show');
+    expect(events.find((e) => e.type === 'arrow')).toMatchObject({ arrow: { wind } });
+    run(m, 0.5);
+    expect(view(m).flew).toBe(wind);
+    expect(view(m).wind).not.toBe(wind);
+    toAim(m);
+    expect(view(m).flew).toBeNull();
   });
 
   it('counts what the arrow hit, and keeps it in the target until everyone has shot', () => {
@@ -456,10 +481,12 @@ describe('an archer at another screen', () => {
     const m = match(people);
     while (view(m).target < 2) loose(m);
     toAim(m);
-    run(m, 1.3);
+    run(m, 1.3 - late - age, 1 / 120);
+    const seen = view(m).wind;
+    run(m, late + age, 1 / 120);
     const v = view(m);
     if (said) m.setReach(v.slot, { delay: late, transit: 0.3, waits: true });
-    const aim = rightAim(v.spec, v.wind, v.clock - late - age);
+    const aim = rightAim(v.spec, seen, v.clock - late - age);
     m.input(v.slot, { kind: 'loose', pull: 1, yaw: aim.yaw, pitch: aim.pitch, phone: { hold: 'upright', shake: 0, jerk: 0, sec: 2, ageSec: age } });
     let last = view(m);
     until(m, () => { if (view(m).phase === 'fly') last = view(m); return view(m).phase === 'show'; }, 1 / 120);
@@ -468,9 +495,22 @@ describe('an archer at another screen', () => {
   it('hits what they aimed at, however late they saw it', () => {
     for (const [late, age] of [[0.1, 0.05], [0.3, 0.2], [0.5, 0.3]] as const) {
       const { v } = shot(late, age, true);
-      expect(v.result).toMatchObject({ points: 10, missCm: 0 });
+      expect(v.result!.points).toBe(10);
+      expect(v.result!.missCm).toBeLessThanOrEqual(1); // as far as the target goes in one step
     }
     expect(shot(0.5, 0.3, false).v.result!.missCm).toBeGreaterThan(20);
+  });
+  it('has their arrow fly in the wind that they saw', () => {
+    const m = match({ ...people, length: 4 });
+    while (view(m).target < 3) { loose(m, 20); toAim(m); }
+    until(m, () => Math.abs(view(m).coming) > Math.abs(view(m).wind) + 1.5, 1 / 120);
+    const { wind, slot } = view(m);
+    m.setReach(slot, { delay: 0.3, transit: 0.3, waits: true });
+    run(m, 0.5, 1 / 120);
+    expect(Math.abs(view(m).wind - wind)).toBeGreaterThan(1);
+    m.input(slot, { kind: 'loose', pull: 1, yaw: 0, pitch: 4, phone: { hold: 'upright', shake: 0, jerk: 0, sec: 2, ageSec: 0.2 } });
+    m.step(1 / 120);
+    expect(view(m).flew).toBeCloseTo(wind, 6);
   });
   it('sees the arrow fly to where the target is by then', () => {
     const { last, v } = shot(0.5, 0.3, true);

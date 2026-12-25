@@ -20,6 +20,8 @@ const AT_KITE = { back: 6.5, aside: 1.2, up: 0.3, down: 0.6 } as const;
 const RATE = [5.5, 8] as const;
 /** The eye stays with the bow for so long after a person's arrow left, to see it go, s. */
 const HOLD = 0.12;
+/** It never overtakes the arrow, but stays so far behind it, m. */
+const AFTER = 2.6;
 /** On everyone, once it is over. */
 const ALL: CameraPose = { pos: v3(0.2, 1.75, -6.4), look: v3(0.2, 1.05, 0.8), fov: 38 };
 
@@ -79,7 +81,12 @@ export class RangeCamera {
     const to = v.kite && (v.flying?.kite || v.result?.kite) ? atKite(v.kite.pos) : atTarget(v);
     const from = this.pose ?? to;
     const k = ease(RATE[v.human ? 0 : 1], dt);
-    return { pos: near(from.pos, to.pos, k), look: near(from.look, to.look, k), fov: mix(from.fov, to.fov, k) };
+    let pos = near(from.pos, to.pos, k);
+    if (v.flying) {
+      const [was, now, most] = [away(from.pos), away(pos), away(v.flying.pos) - AFTER];
+      if (now > most) pos = near(from.pos, pos, now > was ? clamp((most - was) / (now - was), 0, 1) : 1);
+    }
+    return { pos, look: near(from.look, to.look, k), fov: mix(from.fov, to.fov, k) };
   }
 }
 
@@ -88,6 +95,9 @@ function atTarget(v: ArcheryView): CameraPose {
   return inFront(v.centre, v.spec.yaw * RAD, back, CLOSE.aside, CLOSE.up, 0.05);
 }
 const atKite = (k: Vec3): CameraPose => inFront(k, Math.atan2(k.x, -k.z), AT_KITE.back, AT_KITE.aside, AT_KITE.up, AT_KITE.down);
+
+/** How far down the range, m. */
+const away = (p: Vec3): number => -p.z;
 
 /** Close to `c`, which is `yaw` rad to the side of straight ahead, from where the archer is, looking a little under it. */
 function inFront(c: Vec3, yaw: number, back: number, aside: number, up: number, under: number): CameraPose {
