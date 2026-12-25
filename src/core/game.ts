@@ -214,7 +214,7 @@ export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutte
  */
 interface Scenery {
   readonly root: Object3D;
-  /** The colour far away, and how far off things start and finish fading into it, m. */
+  /** The colour far away, and how far off things start and finish fading into it, m. A scene with its own camera may give another one later. */
   readonly sky: { background: string; fogNear: number; fogFar: number };
   update(view: unknown, dt: number): void;
   onEvent(e: GameEvent): void;

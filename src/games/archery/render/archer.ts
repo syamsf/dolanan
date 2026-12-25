@@ -92,7 +92,7 @@ export class Archer {
     setArm(bones, 'L', trunk, left, new Vector3(-0.6, -0.8, 0.3));
     this.bow.position.copy(bones.handL.position);
     this.bow.quaternion.copy(ready ? AT_READY : AT_SIDE).slerp(trunk.chestTurn.clone().multiply(TO_LEFT), up);
-    this.held.draw(pull);
+    this.held.draw(pull, loosed);
 
     const back = new Vector3(0, 0, this.held.nock.position.z);
     // The hand springs back from the string as the arrow goes.

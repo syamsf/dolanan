@@ -368,6 +368,60 @@ describe('the end', () => {
   });
 });
 
+describe('a ten in slow motion', () => {
+  /** How long an arrow is in the air on the page, and by its own time, s. */
+  function flight(off: number, dt = 1 / 240, target = 0): { page: number; own: number; points: number } {
+    const m = match(people);
+    while (view(m).target < target) loose(m);
+    toAim(m);
+    const v = view(m);
+    const aim = rightAim(v.spec, v.wind, v.clock);
+    m.input(v.slot, { kind: 'loose', pull: 1, yaw: aim.yaw + off, pitch: aim.pitch });
+    let [page, own, clock] = [0, 0, v.clock];
+    for (;;) {
+      m.step(dt);
+      page += dt;
+      const now = view(m);
+      expect(now.clock).toBeGreaterThanOrEqual(clock);
+      expect(now.clock - clock).toBeLessThanOrEqual(dt + 1 / 120 + 1e-9);
+      if (now.phase === 'show') return { page, own, points: now.result!.points };
+      expect(now.t).toBeGreaterThanOrEqual(own);
+      [own, clock] = [now.t, now.clock];
+    }
+  }
+
+  it.each([0, 1, 2])('makes the end of its flight last less than half a second longer, at target %i', (target) => {
+    const ten = flight(0, 1 / 240, target);
+    expect(ten.points).toBe(10);
+    expect(ten.page - ten.own).toBeGreaterThan(0.3);
+    expect(ten.page - ten.own).toBeLessThan(0.5);
+  });
+
+  it('is for a ten only', () => {
+    const other = flight(0.8);
+    expect(other.points).toBeLessThan(10);
+    expect(other.points).toBeGreaterThan(0);
+    expect(other.page - other.own).toBeLessThan(0.02);
+  });
+
+  it('waits in a pause, and goes on where it was', () => {
+    const [m, still] = [match(people), match(people)];
+    for (const x of [m, still]) {
+      const aim = rightAim(view(x).spec, 0, 0);
+      x.input(0, { kind: 'loose', pull: 1, ...aim });
+      run(x, 0.3, 1 / 120);
+      expect(view(x).phase).toBe('fly');
+    }
+    m.setPaused(true);
+    run(m, 2, 1 / 120);
+    m.setPaused(false);
+    for (let i = 0; i < 60; i++) {
+      expect(view(m)).toEqual(view(still));
+      expect(m.step(1 / 120)).toEqual(still.step(1 / 120));
+    }
+  });
+});
+
 it('plays the same at any frame rate', () => {
   const play = (steps: (i: number) => number): unknown => {
     const m = match({ controllers: {}, mode: 'doubles', length: 4, seed: 9 });

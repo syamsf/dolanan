@@ -1,23 +1,23 @@
 import { BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, Vector3 } from 'three';
-import { createRng } from '../../../core/rng.ts';
-import type { Vec3 } from '../../../core/vec.ts';
+import { createRng } from '../rng.ts';
+import type { Vec3 } from '../vec.ts';
 
 const MOST = 200;
 const LIFE = 0.8;
 const GONE = -99;
 
-/** Bits that fly off a hit, and drops of water. */
+/** Bits that fly off a hit, and drops of water. `size`: of each, m. */
 export class Sparks {
   readonly points: Points;
   private readonly rng = createRng(77);
   private readonly bits = Array.from({ length: MOST }, () => ({ v: new Vector3(), left: 0 }));
   private next = 0;
 
-  constructor() {
+  constructor(size = 0.1) {
     const geo = new BufferGeometry();
     geo.setAttribute('position', new BufferAttribute(new Float32Array(MOST * 3).fill(GONE), 3));
     geo.setAttribute('color', new BufferAttribute(new Float32Array(MOST * 3).fill(1), 3));
-    this.points = new Points(geo, new PointsMaterial({ size: 0.1, vertexColors: true, toneMapped: false }));
+    this.points = new Points(geo, new PointsMaterial({ size, vertexColors: true, toneMapped: false }));
     this.points.frustumCulled = false;
   }
 
@@ -35,6 +35,14 @@ export class Sparks {
       b.left = LIFE * (0.6 + this.rng() * 0.6);
     }
     paint.needsUpdate = true;
+  }
+
+  /** None is left in the air. */
+  clear(): void {
+    for (const b of this.bits) b.left = 0;
+    const p = this.points.geometry.attributes.position as BufferAttribute;
+    p.array.fill(GONE);
+    p.needsUpdate = true;
   }
 
   update(dt: number): void {

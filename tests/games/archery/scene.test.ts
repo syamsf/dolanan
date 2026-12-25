@@ -1,10 +1,17 @@
-import { Mesh, PerspectiveCamera, Vector3 } from 'three';
+import { Light as ThreeLight, Mesh, MeshBasicMaterial, PerspectiveCamera, Points, Vector3, type BufferAttribute, type InstancedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { CameraPose, OwnScene } from '../../../src/core/game.ts';
 import { disposeTree } from '../../../src/core/render/dispose.ts';
 import { rightAim } from '../../../src/games/archery/ai.ts';
+import { centreAt, course, RADIUS } from '../../../src/games/archery/course.ts';
 import { ArcheryMatch, type ArcheryView } from '../../../src/games/archery/match.ts';
+import { ArrowMesh, Bow } from '../../../src/games/archery/render/bow.ts';
+import { CLOTH, Flags, POLES } from '../../../src/games/archery/render/flags.ts';
+import { ROW } from '../../../src/games/archery/render/lanterns.ts';
+import { lightAt } from '../../../src/games/archery/render/light.ts';
+import { Range } from '../../../src/games/archery/render/range.ts';
 import { createArcheryScene } from '../../../src/games/archery/render/scene.ts';
+import { ArrowTrail } from '../../../src/games/archery/render/trail.ts';
 
 const match = (o: { length?: number; seed?: number; ai?: boolean } = {}): ArcheryMatch =>
   new ArcheryMatch({ mode: 'singles', length: o.length ?? 3, controllers: { 0: o.ai ? 'ai' : 'human', 2: 'human' }, difficulty: 'normal', seed: o.seed ?? 4 });
@@ -104,6 +111,237 @@ describe('the camera', () => {
     for (let i = 0; i < 60; i++) frame(scene, m);
     scene.cut();
     expect(frame(scene, match()).pos.z).toBeGreaterThan(2);
+  });
+});
+
+/** The one whose turn it is shoots the middle, or `off` degrees beside it. */
+function shoot(m: ArcheryMatch, off = { yaw: 0, pitch: 0 }): void {
+  const v = view(m);
+  const aim = rightAim(v.spec, v.wind, v.clock);
+  m.input(v.slot, { kind: 'loose', pull: 1, yaw: aim.yaw + off.yaw, pitch: aim.pitch + off.pitch });
+}
+const goTo = (scene: OwnScene, m: ArcheryMatch, stop: (v: ArcheryView) => boolean, fps = 60): void => { for (let i = 0; !stop(view(m)); i++) { if (i > 5000) throw new Error('never'); frame(scene, m, fps); } };
+const named = <T>(scene: OwnScene, name: string): T => scene.root.getObjectByName(name) as T;
+/** How many bits fly. */
+const bits = (scene: OwnScene): number => {
+  const p = scene.root.children.find((o) => o instanceof Points)!.geometry.attributes.position as BufferAttribute;
+  return Array.from({ length: p.count }, (_, i) => p.getY(i)).filter((y) => y > -50).length;
+};
+
+describe('the bow', () => {
+  it('kicks and its string swings as the arrow leaves, and both are still again soon', () => {
+    const bow = new Bow('#ffffff');
+    const at = (since: number | null): [number, number] => { bow.draw(null, since); return [bow.nock.position.z, bow.nock.parent!.rotation.x]; };
+    const rest = at(null);
+    const swings = Array.from({ length: 60 }, (_, i) => at(i / 200));
+    expect(Math.min(...swings.map(([z]) => z))).toBeLessThan(rest[0] - 0.05);
+    expect(Math.max(...swings.map(([z]) => z))).toBeGreaterThan(rest[0] + 0.02);
+    expect(Math.min(...swings.map(([, x]) => x))).toBeLessThan(-0.15);
+    const [z, x] = at(0.8);
+    expect(Math.abs(z - rest[0])).toBeLessThan(0.001);
+    expect(Math.abs(x)).toBeLessThan(0.01);
+    bow.draw(0.5, 0.05); // the next arrow is on the string: no kick
+    expect(bow.nock.parent!.rotation.x).toBeCloseTo(0, 9);
+  });
+
+  it('sends off an arrow that bends to and fro, less and less', () => {
+    const a = new ArrowMesh({ bends: true });
+    const part = a.group.children[0] as Mesh;
+    const at = (t: number): number => { a.bend(t); return part.morphTargetInfluences![0]!; };
+    expect(at(0)).toBeGreaterThan(0.01);
+    expect(at(1 / 24)).toBeLessThan(-0.01);
+    expect(Math.abs(at(1.5))).toBeLessThan(0.001);
+  });
+
+  it('is seen for a moment after a person let go, then the eye goes after the arrow', () => {
+    const scene = createArcheryScene();
+    const m = match();
+    m.input(0, { kind: 'draw', pull: 1, yaw: 0, pitch: 0 });
+    for (let i = 0; i < 60; i++) frame(scene, m);
+    shoot(m);
+    expect(frame(scene, m).pos.z).toBeCloseTo(0, 6);
+    while (view(m).t < 0.1) expect(frame(scene, m).pos.z).toBeCloseTo(0, 6);
+    let c = frame(scene, m);
+    for (let i = 0; i < 12; i++) c = frame(scene, m);
+    expect(c.pos.z).toBeLessThan(-3);
+  });
+});
+
+describe('the trail', () => {
+  it.each([12, 60, 144])('ends where the arrow is, at %i fps', (fps) => {
+    const scene = createArcheryScene();
+    const m = match();
+    frame(scene, m, fps);
+    shoot(m, { yaw: 1, pitch: 0 });
+    goTo(scene, m, (v) => v.phase === 'show', fps);
+    frame(scene, m, fps);
+    const trail = named<Mesh>(scene, 'trail');
+    expect(trail.visible).toBe(true);
+    const p = trail.geometry.attributes.position as BufferAttribute;
+    const last = (trail.geometry.drawRange.count / 6) * 2;
+    const end = new Vector3().fromBufferAttribute(p, last).add(new Vector3().fromBufferAttribute(p, last + 1)).divideScalar(2);
+    const v = view(m);
+    const s = v.stuck.at(-1)!;
+    const yaw = (v.spec.yaw * Math.PI) / 180;
+    expect(end.distanceTo(new Vector3(v.centre.x + Math.cos(yaw) * s.dx, v.centre.y + s.dy, v.centre.z + Math.sin(yaw) * s.dx))).toBeLessThan(1e-3);
+  });
+
+  it('stays faint for one\u2019s own next arrow, is gone for the next player, at the next target and after a cut', () => {
+    const scene = createArcheryScene();
+    const m = match();
+    const trail = named<Mesh>(scene, 'trail');
+    const seen = (): number => (trail.visible ? Math.max(...(trail.geometry.attributes.color!.array as Float32Array).filter((_, i) => i % 4 === 3)) : 0);
+    const next = (): void => { goTo(scene, m, (v) => v.phase === 'aim'); for (let i = 0; i < 90; i++) frame(scene, m); };
+    frame(scene, m);
+    shoot(m);
+    goTo(scene, m, (v) => v.phase === 'show');
+    for (let i = 0; i < 30; i++) frame(scene, m);
+    expect(seen()).toBeGreaterThan(0.7);
+    next();
+    expect(seen()).toBeGreaterThan(0.2);
+    expect(seen()).toBeLessThan(0.4);
+    for (let i = 0; i < 2; i++) { shoot(m); goTo(scene, m, (v) => v.phase === 'show'); next(); }
+    expect(view(m).slot).toBe(2);
+    expect(seen()).toBe(0);
+    for (let i = 0; i < 3; i++) { shoot(m); goTo(scene, m, (v) => v.phase === 'show'); next(); }
+    expect(view(m)).toMatchObject({ target: 1, slot: 2 }); // the same player begins there
+    expect(seen()).toBe(0);
+    shoot(m);
+    goTo(scene, m, (v) => v.phase === 'show');
+    scene.cut();
+    expect(trail.visible).toBe(false);
+    expect(bits(scene)).toBe(0);
+  });
+
+  it('has room for the longest flight there is', () => {
+    const trail = new ArrowTrail();
+    trail.start('#ffffff');
+    for (let i = 0; i < 5000; i++) trail.add({ x: 0, y: 1, z: -i * 0.3 });
+    trail.update(1, 1);
+    expect(() => trail.face({ x: 0, y: 1.6, z: 0 }, 0.3)).not.toThrow();
+    expect(trail.tip!.z).toBeCloseTo(-1499.7);
+  });
+});
+
+describe('a hit', () => {
+  /** How far the target tips, rad, and the bits in the air at once, after an arrow `off` beside the middle. */
+  function hit(off: { yaw: number; pitch: number }): { points: number; most: number; end: number; bits: number } {
+    const scene = createArcheryScene();
+    const m = match();
+    frame(scene, m);
+    shoot(m, off);
+    const rocks = named<Mesh>(scene, 'rocks');
+    let [most, end, n] = [0, 0, 0];
+    goTo(scene, m, (v) => v.phase === 'show');
+    const { points } = view(m).result!;
+    while (view(m).phase === 'show') {
+      frame(scene, m);
+      end = Math.abs(rocks.rotation.x);
+      most = Math.max(most, end);
+      n = Math.max(n, bits(scene));
+    }
+    return { points, most, end, bits: n };
+  }
+
+  it('rocks the target and throws up straw, more for a better ring, and a ten in gold too', () => {
+    const [ten, low, miss] = [hit({ yaw: 0, pitch: 0 }), hit({ yaw: 2.6, pitch: 0 }), hit({ yaw: 5, pitch: -3 })];
+    expect([ten.points, miss.points]).toEqual([10, 0]);
+    expect(low.points).toBeLessThan(4);
+    expect(low.points).toBeGreaterThan(0);
+    expect(ten.most).toBeGreaterThan(low.most * 1.5);
+    expect(low.most).toBeGreaterThan(0.005);
+    for (const h of [ten, low]) expect(h.end).toBeLessThan(0.001);
+    expect(miss.most).toBe(0);
+    expect(ten.bits).toBeGreaterThan(low.bits + 40);
+    expect(low.bits).toBeGreaterThan(3);
+    expect(miss.bits).toBeGreaterThan(3); // grass
+  });
+
+  it('shakes the arrow, which comes to rest', () => {
+    const scene = createArcheryScene();
+    const m = match();
+    frame(scene, m);
+    shoot(m);
+    goTo(scene, m, (v) => v.phase === 'show');
+    const arrow = named<Mesh>(scene, 'rocks').children[0]!.children.filter((o) => o.children.length === 2)[0]!;
+    const turns: number[] = [];
+    while (view(m).phase === 'show') { frame(scene, m); turns.push(arrow.rotation.x); }
+    const rest = turns.at(-1)!;
+    expect(Math.max(...turns.slice(0, 12)) - Math.min(...turns.slice(0, 12))).toBeGreaterThan(0.08);
+    for (const x of turns.slice(-30)) expect(x).toBeCloseTo(rest, 3);
+  });
+
+  it('throws nothing up when it is seen late, and once only', () => {
+    const scene = createArcheryScene();
+    const m = match();
+    shoot(m);
+    while (view(m).phase !== 'show' || view(m).t < 0.5) m.step(1 / 60);
+    frame(scene, m);
+    expect(bits(scene)).toBe(0);
+  });
+});
+
+describe('the light', () => {
+  it('is another one at each target, with lanterns only at night, and never another number of lights', () => {
+    const scene = createArcheryScene();
+    const m = match({ length: 4 });
+    const seen = new Map<number, string>();
+    const lights = (): number => { let n = 0; scene.root.traverseVisible((o) => { if (o instanceof ThreeLight) n++; }); return n; };
+    for (let i = 0; i < 24; i++) {
+      goTo(scene, m, (v) => v.phase === 'aim');
+      frame(scene, m);
+      const { target } = view(m);
+      seen.set(target, scene.sky.background);
+      let lanterns = false;
+      scene.root.traverseVisible((o) => { if (o.name === 'lanterns') lanterns = true; });
+      expect(lanterns).toBe(target === 3);
+      expect(lights()).toBe(2);
+      shoot(m);
+      goTo(scene, m, (v) => v.phase === 'show');
+    }
+    expect(new Set(seen.values()).size).toBe(4);
+    expect([15, 25, 30, 40].map((d) => lightAt(d).name)).toEqual(['morning', 'noon', 'sunset', 'night']);
+  });
+
+  it('leaves the colours of the face as they are', () => {
+    const scene = createArcheryScene();
+    const face = named<Mesh>(scene, 'rocks').children[0]!.children[0] as Mesh;
+    expect(face.material).toBeInstanceOf(MeshBasicMaterial);
+    expect((face.material as MeshBasicMaterial).toneMapped).toBe(false);
+    expect(Math.min(...[15, 25, 30, 40].map((d) => lightAt(d).sky.fogNear))).toBeGreaterThan(44); // no haze before it
+  });
+});
+
+describe('the wind', () => {
+  const reach = (wind: number): number => {
+    const flags = new Flags();
+    for (let i = 0; i < 60; i++) flags.update(wind, 1 / 60);
+    const p = (flags.group.children[0] as Mesh).geometry.attributes.position as BufferAttribute;
+    return p.getX(9);
+  };
+
+  it('lifts the flags to the side it blows to; without any they hang', () => {
+    expect(reach(4)).toBeGreaterThan(0.9);
+    expect(reach(-4)).toBeLessThan(-0.9);
+    expect(Math.abs(reach(0))).toBeLessThan(0.5);
+    expect(reach(2)).toBeLessThan(reach(4));
+  });
+
+  it('moves nothing that stands in the way of a target', () => {
+    const range = new Range();
+    // Flags, blown towards the middle, and the lanterns: how far to the side, and how far off.
+    const flags = POLES.z.map((z) => [POLES.side - CLOTH.long, -z] as const);
+    const things = [...flags, ...Array.from({ length: ROW.step * (ROW.poles - 1) + 1 }, (_, i) => [ROW.side - 0.2, i - ROW.first] as const)];
+    for (let seed = 0; seed < 200; seed++) {
+      for (const t of course(seed, 4)) for (let clock = 0; clock < 12; clock++) {
+        const c = centreAt(t, clock);
+        const edge = (Math.abs(c.x) + RADIUS * 1.07) / -c.z;
+        for (const [x, far] of things) if (far < -c.z + 1) expect(x / far, `${far} m off, target at ${t.dist} m`).toBeGreaterThan(edge);
+      }
+    }
+    const grass = range.group.getObjectByName('grass') as InstancedMesh;
+    const high = Array.from({ length: grass.count }, (_, i) => grass.instanceMatrix.array[i * 16 + 5]!); // the tuft's scale up
+    expect(Math.max(...high)).toBeLessThan(1.5 - RADIUS);
   });
 });
 

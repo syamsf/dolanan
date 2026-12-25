@@ -13,6 +13,46 @@ const LIMB = 0.62;
 /** The arrow lies against the left side of the grip, m. */
 const BESIDE = -0.03;
 
+/** How thick the bow is, m. */
+const THICK = 0.009;
+/** As the arrow leaves, the bow tips forward and turns over in the hand, rad, and jumps ahead, m, and the string swings past its rest, m; to and fro so often a second, and so long until little of it is left, s. */
+const KICK = { tip: 0.42, turn: 0.2, ahead: 0.05, in: 0.03, gone: 0.16 } as const;
+const SWING = { by: 0.1, hz: 13, gone: 0.1 } as const;
+/** How far an arrow bends as it leaves, m. */
+const BENDS = 0.02;
+
+/** What of a bow is this close to the way to the target is drawn see-through. `way`: as the camera sees it; `radius`: rad. */
+export interface Clearing { way: { value: Vector3 }; radius: { value: number } }
+export const clearing = (): Clearing => ({ way: { value: new Vector3(0, 0, -1) }, radius: { value: 0 } });
+/** This much of it is still seen there. */
+const LEFT = 0.13;
+
+function seeThrough(m: MeshStandardMaterial, { way, radius }: Clearing): MeshStandardMaterial {
+  m.transparent = true;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { clearWay: way, clearRadius: radius });
+    shader.fragmentShader = `uniform vec3 clearWay;\nuniform float clearRadius;\n${shader.fragmentShader}`.replace('#include <opaque_fragment>', `
+      float off = acos(clamp(dot(normalize(-vViewPosition), clearWay), -1.0, 1.0));
+      diffuseColor.a *= mix(${LEFT}, 1.0, smoothstep(clearRadius, clearRadius * 1.3 + 0.002, off));
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'clearing';
+  return m;
+}
+
+/** The same shape bent sideways, its ends the other way than its middle. */
+function bendable(g: BufferGeometry): BufferGeometry {
+  const p = g.attributes.position!;
+  const by = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const k = Math.sin((Math.PI * p.getZ(i)) / LONG) - 0.6;
+    by.set([k, k * 0.35, 0], i * 3);
+  }
+  g.morphAttributes.position = [new BufferAttribute(by, 3)];
+  g.morphTargetsRelative = true;
+  return g;
+}
+
 /** Three feathers around the shaft, as one shape. Turned so that none is seen edge-on, from the bow or in front of the target. */
 function feathers(): BufferGeometry {
   const at: number[] = [];
@@ -31,10 +71,19 @@ function feathers(): BufferGeometry {
 export class ArrowMesh {
   readonly group = new Group();
   private readonly paint: MeshStandardMaterial = matte('#ffffff', 0.7);
+  private readonly parts: Mesh[];
 
-  constructor() {
-    const shaft = new Mesh(new CylinderGeometry(0.0085, 0.0085, LONG, 8).rotateX(Math.PI / 2).translate(0, 0, LONG / 2), matte('#3a2a20', 0.6));
-    this.group.add(shaft, new Mesh(feathers(), this.paint));
+  constructor({ bends = false, clear }: { bends?: boolean; clear?: Clearing } = {}) {
+    const wood = matte('#3a2a20', 0.6);
+    const shaft = new CylinderGeometry(0.0085, 0.0085, LONG, 8, bends ? 14 : 1).rotateX(Math.PI / 2).translate(0, 0, LONG / 2);
+    this.parts = ([[shaft, wood], [feathers(), this.paint]] as const).map(([g, m]) => new Mesh(bends ? bendable(g) : g, clear ? seeThrough(m, clear) : m));
+    this.group.add(...this.parts);
+  }
+
+  /** One that `bends`, as it left so long ago, s. */
+  bend(since: number): void {
+    const by = BENDS * Math.exp(-since / 0.3) * Math.cos(2 * Math.PI * 12 * since);
+    for (const p of this.parts) if (p.morphTargetInfluences) p.morphTargetInfluences[0] = by;
   }
 
   show(color: string): void {
@@ -56,28 +105,38 @@ export class Bow {
   /** Where the string is held. */
   readonly nock = new Object3D();
   private readonly string: Line;
-  private readonly arrow = new ArrowMesh();
+  private readonly arrow: ArrowMesh;
+  /** All of it, tipped by the kick. */
+  private readonly all = new Group();
 
-  constructor(private readonly color: string) {
+  constructor(private readonly color: string, clear?: Clearing) {
+    this.arrow = new ArrowMesh({ clear });
+    const paint = (c: string, rough: number): MeshStandardMaterial => (clear ? seeThrough(matte(c, rough), clear) : matte(c, rough));
     const wood = new CatmullRomCurve3(([[LIMB, STRING.rest], [0.42, 0.04], [0.14, -0.015], [0, 0.01], [-0.14, -0.015], [-0.42, 0.04], [-LIMB, STRING.rest]] as const).map(([y, z]) => new Vector3(0, y, z)));
-    const frame = new Mesh(new TubeGeometry(wood, 44, 0.015, 8), matte(color, 0.45));
-    const grip = new Mesh(new BoxGeometry(0.036, 0.15, 0.045), matte('#2b2f3a', 0.7));
+    const frame = new Mesh(new TubeGeometry(wood, 44, THICK, 8), paint(color, 0.45));
+    const grip = new Mesh(new BoxGeometry(0.03, 0.14, 0.04), paint('#2b2f3a', 0.7));
     frame.castShadow = true;
     this.string = new Line(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(9), 3)), new LineBasicMaterial({ color: '#ffffff' }));
     this.string.frustumCulled = false; // it moves
     this.nock.name = 'nock';
     for (const s of [-1, 1]) {
-      const tip = new Mesh(new SphereGeometry(0.02, 12, 9), grip.material);
+      const tip = new Mesh(new SphereGeometry(0.014, 12, 9), grip.material);
       tip.position.set(0, s * LIMB, STRING.rest);
-      this.group.add(tip);
+      this.all.add(tip);
     }
-    this.group.add(frame, grip, this.string, this.nock, this.arrow.group);
+    this.all.add(frame, grip, this.string, this.nock, this.arrow.group);
+    this.group.add(this.all);
     this.draw(null);
   }
 
-  /** Null: no arrow on the string. */
-  draw(pull: number | null): void {
-    const back = STRING.rest + (pull ?? 0) * STRING.pull;
+  /** `pull` null: no arrow on the string. `since`: how long ago one left it, s. */
+  draw(pull: number | null, since: number | null = null): void {
+    const free = pull === null && since !== null;
+    const swing = free ? SWING.by * Math.exp(-since / SWING.gone) * Math.sin(2 * Math.PI * SWING.hz * since) : 0;
+    const back = STRING.rest + (pull ?? 0) * STRING.pull - swing;
+    const kick = free ? (1 - Math.exp(-since / KICK.in)) * Math.exp(-since / KICK.gone) : 0;
+    this.all.rotation.set(-KICK.tip * kick, 0, KICK.turn * kick);
+    this.all.position.z = -KICK.ahead * kick;
     const at = this.string.geometry.attributes.position!;
     at.setXYZ(0, 0, LIMB, STRING.rest);
     at.setXYZ(1, 0, 0, back);

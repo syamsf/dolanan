@@ -13,6 +13,10 @@ const COLORS = ['#fbfaf4', '#2c313b', '#3d9be3', '#ea4435', '#ffd21f'] as const;
 const MOST_ARROWS = PLAYER_COLORS.length * ARROWS;
 /** The points go this deep into the straw, m. */
 const DEEP = 0.13;
+/** A hit tips the target on its feet, rad: for the worst ring, and so much more for each better one; and it shakes the arrow. So often a second, and so long until little of it is left, s. */
+const ROCK = { least: 0.012, ring: 0.0035, hz: 1.7, gone: 0.42 } as const;
+const QUIVER = { by: 0.13, hz: 10, gone: 0.2 } as const;
+const shake = (t: number, { hz, gone }: { hz: number; gone: number }): number => Math.exp(-t / gone) * Math.sin(2 * Math.PI * hz * t);
 
 function drawFace(g: CanvasRenderingContext2D): void {
   for (let i = 0; i < 10; i++) {
@@ -38,6 +42,9 @@ function faceMaterial(): MeshBasicMaterial {
 /** The target with its stand, the arrows in it and past it, and the pinwheel beside it. */
 export class TargetMesh {
   readonly group = new Group();
+  /** Under the target's middle, on the grass; what rocks is on it. */
+  private readonly foot = new Group();
+  private readonly rocks = new Group();
   private readonly board = new Group();
   private readonly leg1 = new Mesh(new BoxGeometry(1, 1, 1), matte('#a9713f', 0.8));
   private readonly leg2: Mesh;
@@ -55,16 +62,20 @@ export class TargetMesh {
     const pad = new Mesh(new CylinderGeometry(RADIUS * 1.07, RADIUS * 1.07, 0.18, 44).rotateX(Math.PI / 2), matte('#dcb873'));
     pad.position.z = -0.095;
     this.leg2 = this.leg1.clone();
-    this.board.add(face, pad, this.leg1, this.leg2, this.shade, ...this.stuck.map((a) => a.group));
+    this.board.add(face, pad, this.leg1, this.leg2, ...this.stuck.map((a) => a.group));
     this.place.add(this.rail, this.wheel.group);
-    this.group.add(this.board, this.place, ...this.lost.map((a) => a.group));
+    this.rocks.name = 'rocks';
+    this.shade.position.set(0, 0.02, -0.25);
+    this.shade.scale.set(1.05, 1, 0.45);
+    this.foot.add(this.rocks.add(this.board), this.shade);
+    this.group.add(this.foot, this.place, ...this.lost.map((a) => a.group));
   }
 
   private stand(t: Target): void {
     this.spec = t;
     const at = centreAt(t, 0); // not aside yet
     this.place.position.set(at.x, 0, at.z);
-    this.place.rotation.y = this.board.rotation.y = -t.yaw * RAD;
+    this.place.rotation.y = this.foot.rotation.y = -t.yaw * RAD;
     this.rail.visible = t.sway > 0;
     this.rail.scale.x = 2 * t.sway + 1.4;
     this.wheel.group.position.set(-t.sway - 1.65, 0, 0); // on the left: the archer's bow is on the right
@@ -74,24 +85,25 @@ export class TargetMesh {
       leg.position.set(side * 0.42, high / 2 - t.y, -0.24);
       leg.rotation.z = side * 0.12;
     }
-    this.shade.position.set(0, 0.02 - t.y, -0.25);
-    this.shade.scale.set(1.05, 1, 0.45);
   }
 
   update(v: ArcheryView, dt: number): void {
     if (v.spec !== this.spec) this.stand(v.spec);
-    this.board.position.set(v.centre.x, v.centre.y, v.centre.z);
+    this.foot.position.set(v.centre.x, 0, v.centre.z);
+    this.board.position.y = v.centre.y;
+    const struck = v.phase === 'show' && v.result?.stuck ? v.result : null;
+    this.rocks.rotation.x = struck ? -(ROCK.least + ROCK.ring * struck.points) * shake(v.t, ROCK) : 0;
     this.wheel.update(v.wind, dt);
-    this.stuck.forEach((a, i) => this.stick(a, v.stuck[i]));
+    this.stuck.forEach((a, i) => this.stick(a, v.stuck[i], struck && i === v.stuck.length - 1 ? QUIVER.by * shake(v.t, QUIVER) : 0));
     this.lost.forEach((a, i) => this.drop(a, v.lost[i]));
   }
 
-  private stick(a: ArrowMesh, s: Stuck | undefined): void {
+  private stick(a: ArrowMesh, s: Stuck | undefined, quiver: number): void {
     a.group.visible = s !== undefined;
     if (!s) return;
     a.show(PLAYER_COLORS[s.slot]!);
     a.group.position.set(s.dx, s.dy, -DEEP);
-    a.group.rotation.set(0.05 + s.dy * 0.05, s.dx * 0.06, 0);
+    a.group.rotation.set(0.05 + s.dy * 0.05 + quiver, s.dx * 0.06 + quiver * 0.5, 0);
   }
 
   /** One that was still in the air when it was given up, or came down behind the bank, is not to be seen. */

@@ -18,6 +18,8 @@ const CLOSE = { back: 4.2, aside: 1.3, up: 0.5, fov: 36 } as const;
 const AT_KITE = { back: 6.5, aside: 1.2, up: 0.3, down: 0.6 } as const;
 /** How fast it goes after the arrow, part of the way per s: after a person's, and after the computer's. */
 const RATE = [5.5, 8] as const;
+/** The eye stays with the bow for so long after a person's arrow left, to see it go, s. */
+const HOLD = 0.12;
 /** On everyone, once it is over. */
 const ALL: CameraPose = { pos: v3(0.2, 1.75, -6.4), look: v3(0.2, 1.05, 0.8), fov: 38 };
 
@@ -72,6 +74,7 @@ export class RangeCamera {
   }
 
   private after(v: ArcheryView, dt: number): CameraPose {
+    if (v.phase === 'fly' && v.human && v.t < HOLD && this.way > 0.8 && this.pose) return this.pose;
     this.way = 0;
     const to = v.kite && (v.flying?.kite || v.result?.kite) ? atKite(v.kite.pos) : atTarget(v);
     const from = this.pose ?? to;

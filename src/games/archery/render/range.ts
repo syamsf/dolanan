@@ -1,11 +1,17 @@
-import { BoxGeometry, Group, HemisphereLight, Mesh, PlaneGeometry, TorusGeometry } from 'three';
-import { addTrees, addView, COMPLEX_SKY } from '../../../core/render/complex.ts';
+import {
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Group, HemisphereLight, Mesh, MeshBasicMaterial, PlaneGeometry, Points, PointsMaterial, TorusGeometry, Vector3,
+} from 'three';
+import { addTrees, addView, skyTexture, type FarView } from '../../../core/render/complex.ts';
 import { FONT, canvasTexture, drawIcon, floorPlane, instances, matte, repeat, speckle, surface } from '../../../core/render/kit.ts';
 import { sunLight } from '../../../core/render/sun.ts';
-import { createRng } from '../../../core/rng.ts';
+import { createRng, type Rng } from '../../../core/rng.ts';
 import { BANK } from '../flight.ts';
+import type { ArcheryView } from '../match.ts';
+import { Flags } from './flags.ts';
+import { Grass } from './grass.ts';
+import { buildLanterns, glowTexture } from './lanterns.ts';
+import { lightAt, type Light } from './light.ts';
 
-export const RANGE_SKY = COMPLEX_SKY;
 const GRASS = '#7cc062';
 const WHITE = '#f4f6f8';
 /** How wide everything is, m. */
@@ -13,12 +19,90 @@ const WIDE = 110;
 /** White lines across the grass, at each target's distance, m. */
 const LINES = [15, 25, 30, 40] as const;
 
-/** An outdoor range in the sports complex: grass with a bank behind the targets. The archer stands at the origin. */
-export function buildRange(): Group {
-  const group = new Group();
-  const rng = createRng(8);
-  group.add(new HemisphereLight('#f2f8ff', '#b9d3a6', 2), sunLight('#fff4e0', 2.7, [9, 16, 7], { x: 6, z: 6 }));
+/** So far away are the sun and the moon, m: behind the towers. */
+const FAR = 150;
+/** The wind picks up and dies down in the grass and flags at this rate a second. */
+const EASE = 2.5;
 
+/** An outdoor range in the sports complex: grass with a bank behind the targets, another time of day at each. The archer stands at the origin. */
+export class Range {
+  readonly group = new Group();
+  private readonly around = new HemisphereLight();
+  private readonly sun = sunLight('#ffffff', 1, [9, 16, 7], { x: 6, z: 6 });
+  private readonly view: FarView;
+  /** The sun or the moon. */
+  private readonly disc = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
+  private readonly night = new Group();
+  private readonly grass: Grass;
+  private readonly flags = new Flags();
+  private light: Light;
+  private wind = 0;
+
+  constructor() {
+    const rng = createRng(8);
+    this.view = buildGround(this.group, rng);
+    this.grass = new Grass(rng);
+    this.night.add(buildLanterns(), stars(rng));
+    const map = glowTexture(0.2);
+    if (map) this.disc.material.map = map;
+    this.group.add(this.around, this.sun, this.disc, this.night, this.grass.mesh, this.flags.group);
+    this.light = lightAt(0);
+    this.paint(this.light);
+  }
+
+  get sky(): Light['sky'] { return this.light.sky; }
+
+  private paint(l: Light): void {
+    this.light = l;
+    this.around.color.set(l.around.above);
+    this.around.groundColor.set(l.around.below);
+    this.around.intensity = l.around.strong;
+    this.sun.color.set(l.sun.color);
+    this.sun.intensity = l.sun.strong;
+    this.sun.position.set(...l.sun.from);
+    const { dome, towers, water } = this.view;
+    const map = skyTexture(l.dome);
+    if (map) {
+      dome.material.map?.dispose();
+      dome.material.map = map;
+    }
+    towers.material.color.set(l.towers);
+    water.material.color.set(l.water);
+    this.night.visible = l.lanterns;
+    this.disc.visible = l.disc !== null;
+    if (!l.disc) return;
+    this.disc.position.copy(new Vector3(...l.disc.way).setLength(FAR));
+    this.disc.lookAt(0, 0, 0);
+    this.disc.scale.setScalar((l.disc.size * FAR) / 0.2);
+    this.disc.material.color.set(l.disc.color);
+    this.disc.material.opacity = l.disc.glow;
+  }
+
+  update(v: ArcheryView, dt: number): void {
+    const light = lightAt(v.spec.dist);
+    if (light !== this.light) {
+      this.paint(light);
+      this.wind = v.wind;
+    }
+    this.wind += (v.wind - this.wind) * (1 - Math.exp(-EASE * dt));
+    this.grass.update(this.wind, dt);
+    this.flags.update(this.wind, dt);
+  }
+}
+
+function stars(rng: Rng): Points {
+  const at = Array.from({ length: 170 }, () => {
+    const turn = rng() * 2 * Math.PI;
+    const up = 0.12 + rng() * 0.8;
+    return new Vector3(Math.cos(turn) * Math.cos(up), Math.sin(up), Math.sin(turn) * Math.cos(up)).setLength(FAR).toArray();
+  }).flat();
+  const o = new Points(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(at), 3)), new PointsMaterial({ color: '#dfe7ff', size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8, depthWrite: false }));
+  o.name = 'stars';
+  return o;
+}
+
+/** What stands there at any time of day. */
+function buildGround(group: Group, rng: Rng): FarView {
   const lawn = canvasTexture(256, 256, (g) => {
     g.fillStyle = GRASS;
     g.fillRect(0, 0, 256, 256);
@@ -33,7 +117,7 @@ export function buildRange(): Group {
   bank.position.set(0, (BANK.deep * BANK.rise) / 2, -BANK.from - BANK.deep / 2);
   group.add(bank);
 
-  addView(group, -46, rng);
+  const view = addView(group, -46, rng);
   addTrees(group, -62, 13, rng);
   const behind = new Group(); // for the picture of the winners
   behind.rotation.y = Math.PI;
@@ -47,7 +131,7 @@ export function buildRange(): Group {
     ...LINES.map((d) => ({ x: 0, y: 0.01, z: -d, scale: [26, 0.02, 0.12] as [number, number, number] })),
   ]));
   addBoards(group);
-  return group;
+  return view;
 }
 
 /** Blue boards with the name, along the foot of the bank. */

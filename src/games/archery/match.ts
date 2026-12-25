@@ -53,6 +53,8 @@ export interface ArcheryView {
 const STEP = 1 / 120;
 /** s. The show: after a person's arrow, and after the computer's. */
 export const TIMES = { show: [2.2, 1.1], think: 0.3, draw: 1.4 } as const;
+/** The last part of a ten's flight goes slowly: from so long before it is there, s, one step in so many. */
+const TEN = { last: 0.06, rate: 7 } as const;
 /** A key counts as a skip only once it has been seen to be the computer's turn, s. */
 const SKIP_FROM = 0.5;
 /** The keys: how fast they aim at first and after a while, degrees/s, and how long a full pull takes, s. */
@@ -81,6 +83,8 @@ export class ArcheryMatch implements GameMatch {
   /** Steps of the whole match. The moving target goes by it. */
   private clockSteps = 0;
   private acc = 0;
+  /** Steps that went by without time in the slow motion, since the last one with it. */
+  private waited = 0;
   private target = 0;
   /** How many have had their turn at this target. */
   private turn = 0;
@@ -225,9 +229,15 @@ export class ArcheryMatch implements GameMatch {
     this.acc += dt;
     while (this.acc >= STEP - 1e-9 && !this.over()) {
       this.acc -= STEP;
+      if (this.slow && ++this.waited < TEN.rate) continue;
+      this.waited = 0;
       this.substep(ev);
     }
     return ev;
+  }
+
+  private get slow(): boolean {
+    return this.phase === 'fly' && this.shot!.hit?.points === 10 && this.steps * STEP >= this.shot!.end - TEN.last;
   }
 
   private over(): boolean { return this.phase === 'over'; }
@@ -235,6 +245,7 @@ export class ArcheryMatch implements GameMatch {
   /** The rest of the computer's arrows at this target, step for step as they would have been, but not to be seen. */
   private playOut(ev: GameEvent[]): void {
     this.skip = false;
+    this.waited = 0;
     const { slot, target } = this;
     const unseen: GameEvent[] = [];
     let sum = this.byComputer;
@@ -361,7 +372,7 @@ export class ArcheryMatch implements GameMatch {
   }
 
   private scene(winners: readonly number[] | null): ArcheryView {
-    const part = Math.min(this.acc, STEP);
+    const part = this.slow ? (this.waited * STEP + this.acc) / TEN.rate : Math.min(this.acc, STEP);
     const t = this.steps * STEP + part;
     const clock = this.clock + part;
     const { shot } = this;

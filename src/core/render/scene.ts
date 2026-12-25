@@ -33,6 +33,7 @@ export class GameRenderer {
   private views = FULL_VIEW;
   private players: PlayerMesh[] = [];
   private game: GameScene | null = null;
+  private sky: GameScene['sky'] | null = null;
   private readonly effects = new Effects();
   private readonly shake = new Shake();
   /** Who won the point just played, until the next serve is due. */
@@ -60,8 +61,7 @@ export class GameRenderer {
     }
     this.game = scene;
     this.scene.add(scene.root);
-    this.scene.background = new Color(scene.sky.background);
-    this.scene.fog = new Fog(scene.sky.background, scene.sky.fogNear, scene.sky.fogFar);
+    this.paintSky(scene.sky);
     this.players = [];
     if (!isOwn(scene)) {
       this.effects.setTrail(scene.trail);
@@ -73,6 +73,13 @@ export class GameRenderer {
       }
     }
     this.setViews(this.views);
+  }
+
+  private paintSky(sky: GameScene['sky']): void {
+    if (sky === this.sky) return;
+    this.sky = sky;
+    this.scene.background = new Color(sky.background);
+    this.scene.fog = new Fog(sky.background, sky.fogNear, sky.fogFar);
   }
 
   /** The current scene's sound for an event, if it has one. */
@@ -140,6 +147,7 @@ export class GameRenderer {
     const shake = this.shake.step(dt);
     if (game && isOwn(game)) {
       game.update(view.scene, dt);
+      this.paintSky(game.sky);
       this.effects.update(null, dt);
       for (const p of this.panes) {
         this.aim(p, game.camera(view.scene, dt, p.view), shake);

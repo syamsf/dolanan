@@ -3,13 +3,13 @@ import type { View } from '../../../core/follow.ts';
 import type { CameraPose, GameEvent, OwnScene, SoundCue } from '../../../core/game.ts';
 import { clamp } from '../../../core/render/figure/pose.ts';
 import type { Mood } from '../../../core/render/player.ts';
+import { Sparks } from '../../../core/render/sparks.ts';
 import { v3 } from '../../../core/vec.ts';
 import type { SwordView } from '../match.ts';
 import { DECK, reachAt, WATER } from '../rules.ts';
 import { DuelCamera } from './camera.ts';
 import { Deck, SWORD_SKY } from './deck.ts';
 import { Fighter } from './fighter.ts';
-import { Sparks } from './sparks.ts';
 
 /** A push is made in one go; the one pushed is seen to slide there, at this much of the way a second. */
 const SLIDE = 9;
