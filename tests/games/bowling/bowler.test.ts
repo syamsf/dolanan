@@ -30,7 +30,7 @@ describe('the throw', () => {
         if (!(o instanceof Bone)) return;
         const at = o.getWorldPosition(new Vector3());
         expect(Number.isFinite(at.x + at.y + at.z + o.quaternion.length()), `at ${t}`).toBe(true);
-        expect(at.y, `at ${t}`).toBeGreaterThan(0.05);
+        expect(at.y, `at ${t}`).toBeGreaterThan(o.name.startsWith('toe') ? 0.01 : 0.05);
       });
     }
   });
@@ -42,6 +42,18 @@ describe('the throw', () => {
       const at = ballOf(b);
       if (was) expect(at.distanceTo(was), `at ${t}`).toBeLessThan(0.16);
       was = at;
+    }
+  });
+
+  it.each([0, 1, 2, 3])('keeps the ball in the hand until it goes, player %i', (slot) => {
+    const b = new Bowler(slot);
+    b.stand(0.2, 0.03);
+    for (let i = 0; i < 60; i++) b.update(1 / 60, { throwing: null, holds: true, mood: null });
+    for (let t = 0; t <= RELEASE; t += 1 / 60) {
+      b.update(1 / 60, { throwing: t, holds: true, mood: null });
+      b.group.updateMatrixWorld(true);
+      // From the wrist to the middle of the ball.
+      if (t > 0.5) expect(b.group.getObjectByName('handR')!.getWorldPosition(new Vector3()).distanceTo(ballOf(b)), `at ${t}`).toBeLessThan(0.21);
     }
   });
 

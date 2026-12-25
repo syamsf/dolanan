@@ -1,5 +1,6 @@
 import type { Game, GameRules } from '../../core/game.ts';
 import type { SceneBlend } from '../../core/online/blend.ts';
+import { loadPeople } from '../../core/render/person/people.ts';
 import { SWORD_HAND } from '../../core/swordHand.ts';
 import { SWORD_AI } from './ai.ts';
 import { blendSword } from './blend.ts';
@@ -24,4 +25,8 @@ export const swordRules: GameRules = {
   tuning: (d) => ({ ai: SWORD_AI[d], full: SWORD_HAND.strong }),
 };
 
-export const sword: Game = { ...swordRules, createScene: createSwordScene, createBoard: createSwordBoard };
+export const sword: Game = {
+  ...swordRules,
+  load: () => loadPeople('fighter'),
+  createScene: createSwordScene, createBoard: createSwordBoard,
+};

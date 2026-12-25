@@ -1,56 +1,93 @@
-import { Group, Quaternion, Vector3 } from 'three';
-import { MOUTH_Y, buildBody, type Body } from '../../../core/render/figure/body.ts';
-import { idle } from '../../../core/render/figure/idle.ts';
-import { AT, blend, clamp, ease, freeHandOf, handOf, smooth, trunkOf, turned, type Pose } from '../../../core/render/figure/pose.ts';
-import { setArm, setHead, setLeg, setTrunk } from '../../../core/render/figure/rig.ts';
-import type { Foot } from '../../../core/render/figure/stride.ts';
-import { LOOKS, PLAYER_COLORS, type Mood } from '../../../core/render/player.ts';
+import { Group, Matrix4, Quaternion, Vector3 } from 'three';
+import { alive, between, Change, STAND, type Channels, type Part } from '../../../core/render/person/channels.ts';
+import { clamp, mix, smooth } from '../../../core/render/person/clay.ts';
+import { moodPose } from '../../../core/render/person/moods.ts';
+import { Mover } from '../../../core/render/person/mover.ts';
+import { Person } from '../../../core/render/person/person.ts';
+import { PLAYER_COLORS, type Mood } from '../../../core/render/player.ts';
 import type { Aim } from '../flight.ts';
 import { Bow } from './bow.ts';
 
 const RAD = Math.PI / 180;
-/** The hand on the bow in a pull, from the middle of the chest, m: a nearly straight arm, with the arrow beside the jaw. */
-const GRIP = new Vector3(-0.65, 0.42, -0.27);
-/** Before the pull that arm is bent, so that the other hand reaches the string: this much closer, m. */
-const BENT = 0.29;
 /** The bow stays up this long after the arrow left, s. */
 const FOLLOW = 0.8;
 /** Nobody bends further than this, rad. */
 const BEND = 0.6;
-const SIDEWAYS = Math.PI / 2;
-const APART = { shoot: 0.19, stand: 0.13 } as const;
+/** From standing to the bow up, and back down, per second. */
+const RATE = { pose: 12, up: 14, down: 6, shot: 40 } as const;
+/** From a full pull back to rest without a shot, s. */
+const LET_DOWN = 0.35;
+/** The part of a gap closed in `dt`. */
+const ease = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 
 /** `loosed`: how long ago the arrow left, s, or null. `turn`: it is their turn, so they stand sideways to the target and look at it. `golden`: their arrow counts double. */
 export interface Doing { aim: Aim; pull: number | null; loosed: number | null; mood: Mood | null; turn: boolean; golden?: boolean }
+
+/** They shoot to their left. */
+const SIDEWAYS: Part = { Rx: 0.2, Rz: 0.02, Rw: -0.12, Lx: -0.2, Lz: -0.01, Lw: 0.3 };
+/** Watching, with the bow beside the leg. */
+const WATCH: Part = { lx: -0.27, ly: 0.9, lz: -0.07, lg: 0.92, rg: 0.35, smile: 0.7, Rx: 0.13, Rz: 0.03, Rw: -0.3, Lx: -0.11, Lz: -0.03, Lw: 0.12, hx: 0.025, htilt: 0.05, ctilt: -0.04 };
+/** One's own turn: the bow before the body, the other hand on the string, the eyes on the target. */
+const READY: Part = { ...SIDEWAYS, lx: -0.36, ly: 1.03, lz: -0.27, lex: -0.8, ley: -0.5, lez: 0.6, lg: 0.92, rex: 0.8, rey: -0.5, rez: 0.6, rg: 0.62, nyaw: 1.05, nbend: 0.08, smile: 0.35, hook: 1 };
+/** The bow up, before the pull: nearer, so that the other hand reaches the string. */
+const RAISED: Part = { ...SIDEWAYS, lx: -0.4, ly: 1.468, lz: -0.2, lex: -0.4, ley: -1, lez: 0.4, lg: 0.92, rex: 0.7, rey: 0.1, rez: 0.3, rg: 0.62, cyaw: 0.32, hyaw: 0.1, nyaw: 0.98, focus: 0.35, smile: 0.1, hook: 1 };
+/** And at a full pull. */
+const DRAWN: Part = { ...RAISED, lx: -0.675, lz: -0.155, cyaw: -0.05, hyaw: 0, cbend: -0.05, hx: -0.012, nyaw: 1.36, ntilt: 0.05, rex: 0.95, rey: 0.05, rez: 0.4, focus: 0.9, low: 0.5, smile: -0.05, brow: -0.4 };
+/** The arrow is gone: the hand springs back from the string, and the bow arm stays. */
+const LOOSED: Part = { ...DRAWN, rx: 0.5, ry: 1.45, rz: 0.08, rex: 0.6, rey: -0.4, rez: 0.8, rg: 0.12, cyaw: -0.17, lg: 0.6, focus: 0.2, low: 0.1, brow: 0.8, open: 0.25, smile: 0.05, hook: 0 };
+const pose = (p: Part): Channels => ({ ...STAND, ...p });
+
+/** How the bow lies in the hand: the way it points and its upper end, as the archer sees them. */
+type Lie = readonly [ahead: Vector3, up: Vector3];
+const BESIDE: Lie = [new Vector3(-0.55, -0.62, 0.55), new Vector3(-0.12, -0.6, -0.79)];
+const BEFORE: Lie = [new Vector3(-0.72, -0.66, -0.2), new Vector3(-0.5, 0.7, -0.5)];
+const HIGH: Lie = [new Vector3(-0.9, 0.1, -0.15), new Vector3(0.1, 1, 0)];
+function turnOf([ahead, up]: Lie): Quaternion {
+  const z = ahead.clone().normalize().negate();
+  const y = up.clone().addScaledVector(z, -up.dot(z)).normalize();
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(y.clone().cross(z), y, z));
+}
 
 /** A player with a bow. They shoot to the left of the way their chest faces: bow in the left hand, string in the right. */
 export class Archer {
   readonly group = new Group();
   readonly bow: Group;
   private readonly held: Bow;
-  private readonly body: Body;
-  private pose: Pose;
+  private readonly person: Person;
+  private readonly mover: Mover;
+  private now = pose(WATCH);
+  private readonly change = new Change();
+  /** How much they sway and look about, 0..1. */
+  private calm = 1;
+  private readonly lie = turnOf(BESIDE);
   private time: number;
   private moodAge = 0;
   /** How far the bow is up, 0..1. */
   private up = 0;
+  /** How long it has been going up, s: it gets going softly. */
+  private rising = 0;
+  /** The pose of the shot: as far as it was pulled, and as it is now. It stays while the bow comes down. */
+  private drawn = pose(DRAWN);
+  private shot = pose(DRAWN);
+  /** How far back the string is while it is let down without a shot, 0..1. */
+  private down = 0;
 
   constructor(slot: number) {
-    const color = PLAYER_COLORS[slot]!;
     this.time = slot * 1.7; // so that they do not all breathe and blink together
-    this.body = buildBody(this.group, { ...LOOKS[slot]!, team: color });
-    this.body.bones.handL.name = 'left';
-    this.body.bones.handR.name = 'right';
-    this.held = new Bow(color);
+    this.person = new Person(slot, 'archer');
+    this.mover = new Mover(this.person);
+    this.group.add(this.person.group);
+    this.person.palms.L.name = 'left';
+    this.person.palms.R.name = 'right';
+    this.held = new Bow(PLAYER_COLORS[slot]!);
     this.bow = this.held.group;
-    this.group.add(this.bow);
-    this.pose = idle(this.time, null, 0).want;
+    this.person.props.add(this.bow);
   }
 
   /** On the line, sideways to the aim. */
   shoot(aim: Aim): void {
     this.group.position.set(0, 0, 0);
-    this.group.rotation.y = -SIDEWAYS - aim.yaw * RAD;
+    this.group.rotation.y = -Math.PI / 2 - aim.yaw * RAD;
   }
 
   /** Behind the line, to watch. */
@@ -61,60 +98,56 @@ export class Archer {
 
   /** What comes next has nothing to do with what was. */
   reset(): void {
-    this.pose = idle(this.time, null, 0).want;
+    this.now = pose(WATCH);
+    this.lie.copy(turnOf(BESIDE));
     this.moodAge = 0;
     this.up = 0;
+    this.drawn = pose(DRAWN);
+    this.shot = pose(DRAWN);
+    this.down = 0;
+    this.mover.reset();
   }
 
   update(dt: number, { aim, pull, loosed, mood, turn, golden }: Doing): void {
     this.time += dt;
     this.moodAge = mood ? this.moodAge + dt : 0;
     const shooting = pull !== null || (loosed !== null && loosed < FOLLOW);
-    this.up += ((shooting ? 1 : 0) - this.up) * ease(shooting ? 14 : 6, dt);
+    const fresh = this.up < 0.05; // nothing is left of the shot before
+    this.rising = shooting ? this.rising + dt : 0;
+    this.up += ((shooting ? 1 : 0) - this.up) * ease(shooting ? RATE.up * Math.min(1, this.rising / 0.12) : RATE.down, dt);
     const { up } = this;
-    const { want, bob } = idle(this.time, mood, this.moodAge);
-    this.pose = blend(this.pose, want, ease(14, dt));
-
-    // The whole upper body leans with the aim, so the arms stay as they are.
-    const lean = clamp(aim.pitch * RAD, -BEND, BEND);
-    const pose = [...this.pose];
-    for (const at of [AT.yaw, AT.pitch, AT.roll]) pose[at] = pose[at]! * (1 - up);
-    pose[AT.roll]! -= lean * up;
-    const trunk = trunkOf(pose, bob * (1 - up));
-    const { bones, mouth } = this.body;
-    setTrunk(bones, trunk);
-
-    const grip = GRIP.clone();
-    grip.x += BENT * (1 - smooth((pull ?? 1) / 0.7));
-    const raised = grip.applyQuaternion(trunk.chestTurn).add(trunk.chest);
     const ready = turn && !mood;
-    const left = (ready ? READY.clone() : freeHandOf(pose)).lerp(raised, up);
-    setArm(bones, 'L', trunk, left, new Vector3(-0.6, -0.8, 0.3));
-    this.bow.position.copy(bones.handL.position);
-    this.bow.quaternion.copy(ready ? AT_READY : AT_SIDE).slerp(trunk.chestTurn.clone().multiply(TO_LEFT), up);
-    this.held.draw(pull, loosed, golden);
+    const rest = mood ? pose({ ...WATCH, ...moodPose(mood, this.moodAge), lg: 0.95 }) : pose(ready ? READY : WATCH);
+    const k = this.change.step(mood ?? ready, RATE.pose, dt);
+    this.now = between(this.now, rest, k);
+    this.calm = mix(this.calm, mood ? 0.1 : ready ? 0.35 : 1, k);
+    this.lie.slerp(turnOf(mood === 'cheer' ? HIGH : ready ? BEFORE : BESIDE), k);
 
-    const back = new Vector3(0, 0, this.held.nock.position.z);
-    // The hand springs back from the string as the arrow goes.
-    if (loosed !== null) back.set(0, -0.05 * smooth(loosed / 0.3), 0.62 + 0.2 * smooth(loosed / 0.12));
-    const right = handOf(pose).at.lerp(back.applyQuaternion(this.bow.quaternion).add(this.bow.position), up);
-    setArm(bones, 'R', trunk, right, new Vector3(0.5, -0.7, 0.5).lerp(new Vector3(1, 0.2, 0.1), up));
+    if (pull !== null) this.drawn = between(pose(RAISED), pose(DRAWN), smooth(0, 0.8, pull));
+    if (shooting) this.shot = between(this.shot, loosed === null ? this.drawn : between(this.drawn, pose(LOOSED), smooth(0, 0.12, loosed)), fresh ? 1 : ease(RATE.shot, dt));
+    const p = alive(between(this.now, this.shot, up), this.time, (1 - up) * this.calm, this.person.slot * 1.7);
+    // The whole upper body leans with the aim, and the head with it.
+    const lean = clamp(aim.pitch * RAD, -BEND, BEND);
+    p.ctilt -= lean * up;
+    p.htilt -= lean * 0.3 * up;
+    p.nbend -= lean * 0.6 * up;
+    // Away from the string at once, though the rest of the arm takes its time.
+    if (loosed !== null) p.hook = mix(p.hook, 0, up);
 
-    const apart = turn ? APART.shoot : APART.stand;
-    const feet = [apart, -apart].map((x): Foot => ({ at: { x, y: 0, z: 0 }, lift: 0, yaw: 0, planted: true }));
-    feet.forEach((f, i) => setLeg(bones, i as 0 | 1, trunk, f, { hop: mood === 'cheer' ? bob : 0, jump: 0, run: 0 }));
-
-    const sad = mood === 'droop';
-    const look = turn && !mood ? turned(SIDEWAYS * (0.82 + 0.13 * up), lean * up) : turned(0, sad ? -0.6 : 0);
-    setHead(bones, trunk, look, Math.sin(this.time * 1.7) > 0.995 ? 0.12 : 1);
-    mouth.position.y = sad ? MOUTH_Y.frown : MOUTH_Y.smile;
-    mouth.rotation.z = sad ? 0 : Math.PI;
+    const { mover, person, bow } = this;
+    mover.trunk(p);
+    const level = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -lean).multiply(TO_LEFT);
+    bow.quaternion.copy(this.lie).slerp(level, up);
+    this.down = pull ?? (loosed === null ? Math.max(0, this.down - dt / LET_DOWN) : 0);
+    this.held.draw(pull ?? (this.down > 0 ? this.down : null), loosed, golden);
+    const [ahead, above] = [new Vector3(0, 0, -1), new Vector3(0, 1, 0)].map((v) => v.applyQuaternion(bow.quaternion)) as [Vector3, Vector3];
+    const back = person.inside(new Vector3(0, 0, this.held.nock.position.z)).applyQuaternion(bow.quaternion);
+    mover.limbs(p, dt, {
+      L: { thumb: above, fingers: ahead, k: 1 },
+      ...(p.hook > 0.001 ? { R: { thumb: above, k: clamp(p.hook, 0, 1), at: () => mover.grip('L').add(back) } } : {}),
+    }, ['L', 'R']);
+    bow.position.copy(person.outside(mover.grip('L')));
   }
 }
-
-/** The bow's turn when it is up, and when it hangs beside the leg. */
-const TO_LEFT = turned(SIDEWAYS, 0);
-const AT_SIDE: Quaternion = turned(0.2, -0.25, 0.12);
-/** One's own turn: the bow already before the body, pointing at the grass ahead. */
-const READY = new Vector3(-0.42, 1.06, -0.3);
-const AT_READY = turned(SIDEWAYS, -0.5);
+/** The bow points along the archer's left arm. */
+const TO_LEFT = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);

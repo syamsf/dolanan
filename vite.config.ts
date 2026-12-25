@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import { peoplePlugin } from './server/people.ts';
 import { relayPlugin } from './server/plugin.ts';
 
 export default defineConfig({
-  plugins: [relayPlugin()],
+  plugins: [relayPlugin(), peoplePlugin()],
   server: {
     host: true,
     fs: {

@@ -18,6 +18,7 @@ async function setup(o: { apk?: boolean } = {}) {
   put('dist/index.html', '<!doctype html>the game');
   put('dist/assets/main-1a2b.js', 'console.log("game")');
   put('dist/fonts/f.ttf', 'font');
+  put('dist/assets/archer-0-1a2b.bin', 'a player');
   put('dist/notes.map', 'not for anyone');
   put('package.json', '{"secret":1}');
   put('docker/.env', 'POSTGRES_PASSWORD=secret');
@@ -54,6 +55,8 @@ describe('the door to the internet', () => {
     const packed = await fetch(`http://${at}/assets/main-1a2b.js`);
     expect(packed.headers.get('content-encoding')).toBe('gzip');
     expect(await packed.text()).toBe('console.log("game")');
+    const player = await fetch(`http://${at}/assets/archer-0-1a2b.bin`);
+    expect([player.status, player.headers.get('content-type'), player.headers.get('content-encoding'), await player.text()]).toEqual([200, 'application/octet-stream', 'gzip', 'a player']);
     expect(await get('/', 'HEAD')).toMatchObject({ status: 200, body: '' });
     expect(await get('/dolanan.apk')).toMatchObject({ status: 200, body: 'PK', headers: { 'cache-control': 'no-store' } });
     expect(await get('/dolanan.apk', 'HEAD')).toMatchObject({ status: 200, body: '' });

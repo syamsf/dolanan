@@ -16,10 +16,10 @@ export const DOOR = { connections: 12, rate: { perSecond: 200, saved: 400 } } as
 export const DOOR_SIGN = 'X-Dolanan-Door';
 
 const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.wasm': 'application/wasm',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.wasm': 'application/wasm', '.bin': 'application/octet-stream',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8',
 };
-const SMALLER = new Set(['.html', '.js', '.css', '.wasm', '.svg', '.ttf']);
+const SMALLER = new Set(['.html', '.js', '.css', '.wasm', '.svg', '.ttf', '.bin']);
 
 interface Page { body: Buffer; packed: Buffer | null; type: string; keep: boolean }
 

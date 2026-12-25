@@ -1,5 +1,6 @@
 import type { Game, GameRules } from '../../core/game.ts';
 import type { SceneBlend } from '../../core/online/blend.ts';
+import { loadPeople } from '../../core/render/person/people.ts';
 import { PLAYER_COLORS } from '../../core/render/player.ts';
 import { BOWL_AI } from './ai.ts';
 import { FIT } from './arm.ts';
@@ -26,4 +27,8 @@ export const bowlingRules: GameRules = {
   tuning: (d) => ({ ai: BOWL_AI[d], limits: LIMITS, fit: FIT }),
 };
 
-export const bowling: Game = { ...bowlingRules, colors: PLAYER_COLORS, createScene: createBowlingScene, createBoard: createBowlingBoard };
+export const bowling: Game = {
+  ...bowlingRules,
+  load: () => Promise.all([loadPhysics(), loadPeople('bowler')]).then(() => {}),
+  colors: PLAYER_COLORS, createScene: createBowlingScene, createBoard: createBowlingBoard,
+};

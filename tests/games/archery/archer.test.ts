@@ -48,9 +48,24 @@ describe('the archer', () => {
           if (!(o instanceof Bone)) return;
           const at = o.getWorldPosition(new Vector3());
           expect(Number.isFinite(at.x + at.y + at.z + o.quaternion.length()), `at ${t}`).toBe(true);
-          expect(at.y, `at ${t}`).toBeGreaterThan(0.05);
+          expect(at.y, `at ${t}`).toBeGreaterThan(o.name.startsWith('toe') ? 0.01 : 0.05);
         });
       }
+    }
+  });
+
+  it.each([30, 60, 144])('has the hand on the string from the start of the second turn too, at %i fps', (fps) => {
+    const a = new Archer(0);
+    for (const turn of [1, 2]) {
+      a.reset();
+      a.shoot(still.aim);
+      for (let i = 0; i < fps; i++) a.update(1 / fps, still);
+      for (let t = 0; t < 1; t += 1 / fps) {
+        a.update(1 / fps, { ...still, pull: t });
+        a.group.updateMatrixWorld(true);
+        expect(bone(a, 'right').distanceTo(bone(a, 'nock')), `turn ${turn}, at ${t}`).toBeLessThan(0.03);
+      }
+      for (let t = 0; t < 1; t += 1 / fps) a.update(1 / fps, { ...still, loosed: t });
     }
   });
 });

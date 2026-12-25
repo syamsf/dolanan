@@ -33,6 +33,9 @@ await loadFont(); // the scenes draw words with it, once, when they are built
 const display = new Display();
 display.setGame(game);
 
+/** After a sport could not be fetched. */
+const RETRY_MS = 3000;
+
 const playback = new Playback();
 let clock = new ClockSync();
 /** Played here behind the title and the lobby, for the look only. */
@@ -42,6 +45,8 @@ let about: About | null = null;
 let playing: number | null = null;
 /** The sport being fetched. */
 let loading: string | null = null;
+/** Which fetch it is: what an earlier one brings is of no use any more. */
+let fetching = 0;
 let panel: 'title' | 'lobby' | 'results' | 'message' | null = 'title';
 let lost = false;
 let screenDelay = loadScreenDelay(() => localStorage);
@@ -129,17 +134,36 @@ function stop(why: string): void {
   message(why);
 }
 
+/** Gets a sport ready, for as long as it is the wanted one. False when it no longer is. */
+async function fetched(next: Game): Promise<boolean> {
+  const mine = ++fetching;
+  const wanted = (): boolean => mine === fetching && about?.game === next.id;
+  loading = next.id;
+  while (wanted()) {
+    try {
+      await next.load?.();
+      break;
+    } catch (err) {
+      console.error(`${next.name} could not be loaded`, err);
+      if (!wanted()) break;
+      message(`${next.name} could not be loaded.\nTrying again\u2026`);
+      await new Promise((r) => setTimeout(r, RETRY_MS));
+    }
+  }
+  const still = wanted();
+  if (mine === fetching) loading = null;
+  return still;
+}
+
 /** Show what the match is about now: the sport, the lobby, the match or the results. */
 async function follow(): Promise<void> {
   if (!about) return;
-  if (about.game !== game.id) {
-    if (loading === about.game) return;
-    const next = GAMES.find((g) => g.id === about!.game);
-    if (!next) return;
-    loading = next.id;
-    await next.load?.();
+  if (about.game === game.id) { // perhaps back to it while another was being fetched
+    fetching++;
     loading = null;
-    if (!about || about.game !== next.id) return follow(); // another one was picked meanwhile
+  } else {
+    const next = GAMES.find((g) => g.id === about!.game);
+    if (!next || loading === next.id || !(await fetched(next)) || !about) return;
     game = next;
     display.setGame(game);
     behind.dispose();

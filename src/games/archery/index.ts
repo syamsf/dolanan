@@ -1,5 +1,6 @@
 import type { Game, GameRules } from '../../core/game.ts';
 import type { SceneBlend } from '../../core/online/blend.ts';
+import { loadPeople } from '../../core/render/person/people.ts';
 import { PLAYER_COLORS } from '../../core/render/player.ts';
 import { ARCHERY_AI } from './ai.ts';
 import { blendArchery } from './blend.ts';
@@ -24,4 +25,8 @@ export const archeryRules: GameRules = {
   tuning: (d) => ({ ai: ARCHERY_AI[d], golden: true, arrow: { speed: FULL_SPEED, gravity: GRAVITY, push: PUSH } }),
 };
 
-export const archery: Game = { ...archeryRules, colors: PLAYER_COLORS, createScene: createArcheryScene, createBoard: createArcheryBoard };
+export const archery: Game = {
+  ...archeryRules,
+  load: () => loadPeople('archer'),
+  colors: PLAYER_COLORS, createScene: createArcheryScene, createBoard: createArcheryBoard,
+};
