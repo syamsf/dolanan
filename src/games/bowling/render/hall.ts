@@ -26,15 +26,18 @@ const SPARES = ['#1fa8a0', '#ffb31f', '#8a4fd8', '#e2462f'] as const;
 const glow = (color: string): MeshBasicMaterial => new MeshBasicMaterial({ color, toneMapped: false });
 const cube = (): BoxGeometry => new BoxGeometry(1, 1, 1);
 
-/** The hall, and `mirror`: whatever is put in it is seen upside down below the lanes, as if they were polished. */
-export function buildHall(): { group: Group; mirror: Group } {
+/** The colour of the strips of light between the lanes. */
+export const STRIPS = '#7fe0ff';
+
+/** The hall, `strips`, the paint of the lights between the lanes, and `mirror`: whatever is put in it is seen upside down below the lanes, as if they were polished. */
+export function buildHall(): { group: Group; mirror: Group; strips: MeshBasicMaterial } {
   const group = new Group();
   const mirror = new Group();
   mirror.scale.y = -1;
   group.add(mirror);
   addLight(group);
   addFloor(group);
-  addLanes(group);
+  const strips = addLanes(group);
   addMachines(group);
   addWalls(group);
   addBallReturn(group);
@@ -42,7 +45,7 @@ export function buildHall(): { group: Group; mirror: Group } {
   const spots = LANES.filter((l) => l !== 0).flatMap((l) => SPOTS.map(({ x, z }) => ({ x: l * PITCH + x, y: 0, z })));
   group.add(pinMesh(spots, true));
   mirror.add(pinMesh(spots, true));
-  return { group, mirror };
+  return { group, mirror, strips };
 }
 
 /** One light for the bowler and one for the pins: a single one would have to spread its shadows over the whole lane. */
@@ -97,7 +100,7 @@ function addFloor(group: Group): void {
   group.add(boxMesh(WIDE, 0.004, 0.03, matte('#20304e'), 0, 0, 0)); // the foul line
 }
 
-function addLanes(group: Group): void {
+function addLanes(group: Group): MeshBasicMaterial {
   // Seen through a little, so that the pins mirrored below them look like a reflection.
   const map = repeat(boards('#f4d9a8', '#c08a4c', 39, 700), 1, 3);
   const wood = new MeshStandardMaterial({ ...(map ? { map } : { color: '#eccf9c' }), roughness: 0.13, transparent: true, opacity: 0.84 });
@@ -115,7 +118,8 @@ function addLanes(group: Group): void {
   const caps = EDGES.map((e): Instance => ({ x: e * PITCH, y: -0.04, z: -LONG / 2, scale: [CAP, 0.14, LONG] }));
   const cap = instances(cube(), matte(WHITE, 0.4), caps);
   cap.receiveShadow = true;
-  group.add(cap, instances(cube(), glow('#7fe0ff'), caps.map((c) => ({ ...c, y: 0.034, scale: [0.03, 0.012, LONG] }))));
+  const strips = glow(STRIPS);
+  group.add(cap, instances(cube(), strips, caps.map((c) => ({ ...c, y: 0.034, scale: [0.03, 0.012, LONG] }))));
 
   const arrow = canvasTexture(64, 128, (g) => {
     g.fillStyle = '#d3401c';
@@ -133,6 +137,7 @@ function addLanes(group: Group): void {
   );
   arrows.renderOrder = 2;
   group.add(arrows);
+  return strips;
 }
 
 /** Over and around the pins: the wall with our name, the side walls and the dark pit. */

@@ -105,7 +105,7 @@ export class Display {
   /** `solo`: someone plays alone against the computer, and points are told from their side. */
   happened(events: readonly GameEvent[], view: GameView, solo: boolean): void {
     const callout = this.callouts.take(events, view.atServeBoundary, solo);
-    if (callout) this.hud.toast(calloutFor(callout, this.views), callout.team, callout.note);
+    if (callout) this.hud.toast(calloutFor(callout, this.views), callout.team, callout.note, callout.big);
     this.sfx.setRally(this.callouts.rally);
     for (const e of events) {
       this.renderer.onEvent(e);

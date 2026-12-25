@@ -30,6 +30,10 @@ const STILL = { move: 0.03, turn: 0.15, steps: 30 } as const;
 const LONGEST = { hit: 7, throw: 14 } as const;
 /** A pin leaning further than this has fallen (the cosine of its tilt), as has one this far below the lane. */
 const FALLEN = { lean: 0.75, y: -0.05 } as const;
+/** One leaning further than this is about to (3 degrees): of those that did, hardly any stayed up. */
+const TIPS = 0.9985;
+/** A pin that moves faster than this has been hit, m/s. */
+const HIT = 0.3;
 
 /** `x`: where on the foul line. `angle`: rad, + to the right. `speed`: m/s. `spin`: rad/s, + curls to the left. */
 export interface Throw { x: number; angle: number; speed: number; spin: number }
@@ -159,9 +163,31 @@ export class Lane {
     return 1 - 2 * (q.x * q.x + q.z * q.z) < FALLEN.lean || p.translation().y < FALLEN.y;
   }
 
+  /** Leaning, and still up: it is about to fall. */
+  tips(i: number): boolean {
+    const p = this.pins[i];
+    if (!p || this.down(i)) return false;
+    const q = p.rotation();
+    return 1 - 2 * (q.x * q.x + q.z * q.z) < TIPS;
+  }
+
+  /** The ball has hit a pin. */
+  get struck(): boolean {
+    return this.hitStep !== null && this.pins.some((p) => {
+      if (!p) return false;
+      const v = p.linvel();
+      return Math.hypot(v.x, v.y, v.z) > HIT;
+    });
+  }
+
   /** How many steps after the throw the ball got to the pins, or passed them in the gutter. */
   get hitAt(): number | null {
     return this.hitStep;
+  }
+
+  /** How long ago that was, s. */
+  get sinceHit(): number {
+    return this.hitStep === null ? 0 : (this.steps - this.hitStep) * STEP;
   }
 
   /** Nothing moves any more that could fell a pin, so they may be counted. */

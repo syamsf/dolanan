@@ -63,6 +63,7 @@ describe('Callouts', () => {
 
 it('keeps the small words below a message', () => {
   expect(new Callouts().take([{ type: 'toast', text: '8 pins', note: 'So close' }], false, true)).toEqual({ text: '8 pins', team: null, note: 'So close' });
+  expect(new Callouts().take([{ type: 'toast', text: 'STRIKE!', big: true }], false, true)).toEqual({ text: 'STRIKE!', team: null, big: true });
 });
 
 it('keeps the words for the other side of a message', () => {

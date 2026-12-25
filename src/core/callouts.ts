@@ -4,8 +4,8 @@ import { TEAM_NAME, type GameEvent } from './game.ts';
 /** A rally of this many hits is celebrated when it ends. */
 export const LONG_RALLY = 8;
 
-/** A big message, and the team it is good news for: who won the point, if one was won. `other`: what the other team reads instead. `note`: smaller, below it. */
-export interface Callout { text: string; team: 0 | 1 | null; other?: string; note?: string }
+/** A big message, and the team it is good news for: who won the point, if one was won. `other`: what the other team reads instead. `note`: smaller, below it. `big`: a great moment. */
+export interface Callout { text: string; team: 0 | 1 | null; other?: string; note?: string; big?: boolean }
 
 /** The words of `c` for a screen that shows `views`: `other` is for one that shows only the other team's. */
 export const calloutFor = ({ text, team, other }: Callout, views: readonly View[]): string =>
@@ -29,7 +29,7 @@ export class Callouts {
     let point: Callout | null = null;
     for (const e of events) {
       if (e.type === 'hit') this.hits++;
-      else if (e.type === 'toast') toast = { text: e.text, team: e.team ?? null, ...(e.other === undefined ? {} : { other: e.other }), ...(e.note === undefined ? {} : { note: e.note }) };
+      else if (e.type === 'toast') toast = { text: e.text, team: e.team ?? null, ...(e.other === undefined ? {} : { other: e.other }), ...(e.note === undefined ? {} : { note: e.note }), ...(e.big ? { big: true } : {}) };
       else if (e.type === 'point') point = { text: this.pointText(e.team, solo), team: e.team };
     }
     if (atServe) this.hits = 0;

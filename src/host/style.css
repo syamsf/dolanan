@@ -119,6 +119,8 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .toast small { display: block; width: fit-content; margin: 0.45em auto 0; padding: 0.15em 0.8em 0.25em; border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 0.5em; box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); animation: pop 1.5s ease-out forwards; }
 .toast .team-0 { background: var(--orange); }
 .toast .team-1 { background: var(--blue); }
+.toast.big span { padding: 0.16em 0.7em 0.24em; background: var(--yellow); color: var(--ink); font-size: 1.7em; letter-spacing: 0.02em; border: 0.09em solid #fff; animation: big 1.5s ease-out forwards; }
+@keyframes big { 0% { opacity: 0; transform: scale(2.4) rotate(-8deg); } 12% { opacity: 1; transform: scale(0.92) rotate(-3deg); } 20% { transform: scale(1.1) rotate(-3deg); } 28%, 78% { opacity: 1; transform: scale(1) rotate(-3deg); } 100% { opacity: 0; transform: scale(1.06) rotate(-3deg); } }
 @keyframes pop { 0% { opacity: 0; transform: scale(0.6); } 14% { opacity: 1; transform: scale(1.08); } 24%, 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
 .hud .wait { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--paper); padding: 0.8em 1.3em; border-radius: 1em; font-size: 1.2em; font-weight: 700; text-align: center; white-space: pre-line; box-shadow: 0 0.25em 0.9em rgba(29, 43, 69, 0.35); }
 .chance { background: var(--yellow); border-radius: 999px; padding: 0.15em 0.8em 0.22em; font-size: 1.45em; font-weight: 900; line-height: 1.1; white-space: nowrap; box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); animation: chance 0.18s ease-out; }
@@ -131,7 +133,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 /* A sport's own scoreboard. Bowling: a score sheet, and the pins still standing. */
 .own-board .chip:not(.noted) { display: none; }
 .own-board .toast { top: 64%; font-size: 3em; }
-.bowl-board { display: flex; align-items: flex-start; gap: 0.6em; font-size: 0.86em; }
+.bowl-board { position: relative; display: flex; align-items: flex-start; gap: 0.6em; font-size: 0.86em; }
 .bowl-sheet { display: grid; gap: 0.3em; }
 .bowl-board.small { font-size: 0.62em; }
 .bowl-board.one-row .bowl-row:not(.up) { display: none; }
@@ -149,6 +151,8 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .bowl-pins i { position: absolute; width: 0.85em; height: 0.85em; margin: -0.42em; border-radius: 50%; background: #c3ccd9; }
 .bowl-pins .on { background: var(--player); }
 .bowl-speed { position: absolute; inset: auto 0 0.15em; text-align: center; font-size: 0.85em; font-weight: 800; }
+
+.bowl-replay { position: absolute; top: calc(100% + 0.5em); left: 0; padding: 0.2em 0.9em 0.3em; border-radius: 999px; background: #c8321a; color: #fff; font-weight: 900; }
 
 /* Archery: each player's arrows at this target, how far it is, and the wind. */
 .arch-board { display: flex; align-items: flex-start; gap: 0.6em; font-size: 0.9em; }
@@ -191,7 +195,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .split.own-board:has(.sword-board) .toast:has(.team-1) { left: 50%; }
 
 @media (prefers-reduced-motion: reduce) {
-  .label, .toast span, .toast small, .chance { animation: none; }
+  .label, .toast span, .toast.big span, .toast small, .chance { animation: none; }
 }
 
 .calibration { display: flex; flex-direction: column; gap: 14px; min-width: 620px; max-width: 92vw; padding: 24px 32px; }

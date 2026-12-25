@@ -40,7 +40,7 @@ describe('the camera', () => {
     draw(scene, m, fps, (v, c) => {
       for (const n of [c.pos.x, c.pos.y, c.pos.z, c.look.x, c.look.y, c.look.z, c.fov]) expect(Number.isFinite(n)).toBe(true);
       if (v.phase === 'roll' && v.rolling && v.rolling.pos.y > 0 && v.rolling.pos.z > LANE.end) expect(sees(c, v.rolling.pos), `ball at ${v.rolling.pos.z}`).toBe(true);
-      if (v.phase === 'roll' && v.hit) for (const { x, z } of SPOTS) expect(sees(c, { x, y: 0.2, z })).toBe(true);
+      if (v.phase === 'roll' && v.hit && v.tense === null) for (const { x, z } of SPOTS) expect(sees(c, { x, y: 0.2, z })).toBe(true);
     }, { kind: 'throw', power, curve: 0 });
     m.dispose();
   });
@@ -61,6 +61,36 @@ describe('the camera', () => {
       expect(at.distanceTo(new Vector3(c.pos.x, c.pos.y, c.pos.z))).toBeGreaterThan(0.9);
     }, { kind: 'throw', power: 1, curve: 0 });
     m.dispose();
+  });
+
+  it('shows a strike again from behind the pins, and then the bowler', () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const scene = createBowlingScene();
+      const m = new BowlingMatch({ mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed });
+      const seen: { replay: boolean; t: number; z: number }[] = [];
+      while ((m.view.scene as BowlingView).aim.x < 0.07) {
+        m.input(0, { kind: 'aim', move: 1, turn: 0 });
+        m.step(1 / 60);
+      }
+      m.input(0, { kind: 'throw', power: 0.5, curve: 0 });
+      let v = m.view.scene as BowlingView;
+      for (let t = 0; t < 40 && (v.phase !== 'show' || v.t < 1.6); t += 1 / 30) {
+        for (const e of m.step(1 / 30)) scene.onEvent(e);
+        v = m.view.scene as BowlingView;
+        scene.update(v, 1 / 30);
+        const { pos } = scene.camera(v, 1 / 30);
+        if (v.phase === 'show') seen.push({ replay: v.replay !== null, t: v.t, z: pos.z });
+      }
+      const strike = v.result!.strike;
+      m.dispose();
+      if (!strike) continue;
+      const again = seen.filter((s) => s.replay);
+      expect(again.length).toBeGreaterThan(50);
+      for (const s of again) expect(s.z).toBeLessThan(LANE.end);
+      expect(seen.at(-1)!.z).toBeGreaterThan(-3);
+      return;
+    }
+    throw new Error('no strike');
   });
 
   it('begins the next match right behind the bowler', () => {
@@ -96,7 +126,10 @@ describe('the scene', () => {
     expect(scene.sound({ type: 'fx', name: 'gutter' })).toBe('gutter');
     expect(scene.sound({ type: 'fx', name: 'pins', data: { n: 4 } })).toEqual({ pins: 4 });
     expect(scene.sound({ type: 'fx', name: 'counted' })).toBe('stopRoll');
-    expect(scene.sound({ type: 'fx', name: 'clear' })).toBe('cheer');
+    expect(scene.sound({ type: 'fx', name: 'impact', data: { hard: 0.4 } })).toEqual({ crash: 0.4 });
+    expect(scene.sound({ type: 'fx', name: 'tense' })).toBe('tense');
+    const clear = (streak: number, split = false): unknown => scene.sound({ type: 'fx', name: 'clear', data: { streak, split } });
+    expect([clear(0), clear(1), clear(0, true), clear(2)]).toEqual([{ fanfare: 1 }, { fanfare: 2 }, { fanfare: 2 }, { fanfare: 3 }]);
     expect(scene.sound({ type: 'toast', text: '7 pins' })).toBeNull();
   });
 });

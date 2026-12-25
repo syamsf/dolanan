@@ -159,3 +159,14 @@ The user asked for better mechanics and physics, and said to go ahead. Measured 
   they aim the next one.
 - The computer is tuned again to the same averages: 95, 130 and 169 over 80 games each.
 - A strike in about a third of the first balls, the target above, is now about two in three for someone who aims well.
+
+## Changed 2026-12-26: the hit
+
+- **Camera:** it goes down to the pins with the ball, shakes a little as the ball hits, harder for a faster one, and rises to show what is left.
+- **Shown again:** a player's strike, or a split they cleared, is shown again from behind the pins for 2.1 s (`REPLAY`). Space or another throwing
+  key ends it. The phone's Skip button is not offered, as the app calls it "The computer's turn". Never for the computer's balls.
+- **Suspense:** when one of the last two pins is about to fall, everything slows down for it, with a drum (`TENSE`). About one first ball in five.
+- **Splits** are called, and "SPLIT SPARE!" when one is cleared.
+- **Great moments** have a big yellow call, paper in the air, lights that change colour along the lanes and a fanfare: a spare a little, a strike
+  more, two or more in a row the most. Someone who asked their system for less motion gets no paper, shaking or changing lights.
+- **Sound:** the ball crashes into the pins, and pins ring like wood.

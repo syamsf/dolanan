@@ -1,15 +1,19 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
+import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import type { GameEvent, OwnScene, SoundCue } from '../../../core/game.ts';
+import { reducedMotion } from '../../../core/motion.ts';
 import { smooth } from '../../../core/render/figure/pose.ts';
 import { canvasTexture, matte } from '../../../core/render/kit.ts';
+import { v3, type Vec3 } from '../../../core/vec.ts';
 import { PLAYER_COLORS, type Mood } from '../../../core/render/player.ts';
 import { LANE } from '../lane.ts';
 import { SWEPT, TIMES, type BowlingView } from '../match.ts';
 import { ballMesh } from './ball.ts';
 import { Bowler, RELEASE, THROW_SEC } from './bowler.ts';
 import { CLOSE_UP, LaneCamera } from './camera.ts';
-import { buildHall, HALL_SKY } from './hall.ts';
+import { Confetti } from './confetti.ts';
+import { buildHall, HALL_SKY, STRIPS } from './hall.ts';
 import { Pins } from './pins.ts';
+import { Replay } from './replay.ts';
 import { Trail } from './trail.ts';
 
 /** Where the others wait, in the order they will play: x, z, and their turn towards the lane. */
@@ -22,7 +26,12 @@ const POOR = 4;
 /** High enough to be hidden behind the wall over the pins, m. */
 const LIFT = 0.75;
 
-const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', counted: 'stopRoll', clear: 'cheer' };
+const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', counted: 'stopRoll', tense: 'tense' };
+/** For a great moment: pieces of paper for a spare, a strike and more in a row, and how long the lights go round, s. */
+const PARTY = { paper: [40, 80, 120], lights: 2.6, hue: 0.9 } as const;
+/** What `clear` says: how many strikes in a row, 0 for a spare, and whether that was a split. */
+type Clear = { streak: number; split: boolean };
+const greatness = ({ streak, split }: Clear): 1 | 2 | 3 => (streak > 1 ? 3 : streak === 1 || split ? 2 : 1);
 
 class BowlingScene implements OwnScene {
   readonly root = new Group();
@@ -34,25 +43,57 @@ class BowlingScene implements OwnScene {
   private readonly bar = new Mesh(new BoxGeometry(2 * LANE.half + 0.35, 0.28, 0.05), matte('#ffd21f', 0.4));
   private readonly guide = guideMesh();
   private readonly trail = new Trail();
+  private readonly replay = new Replay();
+  private readonly confetti = new Confetti();
+  private readonly strips: MeshBasicMaterial;
+  private readonly light = new Color(STRIPS);
+  /** How great the last thing was, how long ago, s, and whether the bowler had their paper too. */
+  private party: { great: 1 | 2 | 3; age: number; bowler: boolean } | null = null;
   private readonly lens = new LaneCamera();
   private turn = '';
 
   constructor() {
-    const { group, mirror } = buildHall();
+    const { group, mirror, strips } = buildHall();
+    this.strips = strips;
     mirror.add(this.pins.twin, this.twin.group);
-    this.root.add(group, this.pins.mesh, this.ball.group, this.bar, this.guide, this.trail.mesh, ...this.bowlers.map((b) => b.group));
+    this.root.add(group, this.pins.mesh, this.ball.group, this.bar, this.guide, this.trail.mesh, this.confetti.mesh, ...this.bowlers.map((b) => b.group));
   }
 
   update(view: unknown, dt: number): void {
     const v = view as BowlingView;
     const t = showTime(v);
+    this.replay.watch(v, dt);
+    // Shown again, the lane is as it was then; the bowlers and all else go on.
+    const seen: BowlingView = v.replay !== null && this.replay.ready ? { ...v, phase: 'roll', ...this.replay.at(v.replay) } : v;
     this.moveBowlers(v, t, dt);
-    this.moveMachine(v, t);
-    this.moveBall(v);
+    this.moveMachine(seen, t);
+    this.moveBall(seen);
+    this.celebrate(v, t, dt);
     this.trail.update(v);
     this.guide.visible = v.phase === 'aim' && !v.quick;
     this.guide.position.set(v.aim.x, 0.004, -0.1);
     this.guide.rotation.y = -v.aim.angle;
+  }
+
+  private celebrate(v: BowlingView, t: number, dt: number): void {
+    this.confetti.update(dt);
+    const p = this.party;
+    if (!p) return;
+    p.age += dt;
+    if (!p.bowler && v.phase === 'show' && v.replay === null && t >= CLOSE_UP) {
+      p.bowler = true;
+      this.throwPaper(p.great, [v3(v.aim.x - 1.3, 0.9, 0.6), v3(v.aim.x + 1.1, 0.9, 0.6)], 5.2, 0.4);
+    }
+    const left = 1 - p.age / PARTY.lights;
+    if (left > 0 && !reducedMotion()) this.strips.color.setHSL(p.great === 1 ? 0.13 : (p.age * PARTY.hue) % 1, 1, 0.6).lerp(this.light, 1 - smooth(left * 2));
+    else this.strips.color.copy(this.light);
+    if (left <= 0 && p.bowler) this.party = null;
+  }
+
+  /** From both sides, up and to the middle. */
+  private throwPaper(great: 1 | 2 | 3, from: [Vec3, Vec3], up: number, away: number): void {
+    if (reducedMotion()) return;
+    from.forEach((at, i) => this.confetti.burst(at, v3(i ? -1.4 : 1.4, up, away), PARTY.paper[great - 1]! / 2));
   }
 
   private moveBowlers(v: BowlingView, shown: number, dt: number): void {
@@ -108,14 +149,26 @@ class BowlingScene implements OwnScene {
   cut(): void {
     this.lens.cut();
     this.trail.clear();
+    this.replay.clear();
+    this.confetti.clear();
+    this.party = null;
+    this.strips.color.copy(this.light);
     this.turn = '';
   }
 
-  onEvent(): void {}
+  onEvent(e: GameEvent): void {
+    if (e.type !== 'fx') return;
+    if (e.name === 'impact') this.lens.hit((e.data as { hard: number }).hard);
+    if (e.name !== 'clear') return;
+    this.party = { great: greatness(e.data as Clear), age: 0, bowler: false };
+    this.throwPaper(this.party.great, [v3(-0.85, 0.1, -LANE.head + 0.9), v3(0.85, 0.1, -LANE.head + 0.9)], 4.6, 0.3);
+  }
 
   sound(e: GameEvent): SoundCue | null {
     if (e.type !== 'fx') return null;
     if (e.name === 'pins') return { pins: (e.data as { n: number }).n };
+    if (e.name === 'impact') return { crash: (e.data as { hard: number }).hard };
+    if (e.name === 'clear') return { fanfare: greatness(e.data as Clear) };
     return SOUNDS[e.name] ?? null;
   }
 }

@@ -6,7 +6,7 @@ import { frames } from '../../../src/games/bowling/scoring.ts';
 const NAMES = new Map([[0, 'Ann'], [2, 'Computer']]);
 const view = (a: number[], b: number[], o: Partial<BowlingView> = {}): BowlingView => ({
   phase: 'aim', t: 0, slot: 0, slots: [0, 2], frame: 1, ball: 0, frameCount: 3, aim: { x: 0, angle: 0 }, throwing: null, rolling: null, pins: [], standing: [],
-  sheets: new Map([[0, frames(a, 3)], [2, frames(b, 3)]]), result: null, quick: false, hit: false, winners: null, ...o,
+  sheets: new Map([[0, frames(a, 3)], [2, frames(b, 3)]]), result: null, quick: false, hit: false, tense: null, replay: null, winners: null, ...o,
 });
 
 it('writes a strike in the second box, and leaves a total open while a bonus is to come', () => {

@@ -63,7 +63,7 @@ describe('a turn', () => {
     const m = match(twoPeople);
     const events = bowl(m);
     const { result } = view(m);
-    expect(events).toContainEqual({ type: 'toast', text: result!.call, ...(result!.note ? { note: result!.note } : {}) });
+    expect(events).toContainEqual({ type: 'toast', text: result!.call, ...(result!.note ? { note: result!.note } : {}), ...(result!.clear ? { big: true } : {}) });
     const fell = events.flatMap((e) => (e.type === 'fx' && e.name === 'pins' ? [(e.data as { n: number }).n] : []));
     expect(fell.reduce((a, b) => a + b, 0)).toBe(result!.felled);
   });
@@ -93,7 +93,7 @@ describe('a turn', () => {
       if (view(m).result!.left > 0) continue;
       expect(rolls(m, 0)).toEqual([0, 10]);
       expect(view(m).result!.call).toBe('SPARE!');
-      expect(events).toContainEqual({ type: 'fx', name: 'clear', data: { strike: false } });
+      expect(events).toContainEqual({ type: 'fx', name: 'clear', data: { streak: 0, split: false } });
       expect(events.filter((e) => e.type === 'buzz' && e.kind === 'strike')).toEqual([]);
       return;
     }
@@ -262,6 +262,107 @@ describe('the computer', () => {
     m.setController(0, 'ai');
     until(m, () => view(m).slot === 2);
     expect(rolls(m, 0).length).toBeGreaterThan(0);
+  });
+});
+
+describe('a great moment', () => {
+  /** A game in which the player's first ball, a little to the right, is a strike. */
+  const strike = (o: Partial<GameConfig> = {}): { m: BowlingMatch; events: GameEvent[] } => {
+    for (let seed = 1; seed < 30; seed++) {
+      const m = match({ seed, ...o });
+      m.input(0, { kind: 'aim', move: 1, turn: 0 });
+      until(m, () => view(m).aim.x >= 0.07);
+      const events = bowl(m);
+      if (view(m).result!.strike) return { m, events };
+    }
+    throw new Error('no strike');
+  };
+  const showSec = (m: BowlingMatch): number => {
+    let sec = 0;
+    until(m, () => { sec += 1 / 60; return view(m).phase !== 'show'; });
+    return sec;
+  };
+
+  it('is shown again after a strike, while the show stands still', () => {
+    const { m, events } = strike();
+    expect(view(m)).toMatchObject({ replay: null, result: { call: 'STRIKE!', streak: 1 } });
+    expect(events).toContainEqual({ type: 'fx', name: 'clear', data: { streak: 1, split: false } });
+    until(m, () => view(m).replay !== null);
+    const { t } = view(m);
+    let last = 0;
+    until(m, () => {
+      const { replay } = view(m);
+      if (replay === null) return true;
+      expect(replay).toBeGreaterThanOrEqual(last);
+      expect(view(m).t).toBeCloseTo(t, 1);
+      last = replay;
+      return false;
+    });
+    expect(last).toBeGreaterThan(0.95);
+    expect(view(m).phase).toBe('show');
+  });
+
+  it('ends at once with a key, but not with one pressed as it began, and throws nothing', () => {
+    const long = showSec(strike().m);
+    const { m } = strike();
+    until(m, () => view(m).replay !== null);
+    m.input(0, PIN_THROW);
+    m.step(1 / 60);
+    expect(view(m).replay).not.toBeNull();
+    until(m, () => view(m).replay! > 0.3);
+    m.input(0, PIN_THROW);
+    m.step(1 / 60);
+    expect(view(m)).toMatchObject({ phase: 'show', replay: null });
+    expect(showSec(m)).toBeLessThan(long - 2);
+    expect(view(m)).toMatchObject({ phase: 'aim', slot: 2 });
+  });
+
+  it('is not shown again for the computer, nor for other balls', () => {
+    const m = match({ controllers: {}, length: 10, difficulty: 'hard', seed: 3 });
+    let strikes = 0;
+    until(m, () => {
+      expect(view(m).replay).toBeNull();
+      expect(view(m).tense).toBeNull();
+      if (view(m).phase === 'show' && view(m).t < 1 / 60 && view(m).result!.strike) strikes++;
+      return view(m).phase === 'over';
+    }, 1 / 60, 600);
+    expect(strikes).toBeGreaterThan(0);
+    const other = match(twoPeople);
+    aimAway(other);
+    bowl(other);
+    until(other, () => { expect(view(other).replay).toBeNull(); return view(other).phase === 'aim'; });
+  }, 20_000);
+
+  it('waits for one of the last pins that is about to fall, and the same pins fall as without', () => {
+    let waited = 0;
+    for (let seed = 1; seed <= 14; seed++) {
+      const m = match({ ...twoPeople, seed });
+      m.input(0, { kind: 'aim', move: 1, turn: 0 });
+      until(m, () => view(m).aim.x >= 0.05);
+      m.input(0, PIN_THROW);
+      until(m, () => view(m).phase === 'roll');
+      let sec = 0;
+      const events = until(m, () => {
+        const { tense, standing } = view(m);
+        if (tense !== null) {
+          sec += 1 / 60;
+          expect(standing.filter(Boolean).length).toBeLessThanOrEqual(2);
+          expect(standing[tense]).toBe(true);
+        }
+        return view(m).phase === 'show';
+      });
+      expect(sec).toBeLessThan(2.2);
+      expect(events.filter((e) => e.type === 'fx' && e.name === 'tense')).toHaveLength(sec > 0 ? 1 : 0);
+      expect(events.filter((e) => e.type === 'fx' && e.name === 'impact')).toHaveLength(1);
+      if (sec > 0.3) waited++;
+    }
+    expect(waited).toBeGreaterThan(0);
+  }, 20_000);
+
+  it('has no ball hitting the pins from the gutter', () => {
+    const m = match(twoPeople);
+    aimAway(m);
+    expect(bowl(m).some((e) => e.type === 'fx' && e.name === 'impact')).toBe(false);
   });
 });
 
