@@ -88,7 +88,7 @@ class SwordScene implements OwnScene {
       });
     }
     this.last = [v.fighters[0].pos.z, v.fighters[1].pos.z];
-    this.deck.update(v.clock, dt);
+    this.deck.update(v, dt);
     this.sparks.update(dt);
   }
 
@@ -124,6 +124,7 @@ class SwordScene implements OwnScene {
 
   cut(): void {
     this.lenses.clear();
+    this.deck.cut();
     this.last = null;
     this.round = 0;
   }

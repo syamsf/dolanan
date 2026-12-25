@@ -8,6 +8,7 @@ import { hitsKite, KITE_RADIUS, kitesOf, PLACES } from '../../../src/games/arche
 import { ArcheryMatch, type ArcheryView } from '../../../src/games/archery/match.ts';
 import { outcome } from '../../../src/games/archery/outcome.ts';
 import { airOf } from '../../../src/games/archery/wind.ts';
+import { Range } from '../../../src/games/archery/render/range.ts';
 import { createArcheryScene } from '../../../src/games/archery/render/scene.ts';
 
 const DEG = 180 / Math.PI;
@@ -98,6 +99,26 @@ describe('where the kites hide', () => {
       }
     }
   }, 20_000);
+});
+
+it('no tree, bush or stand covers any part of a kite, wherever it hides, and those in the trees have leaves behind them', () => {
+  const { group } = new Range();
+  group.updateMatrixWorld(true);
+  const things: InstancedMesh[] = [];
+  group.traverse((o) => { if (o instanceof InstancedMesh && (o.parent?.name === 'grove' || o.name === 'crowd' || o.name === 'steps')) { o.computeBoundingSphere(); things.push(o); } });
+  expect(things).toHaveLength(6);
+  const eye = new Vector3(0, EYE, 0);
+  const ray = new Raycaster();
+  for (const k of PLACES) {
+    for (const [x, y] of [[0, 0], [0, 0.34], [0.3, 0.06], [-0.3, 0.06], [0, -0.46]] as const) {
+      const at = new Vector3(k.x + x, k.y + y, k.z);
+      ray.set(eye, at.clone().sub(eye).normalize());
+      const hits = ray.intersectObjects(things, false).map((h) => h.distance);
+      const far = at.distanceTo(eye);
+      expect(hits.filter((d) => d < far + 0.1), JSON.stringify(k)).toEqual([]);
+      if (k.z < -60 && k.y > 7.5 && y >= 0) expect(hits.length, JSON.stringify(k)).toBeGreaterThan(0);
+    }
+  }
 });
 
 describe('a kite', () => {

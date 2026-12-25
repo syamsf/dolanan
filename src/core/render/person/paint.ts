@@ -220,6 +220,10 @@ const SHUT = /* glsl */ `
   float high = 0.5 * dot(normal, hemisphereLights[0].direction) + 0.5, bright = dot(floor_, vec3(0.2126, 0.7152, 0.0722));
   vec3 warm = mix(floor_, bright * vec3(1.16, 1.0, 0.86), 0.85);
   vec3 all = mix(warm, sky, high) + 0.3 * sky * vec3(1.04, 1.0, 0.94) * saturate(dot(normal, normalize(vViewPosition)));
+  #ifdef ENVMAP_TYPE_PMREM
+  vec3 round = getIBLIrradiance(normal);
+  all += mix(round, dot(round, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.12, 1.0, 0.88), 0.7 * (1.0 - high));
+  #endif
   reflectedLight.indirectDiffuse = all * BRDF_Lambert(material.diffuseColor);
 }
 #endif
@@ -249,6 +253,14 @@ const LIGHT = /* glsl */ `
   }
   #endif
   float rim = pow(1.0 - saturate(dot(N, V)), 3.0) * vShut * around;
+  #ifdef ENVMAP_TYPE_PMREM
+  { // a thin edge of the sky that is behind them
+    vec3 back = transformDirectionByInverseViewMatrix(normalize(N * 0.6 - V), viewMatrix);
+    vec3 behind = textureLod(envMap, envMapRotation * normalize(back + vec3(0.0, 0.35, 0.0)), roughnessToMip(0.55)).rgb * envMapIntensity;
+    float thin = smoothstep(0.55, 1.0, 1.0 - saturate(dot(N, V)));
+    outgoingLight += thin * vShut * behind * (0.3 * diffuseColor.rgb + 0.05);
+  }
+  #endif
   outgoingLight += rim * (isSkin * diffuseColor.rgb * vec3(0.4, 0.33, 0.3) + isCloth * (diffuseColor.rgb * 0.45 + 0.03) + isHair * (diffuseColor.rgb * 0.7 + 0.02));
 }
 #include <opaque_fragment>

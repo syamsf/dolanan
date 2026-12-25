@@ -1,14 +1,16 @@
 import { Color, Fog, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Aids } from '../aids.ts';
 import { easePose, focusOn, FULL_VIEW, HALF_ASPECT, turnPose, widen, type View } from '../follow.ts';
-import type { CameraPose, CourtScene, GameEvent, GameScene, GameView, OwnScene, SoundCue } from '../game.ts';
+import type { CameraPose, CourtScene, GameEvent, GameScene, GameView, OwnScene, Sky, SoundCue } from '../game.ts';
 import { reducedMotion } from '../motion.ts';
 import { Shake } from '../shake.ts';
 import type { Vec3 } from '../vec.ts';
 import { AidsMesh } from './aids.ts';
 import { disposeTree } from './dispose.ts';
 import { Effects } from './effects.ts';
+import { Pace, sharpness } from './pace.ts';
 import { PlayerMesh, moodAfter, nextHit } from './player.ts';
+import { SkyLights } from './skyLight.ts';
 
 const SLOTS = 4;
 /** A part of the canvas, in page px from its top left, and what is seen in it. */
@@ -33,20 +35,41 @@ export class GameRenderer {
   private views = FULL_VIEW;
   private players: PlayerMesh[] = [];
   private game: GameScene | null = null;
-  private sky: GameScene['sky'] | null = null;
+  private sky: Sky | null = null;
+  private readonly skyLights: SkyLights;
   private readonly effects = new Effects();
   private readonly shake = new Shake();
   /** Who won the point just played, until the next serve is due. */
   private winner: 0 | 1 | null = null;
   private readonly scratch = new Vector3();
+  private readonly pace = new Pace();
+  private drawnAt = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = NeutralToneMapping;
+    this.skyLights = new SkyLights(this.renderer);
+    canvas.addEventListener('webglcontextrestored', () => { if (this.game) this.lightUp(this.game); }); // the graphics card forgot it
     this.scene.add(this.effects.group);
     this.setViews(FULL_VIEW);
+  }
+
+  /** On a weaker computer with a fine screen the picture gets fewer pixels, until the next sport is picked: nothing else has been found to help much. */
+  private keepPace(): void {
+    const now = performance.now();
+    const ms = now - this.drawnAt;
+    this.drawnAt = now;
+    if (this.pace.next(ms, this.sharp(1) < this.sharp())) this.resize();
+  }
+
+  private size(): [w: number, h: number] { return [this.canvas.clientWidth || 1280, this.canvas.clientHeight || 720]; }
+
+  /** The canvas's pixels to one of the page's, now or after `more` steps. */
+  private sharp(more = 0): number {
+    const [w, h] = this.size();
+    return sharpness(window.devicePixelRatio, this.pace.steps + more, w * h);
   }
 
   /** Swap in a game's scene: replaces the world and rebuilds the figures with its racket. Keeps the views. */
@@ -60,8 +83,9 @@ export class GameRenderer {
       disposeTree(p.group);
     }
     this.game = scene;
+    this.pace.begin();
     this.scene.add(scene.root);
-    this.paintSky(scene.sky);
+    this.lightUp(scene);
     this.players = [];
     if (!isOwn(scene)) {
       this.effects.setTrail(scene.trail);
@@ -75,9 +99,19 @@ export class GameRenderer {
     this.setViews(this.views);
   }
 
-  private paintSky(sky: GameScene['sky']): void {
+  /** The light of all its skies is made now, and not in the middle of a match. */
+  private lightUp(scene: GameScene): void {
+    const skies = (isOwn(scene) && scene.skies) || [scene.sky];
+    this.skyLights.make(skies.flatMap(({ light }) => light ?? []));
+    this.sky = null;
+    this.paintSky(scene.sky);
+  }
+
+  private paintSky(sky: Sky): void {
     if (sky === this.sky) return;
     this.sky = sky;
+    this.scene.environment = this.skyLights.of(sky.light);
+    this.scene.environmentIntensity = sky.light?.strong ?? 1;
     this.scene.background = new Color(sky.background);
     this.scene.fog = new Fog(sky.background, sky.fogNear, sky.fogFar);
   }
@@ -146,6 +180,7 @@ export class GameRenderer {
     const game = this.game;
     const shake = this.shake.step(dt);
     if (game && isOwn(game)) {
+      this.keepPace();
       game.update(view.scene, dt);
       this.paintSky(game.sky);
       this.effects.update(null, dt);
@@ -210,9 +245,8 @@ export class GameRenderer {
   }
 
   resize(): void {
-    const w = this.canvas.clientWidth || 1280;
-    const h = this.canvas.clientHeight || 720;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const [w, h] = this.size();
+    this.renderer.setPixelRatio(this.sharp());
     this.renderer.setSize(w, h, false);
     const n = this.panes.length;
     this.renderer.setScissorTest(n > 1);

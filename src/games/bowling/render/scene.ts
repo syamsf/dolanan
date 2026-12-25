@@ -8,7 +8,9 @@ import { SWEPT, TIMES, type BowlingView } from '../match.ts';
 import { ballMesh } from './ball.ts';
 import { Bowler, RELEASE, THROW_SEC } from './bowler.ts';
 import { CLOSE_UP, LaneCamera } from './camera.ts';
+import { Guests } from './guests.ts';
 import { buildHall, HALL_SKY } from './hall.ts';
+import { HALL_LIGHT } from './hallLight.ts';
 import { Pins } from './pins.ts';
 
 /** Where the others wait, in the order they will play: x, z, and their turn towards the lane. */
@@ -27,7 +29,8 @@ const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', co
 
 class BowlingScene implements OwnScene {
   readonly root = new Group();
-  readonly sky = HALL_SKY;
+  readonly sky = { ...HALL_SKY, light: HALL_LIGHT };
+  private readonly guests = new Guests();
   private readonly bowlers = PLAYER_COLORS.map((_, slot) => new Bowler(slot));
   private readonly pins = new Pins();
   private readonly ball = ballMesh(PLAYER_COLORS[0]);
@@ -40,6 +43,7 @@ class BowlingScene implements OwnScene {
   constructor() {
     const { group, mirror } = buildHall();
     mirror.add(this.pins.twin, this.twin.group);
+    this.root.add(this.guests.group);
     this.root.add(group, this.pins.mesh, this.ball.group, this.bar, this.guide, ...this.bowlers.map((b) => b.group));
   }
 
@@ -49,6 +53,7 @@ class BowlingScene implements OwnScene {
     this.moveBowlers(v, t, dt);
     this.moveMachine(v, t);
     this.moveBall(v);
+    this.guests.update(v, t, dt);
     this.guide.visible = v.phase === 'aim' && !v.quick;
     this.guide.position.set(v.aim.x, 0.004, -0.1);
     this.guide.rotation.y = -v.aim.angle;
@@ -108,6 +113,7 @@ class BowlingScene implements OwnScene {
 
   cut(): void {
     this.lens.cut();
+    this.guests.cut();
     this.turn = '';
     for (const b of this.bowlers) b.reset();
   }

@@ -132,6 +132,9 @@ steps down, one step at a time, and does not go back up until the sport is picke
 sits still. Faces, hands and the play itself never change. Part 1 measures this with the graphics card slowed down in a test,
 and builds only the steps that turn out to help.
 
+*Changed while building part 3:* only fewer pixels helped, so that is the only step. It no longer waits until the screen has shown 60 a second, because a slow computer
+never does. It tries, and gives the pixels back when the pictures do not get quicker by it.
+
 ## Tests and checks
 
 - All tests of today stay, and the ones named under "What has to stay exact" run against the new players at 30 and 144 fps.

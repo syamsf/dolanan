@@ -37,7 +37,9 @@ const TRAIL = { now: 0.85, last: 0.3 } as const;
 const BITS = { straw: '#e6c06a', gold: '#ffd21f', grass: '#5fae4c', leaf: '#3f8a3c' } as const;
 /** How far around the middle the bow is drawn see-through, m: the target, all the balloons, and the pinwheel over the hedge, which is that much higher, m. */
 const CLEAR = { target: RADIUS * 1.1, balloons: 2.7, wheel: 0.75, up: 2.5 } as const;
-/** Nothing flies any more for a hit that is seen this late, s. */
+/** From so many points on people clap; for a ten all of them cheer. */
+const GOOD = 7;
+/** Nothing flies any more for a hit that is seen this late, and nobody claps, s. */
 const LATE = 0.3;
 
 const SOUNDS: Record<string, SoundCue> = { creak: 'creak', loose: 'loose', thud: 'thud', rustle: 'rustle', pop: 'pop', ten: 'cheer' };
@@ -65,6 +67,7 @@ class ArcheryScene implements OwnScene {
   /** The turn whose arrow drew the trail, and the one whose hit has been seen. */
   private drawn = { turn: '', slot: -1, target: -1 };
   private struck = '';
+  private won: boolean | null = null;
   /** Since the arrow left, s. */
   private loosed: number | null = null;
 
@@ -80,6 +83,7 @@ class ArcheryScene implements OwnScene {
   }
 
   get sky(): OwnScene['sky'] { return this.range.sky; }
+  get skies(): OwnScene['skies'] { return this.range.skies; }
 
   update(view: unknown, dt: number): void {
     const v = view as ArcheryView;
@@ -91,6 +95,8 @@ class ArcheryScene implements OwnScene {
       this.turn = turn;
       this.archers[v.slot]!.come();
     }
+    if (v.winners && this.won === false) this.range.crowd.cheer();
+    this.won = v.winners !== null;
     this.loosed = v.phase === 'fly' ? v.t : v.phase === 'show' && this.loosed !== null ? this.loosed + dt : null;
     this.moveArchers(v, dt);
     this.target.update(v, dt);
@@ -148,6 +154,7 @@ class ArcheryScene implements OwnScene {
     if (v.phase !== 'show' || !v.result || this.struck === this.turn) return;
     this.struck = this.turn;
     const { result, spec, centre } = v;
+    if (v.t <= LATE) this.tellCrowd(result.points);
     const balloon = result.balloon === null ? null : this.target.balloonAt(v, result.balloon);
     const [hit, lost] = [v.stuck.at(-1), v.lost.at(-1)];
     const yaw = spec.yaw * RAD;
@@ -162,6 +169,13 @@ class ArcheryScene implements OwnScene {
     if (result.hedge) this.bits.burst({ ...at, z: at.z + 0.35 }, 26, 1.6, BITS.leaf, 1);
     if (points === 10) this.bits.burst({ ...at, z: at.z + 0.05 }, 70, 3.6, BITS.gold, 1.6);
     if (points === 0 && at.y < ground(at.z) + 0.1 && at.z > -BANK.from - BANK.deep) this.bits.burst(at, 14, 0.9, BITS.grass, 2);
+  }
+
+  private tellCrowd(points: number): void {
+    const { crowd } = this.range;
+    if (points === 10) crowd.cheer();
+    else if (points >= GOOD) crowd.clap();
+    else if (points === 0) crowd.sigh();
   }
 
   camera(view: unknown, dt: number): CameraPose {
@@ -215,6 +229,8 @@ class ArcheryScene implements OwnScene {
     this.loosed = null;
     this.trail.clear();
     this.bits.clear();
+    this.range.crowd.reset();
+    this.won = null;
   }
 
   onEvent(): void {}

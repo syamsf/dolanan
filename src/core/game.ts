@@ -6,6 +6,7 @@ import type { Calibration } from './calibration.ts';
 import type { MatchLog } from './matchlog.ts';
 import type { SceneBlend } from './online/blend.ts';
 import type { Reach } from './reach.ts';
+import type { SkyLight } from './render/skyLight.ts';
 import type { Difficulty } from './types.ts';
 import type { Vec3 } from './vec.ts';
 
@@ -210,14 +211,17 @@ export interface GameMatch {
 /** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits, `rustle`: ... a hedge, `pop`: ... a balloon. `foam`: a soft sword on a player, `clack`: on another one; `whoosh`: it swings, so fast (0..1). */
 export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'rustle' | 'pop' | 'foam' | 'clack' | 'splash' | { pins: number } | { whoosh: number };
 
+/** The colour far away, and how far off things start and finish fading into it, m. `light`: what comes from it from all round, for a scene that wants that. */
+export interface Sky { background: string; fogNear: number; fogFar: number; light?: SkyLight }
+
 /**
  * The core plays the hit sound for `hit` (by quality and hardness) and the cheer for `point` itself;
  * `sound` maps only `fx` events.
  */
 interface Scenery {
   readonly root: Object3D;
-  /** The colour far away, and how far off things start and finish fading into it, m. A scene with its own camera may give another one later. */
-  readonly sky: { background: string; fogNear: number; fogFar: number };
+  /** A scene with its own camera may give another one later. */
+  readonly sky: Sky;
   update(view: unknown, dt: number): void;
   onEvent(e: GameEvent): void;
   sound(e: GameEvent): SoundCue | null;
@@ -244,6 +248,8 @@ export interface CourtScene extends Scenery {
 
 /** A scene that draws its own players and steers the camera itself. */
 export interface OwnScene extends Scenery {
+  /** Every sky it will ever have, if there are several: their light is made before the first picture. */
+  readonly skies?: readonly Sky[];
   /** It can be seen from each side, and from both at once; without, it is always one whole picture. */
   readonly sides?: true;
   /** `at`: the picture it is for, in a scene with `sides`: asked for once a frame, just before that picture is drawn. */

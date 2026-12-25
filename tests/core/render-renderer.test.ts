@@ -1,0 +1,105 @@
+import { PMREMGenerator, WebGLCubeRenderTarget } from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GameScene, GameView } from '../../src/core/game.ts';
+import { GameRenderer } from '../../src/core/render/scene.ts';
+import { ArcheryMatch } from '../../src/games/archery/match.ts';
+import { createArcheryScene } from '../../src/games/archery/render/scene.ts';
+import { tennis } from '../../src/games/tennis/index.ts';
+
+/** A graphics card that only remembers what it was asked. */
+const card = vi.hoisted(() => ({ ratio: 0, drawn: [] as { environment: unknown }[] }));
+vi.mock('three', async (load) => ({
+  ...(await load<typeof import('three')>()),
+  WebGLRenderer: class {
+    shadowMap = {};
+    setPixelRatio(r: number): void { card.ratio = r; }
+    getPixelRatio(): number { return card.ratio; }
+    setSize(): void {}
+    setViewport(): void {}
+    setScissor(): void {}
+    setScissorTest(): void {}
+    render(scene: { environment: unknown }): void { card.drawn.push({ environment: scene.environment }); }
+  },
+  PMREMGenerator: class { fromScene(): unknown { return null; } dispose(): void {} },
+}));
+
+const own = new ArcheryMatch({ mode: 'singles', length: 3, controllers: {}, difficulty: 'normal', seed: 1 }).view;
+const court = tennis.createMatch({ mode: 'singles', length: 3, controllers: {}, difficulty: 'normal', seed: 1 }).view;
+
+let now = 0;
+let made: { dispose: ReturnType<typeof vi.fn> }[] = [];
+const heard = new Map<string, () => void>();
+const canvas = { clientWidth: 1920, clientHeight: 1080, addEventListener: (n: string, f: () => void) => heard.set(n, f) } as unknown as HTMLCanvasElement;
+/** Pictures that take `ms` each. */
+const show = (r: GameRenderer, view: GameView, sec: number, ms: () => number): void => {
+  for (const end = now + sec * 1000; now < end;) { now += ms(); r.render(view, ms() / 1000, []); }
+};
+const start = (scene: GameScene): GameRenderer => { const r = new GameRenderer(canvas); r.setGame(scene); return r; };
+
+beforeEach(() => {
+  now = 1000;
+  made = [];
+  card.drawn = [];
+  heard.clear();
+  vi.stubGlobal('window', { devicePixelRatio: 2 });
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.spyOn(PMREMGenerator.prototype, 'fromScene').mockImplementation(() => {
+    const t = new WebGLCubeRenderTarget(1);
+    made.push({ dispose: vi.spyOn(t, 'dispose') as never });
+    return t as never;
+  });
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('a slow computer', () => {
+  it('gets fewer pixels in archery, and all of them again in the next sport', () => {
+    const r = start(createArcheryScene());
+    show(r, own, 20, () => 9 * card.ratio ** 2);
+    expect(card.ratio).toBe(1.5);
+    r.setGame(createArcheryScene());
+    expect(card.ratio).toBe(2);
+  });
+
+  it('gets them back when it does not help', () => {
+    const r = start(createArcheryScene());
+    show(r, own, 7, () => 33.3);
+    expect(card.ratio).toBeLessThan(2);
+    show(r, own, 20, () => 33.3);
+    expect(card.ratio).toBe(2);
+  });
+
+  it('keeps the picture of a tennis match as it is', () => {
+    const r = start(tennis.createScene());
+    show(r, court, 20, () => 40);
+    expect(card.ratio).toBe(2);
+    vi.stubGlobal('window', { devicePixelRatio: 0.8 });
+    r.resize();
+    expect(card.ratio).toBe(0.8);
+  });
+});
+
+describe('the light from the sky', () => {
+  const light = (r: GameRenderer, view: GameView): unknown => { r.render(view, 1 / 60, []); return card.drawn.at(-1)!.environment; };
+
+  it('is made once for each sky, and is gone with the sport', () => {
+    const r = start(createArcheryScene());
+    expect(made).toHaveLength(4);
+    expect(light(r, own)).not.toBeNull();
+    show(r, own, 5, () => 16.7);
+    expect(made).toHaveLength(4);
+    r.setGame(tennis.createScene());
+    for (const m of made) expect(m.dispose).toHaveBeenCalledTimes(1);
+    expect(light(r, court)).toBeNull();
+    expect(made).toHaveLength(4);
+  });
+
+  it('is made again when the graphics card has forgotten it', () => {
+    const r = start(createArcheryScene());
+    const before = light(r, own);
+    heard.get('webglcontextrestored')!();
+    expect(made).toHaveLength(8);
+    const after = light(r, own);
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(before);
+  });
+});
