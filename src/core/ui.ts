@@ -89,6 +89,7 @@ export function messageView(text: string): HTMLElement {
 
 // ---- lobby ------------------------------------------------------------------
 
+export const DIFFICULTY_NAME: Record<Difficulty, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 export const MODE_NAME: Record<Mode, string> = { solo: 'Solo', solo2: 'Solo 2v2', versus: 'Versus', doubles: 'Doubles', friends: 'Friends', calibrate: 'Calibrate' };
 
 export interface LobbyModel {
@@ -267,7 +268,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   const cards = el('div', 'slots');
   const bench = el('div', 'bench');
   const mode = segmented<Mode>('Mode', Object.entries(MODE_NAME) as [Mode, string][], h.onMode);
-  const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
+  const ai = segmented<Difficulty>('AI', Object.entries(DIFFICULTY_NAME) as [Difficulty, string][], h.onDifficulty);
   const game = el('div', 'seg-slot');
   const lengthSlot = el('div', 'seg-slot');
   const specialSlot = el('div', 'seg-slot');
@@ -325,7 +326,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
       lengthSlot.replaceChildren(lengthSeg.node);
     }
     lengthSeg.set(m.length);
-    lengthSlot.hidden = m.mode === 'calibrate';
+    lengthSlot.hidden = m.mode === 'calibrate' || m.lengths.length === 0;
     const nextSpecialKey = m.special ? JSON.stringify([m.special.title, m.special.off, m.special.on]) : '';
     if (nextSpecialKey !== specialKey) {
       specialKey = nextSpecialKey;

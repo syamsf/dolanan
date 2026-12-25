@@ -31,7 +31,7 @@ const out = (m: SwordMatch, i: 0 | 1 = 1): number => Math.abs(see(m).fighters[i]
 describe('two people', () => {
   it('begin with a salute, in which nobody can be hit', () => {
     const m = make();
-    expect(see(m)).toMatchObject({ phase: 'salute', round: 1, won: [0, 0], need: 2 });
+    expect(see(m)).toMatchObject({ phase: 'salute', round: 1, won: [0, 0], need: [2, 2], ladder: null });
     m.input(0, cut(0));
     run(m, 0.5);
     expect(out(m)).toBeCloseTo(DECK.gap);

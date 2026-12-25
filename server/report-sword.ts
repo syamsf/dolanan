@@ -1,3 +1,5 @@
+import { RIVALS } from '../src/games/sword/challenge.ts';
+import { SPECIAL } from '../src/shared/matchData.ts';
 import { connection, median, ownRows, results, stoodIn } from './report-each.ts';
 import { n, share, title, type Lines } from './share.ts';
 
@@ -11,7 +13,9 @@ export async function swordPart(lines: Lines, key: unknown[]): Promise<void> {
   const { all, head, line } = lines;
   // Someone whose opponent left fights the computer from then on: that is none of these.
   const mine = `${ownRows('strikes')} AND NOT ${stoodIn('strikes', 'another')}`;
-  await results(lines, key, { table: 'strikes', of: 'rounds to win', did: 'fought', whom: 'anyone' });
+  const challenge = String(key[2]).endsWith(SPECIAL);
+  await results(lines, key, { table: 'strikes', of: challenge ? 'opponents in a row' : 'rounds to win', did: 'fought', whom: 'anyone' });
+  if (challenge) await climbed(lines, key);
   const [r] = await all(
     `SELECT count(*) AS n, round(avg(sec)::numeric) AS mean, round(max(sec)::numeric) AS longest FROM (
        SELECT max(t.clock_s) AS sec FROM strikes t JOIN player_matches pm USING (match_id) WHERE who = $1 AND game = $2 AND mode = $3 AND level = $4 GROUP BY match_id, pm.slot, t.round) r`, key,
@@ -58,13 +62,25 @@ export async function swordPart(lines: Lines, key: unknown[]): Promise<void> {
   await connection(lines, key);
 }
 
+/** How far someone got in the challenge, and who stopped them. The score of such a match begins with how many they beat. */
+async function climbed({ all, line }: Lines, key: unknown[]): Promise<void> {
+  const ends = await all(
+    `SELECT split_part(m.score, ' ', 1)::int AS beaten, count(*) AS n FROM player_matches pm JOIN matches m ON m.id = pm.match_id
+     WHERE who = $1 AND pm.game = $2 AND pm.mode = $3 AND level = $4 AND m.ended = 'finished' AND NOT ${stoodIn('strikes', 'anyone')} GROUP BY 1 ORDER BY 1`, key,
+  );
+  const games = ends.reduce((a, r) => a + n(r.n), 0);
+  if (games === 0) return;
+  line('Opponents beaten', `${(ends.reduce((a, r) => a + n(r.beaten) * n(r.n), 0) / games).toFixed(1)} of ${RIVALS.length}, the most ${ends.at(-1)!.beaten}`);
+  for (const r of ends) if (RIVALS[n(r.beaten)]) line(`  stopped by ${RIVALS[n(r.beaten)]!.name}`, share(r.n, games));
+}
+
 /** How the computer fights, to compare with what it was tuned to in simulation. */
 export async function swordComputer({ all, head, line }: Lines, begin: (text: string) => void): Promise<void> {
   const games = await all(
     `SELECT m.difficulty, m.length, left(md5(m.rules::text), 6) AS rules_id, count(*) AS games, count(*) FILTER (WHERE m.winner = p.team) AS won, sum(t.n) AS n, sum(t.stopped) AS stopped
      FROM match_players p JOIN matches m ON m.id = p.match_id
      CROSS JOIN LATERAL (SELECT count(*) AS n, ${STOPPED} AS stopped FROM strikes WHERE match_id = p.match_id AND slot = p.slot) t
-     WHERE m.game = 'sword' AND p.kind = 'ai' AND m.ended = 'finished' AND m.online IS NOT TRUE AND NOT EXISTS (SELECT 1 FROM strikes h WHERE h.match_id = p.match_id AND h.slot <> p.slot AND h.by_ai)
+     WHERE m.game = 'sword' AND m.mode NOT LIKE '%${SPECIAL}' AND p.kind = 'ai' AND m.ended = 'finished' AND m.online IS NOT TRUE AND NOT EXISTS (SELECT 1 FROM strikes h WHERE h.match_id = p.match_id AND h.slot <> p.slot AND h.by_ai)
      GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
   );
   if (games.length === 0) return;

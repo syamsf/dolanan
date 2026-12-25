@@ -4,7 +4,7 @@ import { v3, type Vec3 } from '../../../core/vec.ts';
 import type { SwordView } from '../match.ts';
 import { reducedMotion } from '../../../core/motion.ts';
 import { Shake } from '../../../core/shake.ts';
-import { DECK } from '../rules.ts';
+import { DECK, MEET } from '../rules.ts';
 
 /** Over the right shoulder of whoever plays, from the middle between the two, m. */
 const DUEL = { x: 2, y: 2.75, back: 3.7, look: { x: 0.2, y: 1.05, ahead: 0.55 }, fov: 46 } as const;
@@ -22,6 +22,8 @@ const HALF = {
 } as const;
 /** The winning blow once more: low beside the two, a little further out than where it fell, going slowly along with whoever flies. */
 const AGAIN = { x: 4.3, y: 1.15, look: 1.1, /** as they fly: so far back for each m */ back: 0.45, fov: 40, half: 58 } as const;
+/** A new opponent in the challenge, as they come onto the deck: from beside the player, who is out of the picture; their card is on the left. */
+const NEW = { x: 2.5, y: 1.35, z: 1.5, look: { x: -1.16, y: 1.1, z: -1.2 }, fov: 41 } as const;
 /** A hard hit or a perfect block: closer by so much of the picture, for about so long, s; and how far it shakes, times the usual. */
 const KICK = { closer: 0.13, sec: 0.32, shake: 1.1 } as const;
 const RATE = { duel: 9, turn: 4.5 } as const;
@@ -100,6 +102,7 @@ export class DuelCamera {
       const to = this.half && side === 1 ? -s : s; // on the outer side of each half
       return { pos: v3(-to * 0.4, y, z[up]! + s * front), look: v3(to * aside, 1.15, z[up]!), fov };
     }
+    if (v.phase === 'salute' && v.ladder?.meets && v.t < MEET.near) return { pos: v3(NEW.x, NEW.y, NEW.z), look: v3(NEW.look.x, NEW.look.y, NEW.look.z), fov: NEW.fov };
     const s = side === 1 ? -1 : 1;
     if (v.phase === 'fall' && down >= 0) {
       const out = down === 0 ? 1 : -1;

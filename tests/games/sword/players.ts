@@ -81,10 +81,11 @@ export function whoLearned(rng: Rng, level: Difficulty): Pretend {
   return (v, dt) => {
     if (v.phase !== 'fight') return [];
     const foe = v.fighters[1];
-    const slower = level === 'hard' ? 0.1 : 0;
+    const reads = level === 'hard' || v.help === null;
+    const slower = reads ? 0.1 : 0;
     const green = open(foe.guard === null ? null : facing(foe.guard), 0.35 + slower, dt);
     // Without a yellow line the sword itself tells it: it is drawn back over the shoulder that the cut comes from.
-    const drawn = level === 'hard' && foe.guard === null && foe.stun === 0 && foe.way.z > 0.4 ? coverFor({ x: -foe.way.x, y: 0.35 - foe.way.y }) : null;
+    const drawn = reads && foe.guard === null && foe.stun === 0 && foe.way.z > 0.4 ? coverFor({ x: -foe.way.x, y: 0.35 - foe.way.y }) : null;
     const yellow = cover(v.help?.cover ?? drawn, 0.33 + slower, dt);
     const free = stunned(foe.stun > 0, 0.25, dt);
     if (yellow !== was) [was, tries, waits, off] = [yellow, rng() < 0.8, rng() < 0.5, gaussian(rng) * 15];
@@ -132,4 +133,24 @@ export function play(make: (rng: Rng) => Pretend, level: Difficulty, seed: numbe
     for (const e of m.step(1 / 60)) if (e.type === 'toast') words[`${e.text}${e.team ?? ''}`] = (words[`${e.text}${e.team ?? ''}`] ?? 0) + 1;
   }
   return { won: m.view.winner === 0, rounds: (m.view.scene as SwordView).round, sec, words };
+}
+
+export interface Climbed { beaten: number; sec: number; /** the rounds against each opponent, and how many of them the player won */ rounds: number[]; won: number[] }
+
+/** A whole challenge. */
+export function climb(make: (rng: Rng) => Pretend, level: Difficulty, seed: number, most = 1500): Climbed {
+  const m = new SwordMatch({ mode: 'singles', length: 6, controllers: { 0: 'human', 2: 'ai' }, difficulty: level, seed, special: true });
+  const who = make(createRng(seed + 5000));
+  const [rounds, won] = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]];
+  let sec = 0;
+  for (; sec < most && m.view.winner === null; sec += 1 / 60) {
+    const v = m.view.scene as SwordView;
+    for (const p of who(v, 1 / 60)) m.input(0, p);
+    for (const e of m.step(1 / 60)) {
+      if (e.type !== 'point') continue;
+      rounds[v.ladder!.no - 1]!++;
+      if (e.team === 0) won[v.ladder!.no - 1]!++;
+    }
+  }
+  return { beaten: m.view.progress!.done, sec, rounds, won };
 }

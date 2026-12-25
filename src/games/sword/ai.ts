@@ -9,10 +9,12 @@ import { facing, judge, lineOf, snap } from './rules.ts';
  * `attacks`: how often a guard is followed by a cut, not by another guard. `strength`: of its cuts, 0..1.
  * `answers`: how often it cuts at someone whom it has just blocked. `feints`: how often a cut turns into another one on its way.
  * `doubles`: how often a second, quick cut follows one that got through.
+ * Only in the challenge: `series`: it attacks with so many cuts in a row, and is then out of `breath` for so long, s, unless one is stopped;
+ * `reads`: how often it sees a swing coming and turns its guard into it; `heavy`: its hits push so many times as far; `dazed`: being blocked stuns it for so many times as long.
  */
 export interface Skill {
   warn: number; sees: number; holds: readonly [number, number]; learns: number; quick: number; attacks: number; strength: number;
-  answers: number; feints: number; doubles: number;
+  answers: number; feints: number; doubles: number; reads?: number; series?: number; breath?: number; heavy?: number; dazed?: number;
 }
 
 /**

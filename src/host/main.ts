@@ -1,20 +1,21 @@
 import { loadFont } from './font.ts';
 import { SPECIAL } from '../shared/matchData.ts';
 import type { HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
-import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput, type StrikeFacts } from '../core/game.ts';
+import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, screenUrl, slotCards, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { GAMES } from '../games/index.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
 import { MatchSaver, matchId } from './matchSaver.ts';
 import { Blades, hasFought, isNew } from './blades.ts';
 import { ThrowLog } from './throwLog.ts';
+import { best, bestLine } from './best.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX, tabSecret } from '../core/net.ts';
@@ -28,7 +29,7 @@ import { StrikeRecorder } from '../core/strikeRecorder.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
-import { calibrationView, lobbyView, messageView, MODE_NAME, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
+import { calibrationView, DIFFICULTY_NAME, lobbyView, messageView, MODE_NAME, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
 import { attract, Display, show } from './display.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
@@ -200,13 +201,14 @@ function loadAims(): void {
 }
 
 function lobbyModel(): LobbyModel {
+  const way = specialNow(lobby, game.special);
   const slots = slotCards(lobby, (id) => (isKeyboard(id) ? null : clocks.rtt(id)));
   return {
     room: code.room, url: code.url, qr: code.qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
     games: GAMES.map((g) => ({ id: g.id, name: g.name })), gameId: (picker.loading ?? game).id,
-    lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
-    ...(game.special ? { special: { ...game.special, chosen: lobby.special } } : {}),
+    lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
+    ...(game.special && way.offered ? { special: { ...game.special, chosen: lobby.special } } : {}),
     bench: lobby.bench().map((p) => p.name),
     canStart: mayStart(lobby, game, picker.loading),
     each: game.each === true,
@@ -242,7 +244,7 @@ function startMatch(): void {
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   const swords = phonesPlaying();
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
-  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay), ...(gentle ? { gentle } : {}) };
+  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special), ...(gentle ? { gentle } : {}) };
   blades.begin(swords, performance.now());
   record = startRecord(cfg);
   play(new MatchSession(game, { ...cfg, ...(record.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
@@ -262,7 +264,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
   });
   const { mode, length, difficulty, seed } = cfg;
   const apart = { ...(cfg.gentle ? { gentle: true } : {}), ...(cfg.special ? { special: true } : {}) };
-  const rules = Object.keys(apart).length > 0 ? { ...(game.tuning?.(difficulty) as object), ...apart } : game.tuning?.(difficulty) ?? null;
+  const rules = Object.keys(apart).length > 0 ? { ...(game.tuning?.(difficulty, cfg.special) as object), ...apart } : game.tuning?.(difficulty) ?? null;
   const match: RecordedMatch = {
     game: game.id, mode: `${game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode}${cfg.special ? SPECIAL : ''}`, length, difficulty, seed, rules,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
@@ -273,9 +275,12 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
   return { recorder, saver };
 }
 
+/** Of the results on screen: the best the player has done so far, where that is kept. */
+let bestText = '';
+
 /** On the results: say so when the match could not be stored. */
 function showSaved(): void {
-  if (screen === 'results') resultsUi?.note(record?.saver.failed ? 'This match was not saved: the game\u2019s database is not running.' : '');
+  if (screen === 'results') resultsUi?.note([bestText, record?.saver.failed ? 'This match was not saved: the game\u2019s database is not running.' : ''].filter((t) => t !== '').join('\n'));
 }
 
 function beginMatch(): void {
@@ -295,6 +300,7 @@ function showResults(): void {
   const standings = session.standings();
   resultsUi = resultsView(session.title(), standings.length > 0 ? standings : session.view.resultLabel, DEMO ? null : showLobby, game.colors);
   show(resultsUi.root);
+  bestText = playsAlone() ? keepBest(session.view.progress) : '';
   showSaved();
   const { id } = game;
   if (game.sword) for (const id of phonesPlaying()) hasFought(() => localStorage, id);
@@ -305,6 +311,14 @@ function showResults(): void {
   pushStates();
   tellScreens();
   if (DEMO) setTimeout(startDemo, DEMO_RESTART_MS);
+}
+
+/** Keep how far someone got alone, by player and level, and say how that was. */
+function keepBest(got: GameView['progress']): string {
+  const me = lobby.players().find((p) => p.slot === 0);
+  if (!got || !me) return '';
+  const { difficulty } = session.cfg;
+  return bestLine(got, best(() => localStorage, `${game.id} ${difficulty} ${me.clientId}`, got.done), DIFFICULTY_NAME[difficulty]);
 }
 
 function startDemo(): void {

@@ -103,6 +103,8 @@ export const FLIGHT = { out: 3, up: 3.4, hard: { out: 2, up: 0.9 }, way: { up: 0
 
 /** The water, m below the deck. */
 export const WATER = -1.4;
+/** In the challenge a new opponent hops onto the deck from its far edge: when, for how long, s, how high, m; and how long until the fight begins. */
+export const MEET = { from: 0.5, hops: 1.1, high: 0.4, sec: 3.8, /** until when they are looked at from near by */ near: 2.7 } as const;
 /** The rounds to win, and how long things take, s. */
 export const TIMES = {
   salute: 1.8, saluteMost: 5, fall: 3.4,

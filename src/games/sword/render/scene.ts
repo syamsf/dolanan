@@ -11,6 +11,7 @@ import { CHARGE, DECK, reachAt, WATER } from '../rules.ts';
 import { Foam, glow } from './blade.ts';
 import { DuelCamera } from './camera.ts';
 import { Deck, SWORD_SKY } from './deck.ts';
+import { Dress } from './dress.ts';
 import { Fighter } from './fighter.ts';
 import { Impact } from './impact.ts';
 import { Splash } from './splash.ts';
@@ -33,7 +34,7 @@ const LEAN = { most: 0.85, middle: 0.95 } as const;
 interface Way { x: number; y: number }
 interface Told { team?: 0 | 1; strength?: number; full?: boolean; timely?: boolean; way?: Way }
 
-const SOUNDS: Record<string, SoundCue> = { hit: 'foam', glance: 'foam', block: 'clack', clash: 'clack', splash: 'splash', creak: 'creak', drop: 'thud', full: { fanfare: 0 }, feint: { whoosh: 0.35 } };
+const SOUNDS: Record<string, SoundCue> = { hit: 'foam', glance: 'foam', block: 'clack', clash: 'clack', splash: 'splash', creak: 'creak', drop: 'thud', full: { fanfare: 0 }, meet: { fanfare: 0 }, land: 'bump', feint: { whoosh: 0.35 } };
 const GOLD = '#ffd34d';
 /** The yellow line while a guard that turns there is a perfect block. */
 const NOW = '#ffffff';
@@ -82,6 +83,9 @@ class SwordScene implements OwnScene {
   /** Around each of them, to turn whoever flies through the air. */
   private readonly frames = [new Group(), new Group()] as const;
   private readonly foam: readonly Foam[];
+  private readonly dress: Dress;
+  /** Which opponent of the challenge is on the deck. */
+  private rival: number | null = null;
   private readonly bounce: { way: Way; ago: number }[] = [{ way: { x: 0, y: 0 }, ago: Infinity }, { way: { x: 0, y: 0 }, ago: Infinity }];
   private readonly sparks = new Sparks();
   private readonly open = new Line('open', '#3ddc6a');
@@ -97,6 +101,7 @@ class SwordScene implements OwnScene {
   constructor() {
     this.fighters.forEach((f, i) => this.frames[i]!.add(f.group));
     this.foam = this.fighters.map((f) => new Foam(f.group.getObjectByName('sword')!));
+    this.dress = new Dress(this.fighters[1].group);
     this.root.add(this.deck.group, this.sparks.points, this.impact.group, this.splash.group, this.splash.points, this.open.mesh, this.cover.mesh, ...this.frames, ...this.fighters.map((f) => f.trail.mesh));
   }
 
@@ -104,6 +109,11 @@ class SwordScene implements OwnScene {
 
   update(view: unknown, passed: number): void {
     const live = view as SwordView;
+    if ((live.ladder?.no ?? null) !== this.rival) {
+      this.rival = live.ladder?.no ?? null;
+      this.dress.wear(live.ladder);
+      for (const l of this.lenses.values()) l.cut(); // someone else stands there now
+    }
     this.tape.watch(live);
     const again = live.replay !== null && this.tape.ready;
     const v = again ? this.tape.at(live.replay!) : live;

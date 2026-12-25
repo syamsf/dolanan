@@ -258,7 +258,6 @@ Blocking now leads to the big moments.
   level, as before this change: that is for the later challenge mode.
 - **Stored:** `full_sword` and `timely` for each strike, null for older ones; the new numbers are in the settings of a match, so the report keeps
   old and new matches apart.
-- **Left for later:** a row of opponents (part 3).
 
 ## Changed 2026-12-26: the hit
 
@@ -272,3 +271,23 @@ Blocking now leads to the big moments.
   (`replay` in the view, `REPLAY` in the rules); each screen keeps the last seconds it has seen (`Tape`). A swing ends it after 1 s. Not between two computers.
 - **The splash.** A crown of water, drops and rings that run out. The water itself, the place and how a body on the deck gives way are left to the
   "polished look" work; what is here is kept out of `fighter.ts` and was tried with its new characters.
+
+## Changed 2026-12-26: the challenge
+
+For one player: `special` of the sport, in the lobby "Play: One duel / Challenge". One match holds the whole row, so it is stored, sent to other screens and
+played at any frame rate like every other. The numbers are in `challenge.ts`.
+
+- **Hearts and falls.** Six opponents, each to be knocked off once, the champion twice. The player has 3 hearts for all of them; after a fall the same
+  opponent goes on. No heart comes back. In the view `won` and `need` are then the falls of each, and `ladder` says who it is.
+- **Styles.** Each opponent is a set of the computer's numbers, with four new ones: `reads` (turns its guard into a swing it sees coming), `series` and
+  `breath` (so many cuts in a row, then stunned by itself), `heavy` (its hits push further) and `dazed` (a block stuns it for longer). The ordinary duel uses none.
+  Without `reads` a pretend player who follows both lines well beat everyone, always.
+- **Fair.** No warning is shorter than 0.42 s. The champion's lines go away once it is serious, on Normal; on Easy they stay, on Hard there are none at all.
+- **The level** makes them slower or quicker, and on Easy they feint, read and push less.
+- **Measured** with 150 runs each: a player like the user in the recordings beats 5.9, 4.6 and 1.9 of 6 on Easy, Normal and Hard, and all of them in 91%, 7% and 0%.
+  On Normal they win 90, 75, 74, 82, 55 and 28% of the rounds against each. The one who follows both lines well still gets through nearly always (Hard: 87%); no
+  person has been seen to play like that. No single trick beats more than one opponent on average.
+- **Look.** Each has a colour, a size and the toy they are named after on the helmet (`dress.ts`); they hop onto the deck from the far edge while a card tells how
+  they fight. `dress.ts` recolours what has the team's colour; the new characters of the "polished look" are painted another way, so there it needs a
+  way to say the colour (`cTeam` in `paint.ts`) when both are merged.
+- **Best so far** is kept in the browser by phone and level (`best.ts`). The report has how far someone got and who stopped them.

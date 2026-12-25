@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, teamNames, viewsFor,
+  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, specialNow, teamNames, viewsFor,
   mayStart, modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
@@ -69,9 +69,22 @@ describe('gameConfigFrom', () => {
     l.setGame('bowling', 5);
     expect(gameConfigFrom(l, 1, 0)).not.toHaveProperty('special');
     l.special = true;
-    expect(gameConfigFrom(l, 1, 0).special).toBe(true);
+    const way = { title: 'Lane', off: 'Normal', on: 'Obstacles' };
+    expect(gameConfigFrom(l, 1, 0, way)).toMatchObject({ special: true, length: 5 });
     l.setGame('tennis', 2);
-    expect(gameConfigFrom(l, 1, 0)).not.toHaveProperty('special');
+    expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('special');
+  });
+  it('a way to play for one person is not there for two, and may have a length of its own', () => {
+    const l = new Lobby();
+    const way = { title: 'Play', off: 'One duel', on: 'Challenge', solo: true, length: 6 } as const;
+    l.special = true;
+    expect(specialNow(l, way)).toEqual({ offered: true, on: true });
+    expect(gameConfigFrom(l, 1, 0, way)).toMatchObject({ special: true, length: 6 });
+    l.setMode('versus');
+    expect(specialNow(l, way)).toEqual({ offered: false, on: false });
+    expect(gameConfigFrom(l, 1, 0, way)).toMatchObject({ length: 2 });
+    expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('special');
+    expect(specialNow(l, undefined)).toEqual({ offered: false, on: false });
   });
   it('solo 2v2 is a doubles match with one phone for both of its players', () => {
     const l = new Lobby();

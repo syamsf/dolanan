@@ -124,6 +124,10 @@ export interface GameView {
   hudScore: HudScore;
   /** Results screen score. */
   resultLabel: string;
+  /** What the results screen says of the winner, where it is not just who that is. */
+  title?: string;
+  /** How far a single player got, for their best so far. */
+  progress?: { done: number; of: number };
   winner: 0 | 1 | null;
   /** In a sport played each for themselves, who won: several after a draw. `winner` then only says that it is over. */
   winners?: readonly number[];
@@ -265,8 +269,8 @@ export interface Game {
   lengths: { value: number; label: string }[];
   defaultLength: number;
   lengthTitle?: string;
-  /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. */
-  special?: { title: string; off: string; on: string };
+  /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `solo`: only for one player; `length`: it always has this one. */
+  special?: { title: string; off: string; on: string; solo?: true; length?: number };
   serve: 'toss' | 'swing';
   createMatch(cfg: GameConfig): GameMatch;
   createScene(): GameScene;
@@ -277,8 +281,8 @@ export interface Game {
   dropShot?: true;
   /** One person can play for a whole pair against two AI players. */
   soloPair?: true;
-  /** The AI settings and tuning numbers a match at this level is played with, for the record. */
-  tuning?: (d: Difficulty) => unknown;
+  /** The AI settings and tuning numbers a match at this level is played with, for the record; `special`: played the other way. */
+  tuning?: (d: Difficulty, special?: boolean) => unknown;
   /** To be done before the first match and scene, for a sport that needs something big. */
   load?: () => Promise<void>;
   /** Aimed and thrown, with the phone's buttons for that (LaneInput), not swung at. */

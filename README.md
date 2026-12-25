@@ -39,6 +39,7 @@ Press Start on the title screen to reach the lobby:
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
 - **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
+- **Play** (sword duel, Solo only). One duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
@@ -112,6 +113,19 @@ Push the other one off the deck and into the water to win a round. The blow that
 - **After 45 seconds** the deck begins to lose its outer rings.
 
 In Versus the second keyboard player swings with Enter, and both share the arrows.
+
+**The Challenge.** Six opponents come onto the deck one after the other. Knock one into the water and the next one comes; the champion has to fall twice.
+You have three hearts, and each fall costs one; then you try the same opponent again. The results show how far you got and your best so far at that
+level, which is kept in this browser.
+
+| Opponent | How they fight | What helps |
+| --- | --- | --- |
+| Bekel | Slowly | Swing along the sword |
+| Dakon | Mostly guards, and learns the swing you like best | Vary your swings; hit after a block |
+| Egrang | Slow cuts that push very far | Block: being stopped stuns this one for longer |
+| Gasing | Three quick cuts in a row, then out of breath | Stop one, or wait for the pause and hit |
+| Layang | Cuts that turn into others on their way | Turn your sword late |
+| Dalang | The champion: some of everything. After the first fall there are no lines any more, but on Easy | Read the sword |
 
 ## Demo mode
 
@@ -447,5 +461,6 @@ npm run balance:bowling -- normal 100   # the computer's average in bowling, ove
                    # add '{}' obstacles for the lane with obstacles
 npm run balance:archery -- normal       # the computer's average in archery, over 1000 games
 npm run balance:sword -- normal 600     # how often a player like the first one recorded beats the computer with a sword
+                   # add '{}' 'like the user' challenge for how far they get in the Challenge
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```

@@ -11,6 +11,7 @@ import { play } from '../games/play.ts';
 import { MATCH_ID, head, record, save, shot, strike, thrown } from '../shared/matchData.ts';
 import { PLAIN, playArchery, seedOf } from '../games/archery/play.ts';
 import { playBowling } from '../games/bowling/play.ts';
+import { RIVALS } from '../../src/games/sword/challenge.ts';
 import { playSword } from '../games/sword/play.ts';
 import { loadPhysics } from '../../src/games/bowling/lane.ts';
 import type { SaveMatch } from '../../src/shared/matchData.ts';
@@ -428,6 +429,25 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     const computer = text.slice(text.indexOf('The computer with a sword'));
     expect(shares(computer, 'Won')).toEqual([[3 - won, 3]]);
     expect(shares(computer, 'Its cuts stopped')).toEqual([[count(theirs, 'blocked', 'clash'), theirs.length]]);
+  }, 60_000);
+
+  it('reports on the challenge by itself: how far they got, and who stopped them', async () => {
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }]]);
+    const runs = [21, 22, 23].map((seed) => playSword({ seed, phones: ['aaaa1111'], special: true, sec: 900 }));
+    for (const [i, g] of runs.entries()) {
+      expect(g.head).toMatchObject({ ended: 'finished', mode: 'singles-special' });
+      for (const strikes of g.rounds) await store.saveMatch({ id: id(i + 1), age: 60, head: g.head, record: { strikes } }, seen, 'v1');
+      await store.saveMatch({ id: id(i + 1), age: 60, head: g.head }, seen, 'v1');
+    }
+    const text = await report(pool);
+    if (process.env.SHOW_REPORT) writeFileSync(`${process.env.SHOW_REPORT}.challenge`, text);
+    expect(text.match(/^=== .*$/gm)).toEqual(['=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Sword against Normal AI, the challenge ===']); // and not in the computer's share
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
+    const beaten = runs.map((g) => g.view.progress!.done);
+    expect(text).toContain(`${(beaten.reduce((a, b) => a + b, 0) / 3).toFixed(1)} of 6, the most ${Math.max(...beaten)}`);
+    const stopped = beaten.filter((b) => b < 6);
+    for (const b of new Set(stopped)) expect(shares(text, `  stopped by ${RIVALS[b]!.name}`)).toEqual([[stopped.filter((x) => x === b).length, 3]]);
   }, 60_000);
 
   it('takes arrows from before the hedge and the balloons along, and still reports on them', async () => {
