@@ -116,6 +116,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 @keyframes rise { 0% { opacity: 0; margin-top: 14px; } 12% { opacity: 1; margin-top: -8px; } 60% { opacity: 1; } 100% { opacity: 0; margin-top: -40px; } }
 .toast { position: absolute; top: 19%; left: 0; right: 0; text-align: center; color: #fff; font-size: 2.1em; font-weight: 900; line-height: 1.1; white-space: nowrap; }
 .toast span { display: inline-block; padding: 0.2em 0.75em 0.27em; border-radius: 999px; background: var(--ink); box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); animation: pop 1.5s ease-out forwards; }
+.toast small { display: block; width: fit-content; margin: 0.45em auto 0; padding: 0.15em 0.8em 0.25em; border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 0.5em; box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); animation: pop 1.5s ease-out forwards; }
 .toast .team-0 { background: var(--orange); }
 .toast .team-1 { background: var(--blue); }
 @keyframes pop { 0% { opacity: 0; transform: scale(0.6); } 14% { opacity: 1; transform: scale(1.08); } 24%, 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
@@ -190,7 +191,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .split.own-board:has(.sword-board) .toast:has(.team-1) { left: 50%; }
 
 @media (prefers-reduced-motion: reduce) {
-  .label, .toast span, .chance { animation: none; }
+  .label, .toast span, .toast small, .chance { animation: none; }
 }
 
 .calibration { display: flex; flex-direction: column; gap: 14px; min-width: 620px; max-width: 92vw; padding: 24px 32px; }

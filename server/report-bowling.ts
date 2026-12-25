@@ -21,7 +21,7 @@ export async function bowlingPart(lines: Lines, key: unknown[]): Promise<void> {
     line('No throws yet', '');
     return;
   }
-  line('Strikes', `${share(p!.strikes, p!.firsts)}; the aim is a third for someone who aims well`);
+  line('Strikes', `${share(p!.strikes, p!.firsts)}; someone who aims well gets about two in three`);
   line('Spares', share(p!.spares, p!.seconds));
   line('First ball', `${p!.pins} pins on average`);
   line('Gutter balls', share(p!.gutters, p!.n));

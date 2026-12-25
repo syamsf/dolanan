@@ -7,14 +7,14 @@ export interface Skill { place: number; angle: number; spin: number; speed: numb
 
 /** Average over 10 frames in simulation (npm run balance:bowling). */
 export const BOWL_AI: Record<Difficulty, Skill> = {
-  easy: { place: 0.05, angle: 0.02, spin: 1.5, speed: 0.5, curve: 0 },
-  normal: { place: 0.03, angle: 0.0115, spin: 0.8, speed: 0.3, curve: 0.3 },
-  hard: { place: 0.012, angle: 0.005, spin: 0.4, speed: 0.15, curve: 0.7 },
+  easy: { place: 0.055, angle: 0.022, spin: 1.5, speed: 0.5, curve: 0 },
+  normal: { place: 0.032, angle: 0.0125, spin: 0.8, speed: 0.3, curve: 0.3 },
+  hard: { place: 0.015, angle: 0.0068, spin: 0.4, speed: 0.15, curve: 0.7 },
 };
 
 /** The strike spots: a straight ball just beside the front pin, a curved one from the side into it. */
-const STRAIGHT = { beside: 0.055, speed: 8 } as const;
-const CURVE = { x: 0.25, spin: 8, speed: 7.5 } as const;
+const STRAIGHT = { beside: 0.07, speed: 8 } as const;
+const CURVE = { x: 0.22, spin: 12, speed: 7.5 } as const;
 /** With several pins left, how far to go from the nearest one towards the others, at most, m. */
 const TOWARDS = 0.05;
 

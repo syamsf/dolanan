@@ -10,6 +10,7 @@ import { Bowler, RELEASE, THROW_SEC } from './bowler.ts';
 import { CLOSE_UP, LaneCamera } from './camera.ts';
 import { buildHall, HALL_SKY } from './hall.ts';
 import { Pins } from './pins.ts';
+import { Trail } from './trail.ts';
 
 /** Where the others wait, in the order they will play: x, z, and their turn towards the lane. */
 const WAITING = [[2, 1.5, 0.75], [2.75, 0.9, 0.95], [-2.1, 1.3, -0.75]] as const;
@@ -32,13 +33,14 @@ class BowlingScene implements OwnScene {
   private readonly twin = ballMesh(PLAYER_COLORS[0], false);
   private readonly bar = new Mesh(new BoxGeometry(2 * LANE.half + 0.35, 0.28, 0.05), matte('#ffd21f', 0.4));
   private readonly guide = guideMesh();
+  private readonly trail = new Trail();
   private readonly lens = new LaneCamera();
   private turn = '';
 
   constructor() {
     const { group, mirror } = buildHall();
     mirror.add(this.pins.twin, this.twin.group);
-    this.root.add(group, this.pins.mesh, this.ball.group, this.bar, this.guide, ...this.bowlers.map((b) => b.group));
+    this.root.add(group, this.pins.mesh, this.ball.group, this.bar, this.guide, this.trail.mesh, ...this.bowlers.map((b) => b.group));
   }
 
   update(view: unknown, dt: number): void {
@@ -47,6 +49,7 @@ class BowlingScene implements OwnScene {
     this.moveBowlers(v, t, dt);
     this.moveMachine(v, t);
     this.moveBall(v);
+    this.trail.update(v);
     this.guide.visible = v.phase === 'aim' && !v.quick;
     this.guide.position.set(v.aim.x, 0.004, -0.1);
     this.guide.rotation.y = -v.aim.angle;
@@ -104,6 +107,7 @@ class BowlingScene implements OwnScene {
 
   cut(): void {
     this.lens.cut();
+    this.trail.clear();
     this.turn = '';
   }
 

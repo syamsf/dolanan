@@ -139,3 +139,23 @@ Each stage ends with all tests passing and something the user can try.
 - Direction comes from the buttons much more than from the swing.
 - Nothing is lost when the button is let go too soon. The Switch game is stricter there.
 - The computer's averages: 95, 130 and 170.
+
+## Changed 2026-12-26: the throw
+
+The user asked for better mechanics and physics, and said to go ahead. Measured first, with a pretend player whose arm and wrist vary as in the
+21 real throws of 2026-12-24 (300 first balls each):
+
+| First ball | Strikes before | Strikes now |
+|---|---|---|
+| Never aimed | 24% | 20% |
+| Aimed, straight | 23% | 70% |
+| Aimed, curved | 15% | 58% |
+
+- **Aim counts.** The random wobble is a third of what it was, and the direction of the swing, which phones tell badly, counts for a ninth.
+- **A curve is worth throwing.** It turns in late, in the last two metres (`GRIP`), so that a small difference in the arm's speed no longer takes
+  it somewhere else. A firm twist, from 55 degrees, is always the full curve. The pins tumble a little more easily.
+- **Speed** is now 20 to 38 km/h.
+- **What to do better:** below the call stands a short note ("Too far left", "So close"), and the way a player's ball went stays on the lane while
+  they aim the next one.
+- The computer is tuned again to the same averages: 95, 130 and 169 over 80 games each.
+- A strike in about a third of the first balls, the target above, is now about two in three for someone who aims well.

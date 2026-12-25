@@ -6,13 +6,14 @@ import { v3, type Vec3 } from '../../core/vec.ts';
 import { aimAt, BOWL_AI } from './ai.ts';
 import { armTime, ballFrom, Headings } from './arm.ts';
 import { LANE, Lane, LIMITS, SPOTS, STEP, type Body, type Throw } from './lane.ts';
+import { noteOn } from './notes.ts';
 import { frameDone, frames, marks, totalOf, type Frame } from './scoring.ts';
 
 /** Aiming, the run-up, the ball on its way, the count on show until the next ball, and the end. */
 export type Phase = 'aim' | 'run' | 'roll' | 'show' | 'over';
 
 /** What a throw came to. `speed`: of the ball as it was thrown, m/s. */
-export interface Result { felled: number; left: number; call: string; clear: boolean; speed: number }
+export interface Result { felled: number; left: number; call: string; /** what to do better, for a player */ note: string | null; clear: boolean; speed: number }
 
 export interface BowlingView {
   phase: Phase;
@@ -58,8 +59,8 @@ const AIMING = { move: 0.6, turn: 0.09, /** the turn starts at this part of that
  * sooner, but stops and starts with each message.
  */
 const FOLLOW = { rate: 2.6, finish: 0.35, pull: 20 } as const;
-/** Nobody throws the same ball twice: one standard deviation in direction, rad, and in speed, m/s. */
-const HAND = { angle: 0.003, speed: 0.2 } as const;
+/** Nobody throws the same ball twice: one standard deviation in direction, rad, and in speed, m/s. Less than 2 cm at the pins: aim must count. */
+export const HAND = { angle: 0.001, speed: 0.15 } as const;
 /** How long a player's steps are remembered, s: longer than anyone at another screen can be behind. */
 const STEPS_KEPT = 0.8;
 /** Nobody lets go of a button because of what they see sooner than this, s. */
@@ -125,6 +126,8 @@ export class BowlingMatch implements GameMatch {
   private before: { ball: Body | null; pins: readonly (Body | null)[] } = ROLL;
   private slowFor = 0;
   private fallen = new Set<number>();
+  /** Where the ball got to the pins, m from the middle. */
+  private met = 0;
   private gutter = false;
   private quick = false;
   private skip = false;
@@ -355,6 +358,7 @@ export class BowlingMatch implements GameMatch {
     this.advance();
     const lane = this.lane!;
     const { x, y, z } = lane.ball!.pos;
+    if (lane.hitAt === null) this.met = x;
     if (!this.gutter && y < LANE.ball / 2 && Math.abs(x) > LANE.half && z > -LANE.head) {
       this.gutter = true;
       ev.push({ type: 'fx', name: 'gutter', pos: lane.ball!.pos });
@@ -377,13 +381,14 @@ export class BowlingMatch implements GameMatch {
     const left = this.up.filter(Boolean).length;
     this.rolls.get(this.slot)!.push(felled);
     const call = this.call(first, felled, left);
-    this.result = { felled, left, call, clear: left === 0, speed: this.planned!.speed };
+    const { x, angle, speed, spin } = this.planned!;
+    const note = this.from && noteOn({ stood, left: this.up, fresh: first, met: this.met, curve: spin / LIMITS.spin });
+    this.result = { felled, left, call, note, clear: left === 0, speed };
     this.skip = false;
     this.laneSteps = 0;
     this.go('show');
-    const { x, angle, speed, spin } = this.planned!;
     // After a skip the ball may have gone, hit and been counted all at once: this one always comes last.
-    ev.push({ type: 'fx', name: 'counted' }, { type: 'toast', text: call }, {
+    ev.push({ type: 'fx', name: 'counted' }, { type: 'toast', text: call, ...(note ? { note } : {}) }, {
       type: 'thrown',
       throw: {
         slot: this.slot, ai: this.from === null, frame: this.frame + 1, ball: this.sheet()[this.frame]!.balls.length, fresh: first,

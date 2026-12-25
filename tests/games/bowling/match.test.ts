@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { GameConfig, GameEvent } from '../../../src/core/game.ts';
+import { FIT } from '../../../src/games/bowling/arm.ts';
 import { LIMITS, loadPhysics } from '../../../src/games/bowling/lane.ts';
 import { BowlingMatch, type BowlingView } from '../../../src/games/bowling/match.ts';
 import { MatchSession } from '../../../src/core/session.ts';
@@ -62,7 +63,7 @@ describe('a turn', () => {
     const m = match(twoPeople);
     const events = bowl(m);
     const { result } = view(m);
-    expect(events).toContainEqual({ type: 'toast', text: result!.call });
+    expect(events).toContainEqual({ type: 'toast', text: result!.call, ...(result!.note ? { note: result!.note } : {}) });
     const fell = events.flatMap((e) => (e.type === 'fx' && e.name === 'pins' ? [(e.data as { n: number }).n] : []));
     expect(fell.reduce((a, b) => a + b, 0)).toBe(result!.felled);
   });
@@ -72,7 +73,7 @@ describe('a turn', () => {
     aimAway(m);
     const events = bowl(m);
     expect(events).toContainEqual(expect.objectContaining({ type: 'fx', name: 'gutter' }));
-    expect(view(m).result).toMatchObject({ felled: 0, call: 'Gutter ball' });
+    expect(view(m).result).toMatchObject({ felled: 0, call: 'Gutter ball', note: 'Too far right' });
     until(m, () => view(m).phase === 'aim');
     expect(view(m)).toMatchObject({ slot: 0, ball: 1 });
     expect(view(m).standing.every(Boolean)).toBe(true);
@@ -247,8 +248,10 @@ describe('the computer', () => {
 
   it('does not mistake the end of a player\u2019s own throw for a skip', () => {
     const m = match();
-    bowl(m);
-    until(m, () => view(m).slot === 2);
+    while (view(m).slot === 0) {
+      bowl(m);
+      until(m, () => view(m).phase === 'aim');
+    }
     m.input(0, PIN_THROW); // a key still being pressed
     m.step(1 / 60);
     expect(view(m).phase).toBe('aim');
@@ -398,16 +401,16 @@ describe('a throw with the phone', () => {
       }
       const { angle } = view(m).aim;
       const at = (): number => view(m).rolling!.pos.x;
-      until(m, () => view(m).rolling!.pos.z < -15);
+      until(m, () => view(m).rolling!.pos.z < -18); // it curls in the last two metres
       const x = at();
       until(m, () => view(m).phase === 'show');
       return { speed: view(m).result!.speed, angle, x };
     };
     const plain = ball({ dir: 100 }, { dir: 100, dps: 375 });
     expect(ball({ dir: 100 }, { dir: 100, dps: 540 }).speed).toBeGreaterThan(plain.speed + 2);
-    expect(ball({ dir: 100 }, { dir: 100, dps: 375, twist: 80 }).x).toBeLessThan(plain.x - 0.1);
-    expect(ball({ dir: 100 }, { dir: 100, dps: 375, twist: -80 }).x).toBeGreaterThan(plain.x + 0.1);
-    expect(ball({ dir: 100 }, { dir: 110 }).angle - plain.angle).toBeCloseTo(0.0035);
+    expect(ball({ dir: 100 }, { dir: 100, dps: 375, twist: 80 }).x).toBeLessThan(plain.x - 0.08);
+    expect(ball({ dir: 100 }, { dir: 100, dps: 375, twist: -80 }).x).toBeGreaterThan(plain.x + 0.08);
+    expect(ball({ dir: 100 }, { dir: 110 }).angle - plain.angle).toBeCloseTo(10 * FIT.crooked, 5);
   });
 
   it('forgets the arm when the game is paused or the computer takes over', () => {

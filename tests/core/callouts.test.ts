@@ -61,6 +61,10 @@ describe('Callouts', () => {
   });
 });
 
+it('keeps the small words below a message', () => {
+  expect(new Callouts().take([{ type: 'toast', text: '8 pins', note: 'So close' }], false, true)).toEqual({ text: '8 pins', team: null, note: 'So close' });
+});
+
 it('keeps the words for the other side of a message', () => {
   const c = new Callouts();
   expect(c.take([{ type: 'toast', text: 'BLOCK! HIT NOW', team: 1, other: 'BLOCKED' }], false, false)).toEqual({ text: 'BLOCK! HIT NOW', team: 1, other: 'BLOCKED' });

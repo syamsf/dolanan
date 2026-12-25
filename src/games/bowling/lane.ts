@@ -18,10 +18,13 @@ export const PIN: readonly (readonly [y: number, r: number])[] = ([
 
 /** The physics moves in steps of this long, whatever the frame rate: only then is the same throw always the same. */
 export const STEP = 1 / 120;
-const PIN_BODY = { mass: 1.53, middle: 0.1473, tumble: 0.0145, twirl: 0.0017, bounce: 0.6, grip: 0.25, drag: 0.25 } as const;
-const BALL = { mass: 6.35, bounce: 0.55, /** how much of a full roll it has when it lands */ roll: 0.35 } as const;
-/** How well the lane grips the ball: hardly on the oil, and well on the dry part, where it then curls. */
-const GRIP = { oil: 0.035, dry: 0.24, pins: 0.2, dryFrom: -12 } as const;
+const PIN_BODY = { mass: 1.53, middle: 0.1473, tumble: 0.011, twirl: 0.0017, bounce: 0.72, grip: 0.25, drag: 0.25 } as const;
+const BALL = { mass: 6.35, bounce: 0.55, /** how much of a full roll it has when it lands */ roll: 0.5 } as const;
+/**
+ * How well the lane grips the ball: hardly on the oil, and well on the dry part, where it then curls. Late and sharply: over a
+ * longer way each small difference in the arm's speed took a curve somewhere else, and it was never worth throwing.
+ */
+export const GRIP = { oil: 0.005, dry: 0.8, pins: 0.2, dryFrom: -16 } as const;
 const STILL = { move: 0.03, turn: 0.15, steps: 30 } as const;
 /** The count is made at the latest this long after the ball got to the pins, and after it was thrown. */
 const LONGEST = { hit: 7, throw: 14 } as const;
@@ -31,7 +34,7 @@ const FALLEN = { lean: 0.75, y: -0.05 } as const;
 /** `x`: where on the foul line. `angle`: rad, + to the right. `speed`: m/s. `spin`: rad/s, + curls to the left. */
 export interface Throw { x: number; angle: number; speed: number; spin: number }
 /** What a player can do: how far from the middle, how much to a side, how fast and how much spin. */
-export const LIMITS = { x: 0.42, angle: 0.07, slowest: 4.5, fastest: 10.5, spin: 16 } as const;
+export const LIMITS = { x: 0.42, angle: 0.07, slowest: 5.5, fastest: 10.5, spin: 16 } as const;
 /** `turn`: a quaternion x, y, z, w. */
 export interface Body { pos: Vec3; turn: readonly [number, number, number, number] }
 

@@ -182,7 +182,7 @@ export type GameEvent =
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   /** `team`: whose good news it is, if anyone's. `other`: what the other team reads at a screen of its own. */
-  | { type: 'toast'; text: string; team?: 0 | 1; other?: string }
+  | { type: 'toast'; text: string; team?: 0 | 1; other?: string; /** smaller, below it */ note?: string }
   | { type: 'point'; team: 0 | 1 }
   | { type: 'match'; team: 0 | 1 }
   /** In a sport of throwing: a throw, now that it is counted. For the record only. */

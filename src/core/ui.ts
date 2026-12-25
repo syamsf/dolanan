@@ -595,9 +595,9 @@ export class Hud {
     l.style.translate = side === 'left' ? '-100% -100%' : '0 -100%';
   }
 
-  /** `team`: whose good news it is, for its colour. */
-  toast(text: string, team: 0 | 1 | null): void {
-    this.toastBox.replaceChildren(el('span', team === null ? '' : `team-${team}`, text)); // a new element, so its animation starts over
+  /** `team`: whose good news it is, for its colour. `note`: smaller, below it. */
+  toast(text: string, team: 0 | 1 | null, note?: string): void {
+    this.toastBox.replaceChildren(el('span', team === null ? '' : `team-${team}`, text), ...(note ? [el('small', '', note)] : [])); // a new element, so its animation starts over
     this.toastBox.hidden = false;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => (this.toastBox.hidden = true), TOAST_MS);
