@@ -139,3 +139,51 @@ Each stage ends with all tests passing and something the user can try.
 - Direction comes from the buttons much more than from the swing.
 - Nothing is lost when the button is let go too soon. The Switch game is stricter there.
 - The computer's averages: 95, 130 and 170.
+
+## Changed 2026-12-26: the throw
+
+The user asked for better mechanics and physics, and said to go ahead. Measured first, with a pretend player whose arm and wrist vary as in the
+21 real throws of 2026-12-24 (300 first balls each):
+
+| First ball | Strikes before | Strikes now |
+|---|---|---|
+| Never aimed | 24% | 20% |
+| Aimed, straight | 23% | 70% |
+| Aimed, curved | 15% | 58% |
+
+- **Aim counts.** The random wobble is a third of what it was, and the direction of the swing, which phones tell badly, counts for a ninth.
+- **A curve is worth throwing.** It turns in late, in the last two metres (`GRIP`), so that a small difference in the arm's speed no longer takes
+  it somewhere else. A firm twist, from 55 degrees, is always the full curve. The pins tumble a little more easily.
+- **Speed** is now 20 to 38 km/h.
+- **What to do better:** below the call stands a short note ("Too far left", "So close"), and the way a player's ball went stays on the lane while
+  they aim the next one.
+- The computer is tuned again to the same averages: 95, 130 and 169 over 80 games each.
+- A strike in about a third of the first balls, the target above, is now about two in three for someone who aims well.
+
+## Changed 2026-12-26: the hit
+
+- **Camera:** it goes down to the pins with the ball, shakes a little as the ball hits, harder for a faster one, and rises to show what is left.
+- **Shown again:** a player's strike, or a split they cleared, is shown again from behind the pins for 2.1 s (`REPLAY`). Space or another throwing
+  key ends it. The phone's Skip button is not offered, as the app calls it "The computer's turn". Never for the computer's balls.
+- **Suspense:** when one of the last two pins is about to fall, everything slows down for it, with a drum (`TENSE`). About one first ball in five.
+- **Splits** are called, and "SPLIT SPARE!" when one is cleared.
+- **Great moments** have a big yellow call, paper in the air, lights that change colour along the lanes and a fanfare: a spare a little, a strike
+  more, two or more in a row the most. Someone who asked their system for less motion gets no paper, shaking or changing lights.
+- **Sound:** the ball crashes into the pins, and pins ring like wood.
+
+## Changed 2026-12-26: the hall, and a lane with obstacles
+
+- **Polished lanes:** the hall is drawn a second time, upside down below the lanes, and they are seen through a little from above and a lot from
+  low down (`GLOSS`). Sign, lamps, windows, pins, balls and blocks are all reflected. At most about 130 draw calls, of the 450 allowed.
+- **Light:** warmer, with sun in the windows. `render/lights.ts` has all of it.
+- **The last frame:** "Last frame" is called, the hall goes dark and spotlights come on over the bowler and the pins. Not in a game of one frame.
+- **The other lanes:** those of the four figures who do not play bowl there; the balls and pins there are drawn, not worked out by the physics,
+  and have nothing to do with the match. With four players only the balls and pins are seen. They stand still for someone who asked for less motion.
+- **Obstacles** (`course.ts`), a choice in the lobby under "Lane", off by default. Ten arrangements from easy to hard, one for each frame and the
+  same for everyone in it; a game of 3 or 5 frames has some of each. Orange blocks stand, purple ones slide. They start anew with each turn and
+  are part of the physics, so that the same throw at the same moment is always the same. A ball that gets nowhere for 0.8 s is counted.
+- The camera is higher with obstacles, to see over the bowler.
+- **The computer** looks for the straight ball with the most room, for the moment its ball will get there. Its averages with obstacles, over 22
+  games each: 61, 97 and 153. No target was set for them.
+- **The record:** such a match is stored with `-special` after its mode and `special` in its rules, and the report shows it apart.
+- No new app: the phone needs to know nothing about it.

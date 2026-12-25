@@ -183,6 +183,7 @@ export class GameRenderer {
       this.keepPace();
       game.update(view.scene, dt);
       this.paintSky(game.sky);
+      this.scene.environmentIntensity = (game.sky.light?.strong ?? 1) * (game.skyLeft ?? 1);
       this.effects.update(null, dt);
       for (const p of this.panes) {
         this.aim(p, game.camera(view.scene, dt, p.view), shake);

@@ -38,6 +38,8 @@ Press Start on the title screen to reach the lobby:
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
+- **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
+- **Play** (sword duel, Solo only). One duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
@@ -96,16 +98,34 @@ In the sword duel:
 | Space | Swing along the way the sword is held; without an arrow, straight down |
 | S | Stab |
 
-Push the other one off the deck and into the water to win a round.
+Push the other one off the deck and into the water to win a round. The blow that wins the match is shown again; a swing goes on.
 
 - **Swing along their sword, not across it.** A swing across it is blocked and leaves you stunned for a moment;
   half across only glances off. On Easy and Normal a green line shows where they are open.
 - **Hold your sword across the cut that comes.** The other one winds up first, and on Easy and Normal a yellow line shows
-  how to hold it. A good block stuns them: hit then, it pushes further.
+  how to hold it. A block stuns them: hit then, it pushes further.
+- **Two blocks fill your sword.** It glows, and your next clean hit is a mighty one that sends them flying. The two bars beside
+  each name show how full a sword is. Theirs fills too: when it glows, block it. That pushes you back, but never into the water.
+- **Turn into the block at the last moment,** while the yellow line is white, for a perfect block: time slows down, and they are stunned for longer.
+- **Watch for tricks.** On Normal and Hard a cut may turn into another one on its way, or a second, quick one may follow a hit.
+- **Rest your arm.** Each swing that comes soon after the last pushes less. A pause or a block makes you fresh again.
 - **A stab** pushes far when they wind up or have no guard, but any guard stops it, and it takes longer to recover from.
 - **After 45 seconds** the deck begins to lose its outer rings.
 
 In Versus the second keyboard player swings with Enter, and both share the arrows.
+
+**The Challenge.** Six opponents come onto the deck one after the other. Knock one into the water and the next one comes; the champion has to fall twice.
+You have three hearts, and each fall costs one; then you try the same opponent again. The results show how far you got and your best so far at that
+level, which is kept in this browser.
+
+| Opponent | How they fight | What helps |
+| --- | --- | --- |
+| Bekel | Slowly | Swing along the sword |
+| Dakon | Mostly guards, and learns the swing you like best | Vary your swings; hit after a block |
+| Egrang | Slow cuts that push very far | Block: being stopped stuns this one for longer |
+| Gasing | Three quick cuts in a row, then out of breath | Stop one, or wait for the pause and hit |
+| Layang | Cuts that turn into others on their way | Turn your sword late |
+| Dalang | The champion: some of everything. After the first fall there are no lines any more, but on Easy | Read the sword |
 
 ## Demo mode
 
@@ -194,10 +214,13 @@ in Versus, and a fall is seen from the side in both halves.
 - **Skip** on the phone shows the result of the computer's turn at once.
 - **Ten-pin rules.** Two balls a frame, bonuses for strikes and spares, up to three balls in the last
   frame. Players take turns, frame by frame. The highest total wins, and equal totals share the win.
+- **Obstacles.** Pick them under Lane in the lobby. Orange blocks stand still; purple ones slide from side to side, so
+  wait for the gap. Everyone gets the same blocks in a frame. Going round one takes a turn to the side or a good moment.
+- **The last frame** is played in the spotlight.
 - **Friends.** Your phone says whose turn it is and shows your own total. If a phone drops out, the game waits
   10 seconds, then the computer bowls for that player until the phone is back.
 - **Where the ball hits decides what falls.** The pins are real physics. A steady ball at the
-  front pin is a strike about one time in three; more than about 10 cm beside it, clearly less often.
+  front pin is a strike about two times in three; more than about 10 cm beside it, clearly less often.
 - **Curves** turn late, near the pins. Start from the side and let the ball curl back into them.
 
 ### Archery
@@ -224,7 +247,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
   are, or after 5 seconds. If the sword ever points the wrong way, point it at the TV and press a volume button.
 - **Hold still to guard, swing to hit, push forward to stab.** How to get past a guard and stop a cut is under "In the sword duel"
   above; it is the same here. Lifting the sword does nothing.
-- **Do not just wave it about.** From the fourth quick swing in a row your hits lose most of their force, and the computer cuts at once.
+- **Do not just wave it about.** Each quick swing in a row pushes less than the one before, and after a few the computer cuts at once.
 - **Your phone tells you** by feel: one thud for a hit, two heavy ones when you are hit, a double click for a block, a rattle when
   yours is blocked.
 - **Two people:** pick Versus. Each sees the fight from behind their own player, in half of the screen or at a screen of their own.
@@ -435,7 +458,9 @@ npm run typecheck  # TypeScript
 npm run balance    # how often a simulated player beats the AI, in badminton or tennis (options in the script);
                    # `npm run balance -- normal recorded` plays like the first person whose matches were stored
 npm run balance:bowling -- normal 100   # the computer's average in bowling, over 100 games
+                   # add '{}' obstacles for the lane with obstacles
 npm run balance:archery -- normal       # the computer's average in archery, over 1000 games
 npm run balance:sword -- normal 600     # how often a player like the first one recorded beats the computer with a sword
+                   # add '{}' 'like the user' challenge for how far they get in the Challenge
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```

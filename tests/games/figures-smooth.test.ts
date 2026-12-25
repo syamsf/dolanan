@@ -101,7 +101,7 @@ describe('nobody jumps from one thing to another', () => {
   });
 
   it('fighter', () => {
-    const v: FighterView = { slot: 0, human: true, pos: { x: 0, y: 0, z: 1 }, way: { x: 0, y: 0.5, z: -0.8 }, guard: null, fast: 0, stab: false, stun: 0, hurt: 0, fallen: false, live: false, aimed: true };
+    const v: FighterView = { slot: 0, human: true, pos: { x: 0, y: 0, z: 1 }, way: { x: 0, y: 0.5, z: -0.8 }, guard: null, fast: 0, stab: false, stun: 0, hurt: 0, fallen: false, live: false, aimed: true, thrown: null, charge: 0 };
     const none: Around = { mood: null, edge: 0, wet: false };
     type Both = { v: FighterView; a: Around };
     const { far, where } = furthest<Both>({
@@ -113,7 +113,7 @@ describe('nobody jumps from one thing to another', () => {
   });
 
   it('nor does the hand on the sword turn over at once when the forearm comes in line with it', () => {
-    const v: FighterView = { slot: 0, human: true, pos: { x: 0, y: 0, z: 1 }, way: { x: 0, y: 0, z: -1 }, guard: null, fast: 0, stab: true, stun: 0, hurt: 0, fallen: false, live: false, aimed: true };
+    const v: FighterView = { slot: 0, human: true, pos: { x: 0, y: 0, z: 1 }, way: { x: 0, y: 0, z: -1 }, guard: null, fast: 0, stab: true, stun: 0, hurt: 0, fallen: false, live: false, aimed: true, thrown: null, charge: 0 };
     for (const mood of ['cheer', 'droop'] as const) {
       const f = new Fighter(0);
       const hand = f.group.getObjectByName('handR')!;

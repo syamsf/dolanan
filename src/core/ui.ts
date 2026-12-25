@@ -12,6 +12,7 @@ import { wordmarkHtml } from '../shared/logo.ts';
 
 const LABEL_MS = 900; // as long as its animation in style.css
 const TOAST_MS = 1500; // as long as its animation in style.css
+const NOTED_MS = 2500; // ... with advice to read below it
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -88,6 +89,7 @@ export function messageView(text: string): HTMLElement {
 
 // ---- lobby ------------------------------------------------------------------
 
+export const DIFFICULTY_NAME: Record<Difficulty, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 export const MODE_NAME: Record<Mode, string> = { solo: 'Solo', solo2: 'Solo 2v2', versus: 'Versus', doubles: 'Doubles', friends: 'Friends', calibrate: 'Calibrate' };
 
 export interface LobbyModel {
@@ -101,6 +103,8 @@ export interface LobbyModel {
   lengths: { value: number; label: string }[];
   lengthTitle?: string;
   length: number;
+  /** The other way to play it, if there is one, and whether it is chosen. */
+  special?: { title: string; off: string; on: string; chosen: boolean };
   slots: SlotCard[];
   bench: string[];
   canStart: { ok: boolean; reason?: string };
@@ -134,6 +138,7 @@ export interface LobbyHandlers {
   onDifficulty(d: Difficulty): void;
   onGame(id: string): void;
   onLength(n: number): void;
+  onSpecial(on: boolean): void;
   onScreenDelay(ms: number): void;
   onMeasure(): void;
   onStart(): void;
@@ -263,15 +268,16 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   const cards = el('div', 'slots');
   const bench = el('div', 'bench');
   const mode = segmented<Mode>('Mode', Object.entries(MODE_NAME) as [Mode, string][], h.onMode);
-  const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
+  const ai = segmented<Difficulty>('AI', Object.entries(DIFFICULTY_NAME) as [Difficulty, string][], h.onDifficulty);
   const game = el('div', 'seg-slot');
   const lengthSlot = el('div', 'seg-slot');
+  const specialSlot = el('div', 'seg-slot');
   const delay = delayField(h.onScreenDelay, [button('Measure', h.onMeasure)]);
   const start = button('Start match', h.onStart, 'btn primary big');
   const reason = el('div', 'reason');
   const hint = el('div', 'hint');
   const setup = el('div', 'setup', '', [
-    game, cards, bench, mode.node, ai.node, lengthSlot, delay.node, start, reason,
+    game, cards, bench, mode.node, ai.node, lengthSlot, specialSlot, delay.node, start, reason,
     hint,
   ]);
   const root = el('div', 'panel lobby', '', [join, setup]);
@@ -279,6 +285,8 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   let gameKey = '';
   let lengthKey = '';
   let gameSeg: ReturnType<typeof segmented<string>> | null = null;
+  let specialKey = '';
+  let specialSeg: ReturnType<typeof segmented<boolean>> | null = null;
   let lengthSeg: ReturnType<typeof segmented<number>> | null = null;
 
   function update(m: LobbyModel): void {
@@ -318,7 +326,15 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
       lengthSlot.replaceChildren(lengthSeg.node);
     }
     lengthSeg.set(m.length);
-    lengthSlot.hidden = m.mode === 'calibrate';
+    lengthSlot.hidden = m.mode === 'calibrate' || m.lengths.length === 0;
+    const nextSpecialKey = m.special ? JSON.stringify([m.special.title, m.special.off, m.special.on]) : '';
+    if (nextSpecialKey !== specialKey) {
+      specialKey = nextSpecialKey;
+      specialSeg = m.special ? segmented<boolean>(m.special.title, [[false, m.special.off], [true, m.special.on]], h.onSpecial) : null;
+      specialSlot.replaceChildren(...(specialSeg ? [specialSeg.node] : []));
+    }
+    specialSlot.hidden = !m.special || m.mode === 'calibrate';
+    if (m.special) specialSeg?.set(m.special.chosen);
     ai.node.hidden = m.mode === 'calibrate' || m.mode === 'friends'; // no AI plays there
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
     mode.show('calibrate', m.calibrate);
@@ -595,12 +611,15 @@ export class Hud {
     l.style.translate = side === 'left' ? '-100% -100%' : '0 -100%';
   }
 
-  /** `team`: whose good news it is, for its colour. */
-  toast(text: string, team: 0 | 1 | null): void {
-    this.toastBox.replaceChildren(el('span', team === null ? '' : `team-${team}`, text)); // a new element, so its animation starts over
+  /** `team`: whose good news it is, for its colour. `note`: smaller, below it. `big`: a great moment. */
+  toast(text: string, team: 0 | 1 | null, note?: string, big = false): void {
+    const noted = note !== undefined && !big;
+    this.toastBox.classList.toggle('big', big);
+    this.toastBox.classList.toggle('noted', noted);
+    this.toastBox.replaceChildren(el('span', team === null ? '' : `team-${team}`, text), ...(note ? [el('small', '', note)] : [])); // a new element, so its animation starts over
     this.toastBox.hidden = false;
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => (this.toastBox.hidden = true), TOAST_MS);
+    this.toastTimer = setTimeout(() => (this.toastBox.hidden = true), noted ? NOTED_MS : TOAST_MS);
   }
 
   clearToast(): void {

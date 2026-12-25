@@ -1,4 +1,4 @@
-import { Bone, Group, Matrix4, Object3D, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Bone, Group, Matrix4, Object3D, Skeleton, SkinnedMesh, Vector3, type Color } from 'three';
 import { PLAYER_COLORS } from '../player.ts';
 import { BODY, BONES, SIDES, armRest, palmRest, restOf, shouldersOf, signOf, type BoneName, type Side } from './bones.ts';
 import { CAST, type Kit, type Who } from './cast.ts';
@@ -19,6 +19,8 @@ export class Person {
   readonly palms: Record<Side, Object3D>;
   readonly rest: Record<BoneName | 'tail4', Vector3>;
   readonly face: Face;
+  /** The colour of their clothes. */
+  readonly dye: Color;
   readonly who: Who;
   readonly shoulders: number;
 
@@ -42,8 +44,9 @@ export class Person {
     })) as Person['palms'];
     this.group.updateMatrixWorld(true);
 
-    const { material, face } = personPaint(who, kit, PLAYER_COLORS[slot]!);
+    const { material, face, dye } = personPaint(who, kit, PLAYER_COLORS[slot]!);
     this.face = face;
+    this.dye = dye;
     const surface = surfaceOf(slot, kit);
     if (surface) {
       const mesh = new SkinnedMesh(surface, material);

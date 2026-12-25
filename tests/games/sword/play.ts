@@ -1,4 +1,4 @@
-import type { StrikeRow } from '../../../src/shared/matchData.ts';
+import { SPECIAL, type StrikeRow } from '../../../src/shared/matchData.ts';
 import { createRng } from '../../../src/core/rng.ts';
 import { StrikeRecorder } from '../../../src/core/strikeRecorder.ts';
 import { swordRules } from '../../../src/games/sword/index.ts';
@@ -8,12 +8,12 @@ import { likeTheUser } from './players.ts';
 const DT = 1 / 60;
 
 /** A match by a phone in slot 0, against the computer or, with two `phones`, another person who swings now and then. `aiFrom`: when the computer takes over from `drops`, by itself slot 0, s. */
-export function playSword(o: { seed: number; phones?: string[]; sec?: number; aiFrom?: number; drops?: 0 | 2 }) {
+export function playSword(o: { seed: number; phones?: string[]; sec?: number; aiFrom?: number; drops?: 0 | 2; special?: boolean }) {
   const people = o.phones?.length ?? 1;
   const human = (slot: number): boolean => slot === 0 || people === 2;
-  const m = swordRules.createMatch({ mode: 'singles', length: 2, controllers: { 0: 'human', 2: human(2) ? 'human' : 'ai' }, difficulty: 'normal', seed: o.seed });
+  const m = swordRules.createMatch({ mode: 'singles', length: 2, controllers: { 0: 'human', 2: human(2) ? 'human' : 'ai' }, difficulty: 'normal', seed: o.seed, ...(o.special ? { special: true } : {}) });
   const rec = new StrikeRecorder({
-    game: 'sword', mode: 'singles', length: 2, difficulty: 'normal', seed: o.seed, rules: swordRules.tuning!('normal'), screenDelayMs: 0,
+    game: 'sword', mode: `singles${o.special ? SPECIAL : ''}`, length: o.special ? 6 : 2, difficulty: 'normal', seed: o.seed, rules: swordRules.tuning!('normal', o.special), screenDelayMs: 0,
     players: [0, 2].map((slot, i) => ({ slot, kind: human(slot) ? 'phone' as const : 'ai' as const, phoneId: human(slot) ? (o.phones?.[i] ?? `phone-${slot}`) : null, name: `P${slot}`, aim: null })),
   });
   const act = likeTheUser(createRng(o.seed), 'normal');

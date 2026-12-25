@@ -48,7 +48,8 @@ export class MatchSession {
 
   /** Who won, once the match is over. */
   title(): string {
-    const { winner, winners } = this.current;
+    const { winner, winners, title } = this.current;
+    if (title !== undefined) return title;
     if (!winners && this.game.two) return `${this.playerNames().get(this.slots[winner ?? 0]!)} wins!`;
     if (!winners) return `${TEAM_NAME[winner ?? 0]} wins!`;
     if (winners.length === 1) return `${this.names.get(winners[0]!) ?? 'The computer'} wins!`;

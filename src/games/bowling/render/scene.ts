@@ -1,17 +1,25 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
+import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
 import type { GameEvent, OwnScene, SoundCue } from '../../../core/game.ts';
+import { reducedMotion } from '../../../core/motion.ts';
 import { smooth } from '../../../core/render/figure/pose.ts';
 import { canvasTexture, matte } from '../../../core/render/kit.ts';
+import { v3, type Vec3 } from '../../../core/vec.ts';
 import { PLAYER_COLORS, type Mood } from '../../../core/render/player.ts';
 import { LANE } from '../lane.ts';
 import { SWEPT, TIMES, type BowlingView } from '../match.ts';
 import { ballMesh } from './ball.ts';
 import { Bowler, RELEASE, THROW_SEC } from './bowler.ts';
 import { CLOSE_UP, LaneCamera } from './camera.ts';
+import { Blocks } from './blocks.ts';
+import { Confetti } from './confetti.ts';
 import { Guests } from './guests.ts';
-import { buildHall, HALL_SKY } from './hall.ts';
+import { buildHall, HALL_SKY, STRIPS } from './hall.ts';
 import { HALL_LIGHT } from './hallLight.ts';
+import { Lights } from './lights.ts';
+import { Neighbours } from './neighbours.ts';
 import { Pins } from './pins.ts';
+import { Replay } from './replay.ts';
+import { Trail } from './trail.ts';
 
 /** Where the others wait, in the order they will play: x, z, and their turn towards the lane. */
 const WAITING = [[2, 1.5, 0.75], [2.75, 0.9, 0.95], [-2.1, 1.3, -0.75]] as const;
@@ -25,7 +33,12 @@ const PINS_AT = new Vector3(0, 0.2, -LANE.head - 0.3);
 /** High enough to be hidden behind the wall over the pins, m. */
 const LIFT = 0.75;
 
-const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', counted: 'stopRoll', clear: 'cheer' };
+const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', counted: 'stopRoll', tense: 'tense', bump: 'bump', lastFrame: 'lights' };
+/** For a great moment: pieces of paper for a spare, a strike and more in a row, and how long the lights go round, s. */
+const PARTY = { paper: [40, 80, 120], lights: 2.6, hue: 0.9 } as const;
+/** What `clear` says: how many strikes in a row, 0 for a spare, and whether that was a split. */
+type Clear = { streak: number; split: boolean };
+const greatness = ({ streak, split }: Clear): 1 | 2 | 3 => (streak > 1 ? 3 : streak === 1 || split ? 2 : 1);
 
 class BowlingScene implements OwnScene {
   readonly root = new Group();
@@ -37,26 +50,70 @@ class BowlingScene implements OwnScene {
   private readonly twin = ballMesh(PLAYER_COLORS[0], false);
   private readonly bar = new Mesh(new BoxGeometry(2 * LANE.half + 0.35, 0.28, 0.05), matte('#ffd21f', 0.4));
   private readonly guide = guideMesh();
+  private readonly blocks = new Blocks();
+  private readonly neighbours = new Neighbours();
+  private readonly lights: Lights;
+  private readonly trail = new Trail();
+  private readonly replay = new Replay();
+  private readonly confetti = new Confetti();
+  private readonly strips: MeshBasicMaterial;
+  private readonly light = new Color(STRIPS);
+  /** How great the last thing was, how long ago, s, and whether the bowler had their paper too. */
+  private party: { great: 1 | 2 | 3; age: number; bowler: boolean } | null = null;
   private readonly lens = new LaneCamera();
   private turn = '';
 
   constructor() {
-    const { group, mirror } = buildHall();
-    mirror.add(this.pins.twin, this.twin.group);
-    this.root.add(this.guests.group);
-    this.root.add(group, this.pins.mesh, this.ball.group, this.bar, this.guide, ...this.bowlers.map((b) => b.group));
+    const { group, mirror, strips } = buildHall();
+    this.strips = strips;
+    this.lights = new Lights(group);
+    const { pins, pinTwins, balls } = this.neighbours;
+    mirror.add(this.pins.twin, this.twin.group, this.blocks.twin, pinTwins);
+    this.root.add(group, this.lights.group, this.guests.group, this.blocks.group, pins, balls, this.pins.mesh, this.ball.group, this.bar, this.guide, this.trail.mesh, this.confetti.mesh, ...this.bowlers.map((b) => b.group));
   }
+
+  /** In the last frame the windows are dark too. */
+  get skyLeft(): number { return this.lights.left; }
 
   update(view: unknown, dt: number): void {
     const v = view as BowlingView;
     const t = showTime(v);
+    this.replay.watch(v, dt);
+    // Shown again, the lane is as it was then; the bowlers and all else go on.
+    const seen: BowlingView = v.replay !== null && this.replay.ready ? { ...v, phase: 'roll', ...this.replay.at(v.replay) } : v;
     this.moveBowlers(v, t, dt);
-    this.moveMachine(v, t);
-    this.moveBall(v);
+    this.neighbours.update(dt, this.bowlers.flatMap((bowler, slot) => (v.slots.includes(slot) ? [] : [{ slot, bowler }])));
+    this.lights.update(v.frame === v.frameCount - 1 && v.frameCount > 1, dt);
+    this.blocks.update(v.course, v.phase === 'aim' ? v.t : null);
+    this.moveMachine(seen, t);
+    this.moveBall(seen);
     this.guests.update(v, t, dt);
+    this.celebrate(v, t, dt);
+    this.trail.update(v);
     this.guide.visible = v.phase === 'aim' && !v.quick;
     this.guide.position.set(v.aim.x, 0.004, -0.1);
     this.guide.rotation.y = -v.aim.angle;
+  }
+
+  private celebrate(v: BowlingView, t: number, dt: number): void {
+    this.confetti.update(dt);
+    const p = this.party;
+    if (!p) return;
+    p.age += dt;
+    if (!p.bowler && v.phase === 'show' && v.replay === null && t >= CLOSE_UP) {
+      p.bowler = true;
+      this.throwPaper(p.great, [v3(v.aim.x - 1.3, 0.9, 0.6), v3(v.aim.x + 1.1, 0.9, 0.6)], 5.2, 0.4);
+    }
+    const left = 1 - p.age / PARTY.lights;
+    if (left > 0 && !reducedMotion()) this.strips.color.setHSL(p.great === 1 ? 0.13 : (p.age * PARTY.hue) % 1, 1, 0.6).lerp(this.light, 1 - smooth(left * 2));
+    else this.strips.color.copy(this.light);
+    if (left <= 0 && p.bowler) this.party = null;
+  }
+
+  /** From both sides, up and to the middle. */
+  private throwPaper(great: 1 | 2 | 3, from: [Vec3, Vec3], up: number, away: number): void {
+    if (reducedMotion()) return;
+    from.forEach((at, i) => this.confetti.burst(at, v3(i ? -1.4 : 1.4, up, away), PARTY.paper[great - 1]! / 2));
   }
 
   private moveBowlers(v: BowlingView, shown: number, dt: number): void {
@@ -68,7 +125,7 @@ class BowlingScene implements OwnScene {
     const look = v.phase === 'show' ? PINS_AT : ball;
     this.bowlers.forEach((b, slot) => {
       const place = v.slots.indexOf(slot);
-      b.group.visible = place >= 0;
+      b.group.visible = true; // those who do not play bowl on other lanes
       if (place < 0) return;
       if (slot !== v.slot) {
         const [x, z, y] = WAITING[(place - at + v.slots.length) % v.slots.length - 1]!;
@@ -114,15 +171,29 @@ class BowlingScene implements OwnScene {
   cut(): void {
     this.lens.cut();
     this.guests.cut();
+    this.trail.clear();
+    this.replay.clear();
+    this.confetti.clear();
+    this.lights.cut();
+    this.party = null;
+    this.strips.color.copy(this.light);
     this.turn = '';
     for (const b of this.bowlers) b.reset();
   }
 
-  onEvent(): void {}
+  onEvent(e: GameEvent): void {
+    if (e.type !== 'fx') return;
+    if (e.name === 'impact') this.lens.hit((e.data as { hard: number }).hard);
+    if (e.name !== 'clear') return;
+    this.party = { great: greatness(e.data as Clear), age: 0, bowler: false };
+    this.throwPaper(this.party.great, [v3(-0.85, 0.1, -LANE.head + 0.9), v3(0.85, 0.1, -LANE.head + 0.9)], 4.6, 0.3);
+  }
 
   sound(e: GameEvent): SoundCue | null {
     if (e.type !== 'fx') return null;
     if (e.name === 'pins') return { pins: (e.data as { n: number }).n };
+    if (e.name === 'impact') return { crash: (e.data as { hard: number }).hard };
+    if (e.name === 'clear') return { fanfare: greatness(e.data as Clear) };
     return SOUNDS[e.name] ?? null;
   }
 }
@@ -133,7 +204,8 @@ const showTime = (v: BowlingView): number => (v.phase === 'show' ? (v.t * SHOW.s
 /** Everyone is glad about a strike or a spare, and at the end the winner. `shown`: how far into the show, s. */
 function moodOf(v: BowlingView, slot: number, shown: number): Mood | null {
   if (v.winners) return v.winners.includes(slot) ? 'cheer' : 'droop';
-  if (!v.result || shown < CLOSE_UP - 0.3) return null;
+  // While the hit is shown again they wait: their joy begins as the picture comes back to them.
+  if (!v.result || shown < CLOSE_UP - 0.3 || v.replay !== null) return null;
   if (v.result.clear) return 'cheer';
   return slot === v.slot && v.result.felled < POOR ? 'droop' : null;
 }

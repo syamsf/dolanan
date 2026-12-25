@@ -1,3 +1,4 @@
+import { SPECIAL } from '../src/shared/matchData.ts';
 import type { Queryable } from './db.ts';
 import { archeryComputer, archeryPart } from './report-archery.ts';
 import { bowlingComputer, bowlingPart } from './report-bowling.ts';
@@ -44,7 +45,9 @@ export async function report(db: Queryable): Promise<string> {
       : g.who === 'keyboard' ? 'Keyboard' : 'Removed phones';
     const [ai, online] = String(g.level).split(' ');
     const against = `against ${ai === 'people' ? 'people' : `${title(ai)} AI${online ? ', online' : ''}`}`;
-    const how = g.mode === 'friends' ? 'with friends' : g.mode === 'solo' || g.game === 'sword' ? against : `${g.mode === 'solo2v2' ? 'solo 2v2' : g.mode} ${against}`;
+    const mode = String(g.mode).replace(SPECIAL, '');
+    const way = mode === 'friends' ? 'with friends' : mode === 'solo' || g.game === 'sword' ? against : `${mode === 'solo2v2' ? 'solo 2v2' : mode} ${against}`;
+    const how = mode === g.mode ? way : `${way}, ${g.game === 'bowling' ? 'with obstacles' : g.game === 'sword' ? 'the challenge' : 'the special way'}`;
     out.push('', `=== ${who} \u00b7 ${title(g.game)} ${how} ===`);
     const own = g.game === 'bowling' ? bowlingPart : g.game === 'archery' ? archeryPart : g.game === 'sword' ? swordPart : null;
     if (own) {

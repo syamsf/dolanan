@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Vector3, type Object3D } from 'three';
+import { HemisphereLight, InstancedMesh, Matrix4, PerspectiveCamera, Vector3, type Object3D } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CameraPose, OwnScene, PlayerInput } from '../../../src/core/game.ts';
 import { disposeTree } from '../../../src/core/render/dispose.ts';
@@ -40,7 +40,7 @@ describe('the camera', () => {
     draw(scene, m, fps, (v, c) => {
       for (const n of [c.pos.x, c.pos.y, c.pos.z, c.look.x, c.look.y, c.look.z, c.fov]) expect(Number.isFinite(n)).toBe(true);
       if (v.phase === 'roll' && v.rolling && v.rolling.pos.y > 0 && v.rolling.pos.z > LANE.end) expect(sees(c, v.rolling.pos), `ball at ${v.rolling.pos.z}`).toBe(true);
-      if (v.phase === 'roll' && v.hit) for (const { x, z } of SPOTS) expect(sees(c, { x, y: 0.2, z })).toBe(true);
+      if (v.phase === 'roll' && v.hit && v.tense === null) for (const { x, z } of SPOTS) expect(sees(c, { x, y: 0.2, z })).toBe(true);
     }, { kind: 'throw', power, curve: 0 });
     m.dispose();
   });
@@ -61,6 +61,36 @@ describe('the camera', () => {
       expect(at.distanceTo(new Vector3(c.pos.x, c.pos.y, c.pos.z))).toBeGreaterThan(0.9);
     }, { kind: 'throw', power: 1, curve: 0 });
     m.dispose();
+  });
+
+  it('shows a strike again from behind the pins, and then the bowler', () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const scene = createBowlingScene();
+      const m = new BowlingMatch({ mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed });
+      const seen: { replay: boolean; t: number; z: number }[] = [];
+      while ((m.view.scene as BowlingView).aim.x < 0.07) {
+        m.input(0, { kind: 'aim', move: 1, turn: 0 });
+        m.step(1 / 60);
+      }
+      m.input(0, { kind: 'throw', power: 0.5, curve: 0 });
+      let v = m.view.scene as BowlingView;
+      for (let t = 0; t < 40 && (v.phase !== 'show' || v.t < 1.6); t += 1 / 30) {
+        for (const e of m.step(1 / 30)) scene.onEvent(e);
+        v = m.view.scene as BowlingView;
+        scene.update(v, 1 / 30);
+        const { pos } = scene.camera(v, 1 / 30);
+        if (v.phase === 'show') seen.push({ replay: v.replay !== null, t: v.t, z: pos.z });
+      }
+      const strike = v.result!.strike;
+      m.dispose();
+      if (!strike) continue;
+      const again = seen.filter((s) => s.replay);
+      expect(again.length).toBeGreaterThan(50);
+      for (const s of again) expect(s.z).toBeLessThan(LANE.end);
+      expect(seen.at(-1)!.z).toBeGreaterThan(-3);
+      return;
+    }
+    throw new Error('no strike');
   });
 
   it('begins the next match right behind the bowler', () => {
@@ -90,13 +120,75 @@ describe('the scene', () => {
     disposeTree(scene.root);
   }, 20_000);
 
+  it('goes dark for the last frame, slowly, and is light again for the next match', () => {
+    const scene = createBowlingScene();
+    const m = match(true);
+    const lamp = scene.root.getObjectByProperty('isHemisphereLight', true) as HemisphereLight;
+    const v = m.view.scene as BowlingView;
+    const day = lamp.intensity;
+    scene.update(v, 1 / 60);
+    expect(lamp.intensity).toBe(day);
+    scene.update({ ...v, frame: 2 }, 1 / 60);
+    expect(lamp.intensity).toBeGreaterThan(day * 0.9);
+    for (let t = 0; t < 4; t += 1 / 60) scene.update({ ...v, frame: 2 }, 1 / 60);
+    expect(lamp.intensity).toBeLessThan(day * 0.3);
+    scene.cut();
+    expect(lamp.intensity).toBe(day);
+    m.dispose();
+  });
+
+  it('has those who do not play bowl on other lanes, never on the one that is played on', () => {
+    const scene = createBowlingScene();
+    const m = match(true);
+    const neighbours = Object.values(scene).find((o) => o?.constructor?.name === 'Neighbours') as { pins: InstancedMesh; balls: InstancedMesh };
+    const at = new Matrix4();
+    const rolled = new Set<number>();
+    for (let t = 0; t < 14; t += 1 / 30) {
+      scene.update(m.view.scene, 1 / 30);
+      for (let i = 0; i < 3; i++) {
+        neighbours.balls.getMatrixAt(i, at);
+        const p = new Vector3().setFromMatrixPosition(at);
+        if (p.z === 0 && p.x === 0) continue;
+        rolled.add(i);
+        expect(Math.abs(p.x)).toBeGreaterThan(LANE.half + LANE.gutter);
+      }
+      for (let i = 0; i < 30; i++) {
+        neighbours.pins.getMatrixAt(i, at);
+        expect(at.elements.every(Number.isFinite)).toBe(true);
+      }
+    }
+    expect(rolled.size).toBe(3);
+    m.dispose();
+  });
+
+  it('puts up the blocks of the frame, and takes them away for a match without', () => {
+    const scene = createBowlingScene();
+    const m = match(true);
+    const v = m.view.scene as BowlingView;
+    const count = (): number => { let n = 0; scene.root.traverse(() => { n++; }); return n; };
+    scene.update(v, 1 / 60);
+    const none = count();
+    scene.update({ ...v, course: { no: 0, t: 1 } }, 1 / 60);
+    expect(count()).toBe(none + 4); // two, and their reflections
+    scene.update({ ...v, course: { no: 5, t: 1 } }, 1 / 60);
+    expect(count()).toBe(none + 6); // and a groove for each
+    scene.update(v, 1 / 60);
+    expect(count()).toBe(none);
+    m.dispose();
+  });
+
   it('has a sound for the roll, the gutter, the pins and a strike', () => {
     const scene = createBowlingScene();
     expect(scene.sound({ type: 'fx', name: 'release' })).toBe('roll');
     expect(scene.sound({ type: 'fx', name: 'gutter' })).toBe('gutter');
     expect(scene.sound({ type: 'fx', name: 'pins', data: { n: 4 } })).toEqual({ pins: 4 });
     expect(scene.sound({ type: 'fx', name: 'counted' })).toBe('stopRoll');
-    expect(scene.sound({ type: 'fx', name: 'clear' })).toBe('cheer');
+    expect(scene.sound({ type: 'fx', name: 'impact', data: { hard: 0.4 } })).toEqual({ crash: 0.4 });
+    expect(scene.sound({ type: 'fx', name: 'tense' })).toBe('tense');
+    expect(scene.sound({ type: 'fx', name: 'bump' })).toBe('bump');
+    expect(scene.sound({ type: 'fx', name: 'lastFrame' })).toBe('lights');
+    const clear = (streak: number, split = false): unknown => scene.sound({ type: 'fx', name: 'clear', data: { streak, split } });
+    expect([clear(0), clear(1), clear(0, true), clear(2)]).toEqual([{ fanfare: 1 }, { fanfare: 2 }, { fanfare: 2 }, { fanfare: 3 }]);
     expect(scene.sound({ type: 'toast', text: '7 pins' })).toBeNull();
   });
 });

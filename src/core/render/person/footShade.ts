@@ -29,15 +29,16 @@ export class FootShade {
 
   set visible(on: boolean) { for (const p of this.patches) p.visible = on; }
 
-  show(p: Channels): void {
+  /** `over`: how high above the floor the whole person is. */
+  show(p: Channels, over = 0): void {
     const [right, left, body] = this.patches as [FootShade['patches'][0], FootShade['patches'][0], FootShade['patches'][0]];
     for (const [m, x, y, z, turn] of [[right, p.Rx, p.Ry, p.Rz, p.Rw], [left, p.Lx, p.Ly, p.Lz, p.Lw]] as const) {
-      m.position.set(x, 0.005, z - 0.04);
+      m.position.set(x, 0.005 - over, z - 0.04);
       m.rotation.y = turn;
-      m.material.opacity = 0.8 * (1 - smooth(0, 0.16, y));
-      m.scale.setScalar(1 + y * 2);
+      m.material.opacity = 0.8 * (1 - smooth(0, 0.16, y + over));
+      m.scale.setScalar(1 + (y + over) * 2);
     }
-    body.position.set(p.hx, 0.004, p.hz);
-    body.material.opacity = 0.42 * (1 - smooth(0, 0.6, p.hy));
+    body.position.set(p.hx, 0.004 - over, p.hz);
+    body.material.opacity = 0.42 * (1 - smooth(0, 0.6, p.hy + over));
   }
 }

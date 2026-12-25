@@ -2,7 +2,7 @@ import type { HostToPhone, ServerToHost } from '../shared/protocol.ts';
 import { aimText } from './aim.ts';
 import type { CalibrationRun } from './calibration.ts';
 import { FULL_VIEW, sideOf, type View } from './follow.ts';
-import { TEAM_NAME, type GameConfig, type GameRules } from './game.ts';
+import { TEAM_NAME, type Game, type GameConfig, type GameRules } from './game.ts';
 import type { Lobby, LobbyPlayer, Mode } from './lobby.ts';
 import { KEYBOARD_PREFIX } from './net.ts';
 import type { CalibrationModel } from './ui.ts';
@@ -33,7 +33,15 @@ export function latencyColor(rttMs: number | null): LatencyColor {
   return rttMs < 60 ? 'green' : rttMs < 150 ? 'yellow' : 'red';
 }
 
-export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number): GameConfig {
+/** Whether the sport's other way to play it can be chosen now, and whether it is. */
+export function specialNow({ mode, special }: Pick<Lobby, 'mode' | 'special'>, way: Game['special']): { offered: boolean; on: boolean } {
+  const offered = way !== undefined && (!way.solo || mode === 'solo');
+  return { offered, on: offered && special };
+}
+
+/** `way`: Game.special. */
+export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number, way?: Game['special']): GameConfig {
+  const { on } = specialNow(lobby, way);
   const controllers: Record<number, 'human' | 'ai'> = {};
   const pair = lobby.mode === 'solo2';
   const friends = lobby.mode === 'friends';
@@ -42,7 +50,8 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
     mode: lobby.mode === 'doubles' || pair || friends ? 'doubles' : 'singles',
     ...(pair ? { pair } : {}),
     ...(friends ? { slots: lobby.activeSlots() } : {}),
-    length: lobby.length,
+    length: on ? way?.length ?? lobby.length : lobby.length,
+    ...(on ? { special: true } : {}),
     controllers,
     difficulty: lobby.difficulty,
     seed,

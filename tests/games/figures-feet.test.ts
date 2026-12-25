@@ -100,7 +100,7 @@ describe('feet stand where they are', () => {
     for (const side of [0, 1] as const) {
       const f = new Fighter(side);
       const w = new Watch(f.group);
-      const v: FighterView = { slot: side * 2, human: true, pos: { x: 0, y: 0, z: 1 }, way: { x: 0, y: 0.5, z: -0.8 }, guard: null, fast: 0, stab: false, stun: 0, hurt: 0, fallen: false, live: true, aimed: true };
+      const v: FighterView = { slot: side * 2, human: true, pos: { x: 0, y: 0, z: 1 }, way: { x: 0, y: 0.5, z: -0.8 }, guard: null, fast: 0, stab: false, stun: 0, hurt: 0, fallen: false, live: true, aimed: true, thrown: null, charge: 0 };
       let z = 1;
       for (let t = 0; t < 6; t += 1 / 60) {
         if (Math.abs(t - 2) < 0.005) f.jolt(1);
@@ -130,7 +130,7 @@ describe('a throw that comes early', () => {
   });
 });
 
-const STILL: FighterView = { slot: 0, human: true, pos: { x: 0, y: 0, z: 1 }, way: { x: 0, y: 0.5, z: -0.8 }, guard: null, fast: 0, stab: false, stun: 0, hurt: 0, fallen: false, live: true, aimed: true };
+const STILL: FighterView = { slot: 0, human: true, pos: { x: 0, y: 0, z: 1 }, way: { x: 0, y: 0.5, z: -0.8 }, guard: null, fast: 0, stab: false, stun: 0, hurt: 0, fallen: false, live: true, aimed: true, thrown: null, charge: 0 };
 const NOTHING = { mood: null, edge: 0, wet: false };
 
 describe('a hit that sends them back', () => {

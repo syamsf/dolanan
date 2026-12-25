@@ -75,6 +75,8 @@ export class Mover {
   readonly hand: Record<Side, Quaternion> = { R: new Quaternion(), L: new Quaternion() };
   readonly chest = { at: new Vector3(), turn: new Quaternion() };
   readonly shade: FootShade;
+  /** How high above the floor the whole person is, for the shade they throw on it. */
+  over = 0;
   private readonly fore: Record<Side, Vector3> = { R: new Vector3(0, -1, 0), L: new Vector3(0, -1, 0) };
   private readonly loose: Loose;
   /** Per arm: how firm its hold was, the arm as it was shown last, and what is left of the difference since the hold changed. */
@@ -138,7 +140,7 @@ export class Mover {
     for (const S of order) this.arm(S, p, holds[S], dt);
     for (const S of SIDES) this.leg(S, p);
     this.loose.update(dt);
-    this.shade.show(p);
+    this.shade.show(p, this.over);
     this.look(p);
   }
 

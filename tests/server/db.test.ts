@@ -11,6 +11,7 @@ import { play } from '../games/play.ts';
 import { MATCH_ID, head, record, save, shot, strike, thrown } from '../shared/matchData.ts';
 import { PLAIN, playArchery, seedOf } from '../games/archery/play.ts';
 import { playBowling } from '../games/bowling/play.ts';
+import { RIVALS } from '../../src/games/sword/challenge.ts';
 import { playSword } from '../games/sword/play.ts';
 import { loadPhysics } from '../../src/games/bowling/lane.ts';
 import type { SaveMatch } from '../../src/shared/matchData.ts';
@@ -414,6 +415,9 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     const theirs = alone.flatMap((g) => g.strikes).filter((s) => s.slot === 2);
     expect(shares(mine, 'Swings they stopped')).toEqual([[count(theirs, 'blocked', 'clash'), theirs.length]]);
 
+    expect(shares(mine, 'With a full sword')).toEqual([[cuts.filter((s) => s.full_sword).length, cuts.length]]);
+    expect(shares(mine, '  at the last moment')).toEqual([[theirs.filter((s) => s.timely).length, theirs.length]]);
+
     const kim = text.slice(text.indexOf('ID bbbb2222')).split('\n=== ')[0]!;
     const hers = both.strikes.filter((s) => s.slot === 2 && s.kind === 'cut');
     expect(shares(kim, 'Swings that hit')).toEqual([[count(hers, 'hit', 'counter'), hers.length]]);
@@ -425,6 +429,25 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     const computer = text.slice(text.indexOf('The computer with a sword'));
     expect(shares(computer, 'Won')).toEqual([[3 - won, 3]]);
     expect(shares(computer, 'Its cuts stopped')).toEqual([[count(theirs, 'blocked', 'clash'), theirs.length]]);
+  }, 60_000);
+
+  it('reports on the challenge by itself: how far they got, and who stopped them', async () => {
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }]]);
+    const runs = [21, 22, 23].map((seed) => playSword({ seed, phones: ['aaaa1111'], special: true, sec: 900 }));
+    for (const [i, g] of runs.entries()) {
+      expect(g.head).toMatchObject({ ended: 'finished', mode: 'singles-special' });
+      for (const strikes of g.rounds) await store.saveMatch({ id: id(i + 1), age: 60, head: g.head, record: { strikes } }, seen, 'v1');
+      await store.saveMatch({ id: id(i + 1), age: 60, head: g.head }, seen, 'v1');
+    }
+    const text = await report(pool);
+    if (process.env.SHOW_REPORT) writeFileSync(`${process.env.SHOW_REPORT}.challenge`, text);
+    expect(text.match(/^=== .*$/gm)).toEqual(['=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Sword against Normal AI, the challenge ===']); // and not in the computer's share
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
+    const beaten = runs.map((g) => g.view.progress!.done);
+    expect(text).toContain(`${(beaten.reduce((a, b) => a + b, 0) / 3).toFixed(1)} of 6, the most ${Math.max(...beaten)}`);
+    const stopped = beaten.filter((b) => b < 6);
+    for (const b of new Set(stopped)) expect(shares(text, `  stopped by ${RIVALS[b]!.name}`)).toEqual([[stopped.filter((x) => x === b).length, 3]]);
   }, 60_000);
 
   it('takes arrows from before the hedge and the balloons along, and still reports on them', async () => {
@@ -509,6 +532,25 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
 
     const lee = text.slice(text.indexOf('ID cccc3333')).split('\n=== ')[0]!;
     expect(lee).toMatch(new RegExp(`games won +\\d+% \\(${three.head.winner === 3 ? 1 : 0} of 2.*, 1 drawn`));
+  }, 60_000);
+
+  it('reports on bowling with obstacles apart from the usual game', async () => {
+    await loadPhysics();
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }]]);
+    for (const [i, special] of [false, true].entries()) {
+      const g = playBowling({ seed: 5, phones: ['aaaa1111'], special });
+      for (const t of g.throws) await store.saveMatch({ id: id(i), age: 60, head: g.head, record: { throw: t } }, seen, 'v1');
+      await store.saveMatch({ id: id(i), age: 60, head: g.head }, seen, 'v1');
+    }
+    const text = await report(pool);
+    expect(text.match(/^=== .*$/gm)!.sort()).toEqual([
+      '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Bowling against Normal AI ===', '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Bowling against Normal AI, with obstacles ===',
+      '=== The computer at bowling ===',
+    ]);
+    expect(text.match(/Normal, 3 frames( with obstacles)?, settings/g)!.sort()).toEqual(['Normal, 3 frames with obstacles, settings', 'Normal, 3 frames, settings']);
+    expect(text.match(/two in three/g)).toHaveLength(1);
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
   }, 60_000);
 
   it('reports on archery: alone, with friends, and the computer', async () => {

@@ -11,8 +11,10 @@ export function crowdGain(rally: number): number {
 
 /** A ball rolling down a lane: it swells as it goes, and dies away if nothing stops it. */
 const ROLL = { sec: 4, gain: 0.5 } as const;
-/** Pins falling: that many clacks, this far apart, s. */
-const PINS = { apart: 0.028, gain: 0.5 } as const;
+/** Pins falling: that many clacks, this far apart, s. `wood`: what a hollow pin rings at, Hz. */
+const PINS = { apart: 0.034, gain: 0.5, wood: [720, 1150] } as const;
+/** Something great: the notes of a chord one after the other, Hz, and the last ones together. */
+const FANFARE = { notes: [523, 659, 784, 1047, 1319], apart: 0.09, gain: 0.16 } as const;
 
 /** Synthesized sound effects. Every method is a no-op until unlock() runs in a user gesture. */
 export class Sfx {
@@ -60,6 +62,8 @@ export class Sfx {
   cue(c: SoundCue): void {
     if (typeof c === 'string') this[c]();
     else if ('pins' in c) this.pins(c.pins);
+    else if ('crash' in c) this.crash(c.crash);
+    else if ('fanfare' in c) this.fanfare(c.fanfare);
     else this.whoosh(c.whoosh);
   }
 
@@ -98,7 +102,75 @@ export class Sfx {
       const loud = PINS.gain / Math.sqrt(n);
       const g = this.envelope(t, [[0, loud], [0.05, loud * 0.25], [0.13, 0]]);
       this.noiseThrough(g, { type: 'bandpass', freq: 900 + Math.random() * 900, q: 5 }, t, 0.13);
+      const [low, high] = PINS.wood;
+      const wood = low + Math.random() * (high - low);
+      this.tone(wood, t, 0.11, loud * 0.4, 'triangle');
+      this.tone(wood * 2.7, t, 0.05, loud * 0.16, 'sine');
     }
+  }
+
+  /** The ball goes into the pins, so hard, 0 to 1. */
+  private crash(hard: number): void {
+    const k = Math.min(1, Math.max(0, hard));
+    this.stopRoll();
+    this.thump(84, 0.26, 0.6 + 0.35 * k);
+    this.noise(0.1 + 0.06 * k, 0.3 + 0.25 * k, { type: 'bandpass', freq: 1700 });
+    this.noise(0.05, 0.22 + 0.2 * k, { type: 'highpass', freq: 3200 });
+  }
+
+  /** A ball against a wooden block. */
+  bump(): void {
+    this.stopRoll();
+    this.thump(140, 0.16, 0.9);
+    this.noise(0.08, 0.45, { type: 'bandpass', freq: 700 });
+  }
+
+  /** The lamps of a hall go out, and one comes on: two heavy switches. */
+  lights(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    for (const [at, hz] of [[0, 110], [0.42, 160]] as const) {
+      const t = ctx.currentTime + at;
+      this.tone(hz, t, 0.2, 0.4, 'triangle');
+      this.noiseThrough(this.envelope(t, [[0, 0.35], [0.07, 0]]), { type: 'bandpass', freq: 1500 }, t, 0.07);
+    }
+  }
+
+  /** Will it fall? A drum that beats faster and faster. */
+  tense(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    for (let i = 0, at = 0; i < 12; i++, at += 0.17 - i * 0.009) {
+      const t = ctx.currentTime + at;
+      this.noiseThrough(this.envelope(t, [[0, 0.1 + i * 0.012], [0.09, 0]]), { type: 'lowpass', freq: 420 }, t, 0.09);
+    }
+  }
+
+  /** `k`: 1 for a spare, 2 for a strike, 3 for more of them in a row. */
+  private fanfare(k: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.cheer();
+    if (k >= 2) this.cheerAgain(ctx.currentTime + 0.5);
+    const n = Math.min(FANFARE.notes.length, 2 + Math.round(k));
+    const { apart, gain } = FANFARE;
+    FANFARE.notes.slice(0, n).forEach((hz, i) => {
+      const end = i >= n - 3;
+      this.tone(hz, ctx.currentTime + i * apart, end ? 0.75 : 0.16, gain * (end ? 0.8 : 1), 'triangle');
+    });
+  }
+
+  private cheerAgain(t: number): void {
+    this.noiseThrough(this.envelope(t, [[0, 0], [0.5, 0.24], [1.7, 0]]), { type: 'bandpass', freq: 1350, q: 0.6 }, t, 1.7);
+  }
+
+  private tone(hz: number, t: number, sec: number, gain: number, type: OscillatorType): void {
+    const osc = this.ctx!.createOscillator();
+    osc.type = type;
+    osc.frequency.value = hz;
+    osc.connect(this.envelope(t, [[0, 0], [0.004, gain], [sec * 0.3, gain * 0.45], [sec, 0]]));
+    osc.start(t);
+    osc.stop(t + sec);
   }
 
   creak(): void {

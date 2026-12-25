@@ -31,6 +31,8 @@ export interface GameConfig {
   screenDelay?: number;
   /** Someone's first match in a sport that begins more gently then. */
   gentle?: boolean;
+  /** The sport's other way to play it (Game.special). */
+  special?: boolean;
   /** Told what happens, for the record; it never changes the match. */
   log?: MatchLog;
 }
@@ -123,6 +125,10 @@ export interface GameView {
   hudScore: HudScore;
   /** Results screen score. */
   resultLabel: string;
+  /** What the results screen says of the winner, where it is not just who that is. */
+  title?: string;
+  /** How far a single player got, for their best so far. */
+  progress?: { done: number; of: number };
   winner: 0 | 1 | null;
   /** In a sport played each for themselves, who won: several after a draw. `winner` then only says that it is over. */
   winners?: readonly number[];
@@ -171,11 +177,11 @@ export interface ArrowFacts {
 /**
  * A swing or stab and what came of it. `round` counts from 1; `clock`: s into it; `line` and `guard`: degrees, as the one who swings sees them,
  * `guard` null when there was none; `strength`: 0..1; `push`: how far it pushed, m, and `edge`: how much deck was left behind the other one before;
- * `wild`: one too many at once; `ageSec`: how late it, or for the computer the news of its rival's guard, came.
+ * `wild`: one too many at once; `full`: with a full sword; `timely`: blocked by a guard that got there at the last moment; `ageSec`: how late it, or for the computer the news of its rival's guard, came.
  */
 export interface StrikeFacts {
   slot: number; ai: boolean; round: number; clock: number; stab: boolean; line: number; strength: number; guard: number | null;
-  came: 'hit' | 'counter' | 'glance' | 'blocked' | 'clash'; push: number; edge: number; wild: boolean; ageSec: number;
+  came: 'hit' | 'counter' | 'glance' | 'blocked' | 'clash'; push: number; edge: number; wild: boolean; full: boolean; timely: boolean; ageSec: number;
 }
 
 export type GameEvent =
@@ -183,7 +189,7 @@ export type GameEvent =
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   /** `team`: whose good news it is, if anyone's. `other`: what the other team reads at a screen of its own. */
-  | { type: 'toast'; text: string; team?: 0 | 1; other?: string }
+  | { type: 'toast'; text: string; team?: 0 | 1; other?: string; /** smaller, below it */ note?: string; /** a great moment */ big?: boolean }
   | { type: 'point'; team: 0 | 1 }
   | { type: 'match'; team: 0 | 1 }
   /** In a sport of throwing: a throw, now that it is counted. For the record only. */
@@ -208,8 +214,8 @@ export interface GameMatch {
   dispose?(): void;
 }
 
-/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits, `rustle`: ... a hedge, `pop`: ... a balloon. `foam`: a soft sword on a player, `clack`: on another one; `whoosh`: it swings, so fast (0..1). */
-export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'rustle' | 'pop' | 'foam' | 'clack' | 'splash' | { pins: number } | { whoosh: number };
+/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits, `rustle`: ... a hedge, `pop`: ... a balloon. `foam`: a soft sword on a player, `clack`: on another one; `whoosh`: it swings, so fast (0..1). `crash`: a ball into pins, so hard (0..1); `tense`: will it fall?; `fanfare`: something great, from 1 to 3. */
+export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'rustle' | 'pop' | 'foam' | 'clack' | 'splash' | 'tense' | 'bump' | 'lights' | { pins: number } | { whoosh: number } | { crash: number } | { fanfare: number };
 
 /** The colour far away, and how far off things start and finish fading into it, m. `light`: what comes from it from all round, for a scene that wants that. */
 export interface Sky { background: string; fogNear: number; fogFar: number; light?: SkyLight }
@@ -250,6 +256,8 @@ export interface CourtScene extends Scenery {
 export interface OwnScene extends Scenery {
   /** Every sky it will ever have, if there are several: their light is made before the first picture. */
   readonly skies?: readonly Sky[];
+  /** How much of the light of its sky there is now, 0..1; all of it when it does not say. */
+  readonly skyLeft?: number;
   /** It can be seen from each side, and from both at once; without, it is always one whole picture. */
   readonly sides?: true;
   /** `at`: the picture it is for, in a scene with `sides`: asked for once a frame, just before that picture is drawn. */
@@ -269,6 +277,8 @@ export interface Game {
   lengths: { value: number; label: string }[];
   defaultLength: number;
   lengthTitle?: string;
+  /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `solo`: only for one player; `length`: it always has this one. */
+  special?: { title: string; off: string; on: string; solo?: true; length?: number };
   serve: 'toss' | 'swing';
   createMatch(cfg: GameConfig): GameMatch;
   createScene(): GameScene;
@@ -279,8 +289,8 @@ export interface Game {
   dropShot?: true;
   /** One person can play for a whole pair against two AI players. */
   soloPair?: true;
-  /** The AI settings and tuning numbers a match at this level is played with, for the record. */
-  tuning?: (d: Difficulty) => unknown;
+  /** The AI settings and tuning numbers a match at this level is played with, for the record; `special`: played the other way. */
+  tuning?: (d: Difficulty, special?: boolean) => unknown;
   /** To be done before the first match and scene, for a sport that needs something big. */
   load?: () => Promise<void>;
   /** Aimed and thrown, with the phone's buttons for that (LaneInput), not swung at. */

@@ -21,4 +21,8 @@ describe('the computer with a sword', () => {
   it.each(Object.keys(TRICKS))('is not beaten on Normal by someone who %s', (trick) => {
     expect(wins(TRICKS[trick]!, 'normal', 40).share).toBeLessThan(0.45);
   }, 20_000);
+
+  it.each(Object.keys(TRICKS))('is not beaten on Hard more often than by the pretend player, by someone who %s', (trick) => {
+    expect(wins(TRICKS[trick]!, 'hard', 60).share).toBeLessThan(0.2);
+  }, 20_000);
 });

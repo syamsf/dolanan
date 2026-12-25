@@ -2,21 +2,22 @@ import type { GameConfig, GameEvent } from '../../../src/core/game.ts';
 import { ThrowRecorder } from '../../../src/core/throwRecorder.ts';
 import { bowlingRules } from '../../../src/games/bowling/index.ts';
 import { BowlingMatch } from '../../../src/games/bowling/match.ts';
-import type { ThrowRow } from '../../../src/shared/matchData.ts';
+import { SPECIAL, type ThrowRow } from '../../../src/shared/matchData.ts';
 
 const DT = 1 / 60;
 
 /** A game of three frames, thrown with a phone: in slot 0 against the computer, or by everyone in `slots`. */
-export function playBowling(o: { seed: number; slots?: number[]; record?: boolean; gutters?: boolean; sec?: number; phones?: string[] }) {
+export function playBowling(o: { seed: number; slots?: number[]; record?: boolean; gutters?: boolean; sec?: number; phones?: string[]; special?: boolean }) {
   const slots = o.slots ?? [0, 2];
   const friends = o.slots !== undefined;
   const human = (s: number): boolean => friends || s === 0;
   const cfg: GameConfig = {
     mode: friends ? 'doubles' : 'singles', ...(friends ? { slots } : {}), length: 3, difficulty: 'normal', seed: o.seed,
+    ...(o.special ? { special: true } : {}),
     controllers: Object.fromEntries(slots.map((s) => [s, human(s) ? 'human' : 'ai'])),
   };
   const rec = new ThrowRecorder({
-    game: 'bowling', mode: friends ? 'friends' : 'solo', length: 3, difficulty: 'normal', seed: o.seed, rules: bowlingRules.tuning!('normal'), screenDelayMs: 0, each: true,
+    game: 'bowling', mode: `${friends ? 'friends' : 'solo'}${o.special ? SPECIAL : ''}`, length: 3, difficulty: 'normal', seed: o.seed, rules: bowlingRules.tuning!('normal'), screenDelayMs: 0, each: true,
     players: slots.map((slot, i) => ({ slot, kind: human(slot) ? 'phone' as const : 'ai' as const, phoneId: human(slot) ? (o.phones?.[i] ?? `phone-${slot}`) : null, name: `P${slot}`, aim: null })),
   });
   const m = new BowlingMatch(cfg);

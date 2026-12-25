@@ -9,6 +9,9 @@ interface Values { int: number; num: number; bool: boolean; word: string; text: 
 type Value<T> = T extends `${infer B extends ColType}?` ? Values[B] | null : T extends ColType ? Values[T] : never;
 export type Row<C extends Columns> = { -readonly [K in keyof C]: Value<C[K]> };
 
+/** After the mode of a match played the sport's other way (Game.special), so that reports keep it apart. */
+export const SPECIAL = '-special';
+
 export const MATCH = {
   /** finished, or cut off (the page was closed) */
   ended: 'word', seconds: 'num', game: 'word', mode: 'word', length: 'int', difficulty: 'word', seed: 'num',
@@ -99,6 +102,8 @@ export const STRIKE = {
   /** hit, counter, glance, blocked or clash */ came: 'word', /** 0 to 1 */ strength: 'num', push_m: 'num', /** the deck behind the other one before that */ edge_m: 'num',
   /** one of too many at once */ wild: 'bool',
   /** how late it came, or for the computer's the news of the other one's guard */ delay_ms: 'num?',
+  /** With a sword filled by blocks, and blocked by a guard that got there at the last moment; null before 2026-12-26. */
+  full_sword: 'bool?', timely: 'bool?',
 } as const satisfies Columns;
 
 export type MatchHead = Row<typeof MATCH> & { players: Row<typeof PLAYER>[] };

@@ -1,4 +1,4 @@
-import { Group, Object3D, Quaternion, Vector3 } from 'three';
+import { Group, Object3D, Quaternion, Vector3, type Color } from 'three';
 import { BODY } from '../../../core/render/person/bones.ts';
 import { busy, glad, sad } from '../../../core/render/person/acts.ts';
 import { alive, STAND, type Channels, type Part } from '../../../core/render/person/channels.ts';
@@ -18,6 +18,9 @@ const RATE = 14;
 /** The left hand holds the sword this much nearer to its end, m. */
 const SECOND = 0.115;
 const ease = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
+
+/** In a hop: how far the feet are drawn up, and how high the hop is by then, m. */
+const HOP = { lift: 0.13, full: 0.22 } as const;
 
 /** `edge`: how close to the edge of the deck, 0..1. `wet`: in the water, having come up again. */
 export interface Around { mood: Mood | null; edge: number; wet: boolean }
@@ -83,6 +86,9 @@ export class Fighter {
     this.along.copy(this.blade);
   }
 
+  /** The colour of the helmet and the vest. */
+  get dye(): Color { return this.person.dye; }
+
   /** Swords met, or one got through: the body gives way, though the sword is where the hand has it. */
   jolt(strength: number): void { this.give.speed += 7 * strength; }
 
@@ -127,7 +133,15 @@ export class Fighter {
     p.nbend += 0.35 * give;
     p.hz -= 0.05 * give;
     p.hy -= 0.2 * Math.abs(give);
-    const place = { x: group.position.x, z: group.position.z, turn: group.rotation.y, tall: person.who.tall };
+    const place = { x: group.position.x, z: group.position.z, turn: group.rotation.y, tall: person.who.tall * group.scale.x };
+    mover.over = at.y / place.tall;
+    if (!v.fallen && at.y > 0) { // hopping onto the deck: the feet go along, drawn up a little
+      const up = HOP.lift * smooth(0, HOP.full, at.y);
+      p.Ry += up;
+      p.Ly += up * 0.7;
+      p.Rh += up * 3;
+      p.Lh += up * 3;
+    }
     if (v.fallen) this.feet.follow(p, place, dt);
     else this.feet.step(p, place, dt);
     mover.trunk(p);

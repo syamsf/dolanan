@@ -1,3 +1,4 @@
+import { SPECIAL } from '../src/shared/matchData.ts';
 import { connection, median, ownRows, results } from './report-each.ts';
 import { ENOUGH, n, share, title, type Lines } from './share.ts';
 
@@ -21,7 +22,7 @@ export async function bowlingPart(lines: Lines, key: unknown[]): Promise<void> {
     line('No throws yet', '');
     return;
   }
-  line('Strikes', `${share(p!.strikes, p!.firsts)}; the aim is a third for someone who aims well`);
+  line('Strikes', `${share(p!.strikes, p!.firsts)}${String(key[2]).endsWith(SPECIAL) ? '' : '; someone who aims well gets about two in three'}`);
   line('Spares', share(p!.spares, p!.seconds));
   line('First ball', `${p!.pins} pins on average`);
   line('Gutter balls', share(p!.gutters, p!.n));
@@ -59,18 +60,18 @@ export async function bowlingPart(lines: Lines, key: unknown[]): Promise<void> {
 /** How the computer bowls, to compare with what it was tuned to in simulation. */
 export async function bowlingComputer({ all, head, line }: Lines, begin: (text: string) => void): Promise<void> {
   const games = await all(
-    `SELECT m.difficulty, m.length, left(md5(m.rules::text), 6) AS rules_id, count(*) AS games, round(avg(p.total)) AS mean, sum(t.firsts) AS firsts, sum(t.strikes) AS strikes,
+    `SELECT m.difficulty, m.length, left(md5(m.rules::text), 6) AS rules_id, m.mode LIKE '%${SPECIAL}' AS special, count(*) AS games, round(avg(p.total)) AS mean, sum(t.firsts) AS firsts, sum(t.strikes) AS strikes,
             sum(t.seconds) AS seconds, sum(t.spares) AS spares
      FROM match_players p JOIN matches m ON m.id = p.match_id
      CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE fresh) AS firsts, count(*) FILTER (WHERE fresh AND ${CLEARED}) AS strikes, count(*) FILTER (WHERE NOT fresh) AS seconds,
                                 count(*) FILTER (WHERE NOT fresh AND ${CLEARED}) AS spares FROM throws WHERE match_id = p.match_id AND slot = p.slot) t
-     WHERE m.game = 'bowling' AND p.kind = 'ai' AND m.ended = 'finished' AND m.online IS NOT TRUE GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
+     WHERE m.game = 'bowling' AND p.kind = 'ai' AND m.ended = 'finished' AND m.online IS NOT TRUE GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3`,
   );
   if (games.length === 0) return;
   begin('The computer at bowling');
   for (const g of games) {
-    head(`${title(g.difficulty)}, ${g.length} frames, settings ${g.rules_id}`);
-    line('Average', `${g.mean} over ${g.games} ${n(g.games) === 1 ? 'game' : 'games'}${n(g.length) === 10 ? '; tuned to about 95, 130 and 170 for Easy, Normal and Hard' : ''}`);
+    head(`${title(g.difficulty)}, ${g.length} frames${g.special ? ' with obstacles' : ''}, settings ${g.rules_id}`);
+    line('Average', `${g.mean} over ${g.games} ${n(g.games) === 1 ? 'game' : 'games'}${n(g.length) === 10 && !g.special ? '; tuned to about 95, 130 and 170 for Easy, Normal and Hard' : ''}`);
     line('Strikes', share(g.strikes, g.firsts));
     line('Spares', share(g.spares, g.seconds));
   }

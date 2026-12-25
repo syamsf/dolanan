@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BladeInput, GameConfig, GameEvent, StrikeFacts, SwordInput } from '../../../src/core/game.ts';
+import type { Skill } from '../../../src/games/sword/ai.ts';
 import { SwordMatch, type SwordView } from '../../../src/games/sword/match.ts';
 import { DECK, facing, STUN, TIMES } from '../../../src/games/sword/rules.ts';
 
@@ -31,6 +32,9 @@ class Duel {
 
   constructor(cfg: Partial<GameConfig> = {}, public late = 0.04) {
     this.m = new SwordMatch({ mode: 'singles', length: 2, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 3, ...cfg });
+    // Here a cut is one cut, that lands when it said it would.
+    const { skill } = this.m as unknown as { skill: Skill };
+    Object.assign(this.m, { skill: { ...skill, feints: 0, doubles: 0 } });
   }
   /** Something done now, which the match hears of later. */
   now(p: SwordInput): void { this.post.push({ at: this.t, p }); }
@@ -81,7 +85,7 @@ describe('the computer\u2019s cut and a phone', () => {
     const cover = d.cut(0.02);
     d.does = { guard: cover }; // in time, by 0.02 s
     const ev = d.run(0.4);
-    expect(words(ev)[0]).toBe('BLOCK! HIT NOW');
+    expect(words(ev)[0]).toBe('PERFECT BLOCK!');
     expect(strikes(ev)[0]).toMatchObject({ slot: 2, ai: true, came: 'blocked' });
     expect(strikes(ev)[0]!.ageSec).toBeGreaterThan(0.08);
   });

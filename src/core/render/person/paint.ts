@@ -275,8 +275,8 @@ const numberMap = (n: number): Texture => canvasTexture(256, 256, (g) => {
   g.fillText(String(n), 128, 202);
 }) ?? new DataTexture(new Uint8Array(4), 1, 1);
 
-/** What the skin, hair and clothes of one person are painted with, and the face to move. */
-export function personPaint(who: Who, kit: Kit, team: string): { material: MeshStandardMaterial; face: Face } {
+/** What the skin, hair and clothes of one person are painted with, the face to move, and the colour of their team, which may be changed. */
+export function personPaint(who: Who, kit: Kit, team: string): { material: MeshStandardMaterial; face: Face; dye: Color } {
   const v = (x = 0): { value: Vector2 } => ({ value: new Vector2(x, 0) });
   const face: Face = { uEye: v(1), uLid: v(), uBrow: v(), uLook: v(), uMouth: v(0.5) };
   const number = numberMap(who.number);
@@ -296,5 +296,5 @@ export function personPaint(who: Who, kit: Kit, team: string): { material: MeshS
   };
   material.customProgramCacheKey = () => 'person';
   Object.assign(material, { number }); // so that it is thrown away with the material
-  return { material, face };
+  return { material, face, dye: own.cTeam.value };
 }

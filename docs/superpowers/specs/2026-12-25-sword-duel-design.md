@@ -235,3 +235,59 @@ first, each time.
 - Help lines at Easy and Normal, none at Hard and between two people.
 - Between two people there is no warning before a swing; only the computer gives one.
 - Short pieces of the user's motion recordings as tests in the public repository.
+
+## Changed 2026-12-26: the charged sword
+
+Rounds were short (half of them under 7.4 s) and mostly a matter of swinging: of 175 swings in 8 matches the user made, few followed a block.
+Blocking now leads to the big moments.
+
+- **Charge.** Each block fills the sword by one of two bars, for the computer too. The next clean hit of a full sword pushes 0.85 m further and
+  empties it; a glance or a clash does not. Blocked, it is empty as well, and whoever blocked slides back 0.5 m, but stays at least 0.3 m from
+  the edge. One hit from the middle never ends a round on the whole deck, even after a perfect block. A new round begins with empty swords.
+- **Perfect block.** A guard that was not in the way 0.42 s before the swing lands, but is when it does: stunned for 1.4 s in place of 0.9 s,
+  pushed back 0.35 m, and time slows down. The yellow line is white from 0.35 s before. The computer makes none.
+- **A tired arm** takes the place of "too wild from the fourth swing": each swing tires by 1, up to 3, and 0.9 s of rest takes 1 away. For each 1
+  a hit pushes 30% less, but never less than 35% of it all. A block rests the arm.
+- **Pushes** are 0.3 to 0.8 m (before: 0.45 to 1.2), so that a round takes several exchanges.
+- **The computer** may turn a cut into another one on its way (Normal 1 in 5, Hard 3 in 10), always with its quick warning left to follow it, and
+  may add a second quick cut to one that got through (Normal 1 in 4, Hard 2 in 5). It holds its guards less long with every clean hit it takes.
+  After three stabs in someone's last four moves it mostly keeps its guard, which stops them all: else only stabbing won 4 in 10 on Hard.
+  A sword that has just filled up is shown first: it does not cut at once at someone it has just stunned.
+- **Levels.** The pretend player was fitted again to all 8 matches (it blocks less than before) and beats Easy, Normal and Hard in about 76, 55 and
+  25 of 100 matches, with rounds of 21 to 24 s. No single trick wins. A pretend player who follows both lines well wins nearly always at every
+  level, as before this change: that is for the later challenge mode.
+- **Stored:** `full_sword` and `timely` for each strike, null for older ones; the new numbers are in the settings of a match, so the report keeps
+  old and new matches apart.
+
+## Changed 2026-12-26: the hit
+
+- **Soft swords.** The foam bends behind a quick swing and swings to and fro after a knock. A sword that is blocked springs back the way it came: only
+  that one is drawn away from where the phone says, for a third of a second, while its owner is stunned and it counts for nothing.
+- **The flight.** Whoever is hit off the deck flies the way the cut went: to that side, higher from a cut upwards, further from a strong one,
+  and once head over heels from a mighty one. This is part of the match, so it is the same on every screen; the turning is only drawn.
+- **The blow.** A star along the cut, a ring for a block, and the camera goes closer and shakes, by how hard it was. None of the camera's part with
+  reduced motion, and no turning over either.
+- **The replay.** The blow that wins the match is shown again from the side, 2.4 s after it, for 3 s, slowest through the blow. The match gives the clock
+  (`replay` in the view, `REPLAY` in the rules); each screen keeps the last seconds it has seen (`Tape`). A swing ends it after 1 s. Not between two computers.
+- **The splash.** A crown of water, drops and rings that run out. The water itself, the place and how a body on the deck gives way are left to the
+  "polished look" work; what is here is kept out of `fighter.ts` and was tried with its new characters.
+
+## Changed 2026-12-26: the challenge
+
+For one player: `special` of the sport, in the lobby "Play: One duel / Challenge". One match holds the whole row, so it is stored, sent to other screens and
+played at any frame rate like every other. The numbers are in `challenge.ts`.
+
+- **Hearts and falls.** Six opponents, each to be knocked off once, the champion twice. The player has 3 hearts for all of them; after a fall the same
+  opponent goes on. No heart comes back. In the view `won` and `need` are then the falls of each, and `ladder` says who it is.
+- **Styles.** Each opponent is a set of the computer's numbers, with four new ones: `reads` (turns its guard into a swing it sees coming), `series` and
+  `breath` (so many cuts in a row, then stunned by itself), `heavy` (its hits push further) and `dazed` (a block stuns it for longer). The ordinary duel uses none.
+  Without `reads` a pretend player who follows both lines well beat everyone, always.
+- **Fair.** No warning is shorter than 0.42 s. The champion's lines go away once it is serious, on Normal; on Easy they stay, on Hard there are none at all.
+- **The level** makes them slower or quicker, and on Easy they feint, read and push less.
+- **Measured** with 150 runs each: a player like the user in the recordings beats 5.9, 4.6 and 1.9 of 6 on Easy, Normal and Hard, and all of them in 91%, 7% and 0%.
+  On Normal they win 90, 75, 74, 82, 55 and 28% of the rounds against each. The one who follows both lines well still gets through nearly always (Hard: 87%); no
+  person has been seen to play like that. No single trick beats more than one opponent on average.
+- **Look.** Each has a colour, a size and the toy they are named after on the helmet (`dress.ts`); they hop onto the deck from the far edge while a card tells how
+  they fight. `dress.ts` recolours what has the team's colour; the new characters of the "polished look" are painted another way, so there it needs a
+  way to say the colour (`cTeam` in `paint.ts`) when both are merged.
+- **Best so far** is kept in the browser by phone and level (`best.ts`). The report has how far someone got and who stopped them.

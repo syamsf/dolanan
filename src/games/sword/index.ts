@@ -5,7 +5,9 @@ import { SWORD_HAND } from '../../core/swordHand.ts';
 import { SWORD_AI } from './ai.ts';
 import { blendSword } from './blend.ts';
 import { createSwordBoard } from './board.ts';
+import { RIVALS, rivalSkill } from './challenge.ts';
 import { SwordMatch } from './match.ts';
+import { CHARGE, PUSH, TIMELY, TIRED } from './rules.ts';
 import { createSwordScene } from './render/scene.ts';
 
 /** Everything but the scene. `cfg.length` is the number of rounds to win. */
@@ -15,6 +17,7 @@ export const swordRules: GameRules = {
   lengths: [{ value: 2, label: 'First to 2' }, { value: 3, label: 'First to 3' }],
   defaultLength: 2,
   lengthTitle: 'Rounds',
+  special: { title: 'Play', off: 'One duel', on: 'Challenge', solo: true, length: RIVALS.length },
   serve: 'swing',
   sword: true,
   two: true,
@@ -22,7 +25,7 @@ export const swordRules: GameRules = {
   createMatch: (c) => new SwordMatch(c),
   blend: blendSword as SceneBlend,
   // The strength of a hit too: with another scale the levels are not as hard as they were.
-  tuning: (d) => ({ ai: SWORD_AI[d], full: SWORD_HAND.strong }),
+  tuning: (d, special) => ({ ai: special ? RIVALS.map(({ then }, i) => [rivalSkill(i, 0, d), ...(then ? [rivalSkill(i, 1, d)] : [])]) : SWORD_AI[d], full: SWORD_HAND.strong, fight: { push: PUSH, charge: CHARGE, timely: TIMELY, tired: TIRED } }),
 };
 
 export const sword: Game = {

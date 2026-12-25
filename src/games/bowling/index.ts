@@ -6,8 +6,8 @@ import { BOWL_AI } from './ai.ts';
 import { FIT } from './arm.ts';
 import { blendBowling } from './blend.ts';
 import { createBowlingBoard } from './board.ts';
-import { LIMITS, loadPhysics } from './lane.ts';
-import { BowlingMatch } from './match.ts';
+import { GRIP, LIMITS, loadPhysics } from './lane.ts';
+import { BowlingMatch, HAND } from './match.ts';
 import { createBowlingScene } from './render/scene.ts';
 
 /** Everything but the scene. `cfg.length` is the number of frames. */
@@ -17,6 +17,7 @@ export const bowlingRules: GameRules = {
   lengths: [{ value: 3, label: '3 frames' }, { value: 5, label: '5 frames' }, { value: 10, label: '10 frames' }],
   defaultLength: 5,
   lengthTitle: 'Frames',
+  special: { title: 'Lane', off: 'Normal', on: 'Obstacles' },
   serve: 'swing',
   each: true,
   throws: true,
@@ -24,7 +25,7 @@ export const bowlingRules: GameRules = {
   load: loadPhysics,
   createMatch: (c) => new BowlingMatch(c),
   blend: blendBowling as SceneBlend,
-  tuning: (d) => ({ ai: BOWL_AI[d], limits: LIMITS, fit: FIT }),
+  tuning: (d) => ({ ai: BOWL_AI[d], limits: LIMITS, fit: FIT, hand: HAND, grip: GRIP }),
 };
 
 export const bowling: Game = {

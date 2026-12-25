@@ -22,6 +22,8 @@ export class Guests {
   readonly crowd: Crowd;
   /** The ball they have been glad or sorry about; null before they have seen anything of this match. */
   private seen: string | null = null;
+  /** The hit is being shown again. */
+  private again = false;
 
   constructor() {
     const rng = createRng(21);
@@ -62,11 +64,19 @@ export class Guests {
       else if (shown < SEEN.to && v.result!.felled >= FINE) this.crowd.clap();
       else if (shown < SEEN.to && v.result!.felled < POOR) this.crowd.sigh();
     }
+    // They were glad as it happened, and are so once more when the picture comes back to the bowler and them.
+    const again = v.replay !== null;
+    if (again !== this.again) {
+      this.again = again;
+      if (again) this.crowd.reset();
+      else if (v.phase === 'show' && v.result?.clear) this.crowd.cheer();
+    }
     this.crowd.update(dt);
   }
 
   cut(): void {
     this.seen = null;
+    this.again = false;
     this.crowd.reset();
   }
 }

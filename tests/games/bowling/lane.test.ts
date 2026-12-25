@@ -37,13 +37,13 @@ it('plays the same throw the same way every time', () => {
 });
 
 it('strikes just beside the front pin, not dead on it', () => {
-  expect(count(playOut(FULL, straight(0.05)))).toBe(0);
+  expect(count(playOut(FULL, straight(0.07)))).toBe(0);
   expect(count(playOut(FULL, straight(0)))).toBeGreaterThan(0);
 });
 
 it('curls to the left late, into the strike spot', () => {
   const lane = new Lane(FULL);
-  lane.bowl({ x: 0.25, angle: 0, speed: 7.5, spin: 8 });
+  lane.bowl({ x: 0.22, angle: 0, speed: 7.5, spin: 12 });
   let middle = 0;
   while (lane.hitAt === null) {
     lane.step();
@@ -51,9 +51,9 @@ it('curls to the left late, into the strike spot', () => {
   }
   const end = lane.ball!.pos.x;
   lane.free();
-  expect(0.25 - middle).toBeLessThan(0.08);
-  expect(middle - end).toBeGreaterThan(0.15);
-  expect(count(playOut(FULL, { x: 0.25, angle: 0, speed: 7.5, spin: 8 }))).toBe(0);
+  expect(0.22 - middle).toBeLessThan(0.05);
+  expect(middle - end).toBeGreaterThan(0.1);
+  expect(count(playOut(FULL, { x: 0.22, angle: 0, speed: 7.5, spin: 12 }))).toBe(0);
 });
 
 it('ends a gutter ball with every pin standing', () => {

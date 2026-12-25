@@ -38,7 +38,9 @@ export function createBowlingBoard(): GameBoard {
     return dot;
   });
   const speed = el('div', 'bowl-speed');
-  const root = el('div', 'bowl-board', '', [sheet, el('div', 'bowl-side', '', [el('div', 'bowl-pins', '', spots), speed])]);
+  const replay = el('div', 'bowl-replay', 'Replay');
+  replay.hidden = true;
+  const root = el('div', 'bowl-board', '', [sheet, el('div', 'bowl-side', '', [el('div', 'bowl-pins', '', spots), speed]), replay]);
   let key = '';
   return {
     root,
@@ -56,6 +58,7 @@ export function createBowlingBoard(): GameBoard {
       root.classList.toggle('small', many && v.phase === 'over');
       root.style.setProperty('--player', PLAYER_COLORS[v.slot]!);
       spots.forEach((dot, i) => dot.classList.toggle('on', v.standing[i]!));
+      replay.hidden = v.replay === null;
       const text = v.result ? `${Math.round(v.result.speed * 3.6)} km/h` : '';
       if (speed.textContent !== text) speed.textContent = text;
     },
