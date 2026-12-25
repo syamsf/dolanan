@@ -30,7 +30,7 @@ export const thrown = (no = 1, over: Partial<ThrowRow> = {}): ThrowRow => ({
 
 export const shot = (no = 1, over: Partial<ArrowRow> = {}): ArrowRow => ({
   no, slot: 0, by_ai: false, target: 1, arrow: 1, at_s: 6.5, dist_m: 15, moving: false, wind_ms: -1.2, yaw_deg: 4.21, pitch_deg: 1.35, pull: 0.96,
-  off_x_m: 0.05, off_y_m: -0.112, points: 9, kite: false, hold: 'upright', shake_deg: 0.12, jerk_deg: 0.2, aim_s: 4.7, delay_ms: 28, ...over,
+  off_x_m: 0.05, off_y_m: -0.112, points: 9, kite: false, kind: 'still', lull_ms: 0, gust_ms: 0, golden: false, hold: 'upright', shake_deg: 0.12, jerk_deg: 0.2, aim_s: 4.7, delay_ms: 28, ...over,
 });
 
 export const strike = (no = 1, over: Partial<StrikeRow> = {}): StrikeRow => ({

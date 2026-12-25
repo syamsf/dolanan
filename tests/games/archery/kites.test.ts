@@ -2,10 +2,12 @@ import { InstancedMesh, Mesh, Raycaster, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { GameConfig, GameEvent } from '../../../src/core/game.ts';
 import type { Vec3 } from '../../../src/core/vec.ts';
-import { centreAt, course, shoot } from '../../../src/games/archery/course.ts';
+import { centreAt, course } from '../../../src/games/archery/course.ts';
 import { EYE, reach, type Aim } from '../../../src/games/archery/flight.ts';
 import { hitsKite, KITE_RADIUS, kitesOf, PLACES } from '../../../src/games/archery/kites.ts';
 import { ArcheryMatch, type ArcheryView } from '../../../src/games/archery/match.ts';
+import { outcome } from '../../../src/games/archery/outcome.ts';
+import { airOf } from '../../../src/games/archery/wind.ts';
 import { createArcheryScene } from '../../../src/games/archery/render/scene.ts';
 
 const DEG = 180 / Math.PI;
@@ -66,8 +68,9 @@ describe('where the kites hide', () => {
   it('is never on the way to the target', () => {
     for (let seed = 0; seed < 300; seed++) {
       const targets = course(seed, 4);
+      const airs = airOf(seed, targets);
       kitesOf(seed, targets).forEach((k, i) => {
-        for (const wind of [0, 7, -7]) for (const clock of [0, 3, 9]) expect(shoot({ aim: aimAt(k, wind), pull: 1, wind }, targets[i]!, clock), `seed ${seed}, target ${i}`).toBeNull();
+        for (const wind of [0, 7, -7]) for (const clock of [0, 3, 9]) expect(outcome({ aim: aimAt(k, wind), pull: 1, wind }, targets[i]!, { clock, since: clock, air: airs[i]! }, [], null).what, `seed ${seed}, target ${i}`).toBe('ground');
       });
     }
   });
@@ -104,7 +107,7 @@ describe('a kite', () => {
     expect(hit).toBeNull();
     const aim = aimAt(pos, 0);
     m.input(0, { kind: 'loose', pull: 1, ...aim });
-    expect(view(m).flying!.kite).toBe(true);
+    expect(view(m).flying!.to).toBe('kite');
     const events = until(m, 'show');
     expect(events).toContainEqual({ type: 'toast', text: 'KITE! 10 points' });
     expect(events).toContainEqual({ type: 'buzz', slot: 0, kind: 'ten', quality: 'perfect' });

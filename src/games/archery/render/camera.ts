@@ -1,7 +1,8 @@
+import { Vector3 } from 'three';
 import type { CameraPose } from '../../../core/game.ts';
 import { clamp, ease, mix, smooth } from '../../../core/render/figure/pose.ts';
 import { v3, type Vec3 } from '../../../core/vec.ts';
-import { centreAt } from '../course.ts';
+import { centreAt, HEDGE } from '../course.ts';
 import { EYE, type Aim } from '../flight.ts';
 import type { ArcheryView } from '../match.ts';
 
@@ -16,6 +17,13 @@ const INTO = 0.35;
 const CLOSE = { back: 4.2, aside: 1.3, up: 0.5, fov: 36 } as const;
 /** ... and of a kite with an arrow in it, which falls. */
 const AT_KITE = { back: 6.5, aside: 1.2, up: 0.3, down: 0.6 } as const;
+/** ... of all the balloons, and of an arrow in the hedge. */
+const AT_BALLOONS = { back: 6.8, aside: 1.3, up: 0.35, down: 0.1 } as const;
+const AT_HEDGE = { back: 3.8, aside: 1.1, up: 0.7, down: 0.05 } as const;
+/** On its way to a target behind the hedge it rises, so far before and after the middle of the hedge, and so high there, m. */
+const OVER = { long: 7, up: 1.4 } as const;
+/** The arrow in the air stays this close to the middle of the picture, as a part of half its height: to the sides and up and down. */
+const KEEP = { x: 1.4, y: 0.75 } as const;
 /** How fast it goes after the arrow, part of the way per s: after a person's, and after the computer's. */
 const RATE = [5.5, 8] as const;
 /** The eye stays with the bow for so long after a person's arrow left, to see it go, s. */
@@ -55,7 +63,8 @@ export class RangeCamera {
       this.way = 0;
       return this.pose = ALL;
     }
-    return this.pose = v.phase === 'aim' ? this.aiming(v, dt) : this.after(v, dt);
+    this.pose = v.phase === 'aim' ? this.aiming(v, dt) : this.after(v, dt);
+    return lifted(v, this.pose);
   }
 
   private aiming(v: ArcheryView, dt: number): CameraPose {
@@ -78,7 +87,7 @@ export class RangeCamera {
   private after(v: ArcheryView, dt: number): CameraPose {
     if (v.phase === 'fly' && v.human && v.t < HOLD && this.way > 0.8 && this.pose) return this.pose;
     this.way = 0;
-    const to = v.kite && (v.flying?.kite || v.result?.kite) ? atKite(v.kite.pos) : atTarget(v);
+    const to = v.kite && (v.flying?.to === 'kite' || v.result?.kite) ? atKite(v.kite.pos) : intoHedge(v) ? atHedge(v) : atTarget(v);
     const from = this.pose ?? to;
     const k = ease(RATE[v.human ? 0 : 1], dt);
     let pos = near(from.pos, to.pos, k);
@@ -86,11 +95,53 @@ export class RangeCamera {
       const [was, now, most] = [away(from.pos), away(pos), away(v.flying.pos) - AFTER];
       if (now > most) pos = near(from.pos, pos, now > was ? clamp((most - was) / (now - was), 0, 1) : 1);
     }
-    return { pos, look: near(from.look, to.look, k), fov: mix(from.fov, to.fov, k) };
+    const pose = { pos, look: near(from.look, to.look, k), fov: mix(from.fov, to.fov, k) };
+    return v.phase === 'fly' && v.flying ? { ...pose, look: keeping(lifted(v, pose), v.flying.pos) } : pose;
   }
 }
 
+const intoHedge = (v: ArcheryView): boolean => v.flying?.to === 'hedge' || v.result?.hedge === true;
+
+/** Where it is in the hedge, or will be. */
+function atHedge(v: ArcheryView): CameraPose {
+  let at = v.lost.at(-1)?.pos ?? v3(0, 1, -HEDGE.at);
+  if (v.flying) {
+    const { pos, way } = v.flying;
+    const far = HEDGE.at / Math.hypot(way.x, way.z);
+    at = v3(way.x * far, clamp(pos.y, 0.6, HEDGE.high), way.z * far);
+  }
+  return inFront(at, v.spec.yaw * RAD, AT_HEDGE.back, AT_HEDGE.aside, AT_HEDGE.up, AT_HEDGE.down);
+}
+
+/** The same, but on its way over the hedge higher the closer it is to it. */
+function lifted(v: ArcheryView, c: CameraPose): CameraPose {
+  if (v.spec.kind !== 'hedge' || v.phase === 'aim' || intoHedge(v)) return c;
+  const up = OVER.up * smooth(clamp(1 - Math.abs(Math.hypot(c.pos.x, c.pos.z) - HEDGE.at) / OVER.long, 0, 1));
+  return { ...c, pos: v3(c.pos.x, c.pos.y + up, c.pos.z) };
+}
+
+/** Where to look so that `at` is in the picture too. */
+function keeping({ pos, look, fov }: CameraPose, at: Vec3): Vec3 {
+  const [eye, to, half] = [new Vector3(pos.x, pos.y, pos.z), new Vector3(at.x, at.y, at.z), Math.tan((fov / 2) * RAD)];
+  const mid = new Vector3(look.x, look.y, look.z);
+  const [ahead, right, up] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < 4; i++) { // turning to one side moves it a little on the other too
+    const far = ahead.copy(mid).sub(eye).length();
+    right.crossVectors(ahead.divideScalar(far), UP).normalize();
+    up.crossVectors(right, ahead);
+    const off = to.clone().sub(eye);
+    const deep = off.dot(ahead) * half;
+    if (deep <= 0.05) return look; // beside it: nothing to turn to
+    const [x, y] = [off.dot(right) / deep, off.dot(up) / deep];
+    const over = (n: number, most: number): number => n - clamp(n, -most, most);
+    mid.addScaledVector(right, over(x, KEEP.x) * half * far).addScaledVector(up, over(y, KEEP.y) * half * far);
+  }
+  return v3(mid.x, mid.y, mid.z);
+}
+const UP = new Vector3(0, 1, 0);
+
 function atTarget(v: ArcheryView): CameraPose {
+  if (v.spec.balloons) return inFront(v.centre, v.spec.yaw * RAD, AT_BALLOONS.back, AT_BALLOONS.aside, AT_BALLOONS.up, AT_BALLOONS.down);
   const back = v.result && !v.result.stuck ? CLOSE.back * 1.7 : CLOSE.back;
   return inFront(v.centre, v.spec.yaw * RAD, back, CLOSE.aside, CLOSE.up, 0.05);
 }

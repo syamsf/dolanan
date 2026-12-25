@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS arrows (
 ${columns(ARROW)},
   PRIMARY KEY (match_id, no)
 );
+ALTER TABLE arrows ADD COLUMN IF NOT EXISTS kind text, ADD COLUMN IF NOT EXISTS lull_ms double precision, ADD COLUMN IF NOT EXISTS gust_ms double precision, ADD COLUMN IF NOT EXISTS golden boolean;
 -- And for this one.
 CREATE TABLE IF NOT EXISTS strikes (
   match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,

@@ -4,11 +4,11 @@ import { el } from '../../core/ui.ts';
 import { ARROWS } from './course.ts';
 import type { ArcheryView } from './match.ts';
 
-/** `next`: which arrow is about to be shot, or -1. */
-export interface BoardRow { slot: number; name: string; up: boolean; arrows: string[]; next: number; total: string }
+/** `next`: which arrow is about to be shot, or -1. `golden`: the last of these arrows counts double. */
+export interface BoardRow { slot: number; name: string; up: boolean; arrows: string[]; next: number; golden: boolean; total: string }
 
 /** Each player's arrows at this target, and the points of all their arrows. */
-export function boardRows(v: Pick<ArcheryView, 'phase' | 'slot' | 'slots' | 'target' | 'arrow' | 'scores'>, names: ReadonlyMap<number, string>): BoardRow[] {
+export function boardRows(v: Pick<ArcheryView, 'phase' | 'slot' | 'slots' | 'target' | 'targetCount' | 'arrow' | 'scores'>, names: ReadonlyMap<number, string>): BoardRow[] {
   return v.slots.map((slot) => {
     const all = v.scores.get(slot) ?? [];
     const here = all[v.target] ?? [];
@@ -16,11 +16,15 @@ export function boardRows(v: Pick<ArcheryView, 'phase' | 'slot' | 'slots' | 'tar
     return {
       slot, up, name: names.get(slot) ?? '',
       arrows: Array.from({ length: ARROWS }, (_, i) => (here[i] === undefined ? '' : here[i] === 0 ? 'M' : String(here[i]))),
+      golden: v.target === v.targetCount - 1,
       next: up && v.phase === 'aim' ? v.arrow : -1,
       total: String(all.flat().reduce((a, b) => a + b, 0)),
     };
   });
 }
+
+/** Whether it is the most that this arrow can count. */
+export const isTen = ({ arrows, golden }: Pick<BoardRow, 'arrows' | 'golden'>, i: number): boolean => arrows[i] === (golden && i === ARROWS - 1 ? '20' : '10');
 
 export const windText = (wind: number): string => (Math.abs(wind) < 0.05 ? 'No wind' : `${Math.abs(wind).toFixed(1)} m/s`);
 
@@ -62,7 +66,7 @@ export function createArcheryBoard(): GameBoard {
 function row(r: BoardRow): HTMLElement {
   const node = el('div', `arch-row${r.up ? ' up' : ''}`, '', [
     el('span', 'arch-name', r.name),
-    ...r.arrows.map((a, i) => el('span', `arch-shot${i === r.next ? ' next' : ''}${a === '10' ? ' ten' : ''}`, a)),
+    ...r.arrows.map((a, i) => el('span', `arch-shot${i === r.next ? ' next' : ''}${isTen(r, i) ? ' ten' : ''}${r.golden && i === ARROWS - 1 ? ' golden' : ''}`, a || (r.golden && i === ARROWS - 1 ? '\u00d72' : ''))),
     el('span', 'arch-total', r.total),
   ]);
   node.style.setProperty('--player', PLAYER_COLORS[r.slot]!);

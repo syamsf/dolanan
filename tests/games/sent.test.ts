@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { GameConfig, GameEvent, GameRules, GameView } from '../../src/core/game.ts';
 import { blendViews } from '../../src/core/online/blend.ts';
 import { pack, unpack } from '../../src/core/online/wire.ts';
+import { course } from '../../src/games/archery/course.ts';
 import { archeryRules } from '../../src/games/archery/index.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { bowlingRules } from '../../src/games/bowling/index.ts';
@@ -89,10 +90,24 @@ describe('someone with a sword at another screen', () => {
   });
 });
 
+it('sends less than 4 KB a moment also with four archers at the balloons, where every arrow lies in the grass after it', () => {
+  let most = 0;
+  for (let seed = 1; seed < 40; seed++) {
+    if (course(seed, 2)[1]!.kind !== 'balloons') continue;
+    const m = archeryRules.createMatch({ mode: 'doubles', length: 4, controllers: {}, difficulty: 'normal', seed });
+    for (let t = 0; (m.view.scene as ArcheryView).target < 2; t += 1 / 10) {
+      m.step(1 / 10);
+      if ((m.view.scene as ArcheryView).lost.length > 7) most = Math.max(most, pack({ type: 'view', at: t, view: m.view }).length);
+    }
+  }
+  expect(most).toBeGreaterThan(2000);
+  expect(most).toBeLessThan(4096 * 0.95);
+});
+
 describe('an archer at another screen', () => {
   it('sees their own aim as it is now, and the rest as it was', () => {
     const v = (yaw: number, x: number, o: Partial<ArcheryView> = {}): ArcheryView => ({
-      phase: 'aim', t: 1, clock: 1, slot: 0, slots: [0, 2], human: true, target: 0, arrow: 1, targetCount: 3, spec: {} as never, centre: { x, y: 1, z: -30 }, wind: 0, coming: 0, flew: null,
+      phase: 'aim', t: 1, clock: 1, slot: 0, slots: [0, 2], human: true, target: 0, arrow: 1, targetCount: 3, spec: {} as never, centre: { x, y: 1, z: -30 }, wind: 0, coming: 0, flew: null, golden: false, popped: [],
       aim: { yaw, pitch: 0 }, pull: 1, flying: null, kite: null, stuck: [], lost: [], scores: new Map(), result: null, winners: null, ...o,
     });
     const seen = (newest: ArcheryView) => archeryRules.blend(v(1, 0), v(2, 1), 0.5, newest) as ArcheryView;

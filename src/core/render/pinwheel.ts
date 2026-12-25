@@ -17,14 +17,17 @@ function bladeShape(path: string): Shape {
   return shape;
 }
 
-/** The logo on a pole, for the wind to turn. */
+/** The logo on a pole, for the wind to turn. `stiff`: the pole does not lean with it. */
 export class Pinwheel {
   readonly group = new Group();
   private readonly wheel = new Group();
   private readonly pole = new Group();
+  stiff = false;
   private wind = 0;
 
   constructor() {
+    this.group.name = 'pinwheel';
+    this.wheel.name = 'wheel';
     for (const [path, part, z] of [[BLADE, 'color', 0], [FOLD, 'fold', 0.004]] as const) {
       const shape = new ShapeGeometry(bladeShape(path), 8);
       for (const b of BLADES) {
@@ -47,6 +50,6 @@ export class Pinwheel {
   update(wind: number, dt: number): void {
     this.wind += (wind - this.wind) * (1 - Math.exp(-3 * dt));
     this.wheel.rotation.z -= this.wind * 2.4 * dt;
-    this.pole.rotation.z = -this.wind * 4 * RAD;
+    this.pole.rotation.z = this.stiff ? 0 : -this.wind * 4 * RAD;
   }
 }

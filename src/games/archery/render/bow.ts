@@ -4,6 +4,9 @@ import {
 } from 'three';
 import { matte } from '../../../core/render/kit.ts';
 
+/** The arrow that counts double. */
+export const GOLD = '#ffc21a';
+const WOOD = '#3a2a20';
 /** From the point to the notch, m. */
 const LONG = 0.78;
 /** The string at rest is this far behind the hand on the bow, and goes that much further back in a full pull, m. */
@@ -71,12 +74,12 @@ function feathers(): BufferGeometry {
 export class ArrowMesh {
   readonly group = new Group();
   private readonly paint: MeshStandardMaterial = matte('#ffffff', 0.7);
+  private readonly wood: MeshStandardMaterial = matte(WOOD, 0.6);
   private readonly parts: Mesh[];
 
   constructor({ bends = false, clear }: { bends?: boolean; clear?: Clearing } = {}) {
-    const wood = matte('#3a2a20', 0.6);
     const shaft = new CylinderGeometry(0.0085, 0.0085, LONG, 8, bends ? 14 : 1).rotateX(Math.PI / 2).translate(0, 0, LONG / 2);
-    this.parts = ([[shaft, wood], [feathers(), this.paint]] as const).map(([g, m]) => new Mesh(bends ? bendable(g) : g, clear ? seeThrough(m, clear) : m));
+    this.parts = ([[shaft, this.wood], [feathers(), this.paint]] as const).map(([g, m]) => new Mesh(bends ? bendable(g) : g, clear ? seeThrough(m, clear) : m));
     this.group.add(...this.parts);
   }
 
@@ -86,9 +89,11 @@ export class ArrowMesh {
     for (const p of this.parts) if (p.morphTargetInfluences) p.morphTargetInfluences[0] = by;
   }
 
-  show(color: string): void {
+  /** `color`: of its feathers. */
+  show(color: string, golden = false): void {
     this.group.visible = true;
     this.paint.color.set(color);
+    this.wood.color.set(golden ? GOLD : WOOD);
   }
 
   /** Its point at `at`, on its way along `way`. */
@@ -130,7 +135,7 @@ export class Bow {
   }
 
   /** `pull` null: no arrow on the string. `since`: how long ago one left it, s. */
-  draw(pull: number | null, since: number | null = null): void {
+  draw(pull: number | null, since: number | null = null, golden = false): void {
     const free = pull === null && since !== null;
     const swing = free ? SWING.by * Math.exp(-since / SWING.gone) * Math.sin(2 * Math.PI * SWING.hz * since) : 0;
     const back = STRING.rest + (pull ?? 0) * STRING.pull - swing;
@@ -143,7 +148,7 @@ export class Bow {
     at.setXYZ(2, 0, -LIMB, STRING.rest);
     at.needsUpdate = true;
     this.nock.position.z = back;
-    this.arrow.show(this.color);
+    this.arrow.show(golden ? GOLD : this.color, golden);
     this.arrow.group.visible = pull !== null;
     // From the middle of the string past the side of the grip.
     this.arrow.fly({ x: (BESIDE * LONG) / back, y: 0, z: back - LONG }, { x: BESIDE, y: 0, z: -back });

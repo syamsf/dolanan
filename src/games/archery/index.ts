@@ -21,7 +21,7 @@ export const archeryRules: GameRules = {
   keys: 'hold Space to pull the string, arrows to aim, let go to shoot',
   createMatch: (c) => new ArcheryMatch(c),
   blend: blendArchery as SceneBlend,
-  tuning: (d) => ({ ai: ARCHERY_AI[d], arrow: { speed: FULL_SPEED, gravity: GRAVITY, push: PUSH } }),
+  tuning: (d) => ({ ai: ARCHERY_AI[d], golden: true, arrow: { speed: FULL_SPEED, gravity: GRAVITY, push: PUSH } }),
 };
 
 export const archery: Game = { ...archeryRules, colors: PLAYER_COLORS, createScene: createArcheryScene, createBoard: createArcheryBoard };

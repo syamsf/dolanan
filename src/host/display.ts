@@ -61,7 +61,10 @@ export class Display {
   }
 
   showViews(next: readonly View[]): void {
-    if (JSON.stringify(next) === JSON.stringify(this.views)) return;
+    if (JSON.stringify(next) !== JSON.stringify(this.views)) this.cutTo(next);
+  }
+
+  private cutTo(next: readonly View[]): void {
     this.views = next;
     this.renderer.setViews(next);
     this.hud.setSplit(next.length > 1);
@@ -70,7 +73,7 @@ export class Display {
   /** A match begins that is to be seen and heard. */
   begin(views: readonly View[]): void {
     this.callouts = new Callouts();
-    this.showViews(views);
+    this.cutTo(views); // also to the same views: nothing of the match before may be left in the picture
     this.hud.show();
     this.sfx.startCrowd();
   }

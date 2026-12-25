@@ -3,7 +3,7 @@ import { EYE, ground, landing, placeAt, wayAt } from '../../../src/games/archery
 import { centreAt, course, crossing, pointsAt, shoot, type Target } from '../../../src/games/archery/course.ts';
 
 /** Straight ahead at the height of the eye. */
-const ahead = (dist: number): Target => ({ dist, yaw: 0, y: EYE, sway: 0 });
+const ahead = (dist: number): Target => ({ kind: 'still', dist, yaw: 0, y: EYE, sway: 0 });
 const level = { yaw: 0, pitch: 0 };
 
 describe('an arrow', () => {
@@ -65,18 +65,18 @@ describe('the course', () => {
     for (let seed = 0; seed < 200; seed++) {
       const all = course(seed, 4);
       expect(all.map((t) => t.dist)).toEqual([15, 25, 30, 40]);
-      expect(all.map((t) => t.sway)).toEqual([0, 0, 1.2, 0]);
       all.forEach((t) => {
         expect(Math.abs(t.yaw)).toBeGreaterThanOrEqual(3);
         expect(Math.abs(t.yaw)).toBeLessThanOrEqual(9);
-        expect(t.y).toBeGreaterThanOrEqual(1.5);
+        expect(t.sway).toBe(t.kind === 'slide' || t.kind === 'swing' ? 1.2 : 0);
+        expect(t.y).toBeGreaterThanOrEqual(t.kind === 'hedge' ? 1.1 : 1.5);
         expect(t.y).toBeLessThanOrEqual(2.6);
       });
     }
   });
 
-  it('has a third target that goes 1.2 m to either side in 12 s, and must be led by 38 cm', () => {
-    const t = { ...ahead(30), sway: 1.2 };
+  it('has a sliding target that goes 1.2 m to either side in 12 s, and must be led by 38 cm', () => {
+    const t = { ...ahead(30), kind: 'slide' as const, sway: 1.2 };
     expect(centreAt(t, 0).x).toBeCloseTo(0);
     expect(centreAt(t, 3).x).toBeCloseTo(1.2);
     expect(centreAt(t, 9).x).toBeCloseTo(-1.2);

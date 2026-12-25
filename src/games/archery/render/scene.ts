@@ -9,7 +9,8 @@ import { RADIUS } from '../course.ts';
 import { BANK, ground } from '../flight.ts';
 import type { ArcheryView } from '../match.ts';
 import { Archer } from './archer.ts';
-import { ArrowMesh, Bow, clearing } from './bow.ts';
+import { balloonColor } from './balloons.ts';
+import { ArrowMesh, Bow, clearing, GOLD } from './bow.ts';
 import { EYES, RangeCamera, wayOf } from './camera.ts';
 import { KiteMesh } from './kite.ts';
 import { Range } from './range.ts';
@@ -33,11 +34,13 @@ const FAT = 2.4;
 /** How well the trail is seen: of the arrow in the air, and of one's last one while aiming the next. */
 const TRAIL = { now: 0.85, last: 0.3 } as const;
 /** What flies when an arrow hits, or comes down in the grass. */
-const BITS = { straw: '#e6c06a', gold: '#ffd21f', grass: '#5fae4c' } as const;
+const BITS = { straw: '#e6c06a', gold: '#ffd21f', grass: '#5fae4c', leaf: '#3f8a3c' } as const;
+/** How far around the middle the bow is drawn see-through, m: the target, all the balloons, and the pinwheel over the hedge, which is that much higher, m. */
+const CLEAR = { target: RADIUS * 1.1, balloons: 2.7, wheel: 0.75, up: 2.5 } as const;
 /** Nothing flies any more for a hit that is seen this late, s. */
 const LATE = 0.3;
 
-const SOUNDS: Record<string, SoundCue> = { creak: 'creak', loose: 'loose', thud: 'thud', ten: 'cheer' };
+const SOUNDS: Record<string, SoundCue> = { creak: 'creak', loose: 'loose', thud: 'thud', rustle: 'rustle', pop: 'pop', ten: 'cheer' };
 
 class ArcheryScene implements OwnScene {
   readonly root = new Group();
@@ -54,8 +57,11 @@ class ArcheryScene implements OwnScene {
   private readonly trail = new ArrowTrail();
   private readonly bits = new Sparks(0.075);
   private readonly sight = sightMesh();
+  private readonly gauge = gaugeMesh();
   private readonly lens = new RangeCamera();
   private turn = '';
+  /** How far the match was, s. */
+  private clock = 0;
   /** The turn whose arrow drew the trail, and the one whose hit has been seen. */
   private drawn = { turn: '', slot: -1, target: -1 };
   private struck = '';
@@ -63,6 +69,7 @@ class ArcheryScene implements OwnScene {
   private loosed: number | null = null;
 
   constructor() {
+    this.sight.add(this.gauge.group);
     this.own.rotation.order = 'YXZ';
     this.own.position.set(EYES.x, EYES.y, EYES.z);
     for (const b of this.bows) {
@@ -76,6 +83,8 @@ class ArcheryScene implements OwnScene {
 
   update(view: unknown, dt: number): void {
     const v = view as ArcheryView;
+    if (v.clock < this.clock - 1) this.cut(); // another match
+    this.clock = v.clock;
     this.range.update(v, dt);
     const turn = `${v.slot} ${v.target} ${v.arrow}`;
     if (turn !== this.turn) {
@@ -89,7 +98,8 @@ class ArcheryScene implements OwnScene {
     this.moveArrow(v);
     this.strike(v);
     const mine = v.phase === 'aim' && this.drawn.slot === v.slot && this.drawn.target === v.target;
-    this.trail.update(v.phase === 'fly' || v.phase === 'show' ? TRAIL.now : mine ? TRAIL.last : 0, dt);
+    const left = v.phase === 'show' && v.spec.sway > 0 && v.result?.stuck; // the target takes the arrow along, away from its trail
+    this.trail.update(left ? 0 : v.phase === 'fly' || v.phase === 'show' ? TRAIL.now : mine ? TRAIL.last : 0, dt);
     this.bits.update(dt);
   }
 
@@ -108,7 +118,7 @@ class ArcheryScene implements OwnScene {
         a.wait(x, z, y);
       }
       const turn = slot === v.slot && v.phase !== 'over';
-      a.update(dt, turn ? { aim: v.aim, pull: v.pull, loosed: this.loosed, mood: null, turn } : { aim: v.aim, pull: null, loosed: null, mood, turn });
+      a.update(dt, turn ? { aim: v.aim, pull: v.pull, loosed: this.loosed, mood: null, turn, golden: v.golden } : { aim: v.aim, pull: null, loosed: null, mood, turn });
     });
   }
 
@@ -116,16 +126,17 @@ class ArcheryScene implements OwnScene {
     const f = v.flying;
     this.flying.group.visible = f !== null;
     if (!f) return;
-    this.flying.show(PLAYER_COLORS[v.slot]!);
+    const color = v.golden ? GOLD : PLAYER_COLORS[v.slot]!;
+    this.flying.show(color, v.golden);
     const k = 1 - clamp(-f.pos.z / BESIDE.by, 0, 1);
     const at = { x: f.pos.x + BESIDE.x * k, y: f.pos.y + BESIDE.y * k, z: f.pos.z };
     this.flying.fly(at, f.way);
-    this.flying.bend(v.t);
+    this.flying.bend(this.loosed ?? v.t);
     const thick = FAT - (FAT - 1) * k;
     this.flying.group.scale.set(thick, thick, 1);
     if (this.drawn.turn !== this.turn) {
       this.drawn = { turn: this.turn, slot: v.slot, target: v.target };
-      this.trail.start(PLAYER_COLORS[v.slot]!);
+      this.trail.start(color);
     }
     this.trail.add(at);
   }
@@ -136,15 +147,18 @@ class ArcheryScene implements OwnScene {
     if (v.phase !== 'show' || !v.result || this.struck === this.turn) return;
     this.struck = this.turn;
     const { result, spec, centre } = v;
+    const balloon = result.balloon === null ? null : this.target.balloonAt(v, result.balloon);
     const [hit, lost] = [v.stuck.at(-1), v.lost.at(-1)];
     const yaw = spec.yaw * RAD;
     const at: Vec3 | null = result.stuck && hit ? v3(centre.x + Math.cos(yaw) * hit.dx, centre.y + hit.dy, centre.z + Math.sin(yaw) * hit.dx)
-      : result.kite ? v.kite?.pos ?? null : lost?.pos ?? null;
+      : result.kite ? v.kite?.pos ?? null : balloon ?? lost?.pos ?? null;
     if (!at) return;
-    if (this.drawn.turn === this.turn) this.trail.add(at);
+    if (this.drawn.turn === this.turn && !balloon) this.trail.add(at); // past a balloon it goes on
     if (v.t > LATE) return;
     const { points } = result;
     if (result.stuck) this.bits.burst({ ...at, z: at.z + 0.05 }, 5 + points, 1.2 + points * 0.12, BITS.straw, 0.8);
+    if (balloon) this.bits.burst(balloon, 80, 4.6, balloonColor(points), 0.4);
+    if (result.hedge) this.bits.burst({ ...at, z: at.z + 0.35 }, 26, 1.6, BITS.leaf, 1);
     if (points === 10) this.bits.burst({ ...at, z: at.z + 0.05 }, 70, 3.6, BITS.gold, 1.6);
     if (points === 0 && at.y < ground(at.z) + 0.1 && at.z > -BANK.from - BANK.deep) this.bits.burst(at, 14, 0.9, BITS.grass, 2);
   }
@@ -154,6 +168,7 @@ class ArcheryScene implements OwnScene {
     const pose = this.lens.update(v, dt);
     const eye = new Vector3(pose.pos.x, pose.pos.y, pose.pos.z);
     for (const a of this.archers) if (a.group.visible) a.group.visible = eye.distanceTo(HEAD.clone().add(a.group.position)) > TOO_CLOSE;
+    this.target.face(pose.pos);
     this.moveOwn(v, pose);
     this.trail.face(pose.pos, Math.tan((pose.fov / 2) * RAD));
     return pose;
@@ -167,19 +182,23 @@ class ArcheryScene implements OwnScene {
     this.own.visible = (shown || gone) && this.lens.inEyes > 0.8;
     const eye = new Vector3(pos.x, pos.y, pos.z);
     const turned = new Matrix4().lookAt(eye, new Vector3(look.x, look.y, look.z), UP).transpose();
-    this.clear.way.value.set(v.centre.x, v.centre.y, v.centre.z).sub(eye).applyMatrix4(turned).normalize();
-    this.clear.radius.value = Math.atan((RADIUS * 1.1) / v.spec.dist);
+    const { spec } = v;
+    const hedge = spec.kind === 'hedge';
+    this.clear.way.value.set(v.centre.x, v.centre.y + (hedge ? CLEAR.up : 0), v.centre.z).sub(eye).applyMatrix4(turned).normalize();
+    this.clear.radius.value = Math.atan((hedge ? CLEAR.wheel : spec.balloons ? CLEAR.balloons : CLEAR.target) / spec.dist);
     this.own.rotation.set(v.aim.pitch * RAD, -v.aim.yaw * RAD, 0);
     this.bows.forEach((b, slot) => {
       b.group.visible = slot === v.slot;
       if (!this.own.visible || slot !== v.slot) return;
       b.group.position.set(HELD.x, HELD.y, (HELD.z * Math.tan((HELD.fov / 2) * RAD)) / close);
-      b.draw(v.pull, gone ? v.t : null);
+      b.draw(v.pull, gone ? v.t : null, v.golden);
     });
 
     this.sight.visible = shown && this.lens.inEyes > 0.5;
+    this.gauge.group.visible = hedge;
+    this.gauge.fill(v.pull ?? 0);
     const way = wayOf(v.aim);
-    const far = v.spec.dist;
+    const far = spec.dist;
     const at = v3(way.x * far, EYES.y + way.y * far, way.z * far);
     this.sight.position.set(at.x, at.y, at.z);
     this.sight.quaternion.setFromUnitVectors(BACK, new Vector3(-way.x, -way.y, -way.z));
@@ -187,6 +206,7 @@ class ArcheryScene implements OwnScene {
   }
 
   cut(): void {
+    this.clock = 0;
     this.lens.cut();
     this.turn = this.struck = '';
     this.drawn = { turn: '', slot: -1, target: -1 };
@@ -223,6 +243,26 @@ function sightMesh(): Group {
   );
   g.name = 'sight';
   return g;
+}
+
+/** An arc beside the sight that fills as the string is pulled, with a mark at each quarter and the longest one half way: only where a part of the pull is best. */
+function gaugeMesh(): { group: Group; fill(pull: number): void } {
+  const [from, long, steps] = [-Math.PI / 3, (2 * Math.PI) / 3, 60];
+  const paint = (color: string): MeshBasicMaterial => new MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false, ...EXACT });
+  const arc = (inner: number, outer: number, m: MeshBasicMaterial, order: number): Mesh => Object.assign(new Mesh(new RingGeometry(inner, outer, steps, 1, from, long), m), { renderOrder: order });
+  const [dark, light] = [paint('#16213a'), paint('#ffffff')];
+  const full = arc(0.083, 0.095, paint(GOLD), 9);
+  const group = new Group().add(arc(0.079, 0.099, dark, 8), full, ...[0.25, 0.5, 0.75].map((k) => {
+    const half = k === 0.5;
+    const mark = Object.assign(new Mesh(new PlaneGeometry(half ? 0.04 : 0.024, half ? 0.007 : 0.0045), light), { renderOrder: 10 });
+    const at = from + long * k;
+    const r = half ? 0.097 : 0.089;
+    mark.position.set(Math.cos(at) * r, Math.sin(at) * r, 0);
+    mark.rotation.z = at;
+    return mark;
+  }));
+  group.name = 'gauge';
+  return { group, fill: (pull) => { full.geometry.setDrawRange(0, 6 * Math.round(steps * clamp(pull, 0, 1))); } };
 }
 
 export const createArcheryScene = (): OwnScene => new ArcheryScene();

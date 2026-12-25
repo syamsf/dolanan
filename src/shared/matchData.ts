@@ -84,8 +84,10 @@ export const ARROW = {
   dist_m: 'num', moving: 'bool', /** + = to the right */ wind_ms: 'num',
   // the shot: + = right and up; the string from 0 to 1
   yaw_deg: 'num', pitch_deg: 'num', pull: 'num',
-  /** from the target's middle where it crossed its plane, also beside it, + = right and up; null when it did not, or hit a kite */
-  off_x_m: 'num?', off_y_m: 'num?', points: 'int', kite: 'bool',
+  /** from the target's middle, or the nearest balloon's, where it crossed its plane, also beside it, + = right and up; null when it did not, or hit a kite */
+  off_x_m: 'num?', off_y_m: 'num?', /** as shot, also of a golden one, which counts double */ points: 'int', kite: 'bool',
+  // still, slide, swing, hedge or balloons; the wind there at its weakest, and at the height of the gust then; the last of the match: all null in rows from before them
+  kind: 'word?', lull_ms: 'num?', gust_ms: 'num?', golden: 'bool?',
   // as the phone measured it: upright or flat, how unsteady it was before the shot, how far lifting the finger moved it, and since the pull began
   hold: 'word?', shake_deg: 'num?', jerk_deg: 'num?', aim_s: 'num?', delay_ms: 'num?',
 } as const satisfies Columns;

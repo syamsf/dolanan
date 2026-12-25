@@ -3,12 +3,14 @@ import type { GameConfig, GameEvent } from '../../../src/core/game.ts';
 import { MatchSession } from '../../../src/core/session.ts';
 import { rightAim } from '../../../src/games/archery/ai.ts';
 import { archeryRules } from '../../../src/games/archery/index.ts';
+import { balloonAt } from '../../../src/games/archery/course.ts';
 import { ArcheryMatch, type ArcheryView } from '../../../src/games/archery/match.ts';
+import { bestShot, PLAIN, seedOf } from './play.ts';
 import { badmintonRules } from '../../../src/games/badminton/index.ts';
 import { tennisRules } from '../../../src/games/tennis/index.ts';
 
 const match = (o: Partial<GameConfig> = {}): ArcheryMatch =>
-  new ArcheryMatch({ mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1, ...o });
+  new ArcheryMatch({ mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: PLAIN, ...o });
 const people = { controllers: { 0: 'human', 2: 'human' } } as const;
 const view = (m: ArcheryMatch): ArcheryView => m.view.scene as ArcheryView;
 const DT = 1 / 60;
@@ -373,10 +375,10 @@ describe('the end', () => {
     while (view(m).phase !== 'over') {
       events.push(...loose(m, view(m).slot === 0 ? 0 : 1.2), ...until(m, () => view(m).phase !== 'show'));
     }
-    expect(m.view.totals!.get(0)).toBe(90);
+    expect(m.view.totals!.get(0)).toBe(100);
     expect(m.view.winners).toEqual([0]);
     expect(events.filter((e) => e.type === 'match')).toEqual([{ type: 'match', team: 0 }]);
-    expect(m.view.resultLabel).toBe(`90 \u2013 ${m.view.totals!.get(2)}`);
+    expect(m.view.resultLabel).toBe(`100 \u2013 ${m.view.totals!.get(2)}`);
     expect(m.step(1)).toEqual([]);
   });
 
@@ -447,9 +449,9 @@ describe('a ten in slow motion', () => {
   });
 });
 
-it('plays the same at any frame rate', () => {
+it.each([[['', 'balloons', 'hedge']], [['', 'still', 'swing']], [['', '', 'slide']]] as const)('plays the same at any frame rate, with %j', (kinds) => {
   const play = (steps: (i: number) => number): unknown => {
-    const m = match({ controllers: {}, mode: 'doubles', length: 4, seed: 9 });
+    const m = match({ controllers: {}, mode: 'doubles', length: 4, seed: seedOf(kinds) });
     for (let i = 0; m.view.winner === null; i++) m.step(steps(i));
     return [0, 1, 2, 3].map((s) => scores(m, s));
   };
@@ -517,4 +519,196 @@ describe('an archer at another screen', () => {
     const d = Math.hypot(last.flying!.pos.x - v.centre.x, last.flying!.pos.y - v.centre.y);
     expect(d).toBeLessThan(0.1);
   });
+});
+
+/** The one whose turn it is shoots for the most that is left there. */
+function best(m: ArcheryMatch): GameEvent[] {
+  toAim(m);
+  m.input(view(m).slot, { kind: 'loose', ...bestShot(view(m)) });
+  return until(m, () => view(m).phase === 'show');
+}
+const goTo = (m: ArcheryMatch, target: number, arrow = 0): void => { while (view(m).target < target || view(m).arrow < arrow) { loose(m, 20); toAim(m); } };
+
+describe('the balloons', () => {
+  const at = (o: Partial<GameConfig> = {}): ArcheryMatch => {
+    const m = match({ ...people, seed: seedOf(['', 'balloons']), ...o });
+    goTo(m, 1);
+    return m;
+  };
+
+  it('pop, count what is written on them, and are gone; the arrow flies on and comes down', () => {
+    const m = at();
+    const events = best(m);
+    expect(toasts(events)).toEqual(['POP! 10 points']);
+    expect(names(events)).toEqual(expect.arrayContaining(['pop', 'ten']));
+    expect(names(events)).not.toContain('thud');
+    const { result, popped, spec, flying } = view(m);
+    expect(result).toMatchObject({ points: 10, stuck: false, balloon: popped[0] });
+    expect(spec.balloons![popped[0]!]!.points).toBe(10);
+    expect(flying).toMatchObject({ to: 'ground' });
+    expect(view(m).lost).toEqual([]);
+    const from = flying!.pos.z;
+    let far = from;
+    until(m, () => { const { flying: f } = view(m); if (f) { expect(f.pos.z).toBeLessThanOrEqual(far); far = f.pos.z; } return f === null; });
+    expect(far).toBeLessThan(from - 5);
+    expect(view(m).phase).toBe('show');
+    expect(view(m).lost).toHaveLength(1);
+    expect([toasts(best(m)), toasts(best(m))].flat()).toEqual(['POP! 8 points', 'POP! 8 points']);
+    expect(new Set(view(m).popped).size).toBe(3);
+  });
+
+  it('are all there again for the next player, also when a computer took over', () => {
+    const m = at();
+    const { slot } = view(m);
+    best(m);
+    m.setController(slot, 'ai');
+    until(m, () => view(m).slot !== slot);
+    expect(view(m)).toMatchObject({ target: 1, arrow: 0, popped: [] });
+    expect(toasts(best(m))).toEqual(['POP! 10 points']);
+    expect(scores(m, slot)[1]).toHaveLength(3);
+  });
+
+  it('are spoken of as a person\u2019s turn begins there, and only then', () => {
+    const m = match({ ...people, seed: seedOf(['', 'balloons']) });
+    const said: string[] = [];
+    while (view(m).target < 2) said.push(...toasts(loose(m, 20)), ...toasts(until(m, () => view(m).phase === 'aim')));
+    expect(said.filter((t) => t.startsWith('Small balloons'))).toHaveLength(2);
+  });
+});
+
+describe('someone who skips the computer', () => {
+  it('is still told what stands there, a little after its points, unless they have shot by then', () => {
+    const at = (): ArcheryMatch => {
+      const m = match({ seed: seedOf(['', 'balloons', 'hedge']) });
+      for (let i = 0; i < 3; i++) loose(m, 20);
+      toAim(m);
+      for (const _ of [1, 2]) { m.input(0, { kind: 'skip' }); expect(toasts(m.step(DT))).toHaveLength(1); }
+      expect(view(m)).toMatchObject({ target: 1, slot: 0 });
+      return m;
+    };
+    const m = at();
+    expect(toasts(run(m, 1))).toEqual([]);
+    expect(toasts(run(m, 1))).toEqual(['Small balloons, more points']);
+    expect(toasts(run(m, 3))).toEqual([]);
+    const quick = at();
+    expect(toasts(loose(quick, 20))).toEqual(['Miss']);
+    expect(toasts(run(quick, 5))).toEqual([]);
+  });
+
+  it('is told its points with the golden arrow counted twice', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'ai' }, difficulty: 'hard' });
+    while (view(m).target < 2 || view(m).slot !== 2) { if (view(m).human) loose(m, 20); else { m.input(0, { kind: 'skip' }); m.step(DT); } toAim(m); }
+    m.input(0, { kind: 'skip' });
+    const events = m.step(DT);
+    const arrows = events.flatMap((e) => (e.type === 'arrow' ? [e.arrow] : []));
+    expect(arrows.at(-1)).toMatchObject({ golden: true });
+    expect(arrows.at(-1)!.points).toBeGreaterThan(0);
+    expect(toasts(events)).toEqual([`Computer: ${arrows.reduce((sum, a) => sum + a.points * (a.golden ? 2 : 1), 0)} points`]);
+  });
+});
+
+describe('the hedge', () => {
+  const at = (): ArcheryMatch => {
+    const m = match({ ...people, seed: seedOf(['', '', 'hedge']) });
+    goTo(m, 2);
+    return m;
+  };
+
+  it('keeps a low arrow, and lets a half pull over it to the middle', () => {
+    const m = at();
+    const { spec } = view(m);
+    m.input(view(m).slot, { kind: 'loose', pull: 1, yaw: spec.yaw, pitch: 0 });
+    expect(view(m).flying).toMatchObject({ to: 'hedge' });
+    const events = until(m, () => view(m).phase === 'show');
+    expect(toasts(events)).toEqual(['In the hedge']);
+    expect(names(events)).toContain('rustle');
+    expect(view(m).lost).toMatchObject([{ hedge: true }]);
+    const { pos } = view(m).lost[0]!;
+    expect(Math.hypot(pos.x, pos.z)).toBeGreaterThan(14.5);
+    expect(Math.hypot(pos.x, pos.z)).toBeLessThan(15.5);
+    expect(toasts(best(m))).toEqual(['BULLSEYE!']);
+  });
+
+  it('has the string go back and forth by key, slowly, so that it can be let go half way', () => {
+    const m = at();
+    const { slot } = view(m);
+    m.input(slot, { kind: 'keys', x: 0, y: 0, pull: true });
+    const pulls: number[] = [];
+    for (let i = 0; i < 60 * 9; i++) { run(m, DT); pulls.push(view(m).pull!); }
+    const steps = pulls.slice(1).map((p, i) => Math.abs(p - pulls[i]!));
+    expect(Math.max(...steps)).toBeLessThan(0.01);
+    expect(Math.max(...pulls)).toBeGreaterThan(0.98);
+    expect(Math.min(...pulls.slice(200))).toBeGreaterThan(0.24);
+    expect(Math.min(...pulls.slice(200))).toBeLessThan(0.27);
+    until(m, () => Math.abs(view(m).pull! - 0.5) < 0.01);
+    m.input(slot, { kind: 'keys', x: 0, y: 0, pull: false });
+    expect(view(m).phase).toBe('fly');
+  });
+});
+
+describe('the golden arrow', () => {
+  const last = (length = 3): ArcheryMatch => {
+    const m = match({ ...people, length });
+    while (view(m).target < length - 1) { loose(m, 20); toAim(m); }
+    loose(m);
+    loose(m);
+    return m;
+  };
+
+  it('is the last of each player, is spoken of, and counts double', () => {
+    const m = last();
+    expect(view(m).golden).toBe(false);
+    expect(toasts(until(m, () => view(m).phase === 'aim'))).toEqual(['Golden arrow: double points']);
+    expect(view(m)).toMatchObject({ golden: true, target: 2, arrow: 2 });
+    const { slot } = view(m);
+    const events = loose(m);
+    expect(toasts(events)).toEqual(['GOLDEN BULLSEYE! 20 points']);
+    expect(events.find((e) => e.type === 'arrow')).toMatchObject({ arrow: { points: 10, golden: true } });
+    expect(events).toContainEqual({ type: 'buzz', slot, kind: 'ten', quality: 'perfect' });
+    expect(scores(m, slot)[2]).toEqual([10, 10, 20]);
+    expect(m.view.totals!.get(slot)).toBe(40);
+    toAim(m);
+    expect(view(m).golden).toBe(false);
+    let golden = 0;
+    while (view(m).phase !== 'over') { if (view(m).golden) golden++; loose(m); toAim(m); }
+    expect(golden).toBe(1);
+  });
+
+  it.each([[2, 1], [3, 2], [4, 3]])('is at the last of %i targets', (length, target) => {
+    const m = match({ ...people, length });
+    const seen: string[] = [];
+    while (view(m).phase !== 'over') { if (view(m).golden) seen.push(`${view(m).target} ${view(m).arrow}`); loose(m, 20); toAim(m); }
+    expect(seen).toEqual([`${target} 2`, `${target} 2`]);
+  });
+
+  it('tells how its points come about, and is a miss like any other', () => {
+    const some = last();
+    const text = toasts(loose(some, 0.9))[0]!;
+    const { points } = view(some).result!;
+    expect(points).toBeLessThan(10);
+    expect(text).toBe(`GOLDEN! 2 \u00d7 ${points} = ${2 * points} points`);
+    const none = last();
+    expect(toasts(loose(none, 20))).toEqual(['Miss']);
+    expect(scores(none, view(none).slot)[2]).toEqual([10, 10, 0]);
+  });
+});
+
+it('shoots what a player at another screen saw, on a swing and among balloons', () => {
+  for (const [target, kinds] of [[1, ['', 'balloons']], [2, ['', '', 'swing']]] as const) {
+    const m = match({ ...people, seed: seedOf(kinds) });
+    goTo(m, target);
+    run(m, 0.9, 1 / 120);
+    const { slot } = view(m);
+    const aim = bestShot(view(m));
+    run(m, 0.6, 1 / 120);
+    m.setReach(slot, { delay: 0.4, transit: 0.3, waits: true });
+    m.input(slot, { kind: 'loose', ...aim, phone: { hold: 'upright', shake: 0, jerk: 0, sec: 2, ageSec: 0.2 } });
+    let last = view(m);
+    until(m, () => { if (view(m).phase === 'fly') last = view(m); return view(m).phase === 'show'; }, 1 / 120);
+    expect(view(m).result).toMatchObject({ points: 10 });
+    const { result, spec, clock, wind, centre } = view(m);
+    const there = result!.balloon === null ? centre : balloonAt(spec, result!.balloon, clock, wind);
+    expect(Math.hypot(last.flying!.pos.x - there.x, last.flying!.pos.y - there.y)).toBeLessThan(target === 2 ? 0.12 : 0.05);
+    if (target === 1) expect(Math.hypot(view(m).flying!.pos.x - last.flying!.pos.x, view(m).flying!.pos.y - last.flying!.pos.y)).toBeLessThan(0.02); // it does not jump as it goes on
+  }
 });

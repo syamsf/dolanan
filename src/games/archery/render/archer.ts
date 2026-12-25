@@ -20,8 +20,8 @@ const BEND = 0.6;
 const SIDEWAYS = Math.PI / 2;
 const APART = { shoot: 0.19, stand: 0.13 } as const;
 
-/** `loosed`: how long ago the arrow left, s, or null. `turn`: it is their turn, so they stand sideways to the target and look at it. */
-export interface Doing { aim: Aim; pull: number | null; loosed: number | null; mood: Mood | null; turn: boolean }
+/** `loosed`: how long ago the arrow left, s, or null. `turn`: it is their turn, so they stand sideways to the target and look at it. `golden`: their arrow counts double. */
+export interface Doing { aim: Aim; pull: number | null; loosed: number | null; mood: Mood | null; turn: boolean; golden?: boolean }
 
 /** A player with a bow. They shoot to the left of the way their chest faces: bow in the left hand, string in the right. */
 export class Archer {
@@ -66,7 +66,7 @@ export class Archer {
     this.up = 0;
   }
 
-  update(dt: number, { aim, pull, loosed, mood, turn }: Doing): void {
+  update(dt: number, { aim, pull, loosed, mood, turn, golden }: Doing): void {
     this.time += dt;
     this.moodAge = mood ? this.moodAge + dt : 0;
     const shooting = pull !== null || (loosed !== null && loosed < FOLLOW);
@@ -92,7 +92,7 @@ export class Archer {
     setArm(bones, 'L', trunk, left, new Vector3(-0.6, -0.8, 0.3));
     this.bow.position.copy(bones.handL.position);
     this.bow.quaternion.copy(ready ? AT_READY : AT_SIDE).slerp(trunk.chestTurn.clone().multiply(TO_LEFT), up);
-    this.held.draw(pull, loosed);
+    this.held.draw(pull, loosed, golden);
 
     const back = new Vector3(0, 0, this.held.nock.position.z);
     // The hand springs back from the string as the arrow goes.

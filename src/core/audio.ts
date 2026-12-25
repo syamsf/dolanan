@@ -125,6 +125,17 @@ export class Sfx {
     this.noise(0.07, 0.4, { type: 'lowpass', freq: 900 });
   }
 
+  /** An arrow in the leaves. */
+  rustle(): void {
+    this.noise(0.28, 0.4, { type: 'bandpass', freq: 3200 });
+    this.noise(0.12, 0.35, { type: 'lowpass', freq: 800 });
+  }
+
+  pop(): void {
+    this.noise(0.05, 0.8, { type: 'highpass', freq: 1200 });
+    this.thump(420, 0.07, 0.8);
+  }
+
   /** A soft sword on a padded player: a deep, dull slap. */
   foam(): void {
     this.thump(95, 0.2, 1);

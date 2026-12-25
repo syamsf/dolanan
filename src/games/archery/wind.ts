@@ -39,11 +39,23 @@ export function airOf(seed: number, targets: readonly { dist: number }[]): Air[]
 const smooth = (k: number): number => k * k * (3 - 2 * k);
 const long = (s: Spell): number => s.lull + s.rise + s.hold + s.fall;
 
+/** The spell that `t` s into a player's turn is in, and how long it has lasted, s. */
+function spellAt(spells: readonly Spell[], t: number): { now: Spell; sec: number } {
+  let sec = Math.max(0, t) % spells.reduce((sum, s) => sum + long(s), 0);
+  for (const now of spells) {
+    if (sec < long(now)) return { now, sec };
+    sec -= long(now);
+  }
+  return { now: spells[0]!, sec: 0 };
+}
+
 /** `t` s into a player's turn, m/s, + = to the right. */
 export function windAt({ side, calm, spells }: Air, t: number): number {
-  let left = Math.max(0, t) % spells.reduce((sum, s) => sum + long(s), 0);
-  const now = spells.find((s) => left < long(s) || ((left -= long(s)), false)) ?? spells[0]!;
-  left -= now.lull;
-  const up = left <= 0 ? 0 : left < now.rise ? smooth(left / now.rise) : left < now.rise + now.hold ? 1 : smooth(Math.max(0, 1 - (left - now.rise - now.hold) / now.fall));
-  return side * (calm + (now.peak - calm) * up) + 0; // + 0: never -0
+  const { now, sec } = spellAt(spells, t);
+  const [up, down] = [sec - now.lull, long(now) - sec];
+  const k = up <= 0 ? 0 : smooth(Math.min(1, up / now.rise, down / now.fall));
+  return side * (calm + (now.peak - calm) * k) + 0; // + 0: never -0
 }
+
+/** How strong the gust is that comes next or blows then, m/s. */
+export const gustAt = ({ spells }: Air, t: number): number => spellAt(spells, t).now.peak;

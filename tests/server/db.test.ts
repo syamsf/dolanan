@@ -9,7 +9,7 @@ import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import { play } from '../games/play.ts';
 import { MATCH_ID, head, record, save, shot, strike, thrown } from '../shared/matchData.ts';
-import { playArchery } from '../games/archery/play.ts';
+import { PLAIN, playArchery, seedOf } from '../games/archery/play.ts';
 import { playBowling } from '../games/bowling/play.ts';
 import { playSword } from '../games/sword/play.ts';
 import { loadPhysics } from '../../src/games/bowling/lane.ts';
@@ -427,6 +427,26 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect(shares(computer, 'Its cuts stopped')).toEqual([[count(theirs, 'blocked', 'clash'), theirs.length]]);
   }, 60_000);
 
+  it('takes arrows from before the hedge and the balloons along, and still reports on them', async () => {
+    await pool.query('ALTER TABLE arrows DROP COLUMN kind, DROP COLUMN lull_ms, DROP COLUMN gust_ms, DROP COLUMN golden');
+    const h = head({ game: 'archery', mode: 'solo', ended: 'finished', winner: 0 });
+    h.players[0]!.total = 27;
+    h.players[1]!.total = 20;
+    const seen = new Map([['c1', { name: 'Sam' }]]);
+    await pgStore(pool).saveMatch({ id: id(1), age: 20, head: h }, seen, null);
+    const { kind: _k, lull_ms: _l, gust_ms: _g, golden: _o, ...old } = shot(1, { dist_m: 30, moving: true });
+    const row = { match_id: id(1), ...old };
+    await pool.query(`INSERT INTO arrows (${Object.keys(row).join()}) VALUES (${Object.keys(row).map((_, i) => `$${i + 1}`).join()})`, Object.values(row));
+    const now = pgStore(pool);
+    await now.ready();
+    await now.saveMatch({ id: id(1), age: 20, head: h, record: { arrow: shot(2, { arrow: 2, kind: 'hedge', golden: true }) } }, seen, null);
+    expect(await all('SELECT no, kind, golden FROM arrows ORDER BY no')).toEqual([{ no: 1, kind: null, golden: null }, { no: 2, kind: 'hedge', golden: true }]);
+    const text = await report(pool);
+    expect(text).toMatch(/30 m, sliding, old rules +9\.0 an arrow, .*hit 100% \(1 of 1/);
+    expect(text).toMatch(/15 m, over the hedge +9\.0 an arrow/);
+    expect(text).not.toMatch(/undefined|null|NaN/);
+  });
+
   it('takes a database from before archery along, and leaves it fit for the game from before', async () => {
     await pool.query('DROP TABLE arrows');
     const store = pgStore(pool);
@@ -503,7 +523,7 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     };
     const phones = ['aaaa1111'];
     const off = (n: number): { yaw: number; pitch: number } => (n % 7 === 6 ? { yaw: 8, pitch: 0 } : { yaw: 0.3, pitch: -0.1 * (n % 4) });
-    const alone = [await keep(playArchery({ seed: 5, phones, off })), await keep(playArchery({ seed: 6, phones, off })), await keep(playArchery({ seed: 7, phones, off, sec: 40 }))];
+    const alone = [await keep(playArchery({ seed: seedOf(['', 'balloons', 'hedge']), phones, off })), await keep(playArchery({ seed: PLAIN, phones, off })), await keep(playArchery({ seed: 7, phones, off, sec: 40 }))];
     await keep(playArchery({ seed: 8, slots: [0, 1, 3], phones: ['aaaa1111', 'bbbb2222', 'cccc3333'] }));
     const text = await report(pool);
     if (process.env.SHOW_REPORT) writeFileSync(`${process.env.SHOW_REPORT}.archery`, text);
@@ -524,11 +544,18 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     const tens = (l: typeof shots): number => l.filter((a) => a.points === 10 && !a.kite).length;
     expect(shares(mine, 'Tens')).toEqual([[tens(shots), shots.length]]);
     expect(shares(mine, 'Misses')).toEqual([[shots.filter((a) => a.points === 0).length, shots.length]]);
-    for (const dist of [15, 25, 30]) {
-      const here = shots.filter((a) => a.dist_m === dist);
+    for (const [dist, kind, words] of [[15, 'still', ''], [25, 'balloons', ', balloons'], [30, 'hedge', ', over the hedge'], [30, 'slide', ', sliding']] as const) {
+      const here = shots.filter((a) => a.dist_m === dist && a.kind === kind);
       const mean = here.reduce((sum, a) => sum + a.points, 0) / here.length;
-      expect(mine).toMatch(new RegExp(`${dist} m${dist === 30 ? ', moving' : ''} +${mean.toFixed(1)} an arrow`));
+      expect(mine).toMatch(new RegExp(`${dist} m${words} +${mean.toFixed(1)} an arrow, .*hit \\d+% \\(${here.filter((a) => a.points > 0).length} of ${here.length}`));
     }
+    const windy = shots.filter((a) => a.gust_ms! > 0);
+    expect(shares(mine, 'Shot in a lull')).toEqual([[windy.filter((a) => Math.abs(a.wind_ms) <= a.lull_ms! + 0.1).length, windy.length]]);
+    const hedge = shots.filter((a) => a.kind === 'hedge');
+    expect(shares(mine, 'In or before the hedge')).toEqual([[hedge.filter((a) => a.off_x_m === null).length, hedge.length]]);
+    expect(mine).toMatch(/Pull at the hedge +usually 47%/);
+    expect(mine).toMatch(new RegExp(`Golden arrows +${(shots.filter((a) => a.golden).reduce((sum, a) => sum + a.points, 0) / 2).toFixed(1)} an arrow`));
+    expect(shares(mine, 'Full pulls')).toEqual([[shots.length - hedge.length, shots.length - hedge.length]]);
     expect(mine).toMatch(/15 m +.*\d+ cm to the right/);
     expect(mine).toMatch(/Hand shake +0\.12 degrees/);
     expect(mine).toMatch(/Held +upright 100%/);

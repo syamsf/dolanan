@@ -158,6 +158,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .arch-shot { width: 2.5em; border-left: 1px solid var(--line); }
 .arch-shot.next { background: #fff3c4; }
 .arch-shot.ten { background: var(--yellow); }
+.arch-shot.golden { box-shadow: inset 0 0 0 0.16em var(--yellow); }
 .arch-total { min-width: 3em; background: var(--ink); color: #fff; }
 .arch-side { display: grid; gap: 0.3em; text-align: center; font-weight: 900; }
 .arch-place { padding: 0.2em 0.9em 0.35em; border-radius: 0.7em; background: var(--paper); font-size: 1.25em; line-height: 1.2; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }

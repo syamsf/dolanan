@@ -158,10 +158,12 @@ export interface ThrowFacts {
 
 /**
  * An arrow and what came of it. `target` and `arrow` count from 1; `dist`: m; `wind`: m/s, + = to the right; `yaw`, `pitch`: the
- * aim, degrees; `dx`, `dy`: from the target's middle where it crossed its plane, m, + = right and up, null when it did not or hit a kite.
+ * aim, degrees; `dx`, `dy`: from the target's middle, or the nearest balloon's, where it crossed its plane, m, + = right and up, null when it did not or
+ * hit a kite. `kind`: what stood there; `lull`, `gust`: the wind there at its weakest, and at the height of the gust then, m/s;
+ * `golden`: it counts double, which `points` does not say.
  */
 export interface ArrowFacts {
-  slot: number; ai: boolean; target: number; arrow: number; dist: number; moving: boolean; wind: number;
+  slot: number; ai: boolean; target: number; arrow: number; dist: number; moving: boolean; kind: string; wind: number; lull: number; gust: number; golden: boolean;
   yaw: number; pitch: number; pull: number; dx: number | null; dy: number | null; points: number; kite: boolean; phone: ArrowPhone | null;
 }
 
@@ -205,8 +207,8 @@ export interface GameMatch {
   dispose?(): void;
 }
 
-/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits. `foam`: a soft sword on a player, `clack`: on another one; `whoosh`: it swings, so fast (0..1). */
-export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'foam' | 'clack' | 'splash' | { pins: number } | { whoosh: number };
+/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits, `rustle`: ... a hedge, `pop`: ... a balloon. `foam`: a soft sword on a player, `clack`: on another one; `whoosh`: it swings, so fast (0..1). */
+export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'rustle' | 'pop' | 'foam' | 'clack' | 'splash' | { pins: number } | { whoosh: number };
 
 /**
  * The core plays the hit sound for `hit` (by quality and hardness) and the cheer for `point` itself;

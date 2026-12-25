@@ -1,20 +1,21 @@
-import { Light as ThreeLight, Mesh, MeshBasicMaterial, PerspectiveCamera, Points, Vector3, type BufferAttribute, type InstancedMesh } from 'three';
+import { Color, Light as ThreeLight, Mesh, MeshBasicMaterial, PerspectiveCamera, Points, Vector3, type BufferAttribute, type InstancedMesh, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { CameraPose, OwnScene } from '../../../src/core/game.ts';
 import { disposeTree } from '../../../src/core/render/dispose.ts';
 import { rightAim } from '../../../src/games/archery/ai.ts';
-import { centreAt, course, RADIUS } from '../../../src/games/archery/course.ts';
+import { balloonAt, centreAt, course, RADIUS } from '../../../src/games/archery/course.ts';
 import { ArcheryMatch, type ArcheryView } from '../../../src/games/archery/match.ts';
-import { ArrowMesh, Bow } from '../../../src/games/archery/render/bow.ts';
+import { ArrowMesh, Bow, GOLD } from '../../../src/games/archery/render/bow.ts';
 import { CLOTH, Flags, POLES } from '../../../src/games/archery/render/flags.ts';
 import { ROW } from '../../../src/games/archery/render/lanterns.ts';
 import { lightAt } from '../../../src/games/archery/render/light.ts';
 import { Range } from '../../../src/games/archery/render/range.ts';
 import { createArcheryScene } from '../../../src/games/archery/render/scene.ts';
 import { ArrowTrail } from '../../../src/games/archery/render/trail.ts';
+import { bestShot, PLAIN, seedOf } from './play.ts';
 
 const match = (o: { length?: number; seed?: number; ai?: boolean } = {}): ArcheryMatch =>
-  new ArcheryMatch({ mode: 'singles', length: o.length ?? 3, controllers: { 0: o.ai ? 'ai' : 'human', 2: 'human' }, difficulty: 'normal', seed: o.seed ?? 4 });
+  new ArcheryMatch({ mode: 'singles', length: o.length ?? 3, controllers: { 0: o.ai ? 'ai' : 'human', 2: 'human' }, difficulty: 'normal', seed: o.seed ?? PLAIN });
 const view = (m: ArcheryMatch): ArcheryView => m.view.scene as ArcheryView;
 
 function lens(c: CameraPose): PerspectiveCamera {
@@ -96,7 +97,7 @@ describe('the camera', () => {
   });
 
   it('has the target in the picture before every arrow, and the arrow in it once it is there', () => {
-    for (const seed of [1, 2, 3]) {
+    for (const seed of [PLAIN, seedOf(['', 'balloons', 'hedge']), seedOf(['', '', 'swing'])]) {
       const scene = createArcheryScene();
       const m = match({ length: 4, seed });
       while (view(m).phase !== 'over') {
@@ -104,8 +105,8 @@ describe('the camera', () => {
         const v = view(m);
         if (v.phase === 'aim') {
           expect(sees(c, v.centre), `aim, seed ${seed}, target ${v.target}: ${JSON.stringify([c, v.centre])}`).toBe(true);
-          const aim = rightAim(v.spec, v.wind, v.clock);
-          m.input(v.slot, { kind: 'loose', pull: 1, yaw: aim.yaw + (v.arrow - 1) * 0.5, pitch: aim.pitch });
+          const aim = bestShot(v);
+          m.input(v.slot, { kind: 'loose', pull: aim.pull, yaw: aim.yaw + (v.arrow - 1) * 0.5, pitch: aim.pitch });
         }
         if (v.phase === 'show' && v.t > 0.8) {
           expect(sees(c, v.centre), `seed ${seed}, target ${v.target}, arrow ${v.arrow}, ${v.t} s: ${JSON.stringify([c, v.centre])}`).toBe(true);
@@ -140,8 +141,8 @@ describe('the camera', () => {
 /** The one whose turn it is shoots the middle, or `off` degrees beside it. */
 function shoot(m: ArcheryMatch, off = { yaw: 0, pitch: 0 }): void {
   const v = view(m);
-  const aim = rightAim(v.spec, v.wind, v.clock);
-  m.input(v.slot, { kind: 'loose', pull: 1, yaw: aim.yaw + off.yaw, pitch: aim.pitch + off.pitch });
+  const aim = bestShot(v);
+  m.input(v.slot, { kind: 'loose', pull: aim.pull, yaw: aim.yaw + off.yaw, pitch: aim.pitch + off.pitch });
 }
 const goTo = (scene: OwnScene, m: ArcheryMatch, stop: (v: ArcheryView) => boolean, fps = 60): void => { for (let i = 0; !stop(view(m)); i++) { if (i > 5000) throw new Error('never'); frame(scene, m, fps); } };
 const named = <T>(scene: OwnScene, name: string): T => scene.root.getObjectByName(name) as T;
@@ -393,9 +394,9 @@ describe('the wind', () => {
 });
 
 describe('the scene', () => {
-  it('draws a whole game between computers, with few enough meshes, and is taken down after it', () => {
+  it.each([[['', 'balloons', 'hedge']], [['', '', 'swing']]] as const)('draws a whole game between computers, with few enough meshes, and is taken down after it: %j', (kinds) => {
     const scene = createArcheryScene();
-    const m = new ArcheryMatch({ mode: 'doubles', length: 4, controllers: {}, difficulty: 'easy', seed: 2 });
+    const m = new ArcheryMatch({ mode: 'doubles', length: 4, controllers: {}, difficulty: 'easy', seed: seedOf(kinds) });
     let most = 0;
     for (let t = 0; m.view.winner === null && t < 400; t += 1 / 20) {
       frame(scene, m, 20);
@@ -428,6 +429,157 @@ describe('the scene', () => {
     expect(scene.sound({ type: 'fx', name: 'loose' })).toBe('loose');
     expect(scene.sound({ type: 'fx', name: 'thud' })).toBe('thud');
     expect(scene.sound({ type: 'fx', name: 'ten' })).toBe('cheer');
+    expect(scene.sound({ type: 'fx', name: 'pop' })).toBe('pop');
+    expect(scene.sound({ type: 'fx', name: 'rustle' })).toBe('rustle');
     expect(scene.sound({ type: 'toast', text: '7 points' })).toBeNull();
+  });
+});
+
+describe('what stands there', () => {
+  /** A game at that target, seen from its first moment there on. */
+  function at(target: number, kinds: Parameters<typeof seedOf>[0]): { scene: OwnScene; m: ArcheryMatch } {
+    const [scene, m] = [createArcheryScene(), match({ seed: seedOf(kinds) })];
+    while (view(m).target < target) { if (view(m).phase === 'aim') m.input(view(m).slot, { kind: 'loose', pull: 1, yaw: 30, pitch: 0 }); m.step(1 / 60); }
+    frame(scene, m);
+    return { scene, m };
+  }
+  const shown = (scene: OwnScene, name: string): number => { let n = 0; scene.root.traverseVisible((o) => { if (o.name === name) n++; }); return n; };
+
+  it.each([
+    [0, [''], {}], [1, ['', 'still'], {}], [1, ['', 'balloons'], { balloons: 1 }], [2, ['', '', 'slide'], {}], [2, ['', '', 'swing'], { frame: 1 }], [2, ['', '', 'hedge'], { hedge: 1 }],
+  ] as const)('is drawn at target %i for %j', (target, kinds, want) => {
+    const { scene } = at(target, kinds);
+    const seen = Object.fromEntries(['balloons', 'frame', 'hedge'].map((n) => [n, shown(scene, n)]));
+    expect(seen).toEqual({ balloons: 0, frame: 0, hedge: 0, ...want });
+    expect(shown(scene, 'rocks')).toBe('balloons' in want ? 0 : 1);
+  });
+
+  it('a popped balloon is gone in a burst of its colour, and back for the next player', () => {
+    const { scene, m } = at(1, ['', 'balloons']);
+    expect(shown(scene, 'balloon')).toBe(5);
+    shoot(m);
+    goTo(scene, m, (v) => v.phase === 'show');
+    frame(scene, m);
+    expect(shown(scene, 'balloon')).toBe(4);
+    expect(bits(scene)).toBeGreaterThan(40);
+    const { slot } = view(m);
+    goTo(scene, m, (v) => { if (v.phase === 'aim' && v.slot === slot) shoot(m); return v.slot !== slot; });
+    frame(scene, m);
+    expect(shown(scene, 'balloon')).toBe(5);
+  });
+
+  it('the camera goes over the hedge to the target, and stops before it with an arrow that does', () => {
+    const { scene, m } = at(2, ['', '', 'hedge']);
+    const fly = (): CameraPose[] => { const all: CameraPose[] = []; while (view(m).phase !== 'aim') all.push(frame(scene, m)); return all.slice(0, -1); };
+    shoot(m);
+    m.step(1 / 60);
+    const over = fly();
+    const near = over.filter((c) => Math.abs(Math.hypot(c.pos.x, c.pos.z) - 15) < 1.5);
+    expect(near.length).toBeGreaterThan(0);
+    for (const c of near) expect(c.pos.y).toBeGreaterThan(2.3);
+    expect(Math.hypot(over.at(-1)!.pos.x, over.at(-1)!.pos.z)).toBeGreaterThan(22);
+    m.input(view(m).slot, { kind: 'loose', pull: 1, yaw: view(m).spec.yaw, pitch: 0 });
+    frame(scene, m);
+    const into = fly();
+    const lost = view(m).lost.at(-1)!;
+    for (const c of into) expect(Math.hypot(c.pos.x, c.pos.z)).toBeLessThan(14);
+    expect(sees(into.at(-1)!, lost.pos)).toBe(true);
+  });
+
+  it('a gauge beside the sight tells the pull, only at the hedge', () => {
+    for (const [kinds, want] of [[['', '', 'hedge'], 1], [['', '', 'slide'], 0]] as const) {
+      const { scene, m } = at(2, kinds);
+      m.input(view(m).slot, { kind: 'draw', pull: 0.5, yaw: 0, pitch: 0 });
+      for (let i = 0; i < 60; i++) frame(scene, m);
+      expect(shown(scene, 'sight')).toBe(1);
+      expect(shown(scene, 'gauge')).toBe(want);
+    }
+  });
+
+  /** Where a point of something drawn is in the range. */
+  const placed = (scene: OwnScene, o: Object3D, p = new Vector3()): Vector3 => { scene.root.updateMatrixWorld(true); return o.localToWorld(p); };
+
+  it('the pinwheel over the hedge is seen by the archer, right above the middle, and stands straight in the wind', () => {
+    const { scene, m } = at(2, ['', '', 'hedge']);
+    for (let i = 0; i < 300; i++) frame(scene, m);
+    expect(Math.abs(view(m).coming)).toBeGreaterThan(0.5);
+    const wheel = named<Object3D>(scene, 'wheel');
+    const [mid, { centre }] = [placed(scene, wheel), view(m)];
+    expect(wheel.parent!.rotation.z).toBe(0);
+    expect(Math.hypot(mid.x - centre.x, mid.z - centre.z)).toBeLessThan(0.5);
+    expect(Math.abs(mid.x / mid.z - centre.x / centre.z)).toBeLessThan(0.002); // as the archer sees it
+    // Its lowest blade is seen over the far edge of the hedge.
+    expect(1.6 + (mid.y - 0.5 - 1.6) * (15.4 / -mid.z)).toBeGreaterThan(2.05);
+  });
+
+  it('the hedge is drawn where it stops arrows', () => {
+    const { scene, m } = at(2, ['', '', 'hedge']);
+    const { yaw } = view(m).spec;
+    const hedge = named<Object3D>(scene, 'hedge');
+    const [sin, cos] = [Math.sin((yaw * Math.PI) / 180), Math.cos((yaw * Math.PI) / 180)];
+    for (const x of [-5, 0, 5]) {
+      const p = placed(scene, hedge, new Vector3(x, 0, 0));
+      expect(p.distanceTo(new Vector3(sin * 15 + cos * x, 0, -cos * 15 + sin * x))).toBeLessThan(1e-6);
+    }
+  });
+
+  it('balloons are drawn where they are hit, also in a gust', () => {
+    const { scene, m } = at(1, ['', 'balloons']);
+    goTo(scene, m, (v) => Math.abs(v.wind) > 1.8);
+    const { spec, clock, wind } = view(m);
+    const drawnAt: Object3D[] = [];
+    scene.root.traverseVisible((o) => { if (o.name === 'balloon') drawnAt.push(o); });
+    drawnAt.forEach((o, i) => { const p = balloonAt(spec, i, clock, wind); expect(placed(scene, o).distanceTo(new Vector3(p.x, p.y, p.z))).toBeLessThan(1e-6); });
+    expect(drawnAt).toHaveLength(5);
+  });
+
+  it('the swinging target hangs on its ropes, and a hit pushes it away from the archer', () => {
+    const { scene, m } = at(2, ['', '', 'swing']);
+    for (let i = 0; i < 80; i++) frame(scene, m);
+    const ropes: Object3D[] = [];
+    scene.root.traverseVisible((o) => { if (o.name === 'rope') ropes.push(o); });
+    expect(ropes).toHaveLength(2);
+    const { centre } = view(m);
+    const mid = ropes.map((o) => placed(scene, o, new Vector3(0, -1, 0))).reduce((a, b) => a.add(b)).divideScalar(2);
+    expect(mid.distanceTo(new Vector3(centre.x, centre.y, centre.z))).toBeLessThan(0.12); // just behind it
+    shoot(m);
+    goTo(scene, m, (v) => v.phase === 'show');
+    let most = 0;
+    for (let i = 0; i < 12; i++) { frame(scene, m); most = Math.max(most, named<Object3D>(scene, 'rocks').rotation.x); }
+    expect(most).toBeGreaterThan(0.01); // about the beam above it
+  });
+
+  it('nothing of the match before is left in the picture of the next one', () => {
+    const { scene, m } = at(0, ['']);
+    shoot(m);
+    goTo(scene, m, (v) => v.phase === 'aim' && v.arrow === 1);
+    for (let i = 0; i < 90; i++) frame(scene, m);
+    expect(named<Mesh>(scene, 'trail').visible).toBe(true);
+    const next = match({ seed: seedOf([''], 50) });
+    for (let i = 0; i < 30; i++) { frame(scene, next); expect(named<Mesh>(scene, 'trail').visible).toBe(false); }
+  });
+
+  it('the golden arrow is gold on the string, in the air, in its trail and in the target', () => {
+    const { scene, m } = at(2, ['', '', 'slide']);
+    const gold = new Color(GOLD).getHex();
+    const count = (): number => { let n = 0; scene.root.traverseVisible((o) => { if (o instanceof Mesh && (o.material as MeshBasicMaterial).color?.getHex() === gold) n++; }); return n; };
+    expect(view(m).golden).toBe(false);
+    expect(count()).toBe(0);
+    for (let i = 0; i < 2; i++) { shoot(m); goTo(scene, m, (v) => v.phase === 'show'); goTo(scene, m, (v) => v.phase === 'aim'); }
+    expect(view(m).golden).toBe(true);
+    m.input(view(m).slot, { kind: 'draw', pull: 0.8, yaw: 0, pitch: 0 });
+    for (let i = 0; i < 40; i++) frame(scene, m);
+    expect(count()).toBeGreaterThan(0);
+    shoot(m);
+    frame(scene, m);
+    expect(count()).toBeGreaterThan(1);
+    while (view(m).t < 0.3) frame(scene, m);
+    const color = named<Mesh>(scene, 'trail').geometry.attributes.color as BufferAttribute;
+    const want = new Color(GOLD).lerp(new Color('#ffffff'), 0.5);
+    expect([color.getX(0), color.getY(0), color.getZ(0)].map((c, i) => c - want.toArray()[i]!).every((d) => Math.abs(d) < 0.01)).toBe(true);
+    goTo(scene, m, (v) => v.phase === 'show');
+    frame(scene, m);
+    expect(view(m).stuck.at(-1)!.golden).toBe(true);
+    expect(count()).toBeGreaterThan(0);
   });
 });

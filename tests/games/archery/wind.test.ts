@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import { ARCHERY_AI, waitFor } from '../../../src/games/archery/ai.ts';
 import { course } from '../../../src/games/archery/course.ts';
-import { airOf, windAt } from '../../../src/games/archery/wind.ts';
+import { airOf, gustAt, windAt } from '../../../src/games/archery/wind.ts';
 
 const LIMITS = [{ lull: [0, 0], most: 0 }, { lull: [0, 1], most: 3 }, { lull: [1, 1], most: 4 }, { lull: [2, 2], most: 7 }] as const;
 const STEP = 1 / 60;
@@ -30,6 +30,21 @@ describe('the wind', () => {
       });
     }
     expect(sides.size).toBe(2);
+  });
+
+  it('knows how strong the gust is that comes next, or blows', () => {
+    const air = airOf(4, course(4, 4))[3]!;
+    let [strong, gust] = [0, gustAt(air, 0)];
+    const seen = new Set([gust]);
+    for (let t = 0; t < 60; t += STEP) {
+      if (gustAt(air, t) !== gust) { // the next spell: the last one was as strong as it said
+        expect(strong).toBeCloseTo(gust, 2);
+        [strong, gust] = [0, gustAt(air, t)];
+        seen.add(gust);
+      }
+      strong = Math.max(strong, Math.abs(windAt(air, t)));
+    }
+    expect(seen.size).toBeGreaterThan(5);
   });
 
   it('has a lull at least every 8 s, for at least 1.5 s', () => {

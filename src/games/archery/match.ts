@@ -4,20 +4,22 @@ import type { Reach } from '../../core/reach.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { teamOf } from '../../core/tally.ts';
 import { add, scale, v3, type Vec3 } from '../../core/vec.ts';
-import { aimFor, ARCHERY_AI, waitFor } from './ai.ts';
-import { ARROWS, centreAt, course, crossing, shoot, type Hit, type Target } from './course.ts';
-import { hitsKite, kitesOf } from './kites.ts';
-import { airOf, windAt, type Air } from './wind.ts';
+import { ARCHERY_AI, shotFor, waitFor } from './ai.ts';
+import { ARROWS, centreAt, course, type Kind, type Target } from './course.ts';
 import { landing, placeAt, wayAt, type Aim, type Arrow } from './flight.ts';
+import { kitesOf } from './kites.ts';
+import { movedOn, outcome, type Moment, type Outcome } from './outcome.ts';
+import { airOf, gustAt, windAt, type Air } from './wind.ts';
 
 /** Aiming, also with the string pulled; the arrow on its way; what it hit; and the end. */
 export type Phase = 'aim' | 'fly' | 'show' | 'over';
 
 /** An arrow in the target, from its middle to the archer's right and up, m. */
-export interface Stuck { slot: number; dx: number; dy: number }
-/** One that went past: where it came down, and the way it went. */
-export interface Lost { slot: number; pos: Vec3; way: Vec3 }
-export interface Result { points: number; call: string; missCm: number; stuck: boolean; kite: boolean }
+export interface Stuck { slot: number; dx: number; dy: number; golden: boolean }
+/** One that went past: where it came down, or into the hedge, and the way it went. */
+export interface Lost { slot: number; pos: Vec3; way: Vec3; golden: boolean; hedge: boolean }
+/** `points`: as shot, also of a golden arrow. `balloon`: which one it popped. */
+export interface Result { points: number; call: string; missCm: number; stuck: boolean; kite: boolean; hedge: boolean; balloon: number | null }
 
 export interface ArcheryView {
   phase: Phase;
@@ -42,8 +44,12 @@ export interface ArcheryView {
   aim: Aim;
   /** How far the string is back, 0..1; null when it is not. */
   pull: number | null;
-  /** `kite`: it is going to hit that. */
-  flying: { pos: Vec3; way: Vec3; kite: boolean } | null;
+  /** This arrow counts double. */
+  golden: boolean;
+  /** `to`: what it is going to hit. One that popped a balloon flies on while that is shown. */
+  flying: { pos: Vec3; way: Vec3; to: Outcome['what'] } | null;
+  /** The balloons that this player has popped. */
+  popped: readonly number[];
   /** The one that hides here, until it has been hit; `hit`: how long ago that was, s. */
   kite: { pos: Vec3; hit: number | null } | null;
   stuck: readonly Stuck[];
@@ -63,8 +69,15 @@ const TEN = { last: 0.06, rate: 7 } as const;
 const SKIP_FROM = 0.5;
 /** The grass, the flags and the leaves show a gust so long before it is there, s. */
 export const AHEAD_SEC = 0.5;
-/** The keys: how fast they aim at first and after a while, degrees/s, and how long a full pull takes, s. */
-const KEYS = { slow: 1.2, fast: 7, after: 0.5, pull: 0.9 } as const;
+/**
+ * The keys: how fast they aim at first and after a while, degrees/s, and how long a full pull takes, s. At the hedge, where a half
+ * pull is best and a key cannot hold one, the string goes back and forth, so slowly, and never quite to its rest.
+ */
+const KEYS = { slow: 1.2, fast: 7, after: 0.5, pull: 0.9, sway: 2.6, least: 0.25 } as const;
+/** Said as a player's turn begins there. */
+/** ... or so long after that when the computer's points are told first, s. */
+const SAID_LATER = 1.3;
+const SAID: Partial<Record<Kind, string>> = { balloons: 'Small balloons, more points', hedge: 'Over the hedge: pull half way' };
 /** As far as anyone can turn, degrees. */
 const MOST = { yaw: 80, pitch: 60 } as const;
 
@@ -105,17 +118,23 @@ export class ArcheryMatch implements GameMatch {
   /** The string is pulled by a key, and each way has been held for so long, s. */
   private byKey = false;
   private heldFor = { x: 0, y: 0 };
+  private keyFor = 0;
   /** The computer's aim for its next arrow, and when it lets go, s into the phase. */
-  private plan: { aim: Aim; at: number } | null = null;
+  private plan: { aim: Aim; pull: number; at: number } | null = null;
   /** The wind that the last arrow flew in. */
   private flew: number | null = null;
   /** `bend`: how far the target will have moved on from where it was hit, for a player who saw it late. */
-  private shot: { arrow: Arrow; hit: Hit | null; kite: boolean; end: number; pos: Vec3; bend: Vec3; facts: ArrowFacts } | null = null;
+  private shot: { arrow: Arrow; out: Outcome; bend: Vec3; facts: ArrowFacts } | null = null;
+  /** One that popped a balloon and is still in the air: when that was and when it comes down, s after it left. */
+  private beyond: { arrow: Arrow; from: number; until: number; pos: Vec3; bend: Vec3 } | null = null;
+  private popped: number[] = [];
   private readonly reach = new Map<number, Reach>();
   private stuck: Stuck[] = [];
   private lost: Lost[] = [];
   private result: Result | null = null;
   private skip = false;
+  /** Something still to be said in this turn. */
+  private owed: string | null = null;
   private paused = false;
 
   constructor(private readonly cfg: GameConfig) {
@@ -135,6 +154,9 @@ export class ArcheryMatch implements GameMatch {
   /** `on`: s from now. */
   private wind(on = 0): number { return windAt(this.airs[this.target]!, this.airSteps * STEP + on); }
   private get clock(): number { return this.clockSteps * STEP; }
+  private get golden(): boolean { return this.target === this.targets.length - 1 && this.arrow === ARROWS - 1; }
+  /** `on`: s from now. */
+  private moment(on = 0): Moment { return { clock: this.clock + on, since: this.airSteps * STEP + on, air: this.airs[this.target]! }; }
 
   input(slot: number, i: PlayerInput): void {
     if (i.kind === 'keys' && this.keys.has(slot)) this.press(slot, i);
@@ -179,6 +201,7 @@ export class ArcheryMatch implements GameMatch {
     this.aim = AHEAD;
     this.byKey = false;
     this.heldFor = { x: 0, y: 0 };
+    this.keyFor = 0;
   }
 
   private loose(pull: number, aim: Aim, phone: ArrowPhone | null = null): void {
@@ -186,22 +209,19 @@ export class ArcheryMatch implements GameMatch {
       this.letDown();
       return;
     }
+    this.owed = null;
     const ago = this.seenAgo(phone);
-    const arrow: Arrow = { aim, pull, wind: this.wind(-ago) };
-    const clock = this.clock - ago;
+    const { spec, golden } = this;
+    const [now, seen] = [this.moment(), this.moment(-ago)];
+    const arrow: Arrow = { aim, pull, wind: windAt(seen.air, seen.since) };
     this.flew = arrow.wind;
-    const hit = shoot(arrow, this.spec, clock);
-    const kite = this.kites[this.target]; // never behind the target, so an arrow has one or the other
-    const at = hit?.t ?? (kite ? hitsKite(arrow, kite) : null);
-    const end = at !== null ? { t: at, pos: placeAt(arrow, at) } : landing(arrow);
-    const hitKite = !hit && at !== null;
-    const past = hit ?? (hitKite ? null : crossing(arrow, this.spec, clock));
+    const out = outcome(arrow, spec, seen, this.popped, this.kites[this.target] ?? null);
     const facts: ArrowFacts = {
-      slot: this.slot, ai: this.ctrl[this.slot] === 'ai', target: this.target + 1, arrow: this.arrow + 1, dist: this.spec.dist, moving: this.spec.sway > 0, wind: arrow.wind,
-      ...aim, pull, dx: past?.dx ?? null, dy: past?.dy ?? null, points: hitKite ? 10 : hit?.points ?? 0, kite: hitKite, phone,
+      slot: this.slot, ai: this.ctrl[this.slot] === 'ai', target: this.target + 1, arrow: this.arrow + 1, dist: spec.dist, moving: spec.sway > 0, kind: spec.kind,
+      wind: arrow.wind, lull: seen.air.calm, gust: gustAt(seen.air, seen.since), golden,
+      ...aim, pull, dx: out.dx, dy: out.dy, points: out.points, kite: out.what === 'kite', phone,
     };
-    const bend = hit ? add(centreAt(this.spec, this.clock + end.t), scale(centreAt(this.spec, clock + end.t), -1)) : v3(0, 0, 0);
-    this.shot = { arrow, hit, kite: hitKite, end: end.t, pos: end.pos, bend, facts };
+    this.shot = { arrow, out, bend: movedOn(out, spec, now, ago), facts };
     this.go('fly');
     this.aim = aim; // stays, for the camera and the figure to follow
     this.told = false;
@@ -233,6 +253,7 @@ export class ArcheryMatch implements GameMatch {
     if (slot !== this.slot || this.phase !== 'aim') return;
     // The one who was to shoot has changed: the new one starts afresh.
     this.plan = null;
+    this.owed = null;
     this.turnSteps = 0;
     this.go('aim');
   }
@@ -252,7 +273,9 @@ export class ArcheryMatch implements GameMatch {
   }
 
   private get slow(): boolean {
-    return this.phase === 'fly' && this.shot!.hit?.points === 10 && this.steps * STEP >= this.shot!.end - TEN.last;
+    if (this.phase !== 'fly') return false;
+    const { out } = this.shot!;
+    return out.points === 10 && out.what !== 'kite' && this.steps * STEP >= out.t - TEN.last;
   }
 
   private over(): boolean { return this.phase === 'over'; }
@@ -268,6 +291,7 @@ export class ArcheryMatch implements GameMatch {
       this.substep(unseen);
       sum = this.byComputer || sum; // it begins at 0 again as the turn ends
     }
+    if (!this.over()) this.owed = this.hint;
     ev.push({ type: 'toast', text: `Computer: ${sum} points` }, ...unseen.filter((e) => e.type === 'match' || e.type === 'arrow'));
   }
 
@@ -285,12 +309,17 @@ export class ArcheryMatch implements GameMatch {
       case 'aim':
         if (this.ctrl[this.slot] === 'ai') this.computer(t, ev);
         else if (this.byKey) this.followKeys();
+        if (this.owed && t >= SAID_LATER) {
+          ev.push({ type: 'toast', text: this.owed });
+          this.owed = null;
+        }
         this.creak(ev);
         break;
       case 'fly':
-        if (t >= this.shot!.end) this.count(ev);
+        if (t >= this.shot!.out.t) this.count(ev);
         break;
       case 'show':
+        if (this.beyond && this.beyond.from + t >= this.beyond.until) this.land();
         if (t >= TIMES.show[this.ctrl[this.slot] === 'ai' ? 1 : 0]) this.next(ev);
         break;
       case 'over':
@@ -307,7 +336,12 @@ export class ArcheryMatch implements GameMatch {
 
   private followKeys(): void {
     const { x, y } = this.keys.get(this.slot)!;
-    this.pull = Math.min(1, (this.pull ?? 0) + STEP / KEYS.pull);
+    this.keyFor += STEP;
+    const { sway, least, pull } = KEYS;
+    if (this.spec.kind === 'hedge') {
+      const k = this.keyFor / sway;
+      this.pull = k < 1 ? k : least + (1 - least) * Math.abs(1 - ((k - 1) % 2)); // up, then down and up again
+    } else this.pull = Math.min(1, this.keyFor / pull);
     const by = (way: number, axis: 'x' | 'y'): number => {
       this.heldFor[axis] = way === 0 ? 0 : this.heldFor[axis] + STEP;
       return way * STEP * (KEYS.slow + (KEYS.fast - KEYS.slow) * Math.min(1, this.heldFor[axis] / KEYS.after) ** 2);
@@ -318,49 +352,70 @@ export class ArcheryMatch implements GameMatch {
   private computer(t: number, ev: GameEvent[]): void {
     // Decided at once for the moment the arrow will leave, so that a moving target is led from there.
     this.plan ??= this.decide(t);
-    const { at: shootsAt, aim } = this.plan;
+    const { at: shootsAt, aim, pull } = this.plan;
     if (t < TIMES.think) return;
     const k = Math.min(1, (t - TIMES.think) / TIMES.draw);
-    this.pull = Math.min(1, k * 1.5);
+    this.pull = Math.min(pull, k * 1.5);
     const near = 1 - (1 - k) ** 3;
     this.aim = { yaw: aim.yaw * near, pitch: aim.pitch * near };
     if (t >= shootsAt - 1e-9) {
-      this.loose(1, aim);
+      this.loose(pull, aim);
       this.told = true;
       ev.push({ type: 'fx', name: 'loose' });
     }
   }
 
-  private decide(t: number): { aim: Aim; at: number } {
+  private decide(t: number): { aim: Aim; pull: number; at: number } {
     const skill = ARCHERY_AI[this.cfg.difficulty];
     const drawn = TIMES.think + TIMES.draw;
     const at = drawn + waitFor(this.airs[this.target]!, this.airSteps * STEP - t + drawn, skill, this.rng);
-    return { aim: aimFor(this.spec, this.wind(at - t), this.clock - t + at, skill, this.rng), at };
+    return { ...shotFor(this.spec, this.moment(at - t), this.popped, skill, this.rng), at };
   }
 
   private count(ev: GameEvent[]): void {
-    const { hit, kite, arrow, end, pos, facts } = this.shot!;
-    const { points } = facts;
+    const { out, arrow, facts, bend } = this.shot!;
+    const { points, what, dx, dy } = out;
+    const { slot } = this;
+    const { golden } = facts;
     ev.push({ type: 'arrow', arrow: facts });
-    const mine = this.scores.get(this.slot)![this.target]!;
-    mine.push(points);
-    if (facts.ai) this.byComputer += points;
-    if (hit) this.stuck.push({ slot: this.slot, dx: hit.dx, dy: hit.dy });
-    else if (!kite) this.lost.push({ slot: this.slot, pos, way: wayAt(arrow, end) });
-    const call = callFor(points, mine, kite);
-    this.result = { points, call, missCm: hit ? Math.round(Math.hypot(hit.dx, hit.dy) * 100) : 0, stuck: hit !== null, kite };
+    const mine = this.scores.get(slot)![this.target]!;
+    const worth = golden ? 2 * points : points;
+    mine.push(worth);
+    if (facts.ai) this.byComputer += worth;
+    if (what === 'target') this.stuck.push({ slot, dx: dx!, dy: dy!, golden });
+    if (what === 'ground' || what === 'hedge') this.lost.push({ slot, pos: short(out.pos), way: short(wayAt(arrow, out.t)), golden, hedge: what === 'hedge' });
+    if (what === 'balloon') {
+      this.popped.push(out.balloon!);
+      const down = landing(arrow);
+      this.beyond = { arrow, from: out.t, until: down.t, pos: down.pos, bend };
+    }
+    const call = callFor(out, mine, golden);
+    this.result = {
+      points, call, missCm: what === 'target' ? Math.round(Math.hypot(dx!, dy!) * 100) : 0,
+      stuck: what === 'target', kite: what === 'kite', hedge: what === 'hedge', balloon: out.balloon,
+    };
     this.shot = null;
     this.phase = 'show'; // not go(): the archer keeps their aim until the arrow is counted
     this.steps = 0;
-    if (hit) ev.push({ type: 'fx', name: 'thud' });
+    if (what === 'target') ev.push({ type: 'fx', name: 'thud' });
+    if (what === 'hedge') ev.push({ type: 'fx', name: 'rustle' });
+    if (what === 'balloon') ev.push({ type: 'fx', name: 'pop' });
     if (points === 10) ev.push({ type: 'fx', name: 'ten' });
     ev.push({ type: 'toast', text: call });
-    if (points > 0 && this.ctrl[this.slot] === 'human') {
-      ev.push({ type: 'buzz', slot: this.slot, kind: points === 10 ? 'ten' : 'arrow', quality: points >= 8 ? 'perfect' : points >= 5 ? 'good' : 'weak' });
+    if (points > 0 && this.ctrl[slot] === 'human') {
+      ev.push({ type: 'buzz', slot, kind: points === 10 ? 'ten' : 'arrow', quality: points >= 8 ? 'perfect' : points >= 5 ? 'good' : 'weak' });
     }
   }
 
+  /** The arrow that popped a balloon comes down. */
+  private land(): void {
+    const { arrow, until, pos } = this.beyond!;
+    this.beyond = null;
+    this.lost.push({ slot: this.slot, pos: short(pos), way: short(wayAt(arrow, until)), golden: this.golden, hedge: false });
+  }
+
   private next(ev: GameEvent[]): void {
+    if (this.beyond) this.land();
     if (this.result?.kite) this.kites[this.target] = null;
     this.result = null;
     this.plan = null;
@@ -371,6 +426,7 @@ export class ArcheryMatch implements GameMatch {
       this.turn++;
       this.turnSteps = 0;
       this.airSteps = 0;
+      this.popped = [];
       this.byComputer = 0;
     }
     if (this.turn === this.slots.length) {
@@ -387,6 +443,13 @@ export class ArcheryMatch implements GameMatch {
       this.lost = [];
     }
     this.go('aim');
+    if (this.hint) ev.push({ type: 'toast', text: this.hint });
+  }
+
+  /** What is to be said as this arrow's turn begins. */
+  private get hint(): string | null {
+    if (this.golden) return 'Golden arrow: double points';
+    return this.arrow === 0 && this.ctrl[this.slot] === 'human' ? SAID[this.spec.kind] ?? null : null;
   }
 
   private total(slot: number): number { return this.scores.get(slot)!.flat().reduce((a, b) => a + b, 0); }
@@ -400,16 +463,20 @@ export class ArcheryMatch implements GameMatch {
     const part = this.slow ? (this.waited * STEP + this.acc) / TEN.rate : Math.min(this.acc, STEP);
     const t = this.steps * STEP + part;
     const clock = this.clock + part;
-    const { shot } = this;
+    const { shot, beyond } = this;
     const kite = this.kites[this.target] ?? null;
-    const at = shot && Math.min(t, shot.end);
+    const at = shot && Math.min(t, shot.out.t);
+    const on = beyond && Math.min(beyond.from + t, beyond.until);
     return {
       phase: this.phase, t, clock,
       slot: this.slot, slots: this.slots, human: this.ctrl[this.slot] === 'human',
       target: this.target, arrow: this.arrow, targetCount: this.targets.length,
       spec: this.spec, centre: centreAt(this.spec, clock), wind: this.wind(part), coming: this.wind(part + AHEAD_SEC), flew: this.flew,
       aim: this.aim, pull: this.pull,
-      flying: shot && { pos: add(placeAt(shot.arrow, at!), scale(shot.bend, at! / shot.end)), way: wayAt(shot.arrow, at!), kite: shot.kite },
+      golden: this.golden,
+      flying: shot ? { pos: add(placeAt(shot.arrow, at!), scale(shot.bend, at! / shot.out.t)), way: wayAt(shot.arrow, at!), to: shot.out.what }
+        : beyond && { pos: add(placeAt(beyond.arrow, on!), scale(beyond.bend, (beyond.until - on!) / (beyond.until - beyond.from))), way: wayAt(beyond.arrow, on!), to: 'ground' },
+      popped: this.popped,
       kite: kite && { pos: kite, hit: this.result?.kite ? t : null },
       stuck: this.stuck, lost: this.lost, scores: this.scores, result: this.result, winners,
     };
@@ -444,9 +511,17 @@ export class ArcheryMatch implements GameMatch {
 
 const turned = (yaw: number, pitch: number): Aim => ({ yaw: clamp(yaw, -MOST.yaw, MOST.yaw), pitch: clamp(pitch, -MOST.pitch, MOST.pitch) });
 
-function callFor(points: number, atTarget: readonly number[], kite: boolean): string {
-  if (kite) return 'KITE! 10 points';
-  if (points === 10) return atTarget.length === ARROWS && atTarget.every((p) => p === 10) ? 'THREE IN A ROW!' : 'BULLSEYE!';
+/** To the mm: of an arrow that only lies there, and is told to other screens all the time. */
+const short = (p: Vec3): Vec3 => v3(mm(p.x), mm(p.y), mm(p.z));
+const mm = (x: number): number => Math.round(x * 1000) / 1000;
+
+/** `mine`: what the arrows at this target counted, with this one. */
+function callFor({ points, what }: Outcome, mine: readonly number[], golden: boolean): string {
+  if (what === 'hedge') return 'In the hedge';
   if (points === 0) return 'Miss';
+  if (golden) return points === 10 ? `GOLDEN ${what === 'kite' ? 'KITE' : what === 'balloon' ? 'POP' : 'BULLSEYE'}! 20 points` : `GOLDEN! 2 \u00d7 ${points} = ${2 * points} points`;
+  if (what === 'kite') return 'KITE! 10 points';
+  if (what === 'balloon') return `POP! ${points} points`;
+  if (points === 10) return mine.length === ARROWS && mine.every((p) => p === 10) ? 'THREE IN A ROW!' : 'BULLSEYE!';
   return points === 1 ? '1 point' : `${points} points`;
 }

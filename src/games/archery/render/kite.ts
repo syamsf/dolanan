@@ -3,7 +3,7 @@ import { matte } from '../../../core/render/kit.ts';
 import { PLAYER_COLORS } from '../../../core/render/player.ts';
 import { ground } from '../flight.ts';
 import type { ArcheryView } from '../match.ts';
-import { ArrowMesh } from './bow.ts';
+import { ArrowMesh, GOLD } from './bow.ts';
 
 /** From its middle up, down and to the sides, m. */
 const SIZE = { up: 0.34, down: 0.46, side: 0.3 } as const;
@@ -38,7 +38,7 @@ export class KiteMesh {
     this.group.add(this.arrow.group);
   }
 
-  update({ kite, slot }: ArcheryView): void {
+  update({ kite, slot, golden }: ArcheryView): void {
     this.group.visible = kite !== null;
     if (!kite) return;
     const { pos, hit } = kite;
@@ -47,7 +47,7 @@ export class KiteMesh {
     const low = Math.min(pos.y, ground(pos.z) + 0.25);
     this.group.position.set(pos.x + swing * FALL.aside, Math.max(low, pos.y - t * FALL.speed), pos.z);
     this.group.rotation.set(0, Math.atan2(-pos.x, -pos.z), TILT + swing * FALL.tilt);
-    this.arrow.show(PLAYER_COLORS[slot]!);
+    this.arrow.show(golden ? GOLD : PLAYER_COLORS[slot]!, golden);
     this.arrow.group.visible = hit !== null;
   }
 }

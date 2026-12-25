@@ -1,7 +1,7 @@
 import { createRng } from '../../core/rng.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
-import type { Target } from './course.ts';
-import { reach, type Arrow } from './flight.ts';
+import { HEDGE, type Kind, type Target } from './course.ts';
+import { EYE, reach, type Arrow } from './flight.ts';
 
 /** One small kite hides at each target, and is worth as much as the middle of it. Nothing speaks of them until one is hit. */
 
@@ -21,14 +21,19 @@ export const PLACES: readonly Vec3[] = [
   v3(-14, 1.42, -51.35), v3(-6.5, 1.42, -51.35), v3(5.5, 1.42, -51.35), v3(15, 1.42, -51.35),
 ];
 
-/** What of the target may be in front of something: to its left with the pinwheel, and to its right, m. */
-const WIDE = { left: 2.6, right: 1.2 } as const;
+/** What may be in front of something, from the target's middle to its left, with the pinwheel, and to its right, m. */
+const WIDE: Record<Kind, { left: number; right: number }> = {
+  still: { left: 2.6, right: 1.2 }, slide: { left: 3.8, right: 2.4 }, swing: { left: 4.5, right: 3.1 }, balloons: { left: 4.5, right: 3.3 }, hedge: { left: 1.2, right: 1.2 },
+};
+/** Over the hedge the archer sees nothing that is lower than this, m for each m away from the eye. */
+const OVER = (HEDGE.high + 0.35 - EYE) / (HEDGE.at - HEDGE.deep / 2);
 
-/** Whether the target or its pinwheel can come between it and the archer. */
+/** Whether what stands there can come between it and the archer. */
 function behind(place: Vec3, t: Target): boolean {
-  const aside = Math.atan2(place.x, -place.z) - t.yaw / DEG;
-  const x = Math.tan(aside) * t.dist;
-  return x > -t.sway - WIDE.left && x < t.sway + WIDE.right;
+  const aside = Math.tan(Math.atan2(place.x, -place.z) - t.yaw / DEG);
+  if (t.kind === 'hedge' && Math.abs(aside * HEDGE.at) < HEDGE.half + 0.8 && place.y - EYE < OVER * Math.hypot(place.x, place.z) + KITE_RADIUS) return true;
+  const { left, right } = WIDE[t.kind];
+  return aside * t.dist > -left && aside * t.dist < right;
 }
 
 /** One for each target of a match, each time somewhere else. */
