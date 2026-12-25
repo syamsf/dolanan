@@ -23,8 +23,8 @@ android {
         // Not 37: Android 17 then blocks the home network, and with it the laptop, until the player allows it
         // (ACCESS_LOCAL_NETWORK). An app that targets 36 has it with INTERNET.
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.7"
+        versionCode = 10
+        versionName = "1.8"
     }
 
     signingConfigs {

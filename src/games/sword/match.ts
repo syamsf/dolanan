@@ -1,8 +1,8 @@
-import type { GameConfig, GameEvent, GameMatch, GameView, PlayerInput } from '../../core/game.ts';
+import type { BladeInput, GameConfig, GameEvent, GameMatch, GameView, PlayerInput, StrikeFacts } from '../../core/game.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
-import { v3, type Vec3 } from '../../core/vec.ts';
+import { add, len, scale, v3, type Vec3 } from '../../core/vec.ts';
 import { coverFor, nextCut, nextGuard, SWORD_AI, type Skill } from './ai.ts';
-import { AFTER_HIT, CLASH, clashes, COUNTER, DECK, facing, GLANCE, guardOf, judge, lineOf, looseAt, pushOf, reachAt, STUN, TIMES, WATER } from './rules.ts';
+import { AFTER_HIT, CLASH, clashes, COUNTER, cross, DECK, facing, GLANCE, guardOf, HAND, judge, judgeCut, lineOf, looseAt, pushOf, reachAt, STUN, TIMES, WATER, WILD } from './rules.ts';
 
 /** Before a round, the round, someone on their way into the water, and the end. */
 export type Phase = 'salute' | 'fight' | 'fall' | 'over';
@@ -23,6 +23,9 @@ export interface FighterView {
   stun: number;
   hurt: number;
   fallen: boolean;
+  /** Held by a phone, and whether that has shown where the other one is. */
+  live: boolean;
+  aimed: boolean;
 }
 
 export interface SwordView {
@@ -42,14 +45,22 @@ export interface SwordView {
 
 type Side = 0 | 1;
 interface Way { x: number; y: number }
-/** `guard` and `stunned`: the other one's, at the moment it was made. `at`: that moment, s into the round. */
-interface Strike { stab: boolean; line: number; strength: number; guard: number | null; stunned: boolean; at: number }
+/** `wild`: one of many without a pause. `guard`, `stunned` and `comes`: the other one's, at the moment it was made, and how long until their own cut would land. `at`: that moment, and `late`: how long before it was known, s. */
+interface Strike { stab: boolean; line: number; strength: number; guard: number | null; stunned: boolean; comes: number | null; at: number; late: number; wild: boolean }
+/** What was true at `at`, of both. `numb`: without a guard, whatever they hold. */
+interface Moment { at: number; guard: readonly (number | null)[]; stunned: readonly boolean[]; numb: readonly boolean[]; comes: readonly (number | null)[] }
+/** A phone's sword at `at`: the line it guards, or the line it goes along when it is quick. */
+interface Held { at: number; guard: number | null; sweep: number | null; /** since when it is at rest */ rests: number | null }
 /** `open`: how long it stands without a guard after its cut, s. `left`: how long its guard still had to go when it was hit out of it, s: a hit buys no time before its next cut. */
 interface Plan { is: 'guard' | 'windUp' | 'cut' | 'after'; t: number; for: number; line: number; way: Way; open: number; left: number | null }
 interface Fighter {
   slot: 0 | 2;
   human: boolean;
   hold: Way;
+  /** The sword as the phone holds it, `at` when, and how it was held of late. */
+  /** `off`: the turn from where it is to where it was drawn when that news came, at `since`. */
+  hand: { at: number; blade: BladeInput; off: Vec3; since: number } | null;
+  held: Held[];
   stun: number;
   hurt: number;
   /** A person's own swing or stab, and how long until they can do the next. */
@@ -57,6 +68,9 @@ interface Fighter {
   rest: number;
   /** Two people: a strike that waits for what the other one does at the same time. */
   strike: Strike | null;
+  /** The computer's cut that landed at that moment, until it is known how the other one held their sword; and when the last one that is settled did. */
+  cut: number | null;
+  settled: number;
   /** The lines of their last swings, and how long ago each of the last few began, s. */
   habit: number[];
   swung: number[];
@@ -81,6 +95,16 @@ const RUSH = { swings: 3, within: 1.5 } as const;
 /** The middle between the two goes back to the middle of the deck by this much a second. */
 const DRIFT = 0.05;
 const HABIT_OF = 5;
+/** Real time, s: how late a phone's news may be, and how long a cut waits for them. */
+const LATE = { most: 0.35, wait: 0.15 } as const;
+/** The drawn sword while no news comes, s: it goes on turning as it did for `on`, then slows down over `slows`; how far off it was is gone, but for a third, `back` after the news. */
+const GLIDE = { on: 0.06, slows: 0.08, back: 0.06 } as const;
+/** A sword on the move stops a cut only if it was at rest for so long at some time in the last half second, s: a quick parry does, waving it about does not. */
+const RESTED = 0.15;
+/** With help, the best guard so long before a cut lands is the one that counts, s. */
+const GRACE = 0.13;
+/** So many hits before the computer fights back, in someone's first match. */
+const TAME = 3;
 /** How far their feet are under water once they have come up again, m. */
 const DEEP = 1.25;
 
@@ -94,11 +118,22 @@ export class SwordMatch implements GameMatch {
   private readonly need: number;
   /** Help lines are for someone alone against the computer. */
   private readonly helped: Side | null;
+  /** How late the picture is, s: what a person does was meant for that much earlier. */
+  private readonly delay: number;
+  /** How many hits until the computer does more than guard. */
+  private tame: number;
   private readonly two: readonly [Fighter, Fighter];
   private phase: Phase = 'salute';
   private steps = 0;
   private clockSteps = 0;
   private acc = 0;
+  /** Steps of real time: they go on while time slows down, and hands do not slow down with it. */
+  private realSteps = 0;
+  private moments: Moment[] = [];
+  /** When the fight began, s of real time. */
+  private began = 0;
+  /** When two swords last met, s of real time. */
+  private met = -Infinity;
   private slow = { left: 0, rate: 1, skipped: 0 };
   /** Where the middle between the two is, m. */
   private mid = 0;
@@ -112,21 +147,33 @@ export class SwordMatch implements GameMatch {
     this.rng = createRng(cfg.seed);
     this.skill = SWORD_AI[cfg.difficulty];
     this.need = cfg.length;
-    const make = (slot: 0 | 2): Fighter => ({ slot, human: cfg.controllers[slot] === 'human', hold: { x: 0, y: 0 }, habit: [], ...fresh(this.anyLine()) });
+    const make = (slot: 0 | 2): Fighter => ({ slot, human: cfg.controllers[slot] === 'human', hold: { x: 0, y: 0 }, hand: null, held: [], habit: [], ...fresh(this.anyLine()) });
     this.two = [make(0), make(2)];
     const people = this.two.filter((f) => f.human);
     this.helped = people.length === 1 && cfg.difficulty !== 'hard' ? (this.two.indexOf(people[0]!) as Side) : null;
+    this.delay = clamp(cfg.screenDelay ?? 0, 0, 0.2);
+    this.tame = cfg.gentle && people.length === 1 ? TAME : 0;
     this.say('ROUND 1');
   }
 
   private anyLine(): number { return 45 * Math.floor(this.rng() * 4); }
   private get t(): number { return this.steps * STEP; }
   private get clock(): number { return this.clockSteps * STEP; }
+  /** Real time, s: of this step, and now, between two steps. */
+  private get real(): number { return this.realSteps * STEP; }
+  private get now(): number { return this.real + this.acc; }
   /** Where someone stands, from the middle of the deck towards their own edge, m. */
   private out(i: Side): number { return (i === 0 ? this.mid : -this.mid) + DECK.gap; }
 
   private say(text: string, team?: Side): void {
     this.events.push({ type: 'toast', text, ...(team === undefined ? {} : { team }) });
+  }
+  private buzz(i: Side, kind: 'cut' | 'struck' | 'block' | 'blocked' | 'splash', quality: 'perfect' | 'good' | 'weak'): void {
+    if (this.two[i].human) this.events.push({ type: 'buzz', slot: this.two[i].slot, kind, quality });
+  }
+  private fact(i: Side, { stab, line, strength, guard, late }: Strike, came: StrikeFacts['came']): void {
+    const { slot, human } = this.two[i];
+    this.events.push({ type: 'strike', strike: { slot, ai: !human, round: this.round, clock: this.clock, stab, line, strength, guard: guard === null ? null : facing(guard), came, ageSec: late } });
   }
   private fx(name: string, data?: unknown): void {
     this.events.push({ type: 'fx', name, pos: v3(0, 1.25, this.mid), ...(data === undefined ? {} : { data }) });
@@ -138,21 +185,56 @@ export class SwordMatch implements GameMatch {
     const i = this.two.findIndex((f) => f.slot === slot) as Side | -1;
     if (i === -1) return;
     const me = this.two[i];
-    if (p.kind === 'hold') me.hold = { x: clamp(p.x, -1, 1), y: clamp(p.y, -1, 1) };
+    if (p.kind === 'blade') return this.holds(me, p);
+    if (p.kind === 'hold') {
+      me.hold = { x: clamp(p.x, -1, 1), y: clamp(p.y, -1, 1) };
+      me.hand = null;
+      me.held = [];
+    }
     if (this.paused || !me.human || this.phase !== 'fight' || (p.kind !== 'cut' && p.kind !== 'stab')) return;
-    if (me.stun > 0 || me.rest > 0) return;
+    const late = clamp((p.ageSec ?? 0) + this.delay, 0, LATE.most);
+    const at = this.now - late;
+    if (me.stun > 0 || me.rest > 0 || at < this.began - 1e-9) return;
     const stab = p.kind === 'stab';
     const way = p.kind === 'cut' ? unit(p) : { x: 0, y: 0 };
     const strength = clamp(p.strength, 0, 1);
-    me.rest = stab ? TIMES.stabRest : TIMES.swingRest;
+    // A hand cannot swing sooner than it does, and time may have slowed down here since: only keys have to wait.
+    if (!me.hand) me.rest = stab ? TIMES.stabRest : TIMES.swingRest;
     me.act = { stab, way, t: 0 };
     me.swung = [...me.swung, 0];
+    const wild = me.swung.length >= WILD.swings;
     this.fx('whoosh', { fast: strength, team: i });
-    const foe = this.two[other(i)];
-    const strike: Strike = { stab, line: lineOf(way.x, way.y), strength, guard: this.guard(foe), stunned: foe.stun > 0, at: this.clock };
+    if (at >= this.met && at < this.met + CLASH) return; // this is the swing that met the other one
+    const o = other(i);
+    const then = this.moment(at);
+    const strike: Strike = { stab, line: lineOf(way.x, way.y), strength, guard: then.guard[o]!, stunned: then.stunned[o]!, comes: then.comes[o]!, at, late, wild };
     if (!stab) me.habit = [...me.habit, strike.line].slice(-HABIT_OF);
-    if (foe.human) me.strike = strike;
+    if (this.two[o].human) me.strike = strike;
     else this.land(i, strike);
+  }
+
+  private holds(me: Fighter, blade: BladeInput): void {
+    if (!me.human) return;
+    const at = Math.max(me.hand?.at ?? -Infinity, this.now - clamp(blade.ageSec, 0, LATE.most));
+    const drawn = me.hand && this.drawn(me.hand);
+    me.hand = { at, blade, off: v3(0, 0, 0), since: this.now };
+    if (drawn) me.hand.off = turnTo(this.drawn(me.hand), drawn);
+    const { way, speed, sweep } = blade;
+    const now = { at: at - this.delay, guard: speed > HAND.still ? null : guardOf(way.x, way.y), sweep: sweep && lineOf(sweep.x, sweep.y), rests: speed > HAND.still ? null : me.held.at(-1)?.rests ?? at - this.delay };
+    me.held = [...me.held.filter((h) => h.at > now.at - LATE.most - 0.5), now].slice(-120);
+  }
+
+  /** What was true at a moment of real time. */
+  private moment(at: number): Moment {
+    const was = at < this.now - 1e-9 ? this.moments.findLast((m) => m.at <= at + 1e-9) ?? this.moments[0] : undefined;
+    return was ?? this.present();
+  }
+  private present(): Moment {
+    const { two } = this;
+    return {
+      at: this.real, guard: two.map((f) => this.guard(f)), stunned: two.map((f) => f.stun > 0),
+      numb: two.map((f) => f.stun > 0 || f.hurt > 0), comes: two.map((f) => this.comesIn(f)),
+    };
   }
 
   setPaused(p: boolean): void {
@@ -165,6 +247,9 @@ export class SwordMatch implements GameMatch {
     f.human = c === 'human';
     f.act = null;
     f.strike = null;
+    f.cut = null;
+    f.hand = null;
+    f.held = [];
     f.hold = { x: 0, y: 0 };
     f.plan = guarding(this.anyLine());
   }
@@ -173,6 +258,7 @@ export class SwordMatch implements GameMatch {
   private guard(f: Fighter): number | null {
     if (this.phase !== 'fight' || f.stun > 0 || f.hurt > 0) return null;
     if (!f.human) return f.plan.is === 'guard' ? f.plan.line : null;
+    if (f.hand) return f.held.at(-1)!.guard;
     return f.act ? null : guardOf(f.hold.x, f.hold.y);
   }
 
@@ -190,17 +276,22 @@ export class SwordMatch implements GameMatch {
   private land(i: Side, s: Strike): void {
     const foe = this.two[other(i)];
     if (s.stunned) return this.hit(i, s, COUNTER, 'COUNTER!');
-    const comes = this.comesIn(foe);
+    const { comes } = s;
+    // The news of it came after its cut had been settled: then that is not undone.
+    if (comes !== null && s.at <= foe.settled) return this.hit(i, s, 1, 'HIT!', true);
     if (comes !== null) {
       if (s.stab) return this.hit(i, s, COUNTER, 'STAB!');
       // Its cut still comes: a quick turn of the sword to stop it looks just like a swing.
       if (comes > CLASH) return this.hit(i, s, GLANCE, 'GLANCED', true);
-      if (clashes(s.line, facing(lineOf(foe.plan.way.x, foe.plan.way.y)))) return this.clash();
+      if (clashes(s.line, facing(lineOf(foe.plan.way.x, foe.plan.way.y)))) {
+        this.fact(i, s, 'clash');
+        return this.clash(s.at);
+      }
       return this.hit(i, s, 1, 'HIT!', true);
     }
     const guard = s.guard === null ? null : facing(s.guard);
     const came = s.stab ? (guard === null ? 'hit' : 'blocked') : judge(s.line, guard);
-    if (came === 'blocked') return this.block(i);
+    if (came === 'blocked') return this.block(i, s);
     if (s.stab) return this.hit(i, s, COUNTER, 'STAB!');
     this.hit(i, s, came === 'glance' ? GLANCE : 1, came === 'glance' ? 'GLANCED' : 'HIT!');
   }
@@ -208,11 +299,17 @@ export class SwordMatch implements GameMatch {
   private hit(i: Side, s: Strike, times: number, word: string, goesOn = false): void {
     const [me, foe] = [this.two[i], this.two[other(i)]];
     foe.pushed = { from: this.out(other(i)), strength: s.strength };
-    this.mid += (i === 0 ? -1 : 1) * pushOf(s.strength, times);
+    this.mid += (i === 0 ? -1 : 1) * pushOf(s.strength, times * (s.wild ? WILD.times : 1));
     foe.stun = 0;
+    this.fact(i, s, times === GLANCE ? 'glance' : times === COUNTER && !s.stab ? 'counter' : 'hit');
+    const felt = times === GLANCE ? 'weak' : s.strength * times > 0.6 ? 'perfect' : 'good';
+    this.buzz(i, 'cut', felt);
+    this.buzz(other(i), 'struck', felt);
+    if (!goesOn && foe.cut !== null && s.at <= foe.cut) foe.cut = null;
     if (times !== GLANCE) {
       foe.rest = Math.max(foe.rest, TIMES.swingRest); // as after a swing of their own
       me.plan.open = TIMES.landed;
+      if (me.plan.is === 'after') me.plan.for = Math.min(me.plan.for, TIMES.landed);
     }
     if (!goesOn && times === GLANCE) foe.plan.t = Math.max(foe.plan.t, foe.plan.for - RETHINK); // the guard held, more or less
     else if (!goesOn) {
@@ -222,24 +319,32 @@ export class SwordMatch implements GameMatch {
     }
     this.fx(times < 1 ? 'glance' : 'hit', { team: i, strength: s.strength * Math.min(1, times) });
     this.slowDown(SLOW.hit);
-    this.say(word, i);
+    this.say(s.wild ? 'TOO WILD' : word, i);
+    if (me.human && times !== GLANCE && this.tame > 0 && --this.tame === 0) this.say('NOW IT FIGHTS BACK!');
   }
 
-  private block(i: Side): void {
+  private block(i: Side, s: Strike): void {
     const [me, foe] = [this.two[i], this.two[other(i)]];
     me.stun = STUN;
     me.act = null;
+    this.fact(i, s, 'blocked');
+    this.buzz(i, 'blocked', 'weak');
+    this.buzz(other(i), 'block', 'good');
     this.fx('block', { team: other(i) });
     this.slowDown(SLOW.block);
     this.say(foe.human ? 'BLOCK! HIT NOW' : 'BLOCKED', other(i));
-    if (!foe.human) this.windUp(other(i), this.skill.quick);
+    if (!foe.human && this.tame === 0) this.windUp(other(i), this.skill.quick);
   }
 
-  private clash(): void {
+  private clash(at: number): void {
+    this.met = at;
     for (const f of this.two) {
       f.strike = null;
+      f.cut = null;
       if (!f.human) f.plan = { ...f.plan, is: 'after', t: 0, for: AFTER_HIT };
     }
+    this.buzz(0, 'block', 'weak');
+    this.buzz(1, 'block', 'weak');
     this.fx('clash');
     this.slowDown(SLOW.block);
     this.say('CLASH!');
@@ -249,14 +354,65 @@ export class SwordMatch implements GameMatch {
   private settle(): void {
     const [a, b] = this.two;
     const [s, r] = [a.strike, b.strike];
-    if (![s, r].some((q) => q && this.clock - q.at >= CLASH - 1e-9)) return;
+    const known = (q: Strike | null, foe: Fighter): boolean => {
+      const until = q ? q.at + CLASH : Infinity;
+      return this.real >= until - 1e-9 && this.heard(foe, until);
+    };
+    if (!known(s, b) && !known(r, a)) return;
     a.strike = b.strike = null;
+    if (s && b.hand) s.guard = this.heldAt(1, s.at).guard;
+    if (r && a.hand) r.guard = this.heldAt(0, r.at).guard;
     if (!s || !r) return s ? this.land(0, s) : this.land(1, r!);
     if (s.stab !== r.stab) return s.stab ? this.land(0, { ...s, guard: null }) : this.land(1, { ...r, guard: null });
-    if (s.stab || clashes(s.line, facing(r.line))) return this.clash();
+    if (s.stab || clashes(s.line, facing(r.line))) {
+      this.fact(0, s, 'clash');
+      this.fact(1, r, 'clash');
+      return this.clash(Math.max(s.at, r.at));
+    }
     this.hit(0, s, 1, 'HIT!');
     this.hit(1, r, 1, 'HIT!');
     this.say('BOTH HIT!');
+  }
+
+  /** Whether all is known of someone up to `at`, or it is no use to wait any longer. */
+  private heard(f: Fighter, at: number): boolean {
+    return !f.hand || f.held.at(-1)!.at >= at || this.real >= at + LATE.wait + this.delay;
+  }
+
+  /** How a phone held the sword at `at`. */
+  private heldAt(i: Side, at: number): Held {
+    const { held } = this.two[i];
+    const was = held.findLast((h) => h.at <= at) ?? held[0]!;
+    return this.moment(at).numb[i] ? { ...was, guard: null, sweep: null } : was;
+  }
+
+  /** The computer's cut meets the sword as it was held when it landed. */
+  private meet(i: Side): void {
+    const [me, o] = [this.two[i], other(i)];
+    const foe = this.two[o];
+    const at = me.cut!;
+    if (foe.human && !(foe.hand ? this.heard(foe, at) : this.real >= at + this.delay - 1e-9)) return;
+    me.cut = null;
+    me.settled = at;
+    const { way } = me.plan;
+    const [line, then] = [lineOf(way.x, way.y), this.moment(foe.hand ? at : this.real)];
+    let [guard, parry] = [foe.hand ? null : this.guard(foe), null as number | null];
+    if (foe.hand) {
+      const now = this.heldAt(o, at);
+      guard = now.guard;
+      if (foe.held.some((h) => h.rests !== null && h.at <= at && h.at >= at - 0.5 && h.at - h.rests >= RESTED)) parry = now.sweep;
+      const across = (g: number | null): number => (g === null ? -1 : cross(line, facing(g)));
+      if (this.helped === o && !then.numb[o]) for (const h of foe.held) if (h.at >= at - GRACE && h.at <= at && across(h.guard) > across(guard)) guard = h.guard;
+    }
+    const s: Strike = { stab: false, line, strength: this.skill.strength, guard, stunned: then.stunned[o]!, comes: null, at, late: this.real - at, wild: false };
+    if (s.stunned) return this.hit(i, s, COUNTER, 'COUNTER!');
+    const came = judgeCut(line, guard === null ? null : facing(guard));
+    if (came === 'blocked') return this.block(i, s);
+    if (parry !== null && cross(line, facing(parry)) >= HAND.sweeps) {
+      this.fact(i, s, 'clash');
+      return this.clash(at);
+    }
+    this.hit(i, s, came === 'glance' ? GLANCE : 1, came === 'glance' ? 'GLANCED' : 'HIT!');
   }
 
   // --- the computer -----------------------------------------------------------
@@ -276,13 +432,15 @@ export class SwordMatch implements GameMatch {
     const was = plan.t;
     plan.t += STEP;
     if (plan.is === 'cut' && was < TIMES.cut / 2 && plan.t >= TIMES.cut / 2) {
-      const { way } = plan;
-      this.land(i, { stab: false, line: lineOf(way.x, way.y), strength: this.skill.strength, guard: this.guard(foe), stunned: foe.stun > 0, at: this.clock });
+      me.cut = this.real;
       return;
     }
-    const rushed = foe.swung.length >= RUSH.swings;
+    const free = this.tame === 0;
+    const rushed = free && foe.swung.filter((ago) => ago < RUSH.within).length >= RUSH.swings;
+    const waving = free && foe.swung.length >= WILD.swings;
     if (plan.t < (plan.is === 'guard' && rushed ? LEAST_GUARD : plan.for)) return;
-    if (plan.is === 'guard' && (this.rng() < this.skill.attacks || rushed)) this.windUp(i, rushed ? this.skill.quick : undefined);
+    if (waving && (plan.is === 'guard' || plan.is === 'after')) this.windUp(i, WILD.warn);
+    else if (plan.is === 'guard' && free && (this.rng() < this.skill.attacks || rushed)) this.windUp(i, rushed ? this.skill.quick : undefined);
     else if (plan.is === 'windUp') {
       me.plan = { ...plan, is: 'cut', t: 0, for: TIMES.cut };
       this.fx('whoosh', { fast: 0.7, team: i });
@@ -304,12 +462,18 @@ export class SwordMatch implements GameMatch {
     if (!this.paused) this.acc += dt;
     while (!this.paused && this.acc >= STEP - 1e-9 && !this.over()) {
       this.acc -= STEP;
+      this.realSteps++;
+      let waits = false;
       if (this.slow.left > 0) {
         this.slow.left--;
-        if (++this.slow.skipped < this.slow.rate) continue;
+        waits = ++this.slow.skipped < this.slow.rate;
       }
-      this.slow.skipped = 0;
-      this.substep();
+      if (!waits) {
+        this.slow.skipped = 0;
+        this.substep();
+      }
+      this.moments.push(this.present());
+      if (this.moments.length > 60) this.moments.shift();
     }
     const out = this.events;
     this.events = [];
@@ -321,9 +485,11 @@ export class SwordMatch implements GameMatch {
   private substep(): void {
     this.steps++;
     if (this.phase === 'salute') {
-      if (this.t < TIMES.salute) return;
+      const waits = this.two.some((f) => f.human && f.hand?.blade.aimed === false);
+      if (this.t < (waits ? TIMES.saluteMost : TIMES.salute)) return;
       this.go('fight');
-      this.say('FIGHT!');
+      this.began = this.real;
+      this.say(this.tame > 0 && this.helped !== null ? 'SWING ALONG THE GREEN LINE' : 'FIGHT!');
       return;
     }
     this.clockSteps++;
@@ -332,11 +498,14 @@ export class SwordMatch implements GameMatch {
       f.stun = Math.max(0, f.stun - STEP);
       f.hurt = Math.max(0, f.hurt - STEP);
       f.rest = Math.max(0, f.rest - STEP);
-      f.swung = f.swung.map((ago) => ago + STEP).filter((ago) => ago < RUSH.within);
+      f.swung = f.swung.map((ago) => ago + STEP).filter((ago) => ago < WILD.within);
       if (f.act && (f.act.t += STEP) >= (f.act.stab ? TIMES.stab : TIMES.swing)) f.act = null;
     }
     this.settle();
-    for (const i of [0, 1] as const) if (!this.two[i].human) this.think(i);
+    for (const i of [0, 1] as const) {
+      if (!this.two[i].human) this.think(i);
+      if (this.two[i].cut !== null) this.meet(i);
+    }
     this.mid *= Math.exp(-DRIFT * STEP);
     this.edge();
   }
@@ -360,7 +529,7 @@ export class SwordMatch implements GameMatch {
         f.fall = strength === null ? { from, out: 0.9, up: 0.6 } : { from, out: 3 + 2 * strength, up: 3.4 + strength };
         this.loser = i;
         this.won[other(i)]++;
-        for (const q of this.two) Object.assign(q, { stun: 0, act: null, strike: null });
+        for (const q of this.two) Object.assign(q, { stun: 0, act: null, strike: null, cut: null });
         // The winner stops where the deck is sure to stay.
         const [to, safe] = [i === 0 ? -DECK.gap : DECK.gap, DECK.reach.at(-1)! - 0.3];
         this.mid = clamp(this.mid + to, -safe, safe) - to;
@@ -376,6 +545,7 @@ export class SwordMatch implements GameMatch {
     const wet = splashAt(fall!);
     if (this.t >= wet && this.t - STEP < wet) {
       this.events.push({ type: 'fx', name: 'splash', pos: { ...this.where(this.loser!, this.t), y: WATER } });
+      this.buzz(this.loser!, 'splash', 'perfect');
       this.say('SPLASH!', other(this.loser!));
       this.events.push({ type: 'point', team: other(this.loser!) });
     }
@@ -407,14 +577,25 @@ export class SwordMatch implements GameMatch {
 
   private fighter(i: Side, t: number): FighterView {
     const f = this.two[i];
+    const quick = f.human && f.hand ? clamp((f.hand.blade.speed - 150) / 350, 0, 1) : null;
     const cut = f.act && !f.act.stab ? Math.min(1, 0.35 + f.act.t / TIMES.cut) : !f.human && f.plan.is === 'cut' && f.stun === 0 ? Math.min(1, f.plan.t / TIMES.cut) : null;
     return {
       slot: f.slot, human: f.human, pos: this.where(i, t), way: this.wayOf(f, cut), guard: this.guard(f),
-      fast: cut !== null && cut < 1 ? 1 : 0, stab: f.act?.stab === true, stun: f.stun, hurt: f.hurt, fallen: f.fall !== null,
+      live: quick !== null, aimed: quick === null || f.hand!.blade.aimed,
+      fast: quick ?? (cut !== null && cut < 1 ? 1 : 0), stab: f.act?.stab === true, stun: f.stun, hurt: f.hurt, fallen: f.fall !== null,
     };
   }
 
+  /** Where a phone's sword is drawn: news that comes late must not make it stand still and then jump. The rules never look at this. */
+  private drawn({ at, blade, off, since }: NonNullable<Fighter['hand']>): Vec3 {
+    const late = Math.max(0, this.now - at);
+    const more = Math.max(0, late - GLIDE.on);
+    const on = Math.min(late, GLIDE.on) + GLIDE.slows * (1 - Math.exp(-more / GLIDE.slows));
+    return onTurning(onTurning(blade.way, blade.spin, on), off, Math.exp((since - this.now) / GLIDE.back));
+  }
+
   private wayOf(f: Fighter, cut: number | null): Vec3 {
+    if (f.human && f.hand) return this.drawn(f.hand);
     if (this.phase === 'salute') return v3(0.05, 0.42, -0.9);
     if (f.stun > 0) return v3(0.7, 0.2, -0.5);
     if (f.act?.stab) return v3(0.03, 0.08, -1);
@@ -458,6 +639,7 @@ export class SwordMatch implements GameMatch {
       phase: this.phase,
       serveWaitSlot: null,
       atServeBoundary: this.phase === 'salute',
+      unaimed: this.phase === 'salute' ? fighters.filter((f) => !f.aimed).map((f) => f.slot) : [],
       paused: this.paused,
       players: fighters.map((f, i) => ({ slot: f.slot, team: i as Side, pos: f.pos, swinging: 0, owner: false })),
       scoreLabel: score,
@@ -476,7 +658,7 @@ export class SwordMatch implements GameMatch {
 /** `line`: of a first guard that nobody can know. */
 const guarding = (line: number): Plan => ({ is: 'guard', t: 0, for: FIRST, line, way: { x: 0, y: -1 }, open: TIMES.after, left: null });
 /** Someone at the start of a round. */
-const fresh = (line: number): Omit<Fighter, 'slot' | 'human' | 'hold' | 'habit'> => ({ stun: 0, hurt: 0, act: null, rest: 0, swung: [], strike: null, plan: guarding(line), pushed: null, fall: null });
+const fresh = (line: number): Omit<Fighter, 'slot' | 'human' | 'hold' | 'hand' | 'held' | 'habit'> => ({ stun: 0, hurt: 0, act: null, rest: 0, swung: [], strike: null, cut: null, settled: -Infinity, plan: guarding(line), pushed: null, fall: null });
 
 const unit = ({ x, y }: Way): Way => {
   const l = Math.hypot(x, y);
@@ -484,3 +666,19 @@ const unit = ({ x, y }: Way): Way => {
 };
 /** When someone who falls gets to the water, s. */
 const splashAt = ({ up }: { up: number }): number => (up + Math.sqrt(up * up - 2 * GRAVITY * WATER)) / GRAVITY;
+/** Where the sword points `sec` later if it goes on turning as it did. */
+function onTurning(way: Vec3, spin: Vec3, sec: number): Vec3 {
+  const [turn, long] = [len(spin) * sec, len(way) || 1];
+  const v = scale(way, 1 / long);
+  if (turn < 1e-6) return v;
+  const k = scale(spin, 1 / len(spin));
+  const along = (k.x * v.x + k.y * v.y + k.z * v.z) * (1 - Math.cos(turn));
+  const side = v3(k.y * v.z - k.z * v.y, k.z * v.x - k.x * v.z, k.x * v.y - k.y * v.x);
+  return add(add(scale(v, Math.cos(turn)), scale(side, Math.sin(turn))), scale(k, along));
+}
+/** The turn that brings the unit vector `a` to `b`, as an axis as long as its angle. */
+function turnTo(a: Vec3, b: Vec3): Vec3 {
+  const axis = v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+  const long = len(axis);
+  return long < 1e-6 ? v3(0, 0, 0) : scale(axis, Math.atan2(long, a.x * b.x + a.y * b.y + a.z * b.z) / long);
+}

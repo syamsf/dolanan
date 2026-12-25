@@ -329,6 +329,81 @@
         "quality": "perfect",
         "kind": "ten"
       }
+    },
+    {
+      "name": "state of a sword, fight",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": null,
+        "score": "1 \u2013 0",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "sword": "fight"
+      }
+    },
+    {
+      "name": "state of a sword, watch",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": null,
+        "score": "1 \u2013 0",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "sword": "watch"
+      }
+    },
+    {
+      "name": "hit cut",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "perfect",
+        "kind": "cut"
+      }
+    },
+    {
+      "name": "hit struck",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "perfect",
+        "kind": "struck"
+      }
+    },
+    {
+      "name": "hit block",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "block"
+      }
+    },
+    {
+      "name": "hit blocked",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "weak",
+        "kind": "blocked"
+      }
+    },
+    {
+      "name": "hit splash",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "weak",
+        "kind": "splash"
+      }
     }
   ],
   "invalid": [

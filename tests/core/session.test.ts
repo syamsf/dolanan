@@ -254,3 +254,33 @@ describe('a sport played each for themselves', () => {
     solo().dispose(); // a match with nothing to let go of
   });
 });
+
+describe('a sport with a sword', () => {
+  const duel = (): MatchSession => new MatchSession(swordRules, { mode: 'singles', length: 2, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 3 }, { 0: 'Ann' });
+  const blade = { kind: 'blade', way: { x: 0, y: 0, z: -1 }, spin: { x: 0, y: 0, z: 0 }, speed: 0, sweep: null, ageSec: 0 } as const;
+
+  it('tells a phone that it is the sword now, and to show the direction', () => {
+    const s = duel();
+    s.input(0, { ...blade, aimed: false });
+    s.step(DT);
+    expect(s.phoneState(0)).toMatchObject({ sword: 'fight', prompt: null, banner: 'Point your sword at the other one' });
+    s.input(0, { ...blade, aimed: true });
+    s.step(DT);
+    expect(s.phoneState(0)).toMatchObject({ sword: 'fight', banner: null });
+    expect(s.phoneState(null)).toMatchObject({ sword: 'watch' });
+    expect(solo().phoneState(0).sword).toBeUndefined();
+  });
+
+  it('stands still while a phone is too late, whoever comes and goes', () => {
+    const s = duel();
+    s.hold(true);
+    run(s, 0, 5);
+    expect(s.view).toMatchObject({ paused: true, phase: 'salute' });
+    s.left(0);
+    s.joined(0, 'Ann');
+    expect(s.view.paused).toBe(true);
+    s.hold(false);
+    run(s, 0, 5);
+    expect(s.view).toMatchObject({ paused: false, phase: 'fight' });
+  });
+});

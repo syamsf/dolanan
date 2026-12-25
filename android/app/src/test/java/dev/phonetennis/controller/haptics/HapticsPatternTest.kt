@@ -34,6 +34,18 @@ class HapticsPatternTest {
         assertTrue(patternFor("perfect", "ten").timings.size > best.timings.size)
     }
 
+    @Test fun whatASwordDoesIsToldApart() {
+        val all = listOf("cut", "struck", "block", "blocked", "splash").map { patternFor("good", it) }
+        fun on(b: Buzz) = b.timings.filterIndexed { i, _ -> i % 2 == 1 }.sum()
+        assertEquals(all.size, all.map { it.timings }.toSet().size)
+        val (_, struck, block, blocked) = all
+        assertTrue(on(struck) > 3 * on(block) && on(struck) > 3 * on(blocked)) // being hit is never taken for a block
+        assertTrue(blocked.timings.size == 2 * block.timings.size)
+        val (weak, good, best) = listOf("weak", "good", "perfect").map { patternFor(it, "cut") }
+        assertTrue(weak.strength < good.strength && good.strength < best.strength)
+        assertTrue(all.all { it.timings.sum() < 600 }) // the next one is soon
+    }
+
     @Test fun theStringTicksHarderAsItTightens() {
         val ticks = (1..8).map { tickFor(it, 8) }
         assertEquals(ticks.sortedBy { it.strength }, ticks)

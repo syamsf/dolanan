@@ -74,42 +74,38 @@ describe('the camera', () => {
     expect(cut / all).toBeLessThan(0.05); // their own feet, for a moment after a push
   });
 
-  it('sees the fall under the scoreboard, and the splash', () => {
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
-      const scene = createSwordScene();
-      const m = make({ seed, a: 'ai' });
-      let seen = 0;
-      for (let i = 0; i < 60 * 240 && see(m).phase !== 'over'; i++) {
-        const c = frame(scene, m);
-        const v = see(m);
-        const down = v.fighters.find((f) => f.fallen);
-        if (v.phase !== 'fall' || !down || v.t < 1) continue;
-        const p = onScreen(c, { ...down.pos, y: Math.max(down.pos.y + 1, WATER) })!;
-        expect(Math.abs(p.x)).toBeLessThan(0.95);
-        expect(p.y).toBeLessThan(0.8);
-        expect(p.y).toBeGreaterThan(-1);
-        seen++;
-      }
-      expect(seen).toBeGreaterThan(30);
+  it.each([1, 2, 3, 4, 5, 6])('sees the fall under the scoreboard, and the splash, seed %i', (seed) => {
+    const scene = createSwordScene();
+    const m = make({ seed, a: 'ai' });
+    let seen = 0;
+    for (let i = 0; i < 60 * 240 && see(m).phase !== 'over'; i++) {
+      const c = frame(scene, m);
+      const v = see(m);
+      const down = v.fighters.find((f) => f.fallen);
+      if (v.phase !== 'fall' || !down || v.t < 1) continue;
+      const p = onScreen(c, { ...down.pos, y: Math.max(down.pos.y + 1, WATER) })!;
+      expect(Math.abs(p.x)).toBeLessThan(0.95);
+      expect(p.y).toBeLessThan(0.8);
+      expect(p.y).toBeGreaterThan(-1);
+      seen++;
     }
+    expect(seen).toBeGreaterThan(30);
   });
 
-  it('shows the winner beside the results, with nobody in front of them', () => {
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
-      const scene = createSwordScene();
-      const m = make({ seed, a: 'ai' });
-      for (let i = 0; i < 60 * 240 && m.view.winner === null; i++) frame(scene, m);
-      let c = frame(scene, m);
-      for (let i = 0; i < 180; i++) c = frame(scene, m);
-      const v = see(m);
-      const [up, down] = m.view.winner === 0 ? [v.fighters[0], v.fighters[1]] : [v.fighters[1], v.fighters[0]];
-      const p = onScreen(c, { ...up.pos, y: 1.3 })!;
-      expect(Math.abs(p.x)).toBeGreaterThan(0.4);
-      expect(Math.abs(p.x)).toBeLessThan(0.85);
-      expect(Math.abs(down.pos.z)).toBeGreaterThan(DECK.reach[0]);
-      expect(down.pos.y).toBeLessThan(WATER);
-      expect(sees(c, { ...down.pos, y: down.pos.y + 1.5 })).toBe(false);
-    }
+  it.each([1, 2, 3, 4, 5, 6])('shows the winner beside the results, with nobody in front of them, seed %i', (seed) => {
+    const scene = createSwordScene();
+    const m = make({ seed, a: 'ai' });
+    for (let i = 0; i < 60 * 240 && m.view.winner === null; i++) frame(scene, m);
+    let c = frame(scene, m);
+    for (let i = 0; i < 180; i++) c = frame(scene, m);
+    const v = see(m);
+    const [up, down] = m.view.winner === 0 ? [v.fighters[0], v.fighters[1]] : [v.fighters[1], v.fighters[0]];
+    const p = onScreen(c, { ...up.pos, y: 1.3 })!;
+    expect(Math.abs(p.x)).toBeGreaterThan(0.4);
+    expect(Math.abs(p.x)).toBeLessThan(0.85);
+    expect(Math.abs(down.pos.z)).toBeGreaterThan(DECK.reach[0]);
+    expect(down.pos.y).toBeLessThan(WATER);
+    expect(sees(c, { ...down.pos, y: down.pos.y + 1.5 })).toBe(false);
   });
 });
 

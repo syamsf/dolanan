@@ -26,6 +26,7 @@ import dev.phonetennis.controller.protocol.Device
 import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.protocol.ToPhone
 import dev.phonetennis.controller.scan.Scanner
+import dev.phonetennis.controller.sensors.BladeSensors
 import dev.phonetennis.controller.sensors.SensorSource
 import dev.phonetennis.controller.session.BowString
 import dev.phonetennis.controller.session.DropHold
@@ -87,8 +88,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var drawnAt = 0.0
 
     private val sensors = SensorSource(app, ::onSample)
+    /** In place of [sensors] while the phone is a sword. */
+    private val blade = BladeSensors(app) { session.send(it) }
     val hasGyroscope: Boolean = sensors.hasGyroscope
-    /** Whether it can tell how it is turned, to aim a bow. */
+    /** Whether it can tell how it is turned, to aim a bow or be a sword. */
     val canAim: Boolean = sensors.hasRotation
 
     private val _form = MutableStateFlow(
@@ -228,7 +231,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val calibrating = calibrationActive(u, _recalibrating.value)
         if (calibrating && setupRun == null) startOver()
         if (!calibrating) setupRun = null
-        val active = foreground && (calibrating || u is UiState.Waiting || u is UiState.Match)
+        val sword = if (calibrating) null else (u as? UiState.Match)?.state?.sword
+        if (foreground && sword == "fight") blade.start() else blade.stop()
+        val active = foreground && sword == null && (calibrating || u is UiState.Waiting || u is UiState.Match)
         if (active && !sensorsOn) prompts.restart()
         sensorsOn = active
         if (active) sensors.start() else sensors.stop()
@@ -292,6 +297,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         session.send(PhoneMsg.Draw(s.t, pull, listOf(q.w, q.x, q.y, q.z)))
     }
 
+    /** A volume button: the phone points at the TV now. False when it is no sword, and the button is for the volume. */
+    fun aimSword(first: Boolean): Boolean {
+        if ((session.ui.value as? UiState.Match)?.state?.sword != "fight") return false
+        if (first) {
+            session.send(PhoneMsg.ServeReady(SystemClock.elapsedRealtimeNanos() / 1e6))
+            haptics.toss()
+        }
+        return true
+    }
+
     private fun rearm(prompt: Boolean) {
         synchronized(pipelineLock) {
             if (prompts.shouldRearm(prompt)) pipeline?.onPromptChanged(false)
@@ -341,6 +356,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         sensors.stop()
+        blade.stop()
         session.leave()
     }
 

@@ -11,13 +11,13 @@ import { facing, judge, lineOf, snap } from './rules.ts';
 export interface Skill { warn: number; sees: number; holds: readonly [number, number]; learns: number; quick: number; attacks: number; strength: number }
 
 /**
- * A pretend player like the one in the recordings of 2026-12-25 beats these levels in about 75, 55 and 22 of 100 matches
+ * A pretend player like the one in the recordings of 2026-12-25 beats these levels in about 76, 53 and 23 of 100 matches
  * (npm run balance:sword). `warn`, `sees`, `holds` and `learns` are from the design; the rest was fitted.
  */
 export const SWORD_AI: Record<Difficulty, Skill> = {
   easy: { warn: 1.2, sees: 0.5, holds: [1.6, 2.8], learns: 0, quick: 0.65, attacks: 0.5, strength: 0.7 },
   normal: { warn: 0.9, sees: 0.75, holds: [1.1, 2.2], learns: 0.3, quick: 0.6, attacks: 0.4, strength: 0.95 },
-  hard: { warn: 0.65, sees: 0.9, holds: [0.7, 1.5], learns: 0.5, quick: 0.45, attacks: 0.5, strength: 0.9 },
+  hard: { warn: 0.65, sees: 0.9, holds: [0.7, 1.5], learns: 0.5, quick: 0.45, attacks: 0.5, strength: 0.7 },
 };
 
 const LINES = [0, 45, 90, 135] as const;

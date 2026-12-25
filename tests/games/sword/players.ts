@@ -1,4 +1,4 @@
-import type { Difficulty, PlayerInput } from '../../../src/core/game.ts';
+import type { BladeInput, Difficulty, PlayerInput } from '../../../src/core/game.ts';
 import { createRng, gaussian, type Rng } from '../../../src/core/rng.ts';
 import type { Skill } from '../../../src/games/sword/ai.ts';
 import { SwordMatch, type SwordView } from '../../../src/games/sword/match.ts';
@@ -9,6 +9,13 @@ export type Pretend = (v: SwordView, dt: number) => PlayerInput[];
 
 const ray = (line: number): { x: number; y: number } => ({ x: Math.cos((line * Math.PI) / 180), y: Math.sin((line * Math.PI) / 180) });
 const hold = (line: number | null): PlayerInput => ({ kind: 'hold', ...(line === null ? { x: 0, y: 0 } : ray(line)) });
+
+/** A phone, 0.04 s late: held still along a line, or going along one. */
+export const phone = (line: number, sweeps = false): BladeInput => ({
+  kind: 'blade', way: sweeps ? { x: 0, y: 0, z: -1 } : { ...ray(line), z: 0 }, spin: { x: 0, y: 0, z: 0 }, speed: sweeps ? 400 : 20, sweep: sweeps ? ray(line) : null, aimed: true, ageSec: 0.04,
+});
+/** How long a swing goes on once it counts, s. */
+const SWEEP = 0.12;
 
 /** What was true `late` s ago. */
 function seenLate<T>(first: T): (now: T, late: number, dt: number) => T {
@@ -23,13 +30,14 @@ function seenLate<T>(first: T): (now: T, late: number, dt: number) => T {
 /**
  * Plays as the user did in the recordings of 2026-12-25: 0.35 to 0.7 s between the swings of a combo and a pause after it, some
  * along the green line and most others level, strength 0.2 to 1, a sword at rest nearly upright. It sees a line after about 0.4 s and
- * tries 3 times in 5 to hold the sword as the yellow one says, about 20 degrees off. After a cut or a hit it takes a moment to
+ * tries 3 times in 5 to hold the sword as the yellow one says, about 30 degrees off. After a cut or a hit it takes a moment to
  * swing again. It stabs mostly into openings. There, of 7 cuts 3 were blocked, and of 16 swings at a guard 6 hit and 6 were blocked.
  */
 export function likeTheUser(rng: Rng, level: Difficulty): Pretend {
   const [open, cover, free] = [seenLate<number | null>(null), seenLate<number | null>(null), seenLate(false)];
   let [wait, left, tries, was, rest] = [1, 2, true, null as number | null, 90];
   let [late, off] = [0.4, 0];
+  let going = { line: 0, left: 0 };
   return (v, dt) => {
     if (v.phase !== 'fight') return [];
     const foe = v.fighters[1];
@@ -44,10 +52,11 @@ export function likeTheUser(rng: Rng, level: Difficulty): Pretend {
       late = Math.max(0.25, 0.4 + gaussian(rng) * 0.08);
       tries = rng() < 0.6;
       if (yellow === null) wait = Math.max(wait, 0.3);
-      off = gaussian(rng) * 20;
+      off = gaussian(rng) * 30;
       rest = 90 + gaussian(rng) * 12;
     }
-    const held = hold(yellow !== null && tries ? yellow + off : rest);
+    going.left -= dt;
+    const held = going.left > 0 ? phone(going.line, true) : phone(yellow !== null && tries ? yellow + off : rest);
     if (yellow !== null && tries) return [held];
     wait -= dt;
     if (wait > 0 || v.fighters[0].stun > 0) return [held];
@@ -56,7 +65,8 @@ export function likeTheUser(rng: Rng, level: Difficulty): Pretend {
     const strength = 0.2 + rng() * 0.8;
     if (rng() < (gap ? 0.5 : 0.08)) return [held, { kind: 'stab', strength }];
     const line = green !== null && rng() < 0.35 ? green : rng() < 0.75 ? 0 : 45 * Math.floor(rng() * 4);
-    return [held, { kind: 'cut', ...ray(line + gaussian(rng) * 12), strength }];
+    going = { line: line + gaussian(rng) * 12, left: SWEEP };
+    return [held, { kind: 'cut', ...ray(going.line), strength, ageSec: 0.04 }];
   };
 }
 
@@ -65,6 +75,17 @@ export const TRICKS: Record<string, (rng: Rng) => Pretend> = {
   'only stabs': (rng) => { let wait = 0; return (_, dt) => ((wait -= dt) > 0 ? [hold(90)] : (wait = 0.8 + rng() * 0.2, [hold(90), { kind: 'stab', strength: 0.4 + rng() * 0.6 }])); },
   'only guards': () => () => [hold(90)],
   'swings from side to side': (rng) => { let wait = 0; return (_, dt) => ((wait -= dt) > 0 ? [hold(0)] : (wait = 0.36 + rng() * 0.1, [hold(0), { kind: 'cut', x: rng() < 0.5 ? -1 : 1, y: 0, strength: 0.3 + rng() * 0.7 }])); },
+  'waves a phone level all the time': (rng) => {
+    let wait = 0;
+    return (_, dt) => ((wait -= dt) > 0 ? [phone(0, true)] : (wait = 0.36 + rng() * 0.1, [phone(0, true), { kind: 'cut', x: rng() < 0.5 ? -1 : 1, y: 0, strength: 0.3 + rng() * 0.7, ageSec: 0.04 }]));
+  },
+  'waves a phone round and round': (rng) => {
+    let [wait, line] = [0, 0];
+    return (_, dt) => {
+      line += 300 * dt;
+      return (wait -= dt) > 0 ? [phone(line, true)] : (wait = 0.36 + rng() * 0.1, [phone(line, true), { kind: 'cut', ...ray(line), strength: 0.3 + rng() * 0.7, ageSec: 0.04 }]);
+    };
+  },
   'hammers Space': () => () => [hold(null), { kind: 'cut', x: 0, y: -1, strength: 0.55 }],
 };
 

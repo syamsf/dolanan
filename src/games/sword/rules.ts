@@ -12,6 +12,8 @@ export const PUSH = { least: 0.45, most: 1.2 } as const;
 /** A hit on someone stunned, or a stab, pushes so many times as far; and one that glances off. */
 export const COUNTER = 1.5;
 export const GLANCE = 0.45;
+/** So many swings within so many s are waving about: from then on they push so much less far, and the computer cuts at once, with this warning, s. */
+export const WILD = { swings: 4, within: 1.6, times: 0.4, warn: 0.3 } as const;
 /** s: how long whoever is blocked can do nothing; how long there is no guard after a hit; and how close together two swings meet. */
 export const STUN = 0.9;
 export const AFTER_HIT = 0.2;
@@ -41,6 +43,11 @@ export function judge(swing: number, guard: number | null): Judged {
   if (guard === null || cross(swing, guard) <= ALONG) return 'hit';
   return cross(snap(swing), snap(guard)) === 90 ? 'blocked' : 'glance';
 }
+/** What becomes of the computer's cut: five real guards that were meant to stop one stood 30 to 43 degrees off the line shown, so that is enough. */
+export function judgeCut(cut: number, guard: number | null): Judged {
+  if (guard === null || cross(cut, guard) <= ALONG) return 'hit';
+  return cross(cut, guard) >= 46 ? 'blocked' : 'glance'; // a slanted key against a straight cut is at 45
+}
 /** Two swings at once stop each other when their lines cross. */
 export const clashes = (a: number, b: number): boolean => cross(a, b) > ALONG;
 
@@ -57,11 +64,14 @@ export function looseAt(clock: number): number | null {
   return gone < DECK.reach.length - 1 && left <= SHRINK.warn ? left : null;
 }
 
+/** A sword in a hand: a guard while slower than this, deg/s; quicker, it stops a cut that it crosses by this much, degrees. */
+export const HAND = { still: 200, sweeps: 45 } as const;
+
 /** The water, m below the deck. */
 export const WATER = -1.4;
 /** The rounds to win, and how long things take, s. */
 export const TIMES = {
-  salute: 1.8, fall: 3.4,
+  salute: 1.8, saluteMost: 5, fall: 3.4,
   /** The computer's cut, which lands half way; how long it is open after one that missed, after one that hit, and after being stunned. */
   cut: 0.17, after: 0.5, landed: 0.2, dazed: 0.25,
   /** A person's swing and stab: no guard for so long; and until they can do the next one. */

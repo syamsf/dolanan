@@ -2,6 +2,7 @@ package dev.phonetennis.controller
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -15,6 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import dev.phonetennis.controller.net.LowLatencyWifi
@@ -63,6 +67,12 @@ class MainActivity : ComponentActivity() {
         if (i.action == Intent.ACTION_VIEW) vm.handleLink(i.dataString)
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val volume = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (volume && vm.aimSword(first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     @Composable
     private fun Root() {
         if (!vm.hasGyroscope) {
@@ -87,6 +97,15 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(keepOn) {
             if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        // A hand around the phone must not open the bars or go home.
+        val sword = (u as? UiState.Match)?.state?.sword != null
+        LaunchedEffect(sword) {
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (sword) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+            }
         }
 
         when {

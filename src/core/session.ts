@@ -1,4 +1,4 @@
-import type { BowTurn, HostToPhone, LaneTurn } from '../shared/protocol.ts';
+import type { BowTurn, HostToPhone, LaneTurn, SwordTurn } from '../shared/protocol.ts';
 import { slotsOf, TEAM_NAME, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput } from './game.ts';
 import type { Reach } from './reach.ts';
 import { Takeover } from './takeover.ts';
@@ -27,9 +27,11 @@ export class MatchSession {
   private clock = 0;
   /** Solo 2v2: which of the two players the phone last swung for, or is about to. */
   private acting = 0;
+  /** It stands still for a phone that is there but too late. */
+  private held = false;
 
   /** `names`: the human player in each slot. */
-  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'two' | 'throws' | 'bow' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
+  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
     this.match = game.createMatch(cfg);
     this.slots = slotsOf(cfg);
     // In solo 2v2 the phone in slot 0 also plays slot 1: it leaves, returns and is asked to serve for both.
@@ -122,7 +124,7 @@ export class MatchSession {
   left(slot: number): void {
     if (!this.inMatch(slot)) return;
     this.takeover.leave(slot, this.clock);
-    this.match.setPaused(this.takeover.paused);
+    this.pause();
   }
 
   /** A phone (re)joined into `slot`: resumes a pause it caused, or takes the slot back at the next serve. */
@@ -130,13 +132,23 @@ export class MatchSession {
     if (!this.inMatch(slot)) return;
     this.names.set(slot, name);
     this.takeover.rejoin(slot);
-    this.match.setPaused(this.takeover.paused);
+    this.pause();
+  }
+
+  private pause(): void {
+    this.match.setPaused(this.takeover.paused || this.held);
+  }
+
+  /** Stand still, or go on. */
+  hold(on: boolean): void {
+    this.held = on;
+    this.pause();
   }
 
   step(dt: number, nowMs?: number): GameEvent[] {
     this.clock += dt * 1000;
     for (const s of this.takeover.tick(this.clock)) this.setController(s, 'ai');
-    this.match.setPaused(this.takeover.paused);
+    this.pause();
     for (const s of this.takeover.promote(this.current.atServeBoundary)) this.setController(s, 'human');
     const events = this.match.step(dt, nowMs);
     this.current = this.match.view;
@@ -174,6 +186,7 @@ export class MatchSession {
     const skip = !wait && mine !== null && v.skippable === true && !this.turnTaken && this.isHuman(mine);
     const lane: LaneTurn = serve ? 'throw' : skip ? 'skip' : 'watch';
     const bow: BowTurn = serve ? 'shoot' : lane === 'skip' ? 'skip' : 'watch';
+    const sword: SwordTurn = mine !== null && this.isHuman(mine) ? 'fight' : 'watch';
     const prompt = !serve || this.game.throws || this.game.bow ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';
     const up = each ? v.players.find((p) => p.owner)?.slot : undefined;
     let banner: string | null = null;
@@ -181,6 +194,7 @@ export class MatchSession {
     else if (mine === null) banner = 'Watching';
     else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${each ? 'turn' : 'serve'}`;
     else if (up !== undefined && up !== mine && this.isHuman(up)) banner = `${this.names.get(up)}\u2019s turn`;
+    else if (v.unaimed?.includes(mine)) banner = 'Point your sword at the other one';
     return {
       type: 'state', screen: wait ? 'paused' : 'match', slot: mine, team,
       score: this.phoneScore(mine), prompt, banner,
@@ -188,6 +202,7 @@ export class MatchSession {
       debug: this.game.throws === true,
       ...(this.game.throws ? { lane } : {}),
       ...(this.game.bow ? { bow } : {}),
+      ...(this.game.sword ? { sword } : {}),
       ...(this.game.dropShot && !wait && mine !== null && this.isHuman(mine) ? { drop: true } : {}),
     };
   }

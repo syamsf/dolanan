@@ -78,7 +78,8 @@ export class Fighter {
     this.time += dt;
     this.moodAge = mood ? this.moodAge + dt : 0;
     this.stab = mix(this.stab, v.stab ? 1 : 0, ease(v.stab ? 40 : 12, dt));
-    this.blade.lerp(new Vector3(v.way.x, v.way.y, v.way.z).normalize(), ease(v.fast > 0 || v.stab ? FOLLOW.swing : FOLLOW.hold, dt));
+    // A hand is smooth by itself, and anything more would only be late.
+    this.blade.lerp(new Vector3(v.way.x, v.way.y, v.way.z).normalize(), v.live ? 1 : ease(v.fast > 0 || v.stab ? FOLLOW.swing : FOLLOW.hold, dt));
     if (this.blade.lengthSq() < 1e-4) this.blade.set(0, 0, -1);
     const blade = this.blade.clone().normalize();
     const falling = v.fallen && !wet;

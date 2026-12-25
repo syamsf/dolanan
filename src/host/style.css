@@ -128,7 +128,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .split .chance.blue { left: 75%; }
 .split .chance:not([hidden]) ~ .rally:not(:empty) { display: block; }
 /* A sport's own scoreboard. Bowling: a score sheet, and the pins still standing. */
-.own-board .chips { display: none; }
+.own-board .chip:not(.noted) { display: none; }
 .own-board .toast { top: 64%; font-size: 3em; }
 .bowl-board { display: flex; align-items: flex-start; gap: 0.6em; font-size: 0.86em; }
 .bowl-sheet { display: grid; gap: 0.3em; }
@@ -171,7 +171,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .own-board:has(.arch-board) .toast { top: 78%; }
 
 /* Sword duel: the rounds won, and the time. */
-.sword-board { display: flex; align-items: center; gap: 0.4em; font-weight: 900; }
+.sword-board { position: relative; display: flex; align-items: center; gap: 0.4em; font-weight: 900; }
 .sword-side { display: flex; align-items: center; justify-content: space-between; gap: 0.7em; width: 13em; height: 2.4em; padding: 0 0.9em; border-radius: 999px; color: #fff; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
 .sword-side.team-0 { background: var(--orange); }
 .sword-side.team-1 { background: var(--blue); }
@@ -181,7 +181,9 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .sword-dots .on { background: #fff; }
 .sword-time { min-width: 3.4em; padding: 0.25em 0.6em 0.32em; border-radius: 999px; background: var(--ink); color: #fff; text-align: center; font-size: 1.1em; font-variant-numeric: tabular-nums; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
 .sword-time.soon { background: #c8321a; }
+.sword-hint { position: absolute; top: calc(100% + 0.7em); left: 50%; translate: -50% 0; padding: 0.35em 1.2em 0.45em; border-radius: 1em; background: var(--paper); color: var(--ink); text-align: center; white-space: pre; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
 .own-board:has(.sword-board) .toast { top: 15%; }
+.own-board:has(.sword-hint:not([hidden])) .toast { top: 24%; }
 
 @media (prefers-reduced-motion: reduce) {
   .label, .toast span, .chance { animation: none; }

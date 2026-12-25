@@ -18,6 +18,7 @@ private val QUALITIES = setOf("perfect", "good", "weak")
 private val WAYS = -1..1
 private const val MAX_DPS = 3000.0
 private const val MAX_TRACE = 600
+private const val MAX_BLADE = 60
 private val FELT = setOf("easy", "right", "hard")
 private val CLIENT_ID = Regex("^[A-Za-z0-9-]{1,64}$")
 private val ROOM = Regex("^[A-Z]{4}$")
@@ -101,6 +102,13 @@ sealed interface PhoneMsg {
     @Serializable @SerialName("loose")
     data class Loose(val t: Double, val pull: Double) : PhoneMsg
 
+    /**
+     * While the phone is a sword: its turn (w x y z) at [t] in a world whose z is up, and in [g] six numbers for each reading, [step] ms apart,
+     * the last one at [t]: turning about its x y z, deg/s, and the push along them without gravity, cm/s2.
+     */
+    @Serializable @SerialName("blade")
+    data class Blade(val t: Double, val q: List<Double>, val step: Double, val g: List<Int>) : PhoneMsg
+
     /** No need to see the computer's turn. */
     @Serializable @SerialName("skip")
     data object Skip : PhoneMsg
@@ -133,6 +141,7 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
         is PhoneMsg.ThrowTrace -> m.q.size == 4 && m.g.size % 3 == 0 && m.g.size <= MAX_TRACE
         is PhoneMsg.Draw -> m.pull in 0.0..1.0 && m.q.size == 4
         is PhoneMsg.Loose -> m.pull in 0.0..1.0
+        is PhoneMsg.Blade -> m.q.size == 4 && m.step in 1.0..50.0 && m.g.isNotEmpty() && m.g.size % 6 == 0 && m.g.size <= MAX_BLADE
         is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, is PhoneMsg.Arm, PhoneMsg.Ready, PhoneMsg.Skip -> true
     }
     return if (ok) m else null
@@ -160,6 +169,8 @@ sealed interface ToPhone {
         val lane: String? = null,
         /** A sport with a bow, and what this phone is for now: shoot, skip (the computer's turn) or watch. */
         val bow: String? = null,
+        /** A sport with a sword, and what this phone is for now: fight (it is one) or watch. */
+        val sword: String? = null,
         /** Show the drop-shot button. */
         val drop: Boolean? = null,
         /** On the results: ask how hard the match felt. */
@@ -169,7 +180,7 @@ sealed interface ToPhone {
     @Serializable @SerialName("hit")
     data class Hit(
         val quality: String,
-        /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten), for the vibration. */
+        /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten, cut, struck, block, blocked, splash), for the vibration. */
         val kind: String? = null,
     ) : ToPhone
 

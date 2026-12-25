@@ -27,6 +27,16 @@ fun patternFor(quality: String, kind: String?): Buzz = when (kind) {
     }
     "ten" -> Buzz(listOf(0, 70, 50, 70, 50, 160), 255)
     "strike" -> Buzz(listOf(0, 90, 60, 90, 60, 260), 255)
+    // A sword's: its hit is one thud, being hit two heavy ones, a block a quick double click, being blocked a rattle.
+    "cut" -> when (quality) {
+        "perfect" -> Buzz(listOf(0, 90), 255)
+        "good" -> Buzz(listOf(0, 60), 180)
+        else -> Buzz(listOf(0, 30), 100)
+    }
+    "struck" -> if (quality == "weak") Buzz(listOf(0, 50, 40, 40), 140) else Buzz(listOf(0, 150, 50, 110), 255)
+    "block" -> Buzz(listOf(0, 25, 35, 25), 255)
+    "blocked" -> Buzz(listOf(0, 18, 28, 18, 28, 18, 28, 18), 200)
+    "splash" -> Buzz(listOf(0, 60, 50, 120, 50, 280), 255)
     else -> when (quality) {
         "perfect" -> Buzz(listOf(0, 60))
         "good" -> Buzz(listOf(0, 35))

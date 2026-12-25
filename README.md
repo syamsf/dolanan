@@ -4,7 +4,7 @@ Tennis, badminton, bowling, archery and sword duel games that run in the browser
 swing your phone and the player on screen swings. In bowling you swing
 your arm and the ball goes. In archery your finger pulls the string and the phone
 is the bow. Up to four people can play, and the AI fills any empty spot (in bowling and archery you play either against the computer or against each other).
-The sword duel is one against one, and for now it is played with the keyboard only.
+In the sword duel, one against one, the phone is your sword.
 
 ## Requirements
 
@@ -214,6 +214,23 @@ side against the computer, the screen stays whole and shows the court from behin
 - **Look around.** Not everything worth points is on the target.
 - **Skip** on the phone shows the result of the computer's turn at once.
 
+### Sword duel
+
+You need app 1.8 or later. **Hold on tight, and keep two big steps away from everyone.**
+
+- **Hold the phone like the handle of a sword.** Its top end is the blade. There is nothing to press.
+- **Before each round,** point it at the other one and hold still for a moment. The round begins once the game knows where they
+  are, or after 5 seconds. If the sword ever points the wrong way, point it at the TV and press a volume button.
+- **Hold still to guard, swing to hit, push forward to stab.** How to get past a guard and stop a cut is under "In the sword duel"
+  above; it is the same here. Lifting the sword does nothing.
+- **Do not just wave it about.** From the fourth quick swing in a row your hits lose most of their force, and the computer cuts at once.
+- **Your phone tells you** by feel: one thud for a hit, two heavy ones when you are hit, a double click for a block, a rattle when
+  yours is blocked.
+- **The first match with a phone** begins gently: the computer only guards until you have hit it three times.
+- **Leaving:** press Back twice.
+- **Wi-Fi matters here.** If the sword comes too late, the fight stands still until it is back, and a small sign at the top left says
+  when the Wi-Fi is usually slow.
+
 ## A second screen
 
 Two rooms, or two people who each want their own picture: open the address that stands under the room code in
@@ -277,8 +294,8 @@ score, how each point ended, and each chance to hit with its timing, delay and r
 the AI and the controls. In bowling it is every throw: where the ball started, its direction, speed and curve,
 what the phone measured, and the pins before and after. In archery it is every arrow: the aim, the pull, the wind, where
 it landed, and how steady the hand was. Demo matches are not stored. For now the full motion of a finished game's
-throws or arrows is kept too, in the database and in `calibration/`, to fit how a swing becomes a ball and how a hand
-becomes an aim. If the database is off, the match plays as normal
+throws, arrows or sword moves is kept too, in the database and in `calibration/`, to fit how a swing becomes a ball and how a hand
+becomes an aim. Single swings of the sword are not in the report yet. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
 Players are told apart by the random ID the phone app makes for itself, not by name, so two phones both

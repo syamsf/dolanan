@@ -40,7 +40,8 @@ fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
         }
     }
     Box(Modifier.fillMaxSize()) {
-        if (state.bow != null) BowScreen(state, vm.bowString, vm.canAim, vm.session::send)
+        if (state.sword != null) SwordScreen(state, vm.canAim, vm::leave)
+        else if (state.bow != null) BowScreen(state, vm.bowString, vm.canAim, vm.session::send)
         else if (state.lane != null) BowlScreen(state, vm.throwHold, vm.session::send)
         else Screen {
             Text(state.score, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
@@ -59,7 +60,7 @@ fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
             }
             state.banner?.let { Text(it, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center) }
         }
-        if (state.lane == null && state.bow == null) DropButton(vm.dropHold, state.drop == true, Modifier.align(Alignment.BottomCenter))
+        if (state.lane == null && state.bow == null && state.sword == null) DropButton(vm.dropHold, state.drop == true, Modifier.align(Alignment.BottomCenter))
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = flash.value }.background(flashColor.value),
         )

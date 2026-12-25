@@ -473,6 +473,8 @@ export interface Chip {
   team: 0 | 1;
   latency: LatencyColor;
   connected: boolean;
+  /** What is wrong with it. */
+  note?: string;
 }
 
 export class Hud {
@@ -571,7 +573,7 @@ export class Hud {
     this.chipKey = key;
     this.chips.replaceChildren(
       ...chips.map((c) => {
-        const chip = el('span', `chip${c.connected ? '' : ' gone'}`, '', [dot(c.latency), document.createTextNode(c.name)]);
+        const chip = el('span', `chip${c.connected ? '' : ' gone'}${c.note ? ' noted' : ''}`, '', [dot(c.latency), document.createTextNode(c.note ? `${c.name} \u00b7 ${c.note}` : c.name)]);
         chip.style.borderColor = TEAM_COLORS[c.team];
         return chip;
       }),

@@ -104,6 +104,14 @@ C is what was first suggested to the user. A replaces it since the rules of the 
 - **45 s into a round** the outer boards of the deck start to fall away, a ring every 8 s, after a warning. The smallest deck is as
   wide as two hits, so no round lasts long. If both fall at once, the round is played again.
 
+**Added in stage 2, measured with a pretend phone:**
+
+- **Too wild:** from the 4th swing within 1.6 s on, hits push only 0.4 times as far, and the computer cuts at once. Without this,
+  whoever slashes about without a pause wins 75 of 100 matches, also on Hard; with it 17 to 30.
+- **Parry:** a sword on the move stops the computer's cut (a clash) when it crosses it by 45 degrees and was at rest for 0.15 s shortly before.
+- **Against the computer's cut** a person's guard blocks from 46 degrees across on, not only at the nearest square line: the five real guards
+  meant to stop one stood 30 to 43 degrees off the yellow line.
+
 The guard angles, pushes, stun, counter and the 0.2 s are as the user played them in the test. New and to be tuned: the stab, the clash's 0.15 s, and the
 shrinking deck.
 

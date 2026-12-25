@@ -1,6 +1,6 @@
 import { loadFont } from './font.ts';
 import type { HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
-import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput } from '../core/game.ts';
+import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
@@ -12,6 +12,7 @@ import {
 import { GAMES } from '../games/index.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
 import { MatchSaver, matchId } from './matchSaver.ts';
+import { Blades, hasFought, isNew } from './blades.ts';
 import { ThrowLog } from './throwLog.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
@@ -64,6 +65,7 @@ const throws = new ThrowLog('throws');
 const arrows = new ThrowLog('arrows');
 /** By phone: what it measures in a sport with a bow, made into an aim. */
 const bowHands = new Map<string, BowHand>();
+const blades = new Blades();
 /** The server takes one calibration save in 5 s (SAVE_INTERVAL_MS in server/relay.ts). */
 const BETWEEN_SAVES_MS = 5500;
 let resultsUi: ReturnType<typeof resultsView> | null = null;
@@ -235,11 +237,17 @@ function startMatch(): void {
   }
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
-  const cfg = gameConfigFrom(lobby, Date.now(), screenDelay);
+  const swords = phonesPlaying();
+  const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
+  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay), ...(gentle ? { gentle } : {}) };
+  blades.begin(swords, performance.now());
   record = startRecord(cfg);
   play(new MatchSession(game, { ...cfg, ...(record.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   beginMatch();
 }
+
+/** The phones that play. */
+const phonesPlaying = (): string[] => lobby.players().filter((p) => p.slot >= 0 && !isKeyboard(p.clientId)).map((p) => p.clientId);
 
 /** Keep a record of the match about to begin (what is in it: src/shared/matchData.ts). */
 function startRecord(cfg: GameConfig): NonNullable<typeof record> {
@@ -251,7 +259,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
   });
   const { mode, length, difficulty, seed } = cfg;
   const match: RecordedMatch = {
-    game: game.id, mode: game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null,
+    game: game.id, mode: game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: cfg.gentle ? { ...(game.tuning?.(difficulty) as object), gentle: true } : game.tuning?.(difficulty) ?? null,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
   const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new PlainRecorder(match) : new MatchRecorder(match);
@@ -266,6 +274,7 @@ function showSaved(): void {
 }
 
 function beginMatch(): void {
+  lateSword = null;
   live = true;
   matchNo++;
   screen = 'match';
@@ -283,7 +292,8 @@ function showResults(): void {
   show(resultsUi.root);
   showSaved();
   const { id } = game;
-  [...throws.take(), ...arrows.take()].forEach(({ phoneId, data }, i) => {
+  if (game.sword) for (const id of phonesPlaying()) hasFought(() => localStorage, id);
+  [...throws.take(), ...arrows.take(), ...blades.take()].forEach(({ phoneId, data }, i) => {
     const named = { phone: findPlayer(phoneId)?.name ?? '', ...data }; // now: they may have left by the time it is sent
     setTimeout(() => net.send({ type: 'saveCalibration', game: id, data: named, phoneId }), i * BETWEEN_SAVES_MS);
   });
@@ -463,6 +473,7 @@ function phoneJoined(clientId: string, name: string, app?: string, at?: string):
   sentState.delete(clientId);
   if (!isKeyboard(clientId)) {
     clocks.reset(clientId);
+    blades.forget(clientId);
     bowHands.delete(clientId); // it may have dropped out in the middle of a pull, also without anyone noticing
     matchInput(clientId, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     ping(clientId);
@@ -535,6 +546,12 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     else if (msg.type === 'swingFollow') calibrationInput(clientId, (r) => r.follow(msg.t, msg.follow, msg.tipEnd));
     return;
   }
+  if (msg.type === 'blade') {
+    if (screen !== 'match' || !game.sword) return;
+    for (const i of blades.feed(clientId, msg, clocks.ageSec(clientId, msg.t, now), now)) matchInput(clientId, i);
+    return;
+  }
+  if (msg.type === 'serveReady' && game.sword) return blades.aimHere(clientId);
   if (msg.type === 'draw' || msg.type === 'loose') return bowInput(clientId, msg);
   if (msg.type === 'throwTrace') throws.trace(clientId, msg);
   else if (msg.type === 'throw' && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) throws.thrown(clientId, msg, aboutTurn());
@@ -650,6 +667,9 @@ function onEvents(events: GameEvent[]): void {
       case 'arrow':
         if (record?.recorder instanceof ArrowRecorder) record.saver.save(record.recorder.shot(e.arrow));
         break;
+      case 'strike':
+        strikeSeen(e.strike);
+        break;
       case 'match':
         if (record && !(record.recorder instanceof MatchRecorder)) record.saver.save(); // the last throw was stored before there was a winner
         showResults();
@@ -664,8 +684,30 @@ function buzz(slot: number, hit: Extract<HostToPhone, { type: 'hit' }>): void {
   if (phone && session.isHuman(slot)) net.toPhone(phone.clientId, hit);
 }
 
+/** A swing in a sport with a sword: for the record, and for the log of whichever phone it was of or against. */
+function strikeSeen(s: StrikeFacts): void {
+  if (record?.recorder instanceof PlainRecorder) record.recorder.struck(s);
+  for (const p of lobby.players()) {
+    if (p.slot < 0 || isKeyboard(p.clientId) || !session.isHuman(p.slot)) continue;
+    if (p.slot === s.slot) blades.struck(p.clientId, s);
+    else if (s.ai) blades.met(p.clientId, s);
+  }
+}
+
+/** Whose sword the fight waits for. */
+let lateSword: string | null = null;
+/** Once a frame, in a sport with a sword: nobody is hit while the news of their sword is on its way. */
+function watchSwords(now: number): void {
+  if (!game.sword || screen !== 'match' || DEMO) return;
+  blades.saluting(session.view.phase === 'salute');
+  const late = lobby.players().filter((p) => p.slot >= 0 && p.connected && !isKeyboard(p.clientId) && session.isHuman(p.slot) && blades.lost(p.clientId, now));
+  lateSword = late[0]?.name ?? null;
+  session.hold(lateSword !== null);
+}
+
 function waiting(): string | null {
   const wait = session.waitingFor();
+  if (!wait && lateSword !== null && screen === 'match') return `Waiting for ${lateSword}\u2019s phone\u2026`;
   return wait && `Waiting for ${wait.name}\u2026\nAI takes over in ${wait.secondsLeft} s`;
 }
 
@@ -673,7 +715,7 @@ function waiting(): string | null {
 function chips(): Chip[] {
   return lobby.players()
     .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
-    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, latency: latencyColor(isKeyboard(p.clientId) ? null : clocks.rtt(p.clientId)), connected: p.connected }));
+    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, latency: latencyColor(isKeyboard(p.clientId) ? null : clocks.rtt(p.clientId)), connected: p.connected, ...(live && game.sword && blades.slow(p.clientId, performance.now()) ? { note: 'Slow Wi-Fi: move closer to the router' } : {}) }));
 }
 
 /** A person plays `slot` in front of this screen. */
@@ -707,6 +749,7 @@ function frame(t: number): void {
     if (note) notedAt = t;
     setReaches(note);
   }
+  watchSwords(t);
   // While calibrating or measuring, the attract match is frozen: the court is drawn, nothing moves.
   const events = screen === 'calibrate' || screen === 'measure' ? [] : session.step(dt, stepStart);
   if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out

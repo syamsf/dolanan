@@ -7,10 +7,14 @@ export type Screen = 'lobby' | 'match' | 'paused' | 'results';
 export type HitKind = 'smash' | 'drop' | 'save' | 'offBalance';
 /** What a thrown ball or an arrow did, for that player's phone to buzz. */
 export type BallKind = 'pins' | 'strike' | 'arrow' | 'ten';
+/** What a sword did, for the phone that is one: hit, was hit, stopped a swing, was stopped, fell into the water. */
+export type SwordKind = 'cut' | 'struck' | 'block' | 'blocked' | 'splash';
 /** What a phone shows in a sport of throwing: the buttons to aim and throw, one to skip the computer's turn, or nothing to do. */
 export type LaneTurn = 'throw' | 'skip' | 'watch';
 /** The same in a sport with a bow: its string to pull. */
 export type BowTurn = 'shoot' | 'skip' | 'watch';
+/** In a sport with a sword: the phone is one, or its player only looks on. */
+export type SwordTurn = 'fight' | 'watch';
 
 export const PROTOCOL_VERSION = 4;
 
@@ -53,6 +57,8 @@ export type PhoneMsg =
   | { type: 'draw'; t: number; pull: number; q: [number, number, number, number] }
   /** the finger left the string; `pull` 0: broken off, not to be a shot */
   | { type: 'loose'; t: number; pull: number }
+  /** while the phone is a sword, about 100 times a second: its turn (w x y z) at `t`, in a world whose z is up, and `g`, six numbers for each reading, `step` ms apart, the last one at `t`: turning about its x y z, deg/s, and the push along them without gravity, cm/s2 */
+  | { type: 'blade'; t: number; q: [number, number, number, number]; step: number; g: number[] }
   /** no need to see the computer's turn */
   | { type: 'skip' }
   /** how the match felt, asked by `state.ask` */
@@ -75,13 +81,15 @@ export type HostToPhone =
       lane?: LaneTurn;
       /** a sport with a bow: what this phone is for now */
       bow?: BowTurn;
+      /** a sport with a sword: what this phone is for now */
+      sword?: SwordTurn;
       /** show the drop-shot button */
       drop?: true;
       /** on the results: ask how hard the match felt */
       ask?: true;
     }
   /** `kind`: what was special about it, for the vibration; absent for an ordinary hit */
-  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind | BallKind }
+  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind | BallKind | SwordKind }
   | { type: 'ping'; id: number; h0: number };
 
 /** A player's learned aim directions, degrees from the phone's forward (see src/core/aim.ts). */
@@ -165,13 +173,16 @@ const SIDES: readonly string[] = ['fore', 'back', 'auto'];
 const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
-const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten'];
+const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten', 'cut', 'struck', 'block', 'blocked', 'splash'];
 const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
 const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
+const SWORD_TURNS: readonly unknown[] = ['fight', 'watch'];
 /** An arm is not faster than this, deg/s. */
 const MAX_DPS = 3000;
 /** Two seconds of a trace, every 10 ms. */
 const MAX_TRACE = 600;
+/** Readings in one message of a sword. */
+const MAX_BLADE = 10;
 
 const DBG_NUMS = ['peak', 'tilt', 'faceElev', 'elev', 'zHeading', 'zHoriz', 'faceAt', 'travel', 'tipDir', 'fwd', 'rise'] as const;
 const GAME_ID = /^[a-z0-9-]{1,32}$/;
@@ -239,6 +250,7 @@ function hostToPhone(v: unknown): HostToPhone | null {
         score: m.score, prompt: m.prompt, banner: m.banner, debug: m.debug,
         ...(LANE_TURNS.includes(m.lane) ? { lane: m.lane as LaneTurn } : {}),
         ...(BOW_TURNS.includes(m.bow) ? { bow: m.bow as BowTurn } : {}),
+        ...(SWORD_TURNS.includes(m.sword) ? { sword: m.sword as SwordTurn } : {}),
         ...(m.drop === true ? { drop: true } : {}),
         ...(m.ask === true ? { ask: true } : {}),
       };
@@ -247,7 +259,7 @@ function hostToPhone(v: unknown): HostToPhone | null {
         ? {
           type: 'hit', quality: m.quality as 'perfect' | 'good' | 'weak',
           // Lenient: an unknown kind is dropped, the hit still buzzes.
-          ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind | BallKind } : {}),
+          ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind | BallKind | SwordKind } : {}),
         }
         : null;
     case 'ping':
@@ -332,6 +344,10 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
       return num(m.t) && part(m.pull) && quat(m.q) ? { type: 'draw', t: m.t, pull: m.pull, q: m.q } : null;
     case 'loose':
       return num(m.t) && part(m.pull) ? { type: 'loose', t: m.t, pull: m.pull } : null;
+    case 'blade':
+      if (!num(m.t) || !quat(m.q) || !num(m.step) || m.step < 1 || m.step > 50 || !nums(m.g)) return null;
+      if (m.g.length === 0 || m.g.length % 6 !== 0 || m.g.length > 6 * MAX_BLADE) return null;
+      return { type: 'blade', t: m.t, q: m.q, step: m.step, g: m.g };
     case 'skip':
       return { type: 'skip' };
     case 'felt':

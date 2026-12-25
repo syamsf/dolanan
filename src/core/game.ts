@@ -1,4 +1,4 @@
-import type { BallKind, HitKind } from '../shared/protocol.ts';
+import type { BallKind, HitKind, SwordKind } from '../shared/protocol.ts';
 import type { Lane } from './aim.ts';
 import type { Object3D } from 'three';
 import type { Calibration } from './calibration.ts';
@@ -27,6 +27,8 @@ export interface GameConfig {
   seed: number;
   /** How late the screen shows the picture, s: a human's swing is judged as made that much earlier. */
   screenDelay?: number;
+  /** Someone's first match in a sport that begins more gently then. */
+  gentle?: boolean;
   /** Told what happens, for the record; it never changes the match. */
   log?: MatchLog;
 }
@@ -76,8 +78,16 @@ export type SwordInput =
   /** How the sword is held: how far its tip is to the side of and above the hand, for a sword of length 1. Goes on until the next one says otherwise. */
   | { kind: 'hold'; x: number; y: number }
   /** A swing, by the way its tip goes. */
-  | { kind: 'cut'; x: number; y: number; strength: number }
-  | { kind: 'stab'; strength: number };
+  | { kind: 'cut'; x: number; y: number; strength: number; /** how long before now it was made */ ageSec?: number }
+  | { kind: 'stab'; strength: number; ageSec?: number }
+  | BladeInput;
+
+/**
+ * The sword as a phone holds it, about 100 times a second. `way`: where it points, of length 1: right, up, and back, as its player sees it.
+ * `spin`: how it turns, rad/s, about the same three. `speed`: how fast its tip goes, deg/s, and `sweep`: which way, while it is quick.
+ * `aimed`: the player has shown where the other one is since the salute began.
+ */
+export interface BladeInput { kind: 'blade'; way: Vec3; spin: Vec3; speed: number; sweep: { x: number; y: number } | null; aimed: boolean; ageSec: number }
 
 /** A sport ignores what it has no use for. */
 export type PlayerInput = CourtInput | LaneInput | BowInput | SwordInput;
@@ -116,6 +126,8 @@ export interface GameView {
   winners?: readonly number[];
   /** ... and everyone's score so far, by slot. */
   totals?: ReadonlyMap<number, number>;
+  /** Whose phone has yet to show where the other one is, by slot. */
+  unaimed?: readonly number[];
   /** A computer's turn that a player may skip. */
   skippable?: boolean;
   /** Where the ball or shuttle is, while there is one. */
@@ -152,6 +164,15 @@ export interface ArrowFacts {
   yaw: number; pitch: number; pull: number; dx: number | null; dy: number | null; points: number; kite: boolean; phone: ArrowPhone | null;
 }
 
+/**
+ * A swing or stab and what came of it. `round` counts from 1; `clock`: s into it; `line` and `guard`: degrees, as the one who swings sees them,
+ * `guard` null when there was none; `strength`: 0..1; `ageSec`: how late it, or for the computer the news of its rival's guard, came.
+ */
+export interface StrikeFacts {
+  slot: number; ai: boolean; round: number; clock: number; stab: boolean; line: number; strength: number; guard: number | null;
+  came: 'hit' | 'counter' | 'glance' | 'blocked' | 'clash'; ageSec: number;
+}
+
 export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
@@ -164,8 +185,10 @@ export type GameEvent =
   | { type: 'thrown'; throw: ThrowFacts }
   /** The same in a sport with a bow. */
   | { type: 'arrow'; arrow: ArrowFacts }
+  /** The same in a sport with a sword. */
+  | { type: 'strike'; strike: StrikeFacts }
   /** What a player feels in their phone, apart from hits. */
-  | { type: 'buzz'; slot: number; kind: BallKind; quality?: 'perfect' | 'good' | 'weak' }
+  | { type: 'buzz'; slot: number; kind: BallKind | SwordKind; quality?: 'perfect' | 'good' | 'weak' }
   | { type: 'fx'; name: string; pos?: Vec3; data?: unknown };
 
 export interface GameMatch {

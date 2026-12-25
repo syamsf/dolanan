@@ -9,15 +9,17 @@ const MOST = 60;
 /** One throw or arrow as the phone measured it, with whatever is to be known about the moment. */
 export interface Logged { t?: number; trace?: unknown; [about: string]: unknown }
 
-/** The throws or arrows of a game, for fitting how they are read (src/games/bowling/arm.ts, src/core/bowHand.ts). */
+/** The throws, arrows or moves of a sword of a game, for fitting how they are read (src/games/bowling/arm.ts, src/core/bowHand.ts, src/core/swordHand.ts). */
 export class ThrowLog {
   private byPhone = new Map<string, Logged[]>();
 
-  constructor(private readonly kind: 'throws' | 'arrows' = 'throws') {}
+  constructor(private readonly kind: 'throws' | 'arrows' | 'moves' = 'throws') {}
 
-  add(phoneId: string, measured: object, about: Record<string, unknown>): void {
+  add(phoneId: string, measured: object, about: Record<string, unknown>): Logged {
     const all = this.byPhone.get(phoneId) ?? [];
-    this.byPhone.set(phoneId, [...all, { ...measured, ...about }].slice(-MOST));
+    const entry: Logged = { ...measured, ...about };
+    this.byPhone.set(phoneId, [...all, entry].slice(-MOST));
+    return entry;
   }
 
   thrown(phoneId: string, { type: _, ...measured }: Throw, about: Record<string, unknown>): void {
