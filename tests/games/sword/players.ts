@@ -1,0 +1,85 @@
+import type { Difficulty, PlayerInput } from '../../../src/core/game.ts';
+import { createRng, gaussian, type Rng } from '../../../src/core/rng.ts';
+import type { Skill } from '../../../src/games/sword/ai.ts';
+import { SwordMatch, type SwordView } from '../../../src/games/sword/match.ts';
+import { facing } from '../../../src/games/sword/rules.ts';
+
+/** Someone in slot 0 who sees the match and does something, once every 1/60 s. */
+export type Pretend = (v: SwordView, dt: number) => PlayerInput[];
+
+const ray = (line: number): { x: number; y: number } => ({ x: Math.cos((line * Math.PI) / 180), y: Math.sin((line * Math.PI) / 180) });
+const hold = (line: number | null): PlayerInput => ({ kind: 'hold', ...(line === null ? { x: 0, y: 0 } : ray(line)) });
+
+/** What was true `late` s ago. */
+function seenLate<T>(first: T): (now: T, late: number, dt: number) => T {
+  let [shown, next, age] = [first, first, 0];
+  return (now, late, dt) => {
+    if (now !== next) [next, age] = [now, 0];
+    else if ((age += dt) >= late) shown = next;
+    return shown;
+  };
+}
+
+/**
+ * Plays as the user did in the recordings of 2026-12-25: 0.35 to 0.7 s between the swings of a combo and a pause after it, some
+ * along the green line and most others level, strength 0.2 to 1, a sword at rest nearly upright. It sees a line after about 0.4 s and
+ * tries 3 times in 5 to hold the sword as the yellow one says, about 20 degrees off. After a cut or a hit it takes a moment to
+ * swing again. It stabs mostly into openings. There, of 7 cuts 3 were blocked, and of 16 swings at a guard 6 hit and 6 were blocked.
+ */
+export function likeTheUser(rng: Rng, level: Difficulty): Pretend {
+  const [open, cover, free] = [seenLate<number | null>(null), seenLate<number | null>(null), seenLate(false)];
+  let [wait, left, tries, was, rest] = [1, 2, true, null as number | null, 90];
+  let [late, off] = [0.4, 0];
+  return (v, dt) => {
+    if (v.phase !== 'fight') return [];
+    const foe = v.fighters[1];
+    if (v.fighters[0].hurt > 0) wait = Math.max(wait, 0.3);
+    // Without the lines it takes longer to read the sword itself.
+    const slower = level === 'hard' ? 0.1 : 0;
+    const green = open(foe.guard === null ? null : facing(foe.guard), late + slower, dt);
+    const yellow = cover(v.help?.cover ?? null, late, dt);
+    const gap = free(foe.guard === null && v.help?.cover == null && foe.stun === 0, 0.3, dt);
+    if (yellow !== was) {
+      was = yellow;
+      late = Math.max(0.25, 0.4 + gaussian(rng) * 0.08);
+      tries = rng() < 0.6;
+      if (yellow === null) wait = Math.max(wait, 0.3);
+      off = gaussian(rng) * 20;
+      rest = 90 + gaussian(rng) * 12;
+    }
+    const held = hold(yellow !== null && tries ? yellow + off : rest);
+    if (yellow !== null && tries) return [held];
+    wait -= dt;
+    if (wait > 0 || v.fighters[0].stun > 0) return [held];
+    wait = --left > 0 ? 0.35 + rng() * 0.35 : 0.5 + rng() * 1.1;
+    if (left <= 0) left = 1 + Math.floor(rng() * 3);
+    const strength = 0.2 + rng() * 0.8;
+    if (rng() < (gap ? 0.5 : 0.08)) return [held, { kind: 'stab', strength }];
+    const line = green !== null && rng() < 0.35 ? green : rng() < 0.75 ? 0 : 45 * Math.floor(rng() * 4);
+    return [held, { kind: 'cut', ...ray(line + gaussian(rng) * 12), strength }];
+  };
+}
+
+/** Tricks that must not win. */
+export const TRICKS: Record<string, (rng: Rng) => Pretend> = {
+  'only stabs': (rng) => { let wait = 0; return (_, dt) => ((wait -= dt) > 0 ? [hold(90)] : (wait = 0.8 + rng() * 0.2, [hold(90), { kind: 'stab', strength: 0.4 + rng() * 0.6 }])); },
+  'only guards': () => () => [hold(90)],
+  'swings from side to side': (rng) => { let wait = 0; return (_, dt) => ((wait -= dt) > 0 ? [hold(0)] : (wait = 0.36 + rng() * 0.1, [hold(0), { kind: 'cut', x: rng() < 0.5 ? -1 : 1, y: 0, strength: 0.3 + rng() * 0.7 }])); },
+  'hammers Space': () => () => [hold(null), { kind: 'cut', x: 0, y: -1, strength: 0.55 }],
+};
+
+export interface Played { won: boolean; rounds: number; sec: number; words: Record<string, number> }
+
+/** A whole match against the computer. */
+export function play(make: (rng: Rng) => Pretend, level: Difficulty, seed: number, most = 900, skill?: Partial<Skill>): Played {
+  const m = new SwordMatch({ mode: 'singles', length: 2, controllers: { 0: 'human', 2: 'ai' }, difficulty: level, seed });
+  if (skill) Object.assign(m, { skill: { ...(m as unknown as { skill: Skill }).skill, ...skill } });
+  const who = make(createRng(seed + 5000));
+  const words: Record<string, number> = {};
+  let sec = 0;
+  for (; sec < most && m.view.winner === null; sec += 1 / 60) {
+    for (const p of who(m.view.scene as SwordView, 1 / 60)) m.input(0, p);
+    for (const e of m.step(1 / 60)) if (e.type === 'toast') words[`${e.text}${e.team ?? ''}`] = (words[`${e.text}${e.team ?? ''}`] ?? 0) + 1;
+  }
+  return { won: m.view.winner === 0, rounds: (m.view.scene as SwordView).round, sec, words };
+}

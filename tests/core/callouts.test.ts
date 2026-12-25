@@ -32,6 +32,12 @@ describe('Callouts', () => {
     expect(rally(1).take([toast('Double fault'), point(1)], false, true)).toEqual({ text: 'Double fault', team: 1 });
   });
 
+  it('keeps whose good news a message is', () => {
+    expect(rally(0).take([{ type: 'toast', text: 'HIT!', team: 1 }], false, true)).toEqual({ text: 'HIT!', team: 1 });
+    expect(rally(0).take([{ type: 'toast', text: 'SPLASH!', team: 0 }, point(0)], false, true)).toEqual({ text: 'SPLASH!', team: 0 });
+    expect(rally(0).take([{ type: 'toast', text: 'HIT!', team: 1 }, toast('CLASH!')], false, true)).toEqual({ text: 'CLASH!', team: null });
+  });
+
   it('says nothing when nothing happened', () => {
     expect(rally(0).take([], false, true)).toBeNull();
     expect(rally(2).take([hit], false, true)).toBeNull();

@@ -24,7 +24,7 @@ export interface Around {
 
 /** A match of computers, to look at behind the title and the lobby. */
 export const attract = (game: Game): MatchSession =>
-  new MatchSession(game, { mode: 'doubles', length: game.lengths.at(-1)!.value, controllers: {}, difficulty: 'hard', seed: Date.now() }, {});
+  new MatchSession(game, { mode: game.two ? 'singles' : 'doubles', length: game.lengths.at(-1)!.value, controllers: {}, difficulty: 'hard', seed: Date.now() }, {});
 
 /** The panel over the picture: the title, the lobby, the results. */
 export function show(node: Node | null): void {

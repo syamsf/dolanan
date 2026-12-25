@@ -1,9 +1,10 @@
 # Dolanan
 
-Tennis, badminton, bowling and archery games that run in the browser on your laptop. Phones are the rackets:
+Tennis, badminton, bowling, archery and sword duel games that run in the browser on your laptop. Phones are the rackets:
 swing your phone and the player on screen swings. In bowling you swing
 your arm and the ball goes. In archery your finger pulls the string and the phone
 is the bow. Up to four people can play, and the AI fills any empty spot (in bowling and archery you play either against the computer or against each other).
+The sword duel is one against one, and for now it is played with the keyboard only.
 
 ## Requirements
 
@@ -28,14 +29,15 @@ browser on the laptop. It is plain http, so there is no certificate warning.
 Press Start on the title screen to reach the lobby:
 
 - **QR code and room code.** Players join by scanning the code (see Phones below).
-- **Game.** Tennis, Badminton, Bowling or Archery. The court behind the lobby changes with your pick.
+- **Game.** Tennis, Badminton, Bowling, Archery or Sword duel. The court behind the lobby changes with your pick.
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
   Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling and archery have
-  Solo and Friends: two to four people, everyone for themselves.
+  Solo and Friends: two to four people, everyone for themselves. The sword duel has Solo and Versus.
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
+  Sword duel: the first to win 2 or 3 rounds.
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
@@ -86,10 +88,29 @@ wind pushes it, so aim a little higher and into the wind. The pinwheel and the a
 The third target moves. During the computer's turn, Space shows its result at once. The second keyboard player
 pulls with Enter.
 
+In the sword duel:
+
+| Key | Action |
+| --- | --- |
+| Arrows, held down | Hold the sword: up is upright, left or right is level, two together is a slant |
+| Space | Swing along the way the sword is held; without an arrow, straight down |
+| S | Stab |
+
+Push the other one off the deck and into the water to win a round.
+
+- **Swing along their sword, not across it.** A swing across it is blocked and leaves you stunned for a moment;
+  half across only glances off. On Easy and Normal a green line shows where they are open.
+- **Hold your sword across the cut that comes.** The other one winds up first, and on Easy and Normal a yellow line shows
+  how to hold it. A good block stuns them: hit then, it pushes further.
+- **A stab** pushes far when they wind up or have no guard, but any guard stops it, and it takes longer to recover from.
+- **After 45 seconds** the deck begins to lose its outer rings.
+
+In Versus the second keyboard player swings with Enter, and both share the arrows.
+
 ## Demo mode
 
 Open the page with `?demo` added to the URL (for example `http://192.168.1.20:5173/?demo`), or
-`?demo=badminton`, `?demo=bowling` or `?demo=archery`, to watch the AI play a match of four on its own, restarting
+`?demo=badminton`, `?demo=bowling`, `?demo=archery` or `?demo=sword`, to watch the AI play a match on its own, restarting
 after each one. Click once on the page to enable sound.
 
 ## Calibrate
@@ -391,5 +412,6 @@ npm run balance    # how often a simulated player beats the AI, in badminton or 
                    # `npm run balance -- normal recorded` plays like the first person whose matches were stored
 npm run balance:bowling -- normal 100   # the computer's average in bowling, over 100 games
 npm run balance:archery -- normal       # the computer's average in archery, over 1000 games
+npm run balance:sword -- normal 600     # how often a player like the first one recorded beats the computer with a sword
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```

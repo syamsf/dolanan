@@ -7,6 +7,8 @@ const AIM_KEYS = { move: ['ArrowLeft', 'ArrowRight'], turn: ['KeyA', 'KeyD'] } a
 /** Throws that curve, + to the left. */
 const CURVE_KEYS: Record<string, number> = { KeyZ: 0.5, KeyX: -0.5 };
 const CURVE_POWER = 0.5;
+/** How hard the keys swing and stab a sword: about as people do. */
+const SWORD_STRENGTH = 0.55;
 
 /** Keyboard slot for each swing key: Space plays for keyboard player 0, Enter for keyboard player 2. */
 const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 };
@@ -16,13 +18,15 @@ const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 
  * modifier: ArrowUp = lob, ArrowDown = slice, Shift = topspin, none = flat. Holding D makes it a
  * drop shot. In a sport of aiming and throwing the left and right arrows step aside, A and D turn, and Z and X
  * throw a curve; these go to both keyboard players, as the match knows whose turn it is. With a `bow` the arrows aim
- * and a held swing key pulls that player's string. "K" calls onAddPlayer.
+ * and a held swing key pulls that player's string. With a `sword` the arrows hold it, for both, a swing key swings it
+ * along the way it is held, and S stabs for the first. "K" calls onAddPlayer.
  * Keys pressed on a focused button are left to the button. Returns an unbind function.
  */
 export function bindKeyboard(
   onInput: (slot: number, i: PlayerInput) => void,
   onAddPlayer: () => void = () => {},
   bow: () => boolean = () => false,
+  sword: () => boolean = () => false,
 ): () => void {
   const held = new Set<string>();
 
@@ -37,11 +41,27 @@ export function bindKeyboard(
     aim = `${move} ${turn}`;
     toBoth({ kind: 'aim', move, turn });
   };
+  const arrows = (): readonly [-1 | 0 | 1, -1 | 0 | 1] => {
+    const way = (less: string, more: string): -1 | 0 | 1 => ((held.has(more) ? 1 : 0) - (held.has(less) ? 1 : 0)) as -1 | 0 | 1;
+    return [way('ArrowLeft', 'ArrowRight'), way('ArrowDown', 'ArrowUp')];
+  };
+  let hold = '0 0';
+  /** The way the sword is held, of length 1, or 0, 0. */
+  const heldWay = (): { x: number; y: number } => {
+    const [x, y] = arrows();
+    const k = x !== 0 && y !== 0 ? Math.SQRT1_2 : 1;
+    return { x: x * k, y: y * k };
+  };
+  const sendHold = (): void => {
+    const now = sword() ? arrows().join(' ') : '0 0';
+    if (now === hold) return;
+    hold = now;
+    toBoth({ kind: 'hold', ...(sword() ? heldWay() : { x: 0, y: 0 }) });
+  };
   const bows = new Map<number, string>();
   const sendBow = (): void => {
     if (!bow()) return;
-    const way = (less: string, more: string): -1 | 0 | 1 => ((held.has(more) ? 1 : 0) - (held.has(less) ? 1 : 0)) as -1 | 0 | 1;
-    const [x, y] = [way('ArrowLeft', 'ArrowRight'), way('ArrowDown', 'ArrowUp')];
+    const [x, y] = arrows();
     for (const slot of new Set(Object.values(SWING_KEYS))) {
       const pull = Object.entries(SWING_KEYS).some(([code, s]) => s === slot && held.has(code));
       const now = `${x} ${y} ${pull}`;
@@ -57,14 +77,21 @@ export function bindKeyboard(
     held.add(e.code);
     sendAim();
     sendBow();
+    sendHold();
     const curve = CURVE_KEYS[e.code];
     if (curve !== undefined && !e.repeat) toBoth({ kind: 'throw', power: CURVE_POWER, curve });
     const slot = SWING_KEYS[e.code];
     if (slot !== undefined) {
       e.preventDefault();
-      if (!e.repeat) onInput(slot, { kind: 'swing', ageSec: 0, power: POWER, side: 'auto', shot: shot(e.shiftKey), ...(held.has('KeyD') ? { drop: true } : {}) });
+      if (e.repeat) return;
+      if (sword()) {
+        const { x, y } = heldWay();
+        onInput(slot, { kind: 'cut', ...(x || y ? { x: -x + 0, y: -y + 0 } : { x: 0, y: -1 }), strength: SWORD_STRENGTH }); // + 0: never -0
+      } else onInput(slot, { kind: 'swing', ageSec: 0, power: POWER, side: 'auto', shot: shot(e.shiftKey), ...(held.has('KeyD') ? { drop: true } : {}) });
     } else if (e.code.startsWith('Arrow')) {
       e.preventDefault();
+    } else if (e.code === 'KeyS' && sword()) {
+      if (!e.repeat) onInput(0, { kind: 'stab', strength: SWORD_STRENGTH });
     } else if (e.code === 'KeyK' && !e.repeat) {
       onAddPlayer();
     }
@@ -73,6 +100,7 @@ export function bindKeyboard(
     held.delete(e.code);
     sendAim();
     sendBow();
+    sendHold();
   };
   const blur = (): void => {
     // Nobody let go on purpose: the string is let down, not shot.
@@ -80,6 +108,7 @@ export function bindKeyboard(
     held.clear();
     sendAim();
     sendBow();
+    sendHold();
   };
 
   window.addEventListener('keydown', down);

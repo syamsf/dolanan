@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameConfig, GameMatch, GameRules } from '../../src/core/game.ts';
 import { archeryRules } from '../../src/games/archery/index.ts';
+import { swordRules } from '../../src/games/sword/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import type { MatchView } from '../../src/games/tennis/match.ts';
 import { MatchSession } from '../../src/core/session.ts';
@@ -156,6 +157,15 @@ describe('a sport played each for themselves', () => {
 
   it('still names the team in other sports', () => {
     expect(session({ winner: 1 }).s.title()).toBe('Team B wins!');
+  });
+
+  it('names the player where two play each other', () => {
+    const over = (winner: number): string => {
+      const s = new MatchSession(swordRules, { mode: 'singles', length: 2, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 }, { 0: 'Ann' });
+      Object.assign(s, { current: { ...s.view, winner } });
+      return s.title();
+    };
+    expect([over(0), over(1)]).toEqual(['Ann wins!', 'Computer wins!']);
   });
 
   it('names everyone, and tells the computers apart when there are more', () => {

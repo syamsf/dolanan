@@ -25,6 +25,7 @@ import { MatchSession } from '../core/session.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
+import { PlainRecorder } from '../core/plainRecorder.ts';
 import { calibrationView, lobbyView, messageView, MODE_NAME, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
 import { attract, Display, show } from './display.ts';
 import { JoinCode } from './joinCode.ts';
@@ -56,7 +57,7 @@ let screen: ScreenName = 'title';
 let session = attract(game);
 let live = false;
 /** The record of the match a player is in, or of the last one until the next begins. */
-let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder; saver: MatchSaver } | null = null;
+let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder | PlainRecorder; saver: MatchSaver } | null = null;
 /** Each match's saver, by match: one can still be saving when the next match begins. */
 const savers = new Map<string, MatchSaver>();
 const throws = new ThrowLog('throws');
@@ -179,7 +180,7 @@ function switchGame(next: Game): void {
   }
   game = next;
   lobby.setGame(next.id, next.defaultLength);
-  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true);
+  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true, next.two === true);
   if (mode !== lobby.mode) lobby.setMode(mode);
   display.setGame(next);
   play(attract(game));
@@ -204,6 +205,8 @@ function lobbyModel(): LobbyModel {
     bench: lobby.bench().map((p) => p.name),
     canStart: mayStart(lobby, game, picker.loading),
     each: game.each === true,
+    two: game.two === true,
+    untimed: game.each === true || game.sword === true,
     ...(game.colors ? { colors: game.colors } : {}),
     keys: game.keys ?? 'Space / Enter to swing',
     note: picker.note,
@@ -251,7 +254,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     game: game.id, mode: game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: game.tuning?.(difficulty) ?? null,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
-  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : new MatchRecorder(match);
+  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new PlainRecorder(match) : new MatchRecorder(match);
   const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };
@@ -614,6 +617,7 @@ bindKeyboard(
     }
   },
   () => game.bow === true,
+  () => game.sword === true,
 );
 
 /** Calibration keys, only while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. */

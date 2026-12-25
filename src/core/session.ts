@@ -29,7 +29,7 @@ export class MatchSession {
   private acting = 0;
 
   /** `names`: the human player in each slot. */
-  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'throws' | 'bow' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
+  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'two' | 'throws' | 'bow' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
     this.match = game.createMatch(cfg);
     this.slots = slotsOf(cfg);
     // In solo 2v2 the phone in slot 0 also plays slot 1: it leaves, returns and is asked to serve for both.
@@ -47,6 +47,7 @@ export class MatchSession {
   /** Who won, once the match is over. */
   title(): string {
     const { winner, winners } = this.current;
+    if (!winners && this.game.two) return `${this.playerNames().get(this.slots[winner ?? 0]!)} wins!`;
     if (!winners) return `${TEAM_NAME[winner ?? 0]} wins!`;
     if (winners.length === 1) return `${this.names.get(winners[0]!) ?? 'The computer'} wins!`;
     if (winners.length === this.slots.length) return 'It\u2019s a draw!';

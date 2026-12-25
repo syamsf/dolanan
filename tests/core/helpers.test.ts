@@ -221,6 +221,7 @@ describe('mayStart', () => {
   it('does not send two players to a mode this sport does not have', () => {
     expect(mayStart(lobby('Ann', 'Ben'), { each: true }, null)).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Friends' });
     expect(mayStart(lobby(), { each: true }, null).reason).toBe('Scan the QR code to join');
+    expect(mayStart(lobby('Ann', 'Ben'), { two: true }, null)).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Versus' });
   });
 });
 
@@ -245,6 +246,11 @@ describe('an app too old to throw with', () => {
     expect(mayStart(lobby('c1', '1.6'), { each: true, bow: true }, null)).toEqual({ ok: true });
     expect(mayStart(lobby('kb-0'), { each: true, bow: true }, null)).toEqual({ ok: true });
   });
+  it('needs the newest for a sword', () => {
+    expect(mayStart(lobby('c1', '1.7'), { two: true, sword: true }, null)).toEqual({ ok: false, reason: 'Ann needs the new app (1.8 or later) for this one' });
+    expect(mayStart(lobby('c1', '1.8'), { two: true, sword: true }, null)).toEqual({ ok: true });
+    expect(mayStart(lobby('kb-0'), { two: true, sword: true }, null)).toEqual({ ok: true });
+  });
   it('is asked about again when the phone comes back with a newer one', () => {
     const l = lobby('c1', '1.3');
     l.join('c1', 'Ann', '1.4');
@@ -265,6 +271,10 @@ describe('modeForGame', () => {
   it('knows only Solo and Friends for a game played each for themselves', () => {
     for (const mode of ['solo', 'solo2', 'calibrate'] as const) expect(modeForGame(mode, false, false, true)).toBe('solo');
     for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, false, true)).toBe('friends');
+  });
+  it('knows only Solo and Versus for a sport for two', () => {
+    for (const mode of ['solo', 'solo2', 'calibrate'] as const) expect(modeForGame(mode, false, false, false, true)).toBe('solo');
+    for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, false, false, true)).toBe('versus');
   });
   it('makes teams of friends again, with room for all four', () => {
     expect(modeForGame('friends', true, true)).toBe('doubles');

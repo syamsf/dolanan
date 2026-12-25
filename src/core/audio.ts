@@ -58,8 +58,9 @@ export class Sfx {
   }
 
   cue(c: SoundCue): void {
-    if (typeof c === 'object') this.pins(c.pins);
-    else this[c]();
+    if (typeof c === 'string') this[c]();
+    else if ('pins' in c) this.pins(c.pins);
+    else this.whoosh(c.whoosh);
   }
 
   roll(): void {
@@ -122,6 +123,37 @@ export class Sfx {
   thud(): void {
     this.thump(120, 0.14, 0.9);
     this.noise(0.07, 0.4, { type: 'lowpass', freq: 900 });
+  }
+
+  /** A soft sword on a padded player: a deep, dull slap. */
+  foam(): void {
+    this.thump(95, 0.2, 1);
+    this.noise(0.09, 0.5, { type: 'lowpass', freq: 1100 });
+  }
+
+  /** ... and on another soft sword: hollow, and higher. */
+  clack(): void {
+    this.thump(330, 0.09, 0.6);
+    this.thump(210, 0.14, 0.4);
+    this.noise(0.05, 0.4, { type: 'bandpass', freq: 1500 });
+  }
+
+  /** The air around a sword, higher and louder the faster it goes. */
+  private whoosh(fast: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const k = Math.min(1, Math.max(0, fast));
+    const [t, sec] = [ctx.currentTime, 0.3 - 0.1 * k];
+    this.noiseThrough(this.envelope(t, [[0, 0], [sec * 0.4, 0.12 + 0.28 * k], [sec, 0]]), { type: 'bandpass', freq: 500 + 900 * k, q: 1.6 }, t, sec);
+  }
+
+  splash(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.thump(75, 0.3, 0.9);
+    const t = ctx.currentTime;
+    this.noiseThrough(this.envelope(t, [[0, 0.6], [0.12, 0.45], [0.9, 0]]), { type: 'lowpass', freq: 1500 }, t, 0.9);
+    this.noiseThrough(this.envelope(t, [[0, 0], [0.25, 0.22], [1.3, 0]]), { type: 'highpass', freq: 2600 }, t, 1.3); // the drops come down
   }
 
   cheer(): void {

@@ -71,8 +71,16 @@ export type BowInput =
 /** A shot as the phone measured it, degrees and s: how it was held, how unsteady the hand was, how far lifting the finger moved it, since the pull began, and how late the shot came. */
 export interface ArrowPhone { hold: 'upright' | 'flat'; shake: number; jerk: number; sec: number; ageSec: number }
 
+/** What a sport with a sword is played with. `x`, `y`: to the player's right and up. `strength`: 0..1. */
+export type SwordInput =
+  /** How the sword is held: how far its tip is to the side of and above the hand, for a sword of length 1. Goes on until the next one says otherwise. */
+  | { kind: 'hold'; x: number; y: number }
+  /** A swing, by the way its tip goes. */
+  | { kind: 'cut'; x: number; y: number; strength: number }
+  | { kind: 'stab'; strength: number };
+
 /** A sport ignores what it has no use for. */
-export type PlayerInput = CourtInput | LaneInput | BowInput;
+export type PlayerInput = CourtInput | LaneInput | BowInput | SwordInput;
 
 /** `stumble`: how much of a stumble is left, 1 just after an off-balance hit down to 0. */
 /** `goal`: where the player is running to. */
@@ -148,7 +156,8 @@ export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
-  | { type: 'toast'; text: string }
+  /** `team`: whose good news it is, if anyone's. */
+  | { type: 'toast'; text: string; team?: 0 | 1 }
   | { type: 'point'; team: 0 | 1 }
   | { type: 'match'; team: 0 | 1 }
   /** In a sport of throwing: a throw, now that it is counted. For the record only. */
@@ -171,8 +180,8 @@ export interface GameMatch {
   dispose?(): void;
 }
 
-/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits. */
-export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | { pins: number };
+/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits. `foam`: a soft sword on a player, `clack`: on another one; `whoosh`: it swings, so fast (0..1). */
+export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'foam' | 'clack' | 'splash' | { pins: number } | { whoosh: number };
 
 /**
  * The core plays the hit sound for `hit` (by quality and hardness) and the cheer for `point` itself;
@@ -242,6 +251,10 @@ export interface Game {
   throws?: true;
   /** Shot with a bow (BowInput). */
   bow?: true;
+  /** Fought with a sword (SwordInput). */
+  sword?: true;
+  /** One against one only. */
+  two?: true;
   /** Everyone plays for themselves, not in two teams. */
   each?: true;
   /** ... in a colour of their own, by slot. */

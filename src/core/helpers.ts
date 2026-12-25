@@ -109,8 +109,8 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
   };
 }
 
-/** The first app with what a sport needs on the phone: the buttons and the throw, or the bow. */
-const NEEDS_APP = { throws: [1, 4], bow: [1, 6] } as const;
+/** The first app with what a sport needs on the phone: the buttons and the throw, the bow or the sword. */
+const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8] } as const;
 
 function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
   if (p.clientId.startsWith(KEYBOARD_PREFIX)) return true;
@@ -119,19 +119,21 @@ function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
 }
 
 /** Whether the match may begin. `loading`: the sport that is being loaded. */
-export function mayStart(lobby: Lobby, game: Pick<GameRules, 'each' | 'throws' | 'bow'>, loading: unknown): { ok: boolean; reason?: string } {
+export function mayStart(lobby: Lobby, game: Pick<GameRules, 'each' | 'two' | 'throws' | 'bow' | 'sword'>, loading: unknown): { ok: boolean; reason?: string } {
   if (loading) return { ok: false };
   const may = lobby.canStart();
   const several = lobby.players().filter((p) => p.connected).length > 1;
-  if (!may.ok) return game.each && several && lobby.mode === 'solo' ? { ok: false, reason: 'Solo is for one player \u2014 pick Friends' } : may;
-  const least = game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
+  const other = game.each ? 'Friends' : game.two ? 'Versus' : null;
+  if (!may.ok) return other && several && lobby.mode === 'solo' ? { ok: false, reason: `Solo is for one player \u2014 pick ${other}` } : may;
+  const least = game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
   const old = least && lobby.players().find((p) => p.slot >= 0 && !hasApp(p, least));
   return old ? { ok: false, reason: `${old.name} needs the new app (${least.join('.')} or later) for this one` } : may;
 }
 
-/** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; Calibrate and Solo 2v2 fall back to Solo in a game without them. */
-export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean, each = false): Mode {
+/** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; one against one is left when only `two` can play. Calibrate and Solo 2v2 fall back to Solo in a game without them. */
+export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean, each = false, two = false): Mode {
   if (each) return mode === 'versus' || mode === 'doubles' || mode === 'friends' ? 'friends' : 'solo';
+  if (two) return mode === 'versus' || mode === 'doubles' || mode === 'friends' ? 'versus' : 'solo';
   if (mode === 'friends') return 'doubles';
   return (mode === 'calibrate' && !hasCalibration) || (mode === 'solo2' && !hasPair) ? 'solo' : mode;
 }

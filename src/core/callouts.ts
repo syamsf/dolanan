@@ -20,15 +20,15 @@ export class Callouts {
    * `solo`: one player against the AI, so points are told from their side (team A).
    */
   take(events: readonly GameEvent[], atServe: boolean, solo: boolean): Callout | null {
-    let toast: string | null = null;
+    let toast: Callout | null = null;
     let point: Callout | null = null;
     for (const e of events) {
       if (e.type === 'hit') this.hits++;
-      else if (e.type === 'toast') toast = e.text;
+      else if (e.type === 'toast') toast = { text: e.text, team: e.team ?? null };
       else if (e.type === 'point') point = { text: this.pointText(e.team, solo), team: e.team };
     }
     if (atServe) this.hits = 0;
-    return toast === null ? point : { text: toast, team: point?.team ?? null };
+    return toast === null ? point : { text: toast.text, team: point?.team ?? toast.team };
   }
 
   private pointText(team: 0 | 1, solo: boolean): string {

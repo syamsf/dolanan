@@ -108,8 +108,12 @@ export interface LobbyModel {
   calibrate: boolean;
   /** ... and this one Solo 2v2. */
   pair: boolean;
-  /** Everyone plays for themselves: no teams, and nothing to time. */
+  /** Everyone plays for themselves: no teams. */
   each: boolean;
+  /** One against one only. */
+  two: boolean;
+  /** When the picture is seen does not matter for how it is played. */
+  untimed: boolean;
   /** Each player's colour, by slot, where they do not have their team's. */
   colors?: readonly string[];
   /** How to play it from the keyboard. */
@@ -285,13 +289,13 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     others.textContent = m.screens > 0 ? (m.screens === 1 ? '1 other screen is connected' : `${m.screens} other screens are connected`) : m.screenUrl ? `Another screen? Open ${m.screenUrl} on it` : '';
     online.set(m.online);
 
-    const key = JSON.stringify([m.slots, m.each, m.colors]);
+    const key = JSON.stringify([m.slots, m.each, m.two, m.colors]);
     if (key !== cardsKey) {
       cardsKey = key;
-      const slots = m.each ? m.slots.filter((s) => s.kind !== 'off') : m.slots;
+      const slots = m.each || m.two ? m.slots.filter((s) => s.kind !== 'off') : m.slots;
       cards.replaceChildren(...slots.map((s, i) => {
         const card = el('div', `slot slot-${s.kind}${s.connected ? '' : ' gone'}`, '', [
-          el('div', 'slot-team', m.each ? `Player ${i + 1}` : `${s.team === 0 ? 'A' : 'B'} \u00b7 P${s.slot + 1}`),
+          el('div', 'slot-team', m.each || m.two ? `Player ${i + 1}` : `${s.team === 0 ? 'A' : 'B'} \u00b7 P${s.slot + 1}`),
           el('div', 'slot-name', s.label, s.kind === 'human' ? [dot(s.latency)] : []),
           ...(s.kind === 'human' && !s.ready ? [el('div', 'slot-setup', 'Setting up\u2026')] : s.elsewhere ? [el('div', 'slot-setup', s.elsewhere)] : []),
         ]);
@@ -320,12 +324,12 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     mode.show('calibrate', m.calibrate);
     mode.show('solo2', m.pair);
     mode.show('versus', !m.each);
-    mode.show('doubles', !m.each);
+    mode.show('doubles', !m.each && !m.two);
     mode.show('friends', m.each);
     mode.set(m.mode);
     ai.set(m.difficulty);
     delay.set(m.screenDelay);
-    delay.node.hidden = m.mode === 'calibrate' || m.each; // it is about timing in a match only
+    delay.node.hidden = m.mode === 'calibrate' || m.untimed; // it is about timing in a match only
     start.textContent = m.mode === 'calibrate' ? 'Start calibration' : 'Start match';
     start.disabled = !m.canStart.ok;
     reason.textContent = m.note ?? (m.canStart.ok ? '' : (m.canStart.reason ?? ''));

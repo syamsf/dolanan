@@ -5,10 +5,11 @@ import { pack, unpack } from '../../src/core/online/wire.ts';
 import { archeryRules } from '../../src/games/archery/index.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { bowlingRules } from '../../src/games/bowling/index.ts';
+import { swordRules } from '../../src/games/sword/index.ts';
 import type { ArcheryView } from '../../src/games/archery/match.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 
-const GAMES: GameRules[] = [tennisRules, badmintonRules, bowlingRules, archeryRules];
+const GAMES: GameRules[] = [tennisRules, badmintonRules, bowlingRules, archeryRules, swordRules];
 
 /** A match of computers, a moment every 1/30 s. */
 function moments(game: GameRules, sec: number): { views: GameView[]; events: GameEvent[] } {

@@ -100,3 +100,52 @@ describe('a bow from the keyboard', () => {
     expect(last(2)).toEqual({ kind: 'keys', x: 0, y: 0, pull: false });
   });
 });
+
+describe('a sword from the keyboard', () => {
+  beforeEach(() => {
+    unbind();
+    sent = [];
+    unbind = bindKeyboard((slot, i) => { if (i.kind !== 'aim') sent.push([slot, i]); }, undefined, undefined, () => true);
+  });
+  const near = (v: number): unknown => expect.closeTo(v, 5);
+
+  it('is held by the arrows, two together for a slant, and points ahead without them', () => {
+    key('keydown', 'ArrowUp');
+    expect(sent).toEqual([[0, { kind: 'hold', x: 0, y: 1 }], [2, { kind: 'hold', x: 0, y: 1 }]]);
+    key('keydown', 'ArrowUp', true);
+    expect(sent).toHaveLength(2);
+    key('keydown', 'ArrowRight');
+    expect(forPlayer(0).at(-1)).toEqual({ kind: 'hold', x: near(Math.SQRT1_2), y: near(Math.SQRT1_2) });
+    key('keyup', 'ArrowUp');
+    key('keyup', 'ArrowRight');
+    expect(forPlayer(0).at(-1)).toEqual({ kind: 'hold', x: 0, y: 0 });
+  });
+
+  it('swings along the way it is held, or down', () => {
+    key('keydown', 'Space');
+    expect(forPlayer(0)).toEqual([{ kind: 'cut', x: 0, y: -1, strength: expect.any(Number) }]);
+    key('keydown', 'Space', true); // held down: still one swing
+    key('keydown', 'ArrowLeft');
+    key('keydown', 'Enter');
+    expect(forPlayer(0)).toHaveLength(2);
+    expect(forPlayer(2).at(-1)).toEqual({ kind: 'cut', x: 1, y: 0, strength: expect.any(Number) });
+  });
+
+  it('stabs with S, once a press, for the first player', () => {
+    key('keydown', 'KeyS');
+    key('keydown', 'KeyS', true);
+    expect(sent).toEqual([[0, { kind: 'stab', strength: expect.any(Number) }]]);
+  });
+
+  it('is let down when the page loses the keyboard', () => {
+    key('keydown', 'ArrowDown');
+    window.dispatchEvent(new Event('blur'));
+    expect(forPlayer(0).at(-1)).toEqual({ kind: 'hold', x: 0, y: 0 });
+    expect(forPlayer(2).at(-1)).toEqual({ kind: 'hold', x: 0, y: 0 });
+  });
+});
+
+it('knows nothing of swords in the other sports', () => {
+  for (const code of ['ArrowUp', 'KeyS', 'Space']) key('keydown', code);
+  expect(sent.map(([, i]) => i.kind)).toEqual(['swing']);
+});
