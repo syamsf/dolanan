@@ -1,7 +1,7 @@
 import type { Game, GameEvent, GameView } from '../core/game.ts';
 import { aidsFor } from '../core/aids.ts';
 import { Sfx } from '../core/audio.ts';
-import { Callouts } from '../core/callouts.ts';
+import { calloutFor, Callouts } from '../core/callouts.ts';
 import { FULL_VIEW, sideOf, type View } from '../core/follow.ts';
 import { labelLook, labelPlace, labelSide, labelText, labelX } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
@@ -102,7 +102,7 @@ export class Display {
   /** `solo`: someone plays alone against the computer, and points are told from their side. */
   happened(events: readonly GameEvent[], view: GameView, solo: boolean): void {
     const callout = this.callouts.take(events, view.atServeBoundary, solo);
-    if (callout) this.hud.toast(callout.text, callout.team);
+    if (callout) this.hud.toast(calloutFor(callout, this.views), callout.team);
     this.sfx.setRally(this.callouts.rally);
     for (const e of events) {
       this.renderer.onEvent(e);

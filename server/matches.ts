@@ -1,4 +1,4 @@
-import { ARROW, MATCH, PLAYER, POINT, SHOT, THROW, type Columns, type SaveMatch } from '../src/shared/matchData.ts';
+import { ARROW, MATCH, PLAYER, POINT, SHOT, STRIKE, THROW, type Columns, type SaveMatch } from '../src/shared/matchData.ts';
 import type { Queryable } from './db.ts';
 
 /** The match tables, made from the column lists in src/shared/matchData.ts, and how a match is written and removed. */
@@ -56,6 +56,12 @@ CREATE TABLE IF NOT EXISTS arrows (
 ${columns(ARROW)},
   PRIMARY KEY (match_id, no)
 );
+-- And for this one.
+CREATE TABLE IF NOT EXISTS strikes (
+  match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
+${columns(STRIKE)},
+  PRIMARY KEY (match_id, no)
+);
 -- Each player's side of each match. \`who\` tells two phones with one name apart; every keyboard player is 'keyboard'.
 -- In solo 2v2 one phone has two slots: \`main\` is true for only one of them, for counting matches.
 -- \`level\` is the AI level they played against, or 'people' when someone was on the other side;
@@ -88,13 +94,15 @@ const SAVE_SHOTS = `INSERT INTO shots (match_id, point_no, ${names(SHOT)})
 SELECT $1, $2, ${names(SHOT)} FROM jsonb_populate_recordset(null::shots, $3::jsonb) ON CONFLICT DO NOTHING`;
 const saveOne = (table: string, cols: Columns): string => `INSERT INTO ${table} (match_id, ${names(cols)})
 SELECT $1, ${names(cols)} FROM jsonb_populate_record(null::${table}, $2::jsonb) ON CONFLICT DO NOTHING`;
+const SAVE_STRIKES = `INSERT INTO strikes (match_id, ${names(STRIKE)})
+SELECT $1, ${names(STRIKE)} FROM jsonb_populate_recordset(null::strikes, $2::jsonb) ON CONFLICT DO NOTHING`;
 const SAVE_POINT = saveOne('points', POINT);
 const SAVE_THROW = saveOne('throws', THROW);
 const SAVE_ARROW = saveOne('arrows', ARROW);
 const DROP_OLDEST = 'DELETE FROM matches WHERE id IN (SELECT id FROM matches ORDER BY started_at DESC, id OFFSET $1)';
 
 /**
- * Writes the match as it stands, then the new point and its shots, or the new throw or arrow. Not one transaction: each step can be
+ * Writes the match as it stands, then the new point and its shots, the new throw or arrow, or the strikes of a round. Not one transaction: each step can be
  * repeated, and the host sends a point again until every step has worked.
  */
 export async function writeMatch(db: Queryable, m: SaveMatch, version: string | null, app: (phoneId: string) => string | null, maxMatches: number): Promise<void> {
@@ -110,6 +118,10 @@ export async function writeMatch(db: Queryable, m: SaveMatch, version: string | 
   }
   if ('arrow' in m.record) {
     await db.query(SAVE_ARROW, [m.id, JSON.stringify(m.record.arrow)]);
+    return;
+  }
+  if ('strikes' in m.record) {
+    await db.query(SAVE_STRIKES, [m.id, JSON.stringify(m.record.strikes)]);
     return;
   }
   await db.query(SAVE_POINT, [m.id, JSON.stringify(m.record.point)]);

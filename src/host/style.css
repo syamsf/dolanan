@@ -184,6 +184,9 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .sword-hint { position: absolute; top: calc(100% + 0.7em); left: 50%; translate: -50% 0; padding: 0.35em 1.2em 0.45em; border-radius: 1em; background: var(--paper); color: var(--ink); text-align: center; white-space: pre; box-shadow: 0 0.15em 0.7em rgba(29, 43, 69, 0.25); }
 .own-board:has(.sword-board) .toast { top: 15%; }
 .own-board:has(.sword-hint:not([hidden])) .toast { top: 24%; }
+/* Between two people a word stands over the half of whom it is for. */
+.split.own-board:has(.sword-board) .toast:has(.team-0) { right: 50%; }
+.split.own-board:has(.sword-board) .toast:has(.team-1) { left: 50%; }
 
 @media (prefers-reduced-motion: reduce) {
   .label, .toast span, .chance { animation: none; }

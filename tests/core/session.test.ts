@@ -271,6 +271,16 @@ describe('a sport with a sword', () => {
     expect(solo().phoneState(0).sword).toBeUndefined();
   });
 
+  it('tells whoever comes back after the takeover that the next round is theirs', () => {
+    const s = new MatchSession(swordRules, { mode: 'singles', length: 2, controllers: { 0: 'human', 2: 'human' }, difficulty: 'normal', seed: 3 }, { 0: 'Ann', 2: 'Budi' });
+    let now = run(s, 0, 5);
+    s.left(2);
+    now = run(s, now, 11);
+    expect(s.isHuman(2)).toBe(false);
+    s.joined(2, 'Budi');
+    expect(s.phoneState(2)).toMatchObject({ sword: 'watch', banner: 'You\u2019re back in at the next round' });
+  });
+
   it('stands still while a phone is too late, whoever comes and goes', () => {
     const s = duel();
     s.hold(true);

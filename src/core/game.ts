@@ -1,5 +1,6 @@
 import type { BallKind, HitKind, SwordKind } from '../shared/protocol.ts';
 import type { Lane } from './aim.ts';
+import type { View } from './follow.ts';
 import type { Object3D } from 'three';
 import type { Calibration } from './calibration.ts';
 import type { MatchLog } from './matchlog.ts';
@@ -166,19 +167,20 @@ export interface ArrowFacts {
 
 /**
  * A swing or stab and what came of it. `round` counts from 1; `clock`: s into it; `line` and `guard`: degrees, as the one who swings sees them,
- * `guard` null when there was none; `strength`: 0..1; `ageSec`: how late it, or for the computer the news of its rival's guard, came.
+ * `guard` null when there was none; `strength`: 0..1; `push`: how far it pushed, m, and `edge`: how much deck was left behind the other one before;
+ * `wild`: one too many at once; `ageSec`: how late it, or for the computer the news of its rival's guard, came.
  */
 export interface StrikeFacts {
   slot: number; ai: boolean; round: number; clock: number; stab: boolean; line: number; strength: number; guard: number | null;
-  came: 'hit' | 'counter' | 'glance' | 'blocked' | 'clash'; ageSec: number;
+  came: 'hit' | 'counter' | 'glance' | 'blocked' | 'clash'; push: number; edge: number; wild: boolean; ageSec: number;
 }
 
 export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
-  /** `team`: whose good news it is, if anyone's. */
-  | { type: 'toast'; text: string; team?: 0 | 1 }
+  /** `team`: whose good news it is, if anyone's. `other`: what the other team reads at a screen of its own. */
+  | { type: 'toast'; text: string; team?: 0 | 1; other?: string }
   | { type: 'point'; team: 0 | 1 }
   | { type: 'match'; team: 0 | 1 }
   /** In a sport of throwing: a throw, now that it is counted. For the record only. */
@@ -240,7 +242,10 @@ export interface CourtScene extends Scenery {
 
 /** A scene that draws its own players and steers the camera itself. */
 export interface OwnScene extends Scenery {
-  camera(view: unknown, dt: number): CameraPose;
+  /** It can be seen from each side, and from both at once; without, it is always one whole picture. */
+  readonly sides?: true;
+  /** `at`: the picture it is for, in a scene with `sides`: asked for once a frame, just before that picture is drawn. */
+  camera(view: unknown, dt: number, at?: View): CameraPose;
   /** What comes next is another match: go there at once. */
   cut(): void;
 }

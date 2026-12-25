@@ -8,7 +8,7 @@ import type { Got } from '../shared/protocol.ts';
 interface Screen { link: ScreenLink; there: boolean; dark: boolean }
 
 /** For the record only, and the phones' business: not to be shown elsewhere. */
-const UNSEEN: ReadonlySet<GameEvent['type']> = new Set(['thrown', 'arrow', 'buzz']);
+const UNSEEN: ReadonlySet<GameEvent['type']> = new Set(['thrown', 'arrow', 'strike', 'buzz']);
 
 /** The other screens of this match, as seen from the page that runs it. */
 export class Screens {

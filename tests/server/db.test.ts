@@ -8,9 +8,10 @@ import { openTestDb } from './testDb.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import { play } from '../games/play.ts';
-import { MATCH_ID, head, record, save, shot, thrown } from '../shared/matchData.ts';
+import { MATCH_ID, head, record, save, shot, strike, thrown } from '../shared/matchData.ts';
 import { playArchery } from '../games/archery/play.ts';
 import { playBowling } from '../games/bowling/play.ts';
+import { playSword } from '../games/sword/play.ts';
 import { loadPhysics } from '../../src/games/bowling/lane.ts';
 import type { SaveMatch } from '../../src/shared/matchData.ts';
 
@@ -57,7 +58,7 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     await store.ready();
     const db = (await pool.query<{ db: string }>('SELECT current_database() AS db')).rows[0]!.db;
     expect(db).toBe('game_test'); // never wipe the real game database
-    await pool.query('TRUNCATE players, aim_profiles, calibration_runs, matches, match_players, points, shots, throws, arrows RESTART IDENTITY CASCADE');
+    await pool.query('TRUNCATE players, aim_profiles, calibration_runs, matches, match_players, points, shots, throws, arrows, strikes RESTART IDENTITY CASCADE');
   });
 
   it('keeps a player\u2019s aim per game, replaces it, and drops it', async () => {
@@ -348,6 +349,83 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect(await forgetPhone(pool, 'c1')).toMatchObject({ matches: 1 });
     expect(await all('SELECT 1 FROM arrows')).toEqual([]);
   });
+
+  it('stores strikes a round at a time, every column as sent and each once, and lets them go with their match', async () => {
+    const h = head({ game: 'sword' });
+    const seen = new Map([['c1', { name: 'Sam' }]]);
+    const one = [strike(1), strike(2, { kind: 'stab', line_deg: null, guard_deg: null, across_deg: null, delay_ms: null, wild: true })];
+    const two = [strike(3, { round: 2, slot: 2, by_ai: true, came: 'blocked', push_m: 0 })];
+    for (const strikes of [one, one, two]) await store.saveMatch({ id: id(1), age: 20, head: h, record: { strikes } }, seen, null);
+    expect(await all('SELECT * FROM strikes ORDER BY no')).toEqual([...one, ...two].map((r) => ({ match_id: id(1), ...r })));
+    expect(await all('SELECT 1 FROM points UNION ALL SELECT 1 FROM arrows')).toEqual([]);
+    expect(await forgetPhone(pool, 'c1')).toMatchObject({ matches: 1 });
+    expect(await all('SELECT 1 FROM strikes')).toEqual([]);
+  });
+
+  it('takes a database from before the sword along, and leaves it fit for the game from before', async () => {
+    await pool.query('DROP TABLE strikes');
+    const store = pgStore(pool);
+    await store.ready();
+    await store.saveMatch(save({ record: { strikes: [strike()] } }), new Map(), null);
+    expect(await all('SELECT count(*)::int AS n FROM strikes')).toEqual([{ n: 1 }]);
+    await pool.query('DROP VIEW player_shots; DROP VIEW player_matches');
+    await pgStore(pool).ready();
+  });
+
+  it('reports on the sword: against the computer, against each other, and the computer', async () => {
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }], ['bbbb2222', { name: 'Kim' }]]);
+    let k = 0;
+    const keep = async (g: ReturnType<typeof playSword>): Promise<ReturnType<typeof playSword>> => {
+      k++;
+      for (const strikes of g.rounds) await store.saveMatch({ id: id(k), age: 60, head: g.head, record: { strikes } }, seen, 'v1');
+      await store.saveMatch({ id: id(k), age: 60, head: g.head }, seen, 'v1');
+      return g;
+    };
+    const phones = ['aaaa1111'];
+    const alone = [await keep(playSword({ seed: 5, phones })), await keep(playSword({ seed: 6, phones })), await keep(playSword({ seed: 7, phones }))];
+    const helped = await keep(playSword({ seed: 8, phones, aiFrom: 5 }));
+    const both = await keep(playSword({ seed: 9, phones: ['aaaa1111', 'bbbb2222'] }));
+    await keep(playSword({ seed: 10, phones: ['aaaa1111', 'bbbb2222'], aiFrom: 3, drops: 2 })); // Kim goes: from then on Sam fights the computer
+    const text = await report(pool);
+    if (process.env.SHOW_REPORT) writeFileSync(`${process.env.SHOW_REPORT}.sword`, text);
+    expect(text.match(/^=== .*$/gm)!.sort()).toEqual([
+      '=== Kim \u00b7 unknown phone \u00b7 ID bbbb2222 \u00b7 Sword against people ===',
+      '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Sword against Normal AI ===', '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Sword against people ===',
+      '=== The computer with a sword ===',
+    ]);
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
+
+    // Worked out here from the strikes themselves.
+    const mine = text.slice(text.indexOf('Sword against Normal AI')).split('\n=== ')[0]!;
+    const won = alone.filter((g) => g.head.winner === 0).length;
+    expect(mine).toMatch(new RegExp(`games won +\\d+% \\(${won} of 3.*, 1 left out: the computer fought part`));
+    expect(mine).not.toMatch(/Average/);
+    const all4 = [...alone, helped].flatMap((g) => g.strikes);
+    const cuts = all4.filter((s) => s.slot === 0 && !s.by_ai && s.kind === 'cut');
+    const stabs = all4.filter((s) => s.slot === 0 && !s.by_ai && s.kind === 'stab');
+    const count = (l: typeof cuts, ...how: string[]): number => l.filter((s) => how.includes(s.came)).length;
+    expect(shares(mine, 'Swings that hit')).toEqual([[count(cuts, 'hit', 'counter'), cuts.length]]);
+    expect(shares(mine, 'Glanced off')).toEqual([[count(cuts, 'glance'), cuts.length]]);
+    expect(shares(mine, 'Stopped')).toEqual([[count(cuts, 'blocked', 'clash'), cuts.length]]);
+    expect(shares(mine, 'Stabs that hit')).toEqual([[count(stabs, 'hit', 'counter'), stabs.length]]);
+    const level = cuts.filter((s) => Math.round(s.line_deg! / 45) % 4 === 0);
+    expect(shares(mine, '  level')).toEqual([[level.length, cuts.length]]);
+    const theirs = alone.flatMap((g) => g.strikes).filter((s) => s.slot === 2);
+    expect(shares(mine, 'Swings they stopped')).toEqual([[count(theirs, 'blocked', 'clash'), theirs.length]]);
+
+    const kim = text.slice(text.indexOf('ID bbbb2222')).split('\n=== ')[0]!;
+    const hers = both.strikes.filter((s) => s.slot === 2 && s.kind === 'cut');
+    expect(shares(kim, 'Swings that hit')).toEqual([[count(hers, 'hit', 'counter'), hers.length]]);
+    const against = text.slice(text.indexOf('Sam', text.indexOf('Sword against people') - 60)).split('\n=== ').find((p) => p.includes('Sam') && p.includes('against people'))!;
+    expect(against).toMatch(/games won +\d+% \([01] of 1.*, 1 left out: the computer fought part/);
+    const his = both.strikes.filter((s) => s.slot === 0 && s.kind === 'cut');
+    expect(shares(against, 'Swings that hit')).toEqual([[count(his, 'hit', 'counter'), his.length]]);
+    expect(shares(against, 'Swings they stopped')).toEqual([[count(hers, 'blocked', 'clash'), hers.length]]);
+    const computer = text.slice(text.indexOf('The computer with a sword'));
+    expect(shares(computer, 'Won')).toEqual([[3 - won, 3]]);
+    expect(shares(computer, 'Its cuts stopped')).toEqual([[count(theirs, 'blocked', 'clash'), theirs.length]]);
+  }, 60_000);
 
   it('takes a database from before archery along, and leaves it fit for the game from before', async () => {
     await pool.query('DROP TABLE arrows');

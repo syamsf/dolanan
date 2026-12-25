@@ -153,7 +153,8 @@ While you play, the screen helps with timing (never in demo mode):
 **Split screen.** In tennis and badminton, when people play on both sides, the screen splits: orange on
 the left, blue on the right, each seen from behind. The ring, the landing spot, the warnings and the
 words for a hit show only in the half they are for. Partners share a half. When everyone is on one
-side against the computer, the screen stays whole and shows the court from behind them.
+side against the computer, the screen stays whole and shows the court from behind them. The sword duel splits too
+in Versus, and a fall is seen from the side in both halves.
 
 ### Tennis
 
@@ -226,10 +227,15 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 - **Do not just wave it about.** From the fourth quick swing in a row your hits lose most of their force, and the computer cuts at once.
 - **Your phone tells you** by feel: one thud for a hit, two heavy ones when you are hit, a double click for a block, a rattle when
   yours is blocked.
+- **Two people:** pick Versus. Each sees the fight from behind their own player, in half of the screen or at a screen of their own.
+  A swing counts against the guard as it was when you swung, or as you saw it: in doubt the guard wins. With one of you at another
+  screen, the one at the laptop with the game has it easier, as the other one sees everything a little later. If a
+  phone drops out, the game waits 10 seconds, then the computer fights for that player until the next round after the phone is back.
 - **The first match with a phone** begins gently: the computer only guards until you have hit it three times.
 - **Leaving:** press Back twice.
 - **Wi-Fi matters here.** If the sword comes too late, the fight stands still until it is back, and a small sign at the top left says
-  when the Wi-Fi is usually slow.
+  when the Wi-Fi is usually slow. After about 12 seconds the computer fights for you, until the next round after your sword is heard again.
+- **Back in mid-fight,** for example after a phone call: the fight waits until you have pointed your sword at the other one, 5 seconds at most.
 
 ## A second screen
 
@@ -293,9 +299,10 @@ With the database running (`npm run db:up`), every match someone plays is stored
 score, how each point ended, and each chance to hit with its timing, delay and result. It is for tuning
 the AI and the controls. In bowling it is every throw: where the ball started, its direction, speed and curve,
 what the phone measured, and the pins before and after. In archery it is every arrow: the aim, the pull, the wind, where
-it landed, and how steady the hand was. Demo matches are not stored. For now the full motion of a finished game's
+it landed, and how steady the hand was. In the sword duel it is every swing and stab: its line, the guard it met, what came of it and
+how far it pushed, stored after each round. Demo matches are not stored. For now the full motion of a finished game's
 throws, arrows or sword moves is kept too, in the database and in `calibration/`, to fit how a swing becomes a ball and how a hand
-becomes an aim. Single swings of the sword are not in the report yet. If the database is off, the match plays as normal
+becomes an aim. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
 Players are told apart by the random ID the phone app makes for itself, not by name, so two phones both
@@ -304,10 +311,10 @@ Uninstalling the app makes a new ID. The newest 5,000 matches are kept.
 
 | Command | What it does |
 | --- | --- |
-| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level; in bowling averages, strikes, spares and the spread of the throws; in archery averages, tens, misses and which way the arrows go at each distance |
+| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level; in bowling averages, strikes, spares and the spread of the throws; in archery averages, tens, misses and which way the arrows go at each distance; in the sword duel rounds, what became of the swings and stabs, and how many cuts were stopped |
 | `npm run data:forget` | Lists the phones with stored data |
 | `npm run data:forget -- <ID>` | Shows what is stored for one phone; add `--yes` to delete it all |
-| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot, the `throws` table one for each ball in bowling, the `arrows` table one for each arrow |
+| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot, the `throws` table one for each ball in bowling, the `arrows` table one for each arrow, the `strikes` table one for each swing of a sword |
 
 After a match against the AI, the phone asks if it was too easy, about right or too hard.
 

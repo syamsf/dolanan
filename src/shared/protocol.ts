@@ -183,6 +183,8 @@ const MAX_DPS = 3000;
 const MAX_TRACE = 600;
 /** Readings in one message of a sword. */
 const MAX_BLADE = 10;
+/** The largest turn (deg/s) and push (cm/s2) that may be true, with room to spare. */
+const MAX_READING = 100_000;
 
 const DBG_NUMS = ['peak', 'tilt', 'faceElev', 'elev', 'zHeading', 'zHoriz', 'faceAt', 'travel', 'tipDir', 'fwd', 'rise'] as const;
 const GAME_ID = /^[a-z0-9-]{1,32}$/;
@@ -345,8 +347,8 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
     case 'loose':
       return num(m.t) && part(m.pull) ? { type: 'loose', t: m.t, pull: m.pull } : null;
     case 'blade':
-      if (!num(m.t) || !quat(m.q) || !num(m.step) || m.step < 1 || m.step > 50 || !nums(m.g)) return null;
-      if (m.g.length === 0 || m.g.length % 6 !== 0 || m.g.length > 6 * MAX_BLADE) return null;
+      if (!num(m.t) || !quat(m.q) || Math.abs(Math.hypot(...m.q) - 1) > 0.1 || !num(m.step) || m.step < 1 || m.step > 50 || !nums(m.g)) return null;
+      if (m.g.length === 0 || m.g.length % 6 !== 0 || m.g.length > 6 * MAX_BLADE || m.g.some((v) => Math.abs(v) > MAX_READING)) return null;
       return { type: 'blade', t: m.t, q: m.q, step: m.step, g: m.g };
     case 'skip':
       return { type: 'skip' };

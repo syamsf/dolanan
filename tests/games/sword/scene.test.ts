@@ -1,6 +1,7 @@
 import { Mesh, PerspectiveCamera, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { CameraPose, GameEvent, OwnScene } from '../../../src/core/game.ts';
+import { HALF_ASPECT, turnPose, type View } from '../../../src/core/follow.ts';
+import type { CameraPose, GameEvent, OwnScene, PlayerInput } from '../../../src/core/game.ts';
 import { createRng } from '../../../src/core/rng.ts';
 import { disposeTree } from '../../../src/core/render/dispose.ts';
 import { SwordMatch, type SwordView } from '../../../src/games/sword/match.ts';
@@ -12,20 +13,20 @@ const make = (o: { a?: 'human' | 'ai'; b?: 'human' | 'ai'; seed?: number } = {})
   new SwordMatch({ mode: 'singles', length: 2, controllers: { 0: o.a ?? 'human', 2: o.b ?? 'ai' }, difficulty: 'normal', seed: o.seed ?? 1 });
 const see = (m: SwordMatch): SwordView => m.view.scene as SwordView;
 
-function lens(c: CameraPose): PerspectiveCamera {
-  const cam = new PerspectiveCamera(c.fov, 16 / 9, 0.1, 200);
+function lens(c: CameraPose, aspect = 16 / 9): PerspectiveCamera {
+  const cam = new PerspectiveCamera(c.fov, aspect, 0.1, 200);
   cam.position.set(c.pos.x, c.pos.y, c.pos.z);
   cam.lookAt(c.look.x, c.look.y, c.look.z);
   cam.updateMatrixWorld();
   return cam;
 }
 /** Where on the screen, -1..1 each way; null behind the camera. */
-function onScreen(c: CameraPose, at: { x: number; y: number; z: number }): Vector3 | null {
-  const p = new Vector3(at.x, at.y, at.z).project(lens(c));
+function onScreen(c: CameraPose, at: { x: number; y: number; z: number }, aspect?: number): Vector3 | null {
+  const p = new Vector3(at.x, at.y, at.z).project(lens(c, aspect));
   return p.z < 1 ? p : null;
 }
-const sees = (c: CameraPose, at: { x: number; y: number; z: number }): boolean => {
-  const p = onScreen(c, at);
+const sees = (c: CameraPose, at: { x: number; y: number; z: number }, aspect?: number): boolean => {
+  const p = onScreen(c, at, aspect);
   return p !== null && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
 };
 function frame(scene: OwnScene, m: SwordMatch, fps = 60, heard: GameEvent[] = []): CameraPose {
@@ -107,6 +108,105 @@ describe('the camera', () => {
     expect(down.pos.y).toBeLessThan(WATER);
     expect(sees(c, { ...down.pos, y: down.pos.y + 1.5 })).toBe(false);
   });
+});
+
+const HALVES: readonly View[] = [{ side: 0, camera: 'half' }, { side: 1, camera: 'half' }];
+const OWN: readonly View[] = [{ side: 0, camera: 'solo' }, { side: 1, camera: 'solo' }];
+/** Two people who swing now and then, not both the same. */
+const both = (rng: () => number): PlayerInput[] => {
+  const a = rng() * Math.PI * 2;
+  return rng() < 0.04 ? [{ kind: 'cut', x: Math.cos(a), y: Math.sin(a), strength: rng() }] : rng() < 0.05 ? [{ kind: 'hold', x: Math.cos(a), y: Math.sin(a) }] : [];
+};
+
+describe.each([['half a screen', HALVES, HALF_ASPECT], ['a screen of their own', OWN, 16 / 9]] as const)('two people, each at %s', (_, views, aspect) => {
+  it.each([1, 2, 3, 4])('see both of them through the fight, the fall, and the winner, seed %i', (seed) => {
+    const scene = createSwordScene();
+    expect(scene.sides).toBe(true);
+    const m = make({ seed, b: 'human' });
+    const rng = createRng(seed);
+    const seen = { fight: 0, cut: 0, fall: 0 };
+    let poses: CameraPose[] = [];
+    const next = (): void => {
+      for (const e of m.step(1 / 60)) scene.onEvent(e);
+      scene.update(m.view.scene, 1 / 60);
+      poses = views.map((v) => scene.camera(m.view.scene, 1 / 60, v));
+    };
+    for (let i = 0; i < 60 * 240 && m.view.winner === null; i++) {
+      for (const slot of [0, 2]) for (const p of both(rng)) m.input(slot, p);
+      next();
+      const v = see(m);
+      const heads = drawn(scene);
+      const down = v.fighters.find((f) => f.fallen);
+      poses.forEach((c, me) => {
+        if (v.phase === 'fight') {
+          seen.fight++;
+          for (const h of heads) expect(sees(c, h, aspect), `${v.clock} s, side ${me}, a head at ${h.toArray()}`).toBe(true);
+          expect(sees(c, { ...heads[1 - me]!, y: 0.1 }, aspect), 'the feet of the other one').toBe(true);
+          if (!sees(c, { ...heads[me]!, y: 0.1 }, aspect)) seen.cut++;
+          // Whoever looks is nearer, and stands to the left of the other one's middle: it is their right shoulder.
+          expect(Math.sign(c.pos.z - v.fighters[1 - me]!.pos.z)).toBe(me === 0 ? 1 : -1);
+        } else if (v.phase === 'fall' && down && v.t > 1) {
+          seen.fall++;
+          const p = onScreen(c, { ...down.pos, y: Math.max(down.pos.y + 1, WATER) }, aspect)!;
+          expect(Math.abs(p.x)).toBeLessThan(0.95);
+          expect(Math.abs(p.y)).toBeLessThan(0.95);
+        }
+      });
+    }
+    expect(m.view.winner).not.toBeNull();
+    expect(seen.cut / seen.fight).toBeLessThan(0.05);
+    expect(seen.fall).toBeGreaterThan(30);
+    for (let i = 0; i < 200; i++) next();
+    const up = see(m).fighters[m.view.winner!];
+    poses.forEach((c, me) => {
+      const p = onScreen(c, { ...up.pos, y: 1.3 }, aspect)!;
+      // Beside the results, which stand in the middle of the whole screen.
+      const x = aspect === HALF_ASPECT ? (me === 0 ? p.x : -p.x) : p.x;
+      expect(x).toBeLessThan(-0.3);
+      expect(x).toBeGreaterThan(-0.85);
+    });
+  });
+
+  it('are shown the same fight, turned half round', () => {
+    const scene = createSwordScene();
+    const m = make({ b: 'human' });
+    for (let i = 0; i < 200; i++) {
+      m.step(1 / 60);
+      scene.update(m.view.scene, 1 / 60);
+      const [a, b] = views.map((v) => scene.camera(m.view.scene, 1 / 60, v)) as [CameraPose, CameraPose];
+      const t = turnPose(b, 1);
+      for (const k of ['pos', 'look'] as const) for (const x of ['x', 'y', 'z'] as const) expect(a[k][x]).toBeCloseTo(t[k][x], 9);
+    }
+  });
+});
+
+it('a camera moves the same whether there is another one or not', () => {
+  const run = (views: readonly View[]): CameraPose => {
+    const scene = createSwordScene();
+    const m = make({ b: 'human' });
+    let c!: CameraPose;
+    for (let i = 0; i < 300; i++) {
+      if (i === 200) m.input(0, { kind: 'cut', x: 1, y: 0, strength: 1 });
+      m.step(1 / 60);
+      scene.update(m.view.scene, 1 / 60);
+      c = views.map((v) => scene.camera(m.view.scene, 1 / 60, v))[0]!;
+    }
+    return c;
+  };
+  expect(run(HALVES)).toEqual(run(HALVES.slice(0, 1)));
+});
+
+it('someone whose place the computer takes keeps their view', () => {
+  const scene = createSwordScene();
+  const m = make({ b: 'human' });
+  let c!: CameraPose;
+  for (let i = 0; i < 400; i++) {
+    if (i === 100) { m.setController(0, 'ai'); m.setController(2, 'ai'); }
+    m.step(1 / 60);
+    scene.update(m.view.scene, 1 / 60);
+    c = scene.camera(m.view.scene, 1 / 60, HALVES[1]);
+    if (see(m).phase === 'fight') expect(c.pos.z).toBeLessThan(-2);
+  }
 });
 
 describe('the lines', () => {

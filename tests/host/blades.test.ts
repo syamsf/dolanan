@@ -30,6 +30,15 @@ describe('a watch on a phone', () => {
     expect(w.lost(1000)).toBe(true);
   });
 
+  it('has it back after a second of news that is late but steady', () => {
+    const w = new BladeWatch(0);
+    const at = (now: number, late: number): boolean => { w.heard(late, now); return w.lost(now); };
+    expect(at(1000, 700)).toBe(true);
+    for (let t = 1010; t < 2000; t += 10) expect(at(t, 300), `${t}`).toBe(true);
+    expect(at(2020, 300)).toBe(false);
+    for (let t = 2030; t < 4000; t += 10) expect(at(t, 300)).toBe(false);
+  });
+
   it('gives it 3 s to begin', () => {
     const w = new BladeWatch(1000);
     expect(w.lost(3900)).toBe(false);
@@ -50,7 +59,7 @@ describe('a watch on a phone', () => {
 });
 
 describe('Blades', () => {
-  const facts: StrikeFacts = { slot: 0, ai: false, round: 1, clock: 2, stab: false, line: 0, strength: 0.5, guard: 90, came: 'blocked', ageSec: 0.03 };
+  const facts: StrikeFacts = { slot: 0, ai: false, round: 1, clock: 2, stab: false, line: 0, strength: 0.5, guard: 90, came: 'blocked', push: 0, edge: 2, wild: false, ageSec: 0.03 };
 
   it('makes inputs of a phone\u2019s messages and keeps its moves with what came of them', () => {
     const b = new Blades();
@@ -76,6 +85,64 @@ describe('Blades', () => {
     const [{ data }] = b.take() as unknown as [{ data: { moves: unknown[] } }];
     expect(data.moves).toHaveLength(60);
     expect(JSON.stringify(data).length).toBeLessThan(240_000);
+  });
+
+  /** Holds still from `t` on, pointing `deg` to the left, and says so for `ms`; each message goes to `each` after the check of that moment. */
+  const says = (b: Blades, t: number, ms: number, deg: number, each: (c: ReturnType<Blades['check']>, now: number, way: number) => void, salute = false): void => {
+    const a = (deg * Math.PI) / 360;
+    for (let now = t; now < t + ms; now += 10) {
+      const [blade] = b.feed('a', { type: 'blade', t: now, q: [Math.cos(a), 0, 0, Math.sin(a)], step: 5, g: [1, 0, 1, 0, 0, 0] }, 0.02, now);
+      each(b.check(['a'], now, salute), now, blade!.kind === 'blade' ? blade.way.x : NaN);
+    }
+  };
+
+  it('waits for a silent phone for 2 s, then gives it up until it is back', () => {
+    const b = new Blades();
+    b.begin(['a'], 0);
+    says(b, 0, 1000, 0, () => {}, true);
+    says(b, 1000, 100, 0, (c) => expect(c).toEqual({ waits: null, gone: [], back: [] }));
+    expect(b.check(['a'], 1800, false)).toEqual({ waits: { id: 'a', for: 'news' }, gone: [], back: [] });
+    expect(b.check(['a'], 3700, false).waits).toEqual({ id: 'a', for: 'news' });
+    expect(b.check(['a'], 3810, false)).toEqual({ waits: null, gone: ['a'], back: [] });
+    expect(b.gone('a')).toBe(true);
+    expect(b.check(['a'], 60_000, false)).toEqual({ waits: null, gone: [], back: [] }); // told once
+    let back = 0;
+    says(b, 60_010, 100, 0, (c) => { back += c.back.length; });
+    expect(back).toBe(1);
+    expect(b.gone('a')).toBe(false);
+  });
+
+  it('gives a phone time to begin whenever it is its turn again', () => {
+    const b = new Blades();
+    b.begin(['a'], 0);
+    says(b, 0, 1000, 0, () => {}, true);
+    b.check([], 1000, false); // the computer has its place
+    expect(b.check(['a'], 20_000, true).waits).toBeNull();
+    expect(b.check(['a'], 22_900, true).waits).toBeNull();
+    expect(b.check(['a'], 23_100, true).waits).toEqual({ id: 'a', for: 'news' });
+  });
+
+  it('asks a phone that is back in mid-fight where the other one is, for 5 s at most', () => {
+    const b = new Blades();
+    b.begin(['a'], 0);
+    says(b, 0, 1000, 0, () => {}, true);
+    b.forget('a');
+    let waited = 0;
+    // It holds a guard to the left, which is no direction at all until it has pointed somewhere.
+    says(b, 2000, 300, 90, (c) => { expect(c.waits).toEqual({ id: 'a', for: 'aim' }); });
+    b.feed('a', { type: 'blade', t: 2295, q: [1, 0, 0, 0], step: 5, g: [0, 0, 300, 0, 0, 0] }, 0.02, 2295); // and then it turns
+    says(b, 2300, 1000, 20, (c, now) => { if (c.waits) waited = now; });
+    expect(waited).toBeGreaterThan(2600);
+    expect(waited).toBeLessThan(2900);
+    says(b, 3300, 100, 20, (_, __, x) => expect(x).toBeCloseTo(0));
+    // Never still: it goes on all the same.
+    b.forget('a');
+    for (let now = 4000; now < 12_000; now += 10) {
+      b.feed('a', { type: 'blade', t: now, q: [1, 0, 0, 0], step: 5, g: [90, 0, 90, 0, 0, 0] }, 0.02, now);
+      if (b.check(['a'], now, false).waits) waited = now;
+    }
+    expect(waited).toBeGreaterThan(8900);
+    expect(waited).toBeLessThan(9100);
   });
 
   it('does not wait for a phone that has only just come back', () => {

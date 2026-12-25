@@ -76,4 +76,4 @@ Produces `class SwordHand { feed(msg): SwordInput[]; aimHere(): void; saluting(o
 ### Task 6: the whole
 
 - [x] README. All tests of both sides. A match with a pretend phone against the real page, and with the real app in the emulator. Then ask to install it.
-- [ ] After the user has played: tune, then remove `spikes/sword`, `android/app/src/sword` and the build type.
+- [x] After the user has played: tune, then remove `spikes/sword`, `android/app/src/sword` and the build type. (They found it as expected but for a stutter: late news now glides.)

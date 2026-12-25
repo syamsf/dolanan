@@ -89,10 +89,10 @@ export class GameRenderer {
     if (shake && e.type === 'hit' && e.hard && !reducedMotion()) this.shake.hit();
   }
 
-  /** Cut to these pictures of the match, from left to right. A scene with its own camera always gets the whole canvas. */
+  /** Cut to these pictures of the match, from left to right. A scene with its own camera gets the whole canvas, unless it has one for each side. */
   setViews(views: readonly View[]): void {
     this.views = views;
-    const shown = this.game && isOwn(this.game) ? FULL_VIEW : views;
+    const shown = this.game && isOwn(this.game) && !this.game.sides ? FULL_VIEW : views;
     for (const p of this.panes) {
       this.scene.remove(p.aids.group);
       disposeTree(p.aids.group);
@@ -139,12 +139,13 @@ export class GameRenderer {
     const game = this.game;
     const shake = this.shake.step(dt);
     if (game && isOwn(game)) {
-      const pane = this.panes[0]!;
       game.update(view.scene, dt);
-      this.aim(pane, game.camera(view.scene, dt), shake);
-      pane.aids.update(null, [], pane.camera, dt);
       this.effects.update(null, dt);
-      this.draw(pane);
+      for (const p of this.panes) {
+        this.aim(p, game.camera(view.scene, dt, p.view), shake);
+        p.aids.update(null, [], p.camera, dt);
+        this.draw(p);
+      }
       return;
     }
     const serve = game?.serve ?? 'hand';

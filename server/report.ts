@@ -1,6 +1,7 @@
 import type { Queryable } from './db.ts';
 import { archeryComputer, archeryPart } from './report-archery.ts';
 import { bowlingComputer, bowlingPart } from './report-bowling.ts';
+import { swordComputer, swordPart } from './report-sword.ts';
 import { ENOUGH, n, share, title, type Rec } from './share.ts';
 
 export { share };
@@ -43,9 +44,9 @@ export async function report(db: Queryable): Promise<string> {
       : g.who === 'keyboard' ? 'Keyboard' : 'Removed phones';
     const [ai, online] = String(g.level).split(' ');
     const against = `against ${ai === 'people' ? 'people' : `${title(ai)} AI${online ? ', online' : ''}`}`;
-    const how = g.mode === 'friends' ? 'with friends' : g.mode === 'solo' ? against : `${g.mode === 'solo2v2' ? 'solo 2v2' : g.mode} ${against}`;
+    const how = g.mode === 'friends' ? 'with friends' : g.mode === 'solo' || g.game === 'sword' ? against : `${g.mode === 'solo2v2' ? 'solo 2v2' : g.mode} ${against}`;
     out.push('', `=== ${who} \u00b7 ${title(g.game)} ${how} ===`);
-    const own = g.game === 'bowling' ? bowlingPart : g.game === 'archery' ? archeryPart : null;
+    const own = g.game === 'bowling' ? bowlingPart : g.game === 'archery' ? archeryPart : g.game === 'sword' ? swordPart : null;
     if (own) {
       await own({ all, head, line }, key);
       continue;
@@ -188,6 +189,6 @@ export async function report(db: Queryable): Promise<string> {
     line('Returns that were smashes', share(r.smashes, r.hit));
     if (r.game === 'badminton') line('Drops that fooled it', share(r.fooled, r.drops));
   }
-  for (const computer of [bowlingComputer, archeryComputer]) await computer({ all, head, line }, (text) => { out.push('', `=== ${text} ===`); });
+  for (const computer of [bowlingComputer, archeryComputer, swordComputer]) await computer({ all, head, line }, (text) => { out.push('', `=== ${text} ===`); });
   return out.join('\n').trimStart();
 }

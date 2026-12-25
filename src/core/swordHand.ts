@@ -75,6 +75,8 @@ export class SwordHand {
   private last: { q: Quat; top: Vector3 } | null = null;
   private salute = false;
   private aimed = false;
+  /** Where the opponent is was only guessed from how the phone was held when it began to speak, or did so again, and no salute has come since. */
+  private guess = false;
   /** Since when it is held still, and whether by a hand: on a table nothing moves at all. */
   private calm = { since: 0, hand: false };
   private swing: Swing | null = null;
@@ -90,13 +92,17 @@ export class SwordHand {
   saluting(on: boolean): void {
     if (on && !this.salute) this.aimed = false;
     if (on !== this.salute) this.calm.since = this.lastT;
+    if (!on && this.salute) this.guess = false; // whoever did not point it had the time to
     this.salute = on;
   }
+
+  get guessed(): boolean { return this.guess; }
 
   /** The opponent is where the phone points now. */
   aimHere(): void {
     if (!this.last) return;
     this.aimed = true;
+    this.guess = false;
     this.lookAt(headingOf(this.last.q, this.last.top));
   }
 
@@ -113,7 +119,10 @@ export class SwordHand {
     const top = turn(q, new Vector3(0, 1, 0));
     const gap = t - this.lastT;
     if (gap > BREAK) this.forget(t);
-    if (gap > LOST || this.ahead === null) this.ahead = headingOf(q, top);
+    if (gap > LOST || this.ahead === null) {
+      this.ahead = headingOf(q, top);
+      this.guess = true;
+    }
     this.lastT = t;
     this.last = { q, top };
 
@@ -162,6 +171,7 @@ export class SwordHand {
     this.calm.hand ||= moves;
     if (t - this.calm.since < T.stillFor || !this.calm.hand) return;
     this.aimed = true;
+    this.guess = false;
     this.ahead = headingOf(q, top);
   }
 

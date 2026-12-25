@@ -90,16 +90,26 @@ export const ARROW = {
   hold: 'word?', shake_deg: 'num?', jerk_deg: 'num?', aim_s: 'num?', delay_ms: 'num?',
 } as const satisfies Columns;
 
+/** One row per swing or stab in a sport with a sword, also the computer's cuts. Lines in degrees from 0, level, over 90, upright, to 180, as whoever swung sees them. */
+export const STRIKE = {
+  no: 'int', slot: 'int', by_ai: 'bool', /** from 1 */ round: 'int', /** match time it was judged, and into the round, s */ at_s: 'num', clock_s: 'num',
+  /** cut or stab */ kind: 'word', /** of a cut */ line_deg: 'num?', /** the other one's sword, null when that was no guard */ guard_deg: 'num?', /** between the two, 0 to 90 */ across_deg: 'num?',
+  /** hit, counter, glance, blocked or clash */ came: 'word', /** 0 to 1 */ strength: 'num', push_m: 'num', /** the deck behind the other one before that */ edge_m: 'num',
+  /** one of too many at once */ wild: 'bool',
+  /** how late it came, or for the computer's the news of the other one's guard */ delay_ms: 'num?',
+} as const satisfies Columns;
+
 export type MatchHead = Row<typeof MATCH> & { players: Row<typeof PLAYER>[] };
 export type PointRow = Row<typeof POINT>;
 export type ShotRow = Row<typeof SHOT>;
 export type ThrowRow = Row<typeof THROW>;
 export type ArrowRow = Row<typeof ARROW>;
+export type StrikeRow = Row<typeof STRIKE>;
 export interface PointRecord { point: PointRow; shots: ShotRow[] }
-/** What a match is stored by: by the point, the throw or the arrow. */
-export type MatchRecord = PointRecord | { throw: ThrowRow } | { arrow: ArrowRow };
-/** Its number in the match, from 1; null for none. */
-export const recordNo = (r: MatchRecord | undefined): number | null => (r === undefined ? null : ('throw' in r ? r.throw : 'arrow' in r ? r.arrow : r.point).no);
+/** What a match is stored by: by the point, the throw, the arrow or a round's strikes, of which there is at least one. */
+export type MatchRecord = PointRecord | { throw: ThrowRow } | { arrow: ArrowRow } | { strikes: StrikeRow[] };
+/** Its number in the match, from 1, or that of the first one in it; null for none. */
+export const recordNo = (r: MatchRecord | undefined): number | null => (r === undefined ? null : ('throw' in r ? r.throw : 'arrow' in r ? r.arrow : 'strikes' in r ? r.strikes[0]! : r.point).no);
 
 /** `id` is made by the host, `age` is how long ago the match began, s. Sending the same record again is harmless. */
 export interface SaveMatch { id: string; age: number; head: MatchHead; record?: MatchRecord }
@@ -111,7 +121,7 @@ const MAX_AGE_S = 30 * 24 * 3600;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WORD = /^[A-Za-z0-9-]{1,24}$/;
 /** A full record stays under the socket's largest message (MAX_CALIBRATION_BYTES * 2), which would otherwise be cut off. */
-export const LIMITS = { text: 64, json: 8000, shots: 600, points: 400 } as const;
+export const LIMITS = { text: 64, json: 8000, shots: 600, points: 400, strikes: 300, allStrikes: 5000 } as const;
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -163,6 +173,10 @@ export function parseSaveMatch(m: Record<string, unknown>): SaveMatch | null {
   if (m.record.arrow !== undefined) {
     const arrow = row(ARROW, m.record.arrow);
     return numbered(arrow) ? { id: m.id, age, head: full, record: { arrow: arrow! } } : null;
+  }
+  if (m.record.strikes !== undefined) {
+    const strikes = rows(STRIKE, m.record.strikes, LIMITS.strikes);
+    return strikes && strikes.length > 0 && strikes.every((s) => s.no >= 1 && s.no <= LIMITS.allStrikes) ? { id: m.id, age, head: full, record: { strikes } } : null;
   }
   const point = row(POINT, m.record.point);
   const shots = rows(SHOT, m.record.shots, LIMITS.shots);

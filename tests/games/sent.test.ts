@@ -6,6 +6,7 @@ import { archeryRules } from '../../src/games/archery/index.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { bowlingRules } from '../../src/games/bowling/index.ts';
 import { swordRules } from '../../src/games/sword/index.ts';
+import type { SwordView } from '../../src/games/sword/match.ts';
 import type { ArcheryView } from '../../src/games/archery/match.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 
@@ -66,6 +67,25 @@ describe.each(GAMES)('a match of $id for another screen', (game) => {
         else if (n !== was.get(at)) expect(`${at} ${n}`).toBe(`${at} ${was.get(at)}`);
       }
     }
+  });
+});
+
+describe('someone with a sword at another screen', () => {
+  it('sees their own sword as it is now, and the other one as it was', () => {
+    const v = (x: number, o: object = {}): SwordView => {
+      const f = (slot: number): object => ({ slot, human: true, live: true, fallen: false, pos: { x: 0, y: 0, z: x }, way: { x, y: 0, z: -1 }, fast: x, stab: false, ...o });
+      return { phase: 'fight', round: 1, t: x, clock: x, help: null, fighters: [f(0), f(2)] } as never;
+    };
+    const seen = swordRules.blend(v(1), v(2), 0.5, v(5), [2]) as SwordView;
+    expect(seen.fighters[0]).toMatchObject({ pos: { z: 1.5 }, way: { x: 1.5 }, fast: 1 });
+    expect(seen.fighters[1]).toMatchObject({ pos: { z: 1.5 }, way: { x: 5 }, fast: 5 });
+    // Not on the way into the water, nor for keys, nor for nobody.
+    expect((swordRules.blend(v(1, { fallen: true }), v(2, { fallen: true }), 0.5, v(5), [2]) as SwordView).fighters[1].way.x).toBe(1.5);
+    expect((swordRules.blend(v(1, { live: false }), v(2, { live: false }), 0.5, v(5, { live: false }), [2]) as SwordView).fighters[1].way.x).toBe(1.5);
+    expect((swordRules.blend(v(1), v(2), 0.5, v(5)) as SwordView).fighters[1].way.x).toBe(1.5);
+    // Between the last two moments it still moves smoothly.
+    const last = v(4);
+    expect((swordRules.blend(v(3), last, 0.5, last, [2]) as SwordView).fighters[1].way.x).toBe(3.5);
   });
 });
 

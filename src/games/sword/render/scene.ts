@@ -1,4 +1,5 @@
 import { Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
+import type { View } from '../../../core/follow.ts';
 import type { CameraPose, GameEvent, OwnScene, SoundCue } from '../../../core/game.ts';
 import { clamp } from '../../../core/render/figure/pose.ts';
 import type { Mood } from '../../../core/render/player.ts';
@@ -46,12 +47,14 @@ class Line {
 class SwordScene implements OwnScene {
   readonly root = new Group();
   readonly sky = SWORD_SKY;
+  readonly sides = true;
   private readonly deck = new Deck();
   private readonly fighters = [new Fighter(0), new Fighter(1)] as const;
   private readonly sparks = new Sparks();
   private readonly open = new Line('open', '#3ddc6a');
   private readonly cover = new Line('cover', '#ffd21f');
-  private readonly lens = new DuelCamera();
+  /** One for each picture. */
+  private readonly lenses = new Map<string, DuelCamera>();
   /** Where each is in the match, and how far from there they are drawn. */
   private last: [number, number] | null = null;
   private slide: [number, number] = [0, 0];
@@ -89,18 +92,26 @@ class SwordScene implements OwnScene {
     this.sparks.update(dt);
   }
 
-  /** The side it is seen from: that of whoever plays, or neither. */
-  private side({ fighters: [a, b] }: SwordView): 0 | 1 | null {
+  /** The side it is seen from: the one asked for, or that of whoever plays, or neither. */
+  private side({ fighters: [a, b] }: SwordView, at?: View): 0 | 1 | null {
+    if (at && at.camera !== 'broadcast') return at.side;
     return a.human ? 0 : b.human ? 1 : null;
   }
 
-  camera(view: unknown, dt: number): CameraPose {
+  private lens(at?: View): DuelCamera {
+    const key = at ? `${at.camera} ${at.side}` : '';
+    let lens = this.lenses.get(key);
+    if (!lens) this.lenses.set(key, lens = new DuelCamera(at?.camera === 'half'));
+    return lens;
+  }
+
+  camera(view: unknown, dt: number, at?: View): CameraPose {
     const v = view as SwordView;
     const z = [this.z(v, 0), this.z(v, 1)] as const;
-    const side = this.side(v);
+    const side = this.side(v, at);
     // Whoever still stands says where the middle is: the other one may be on their way into the water.
     const mid = v.fighters[1].fallen ? z[0] - DECK.gap : v.fighters[0].fallen ? z[1] + DECK.gap : (z[0] + z[1]) / 2;
-    const pose = this.lens.update(v, side, { mid, z }, dt);
+    const pose = this.lens(at).update(v, side, { mid, z }, dt);
     const { pos, look } = pose;
     const facing = new Matrix4().lookAt(new Vector3(pos.x, pos.y, pos.z), new Vector3(look.x, look.y, look.z), UP);
     const { help } = v;
@@ -112,7 +123,7 @@ class SwordScene implements OwnScene {
   }
 
   cut(): void {
-    this.lens.cut();
+    this.lenses.clear();
     this.last = null;
     this.round = 0;
   }

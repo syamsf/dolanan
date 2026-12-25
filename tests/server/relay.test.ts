@@ -1,4 +1,4 @@
-import { MATCH_ID, save, shot, thrown } from '../shared/matchData.ts';
+import { MATCH_ID, save, shot, strike, thrown } from '../shared/matchData.ts';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { CalibrationFullError, HOST_BACK_MS, Relay, SAVE_INTERVAL_MS, makeRoomCode, type Conn } from '../../server/relay';
 import type { Store } from '../../server/db';
@@ -424,7 +424,7 @@ describe('Relay with the database', () => {
     expect(calls[0]![1]).toMatchObject({ phoneId: 'c1', name: 'Ann' });
   });
 
-  it.each([['a throw', { throw: thrown(7) }], ['an arrow', { arrow: shot(7) }]])('answers for %s by its number', async (_, record) => {
+  it.each([['a throw', { throw: thrown(7) }], ['an arrow', { arrow: shot(7) }], ['strikes', { strikes: [strike(7), strike(8)] }]])('answers for %s by its number', async (_, record) => {
     const { store } = fakeStore({});
     const { relay, host } = room(store);
     send(relay, host, { type: 'saveMatch', ...save({ record }) });

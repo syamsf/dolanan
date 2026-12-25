@@ -112,8 +112,8 @@ describe('a sword from the keyboard', () => {
   it('is held by the arrows, two together for a slant, and points ahead without them', () => {
     key('keydown', 'ArrowUp');
     expect(sent).toEqual([[0, { kind: 'hold', x: 0, y: 1 }], [2, { kind: 'hold', x: 0, y: 1 }]]);
-    key('keydown', 'ArrowUp', true);
-    expect(sent).toHaveLength(2);
+    key('keydown', 'ArrowUp', true); // a match that has begun since knows nothing of it yet
+    expect(sent.slice(2)).toEqual(sent.slice(0, 2));
     key('keydown', 'ArrowRight');
     expect(forPlayer(0).at(-1)).toEqual({ kind: 'hold', x: near(Math.SQRT1_2), y: near(Math.SQRT1_2) });
     key('keyup', 'ArrowUp');

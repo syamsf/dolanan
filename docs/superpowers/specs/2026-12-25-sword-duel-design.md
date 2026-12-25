@@ -161,6 +161,12 @@ between two people: there you read the other one's sword. That sword is drawn ex
   then, at most 0.15 s at home and 0.3 s online.
 - Online, a player sees the other sword a little late. So a guard counts if it was right either then, or as the one who swung saw it.
   In doubt the guard wins. Both sides have the same rule.
+- **Found while building:** between two people the time someone is without a guard after a hit counts from when the swing was made, not from
+  when the laptop had heard both phones. Otherwise the wait for the other phone adds to it, and whoever waves the sword about wins 98 of 100
+  against someone who guards; now at most 35.
+- **Found by the review:** with one player far away, the one at the laptop wins more often: with pretend players of equal skill who swing at what
+  they see, about 3 to 1 at 0.25 s late. Most of it is the delay itself; the rule that a far player's swing meets two guards adds some, and
+  most when both swing at random (209 to 88 at 0.3 s, against 148 to 135 with only the real guard). To be judged again once real friends have played.
 
 ## Look
 

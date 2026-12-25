@@ -192,7 +192,7 @@ export class MatchSession {
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;
     else if (mine === null) banner = 'Watching';
-    else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${each ? 'turn' : 'serve'}`;
+    else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${each ? 'turn' : this.game.sword ? 'round' : 'serve'}`;
     else if (up !== undefined && up !== mine && this.isHuman(up)) banner = `${this.names.get(up)}\u2019s turn`;
     else if (v.unaimed?.includes(mine)) banner = 'Point your sword at the other one';
     return {

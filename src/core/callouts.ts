@@ -1,10 +1,15 @@
+import type { View } from './follow.ts';
 import { TEAM_NAME, type GameEvent } from './game.ts';
 
 /** A rally of this many hits is celebrated when it ends. */
 export const LONG_RALLY = 8;
 
-/** A big message, and the team it is good news for: who won the point, if one was won. */
-export interface Callout { text: string; team: 0 | 1 | null }
+/** A big message, and the team it is good news for: who won the point, if one was won. `other`: what the other team reads instead. */
+export interface Callout { text: string; team: 0 | 1 | null; other?: string }
+
+/** The words of `c` for a screen that shows `views`: `other` is for one that shows only the other team's. */
+export const calloutFor = ({ text, team, other }: Callout, views: readonly View[]): string =>
+  (other !== undefined && views.length === 1 && views[0]!.camera === 'solo' && views[0]!.side !== team ? other : text);
 
 /** Counts the rally and picks the big message for each point. */
 export class Callouts {
@@ -24,11 +29,11 @@ export class Callouts {
     let point: Callout | null = null;
     for (const e of events) {
       if (e.type === 'hit') this.hits++;
-      else if (e.type === 'toast') toast = { text: e.text, team: e.team ?? null };
+      else if (e.type === 'toast') toast = { text: e.text, team: e.team ?? null, ...(e.other === undefined ? {} : { other: e.other }) };
       else if (e.type === 'point') point = { text: this.pointText(e.team, solo), team: e.team };
     }
     if (atServe) this.hits = 0;
-    return toast === null ? point : { text: toast.text, team: point?.team ?? toast.team };
+    return toast === null ? point : { ...toast, team: point?.team ?? toast.team };
   }
 
   private pointText(team: 0 | 1, solo: boolean): string {

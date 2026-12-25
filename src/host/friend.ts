@@ -183,7 +183,7 @@ function frame(t: number): void {
   last = t;
   const a = about;
   const at = hostNow(t);
-  const { view, events, stalled } = at === null ? NOTHING : playback.frame(at, game.blend);
+  const { view, events, stalled } = at === null ? NOTHING : playback.frame(at, (p, q, k, newest) => game.blend(p, q, k, newest, a?.here));
   if (playing === null || !a || loading !== null || !view) {
     display.quietly(behind.step(dt));
     display.draw(behind.view, dt, null);

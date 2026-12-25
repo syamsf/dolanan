@@ -9,9 +9,10 @@ export const mixOr = <T>(a: T | null, b: T | null, how: (a: T, b: T) => T): T | 
 
 /**
  * A sport's own part of the picture (GameView.scene), `k` of the way between two moments. Places and running times are
- * mixed, all else is as in `a`. `newest`: the same as late as it is known, for what a player steers directly.
+ * mixed, all else is as in `a`. `newest`: the same as late as it is known, for what a player steers directly (`b` itself while that is
+ * being worked out), and `here`: who plays in front of this screen, by slot.
  */
-export type SceneBlend<S = unknown> = (a: S, b: S, k: number, newest: S) => S;
+export type SceneBlend<S = unknown> = (a: S, b: S, k: number, newest: S, here?: readonly number[]) => S;
 
 const samePlace = (a: Vec3, b: Vec3): boolean => a.x === b.x && a.y === b.y && a.z === b.z;
 

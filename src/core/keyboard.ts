@@ -52,9 +52,10 @@ export function bindKeyboard(
     const k = x !== 0 && y !== 0 ? Math.SQRT1_2 : 1;
     return { x: x * k, y: y * k };
   };
-  const sendHold = (): void => {
+  /** `again`: also when nothing changed, as a match that has begun since knows nothing of it. */
+  const sendHold = (again = false): void => {
     const now = sword() ? arrows().join(' ') : '0 0';
-    if (now === hold) return;
+    if (now === hold && !(again && sword())) return;
     hold = now;
     toBoth({ kind: 'hold', ...(sword() ? heldWay() : { x: 0, y: 0 }) });
   };
@@ -77,7 +78,7 @@ export function bindKeyboard(
     held.add(e.code);
     sendAim();
     sendBow();
-    sendHold();
+    sendHold(e.repeat && e.code.startsWith('Arrow'));
     const curve = CURVE_KEYS[e.code];
     if (curve !== undefined && !e.repeat) toBoth({ kind: 'throw', power: CURVE_POWER, curve });
     const slot = SWING_KEYS[e.code];

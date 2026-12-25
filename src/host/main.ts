@@ -22,11 +22,11 @@ import { near } from '../core/reach.ts';
 import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
-import { MatchSession } from '../core/session.ts';
+import { MatchSession, type PhoneState } from '../core/session.ts';
+import { StrikeRecorder } from '../core/strikeRecorder.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
-import { PlainRecorder } from '../core/plainRecorder.ts';
 import { calibrationView, lobbyView, messageView, MODE_NAME, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
 import { attract, Display, show } from './display.ts';
 import { JoinCode } from './joinCode.ts';
@@ -58,7 +58,7 @@ let screen: ScreenName = 'title';
 let session = attract(game);
 let live = false;
 /** The record of the match a player is in, or of the last one until the next begins. */
-let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder | PlainRecorder; saver: MatchSaver } | null = null;
+let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder | StrikeRecorder; saver: MatchSaver } | null = null;
 /** Each match's saver, by match: one can still be saving when the next match begins. */
 const savers = new Map<string, MatchSaver>();
 const throws = new ThrowLog('throws');
@@ -262,7 +262,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     game: game.id, mode: game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: cfg.gentle ? { ...(game.tuning?.(difficulty) as object), gentle: true } : game.tuning?.(difficulty) ?? null,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
-  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new PlainRecorder(match) : new MatchRecorder(match);
+  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new StrikeRecorder(match) : new MatchRecorder(match);
   const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };
@@ -274,7 +274,7 @@ function showSaved(): void {
 }
 
 function beginMatch(): void {
-  lateSword = null;
+  swordWait = null;
   live = true;
   matchNo++;
   screen = 'match';
@@ -548,7 +548,9 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   }
   if (msg.type === 'blade') {
     if (screen !== 'match' || !game.sword) return;
-    for (const i of blades.feed(clientId, msg, clocks.ageSec(clientId, msg.t, now), now)) matchInput(clientId, i);
+    // While nothing is drawn, as in a hidden tab, the match stands still: a swing would meet a guard that cannot move.
+    const asleep = now - last > ASLEEP_MS;
+    for (const i of blades.feed(clientId, msg, clocks.ageSec(clientId, msg.t, now), now)) if (i.kind === 'blade' || !asleep) matchInput(clientId, i);
     return;
   }
   if (msg.type === 'serveReady' && game.sword) return blades.aimHere(clientId);
@@ -592,6 +594,14 @@ function pingAll(): void {
 }
 
 /** Send each phone its own `state` when it differs from what it last got. */
+/** What a phone that is a sword shows when its own sword holds things up. */
+function swordState(clientId: string, state: PhoneState): PhoneState {
+  if (!game.sword || state.screen !== 'match') return state;
+  // It only sends its sword while it fights, and it is to be seen when that is quick enough again.
+  if (blades.gone(clientId)) return { ...state, sword: 'fight', banner: 'The computer fights for you until your sword is heard again' };
+  return swordWait?.for === 'aim' && swordWait.id === clientId ? { ...state, banner: 'Point your sword at the other one' } : state;
+}
+
 function pushStates(): void {
   if (screen === 'title') return;
   for (const p of lobby.players()) {
@@ -600,7 +610,7 @@ function pushStates(): void {
     const state = screen === 'lobby' ? lobbyState(slot, game.each)
       : screen === 'measure' ? (measuring?.over ? lobbyState(slot) : measuringState(slot))
       : screen === 'calibrate' && cal ? calPhoneState(cal.run, p.slot === 0)
-      : session.phoneState(slot);
+      : swordState(p.clientId, session.phoneState(slot));
     const json = JSON.stringify(state);
     if (sentState.get(p.clientId) === json) continue;
     sentState.set(p.clientId, json);
@@ -670,7 +680,11 @@ function onEvents(events: GameEvent[]): void {
       case 'strike':
         strikeSeen(e.strike);
         break;
+      case 'point':
+        saveStrikes();
+        break;
       case 'match':
+        saveStrikes();
         if (record && !(record.recorder instanceof MatchRecorder)) record.saver.save(); // the last throw was stored before there was a winner
         showResults();
         break;
@@ -686,28 +700,40 @@ function buzz(slot: number, hit: Extract<HostToPhone, { type: 'hit' }>): void {
 
 /** A swing in a sport with a sword: for the record, and for the log of whichever phone it was of or against. */
 function strikeSeen(s: StrikeFacts): void {
-  if (record?.recorder instanceof PlainRecorder) record.recorder.struck(s);
+  if (record?.recorder instanceof StrikeRecorder) record.recorder.struck(s);
   for (const p of lobby.players()) {
     if (p.slot < 0 || isKeyboard(p.clientId) || !session.isHuman(p.slot)) continue;
     if (p.slot === s.slot) blades.struck(p.clientId, s);
-    else if (s.ai) blades.met(p.clientId, s);
+    else blades.met(p.clientId, s);
   }
 }
 
-/** Whose sword the fight waits for. */
-let lateSword: string | null = null;
+/** The strikes of the round that is over. */
+function saveStrikes(): void {
+  if (record?.recorder instanceof StrikeRecorder) for (const r of record.recorder.take()) record.saver.save(r);
+}
+
+/** Whose sword the fight waits for, and what for. */
+let swordWait: { id: string; name: string; for: 'news' | 'aim' } | null = null;
 /** Once a frame, in a sport with a sword: nobody is hit while the news of their sword is on its way. */
 function watchSwords(now: number): void {
   if (!game.sword || screen !== 'match' || DEMO) return;
-  blades.saluting(session.view.phase === 'salute');
-  const late = lobby.players().filter((p) => p.slot >= 0 && p.connected && !isKeyboard(p.clientId) && session.isHuman(p.slot) && blades.lost(p.clientId, now));
-  lateSword = late[0]?.name ?? null;
-  session.hold(lateSword !== null);
+  const swords = lobby.players().filter((p) => session.inMatch(p.slot) && p.connected && !p.dark && !isKeyboard(p.clientId) && (session.isHuman(p.slot) || blades.gone(p.clientId)));
+  const { waits, gone, back } = blades.check(swords.map((p) => p.clientId), now, session.view.phase === 'salute');
+  // Connected, but its sword is not: as if the phone had left, and joined again.
+  for (const p of swords) {
+    if (gone.includes(p.clientId)) {
+      session.left(p.slot);
+      record?.recorder.left(p.slot);
+    } else if (back.includes(p.clientId)) session.joined(p.slot, p.name);
+  }
+  swordWait = waits && { ...waits, name: findPlayer(waits.id)!.name };
+  session.hold(waits !== null);
 }
 
 function waiting(): string | null {
   const wait = session.waitingFor();
-  if (!wait && lateSword !== null && screen === 'match') return `Waiting for ${lateSword}\u2019s phone\u2026`;
+  if (!wait && swordWait && screen === 'match') return swordWait.for === 'aim' ? `${swordWait.name}, point your sword at the other one` : `Waiting for ${swordWait.name}\u2019s phone\u2026`;
   return wait && `Waiting for ${wait.name}\u2026\nAI takes over in ${wait.secondsLeft} s`;
 }
 
@@ -736,6 +762,8 @@ let toldAt = 0;
 /** How often it is noted for the record how late they see it. */
 const NOTE_MS = 1000;
 let notedAt = 0;
+/** So long without a frame, and the page is not drawn at all. */
+const ASLEEP_MS = 300;
 let last = performance.now();
 function frame(t: number): void {
   requestAnimationFrame(frame);

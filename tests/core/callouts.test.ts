@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Callouts, LONG_RALLY } from '../../src/core/callouts.ts';
+import { calloutFor, Callouts, LONG_RALLY } from '../../src/core/callouts.ts';
 import type { GameEvent } from '../../src/core/game.ts';
 
 const hit: GameEvent = { type: 'hit', slot: 0, quality: 'good', label: '', hard: false, pos: { x: 0, y: 1, z: 0 } };
@@ -59,4 +59,13 @@ describe('Callouts', () => {
     c.take([hit], false, true);
     expect(c.rally).toBe(1);
   });
+});
+
+it('keeps the words for the other side of a message', () => {
+  const c = new Callouts();
+  expect(c.take([{ type: 'toast', text: 'BLOCK! HIT NOW', team: 1, other: 'BLOCKED' }], false, false)).toEqual({ text: 'BLOCK! HIT NOW', team: 1, other: 'BLOCKED' });
+  expect(calloutFor({ text: 'BLOCK! HIT NOW', team: 1, other: 'BLOCKED' }, [{ side: 0, camera: 'solo' }])).toBe('BLOCKED');
+  expect(calloutFor({ text: 'BLOCK! HIT NOW', team: 1, other: 'BLOCKED' }, [{ side: 1, camera: 'solo' }])).toBe('BLOCK! HIT NOW');
+  expect(calloutFor({ text: 'BLOCK! HIT NOW', team: 1, other: 'BLOCKED' }, [{ side: 0, camera: 'half' }, { side: 1, camera: 'half' }])).toBe('BLOCK! HIT NOW');
+  expect(calloutFor({ text: 'HIT!', team: 1 }, [{ side: 0, camera: 'solo' }])).toBe('HIT!');
 });

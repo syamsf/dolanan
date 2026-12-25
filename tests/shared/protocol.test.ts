@@ -137,3 +137,11 @@ describe('host database messages', () => {
     expect(parseHostMsg(JSON.stringify({ type: 'saveCalibration', game: 'tennis', data: {}, phoneId: '*' }))).toBeNull();
   });
 });
+
+it('takes a sword only as a phone can hold it', () => {
+  const blade = (over: object): unknown => parsePhoneMsg(JSON.stringify({ type: 'blade', t: 1, q: [1, 0, 0, 0], step: 5, g: [0, 0, 0, 0, 0, 0], ...over }));
+  expect(blade({})).not.toBeNull();
+  expect(blade({ q: [0.707, 0.707, 0, 0], g: [-2000, 0, 3000, 8000, 0, 0] })).not.toBeNull();
+  for (const q of [[1e200, 0, 0, 0], [0, 0, 0, 0], [2, 0, 0, 0], [1, 0, 0]]) expect(blade({ q }), `${q}`).toBeNull();
+  for (const g of [[1e9, 0, 0, 0, 0, 0], [], [0, 0, 0], Array(66).fill(0)]) expect(blade({ g }), `${g}`).toBeNull();
+});
