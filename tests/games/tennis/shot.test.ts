@@ -303,7 +303,7 @@ describe('serve speed tiers', () => {
   };
 
   it('exports the tier table', () => {
-    expect(SERVE_TIERS.perfect).toEqual({ clearance: 0.05, cap: 50 });
+    expect(SERVE_TIERS.perfect).toEqual({ clearance: 0.2, cap: 40 });
     expect(SERVE_TIERS.good).toEqual({ clearance: 0.3, cap: 38 });
     expect(SERVE_TIERS.weak).toEqual({ clearance: 0.6, cap: 28 });
   });
@@ -314,8 +314,8 @@ describe('serve speed tiers', () => {
     const w = speedAt(0.25, 0.9).speed;
     expect(p).toBeGreaterThan(g);
     expect(g).toBeGreaterThan(w);
-    expect(p).toBeLessThanOrEqual(50);
-    expect(p).toBeGreaterThanOrEqual(40);
+    expect(p).toBeLessThanOrEqual(40);
+    expect(p).toBeGreaterThanOrEqual(38);
   });
 
   it('power 0.3: perfect >= good >= weak', () => {

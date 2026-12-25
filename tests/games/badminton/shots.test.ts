@@ -158,3 +158,32 @@ describe('a level swing at a shuttle met low and close to the net', () => {
     }
   });
 });
+
+describe('the slower shuttle', () => {
+  // As it was with a real shuttle's fall: height hit at, m from the net to it and to where it lands; then s to the floor, the highest point and the height over the net, m.
+  const REAL: Record<BShot, readonly [number, number, number, number, number, number]> = {
+    smash: [2.5, 4, 4, 0.55, 2.43, 1.61],
+    clear: [2.5, 5, 6, 1.867, 5.28, 4.94],
+    drive: [1.6, 4, 4.5, 0.85, 1.72, 1.7],
+    lift: [0.8, 3, 6, 1.733, 4.13, 3.09],
+    drop: [2.5, 4, 1.4, 0.942, 2.54, 1.64],
+    serveShort: [1, 2.2, 2.3, 0.967, 1.63, 1.63],
+    serveLong: [1, 2.2, 5.5, 1.625, 3.68, 2.72],
+  };
+  it.each(Object.entries(REAL) as [BShot, (typeof REAL)[BShot]][])('takes 1.195 times as long on the same path: %s', (shot, [y, z, depth, sec, top, net]) => {
+    const s = solveShuttle(v3(0, y, z), v3(1, 0, -depth), shot);
+    const got = { sec: 0, top: 0, net: 0 };
+    let before = z;
+    simulateShuttle(s, 10, (at, t) => {
+      got.sec = t;
+      got.top = Math.max(got.top, at.pos.y);
+      if (before > 0 && at.pos.z <= 0) got.net = at.pos.y;
+      before = at.pos.z;
+    });
+    expect(got.sec / sec).toBeGreaterThan(1.18);
+    expect(got.sec / sec).toBeLessThan(1.21);
+    expect(Math.abs(got.top - top)).toBeLessThan(0.05);
+    expect(Math.abs(got.net - net)).toBeLessThan(0.05);
+    expect(Math.hypot(s.pos.x - 1, s.pos.z + depth)).toBeLessThan(0.05);
+  });
+});

@@ -13,7 +13,7 @@ describe('shuttle flight', () => {
     simulateShuttle(s, 3, (sh, _t, ev) => {
       if (!ev.some((e) => e.type === 'floor')) last = Math.abs(sh.vel.y);
     });
-    expect(Math.abs(last - 6.8)).toBeLessThan(0.1);
+    expect(Math.abs(last - 5.69)).toBeLessThan(0.1);
   });
 
   it('a smash decelerates hard', () => {

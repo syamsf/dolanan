@@ -25,7 +25,7 @@ export const DROPS = {
   /** A swing from above weaker than this is a drop without the button. */
   gentle: 0.35,
   /** An AI fooled by a drop from high up sets off this much later, s. */
-  delay: 0.35,
+  delay: 0.55,
   /** After this many drops by the other side in one rally, an AI waits this far from the net, m. */
   wary: 2,
   depth: 2.6,

@@ -685,10 +685,10 @@ export class Match {
   private releaseServe(ev: MatchEvent[]): void {
     const held = this.pendingServe;
     this.pendingServe = null;
-    if (held) this.tryServe(held.swingTime, held.power, ev);
+    if (held) this.tryServe(held.swingTime, held.power, ev, true);
   }
 
-  private tryServe(swingTime: number, power: number, ev: MatchEvent[]): void {
+  private tryServe(swingTime: number, power: number, ev: MatchEvent[], held = false): void {
     const s = this.server;
     this.swingAt.set(s.slot, this.t);
     const at = Math.max(swingTime, this.tossStart);
@@ -699,8 +699,8 @@ export class Match {
       return;
     }
     this.serveStruck = true;
-    // From another screen it leaves now: back-dated, it would take its delay out of the receiver's time.
-    this.launch(s, res, !this.isAi(s.slot) && this.reachOf(s.slot).waits ? this.t : at, ev, true, at - this.apexTime, 'serve');
+    // One that was held, or comes from another screen, leaves now: back-dated, it would take that wait out of the receiver's time.
+    this.launch(s, res, held || (!this.isAi(s.slot) && this.reachOf(s.slot).waits) ? this.t : at, ev, true, at - this.apexTime, 'serve');
   }
 
   private fault(ev: MatchEvent[]): void {
@@ -810,7 +810,7 @@ export class Match {
       const smasher = this.lastKind === 'offBalance' ? chooseOwner(back, this.ball!) : null;
       if (smasher) return smasher;
       const ai = AI[this.cfg.difficulty];
-      return pick({ delay: ai.reaction, speed: ai.speed });
+      return pick({ delay: serve ? ai.serveReaction : ai.reaction, speed: ai.speed });
     }
     for (const minTime of PAIR_TIMES) {
       const first = pick({ minTime });
@@ -865,8 +865,9 @@ export class Match {
       swing.dt = swing.at - o.contactTime;
     }
     this.logPlan(swing);
+    const ai = AI[this.cfg.difficulty];
     op.target = { ...op.pos };
-    this.pendingMove = { slot, at: hitTime + AI[this.cfg.difficulty].reaction, target: at(point?.pos ?? contact.pos) };
+    this.pendingMove = { slot, at: hitTime + (serve ? ai.serveReaction : ai.reaction), target: at(point?.pos ?? contact.pos) };
   }
 
   private logPlan(a: AiSwing): void {

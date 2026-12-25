@@ -37,15 +37,15 @@ describe('ai', () => {
   it('goes for clean timing when stretched, and mostly smashes a weak lob', () => {
     const rng = createRng(3);
     const many = (weak: boolean, stretched: boolean) => Array.from({ length: 400 }, () => planAiSwing('hard', rng, 8, weak, stretched));
-    expect(sd(many(false, true).map((p) => p.timingOffset))).toBeLessThan(0.045);
+    expect(sd(many(false, true).map((p) => p.timingOffset))).toBeLessThan(0.06);
     expect(sd(many(false, false).map((p) => p.timingOffset))).toBeGreaterThan(0.07);
     expect(many(true, false).filter((p) => p.smash).length / 400).toBeCloseTo(AI.hard.punish, 1);
     expect(many(false, false).some((p) => p.smash)).toBe(false);
   });
 
   it('reaction delay and run speed per difficulty', () => {
-    expect([AI.easy.reaction, AI.normal.reaction, AI.hard.reaction]).toEqual([0.35, 0.22, 0.12]);
-    expect([AI.easy.speed, AI.normal.speed, AI.hard.speed]).toEqual([5.0, 6.1, 6.5]);
+    expect([AI.easy.reaction, AI.normal.reaction, AI.hard.reaction]).toEqual([0.35, 0.28, 0.12]);
+    expect([AI.easy.speed, AI.normal.speed, AI.hard.speed]).toEqual([5.0, 5.5, 6.1]);
   });
 
   it('planAiServe uses the difficulty power range, 0.8 s delay', () => {

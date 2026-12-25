@@ -4,9 +4,10 @@ import { B_AI } from './ai.ts';
 import { blendBadminton } from './blend.ts';
 import { badmintonCalibration } from './calibration.ts';
 import { AI_AIM, BadmintonMatch } from './match.ts';
-import { BMOVE } from './players.ts';
+import { BMOVE, COMFORT } from './players.ts';
 import { DROPS, OFF_BALANCE } from './pressure.ts';
 import { BHIT, CAP, HEIGHT, POWER, TIP, ZONE } from './shots.ts';
+import { SHUTTLE } from './shuttle.ts';
 import { createBadmintonScene } from './render/scene.ts';
 
 /** Everything but the scene. `cfg.length` is the points to win (rally scoring, win by 2). */
@@ -23,7 +24,7 @@ export const badmintonRules: GameRules = {
   calibration: badmintonCalibration,
   tuning: (d) => ({
     ai: B_AI[d], aim: { prob: AI_AIM.prob[d], offset: AI_AIM.offset }, hit: BHIT, offBalance: OFF_BALANCE, drops: DROPS,
-    power: POWER, height: HEIGHT, tip: TIP, cap: CAP, zone: ZONE, move: BMOVE,
+    power: POWER, height: HEIGHT, tip: TIP, cap: CAP, zone: ZONE, move: BMOVE, comfort: COMFORT, flight: { g: SHUTTLE.g, k: SHUTTLE.k },
   }),
 };
 

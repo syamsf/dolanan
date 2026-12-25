@@ -8,14 +8,17 @@ import { v3, type Vec3 } from '../../core/vec.ts';
 export const HIT = { window: 0.25, perfect: 0.06, good: 0.15 } as const;
 export const SERVE = { window: 0.3, perfect: 0.08, good: 0.18, noise: 0.8 } as const;
 
-/** Serve flight by timing quality: a flatter path and a higher speed cap reward a well-timed toss. */
+/**
+ * Serve flight by timing quality: a flatter path and a higher speed cap reward a well-timed toss. Even the best one leaves the
+ * receiver 0.65 s: people need about 0.75 s, and at 50 m/s they had 0.5 s.
+ */
 export const SERVE_TIERS = {
-  perfect: { clearance: 0.05, cap: 50 },
+  perfect: { clearance: 0.2, cap: 40 },
   good: { clearance: 0.3, cap: 38 },
   weak: { clearance: 0.6, cap: 28 },
 } as const;
 /** Launch speed caps, m/s. */
-export const SPEED_CAP = { rally: 38, serve: 50 } as const;
+export const SPEED_CAP = { rally: 38, serve: 40 } as const;
 
 /** Racket-face aim, read only by calibration's aim steps: this many degrees counts as full left or right. */
 export const AIM = { fullDeg: 50 } as const;

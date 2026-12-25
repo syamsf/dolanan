@@ -456,7 +456,7 @@ Pick one:
 npm test           # unit tests
 npm run typecheck  # TypeScript
 npm run balance    # how often a simulated player beats the AI, in badminton or tennis (options in the script);
-                   # `npm run balance -- normal recorded` plays like the first person whose matches were stored
+                   # `npm run balance -- normal usual` plays like the people whose matches were stored
 npm run balance:bowling -- normal 100   # the computer's average in bowling, over 100 games
                    # add '{}' obstacles for the lane with obstacles
 npm run balance:archery -- normal       # the computer's average in archery, over 1000 games

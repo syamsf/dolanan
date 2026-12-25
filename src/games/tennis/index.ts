@@ -8,10 +8,10 @@ import { createTennisScene } from './render/scene.ts';
 import { Match, type MatchEvent, type MatchView, type PlayerInput } from './match.ts';
 import { teamPoints } from './scoring.ts';
 import { OFF_BALANCE, SMASH_POWER } from './pressure.ts';
-import { MOVE } from './players.ts';
+import { MOVE, SERVE_RUN } from './players.ts';
 import { AIM, HIT, SERVE, SERVE_TIERS, SPEED_CAP, type Quality, type Timing } from './shot.ts';
 
-/** A rally shot leaving the racket at least this fast is hard, m/s: about 2% of the AI's on Normal, 20% on Hard, and a third or more of a human's full-power swings. */
+/** A rally shot leaving the racket at least this fast is hard, m/s: about 2% of the AI’s on Normal, 14% on Hard, and a third or more of a human's full-power swings. */
 export const HARD_HIT = 30;
 
 /** The label shown above a hitter. An on-time swing is only weak when it was on the wrong side. */
@@ -116,7 +116,7 @@ export const tennisRules: GameRules = {
   createMatch: tennisMatch,
   blend: blendTennis as SceneBlend,
   // `transitGrace` is part of a player's reach now (core/reach.ts), and stays here so that the matches from before are put together with the ones since.
-  tuning: (d) => ({ ai: AI[d], hit: { ...HIT, transitGrace: 0.15 }, serve: SERVE, serveTiers: SERVE_TIERS, speedCap: SPEED_CAP, aim: AIM, move: MOVE, offBalance: OFF_BALANCE, smashPower: SMASH_POWER }),
+  tuning: (d) => ({ ai: AI[d], hit: { ...HIT, transitGrace: 0.15 }, serve: SERVE, serveTiers: SERVE_TIERS, speedCap: SPEED_CAP, aim: AIM, move: { ...MOVE, serveRun: SERVE_RUN }, offBalance: OFF_BALANCE, smashPower: SMASH_POWER }),
 };
 
 export const tennis: Game = { ...tennisRules, createScene: createTennisScene };

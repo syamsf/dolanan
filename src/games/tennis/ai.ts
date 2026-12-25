@@ -11,13 +11,14 @@ export interface AiSwingPlan {
   smash: boolean;
 }
 
-/** `reaction`: seconds before an AI player starts moving to the ball; `speed`: its run speed, m/s;
+/** `reaction`: seconds before an AI player starts moving to the ball, `serveReaction` to a serve, which it is waiting for; `speed`: its run speed, m/s;
  * `punish`: chance of smashing a weak lob.
- * Normal is meant to be an even match for an average player: measure a change with `npm run balance -- tennis`. */
+ * Normal is meant to be an even match for the people of the stored matches: measure a change with
+ * `npm run balance -- tennis normal usual`, and also for tennis2v2. */
 export const AI = {
-  easy: { sigma: 0.12, power: [0.4, 0.6], aimProb: 0, lob: 0, slice: 0, reaction: 0.35, speed: 5.0, punish: 0.5 },
-  normal: { sigma: 0.045, power: [0.6, 0.9], aimProb: 0.5, lob: 0.1, slice: 0.1, reaction: 0.22, speed: 6.1, punish: 0.85 },
-  hard: { sigma: 0.035, power: [0.6, 0.95], aimProb: 0.7, lob: 0.15, slice: 0.2, reaction: 0.12, speed: 6.5, punish: 0.95 },
+  easy: { sigma: 0.19, power: [0.4, 0.6], aimProb: 0, lob: 0, slice: 0, reaction: 0.35, serveReaction: 0.05, speed: 5.0, punish: 0.3 },
+  normal: { sigma: 0.09, power: [0.5, 0.8], aimProb: 0.4, lob: 0.1, slice: 0.1, reaction: 0.28, serveReaction: 0.12, speed: 5.5, punish: 0.85 },
+  hard: { sigma: 0.05, power: [0.6, 0.95], aimProb: 0.6, lob: 0.15, slice: 0.2, reaction: 0.12, serveReaction: 0.12, speed: 6.1, punish: 0.95 },
 } as const;
 
 /** Above this the shot model adds depth to non-perfect shots, so the AI would hit long. */
