@@ -16,6 +16,7 @@ export const bowlingRules: GameRules = {
   lengths: [{ value: 3, label: '3 frames' }, { value: 5, label: '5 frames' }, { value: 10, label: '10 frames' }],
   defaultLength: 5,
   lengthTitle: 'Frames',
+  special: { title: 'Lane', off: 'Normal', on: 'Obstacles' },
   serve: 'swing',
   each: true,
   throws: true,

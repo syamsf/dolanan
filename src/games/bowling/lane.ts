@@ -1,5 +1,6 @@
 import type { Collider, ColliderDesc, RigidBody, World } from '@dimforge/rapier3d-deterministic-compat';
 import { v3, type Vec3 } from '../../core/vec.ts';
+import { BLOCK, blockX, distanceTo, STOPPED, type Block } from './course.ts';
 
 /**
  * One lane with its pins and a ball, in a physics engine. Real sizes, in m, kg and s. The bowler is at +z, the foul
@@ -34,6 +35,9 @@ const FALLEN = { lean: 0.75, y: -0.05 } as const;
 const TIPS = 0.9985;
 /** A pin that moves faster than this has been hit, m/s. */
 const HIT = 0.3;
+
+/** What the blocks of a lane with obstacles are like; the ball touches one when it is this near, m. */
+const SOLID = { grip: 0.3, bounce: 0.6, touch: 0.006 } as const;
 
 /** `x`: where on the foul line. `angle`: rad, + to the right. `speed`: m/s. `spin`: rad/s, + curls to the left. */
 export interface Throw { x: number; angle: number; speed: number; spin: number }
@@ -80,15 +84,31 @@ export class Lane {
   private steps = 0;
   private hitStep: number | null = null;
   private stillFor = 0;
+  private readonly sliding: { block: Block; body: RigidBody }[] = [];
+  /** How many steps the ball has made no way towards the pins. */
+  private stoppedFor = 0;
+  private touching = false;
+  private touches = 0;
 
-  /** `up`: which pins stand. */
-  constructor(up: readonly boolean[]) {
+  /** `up`: which pins stand. `blocks`: what stands on the lane, and how many steps ago its turn began. */
+  constructor(up: readonly boolean[], private readonly blocks: readonly Block[] = [], private blockSteps = 0) {
     const { World } = engine();
     this.world = new World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = STEP;
     this.world.numSolverIterations = 8;
     this.build();
+    for (const b of blocks) this.put(b);
     this.pins = SPOTS.map((spot, i) => (up[i] ? this.stand(spot) : null));
+  }
+
+  private put(block: Block): void {
+    const { ColliderDesc, CoefficientCombineRule: Rule, RigidBodyDesc } = engine();
+    const [hy, half] = [BLOCK.high / 2, (block.turn ?? 0) / 2];
+    const body = this.world.createRigidBody((block.slide ? RigidBodyDesc.kinematicPositionBased() : RigidBodyDesc.fixed())
+      .setTranslation(blockX(block, this.blockSteps * STEP), hy, block.z).setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }));
+    this.world.createCollider(ColliderDesc.cuboid(block.wide / 2, hy, BLOCK.thick / 2).setFriction(SOLID.grip).setRestitution(SOLID.bounce)
+      .setFrictionCombineRule(Rule.Average).setRestitutionCombineRule(Rule.Average), body);
+    if (block.slide) this.sliding.push({ block, body });
   }
 
   private build(): void {
@@ -141,8 +161,26 @@ export class Lane {
       this.steps++;
       if (this.hitStep === null && z < -LANE.head + 0.25) this.hitStep = this.steps;
     }
+    this.blockSteps++;
+    for (const { block, body } of this.sliding) body.setNextKinematicTranslation({ x: blockX(block, this.blockSteps * STEP), y: BLOCK.high / 2, z: block.z });
     this.world.step();
+    if (this.blocks.length > 0) this.feel();
     this.stillFor = this.quiet() ? this.stillFor + 1 : 0;
+  }
+
+  /** Whether the ball touches a block, and whether it still gets anywhere. */
+  private feel(): void {
+    if (!this.thrown || this.hitStep !== null) return;
+    const { x, y, z } = this.thrown.body.translation();
+    const near = y > 0 && this.blocks.some((b) => distanceTo(b, this.blockSteps * STEP, x, z) < LANE.ball + SOLID.touch);
+    if (near && !this.touching) this.touches++;
+    this.touching = near;
+    this.stoppedFor = this.thrown.body.linvel().z > -STOPPED.speed ? this.stoppedFor + 1 : 0;
+  }
+
+  /** How many times the ball has run into a block. */
+  get bumps(): number {
+    return this.touches;
   }
 
   get ball(): Body | null {
@@ -193,6 +231,7 @@ export class Lane {
   /** Nothing moves any more that could fell a pin, so they may be counted. */
   get settled(): boolean {
     if (!this.thrown) return false;
+    if (this.stoppedFor * STEP >= STOPPED.sec) return true;
     if (this.steps * STEP >= LONGEST.throw || (this.hitStep !== null && (this.steps - this.hitStep) * STEP >= LONGEST.hit)) return true;
     return this.stillFor >= STILL.steps;
   }
@@ -218,8 +257,8 @@ function still(b: RigidBody): boolean {
 }
 
 /** Which of the pins `up` still stand after a throw, all at once. */
-export function playOut(up: readonly boolean[], t: Throw): boolean[] {
-  const lane = new Lane(up);
+export function playOut(up: readonly boolean[], t: Throw, blocks: readonly Block[] = [], from = 0): boolean[] {
+  const lane = new Lane(up, blocks, from);
   lane.bowl(t);
   while (!lane.settled) lane.step();
   const left = up.map((_, i) => !lane.down(i));

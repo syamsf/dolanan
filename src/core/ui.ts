@@ -101,6 +101,8 @@ export interface LobbyModel {
   lengths: { value: number; label: string }[];
   lengthTitle?: string;
   length: number;
+  /** The other way to play it, if there is one, and whether it is chosen. */
+  special?: { title: string; off: string; on: string; chosen: boolean };
   slots: SlotCard[];
   bench: string[];
   canStart: { ok: boolean; reason?: string };
@@ -134,6 +136,7 @@ export interface LobbyHandlers {
   onDifficulty(d: Difficulty): void;
   onGame(id: string): void;
   onLength(n: number): void;
+  onSpecial(on: boolean): void;
   onScreenDelay(ms: number): void;
   onMeasure(): void;
   onStart(): void;
@@ -266,12 +269,13 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   const ai = segmented<Difficulty>('AI', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], h.onDifficulty);
   const game = el('div', 'seg-slot');
   const lengthSlot = el('div', 'seg-slot');
+  const specialSlot = el('div', 'seg-slot');
   const delay = delayField(h.onScreenDelay, [button('Measure', h.onMeasure)]);
   const start = button('Start match', h.onStart, 'btn primary big');
   const reason = el('div', 'reason');
   const hint = el('div', 'hint');
   const setup = el('div', 'setup', '', [
-    game, cards, bench, mode.node, ai.node, lengthSlot, delay.node, start, reason,
+    game, cards, bench, mode.node, ai.node, lengthSlot, specialSlot, delay.node, start, reason,
     hint,
   ]);
   const root = el('div', 'panel lobby', '', [join, setup]);
@@ -279,6 +283,8 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   let gameKey = '';
   let lengthKey = '';
   let gameSeg: ReturnType<typeof segmented<string>> | null = null;
+  let specialKey = '';
+  let specialSeg: ReturnType<typeof segmented<boolean>> | null = null;
   let lengthSeg: ReturnType<typeof segmented<number>> | null = null;
 
   function update(m: LobbyModel): void {
@@ -319,6 +325,14 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     }
     lengthSeg.set(m.length);
     lengthSlot.hidden = m.mode === 'calibrate';
+    const nextSpecialKey = m.special ? JSON.stringify([m.special.title, m.special.off, m.special.on]) : '';
+    if (nextSpecialKey !== specialKey) {
+      specialKey = nextSpecialKey;
+      specialSeg = m.special ? segmented<boolean>(m.special.title, [[false, m.special.off], [true, m.special.on]], h.onSpecial) : null;
+      specialSlot.replaceChildren(...(specialSeg ? [specialSeg.node] : []));
+    }
+    specialSlot.hidden = !m.special || m.mode === 'calibrate';
+    if (m.special) specialSeg?.set(m.special.chosen);
     ai.node.hidden = m.mode === 'calibrate' || m.mode === 'friends'; // no AI plays there
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
     mode.show('calibrate', m.calibrate);

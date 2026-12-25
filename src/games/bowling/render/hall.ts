@@ -1,13 +1,15 @@
 import {
-  BoxGeometry, CatmullRomCurve3, CylinderGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  BoxGeometry, CatmullRomCurve3, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, SphereGeometry, TubeGeometry, Vector3, type CanvasTexture,
 } from 'three';
 import { FONT, boxMesh, canvasTexture, drawIcon, floorPlane, instances, matte, repeat, surface, type Instance } from '../../../core/render/kit.ts';
 import { createRng } from '../../../core/rng.ts';
 import { LANE, SPOTS } from '../lane.ts';
+import { lit, SIGN_LEFT } from './lights.ts';
+import { NEAR_LANES } from './neighbours.ts';
 import { pinMesh } from './pins.ts';
 
-export const HALL_SKY = { background: '#cfe6f1', fogNear: 34, fogFar: 80 } as const;
+export const HALL_SKY = { background: '#e9dcc6', fogNear: 34, fogFar: 80 } as const;
 /** Between two lanes: the strip that covers the gutters' edges, m. */
 const CAP = 0.32;
 /** From the middle of one lane to that of the next, m. */
@@ -34,36 +36,20 @@ export function buildHall(): { group: Group; mirror: Group; strips: MeshBasicMat
   const group = new Group();
   const mirror = new Group();
   mirror.scale.y = -1;
-  group.add(mirror);
-  addLight(group);
+  const room = new Group();
+  addMachines(room);
+  addWalls(room);
+  group.add(mirror, room);
+  mirror.add(room.clone());
   addFloor(group);
   const strips = addLanes(group);
-  addMachines(group);
-  addWalls(group);
   addBallReturn(group);
 
-  const spots = LANES.filter((l) => l !== 0).flatMap((l) => SPOTS.map(({ x, z }) => ({ x: l * PITCH + x, y: 0, z })));
+  // Nobody plays on these.
+  const spots = LANES.filter((l) => l !== 0 && !NEAR_LANES.some((n) => n === l)).flatMap((l) => SPOTS.map(({ x, z }) => ({ x: l * PITCH + x, y: 0, z })));
   group.add(pinMesh(spots, true));
   mirror.add(pinMesh(spots, true));
   return { group, mirror, strips };
-}
-
-/** One light for the bowler and one for the pins: a single one would have to spread its shadows over the whole lane. */
-function addLight(group: Group): void {
-  group.add(new HemisphereLight('#f4f9ff', '#d8c3a5', 2.1));
-  const lamp = (x: number, z: number, at: number, reach: number, power: number): void => {
-    const l = new DirectionalLight('#fff4e2', power);
-    l.position.set(x, 7, z);
-    l.target.position.set(0, 0, at);
-    l.castShadow = true;
-    l.shadow.mapSize.set(2048, 2048);
-    l.shadow.normalBias = 0.02;
-    l.shadow.bias = -0.0003;
-    Object.assign(l.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 16 });
-    group.add(l, l.target);
-  };
-  lamp(3, 5, 1, 4, 1.5);
-  lamp(1.5, -LANE.head + 4.5, -LANE.head, 2.2, 1.2);
 }
 
 /** Boards side by side, each a little different. */
@@ -100,16 +86,30 @@ function addFloor(group: Group): void {
   group.add(boxMesh(WIDE, 0.004, 0.03, matte('#20304e'), 0, 0, 0)); // the foul line
 }
 
+/** How much of the hall below the lanes is seen through them: a little from above, and much from low down, as in anything polished. */
+const GLOSS = { least: 0.07, most: 0.5, power: 3 } as const;
+
+function polished(m: MeshStandardMaterial): MeshStandardMaterial {
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float flat_ = pow(1.0 - saturate(abs(dot(normalize(vViewPosition), normal))), ${GLOSS.power.toFixed(1)});
+      diffuseColor.a = 1.0 - mix(${GLOSS.least.toFixed(3)}, ${GLOSS.most.toFixed(3)}, flat_);
+      #include <opaque_fragment>`);
+  };
+  return m;
+}
+
 function addLanes(group: Group): MeshBasicMaterial {
-  // Seen through a little, so that the pins mirrored below them look like a reflection.
   const map = repeat(boards('#f4d9a8', '#c08a4c', 39, 700), 1, 3);
-  const wood = new MeshStandardMaterial({ ...(map ? { map } : { color: '#eccf9c' }), roughness: 0.13, transparent: true, opacity: 0.84 });
+  const wood = polished(new MeshStandardMaterial({ ...(map ? { map } : { color: '#eccf9c' }), roughness: 0.2, transparent: true }));
   for (const l of LANES) {
     const lane = floorPlane(2 * LANE.half, LONG, wood, 0, l * PITCH, -LONG / 2);
     lane.renderOrder = 1;
     group.add(lane);
   }
-  group.add(floorPlane(WIDE, LONG + 3, new MeshBasicMaterial({ color: '#e0b987' }), -0.62, 0, -LONG / 2 - 1));
+
+  // The end of the boards: without it the pins in the pit would be seen through them.
+  group.add(instances(cube(), new MeshBasicMaterial({ color: '#15203a' }), LANES.map((l) => ({ x: l * PITCH, y: -0.52, z: LANE.end, scale: [2 * LANE.half, 1, 0.02] }))));
 
   const gutter = new CylinderGeometry(LANE.gutter / 2, LANE.gutter / 2, LONG, 16, 1, true, Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
   group.add(instances(gutter, new MeshStandardMaterial({ color: '#56657d', roughness: 0.45, side: DoubleSide }),
@@ -165,6 +165,7 @@ function addMachines(group: Group): void {
   const front = -LANE.head + 0.55;
   const sign = new Mesh(new PlaneGeometry(WIDE, 2.05), wall ? new MeshBasicMaterial({ map: wall, toneMapped: false }) : glow(BLUE));
   sign.position.set(0, 1.98, front);
+  lit(sign, SIGN_LEFT);
   group.add(sign, boxMesh(WIDE, 0.07, 0.1, matte('#ffd21f', 0.4), 0, 0.97, front));
   group.add(instances(cube(), matte('#e6ebf0', 0.6), EDGES.map((e) => ({ x: e * PITCH, y: 0.46, z: LANE.end + 0.25, scale: [CAP, 1.05, 2.5] }))));
   group.add(boxMesh(WIDE, 2.2, 0.1, matte('#15203a', 1), 0, 0.5, LANE.end - 1));
@@ -176,19 +177,21 @@ function addWalls(group: Group): void {
   const curve = [[-1, 0], [-0.98, 0.55], [-0.7, 0.9], [0, 1], [0.7, 0.9], [0.98, 0.55], [1, 0]] as const;
   const arch = new CatmullRomCurve3(curve.map(([x, y]) => new Vector3(x * SIDE, y * 5.4, 0)));
   group.add(instances(new TubeGeometry(arch, 40, 0.13, 8), matte(WHITE, 0.5), [2.4, -2.2, -6.8, -11.4, -16].map((z) => ({ x: 0, y: 0, z }))));
-  group.add(instances(cube(), glow('#ffffff'), [-2.4, 0, 2.4].flatMap((x) => [0, -4.6, -9.2, -13.8].map((z): Instance => ({ x, y: 4.75, z, scale: [0.16, 0.05, 3.2] })))));
+  const tubes = instances(cube(), glow('#fff6e2'), [-2.4, 0, 2.4].flatMap((x) => [0, -4.6, -9.2, -13.8].map((z): Instance => ({ x, y: 4.75, z, scale: [0.16, 0.05, 3.2] }))));
+  lit(tubes);
 
-  const roof = new Mesh(new PlaneGeometry(SIDE * 2.4, 34).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: '#dcebf4' }));
+  const roof = new Mesh(new PlaneGeometry(SIDE * 2.4, 34).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: '#f6e8d2' }));
   roof.position.set(0, 5.5, -9);
-  const back = new Mesh(new PlaneGeometry(SIDE * 2.4, 4), new MeshBasicMaterial({ color: '#b9dcf0' }));
+  const back = new Mesh(new PlaneGeometry(SIDE * 2.4, 4), new MeshBasicMaterial({ color: '#f3d9b4' }));
   back.position.set(0, 4.9, -LANE.head + 0.5);
   // Behind the players: seen when the camera turns round to them.
-  const rear = new Mesh(new PlaneGeometry(SIDE * 2.4, 8).rotateY(Math.PI), new MeshBasicMaterial({ color: '#8fc3e8' }));
+  const rear = new Mesh(new PlaneGeometry(SIDE * 2.4, 8).rotateY(Math.PI), new MeshBasicMaterial({ color: '#e9b98a' }));
   rear.position.set(0, 3, 13);
-  group.add(roof, back, rear);
+  for (const wall of [roof, back, rear]) lit(wall);
+  group.add(tubes, roof, back, rear);
 
   const view = repeat(canvasTexture(256, 256, (g) => {
-    g.fillStyle = '#eef2f5';
+    g.fillStyle = '#f7ead6';
     g.fillRect(0, 0, 256, 256);
     const s = g.createLinearGradient(0, 20, 0, 200);
     for (const [at, color] of [[0, '#6db4e6'], [0.7, '#d7f0f6'], [0.72, '#57b872'], [1, '#3fa069']] as const) s.addColorStop(at, color);
@@ -197,7 +200,12 @@ function addWalls(group: Group): void {
     g.roundRect(24, 20, 208, 180, 18);
     g.fill();
   }), 9, 1);
-  for (const s of [-1, 1]) group.add(boxMesh(0.2, 4.2, 34, surface(view, '#dcebf4', 0.8), s * (SIDE + 0.15), 2.1, -4));
+  const sunny = new MeshBasicMaterial(view ? { map: view } : { color: '#dcebf4' });
+  for (const s of [-1, 1]) {
+    const side = boxMesh(0.2, 4.2, 34, sunny, s * (SIDE + 0.15), 2.1, -4);
+    lit(side);
+    group.add(side);
+  }
 }
 
 function addBallReturn(group: Group): void {

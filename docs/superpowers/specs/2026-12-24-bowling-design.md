@@ -170,3 +170,20 @@ The user asked for better mechanics and physics, and said to go ahead. Measured 
 - **Great moments** have a big yellow call, paper in the air, lights that change colour along the lanes and a fanfare: a spare a little, a strike
   more, two or more in a row the most. Someone who asked their system for less motion gets no paper, shaking or changing lights.
 - **Sound:** the ball crashes into the pins, and pins ring like wood.
+
+## Changed 2026-12-26: the hall, and a lane with obstacles
+
+- **Polished lanes:** the hall is drawn a second time, upside down below the lanes, and they are seen through a little from above and a lot from
+  low down (`GLOSS`). Sign, lamps, windows, pins, balls and blocks are all reflected. At most about 130 draw calls, of the 450 allowed.
+- **Light:** warmer, with sun in the windows. `render/lights.ts` has all of it.
+- **The last frame:** "Last frame" is called, the hall goes dark and spotlights come on over the bowler and the pins. Not in a game of one frame.
+- **The other lanes:** those of the four figures who do not play bowl there; the balls and pins there are drawn, not worked out by the physics,
+  and have nothing to do with the match. With four players only the balls and pins are seen. They stand still for someone who asked for less motion.
+- **Obstacles** (`course.ts`), a choice in the lobby under "Lane", off by default. Ten arrangements from easy to hard, one for each frame and the
+  same for everyone in it; a game of 3 or 5 frames has some of each. Orange blocks stand, purple ones slide. They start anew with each turn and
+  are part of the physics, so that the same throw at the same moment is always the same. A ball that gets nowhere for 0.8 s is counted.
+- The camera is higher with obstacles, to see over the bowler.
+- **The computer** looks for the straight ball with the most room, for the moment its ball will get there. Its averages with obstacles, over 22
+  games each: 61, 97 and 153. No target was set for them.
+- **The record:** such a match is stored with `-special` after its mode and `special` in its rules, and the report shows it apart.
+- No new app: the phone needs to know nothing about it.

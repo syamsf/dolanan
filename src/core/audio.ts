@@ -118,6 +118,24 @@ export class Sfx {
     this.noise(0.05, 0.22 + 0.2 * k, { type: 'highpass', freq: 3200 });
   }
 
+  /** A ball against a wooden block. */
+  bump(): void {
+    this.stopRoll();
+    this.thump(140, 0.16, 0.9);
+    this.noise(0.08, 0.45, { type: 'bandpass', freq: 700 });
+  }
+
+  /** The lamps of a hall go out, and one comes on: two heavy switches. */
+  lights(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    for (const [at, hz] of [[0, 110], [0.42, 160]] as const) {
+      const t = ctx.currentTime + at;
+      this.tone(hz, t, 0.2, 0.4, 'triangle');
+      this.noiseThrough(this.envelope(t, [[0, 0.35], [0.07, 0]]), { type: 'bandpass', freq: 1500 }, t, 0.07);
+    }
+  }
+
   /** Will it fall? A drum that beats faster and faster. */
   tense(): void {
     const ctx = this.ctx;

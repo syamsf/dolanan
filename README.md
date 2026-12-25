@@ -38,6 +38,7 @@ Press Start on the title screen to reach the lobby:
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
+- **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
@@ -194,10 +195,13 @@ in Versus, and a fall is seen from the side in both halves.
 - **Skip** on the phone shows the result of the computer's turn at once.
 - **Ten-pin rules.** Two balls a frame, bonuses for strikes and spares, up to three balls in the last
   frame. Players take turns, frame by frame. The highest total wins, and equal totals share the win.
+- **Obstacles.** Pick them under Lane in the lobby. Orange blocks stand still; purple ones slide from side to side, so
+  wait for the gap. Everyone gets the same blocks in a frame. Going round one takes a turn to the side or a good moment.
+- **The last frame** is played in the spotlight.
 - **Friends.** Your phone says whose turn it is and shows your own total. If a phone drops out, the game waits
   10 seconds, then the computer bowls for that player until the phone is back.
 - **Where the ball hits decides what falls.** The pins are real physics. A steady ball at the
-  front pin is a strike about one time in three; more than about 10 cm beside it, clearly less often.
+  front pin is a strike about two times in three; more than about 10 cm beside it, clearly less often.
 - **Curves** turn late, near the pins. Start from the side and let the ball curl back into them.
 
 ### Archery
@@ -435,6 +439,7 @@ npm run typecheck  # TypeScript
 npm run balance    # how often a simulated player beats the AI, in badminton or tennis (options in the script);
                    # `npm run balance -- normal recorded` plays like the first person whose matches were stored
 npm run balance:bowling -- normal 100   # the computer's average in bowling, over 100 games
+                   # add '{}' obstacles for the lane with obstacles
 npm run balance:archery -- normal       # the computer's average in archery, over 1000 games
 npm run balance:sword -- normal 600     # how often a player like the first one recorded beats the computer with a sword
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game

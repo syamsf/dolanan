@@ -5,6 +5,13 @@ const POCKET = { from: 0.035, to: 0.11 } as const;
 /** From this much curve on, of the most a player can give, a strike is one with a curve. */
 const CURVED = 0.4;
 
+/** The same when the ball ran into a block. `slides`: there is one that slides. */
+export function noteOnBlock({ felled, clear, slides }: { felled: number; clear: boolean; slides: boolean }): string {
+  if (clear) return 'Off the block!';
+  if (felled > 0) return 'It touched a block';
+  return slides ? 'Wait for the gap' : 'Go round the block';
+}
+
 /** What to do better next time, or what was good. `met`: where the ball got to the pins, m from the middle; `curve`: -1 to 1. */
 export function noteOn({ stood, left, fresh, met, curve }: {
   stood: readonly boolean[]; left: readonly boolean[]; fresh: boolean; met: number; curve: number;

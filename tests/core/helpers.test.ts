@@ -63,6 +63,16 @@ describe('gameConfigFrom', () => {
     l.setGame('tennis', 2);
     expect(gameConfigFrom(l, 1, 0).length).toBe(2);
   });
+  it('plays the other way only when it was chosen, and not in the next sport', () => {
+    const l = new Lobby();
+    l.join('c1', 'A');
+    l.setGame('bowling', 5);
+    expect(gameConfigFrom(l, 1, 0)).not.toHaveProperty('special');
+    l.special = true;
+    expect(gameConfigFrom(l, 1, 0).special).toBe(true);
+    l.setGame('tennis', 2);
+    expect(gameConfigFrom(l, 1, 0)).not.toHaveProperty('special');
+  });
   it('solo 2v2 is a doubles match with one phone for both of its players', () => {
     const l = new Lobby();
     l.join('c1', 'Ann');

@@ -1,4 +1,5 @@
 import { loadFont } from './font.ts';
+import { SPECIAL } from '../shared/matchData.ts';
 import type { HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
@@ -132,6 +133,7 @@ function showLobby(): void {
     onDifficulty: (d) => { lobby.difficulty = d; changed(); },
     onGame: pickGame,
     onLength: (g) => { lobby.length = g; changed(); },
+    onSpecial: (on) => { lobby.special = on; changed(); },
     onScreenDelay: setScreenDelay,
     onMeasure: startMeasuring,
     onStart: startMatch,
@@ -204,6 +206,7 @@ function lobbyModel(): LobbyModel {
     mode: lobby.mode, difficulty: lobby.difficulty,
     games: GAMES.map((g) => ({ id: g.id, name: g.name })), gameId: (picker.loading ?? game).id,
     lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
+    ...(game.special ? { special: { ...game.special, chosen: lobby.special } } : {}),
     bench: lobby.bench().map((p) => p.name),
     canStart: mayStart(lobby, game, picker.loading),
     each: game.each === true,
@@ -258,8 +261,10 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     return { slot, kind: 'phone', phoneId: p.clientId, name: p.name, aim: aims.get(game.id, p.clientId) };
   });
   const { mode, length, difficulty, seed } = cfg;
+  const apart = { ...(cfg.gentle ? { gentle: true } : {}), ...(cfg.special ? { special: true } : {}) };
+  const rules = Object.keys(apart).length > 0 ? { ...(game.tuning?.(difficulty) as object), ...apart } : game.tuning?.(difficulty) ?? null;
   const match: RecordedMatch = {
-    game: game.id, mode: game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode, length, difficulty, seed, rules: cfg.gentle ? { ...(game.tuning?.(difficulty) as object), gentle: true } : game.tuning?.(difficulty) ?? null,
+    game: game.id, mode: `${game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode}${cfg.special ? SPECIAL : ''}`, length, difficulty, seed, rules,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
   const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new StrikeRecorder(match) : new MatchRecorder(match);

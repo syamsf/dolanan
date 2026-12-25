@@ -6,8 +6,9 @@ import { v3, type Vec3 } from '../../core/vec.ts';
 import { aimAt, BOWL_AI } from './ai.ts';
 import { armTime, ballFrom, Headings } from './arm.ts';
 import { LANE, Lane, LIMITS, SPOTS, STEP, type Body, type Throw } from './lane.ts';
+import { COURSES, courseNo, type Block } from './course.ts';
 import { isSplit } from './split.ts';
-import { noteOn } from './notes.ts';
+import { noteOn, noteOnBlock } from './notes.ts';
 import { frameDone, frames, marks, totalOf, type Frame } from './scoring.ts';
 
 /** Aiming, the run-up, the ball on its way, the count on show until the next ball, and the end. */
@@ -44,6 +45,8 @@ export interface BowlingView {
   tense: number | null;
   /** How far the hit has been shown again, 0 to 1; null when it is not. The show stands still meanwhile. */
   replay: number | null;
+  /** On a lane with obstacles: which arrangement (COURSES), and how long it has been moving, s. */
+  course: { no: number; t: number } | null;
   /** Who won, once it is over. */
   winners: readonly number[] | null;
 }
@@ -118,6 +121,10 @@ export class BowlingMatch implements GameMatch {
   private steps = 0;
   /** Steps since this ball's turn began, whatever the phase. */
   private turnSteps = 0;
+  /** Steps the blocks on the lane have moved in this turn: they go on with the lane, in slow motion too. */
+  private blockSteps = 0;
+  /** How many of them the computer lets pass before its ball goes. */
+  private goesAt = 0;
   private acc = 0;
   private turn = 0;
   private frame = 0;
@@ -160,6 +167,8 @@ export class BowlingMatch implements GameMatch {
   }
 
   private get slot(): number { return this.slots[this.turn]!; }
+  private get courseNo(): number { return courseNo(this.frame, this.cfg.length); }
+  private get blocks(): readonly Block[] { return this.cfg.special ? COURSES[this.courseNo]! : []; }
   private sheet(slot = this.slot): Frame[] { return frames(this.rolls.get(slot)!, this.cfg.length); }
 
   input(slot: number, i: PlayerInput): void {
@@ -293,11 +302,12 @@ export class BowlingMatch implements GameMatch {
     this.turnSteps++;
     const t = this.steps * STEP;
     const who = this.quick ? 1 : 0;
+    if (!this.lane) this.blockSteps++;
     this.followArm();
     switch (this.phase) {
       case 'aim': {
         if (this.ctrl[this.slot] === 'ai') {
-          this.planned ??= aimAt(this.up, BOWL_AI[this.cfg.difficulty], this.rng);
+          this.planned ??= this.plan();
           this.quick = true;
           this.run = { from: 0, sec: TIMES.run[1] };
           if (this.skip || t >= COMPUTER.thinks) this.go('run');
@@ -332,6 +342,11 @@ export class BowlingMatch implements GameMatch {
     }
   }
 
+  private plan(): Throw {
+    this.goesAt = this.blockSteps + Math.round((COMPUTER.thinks + TIMES.run[1]) / STEP);
+    return aimAt(this.up, BOWL_AI[this.cfg.difficulty], this.rng, this.cfg.special ? { blocks: this.blocks, from: this.goesAt * STEP } : undefined);
+  }
+
   private followArm(): void {
     if (this.arm === null && this.windup === null) return;
     const to = this.arm === null ? 0 : armTime(this.arm);
@@ -345,7 +360,8 @@ export class BowlingMatch implements GameMatch {
   }
 
   private release(ev: GameEvent[]): void {
-    this.lane = new Lane(this.up);
+    if (this.quick) this.blockSteps = this.goesAt; // skipped or not, it goes when it was meant to
+    this.lane = new Lane(this.up, this.blocks, this.blockSteps);
     this.lane.bowl(this.planned!);
     this.before = ROLL;
     this.laneSteps = 0;
@@ -388,11 +404,17 @@ export class BowlingMatch implements GameMatch {
     const lane = this.lane!;
     this.before = { ball: lane.ball, pins: SPOTS.map((_, i) => lane.pin(i)) };
     lane.step();
+    this.blockSteps++;
   }
 
   private stepLane(ev: GameEvent[]): void {
+    const { bumps } = this.lane!;
     this.advance();
     const lane = this.lane!;
+    if (lane.bumps > bumps) {
+      ev.push({ type: 'fx', name: 'bump', pos: lane.ball!.pos });
+      if (bumps === 0) this.buzz(ev, 'pins');
+    }
     const { x, y, z } = lane.ball!.pos;
     if (lane.hitAt === null) this.met = x;
     if (!this.gutter && y < LANE.ball / 2 && Math.abs(x) > LANE.half && z > -LANE.head) {
@@ -435,7 +457,8 @@ export class BowlingMatch implements GameMatch {
     const streak = first && left === 0 ? this.streak() : 0;
     const call = this.call(felled, left, streak, split);
     const { x, angle, speed, spin } = this.planned!;
-    const note = this.from && noteOn({ stood, left: this.up, fresh: first, met: this.met, curve: spin / LIMITS.spin });
+    const { bumps } = this.lane!;
+    const note = this.from && (bumps > 0 ? noteOnBlock({ felled, clear: left === 0, slides: this.blocks.some((b) => b.slide) }) : noteOn({ stood, left: this.up, fresh: first, met: this.met, curve: spin / LIMITS.spin }));
     this.result = { felled, left, call, note, clear: left === 0, strike: streak > 0, streak, speed };
     this.tense = null;
     this.replayed = left === 0 && (first || split) && !this.quick ? 0 : null;
@@ -468,6 +491,7 @@ export class BowlingMatch implements GameMatch {
       if (streak === 0) return split ? 'SPLIT SPARE!' : 'SPARE!';
       return ['STRIKE!', 'DOUBLE!', 'TURKEY!'][streak - 1] ?? `${streak} IN A ROW!`;
     }
+    if (felled === 0 && this.lane!.bumps > 0) return 'Blocked!';
     if (felled === 0) return this.gutter ? 'Gutter ball' : 'Miss';
     const pins = felled === 1 ? '1 pin' : `${felled} pins`;
     return !split && isSplit(this.up) ? `Split! ${pins}` : pins;
@@ -491,11 +515,13 @@ export class BowlingMatch implements GameMatch {
     if (this.frameOver()) {
       this.turn = (this.turn + 1) % this.slots.length;
       if (this.turn === 0) this.frame++;
+      if (this.turn === 0 && this.frame === this.cfg.length - 1) ev.push({ type: 'fx', name: 'lastFrame' }, { type: 'toast', text: 'Last frame' });
     }
     this.planned = null;
     this.from = null;
     this.quick = false;
     this.turnSteps = 0;
+    this.blockSteps = 0;
     if (this.frame < this.cfg.length) {
       this.result = null;
       if (this.fresh) this.aims.get(this.slot)!.angle = 0; // turned for the pins that were left, not for a full rack
@@ -546,6 +572,7 @@ export class BowlingMatch implements GameMatch {
       hit: lane !== null && lane.hitAt !== null,
       tense: this.phase === 'roll' ? this.tense : null,
       replay: this.replaying ? this.replayed! / REPLAY.sec : null,
+      course: this.cfg.special ? { no: this.courseNo, t: Math.max(0, this.blockSteps - 1 + (lane ? k : Math.min(1, this.acc / STEP))) * STEP } : null,
       winners,
     };
   }

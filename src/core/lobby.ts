@@ -21,6 +21,8 @@ export class Lobby {
   difficulty: Difficulty = 'normal';
   gameId = 'tennis';
   length = 2;
+  /** The other way to play the sport, if it has one (Game.special). */
+  special = false;
   private roster: LobbyPlayer[] = []; // join order
 
   /** Slots a human may occupy in the current mode. */
@@ -104,6 +106,7 @@ export class Lobby {
   setGame(id: string, defaultLength: number): void {
     this.gameId = id;
     this.length = defaultLength;
+    this.special = false;
   }
 
   setMode(mode: Mode): void {

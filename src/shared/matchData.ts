@@ -9,6 +9,9 @@ interface Values { int: number; num: number; bool: boolean; word: string; text: 
 type Value<T> = T extends `${infer B extends ColType}?` ? Values[B] | null : T extends ColType ? Values[T] : never;
 export type Row<C extends Columns> = { -readonly [K in keyof C]: Value<C[K]> };
 
+/** After the mode of a match played the sport's other way (Game.special), so that reports keep it apart. */
+export const SPECIAL = '-special';
+
 export const MATCH = {
   /** finished, or cut off (the page was closed) */
   ended: 'word', seconds: 'num', game: 'word', mode: 'word', length: 'int', difficulty: 'word', seed: 'num',

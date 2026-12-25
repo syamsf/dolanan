@@ -511,6 +511,25 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect(lee).toMatch(new RegExp(`games won +\\d+% \\(${three.head.winner === 3 ? 1 : 0} of 2.*, 1 drawn`));
   }, 60_000);
 
+  it('reports on bowling with obstacles apart from the usual game', async () => {
+    await loadPhysics();
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }]]);
+    for (const [i, special] of [false, true].entries()) {
+      const g = playBowling({ seed: 5, phones: ['aaaa1111'], special });
+      for (const t of g.throws) await store.saveMatch({ id: id(i), age: 60, head: g.head, record: { throw: t } }, seen, 'v1');
+      await store.saveMatch({ id: id(i), age: 60, head: g.head }, seen, 'v1');
+    }
+    const text = await report(pool);
+    expect(text.match(/^=== .*$/gm)!.sort()).toEqual([
+      '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Bowling against Normal AI ===', '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Bowling against Normal AI, with obstacles ===',
+      '=== The computer at bowling ===',
+    ]);
+    expect(text.match(/Normal, 3 frames( with obstacles)?, settings/g)!.sort()).toEqual(['Normal, 3 frames with obstacles, settings', 'Normal, 3 frames, settings']);
+    expect(text.match(/two in three/g)).toHaveLength(1);
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
+  }, 60_000);
+
   it('reports on archery: alone, with friends, and the computer', async () => {
     const store = pgStore(pool);
     const seen = new Map([['aaaa1111', { name: 'Sam', device }], ['bbbb2222', { name: 'Kim' }], ['cccc3333', { name: 'Lee' }]]);

@@ -43,6 +43,7 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
     ...(pair ? { pair } : {}),
     ...(friends ? { slots: lobby.activeSlots() } : {}),
     length: lobby.length,
+    ...(lobby.special ? { special: true } : {}),
     controllers,
     difficulty: lobby.difficulty,
     seed,

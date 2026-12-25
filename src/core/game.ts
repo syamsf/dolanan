@@ -30,6 +30,8 @@ export interface GameConfig {
   screenDelay?: number;
   /** Someone's first match in a sport that begins more gently then. */
   gentle?: boolean;
+  /** The sport's other way to play it (Game.special). */
+  special?: boolean;
   /** Told what happens, for the record; it never changes the match. */
   log?: MatchLog;
 }
@@ -208,7 +210,7 @@ export interface GameMatch {
 }
 
 /** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits, `rustle`: ... a hedge, `pop`: ... a balloon. `foam`: a soft sword on a player, `clack`: on another one; `whoosh`: it swings, so fast (0..1). `crash`: a ball into pins, so hard (0..1); `tense`: will it fall?; `fanfare`: something great, from 1 to 3. */
-export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'rustle' | 'pop' | 'foam' | 'clack' | 'splash' | 'tense' | { pins: number } | { whoosh: number } | { crash: number } | { fanfare: number };
+export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'rustle' | 'pop' | 'foam' | 'clack' | 'splash' | 'tense' | 'bump' | 'lights' | { pins: number } | { whoosh: number } | { crash: number } | { fanfare: number };
 
 /**
  * The core plays the hit sound for `hit` (by quality and hardness) and the cheer for `point` itself;
@@ -263,6 +265,8 @@ export interface Game {
   lengths: { value: number; label: string }[];
   defaultLength: number;
   lengthTitle?: string;
+  /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. */
+  special?: { title: string; off: string; on: string };
   serve: 'toss' | 'swing';
   createMatch(cfg: GameConfig): GameMatch;
   createScene(): GameScene;

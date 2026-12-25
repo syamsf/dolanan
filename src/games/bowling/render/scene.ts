@@ -10,8 +10,11 @@ import { SWEPT, TIMES, type BowlingView } from '../match.ts';
 import { ballMesh } from './ball.ts';
 import { Bowler, RELEASE, THROW_SEC } from './bowler.ts';
 import { CLOSE_UP, LaneCamera } from './camera.ts';
+import { Blocks } from './blocks.ts';
 import { Confetti } from './confetti.ts';
 import { buildHall, HALL_SKY, STRIPS } from './hall.ts';
+import { Lights } from './lights.ts';
+import { Neighbours } from './neighbours.ts';
 import { Pins } from './pins.ts';
 import { Replay } from './replay.ts';
 import { Trail } from './trail.ts';
@@ -26,7 +29,7 @@ const POOR = 4;
 /** High enough to be hidden behind the wall over the pins, m. */
 const LIFT = 0.75;
 
-const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', counted: 'stopRoll', tense: 'tense' };
+const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', counted: 'stopRoll', tense: 'tense', bump: 'bump', lastFrame: 'lights' };
 /** For a great moment: pieces of paper for a spare, a strike and more in a row, and how long the lights go round, s. */
 const PARTY = { paper: [40, 80, 120], lights: 2.6, hue: 0.9 } as const;
 /** What `clear` says: how many strikes in a row, 0 for a spare, and whether that was a split. */
@@ -42,6 +45,9 @@ class BowlingScene implements OwnScene {
   private readonly twin = ballMesh(PLAYER_COLORS[0], false);
   private readonly bar = new Mesh(new BoxGeometry(2 * LANE.half + 0.35, 0.28, 0.05), matte('#ffd21f', 0.4));
   private readonly guide = guideMesh();
+  private readonly blocks = new Blocks();
+  private readonly neighbours = new Neighbours();
+  private readonly lights: Lights;
   private readonly trail = new Trail();
   private readonly replay = new Replay();
   private readonly confetti = new Confetti();
@@ -55,8 +61,10 @@ class BowlingScene implements OwnScene {
   constructor() {
     const { group, mirror, strips } = buildHall();
     this.strips = strips;
-    mirror.add(this.pins.twin, this.twin.group);
-    this.root.add(group, this.pins.mesh, this.ball.group, this.bar, this.guide, this.trail.mesh, this.confetti.mesh, ...this.bowlers.map((b) => b.group));
+    this.lights = new Lights(group);
+    const { pins, pinTwins, balls } = this.neighbours;
+    mirror.add(this.pins.twin, this.twin.group, this.blocks.twin, pinTwins);
+    this.root.add(group, this.lights.group, this.blocks.group, pins, balls, this.pins.mesh, this.ball.group, this.bar, this.guide, this.trail.mesh, this.confetti.mesh, ...this.bowlers.map((b) => b.group));
   }
 
   update(view: unknown, dt: number): void {
@@ -66,6 +74,9 @@ class BowlingScene implements OwnScene {
     // Shown again, the lane is as it was then; the bowlers and all else go on.
     const seen: BowlingView = v.replay !== null && this.replay.ready ? { ...v, phase: 'roll', ...this.replay.at(v.replay) } : v;
     this.moveBowlers(v, t, dt);
+    this.neighbours.update(dt, this.bowlers.flatMap((bowler, slot) => (v.slots.includes(slot) ? [] : [{ slot, bowler }])));
+    this.lights.update(v.frame === v.frameCount - 1 && v.frameCount > 1, dt);
+    this.blocks.update(v.course, v.phase === 'aim' ? v.t : null);
     this.moveMachine(seen, t);
     this.moveBall(seen);
     this.celebrate(v, t, dt);
@@ -103,7 +114,7 @@ class BowlingScene implements OwnScene {
     const at = v.slots.indexOf(v.slot);
     this.bowlers.forEach((b, slot) => {
       const place = v.slots.indexOf(slot);
-      b.group.visible = place >= 0;
+      b.group.visible = true; // those who do not play bowl on other lanes
       if (place < 0) return;
       if (slot !== v.slot) {
         const [x, z, y] = WAITING[(place - at + v.slots.length) % v.slots.length - 1]!;
@@ -151,6 +162,7 @@ class BowlingScene implements OwnScene {
     this.trail.clear();
     this.replay.clear();
     this.confetti.clear();
+    this.lights.cut();
     this.party = null;
     this.strips.color.copy(this.light);
     this.turn = '';
