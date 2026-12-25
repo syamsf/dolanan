@@ -1,6 +1,6 @@
 import { Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, Vector3 } from 'three';
 import type { CameraPose, GameEvent, OwnScene, SoundCue } from '../../../core/game.ts';
-import { clamp } from '../../../core/render/figure/pose.ts';
+import { clamp } from '../../../core/render/ease.ts';
 import { EXACT } from '../../../core/render/kit.ts';
 import { PLAYER_COLORS, type Mood } from '../../../core/render/player.ts';
 import { Sparks } from '../../../core/render/sparks.ts';

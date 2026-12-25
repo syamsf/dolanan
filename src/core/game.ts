@@ -231,18 +231,26 @@ interface Scenery {
   update(view: unknown, dt: number): void;
   onEvent(e: GameEvent): void;
   sound(e: GameEvent): SoundCue | null;
+  /** What comes next is another match: go there at once. */
+  cut(): void;
 }
 
 /** A court: the core draws the players, the ball's trail and the play aids in it. */
 export interface CourtScene extends Scenery {
   /** The colour of the trail behind the ball. */
   readonly trail: string;
+  /** Where the ball leaves its trail, in a scene that does not always draw it where the match has it; null while it leaves none. */
+  readonly ball?: Vec3 | null;
   /** Its origin is the hand; its +y runs from the grip to the head. */
   racket(): Object3D;
+  /** How the players move. */
+  readonly style: 'tennis' | 'badminton';
   /** How a serve starts: hit out of the hand, or tossed up first. */
   readonly serve: 'hand' | 'toss';
   /** Where the server holds the ball before serving, as it is drawn; null when nobody does. */
   held(view: unknown): Vec3 | null;
+  /** `inHand`: false while the server's hand is still on its way to the held ball, which is not to be seen then. */
+  update(view: unknown, dt: number, inHand?: boolean): void;
   /** What stands around the court, and the sun: built to be seen from side 0, so it is turned round for side 1. */
   readonly surroundings: Object3D;
   /**
@@ -262,8 +270,6 @@ export interface OwnScene extends Scenery {
   readonly sides?: true;
   /** `at`: the picture it is for, in a scene with `sides`: asked for once a frame, just before that picture is drawn. */
   camera(view: unknown, dt: number, at?: View): CameraPose;
-  /** What comes next is another match: go there at once. */
-  cut(): void;
 }
 
 export type GameScene = CourtScene | OwnScene;

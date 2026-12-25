@@ -18,6 +18,12 @@ describe('a modelled player', () => {
     expect(file.byteLength).toBeLessThanOrEqual(1_000_000);
   });
 
+  it.each([1, 3])('stays within that in the clothes for the court, which have the most of them (player %i)', async (slot) => {
+    const own = await modelPerson(CAST[slot]!, 'court');
+    expect(own.part.length).toBeLessThanOrEqual(30_000);
+    expect(pack(own).byteLength).toBeLessThanOrEqual(1_000_000);
+  }, 60_000);
+
   it('is the same after a file, within 0.1 mm', () => {
     const back = unpack(file.buffer as ArrayBuffer);
     let off = 0;
@@ -43,7 +49,7 @@ describe('a modelled player', () => {
 });
 
 // Every edge has a triangle on both sides, before the surface is made lighter. A piece may be cut off by its box: that end is inside another one.
-it.each(['archer', 'bowler', 'fighter'] as const)('has no hole as %s', (kit) => {
+it.each(['archer', 'bowler', 'fighter', 'court'] as const)('has no hole as %s', (kit) => {
   piecesOf(CAST[1]!, kit).forEach((p, n) => {
     const cell = p.cell * 1.5;
     const { at, index } = skinOf(p.clay, p.lo, p.hi, cell);

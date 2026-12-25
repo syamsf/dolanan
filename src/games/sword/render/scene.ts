@@ -1,7 +1,7 @@
 import { Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import type { View } from '../../../core/follow.ts';
 import type { CameraPose, GameEvent, OwnScene, SoundCue } from '../../../core/game.ts';
-import { clamp } from '../../../core/render/figure/pose.ts';
+import { clamp } from '../../../core/render/ease.ts';
 import type { Mood } from '../../../core/render/player.ts';
 import { reducedMotion } from '../../../core/motion.ts';
 import { Sparks } from '../../../core/render/sparks.ts';

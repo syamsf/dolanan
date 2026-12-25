@@ -94,6 +94,9 @@ export class Effects {
     }
   }
 
+  /** The ball has not been on its way so far. */
+  noTrail(): void { this.points = []; }
+
   /** Moves on by `dt`. `ball`: where it is now. Nothing here depends on who is looking: see `face`. */
   update(ball: Vec3 | null, dt: number): void {
     for (const p of this.points) p.age += dt;

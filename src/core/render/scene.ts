@@ -9,7 +9,8 @@ import { AidsMesh } from './aids.ts';
 import { disposeTree } from './dispose.ts';
 import { Effects } from './effects.ts';
 import { Pace, sharpness } from './pace.ts';
-import { PlayerMesh, moodAfter, nextHit } from './player.ts';
+import { CourtPlayer } from './person/courtPlayer.ts';
+import { moodAfter, nextHit } from './player.ts';
 import { SkyLights } from './skyLight.ts';
 
 const SLOTS = 4;
@@ -33,7 +34,7 @@ export class GameRenderer {
   private readonly scene = new Scene();
   private panes: Pane[] = [];
   private views = FULL_VIEW;
-  private players: PlayerMesh[] = [];
+  private players: CourtPlayer[] = [];
   private game: GameScene | null = null;
   private sky: Sky | null = null;
   private readonly skyLights: SkyLights;
@@ -90,7 +91,7 @@ export class GameRenderer {
     if (!isOwn(scene)) {
       this.effects.setTrail(scene.trail);
       for (let slot = 0; slot < SLOTS; slot++) {
-        const p = new PlayerMesh(slot, scene.racket());
+        const p = new CourtPlayer(slot, scene.racket(), scene.style);
         p.group.visible = false;
         this.players.push(p);
         this.scene.add(p.group);
@@ -125,7 +126,7 @@ export class GameRenderer {
   onEvent(e: GameEvent, shake = true): void {
     this.game?.onEvent(e);
     this.effects.onEvent(e);
-    if (e.type === 'hit') this.players[e.slot]?.hit(e.pos);
+    if (e.type === 'hit') this.players[e.slot]?.hit(e.pos, e.kind);
     if (e.type === 'point' || e.type === 'match') this.winner = e.team;
     if (shake && e.type === 'hit' && e.hard && !reducedMotion()) this.shake.hit();
   }
@@ -145,7 +146,7 @@ export class GameRenderer {
     this.shake.stop();
     this.winner = null; // a cut is to another match
     for (const p of this.players) p.reset();
-    if (this.game && isOwn(this.game)) this.game.cut();
+    this.game?.cut();
   }
 
   /** Where the camera of `p` should be, as if the court were turned to its side. */
@@ -196,21 +197,27 @@ export class GameRenderer {
     const held = game?.held(view.scene) ?? null;
     if (view.atServeBoundary) this.winner = null;
     const shown = new Set<number>();
+    let inHand = true;
     for (const p of view.players) {
       const m = this.players[p.slot];
       if (!m) continue;
       shown.add(p.slot);
       m.group.visible = true;
       m.setMood(moodAfter(p.slot, this.winner));
-      m.update(p, nextHit(view, p.slot, serve), dt, { ball: view.ball, held: p.slot === view.serveWaitSlot ? held : null });
+      m.update(p, nextHit(view, p.slot, serve), dt, {
+        ball: view.ball, held: p.slot === view.serveWaitSlot ? held : null, pause: view.serveWaitSlot !== null,
+      });
+      if (held && p.slot === view.serveWaitSlot) inHand = m.caught;
     }
     this.players.forEach((m, slot) => {
       if (shown.has(slot)) return;
       m.group.visible = false;
       m.reset();
     });
-    game?.update(view.scene, dt);
-    this.effects.update(view.ball, dt);
+    for (const [a, b] of [[0, 1], [2, 3]] as const) if (shown.has(a) && shown.has(b)) CourtPlayer.meet(this.players[a]!, this.players[b]!);
+    game?.update(view.scene, dt, inHand);
+    if (game?.ball === null) this.effects.noTrail();
+    this.effects.update(game?.ball === undefined ? view.ball : game.ball, dt);
     this.panes.forEach((p, i) => {
       if (game) {
         const target = this.target(p, game, view);

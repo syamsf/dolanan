@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { CameraPose } from '../../../core/game.ts';
-import { clamp, ease, mix, smooth } from '../../../core/render/figure/pose.ts';
+import { clamp, ease, mix, smooth } from '../../../core/render/ease.ts';
 import { v3, type Vec3 } from '../../../core/vec.ts';
 import { centreAt, HEDGE } from '../course.ts';
 import { EYE, type Aim } from '../flight.ts';

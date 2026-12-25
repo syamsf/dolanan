@@ -6,7 +6,7 @@ import type { Shape } from './file.ts';
 import { hairClay } from './hair.ts';
 
 /** What a point is of; the paint (paint.ts) goes by it. */
-export const PART = { skin: 0, face: 1, shirt: 2, shorts: 3, sock: 4, shoe: 5, hair: 6, trim: 7, helmet: 8, vest: 9, strap: 10 } as const;
+export const PART = { skin: 0, face: 1, shirt: 2, shorts: 3, sock: 4, shoe: 5, hair: 6, trim: 7, helmet: 8, vest: 9, strap: 10, band: 11, skirt: 12 } as const;
 
 /** Which bones a place goes with, and how much with each. */
 type Pull = [BoneName, number][];
@@ -119,7 +119,7 @@ function trunkClay(who: Who, kit: Kit, more: number): Clay {
 function shirt(who: Who, kit: Kit): Piece {
   const [sx, G] = [shouldersOf(who), who.girth];
   // Under the vest the sleeves are narrower and leave the trunk alone, or a raised arm pulls the shirt out through it.
-  const [hem, cuff, wide, soft, reach] = ({ bowler: [0.856, 0.185, 1.12, 0.05, 0.022], archer: [0.872, 0.17, 1, 0.05, 0.022], fighter: [0.872, 0.17, 0.92, 0.028, 0.002] } as const)[kit];
+  const [hem, cuff, wide, soft, reach] = ({ bowler: [0.856, 0.185, 1.12, 0.05, 0.022], archer: [0.872, 0.17, 1, 0.05, 0.022], fighter: [0.872, 0.17, 0.92, 0.028, 0.002], court: [0.868, 0.158, 1.04, 0.05, 0.022] } as const)[kit];
   const trunk = trunkClay(who, kit, 0);
   const sleeves = ([1, -1] as const).map((s) => {
     const a = armRest(s);
@@ -169,18 +169,18 @@ function collar(kit: Kit): Piece {
   };
 }
 
-/** Shorts, or the bowler's long trousers. */
-function trousers(who: Who, long: boolean): Piece {
+/** Shorts, the bowler's long trousers, or what is worn under a skirt: `up` m shorter. */
+function trousers(who: Who, long: boolean, up = 0): Piece {
   const [G, H] = [who.girth, who.hips];
   const seat = upright(0, [[-0.955, 0.1 * H, 0.07, 0.004], [-0.93, 0.146 * H, 0.1, 0.006], [-0.87, 0.17 * H, 0.122, 0.01], [-0.8, 0.165 * H, 0.112, 0.012], [-0.765, 0.13 * H, 0.09, 0.01]], 2.3);
   const legs = [1, -1].map((s) => upright(s * BODY.hipX, long ? [
     [-0.88, 0.075, 0.09, 0.006], [-0.78, 0.087 * G, 0.099 * G, 0.006], [-0.62, 0.08 * G, 0.087 * G, 0.002], [-0.475, 0.068 * G, 0.072 * G, -0.002],
     [-0.32, 0.066 * G, 0.071 * G, 0.01], [-0.17, 0.062, 0.067, 0.008], [-0.09, 0.063, 0.074], [-0.06, 0.063, 0.076],
   ] : [[-0.88, 0.075, 0.09, 0.006], [-0.78, 0.087 * G, 0.1 * G, 0.006], [-0.66, 0.09 * G, 0.099 * G, 0.002], [-0.56, 0.093 * G, 0.1 * G], [-0.5, 0.095 * G, 0.102 * G]]));
-  const holes = [1, -1].map((s) => cone([s * (BODY.hipX + 0.008), 0.6, 0], [s * (BODY.hipX + 0.01), 0.5, 0], 0.062 * G, 0.07 * G));
+  const holes = [1, -1].map((s) => cone([s * (BODY.hipX + 0.008), 0.6 + up, 0], [s * (BODY.hipX + 0.01), 0.5 + up, 0], 0.062 * G, 0.07 * G));
   const clay: Clay = (x, y, z) => {
     const i = x > 0 ? 0 : 1;
-    const leg = long ? within(legs[i]!(x, y, z), 0.075 - y, 0.008) : carve(within(legs[i]!(x, y, z), 0.565 - y, 0.006), holes[i]!(x, y, z), 0.006);
+    const leg = long ? within(legs[i]!(x, y, z), 0.075 - y, 0.008) : carve(within(legs[i]!(x, y, z), 0.565 + up - y, 0.006), holes[i]!(x, y, z), 0.006);
     const apart = long ? 0.005 + 0.012 * smooth(0.7, 0.5, y) : mix(0.003, 0.012, smooth(0.72, 0.58, y));
     const folds = long ? Math.sin(y * 78 + z * 20) * 0.003 * (hump(y, 0.13, 0.06) + 0.6 * hump(y, 0.46, 0.05) * smooth(-0.02, 0.05, z)) : Math.sin(y * 50 + x * 40) * 0.002 * smooth(0.8, 0.7, y);
     return melt(within(leg, apart - Math.abs(x), 0.012), seat(x, y, z), 0.03) + folds;
@@ -206,6 +206,59 @@ function bareLeg(who: Who, kit: Kit, S: Side): Piece[] {
     { part: PART.skin, clay: leg, lo: [X - 0.1, 0.1, -0.1], hi: [X + 0.1, 0.72, 0.1], cell: 0.012, off: 0.0006, pull },
     { part: PART.sock, clay: sock, lo: [X - 0.08, 0.05, -0.08], hi: [X + 0.08, 0.33, 0.1], cell: 0.008, off: 0.00054, pull },
   ];
+}
+
+/** A sports skirt with pleats, open below. It goes with the thighs, and swings like a shirt's hem. */
+function skirt(who: Who): Piece {
+  const [G, H] = [who.girth ** 0.6, who.hips];
+  const cloth = (off: number): Clay => upright(0, [
+    [-0.99, 0.145 * H * G - off, 0.1 * G - off, 0.006], [-0.9, 0.158 * H * G - off, 0.113 * G - off, 0.009], [-0.85, 0.176 * H * G - off, 0.13 * G - off, 0.01],
+    [-0.76, 0.212 * H * G - off, 0.167 * G - off, 0.01], [-0.66, 0.245 * H * G - off, 0.202 * G - off, 0.01],
+  ], 2.15);
+  const [out, inside] = [cloth(0), cloth(0.017)];
+  return {
+    part: PART.skirt, lo: [-0.3, 0.62, -0.26], hi: [0.3, 1.01, 0.28], cell: 0.0105, off: 0.0013,
+    clay: (x, y, z) => {
+      const pleats = Math.sin(Math.atan2(x, -z) * 26) * 0.0052 * smooth(0.9, 0.7, y);
+      const wall = Math.max(out(x, y, z) + pleats, -(inside(x, y, z) + pleats));
+      return within(within(wall, 0.668 - y, 0.005), y - 0.965, 0.006);
+    },
+    pull: (x, y) => {
+      const low = smooth(0.9, 0.72, y);
+      const right = smooth(-0.075, 0.075, x);
+      return both([['pelvis', 1 - 0.45 * low], ['hem', 0.45 * low]], [['thighR', right], ['thighL', 1 - right]], 0.62 * low);
+    },
+  };
+}
+
+/** Round the wrists, and round the head over the hair; for one of them with a peak against the sun. */
+function bands(who: Who): Piece[] {
+  const sx = shouldersOf(who);
+  const wrists = SIDES.map((S): Piece => {
+    const s = signOf(S);
+    const [to, a, g] = [armSpace(s, sx), armRest(s), who.girth];
+    const ring = hoops([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [[0.428, 0.034 * g, 0.031 * g], [0.436, 0.039 * g, 0.036 * g], [0.476, 0.037 * g, 0.034 * g], [0.484, 0.031 * g, 0.027 * g]]);
+    const [x, y] = [s * sx + a[0] * 0.456, BODY.shoulder + a[1] * 0.456];
+    return { part: PART.band, clay: (p, q, r) => ring(...to(p, q, r)), lo: [x - 0.07, y - 0.07, -0.06], hi: [x + 0.07, y + 0.07, 0.06], cell: 0.0062, off: 0.0004, pull: armPull(S, sx) };
+  });
+  /** How far off the skull it lies in front, and round the back, m: over the hair, but for a fringe that falls over it. */
+  const [near, far] = ({ swept: [0, 0.036], tail: [0, 0.012], curls: [0, 0.03], bob: [0.052, 0.062] } as const)[who.style];
+  const [skull, cap] = [near, far].map((off) => egg(SKULL, [0.168 + off, 0.178 + off, 0.178 + off])) as [Clay, Clay];
+  /** Up, against the band, which is higher in front. */
+  const above = (y: number, z: number): number => y - (BODY.skull + 0.083) + 0.2 * (z + 0.17);
+  const under = (x: number, y: number, z: number): number => mix(skull(x, y, z), cap(x, y, z), smooth(-0.13, -0.02, z));
+  const head: Clay = (x, y, z) => within(Math.abs(under(x, y, z) - 0.008) - 0.0075, Math.abs(above(y, z)) - 0.0175, 0.006);
+  const peak: Clay = (x, y, z) => {
+    const round = Math.hypot(x / 0.165, (z + 0.075) / 0.195) - 1;
+    const bend = above(y, z) + 0.001 + 1.3 * x * x + 0.38 * Math.max(0, -z - 0.17);
+    return within(within(round * 0.17, Math.abs(bend) - 0.0055, 0.005), z + 0.12, 0.004);
+  };
+  const visor = who.style === 'tail';
+  const band: Piece = {
+    part: PART.band, clay: visor ? (x, y, z) => melt(head(x, y, z), peak(x, y, z), 0.008) : head,
+    lo: [-0.26, 1.6, visor ? -0.34 : -0.26], hi: [0.26, 1.84, 0.29], cell: 0.0072, off: 0.0006, pull: onHead,
+  };
+  return [...wrists, band];
 }
 
 function shoe(S: Side): Piece {
@@ -317,6 +370,7 @@ function straps(who: Who): Piece[] {
 export function piecesOf(who: Who, kit: Kit): Piece[] {
   const sx = shouldersOf(who);
   const long = kit === 'bowler';
+  const skirted = kit === 'court' && who.lash > 0;
   const arms = SIDES.map((S): Piece => {
     const s = signOf(S);
     const [near, far] = [s * 0.17, s * sx + armRest(s)[0] * (ARM + 0.18)];
@@ -324,10 +378,10 @@ export function piecesOf(who: Who, kit: Kit): Piece[] {
   });
   return [
     { part: PART.face, clay: headClay(), lo: [-0.21, 1.36, -0.22], hi: [0.21, 1.87, 0.21], cell: 0.0095, off: 0.0003, pull: (_x, y) => trunkPull(Math.max(y, 1.38)) },
-    shirt(who, kit), collar(kit), ...arms, trousers(who, long),
+    shirt(who, kit), collar(kit), ...arms, trousers(who, long, skirted ? 0.105 : 0), ...(skirted ? [skirt(who)] : []),
     ...SIDES.flatMap((S) => [...(long ? [] : bareLeg(who, kit, S)), shoe(S)]),
     ...hair(who, kit === 'fighter'),
-    ...(kit === 'fighter' ? pads(who) : kit === 'archer' ? straps(who) : []),
+    ...(kit === 'fighter' ? pads(who) : kit === 'archer' ? straps(who) : kit === 'court' ? bands(who) : []),
   ];
 }
 

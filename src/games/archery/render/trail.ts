@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, Vector3 } from 'three';
-import { clamp, ease } from '../../../core/render/figure/pose.ts';
+import { clamp, ease } from '../../../core/render/ease.ts';
 import { EXACT } from '../../../core/render/kit.ts';
 import type { Vec3 } from '../../../core/vec.ts';
 

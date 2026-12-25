@@ -32,6 +32,7 @@ export function createTennisScene(): CourtScene {
     sky: COMPLEX_SKY,
     trail: '#f2ff9a',
     racket: buildRacket,
+    style: 'tennis',
     serve: 'toss',
     held: (view) => {
       const { ball: b, phase } = view as MatchView;
@@ -59,11 +60,13 @@ export function createTennisScene(): CourtScene {
         }),
       },
     },
-    update(view, dt) {
+    update(view, dt, inHand = true) {
       const v = view as MatchView;
-      ball.update(v.ballVisible && v.ball ? v.ball.pos : null, dt);
+      const there = v.ballVisible && (inHand || v.phase !== 'serveWait');
+      ball.update(there && v.ball ? v.ball.pos : null, dt);
       stands.update(dt);
     },
+    cut() {},
     onEvent(e) {
       stands.onEvent(e);
       if (e.type === 'fx' && e.name === 'bounce' && e.pos) ball.showBounce(e.pos);

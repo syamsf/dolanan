@@ -2,6 +2,7 @@ import { loadFont } from './font.ts';
 import { SPECIAL } from '../shared/matchData.ts';
 import type { HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
+import { untilFetched } from '../core/fetching.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
@@ -48,8 +49,10 @@ let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) : null) 
 await loadFont(); // the scenes draw words with it, once, when they are built
 const display = new Display();
 const { hud, sfx } = display;
-await game.load?.(); // only ever the demo's: the lobby starts with a sport that needs nothing
-display.setGame(game);
+/** The court of `game` is there. Until the first one is, the title and the lobby stand before the sky. */
+let open = false;
+/** What to tell the players while it is not. */
+let openNote = `Getting ${game.name.toLowerCase()} ready\u2026`;
 
 const lobby = new Lobby();
 const clocks = new PhoneClocks();
@@ -174,16 +177,19 @@ const picker = new GamePicker<Game>(switchGame, changed);
 
 function pickGame(id: string): void {
   const next = GAMES.find((g) => g.id === id);
-  if (next && next.id !== (picker.loading ?? game).id) picker.pick(next);
+  if (!next || next.id === (picker.loading ?? game).id) return;
+  if (!open && next.id === game.id) picker.drop(); // it is on its way already, by itself
+  else picker.pick(next);
 }
 
 /** The lobby picked another game: swap the scene and attract match, keep players, slots, mode and difficulty. */
 function switchGame(next: Game): void {
-  if (next.id === game.id) { // back to it while another was loading
+  if (open && next.id === game.id) { // back to it while another was loading
     changed();
     return;
   }
   game = next;
+  open = true;
   lobby.setGame(next.id, next.defaultLength);
   const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true, next.two === true);
   if (mode !== lobby.mode) lobby.setMode(mode);
@@ -192,6 +198,24 @@ function switchGame(next: Game): void {
   loadAims();
   changed();
 }
+
+/** Get the first sport on screen. The lobby can be used meanwhile, but no match can start. */
+async function openFirst(): Promise<void> {
+  const first = game;
+  const still = await untilFetched(first, () => !open, () => {
+    openNote = `${first.name} could not be loaded. Trying again\u2026`;
+    if (screen === 'lobby') changed();
+  });
+  if (!still) return; // another was picked, and is there already
+  open = true;
+  display.setGame(first);
+  if (DEMO) startDemo();
+  else play(attract(first));
+  if (screen === 'lobby') changed();
+}
+
+/** The sport that is not there yet, if any. */
+const awaited = (): Game | null => picker.loading ?? (open ? null : game);
 
 /** Ask the relay for the aim of each connected phone in this game that the host does not know yet. */
 function loadAims(): void {
@@ -210,13 +234,13 @@ function lobbyModel(): LobbyModel {
     lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && way.offered ? { special: { ...game.special, chosen: lobby.special } } : {}),
     bench: lobby.bench().map((p) => p.name),
-    canStart: mayStart(lobby, game, picker.loading),
+    canStart: mayStart(lobby, game, awaited()),
     each: game.each === true,
     two: game.two === true,
     untimed: game.each === true || game.sword === true,
     ...(game.colors ? { colors: game.colors } : {}),
     keys: game.keys ?? 'Space / Enter to swing',
-    note: picker.note,
+    note: picker.note ?? (open ? null : openNote),
     calibrate: game.calibration !== undefined,
     pair: game.soloPair === true,
     screenDelay,
@@ -235,7 +259,7 @@ function changed(): void {
 }
 
 function startMatch(): void {
-  if (!mayStart(lobby, game, picker.loading).ok) return;
+  if (!mayStart(lobby, game, awaited()).ok) return;
   if (lobby.mode === 'calibrate') {
     startCalibration();
     return;
@@ -816,7 +840,7 @@ function frame(t: number): void {
     const point = record.recorder.frame(view, dt, frameMs, (slot) => session.isHuman(slot));
     if (point) record.saver.save(point);
   }
-  display.draw(view, dt, live && screen === 'match' ? isHere : null);
+  if (open) display.draw(view, dt, live && screen === 'match' ? isHere : null);
   if (live) {
     screens.frame(t, () => session.view, events); // before what follows from them: a match's end comes last
     onEvents(events);
@@ -834,8 +858,8 @@ function frame(t: number): void {
 
 if (DEMO) {
   window.addEventListener('pointerdown', () => { sfx.unlock(); sfx.startCrowd(); }, { once: true });
-  startDemo();
 } else {
   showTitle();
 }
+void openFirst();
 requestAnimationFrame(frame);

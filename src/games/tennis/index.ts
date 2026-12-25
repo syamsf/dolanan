@@ -1,6 +1,7 @@
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type HitKind, type CourtInput } from '../../core/game.ts';
 import type { ShotType } from '../../shared/protocol.ts';
 import type { SceneBlend } from '../../core/online/blend.ts';
+import { loadPeople } from '../../core/render/person/people.ts';
 import { AI } from './ai.ts';
 import { blendTennis } from './blend.ts';
 import { tennisCalibration } from './calibration.ts';
@@ -119,4 +120,4 @@ export const tennisRules: GameRules = {
   tuning: (d) => ({ ai: AI[d], hit: { ...HIT, transitGrace: 0.15 }, serve: SERVE, serveTiers: SERVE_TIERS, speedCap: SPEED_CAP, aim: AIM, move: { ...MOVE, serveRun: SERVE_RUN }, offBalance: OFF_BALANCE, smashPower: SMASH_POWER }),
 };
 
-export const tennis: Game = { ...tennisRules, createScene: createTennisScene };
+export const tennis: Game = { ...tennisRules, load: () => loadPeople('court'), createScene: createTennisScene };

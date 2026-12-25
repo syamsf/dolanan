@@ -66,6 +66,7 @@ export class ShuttleMesh {
     this.shadow.rotation.x = -Math.PI / 2;
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.visible = false;
+    this.body.name = 'shuttle';
     this.body.visible = this.shadow.visible = false;
     this.group.add(this.body, this.shadow, this.ring);
   }

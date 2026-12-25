@@ -1,7 +1,7 @@
 import { Group, type Material, Mesh, MeshStandardMaterial } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { boxMesh, canvasTexture, matte } from '../../../core/render/kit.ts';
-import { smooth } from '../../../core/render/figure/pose.ts';
+import { smooth } from '../../../core/render/ease.ts';
 import { disposeTree } from '../../../core/render/dispose.ts';
 import { BLOCK, blockX, COURSES, type Block } from '../course.ts';
 

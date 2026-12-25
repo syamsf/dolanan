@@ -1,6 +1,6 @@
 import type { CameraPose } from '../../../core/game.ts';
 import { reducedMotion } from '../../../core/motion.ts';
-import { ease, mix, smooth } from '../../../core/render/figure/pose.ts';
+import { ease, mix, smooth } from '../../../core/render/ease.ts';
 import { Shake } from '../../../core/shake.ts';
 import { v3, type Vec3 } from '../../../core/vec.ts';
 import { LANE, SPOTS } from '../lane.ts';

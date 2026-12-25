@@ -1,5 +1,6 @@
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { disposeTree } from '../../src/core/render/dispose.ts';
 import { ARM, BODY, SIDES } from '../../src/core/render/person/bones.ts';
 import { CHANNELS, STAND, alive, between, type Channels, type Part } from '../../src/core/render/person/channels.ts';
 import { pack } from '../../src/core/render/person/file.ts';
@@ -88,5 +89,18 @@ describe('getting the players', () => {
     await Promise.all(both);
     expect(asked).toHaveLength(8);
     for (const slot of [0, 1, 2, 3]) expect(surfaceOf(slot, 'archer')).not.toBeNull();
+  });
+
+  it('lets go of the bones on the graphics card with the figure, and keeps the surface for the next one', () => {
+    const { group } = new Person(1, 'archer'); // loaded just now
+    let bones = 0;
+    group.traverse((o) => {
+      if (!(o instanceof SkinnedMesh)) return;
+      o.skeleton.computeBoneTexture();
+      o.skeleton.boneTexture!.addEventListener('dispose', () => bones++);
+    });
+    disposeTree(group);
+    expect(bones).toBeGreaterThan(0);
+    expect(surfaceOf(1, 'archer')).not.toBeNull();
   });
 });

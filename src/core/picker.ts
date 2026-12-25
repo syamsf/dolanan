@@ -26,6 +26,12 @@ export class GamePicker<G extends Loadable> {
     this.changed();
   }
 
+  /** None of them after all: the one from before stays. */
+  drop(): void {
+    this.loading = this.note = null;
+    this.changed();
+  }
+
   private done(g: G, failed: string | null): void {
     if (this.loading !== g) return; // another was picked meanwhile
     this.loading = null;

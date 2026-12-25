@@ -66,3 +66,16 @@ describe('GamePicker', () => {
     expect(p.note).toBeNull();
   });
 });
+
+describe('GamePicker.drop', () => {
+  it('stays with the one from before, and says nothing about it', async () => {
+    const { p, used } = picker();
+    const bowling = slow('bowling');
+    p.pick(bowling);
+    p.drop();
+    expect([p.loading, p.note]).toEqual([null, null]);
+    bowling.done();
+    await settle();
+    expect(used).toEqual([]);
+  });
+});

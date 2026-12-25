@@ -19,8 +19,8 @@ vRest = position; vRestN = normal; vPart = part; vShut = shut;
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying float vPart; varying float vShut;
 uniform vec3 cSkin, cHair, cTeam, cEye;
-uniform int uKit; // 0 the bow, 1 the lane, 2 the sword
-uniform float uShoulder, uLash;
+uniform int uKit; // 0 the bow, 1 the lane, 2 the sword, 3 the courts
+uniform float uShoulder, uLash, uPeak;
 uniform sampler2D uNumber;
 uniform vec2 uEye, uLid, uBrow, uLook, uMouth;
 const vec3 cDark = vec3(0.0168, 0.0232, 0.0467);
@@ -130,6 +130,12 @@ vec3 paintShirt(vec3 P, float ax, float arm) {
       col = mix(col, cTeam * 0.62, band(P.x, 0.012, 0.0012));
       if (P.y > 0.92 && P.y < 1.38) col = mix(col, cWhite, ink(length(vec2(P.x, mod(P.y - 0.93, 0.095) - 0.0475)) - 0.0075));
     }
+  } else if (uKit == 3) { // dark sides, white lines over the shoulders and round the sleeves
+    float side = abs(P.z - 0.006) - 0.03 - (P.y - 0.87) * 0.03, seam = (ax - 0.088) * 0.93 - (1.44 - P.y) * 0.36;
+    col = mix(col, cDark, ink(side) * step(arm, 0.02) * step(P.y, 1.27) * (1.0 - sleeve));
+    col = mix(col, cWhite, ink(abs(side) - 0.0035) * step(arm, 0.02) * step(P.y, 1.27) * (1.0 - sleeve));
+    col = mix(col, cWhite, ink(abs(seam) - 0.0042) * step(1.2, P.y));
+    col = mix(col, cWhite, band(arm, 0.147, 0.0075) * sleeve);
   } else { // most of it is under the vest
     col = mix(cWhite, cTeam, band(arm, 0.159, 0.0085) * sleeve);
   }
@@ -189,7 +195,7 @@ if (id <= 1) {
   paint = cHair * (0.9 + 0.2 * strands);
   paint = mix(paint * 0.75, paint * 1.12, smoothstep(1.55, 1.86, P.y));
 } else if (id == 7) { // collar, and the band round a tail of hair
-  isCloth = 1.0; rough = 0.8; paint = P.z > 0.15 || uKit == 2 ? cTeam : uKit == 1 ? cWhite : cDark;
+  isCloth = 1.0; rough = 0.8; paint = P.z > 0.15 || uKit == 2 ? cTeam : uKit == 0 ? cDark : cWhite;
 } else if (id == 8) { // helmet
   rough = 0.38; paint = mix(cTeam, cWhite, ink(ax - 0.028));
   paint = mix(paint, cDark, band(ax, 0.0285, 0.0022));
@@ -202,6 +208,20 @@ if (id <= 1) {
     paint = mix(paint, cWhite, band(P.y, 1.107, 0.036));
     if (P.z > 0.03) paint = paintNumber(paint, P.xy - vec2(0.0, 1.285), 0.17);
   }
+} else if (id == 11) { // on the wrists and round the head
+  isCloth = 1.0; rough = 0.9; paint = cWhite;
+  float high = P.y - 1.753 + 0.2 * (P.z + 0.17);
+  if (P.y < 1.5) paint = mix(paint, cTeam, band(arm, 0.456, 0.0075));
+  else {
+    paint = mix(paint, cTeam, band(high, 0.0, 0.0055));
+    if (P.z < -0.16) paint = mix(paint, vRestN.y > 0.0 ? cTeam : cTeam * 0.6, uPeak * smoothstep(0.45, 0.6, abs(vRestN.y))); // the peak
+  }
+} else if (id == 12) { // a skirt
+  if (P.y > 0.915) discard; // always under the shirt
+  isCloth = 1.0; rough = 0.85;
+  paint = mix(cDark, cTeam, band(P.y, 0.69, 0.0075));
+  paint = mix(paint, cWhite, band(P.y, 0.7065, 0.003));
+  paint *= 1.0 + 0.25 * smoothstep(0.9, 0.75, P.y) * sin(atan(P.x, -P.z) * 26.0 + 1.57);
 } else { // leather: the quiver on the right, the guard on the left arm
   rough = 0.5;
   if (P.x > 0.0) paint = mix(vec3(0.21, 0.105, 0.055), cTeam, band(P.y, 0.86, 0.02));
@@ -282,7 +302,7 @@ export function personPaint(who: Who, kit: Kit, team: string): { material: MeshS
   const number = numberMap(who.number);
   const own = {
     ...face, cSkin: { value: new Color(who.skin) }, cHair: { value: new Color(who.hair) }, cTeam: { value: new Color(team) }, cEye: { value: new Color(who.eyes) },
-    uKit: { value: KITS.indexOf(kit) }, uShoulder: { value: shouldersOf(who) }, uLash: { value: who.lash }, uNumber: { value: number },
+    uKit: { value: KITS.indexOf(kit) }, uShoulder: { value: shouldersOf(who) }, uLash: { value: who.lash }, uPeak: { value: who.style === 'tail' ? 1 : 0 }, uNumber: { value: number },
   };
   const material = new MeshStandardMaterial();
   material.onBeforeCompile = (s) => {

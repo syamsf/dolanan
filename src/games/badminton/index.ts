@@ -1,5 +1,6 @@
 import type { Game, GameRules } from '../../core/game.ts';
 import type { SceneBlend } from '../../core/online/blend.ts';
+import { loadPeople } from '../../core/render/person/people.ts';
 import { B_AI } from './ai.ts';
 import { blendBadminton } from './blend.ts';
 import { badmintonCalibration } from './calibration.ts';
@@ -28,4 +29,4 @@ export const badmintonRules: GameRules = {
   }),
 };
 
-export const badminton: Game = { ...badmintonRules, createScene: createBadmintonScene };
+export const badminton: Game = { ...badmintonRules, load: () => loadPeople('court'), createScene: createBadmintonScene };
