@@ -38,6 +38,8 @@ export class Loose {
   private readonly hem = new Spring(150, 10);
   private readonly tail: { at: Vector3; speed: Vector3 }[] = [];
   private last: Vector3 | null = null;
+  /** Nothing swings. */
+  still = false;
 
   constructor(private readonly who: Person) {}
 
@@ -61,7 +63,7 @@ export class Loose {
     const turn = group.getWorldQuaternion(new Quaternion());
     const back = turn.clone().invert();
     const [top, seat] = [this.world('head', rest.fringe), this.world('pelvis', new Vector3(0, 0.86, 0))];
-    const fresh = !this.last || top.distanceTo(this.last) > JUMP;
+    const fresh = this.still || !this.last || top.distanceTo(this.last) > JUMP;
     if (fresh) {
       this.top.put(top);
       this.hem.put(seat);

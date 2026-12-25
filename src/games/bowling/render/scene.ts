@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
 import type { GameEvent, OwnScene, SoundCue } from '../../../core/game.ts';
 import { smooth } from '../../../core/render/figure/pose.ts';
 import { canvasTexture, matte } from '../../../core/render/kit.ts';
@@ -18,6 +18,8 @@ const SHOW = { sec: TIMES.show[0], swept: TIMES.show[0] * SWEPT, down: 0.7, swee
 const BAR = { front: -LANE.head + 0.42, travel: 1.5, high: 0.85 } as const;
 /** Fewer pins than this are nothing to be happy about. */
 const POOR = 4;
+/** What everyone looks at once the ball is there. */
+const PINS_AT = new Vector3(0, 0.2, -LANE.head - 0.3);
 /** High enough to be hidden behind the wall over the pins, m. */
 const LIFT = 0.75;
 
@@ -57,6 +59,8 @@ class BowlingScene implements OwnScene {
     const fresh = v.phase === 'aim' && turn !== this.turn;
     if (fresh) this.turn = turn;
     const at = v.slots.indexOf(v.slot);
+    const ball = v.rolling && new Vector3(v.rolling.pos.x, v.rolling.pos.y, v.rolling.pos.z);
+    const look = v.phase === 'show' ? PINS_AT : ball;
     this.bowlers.forEach((b, slot) => {
       const place = v.slots.indexOf(slot);
       b.group.visible = place >= 0;
@@ -64,13 +68,13 @@ class BowlingScene implements OwnScene {
       if (slot !== v.slot) {
         const [x, z, y] = WAITING[(place - at + v.slots.length) % v.slots.length - 1]!;
         b.wait(x, z, y);
-        b.update(dt, { throwing: null, holds: false, mood: moodOf(v, slot, shown) });
+        b.update(dt, { throwing: null, holds: false, mood: moodOf(v, slot, shown), look: look ?? new Vector3(v.aim.x, 1.5, 3) });
         return;
       }
-      if (fresh) b.reset();
+      if (fresh) b.come();
       b.stand(v.aim.x, v.aim.angle);
       const t = throwTime(v);
-      b.update(dt, { throwing: t, holds: v.phase === 'aim' || v.phase === 'run', mood: t === null ? moodOf(v, slot, shown) : null });
+      b.update(dt, { throwing: t, holds: v.phase === 'aim' || v.phase === 'run', mood: t === null ? moodOf(v, slot, shown) : null, look, rolls: v.phase === 'roll' ? v.rolling?.pos.x ?? null : null });
     });
   }
 
@@ -105,6 +109,7 @@ class BowlingScene implements OwnScene {
   cut(): void {
     this.lens.cut();
     this.turn = '';
+    for (const b of this.bowlers) b.reset();
   }
 
   onEvent(): void {}

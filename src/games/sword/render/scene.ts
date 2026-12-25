@@ -129,8 +129,12 @@ class SwordScene implements OwnScene {
   }
 
   onEvent(e: GameEvent): void {
-    if (e.type !== 'fx' || !e.pos) return;
+    if (e.type !== 'fx') return;
     const { team = 0, strength = 0.5 } = (e.data ?? {}) as { team?: 0 | 1; strength?: number };
+    // `team`: who hit, or who blocked.
+    if (e.name === 'hit' || e.name === 'glance') this.fighters[team === 0 ? 1 : 0].jolt(0.4 + 0.6 * strength);
+    else if (e.name === 'block' || e.name === 'clash') for (const f of this.fighters) f.jolt(e.name === 'clash' ? 0.6 : 0.45);
+    if (!e.pos) return;
     if (e.name === 'hit' || e.name === 'glance') {
       const foe = this.last?.[team === 0 ? 1 : 0] ?? 0; // where they were just before
       this.sparks.burst(v3(0, 1.2, foe), Math.round(10 + 26 * strength), 2.5 + 2 * strength, '#fff3c0');

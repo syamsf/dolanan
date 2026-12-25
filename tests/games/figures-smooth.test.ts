@@ -9,7 +9,7 @@ const FPS = 60;
 const HOLD = 0.7;
 
 const MOODS = ['joy', 'sorrow'];
-/** Goes from every state to every other one that can follow it (not from one mood to another, nor what `never` says), and gives the furthest any bone gets in one picture, m. */
+/** Goes from every state to every other one that can follow it (not what `never` says; for one mood after another see figures-feet), and gives the furthest any bone gets in one picture, m. */
 function furthest<S>(states: Record<string, (t: number) => S>, make: () => { group: Object3D; show: (s: S) => void }, never: (from: string, to: string) => boolean = () => false): { far: number; where: string } {
   let worst = { far: 0, where: '' };
   for (const from of Object.keys(states)) {
@@ -110,5 +110,21 @@ describe('nobody jumps from one thing to another', () => {
       joy: () => ({ v, a: { ...none, mood: 'cheer' } }), sorrow: () => ({ v, a: { ...none, mood: 'droop' } }),
     }, () => { const f = new Fighter(0); return { group: f.group, show: (s) => f.update(s.v, new Vector3(0, 0, 1), 1 / FPS, s.a) }; }, (from) => MOODS.includes(from)); // the next round begins anew
     expect(far, where).toBeLessThan(0.25); // a stab goes at once
+  });
+
+  it('nor does the hand on the sword turn over at once when the forearm comes in line with it', () => {
+    const v: FighterView = { slot: 0, human: true, pos: { x: 0, y: 0, z: 1 }, way: { x: 0, y: 0, z: -1 }, guard: null, fast: 0, stab: true, stun: 0, hurt: 0, fallen: false, live: false, aimed: true };
+    for (const mood of ['cheer', 'droop'] as const) {
+      const f = new Fighter(0);
+      const hand = f.group.getObjectByName('handR')!;
+      const was = new Quaternion();
+      let most = 0;
+      for (let i = 0; i < 90; i++) {
+        was.copy(hand.quaternion);
+        f.update(v, new Vector3(0, 0, 1), 1 / FPS, { mood: i < 45 ? null : mood, edge: 0, wet: false });
+        if (i > 1) most = Math.max(most, hand.quaternion.angleTo(was));
+      }
+      expect(most, mood).toBeLessThan(0.7);
+    }
   });
 });

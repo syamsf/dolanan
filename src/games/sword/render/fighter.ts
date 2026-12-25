@@ -1,8 +1,10 @@
 import { Group, Object3D, Quaternion, Vector3 } from 'three';
 import { BODY } from '../../../core/render/person/bones.ts';
-import { alive, between, Change, STAND, type Channels, type Part } from '../../../core/render/person/channels.ts';
-import { mix } from '../../../core/render/person/clay.ts';
-import { moodPose } from '../../../core/render/person/moods.ts';
+import { busy, glad, sad } from '../../../core/render/person/acts.ts';
+import { alive, STAND, type Channels, type Part } from '../../../core/render/person/channels.ts';
+import { mix, smooth } from '../../../core/render/person/clay.ts';
+import { Feet } from '../../../core/render/person/feet.ts';
+import { Flow } from '../../../core/render/person/flow.ts';
 import { Mover } from '../../../core/render/person/mover.ts';
 import { Person } from '../../../core/render/person/person.ts';
 import { TEAM_COLORS, type Mood } from '../../../core/render/player.ts';
@@ -11,7 +13,7 @@ import { foamSword, Trail } from './blade.ts';
 
 /** How fast the drawn sword gets to where it is: holding it, and in a swing. */
 const FOLLOW = { hold: 15, swing: 60 } as const;
-/** From one pose to the next, per second: into a stumble at once, out of it slower. */
+/** How fast the sword goes up for joy, or down, per second. */
 const RATE = 14;
 /** The left hand holds the sword this much nearer to its end, m. */
 const SECOND = 0.115;
@@ -37,11 +39,16 @@ export class Fighter {
   private readonly blade = new Vector3(0, 0.4, -0.9);
   /** Where the sword points when nobody fights with it. */
   private readonly along = new Vector3(0, 0.4, -0.9);
-  private now = pose(GUARD);
-  private readonly change = new Change();
+  private readonly flow = new Flow(pose(GUARD));
+  private readonly feet = new Feet();
   private time: number;
+  private mood: Mood | null = null;
   private moodAge = 0;
   private stab = 0;
+  /** How much of a step they are into a hard cut, 0..1. */
+  private lunge = 0;
+  /** How far the body gives way to a blow, and how fast: it springs back. */
+  private give = { at: 0, speed: 0 };
   /** How much of a fall can be seen: turning over, 0..1. */
   private tumble = 0;
   /** How surely the sword is held again after a cheer or a fall, 0..1. */
@@ -66,17 +73,30 @@ export class Fighter {
   reset(): void {
     this.trail.reset();
     this.mover.reset();
-    this.now = pose(GUARD);
-    this.tumble = this.stab = 0;
+    this.flow.put(pose(GUARD));
+    this.feet.reset();
+    this.give = { at: 0, speed: 0 };
+    this.tumble = this.stab = this.lunge = this.moodAge = 0;
     this.firm = 1;
+    this.mood = null;
     this.blade.set(0, 0.4, -0.9).normalize();
     this.along.copy(this.blade);
   }
 
+  /** Swords met, or one got through: the body gives way, though the sword is where the hand has it. */
+  jolt(strength: number): void { this.give.speed += 7 * strength; }
+
   update(v: FighterView, at: Vector3, dt: number, { mood, edge, wet }: Around): void {
     this.time += dt;
-    this.moodAge = mood ? this.moodAge + dt : 0;
+    this.moodAge = mood && mood === this.mood ? this.moodAge + dt : 0;
+    this.mood = mood;
     this.stab = mix(this.stab, v.stab ? 1 : 0, ease(v.stab ? 40 : 12, dt));
+    this.lunge = mix(this.lunge, v.fast > 0.35 && !v.stab ? 1 : 0, ease(v.fast > 0.35 ? 16 : 3, dt));
+    const n = Math.max(1, Math.ceil(dt * 240));
+    for (let i = 0; i < n; i++) {
+      this.give.speed += (-190 * this.give.at - 17 * this.give.speed) * (dt / n);
+      this.give.at += this.give.speed * (dt / n);
+    }
     // A hand is smooth by itself, and anything more would only be late.
     this.blade.lerp(new Vector3(v.way.x, v.way.y, v.way.z).normalize(), v.live ? 1 : ease(v.fast > 0 || v.stab ? FOLLOW.swing : FOLLOW.hold, dt));
     if (this.blade.lengthSq() < 1e-4) this.blade.set(0, 0, -1);
@@ -88,9 +108,9 @@ export class Fighter {
 
     const loose = mood !== null || v.fallen; // no longer holding the sword before them
     const dizzy = v.stun > 0 ? Math.sin(this.time * 14) * 0.16 * Math.min(1, v.stun * 2) : 0;
-    const rest = falling ? this.fall() : wet ? this.swim() : mood ? moodPose(mood, this.moodAge) : this.guard(blade, v, edge, dizzy);
-    this.now = between(this.now, pose({ ...(loose ? {} : GUARD), ...rest }), this.change.step(falling ? 'fall' : wet ? 'wet' : mood, RATE, dt));
-    const p = alive(this.now, this.time, loose ? 0 : 0.12, this.person.slot);
+    const rest = falling ? this.fall() : wet ? this.swim() : mood === 'cheer' ? glad(this.person.slot, this.moodAge, this.mover.still) : mood ? busy(sad(this.person.slot, this.moodAge, this.mover.still), 'R', {}) : this.guard(blade, v, edge, dizzy);
+    const goal = pose({ ...(loose ? {} : GUARD), ...rest });
+    const p = alive(mood && !v.fallen ? this.flow.act(goal, this.moodAge, dt) : this.flow.step(goal, dt), this.time, loose ? 0 : 0.12, this.person.slot);
     if (!loose) { // both hands go where the sword wants them, at once
       Object.assign(p, HANDS);
       p.rx = 0.2 + blade.x * 0.24;
@@ -101,7 +121,15 @@ export class Fighter {
     this.along.lerp(loose ? (mood === 'droop' ? DOWN : UP) : blade, loose ? ease(RATE, dt) : this.firm);
     const along = this.along.clone().normalize();
 
-    const { mover, person, sword } = this;
+    const { mover, person, sword, group } = this;
+    const { at: give } = this.give;
+    p.cbend -= 0.26 * give;
+    p.nbend += 0.35 * give;
+    p.hz -= 0.05 * give;
+    p.hy -= 0.2 * Math.abs(give);
+    const place = { x: group.position.x, z: group.position.z, turn: group.rotation.y, tall: person.who.tall };
+    if (v.fallen) this.feet.follow(p, place, dt);
+    else this.feet.step(p, place, dt);
     mover.trunk(p);
     const right = new Vector3(p.rx, p.ry, p.rz);
     mover.limbs(p, dt, {
@@ -122,7 +150,7 @@ export class Fighter {
       cyaw: 0.1 - blade.x * 0.45 + dizzy - this.stab * 0.3, hyaw: 0.16 - blade.x * 0.2 - this.stab * 0.15,
       cbend: 0.16 - blade.z * 0.08 + this.stab * 0.22 - v.hurt * 1.6 - edge * 0.12, hbend: this.stab * 0.1 - v.hurt * 0.5,
       ctilt: -blade.x * 0.08 + dizzy + teeter, htilt: 0.4 * (dizzy + teeter), nyaw: -0.1 + blade.x * 0.3 + dizzy * 1.5,
-      hy: -0.075 - this.stab * 0.05, hz: -0.1 * this.stab, Rz: -0.2 - this.stab * 0.2,
+      hy: -0.075 - this.stab * 0.05 - this.lunge * 0.035 - 0.07 * smooth(0, 0.4, v.stun), hz: -0.1 * this.stab - 0.06 * this.lunge, Rz: -0.2 - this.stab * 0.2 - this.lunge * 0.13,
       ...(hurt ? { focus: 0, sad: 0.6, smile: -0.5, open: 0.4, brow: 0.6, eye: 0.7 } : edge > 0.3 ? { focus: 0, brow: 1, open: 0.45, smile: -0.2, eye: 1.1 } : v.fast > 0 || v.stab ? { focus: 1, open: 0.5 } : {}),
     };
   }

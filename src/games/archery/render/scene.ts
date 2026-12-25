@@ -89,7 +89,7 @@ class ArcheryScene implements OwnScene {
     const turn = `${v.slot} ${v.target} ${v.arrow}`;
     if (turn !== this.turn) {
       this.turn = turn;
-      this.archers[v.slot]!.reset();
+      this.archers[v.slot]!.come();
     }
     this.loosed = v.phase === 'fly' ? v.t : v.phase === 'show' && this.loosed !== null ? this.loosed + dt : null;
     this.moveArchers(v, dt);
@@ -106,6 +106,7 @@ class ArcheryScene implements OwnScene {
   private moveArchers(v: ArcheryView, dt: number): void {
     const n = v.slots.length;
     const at = v.slots.indexOf(v.slot);
+    const look = v.phase === 'over' ? null : v.phase === 'aim' ? HEAD : new Vector3(v.centre.x, v.centre.y, v.centre.z);
     this.archers.forEach((a, slot) => {
       const place = v.slots.indexOf(slot);
       a.group.visible = place >= 0;
@@ -118,7 +119,7 @@ class ArcheryScene implements OwnScene {
         a.wait(x, z, y);
       }
       const turn = slot === v.slot && v.phase !== 'over';
-      a.update(dt, turn ? { aim: v.aim, pull: v.pull, loosed: this.loosed, mood: null, turn, golden: v.golden } : { aim: v.aim, pull: null, loosed: null, mood, turn });
+      a.update(dt, turn ? { aim: v.aim, pull: v.pull, loosed: this.loosed, mood: null, turn, golden: v.golden } : { aim: v.aim, pull: null, loosed: null, mood, turn, look });
     });
   }
 
@@ -208,6 +209,7 @@ class ArcheryScene implements OwnScene {
   cut(): void {
     this.clock = 0;
     this.lens.cut();
+    for (const a of this.archers) a.reset();
     this.turn = this.struck = '';
     this.drawn = { turn: '', slot: -1, target: -1 };
     this.loosed = null;

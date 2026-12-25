@@ -20,9 +20,11 @@ export const HOLDING: Part = {
 export const THROW = track({ ...HOLDING, smile: 0.2 }, [
   [0, { ...HOLDING, focus: 0.5, smile: 0.1, low: 0.2 }],
   [0.1, { hy: -0.03, cbend: 0.13, hyaw: 0, cyaw: 0, focus: 0.6, lx: -0.055, ly: 1.15, lz: -0.27 }],
-  [0.45, { hy: -0.05, cbend: 0.24, hbend: 0.12, hyaw: -0.06, cyaw: -0.1, lx: -0.3, ly: 1.12, lz: -0.3, nbend: -0.16 }],
+  [0.24, { hy: -0.09 }],
+  [0.45, { hy: -0.1, cbend: 0.24, hbend: 0.12, hyaw: -0.06, cyaw: -0.1, lx: -0.3, ly: 1.12, lz: -0.3, nbend: -0.16 }],
+  [0.7, { hy: -0.14 }], // low enough for the longest step of the shortest legs
   // the ball is up behind: the chest open, the free arm out
-  [0.84, { hy: -0.13, cbend: 0.48, hbend: 0.26, hyaw: -0.24, cyaw: -0.42, ctilt: -0.06, lx: -0.52, ly: 1.26, lz: -0.2, lex: -0.4, ley: -0.6, lez: 0.6, lg: 0.05, nbend: -0.38, nyaw: 0.36, focus: 0.8, smile: 0 }],
+  [0.84, { hy: -0.155, cbend: 0.48, hbend: 0.26, hyaw: -0.24, cyaw: -0.42, ctilt: -0.06, lx: -0.52, ly: 1.26, lz: -0.2, lex: -0.4, ley: -0.6, lez: 0.6, lg: 0.05, nbend: -0.38, nyaw: 0.36, focus: 0.8, smile: 0 }],
   [RELEASE, { hy: -0.4, cbend: 1.02, hbend: 0.52, hyaw: -0.05, cyaw: -0.02, ctilt: -0.3, htilt: -0.04, lx: -0.6, ly: 1.3, lz: 0.1, lg: 0, nbend: -0.58, nyaw: 0.02, focus: 0.8, open: 0.1, rg: 0.2 }],
   [1.35, { hy: -0.27, cbend: 0.56, hbend: 0.32, hyaw: 0.12, cyaw: 0.26, ctilt: -0.12, lx: -0.6, ly: 1.28, lz: 0.16, nbend: -0.46, nyaw: -0.2, rg: 0.12, focus: 0.3 }],
   [1.75, { hy: -0.225, cbend: 0.36, hbend: 0.2, hyaw: 0.14, cyaw: 0.3, ctilt: -0.08, lx: -0.58, ly: 1.24, lz: 0.1, nbend: -0.3, nyaw: -0.26, rg: 0.35, focus: 0, brow: 0.7, open: 0.15, smile: 0.3 }],
@@ -50,7 +52,7 @@ const STEPS: readonly { foot: 0 | 1; from: number; to: number; z: number; x: num
 interface Step { x: number; z: number; y: number; turn: number; heel: number }
 
 /** `t` s into the throw: the hips' place, m before the line, and the feet from there. */
-export function stepsAt(t: number): { z: number; feet: Part } {
+export function stepsAt(t: number): { z: number; feet: Record<'Rx' | 'Rz' | 'Ry' | 'Rw' | 'Rh' | 'Lx' | 'Lz' | 'Ly' | 'Lw' | 'Lh', number> } {
   const k = clamp(t / RELEASE, 0, 1);
   const z = mix(HIPS.start, HIPS.release, clamp((k - 0.04) / 0.96, 0, 1) ** 1.12) - HIPS.slide * smooth(RELEASE, RELEASE + 0.4, t);
   const [r, l] = [0.11, -0.11].map((x): Step => ({ x, z: HIPS.start, y: 0, turn: x > 0 ? -0.05 : 0.06, heel: 0 })) as [Step, Step];
