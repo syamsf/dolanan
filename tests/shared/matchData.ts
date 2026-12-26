@@ -16,8 +16,8 @@ export const head = (over: Partial<MatchHead> = {}): MatchHead => ({
 export const record = (no = 1): PointRecord => ({
   point: { no, server_slot: 0, winner_team: 0, reason: 'in', last_slot: 0, hits: 1, seconds: 1.8, score_after: `${no}-0` },
   shots: [
-    { no: 1, slot: 0, by_ai: false, serve: true, at_s: 3.2, faced: null, faced_kind: null, time_s: null, run_m: null, height_m: null, warned: false, outcome: 'hit', timing_ms: null, power: 0.7, side: 'fore', tip_deg: 12, point_deg: -4.5, drop_button: false, delay_ms: 31, early_swings: 0, extra_swings: 0, shot: 'serveLong', kind: null, quality: 'good', lane: null, target_x: -1.3, target_z: -5.9, landed: 'in', ai: null },
-    { no: 2, slot: 2, by_ai: true, serve: false, at_s: 4.4, faced: 'serveLong', faced_kind: null, time_s: 1.2, run_m: 2.4, height_m: 1.9, warned: false, outcome: 'missed', timing_ms: null, power: null, side: null, tip_deg: null, point_deg: null, drop_button: false, delay_ms: null, early_swings: 0, extra_swings: 0, shot: null, kind: null, quality: null, lane: null, target_x: null, target_z: null, landed: null, ai: { timing_ms: 80, shot: 'clear', fooled: false } },
+    { no: 1, slot: 0, by_ai: false, serve: true, at_s: 3.2, faced: null, faced_kind: null, time_s: null, run_m: null, height_m: null, warned: false, outcome: 'hit', timing_ms: null, power: 0.7, side: 'fore', tip_deg: 12, point_deg: -4.5, drop_button: false, delay_ms: 31, head_deg: 101.5, way_deg: 12, steer: -0.4, early_swings: 0, extra_swings: 0, shot: 'serveLong', kind: null, quality: 'good', lane: null, target_x: -1.3, target_z: -5.9, landed: 'in', ai: null },
+    { no: 2, slot: 2, by_ai: true, serve: false, at_s: 4.4, faced: 'serveLong', faced_kind: null, time_s: 1.2, run_m: 2.4, height_m: 1.9, warned: false, outcome: 'missed', timing_ms: null, power: null, side: null, tip_deg: null, point_deg: null, drop_button: false, delay_ms: null, head_deg: null, way_deg: null, steer: null, early_swings: 0, extra_swings: 0, shot: null, kind: null, quality: null, lane: null, target_x: null, target_z: null, landed: null, ai: { timing_ms: 80, shot: 'clear', fooled: false } },
   ],
 });
 

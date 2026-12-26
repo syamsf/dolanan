@@ -44,6 +44,7 @@ ${columns(SHOT)},
   PRIMARY KEY (match_id, point_no, no),
   FOREIGN KEY (match_id, point_no) REFERENCES points ON DELETE CASCADE
 );
+ALTER TABLE shots ADD COLUMN IF NOT EXISTS head_deg double precision, ADD COLUMN IF NOT EXISTS way_deg double precision, ADD COLUMN IF NOT EXISTS steer double precision;
 -- No view may be made on this one with player_matches: an older version of the game drops and remakes that, which would then fail.
 CREATE TABLE IF NOT EXISTS throws (
   match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,

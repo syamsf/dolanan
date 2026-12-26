@@ -172,6 +172,32 @@ class MotionPipelineTest {
         assertEquals(withDbg.point!!, plain.point!!, 1e-9) // sent in matches too, not only in calibration
     }
 
+    /** A swing with the phone held level, turning about the world's up: to the left with [rate] deg/s above 0. */
+    private fun levelSwing(rate: Double, turnedOver: Boolean): PhoneMsg.Swing {
+        val p = MotionPipeline(CAL, leftHanded = { false }) // nobody ever held the phone still: there is no forward
+        // Its screen up or, turned over about its length, down: the same turn in the room is the other way round for it.
+        val start = if (turnedOver) Quat(0.0, 0.0, 1.0, 0.0) else Quat(1.0, 0.0, 0.0, 0.0)
+        var q = start
+        val out = (0..400 step 10).flatMap { t ->
+            val w = if (t in 100..200) rate else 0.0
+            val own = Vec3(0.0, 0.0, if (turnedOver) -w else w)
+            val s = mk(t.toDouble(), own, 1.0, UP)
+            q = integrateGyro(q, s, 10.0)
+            p.push(s.copy(rot = q), null)
+        }
+        return out.filterIsInstance<PhoneMsg.Swing>().single()
+    }
+
+    @Test fun headingsNeedNoForwardAndDoNotMindWhichSideIsInFront() {
+        for (turnedOver in listOf(false, true)) {
+            val left = levelSwing(800.0, turnedOver)
+            val right = levelSwing(-800.0, turnedOver)
+            assertEquals(null, left.point)
+            assertEquals(-90.0, wrapDeg(left.way!! - left.head!!), 10.0) // the tip goes round to the left: a forehand
+            assertEquals(90.0, wrapDeg(right.way!! - right.head!!), 10.0)
+        }
+    }
+
     @Test fun debugEmitsOneSwingFollowWithSwingT() {
         val out = debugRun(true)
         val swing = out.filterIsInstance<PhoneMsg.Swing>().single()

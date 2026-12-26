@@ -29,6 +29,7 @@ browser on the laptop. It is plain http, so there is no certificate warning.
 Press Start on the title screen to reach the lobby:
 
 - **QR code and room code.** Players join by scanning the code (see Phones below).
+- **How to hold your phone.** Small moving pictures for the chosen game, on a window at least 1180 pixels wide.
 - **Game.** Tennis, Badminton, Bowling, Archery or Sword duel. The court behind the lobby changes with your pick.
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
@@ -183,6 +184,7 @@ in Versus, and a fall is seen from the side in both halves.
   your aim centred. Keyboard players and older app versions still aim by timing. After the
   phone sleeps or a match ends, hold it still with the screen facing the TV for a moment before
   the first shot.
+- **Either side can hit the ball.** With app 1.9 or later the screen or the back may be in front, as on a real racket.
 - **Tilt picks the shot type.** Tilt the screen up for a lob, down for a slice. Held level, a
   gentle swing is a flat shot and a hard swing is topspin.
 - **Off balance.** A long run without perfect timing gives a short, weak lob. When the rival is off
@@ -200,8 +202,9 @@ in Versus, and a fall is seen from the side in both halves.
   overhead. On the keyboard, hold **D**. From high up it can fool the rival into starting late.
 - **Off balance.** A long run without perfect timing gives a weak, high shot. When the rival is
   off balance you see "Chance! Smash it". Perfect timing always saves you.
-- **Direction comes from your timing.** Early goes cross-court, late goes down the line. Screen
-  direction and tilt are not used.
+- **Point the racket to aim** (app 1.9 or later). Where the racket points as you hit decides left or right, also for
+  serves, smashes and drops. The first three swings of a match go straight: the game learns where straight ahead is for
+  you. From the keyboard or an older app your timing decides: early goes cross-court, late down the line.
 - **Serve.** Just swing: there is no toss.
 
 ### Bowling
@@ -399,10 +402,10 @@ Pick one:
 
 ### Play
 
-1. **Calibrate.** The first time, the Setup screen asks you to hold the phone still like a
-   racket with the screen facing the TV. Turn the screen toward the TV and keep still: the phone
-   buzzes once the hold is captured. Then swing a forehand. If it says "Didn't catch that",
-   swing a bit harder.
+1. **Calibrate.** The first time, the Setup screen shows three steps, each with a moving picture.
+   Hold the phone upright with the screen facing the TV and keep still until it buzzes. Take your grip,
+   the bottom end as the handle and the top edge as the racket's head, and keep still until it buzzes
+   again. Then swing a forehand. If it says "Didn't catch that", swing a bit harder.
    While waiting for a match you can tap **Recalibrate**.
 2. **Pick a team** with the Team A and Team B buttons on the waiting screen.
 3. **Swing** to hit the ball. Each ball gets one judged swing.

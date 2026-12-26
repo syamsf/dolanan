@@ -74,11 +74,17 @@ export function pickShot(tip: number | undefined, power: number, contactY: numbe
   return shotFor(hitZone(tip, contactY), power, contactY);
 }
 
+/** The widest shots land so far inside the sideline, m. */
+const EDGE = 0.4;
+
 /** Timing sets the lateral aim as in tennis: early cross-court, late down the line. */
 export function dirX(dt: number, hitX: number, team: 0 | 1, halfWidth: number): number {
   const s = Math.abs(hitX) < 0.5 ? (team === 0 ? 1 : -1) : Math.sign(hitX);
-  return s * clamp(dt / 0.15, -1, 1) * (halfWidth - 0.4);
+  return s * clamp(dt / 0.15, -1, 1) * (halfWidth - EDGE);
 }
+
+/** Where `steer` (-1 the hitter's left, 1 their right) sends it, up to `wide` from the middle. */
+export const steerX = (steer: number, team: 0 | 1, wide: number): number => (team === 0 ? 1 : -1) * clamp(steer, -1, 1) * wide;
 
 /** `dt`: swing time − ideal contact, s. */
 export function qualityOf(dt: number): BQuality {
@@ -94,6 +100,8 @@ export interface ShotInput {
   hitPos: Vec3;
   team: 0 | 1;
   mode: BadmintonMode;
+  /** Where the player sends it, -1 their left to 1 their right; absent = the timing says. */
+  steer?: number;
   /** Chosen by the caller (AI or serve): skips pickShot. */
   shot?: BShot;
 }
@@ -111,7 +119,7 @@ export function resolveShot(input: ShotInput, rng: Rng): ShotResult | null {
 
   const shot = input.shot ?? pickShot(input.tip, input.power, input.hitPos.y);
   const halfWidth = input.mode === 'singles' ? BCOURT.singlesHalfWidth : BCOURT.doublesHalfWidth;
-  let x = dirX(input.dt, input.hitPos.x, input.team, halfWidth);
+  let x = input.steer === undefined ? dirX(input.dt, input.hitPos.x, input.team, halfWidth) : steerX(input.steer, input.team, halfWidth - EDGE);
   let stray = 0;
   if (quality === 'weak') {
     x += gaussian(rng) * 0.8;

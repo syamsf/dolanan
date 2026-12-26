@@ -113,6 +113,12 @@ export const tennisRules: GameRules = {
   lengthTitle: 'Games',
   serve: 'toss',
   soloPair: true,
+  guide: [
+    { clip: 'still', text: 'To set up: hold it upright and still, its screen to this screen, until it buzzes. Then do what it says.' },
+    { clip: 'grip', text: 'The bottom end is the handle. The top edge, by the camera, is the racket\u2019s head.' },
+    { clip: 'sides', text: 'A racket has two sides: the screen or the back may face the ball.' },
+    { clip: 'forehand', text: 'Swing as the ball reaches you. The side that hits it faces where it will go.' },
+  ],
   calibration: tennisCalibration,
   createMatch: tennisMatch,
   blend: blendTennis as SceneBlend,

@@ -22,6 +22,9 @@ export const swordRules: GameRules = {
   sword: true,
   two: true,
   keys: 'arrows hold the sword (two together for a slant), Space swings along it, S stabs',
+  guide: [
+    { clip: 'sword', text: 'Hold it like the handle of a sword: the top end is the blade. Point it at the other one and hold still, then swing to hit.' },
+  ],
   createMatch: (c) => new SwordMatch(c),
   blend: blendSword as SceneBlend,
   // The strength of a hit too: with another scale the levels are not as hard as they were.

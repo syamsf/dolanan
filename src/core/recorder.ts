@@ -7,7 +7,7 @@ const ms = (sec: number): number => round(sec * 1000, 0);
 /** Swings at nothing kept for one point. */
 const MAX_STRAYS = 100;
 
-const NO_SWING = { timing_ms: null, power: null, side: null, tip_deg: null, point_deg: null, drop_button: false, delay_ms: null };
+const NO_SWING = { timing_ms: null, power: null, side: null, tip_deg: null, point_deg: null, drop_button: false, delay_ms: null, head_deg: null, way_deg: null, steer: null };
 
 /** Turns what a match reports into rows, one point at a time. */
 export class MatchRecorder extends Tally implements MatchLog {
@@ -33,8 +33,8 @@ export class MatchRecorder extends Tally implements MatchLog {
     const row = this.add(f.slot, f.ai, f.at);
     if (same?.row.slot === f.slot) {
       // Swings so far came before the ball's new arrival, also one that had counted.
-      const { early_swings, warned, timing_ms, power, side, tip_deg, point_deg, drop_button, delay_ms } = same.row;
-      Object.assign(row, { early_swings: early_swings + (same.counted ? 1 : 0), warned, timing_ms, power, side, tip_deg, point_deg, drop_button, delay_ms });
+      const { early_swings, warned, timing_ms, power, side, tip_deg, point_deg, drop_button, delay_ms, head_deg, way_deg, steer } = same.row;
+      Object.assign(row, { early_swings: early_swings + (same.counted ? 1 : 0), warned, timing_ms, power, side, tip_deg, point_deg, drop_button, delay_ms, head_deg, way_deg, steer });
     }
     row.faced = this.last?.shot ?? null;
     row.faced_kind = this.last?.kind ?? null;
@@ -210,6 +210,9 @@ function describe(row: ShotRow, s: SwingFacts, timing: number | null): void {
   row.side = s.side;
   row.tip_deg = s.tip === undefined ? null : round(s.tip, 1);
   row.point_deg = s.point === undefined ? null : round(s.point, 1);
+  row.head_deg = s.head === undefined ? null : round(s.head, 1);
+  row.way_deg = s.way === undefined ? null : round(s.way, 1);
+  row.steer = s.steer === undefined ? null : round(s.steer, 2);
   row.drop_button = s.drop === true;
   row.delay_ms = ms(s.ageSec);
   row.lane = s.lane ?? null;

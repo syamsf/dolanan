@@ -3,6 +3,7 @@ import type { Lane } from './aim.ts';
 import type { View } from './follow.ts';
 import type { Object3D } from 'three';
 import type { Calibration } from './calibration.ts';
+import type { GuideStep } from './guide/clips.ts';
 import type { MatchLog } from './matchlog.ts';
 import type { SceneBlend } from './online/blend.ts';
 import type { Reach } from './reach.ts';
@@ -48,8 +49,10 @@ export type CourtInput =
     lane?: Lane;
     /** The player asked for a drop shot (the button on the phone). */
     drop?: boolean;
-    /** Where the racket pointed, degrees from forward; for the record only (`lane` is what counts). */
-    point?: number;
+    /** Where the player sends it, from -1, their left, to 1, their right (core/steer.ts); absent = aim by timing. */
+    steer?: number;
+    /** What the phone said of the direction, degrees; for the record only (`lane` and `steer` are what count). */
+    point?: number; head?: number; way?: number;
   }
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
 
@@ -313,6 +316,8 @@ export interface Game {
   colors?: readonly string[];
   /** How to play it from the keyboard, for the lobby. */
   keys?: string;
+  /** How to hold the phone, in moving pictures, for the lobby. */
+  guide?: readonly GuideStep[];
   /** Guided calibration for this game, if it has one. */
   calibration?: Calibration;
 }

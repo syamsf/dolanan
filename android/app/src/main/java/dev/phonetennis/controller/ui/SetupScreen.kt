@@ -12,20 +12,22 @@ import dev.phonetennis.controller.AppViewModel
 @Composable
 fun SetupScreen(vm: AppViewModel) {
     val p by vm.setup.collectAsState()
+    val left by vm.leftHanded.collectAsState()
     Screen {
         Text(
             when {
-                p.holding -> "Hold still like a racket, screen facing the TV"
+                p.holding -> "Hold it upright, screen facing the TV"
                 !p.armed -> "Get into your grip and pause"
                 else -> "Now swing a forehand"
             },
             style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
         )
+        GuidePicture(if (p.holding) "still" else if (!p.armed) "grip" else "forehand", mirrored = left)
         Text(
             when {
-                p.holding -> "Turn the screen to face the TV and hold still. The phone buzzes when it's done."
-                !p.armed -> "Hold the phone the way you play and keep still. It buzzes again when it's ready."
-                else -> "Swing it like you're hitting the ball"
+                p.holding -> "Keep still until it buzzes. Then take your grip like a racket, keep still until it buzzes again, and swing a forehand."
+                !p.armed -> "The bottom end is the handle, the top edge is the racket's head. Either side may face forward. Keep still until it buzzes again."
+                else -> "Swing it like you're hitting the ball. The bottom end is the handle; either side may face forward."
             },
             textAlign = TextAlign.Center,
         )

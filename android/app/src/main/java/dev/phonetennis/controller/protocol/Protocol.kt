@@ -64,6 +64,12 @@ sealed interface PhoneMsg {
         val point: Double? = null,
         /** The drop-shot button was held; null when not. */
         val drop: Boolean? = null,
+        /**
+         * Compass headings at contact, degrees, + = to the right, only good for comparing swings: where the racket points,
+         * and where its tip travels. The laptop finds out by itself where straight ahead is.
+         */
+        val head: Double? = null,
+        val way: Double? = null,
     ) : PhoneMsg
 
     @Serializable @SerialName("swingFollow")
@@ -133,7 +139,8 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
         is PhoneMsg.Join -> ROOM.matches(m.room.trim().uppercase()) && CLIENT_ID.matches(m.clientId)
         is PhoneMsg.Swing -> m.power in 0.0..1.0 && m.side in SIDES && m.shot in SHOTS &&
             (m.aim == null || m.aim in -90.0..90.0) && (m.tip == null || m.tip in -90.0..90.0) &&
-            (m.point == null || m.point in -180.0..180.0)
+            (m.point == null || m.point in -180.0..180.0) &&
+            (m.head == null || m.head in -180.0..180.0) && (m.way == null || m.way in -180.0..180.0)
         is PhoneMsg.PickTeam -> m.team == 0 || m.team == 1
         is PhoneMsg.Felt -> m.felt in FELT
         is PhoneMsg.Aim -> m.move in WAYS && m.turn in WAYS

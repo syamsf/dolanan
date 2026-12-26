@@ -2,10 +2,13 @@ import { ClockSync } from './clock.ts';
 
 /** Round trips kept for the latency dot: their median rides out single jittery samples. */
 const RTT_SAMPLES = 5;
+const AGE_SAMPLES = 10;
 
 interface PhoneClock {
   sync: ClockSync;
   rtts: number[];
+  /** How long the last swings were on their way, s. */
+  ages: number[];
   /** What `phoneTime` goes by: how far the phone's clock is ahead, and when that was last looked at. */
   even: { ahead: number; at: number } | null;
 }
@@ -19,7 +22,7 @@ export class PhoneClocks {
 
   /** Start fresh for a (re)joining phone: a reloaded page has a new clock origin. */
   reset(clientId: string): void {
-    this.clocks.set(clientId, { sync: new ClockSync(), rtts: [], even: null });
+    this.clocks.set(clientId, { sync: new ClockSync(), rtts: [], ages: [], even: null });
   }
 
   remove(clientId: string): void {
@@ -45,6 +48,18 @@ export class PhoneClocks {
     const s = [...r].sort((a, b) => a - b);
     const mid = s.length >> 1;
     return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  }
+
+  /** A swing of theirs came, `ageSec` after it was made. */
+  swung(clientId: string, ageSec: number): void {
+    const ages = this.clocks.get(clientId)?.ages;
+    if (ages && ages.push(ageSec) > AGE_SAMPLES) ages.shift();
+  }
+
+  /** How long their slow swings take lately, s: the second longest of the last ones, as one alone may be chance. */
+  slow(clientId: string): number {
+    const ages = this.clocks.get(clientId)?.ages ?? [];
+    return [...ages].sort((a, b) => b - a)[1] ?? 0;
   }
 
   /** Seconds since phone time `t` happened, judged on the host clock (0 without a clock estimate). */

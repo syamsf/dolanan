@@ -11,7 +11,9 @@ import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPho
 import {
   aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
+import type { GuideStep } from '../core/guide/clips.ts';
 import { GAMES } from '../games/index.ts';
+import { whenFresh } from './fresh.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
 import { MatchSaver, matchId } from './matchSaver.ts';
 import { Blades, hasFought, isNew } from './blades.ts';
@@ -22,6 +24,7 @@ import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX, tabSecret } from '../core/net.ts';
 import type { About } from '../core/online/messages.ts';
 import { near } from '../core/reach.ts';
+import { SwingSense } from '../core/steer.ts';
 import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
@@ -70,6 +73,8 @@ const throws = new ThrowLog('throws');
 const arrows = new ThrowLog('arrows');
 /** By phone: what it measures in a sport with a bow, made into an aim. */
 const bowHands = new Map<string, BowHand>();
+/** What is known of each phone's swings in this match. */
+const senses = new Map<string, SwingSense>();
 const blades = new Blades();
 /** The server takes one calibration save in 5 s (SAVE_INTERVAL_MS in server/relay.ts). */
 const BETWEEN_SAVES_MS = 5500;
@@ -81,6 +86,7 @@ let online: OnlineState = { state: 'off' };
 let screenDelay = loadScreenDelay(() => localStorage);
 /** The measurement on screen 'measure'. */
 let measuring: { test: ScreenDelayTest; ui: ReturnType<typeof screenDelayView>; over: boolean } | null = null;
+const NO_GUIDE: readonly GuideStep[] = [];
 let lobbyUi: ReturnType<typeof lobbyView> | null = null;
 const sentState = new Map<string, string>(); // last state JSON sent to each phone
 let pingId = 0;
@@ -115,12 +121,17 @@ const viewsAt = (screen?: string): readonly View[] => (DEMO ? FULL_VIEW : viewsF
 
 function showTitle(): void {
   screen = 'title';
+  let pressed = false;
   show(titleView(() => {
     sfx.unlock();
-    net.connect();
-    net.send({ type: 'host', key: tabSecret('host') });
-    setInterval(pingAll, PING_MS);
-    showLobby();
+    if (pressed) return;
+    pressed = true;
+    void whenFresh(() => {
+      net.connect();
+      net.send({ type: 'host', key: tabSecret('host') });
+      setInterval(pingAll, PING_MS);
+      showLobby();
+    });
   }));
 }
 
@@ -230,7 +241,7 @@ function lobbyModel(): LobbyModel {
   return {
     room: code.room, url: code.url, qr: code.qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
-    games: GAMES.map((g) => ({ id: g.id, name: g.name })), gameId: (picker.loading ?? game).id,
+    games: GAMES.map((g) => ({ id: g.id, name: g.name })), gameId: (picker.loading ?? game).id, guide: (picker.loading ?? game).guide ?? NO_GUIDE,
     lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && way.offered ? { special: { ...game.special, chosen: lobby.special } } : {}),
     bench: lobby.bench().map((p) => p.name),
@@ -270,6 +281,7 @@ function startMatch(): void {
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
   const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special), ...(gentle ? { gentle } : {}) };
   blades.begin(swords, performance.now());
+  senses.clear();
   record = startRecord(cfg);
   play(new MatchSession(game, { ...cfg, ...(record.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   beginMatch();
@@ -517,6 +529,7 @@ function phoneJoined(clientId: string, name: string, app?: string, at?: string):
   if (!isKeyboard(clientId)) {
     clocks.reset(clientId);
     blades.forget(clientId);
+    senses.delete(clientId); // its compass may start anew
     bowHands.delete(clientId); // it may have dropped out in the middle of a pull, also without anyone noticing
     matchInput(clientId, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     ping(clientId);
@@ -584,7 +597,7 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     return;
   }
   if (screen === 'calibrate') {
-    if (msg.type === 'swing') calibrationInput(clientId, (r) => r.swing(calSwing(msg, now)));
+    if (msg.type === 'swing') calibrationInput(clientId, (r) => r.swing(calSwing({ ...msg, side: senseOf(clientId).read(msg).side }, now)));
     else if (msg.type === 'serveReady') calibrationInput(clientId, (r) => r.toss());
     else if (msg.type === 'swingFollow') calibrationInput(clientId, (r) => r.follow(msg.t, msg.follow, msg.tipEnd));
     return;
@@ -600,8 +613,16 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   if (msg.type === 'draw' || msg.type === 'loose') return bowInput(clientId, msg);
   if (msg.type === 'throwTrace') throws.trace(clientId, msg);
   else if (msg.type === 'throw' && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) throws.thrown(clientId, msg, aboutTurn());
-  const input = phoneInput(msg, 't' in msg && msg.t !== undefined ? clocks.ageSec(clientId, msg.t, now) : (clocks.rtt(clientId) ?? 0) / 2000, now, aims.get(game.id, clientId));
+  const ageSec = 't' in msg && msg.t !== undefined ? clocks.ageSec(clientId, msg.t, now) : (clocks.rtt(clientId) ?? 0) / 2000;
+  if (msg.type === 'swing') clocks.swung(clientId, ageSec);
+  const input = phoneInput(msg, ageSec, now, aims.get(game.id, clientId), senseOf(clientId));
   if (input) matchInput(clientId, input);
+}
+
+function senseOf(clientId: string): SwingSense {
+  let s = senses.get(clientId);
+  if (!s) senses.set(clientId, s = new SwingSense());
+  return s;
 }
 
 /** Once a picture, before the match goes on: every bow aims where it does now, not where the last message that came said. */
@@ -803,7 +824,7 @@ const isHere = (slot: number): boolean => !DEMO && session.isHuman(slot) && sits
 function setReaches(note: boolean): void {
   for (const p of lobby.players()) {
     if (p.slot < 0) continue;
-    const reach = p.screen === undefined ? near(screenDelay / 1000) : screens.reach(p.screen, clocks.rtt(p.clientId));
+    const reach = p.screen === undefined ? near(screenDelay / 1000, game.sword ? 0 : clocks.slow(p.clientId)) : screens.reach(p.screen, clocks.rtt(p.clientId));
     session.setReach(p.slot, reach);
     if (note && reach.waits) record?.recorder.seenLate(p.slot, reach.delay * 1000);
   }

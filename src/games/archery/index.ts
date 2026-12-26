@@ -20,6 +20,9 @@ export const archeryRules: GameRules = {
   each: true,
   bow: true,
   keys: 'hold Space to pull the string, arrows to aim, let go to shoot',
+  guide: [
+    { clip: 'bow', text: 'Hold it up like a bow, its back to this screen. Slide the dot down to pull, aim, and lift your finger to shoot.' },
+  ],
   createMatch: (c) => new ArcheryMatch(c),
   blend: blendArchery as SceneBlend,
   tuning: (d) => ({ ai: ARCHERY_AI[d], golden: true, arrow: { speed: FULL_SPEED, gravity: GRAVITY, push: PUSH } }),

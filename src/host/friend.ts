@@ -7,10 +7,12 @@ import type { About, ToScreen } from '../core/online/messages.ts';
 import { Playback } from '../core/online/playback.ts';
 import { loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { friendView, messageView, resultsView, titleView } from '../core/ui.ts';
+import type { GuideStep } from '../core/guide/clips.ts';
 import { GAMES } from '../games/index.ts';
 import type { ServerToScreen } from '../shared/protocol.ts';
 import { attract, Display, show } from './display.ts';
 import { loadFont } from './font.ts';
+import { whenFresh } from './fresh.ts';
 import { JoinCode } from './joinCode.ts';
 
 /** One more screen for a match that runs on another computer: it shows what it is sent, from its own people's side. */
@@ -52,6 +54,7 @@ let screenDelay = loadScreenDelay(() => localStorage);
 const key = params.get('key');
 const code = new JoinCode(lobby, key);
 
+const NO_GUIDE: readonly GuideStep[] = [];
 const lobbyUi = friendView((ms) => {
   screenDelay = screenDelayMs(ms);
   saveScreenDelay(() => localStorage, screenDelay);
@@ -72,9 +75,11 @@ const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('scree
 
 show(titleView(() => {
   display.sfx.unlock();
-  net.connect();
-  setInterval(tell, GOT_MS);
   message('Joining\u2026');
+  void whenFresh(() => {
+    net.connect();
+    setInterval(tell, GOT_MS);
+  });
 }));
 
 function message(text: string): void {
@@ -84,7 +89,7 @@ function message(text: string): void {
 
 function lobby(): void {
   // The address with the key is too long to type: the picture is enough.
-  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], line: about?.line ?? '', screenDelay, lost });
+  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], line: about?.line ?? '', guide: GAMES.find((g) => g.id === about?.game)?.guide ?? NO_GUIDE, screenDelay, lost });
 }
 
 function tell(): void {

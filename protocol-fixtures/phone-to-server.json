@@ -80,6 +80,18 @@
       }
     },
     {
+      "name": "swing with headings",
+      "json": {
+        "type": "swing",
+        "t": 1234.5,
+        "power": 0.8,
+        "side": "fore",
+        "shot": "flat",
+        "head": 101.5,
+        "way": -168.25
+      }
+    },
+    {
       "name": "swing aim edge",
       "json": {
         "type": "swing",

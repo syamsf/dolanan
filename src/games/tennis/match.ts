@@ -20,7 +20,7 @@ import {
 import { isOffBalance, netTarget, OFF_BALANCE, SMASH_POWER, strain, strainFree, weakTarget } from './pressure.ts';
 import type { MatchLog } from '../../core/matchlog.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
-import { near, type Reach } from '../../core/reach.ts';
+import { holdOf, near, type Reach } from '../../core/reach.ts';
 import { ranTo } from '../../core/run.ts';
 import { createScore, gamesLabel, pointLabel, pointWon, serveSide, type Score } from './scoring.ts';
 import { AiServer, placeForServe, TOSS_APEX, tossBall, tossDropped } from './serve.ts';
@@ -389,7 +389,7 @@ export class Match {
   /** When an in-window swing is struck: at the contact, but one that may be a wind-up waits past it for the real swing. It is back-dated to the contact either way. */
   private strikeTime(sw: { slot: number; side: SwingSide; power: number }, o: Latch): number {
     const r = this.reachOf(sw.slot);
-    return o.contactTime + (mayBeWindUp(sw.side, sw.power) ? Math.max(WINDUP_HOLD_S, r.transit) + r.delay : 0);
+    return o.contactTime + (mayBeWindUp(sw.side, sw.power) ? holdOf(r, WINDUP_HOLD_S) + r.delay : 0);
   }
 
   /**
@@ -678,7 +678,7 @@ export class Match {
       if (!mayBeWindUp(side, power)) this.releaseServe(ev);
       return;
     }
-    if (mayBeWindUp(side, power)) this.pendingServe = { swingTime, power, side, until: this.clock + Math.max(WINDUP_HOLD_S, this.reachOf(this.server.slot).transit) };
+    if (mayBeWindUp(side, power)) this.pendingServe = { swingTime, power, side, until: this.clock + holdOf(this.reachOf(this.server.slot), WINDUP_HOLD_S) };
     else this.tryServe(swingTime, power, ev);
   }
 
