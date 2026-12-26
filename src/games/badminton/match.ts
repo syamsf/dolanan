@@ -1,7 +1,8 @@
 import type { ContactView, CourtInput, Difficulty, GameConfig, GameEvent, GameMatch, GameView, HitKind, PlayerInput, Quality } from '../../core/game.ts';
 import type { MatchLog } from '../../core/matchlog.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
-import { near, type Reach } from '../../core/reach.ts';
+import { holdOf, near, type Reach } from '../../core/reach.ts';
+import { Replays } from '../../core/replay.ts';
 import { ranTo } from '../../core/run.ts';
 import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
@@ -20,7 +21,7 @@ import {
 } from './players.ts';
 import { DROPS, isDropSwing, isOffBalance, OFF_BALANCE, strain, weakTarget } from './pressure.ts';
 import { createBScore, rallyWon, receiverSlot, scoreLabel, serveCourt, serverSlot, type BScore } from './scoring.ts';
-import { BHIT, HEIGHT, POWER, resolveShot, qualityOf, solveShuttle, ZONE, type BShot, type ShotResult } from './shots.ts';
+import { BHIT, HEIGHT, POWER, resolveShot, qualityOf, solveShuttle, steerX, ZONE, type BShot, type ShotResult } from './shots.ts';
 import { SHUTTLE, simulateShuttle, stepShuttle, type Shuttle } from './shuttle.ts';
 
 export type BPhase = 'serveWait' | 'rally' | 'pointOver' | 'matchOver';
@@ -44,6 +45,8 @@ const SERVE = {
   height: 1.0,
   /** Most a human serve is back-dated to the phone's swing time. */
   backdateMax: 0.3,
+  /** An aimed serve stays so far inside the lines of its box, m. */
+  inside: 0.4,
 } as const;
 /** A swing misses unless the shuttle is within BMOVE.reach + this (horizontally); humans can't steer, so get more. */
 const REACH_SLACK = { human: 2.0, ai: 1.0 } as const;
@@ -92,6 +95,7 @@ interface HumanSwing {
   side: 'fore' | 'back' | 'auto';
   tip?: number;
   drop: boolean;
+  steer?: number;
 }
 
 /** Shuttle and player positions at sim time `t`. */
@@ -255,11 +259,12 @@ export class BadmintonMatch implements GameMatch {
   /** The shuttle is down at `at`, ruled on at `until` unless the human owner's swing arrives first. */
   private landed: { at: number; until: number; pos: Vec3 } | null = null;
   /** A serve swing that may be a wind-up, held until `until` for the real swing; `at` is when it serves. */
-  private pendingServe: { p: BPlayer; at: number; swingTime: number; power: number; side: 'fore' | 'back' | 'auto'; until: number } | null = null;
+  private pendingServe: { p: BPlayer; at: number; swingTime: number; power: number; side: 'fore' | 'back' | 'auto'; steer?: number; until: number } | null = null;
   /** Owners already told their swing was early for the current shuttle (stray motions repeat). */
   private readonly warnedEarly = new Set<number>();
 
   // point over
+  private readonly replays = new Replays();
   private pointAt = 0;
   private pointTeam: 0 | 1 = 0;
 
@@ -294,14 +299,19 @@ export class BadmintonMatch implements GameMatch {
     };
     const waiting = this.phase === 'serveWait';
     const label = scoreLabel(s);
+    const replay = this.phase === 'pointOver' ? this.replays.view(this.t) : null;
+    // The point counts from the end of its pause, but nobody has to wait through a replay to see it.
+    const { points } = replay ? rallyWon(s, this.pointTeam) : s;
     return {
       phase: this.phase,
+      clock: this.t,
+      replay,
       serveWaitSlot: waiting ? serverSlot(s, this.mode) : null,
       atServeBoundary: waiting,
       paused: this.paused,
       players: players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner, stumble: p.stumble, goal: p.target })),
       scoreLabel: label,
-      hudScore: { games: null, points: [`${s.points[0]}`, `${s.points[1]}`], serving: s.servingTeam },
+      hudScore: { games: null, points: [`${points[0]}`, `${points[1]}`], serving: s.servingTeam },
       resultLabel: `${s.points[0]}\u2013${s.points[1]}`,
       winner: s.winner,
       ball: this.shuttle ? { ...this.shuttle.pos } : null,
@@ -397,7 +407,7 @@ export class BadmintonMatch implements GameMatch {
   /** When an in-window swing is struck: at the contact, but one that may be a wind-up waits past it for the real swing. It is back-dated to the contact either way. */
   private strikeTime(sw: HumanSwing, o: Latch): number {
     const r = this.reachOf(sw.slot);
-    return o.contactTime + (mayBeWindUp(sw.side, sw.power) ? Math.max(WINDUP_HOLD_S, r.transit) + r.delay : 0);
+    return o.contactTime + (mayBeWindUp(sw.side, sw.power) ? holdOf(r, WINDUP_HOLD_S) + r.delay : 0);
   }
 
   /**
@@ -489,6 +499,10 @@ export class BadmintonMatch implements GameMatch {
       }
       return;
     }
+    if (this.phase === 'pointOver' && this.replays.skip(made - this.stood - (waits ? delay : 0))) {
+      if (this.replays.sec === 0) this.finishPoint(ev); // at once: no picture may come between
+      return;
+    }
     const swingTime = made - delay; // the moment they saw and swung at
     const o = this.owner;
     const last = this.lastLatch;
@@ -505,11 +519,15 @@ export class BadmintonMatch implements GameMatch {
       return;
     }
     if (this.phase !== 'rally') {
-      // After the point was ruled: it does not count, but the record says there was a swing.
+      // After the point was ruled: it does not count, but they hear why, and the record says there was a swing.
       if (last?.slot === slot) {
         const off = swingTime - last.contactTime;
         const how = this.attempted.has(slot) ? 'extra' : off < -BHIT.window ? 'early' : off <= BHIT.window ? 'lag' : 'late';
         this.log?.swung(slot, how, off, i, this.t);
+        if (how === 'lag' || how === 'late') {
+          this.attempted.add(slot);
+          ev.push({ type: 'swingMissed', slot, why: how });
+        }
       }
       return;
     }
@@ -530,7 +548,7 @@ export class BadmintonMatch implements GameMatch {
       const held = this.pendingHuman;
       if (held?.slot === slot && supersedes({ ms: held.dt * 1000, side: held.side, power: held.power }, { ms: dt * 1000, side: i.side, power: i.power })) {
         this.log?.swung(slot, 'counted', dt, i, this.t);
-        this.pendingHuman = { slot, dt, power: i.power, side: i.side, tip: i.tip, drop: i.drop === true };
+        this.pendingHuman = { slot, dt, power: i.power, side: i.side, tip: i.tip, drop: i.drop === true, steer: i.steer };
       } else this.log?.swung(slot, 'extra', null, i, this.t);
       return;
     }
@@ -542,7 +560,7 @@ export class BadmintonMatch implements GameMatch {
     }
     this.log?.swung(slot, 'counted', dt, i, this.t);
     this.swingAt.set(slot, this.t);
-    const swing: HumanSwing = { slot, dt, power: i.power, side: i.side, tip: i.tip, drop: i.drop === true };
+    const swing: HumanSwing = { slot, dt, power: i.power, side: i.side, tip: i.tip, drop: i.drop === true, steer: i.steer };
     if (o.contactTime <= this.t && !this.holds(swing, o)) this.humanHit(swing, ev);
     else this.pendingHuman = swing; // early: struck when the shuttle gets there
   }
@@ -559,7 +577,7 @@ export class BadmintonMatch implements GameMatch {
     if (!o || o.slot !== sw.slot || !p || this.isAi(sw.slot)) return;
     const at = this.stateAt(o.contactTime);
     const shot = isDropSwing(sw.drop, sw.power, at.shuttle.pos.y) ? 'drop' : undefined;
-    this.strike(p, at, sw.dt, sw.power, sw.tip, shot, REACH_SLACK.human, ev);
+    this.strike(p, at, sw.dt, sw.power, sw.tip, shot, REACH_SLACK.human, ev, sw.steer);
   }
 
   private substep(ev: GameEvent[]): void {
@@ -582,14 +600,14 @@ export class BadmintonMatch implements GameMatch {
           this.humanHit(sw, ev);
         }
         if (this.landed) {
-          if (this.t >= this.landed.until || (this.attempted.has(this.owner!.slot) && !this.pendingHuman)) this.ruleLanding(this.landed.pos, ev);
+          if (this.t >= this.landed.until || (this.attempted.has(this.owner!.slot) && !this.pendingHuman)) this.ruleLanding(this.landed.pos, ev, this.landed.at);
           break;
         }
         this.fireAi(ev);
         this.advance(this.t, ev);
         break;
       case 'pointOver':
-        if (this.t - this.pointAt >= POINT_PAUSE) this.finishPoint(ev);
+        if (this.t - this.pointAt >= POINT_PAUSE + this.replays.sec) this.finishPoint(ev);
         break;
       case 'matchOver':
         break;
@@ -621,6 +639,7 @@ export class BadmintonMatch implements GameMatch {
 
   private enterServeWait(): void {
     this.phase = 'serveWait';
+    this.replays.begin();
     this.stood = 0;
     this.serveWaitStart = this.t;
     this.pendingServe = null;
@@ -658,21 +677,21 @@ export class BadmintonMatch implements GameMatch {
    * take its place; the serve is still dated to the held swing's own time.
    */
   private serveSwing(p: BPlayer, at: number, swingTime: number, i: Extract<PlayerInput, { kind: 'swing' }>, ev: GameEvent[]): void {
-    const { power, side } = i;
+    const { power, side, steer } = i;
     const held = this.pendingServe;
     if (held && !supersedes({ ms: held.swingTime * 1000, side: held.side, power: held.power }, { ms: swingTime * 1000, side, power })) return;
     this.log?.swung(p.slot, 'serve', null, i, this.t);
     if (held) {
-      this.pendingServe = { ...held, at, swingTime, power, side };
+      this.pendingServe = { ...held, at, swingTime, power, side, steer };
       if (!mayBeWindUp(side, power)) this.releaseServe(ev);
       return;
     }
     if (mayBeWindUp(side, power)) {
-      this.pendingServe = { p, at, swingTime, power, side, until: this.t + Math.max(WINDUP_HOLD_S, this.reachOf(p.slot).transit) };
+      this.pendingServe = { p, at, swingTime, power, side, steer, until: this.t + holdOf(this.reachOf(p.slot), WINDUP_HOLD_S) };
       return;
     }
     const { shot, depth } = humanServe(power);
-    this.serve(p, shot, depth, at, ev);
+    this.serve(p, shot, depth, at, ev, steer);
   }
 
   private releaseServe(ev: GameEvent[]): void {
@@ -680,17 +699,17 @@ export class BadmintonMatch implements GameMatch {
     this.pendingServe = null;
     if (!held) return;
     const { shot, depth } = humanServe(held.power);
-    this.serve(held.p, shot, depth, held.at, ev);
+    this.serve(held.p, shot, depth, held.at, ev, held.steer);
   }
 
-  private serve(p: BPlayer, shot: BShot, depth: number, swungAt: number, ev: GameEvent[]): void {
+  private serve(p: BPlayer, shot: BShot, depth: number, swungAt: number, ev: GameEvent[], steer = 0): void {
     // From another screen it leaves now: back-dated, it would take its delay out of the receiver's time.
     const at = !this.isAi(p.slot) && this.reachOf(p.slot).waits ? this.t : swungAt;
     const receiving = other(p.team);
     const halfWidth = this.mode === 'singles' ? BCOURT.singlesHalfWidth : BCOURT.doublesHalfWidth;
     const [d0, d1] = ZONE[shot];
     const d = d0 + (d1 - d0) * depth;
-    const x = courtSign(receiving, serveCourt(this.score)) * (halfWidth / 2);
+    const x = courtSign(receiving, serveCourt(this.score)) * (halfWidth / 2) + steerX(steer, p.team, halfWidth / 2 - SERVE.inside);
     const target = this.forTest_serveTarget ?? v3(x, 0, receiving === 0 ? d : -d);
     const launch = solveShuttle(v3(p.pos.x, SERVE.height, p.pos.z), target, shot);
     this.swingAt.set(p.slot, this.t);
@@ -712,12 +731,13 @@ export class BadmintonMatch implements GameMatch {
     shot: BShot | undefined,
     slack: number,
     ev: GameEvent[],
+    steer?: number,
   ): void {
     const at = s.shuttle.pos;
     this.swingAt.set(p.slot, this.t);
     if (!onSide(at.z, p.team)) return; // not over the net yet: a miss
     if (!inReach(s.pos[this.players.indexOf(p)]!, at, slack)) return; // nowhere near: a miss
-    const res = resolveShot({ dt, power, tip, hitPos: { ...at }, team: p.team, mode: this.mode, shot }, this.rng);
+    const res = resolveShot({ dt, power, tip, hitPos: { ...at }, team: p.team, mode: this.mode, shot, steer }, this.rng);
     if (!res) return;
     const strained = this.owner?.strain ?? 0;
     const again = this.weak.delete(p.slot);
@@ -761,6 +781,7 @@ export class BadmintonMatch implements GameMatch {
     this.stood = 0;
     this.flight = { hitterTeam: p.team, serve };
     this.flightStart = hitTime;
+    this.replays.hit(p.slot, hitTime, launch.pos, this.lastKind === 'smash');
     this.landing = this.findLanding(launch, hitTime, other(p.team));
     this.history = [];
     this.landed = null;
@@ -897,19 +918,20 @@ export class BadmintonMatch implements GameMatch {
         const canStillHit = o && !this.isAi(o.slot) && !(waits && o.contactTime <= t) && t <= lastChance + delay
           && (this.pendingHuman || !this.attempted.has(o.slot));
         if (canStillHit) this.landed = { at: t, until: Math.min(t, lastChance) + this.lagOf(o.slot), pos: e.pos };
-        else this.ruleLanding(e.pos, ev);
+        else this.ruleLanding(e.pos, ev, t);
       }
     }
   }
 
-  /** The shuttle came down at `pos`: in or out decides the point. */
-  private ruleLanding(pos: Vec3, ev: GameEvent[]): void {
+  /** The shuttle came down at `pos` in the step from `t` on: in or out decides the point. */
+  private ruleLanding(pos: Vec3, ev: GameEvent[], t: number): void {
     const f = this.flight!;
     const receiving = other(f.hitterTeam);
     const inside = f.serve
       ? isInServiceCourt(pos, receiving, serveCourt(this.score), this.mode)
       : isInCourt(pos, receiving, this.mode);
     ev.push({ type: 'fx', name: 'floor', pos, data: { inside } });
+    if (inside) this.replays.landed(t + SHUTTLE.dt, pos);
     this.log?.point(inside ? f.hitterTeam : receiving, inside ? 'in' : onSide(pos.z, f.hitterTeam) ? 'net' : 'out', this.landed?.at ?? this.t);
     this.endPoint(inside ? f.hitterTeam : receiving, ev);
   }
@@ -921,6 +943,9 @@ export class BadmintonMatch implements GameMatch {
     this.phase = 'pointOver';
     this.pointAt = this.t;
     this.pointTeam = team;
+    this.replays.over(this.t + POINT_PAUSE, {
+      won: team === this.flight?.hitterTeam, final: rallyWon(this.score, team).winner !== null, people: this.players.some((p) => !this.isAi(p.slot)),
+    });
     this.owner = null;
     this.landed = null;
     this.aiSwing = null;

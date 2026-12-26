@@ -6,12 +6,20 @@ export interface Shuttle {
   vel: Vec3;
 }
 
+/** A real shuttle's fall: gravity, m/s², and its terminal velocity, m/s. */
+const REAL = { g: 9.81, vt: 6.8 } as const;
+/**
+ * The game's is this much slower, on the very same paths, so that people have the time to answer: gravity goes down by
+ * its square and the launch speeds (CAP in shots.ts) by itself. Every flight takes 1 / EASE = 1.195 times as long.
+ */
+export const EASE = Math.sqrt(0.7);
+
 export const SHUTTLE = {
-  g: 9.81,
+  g: REAL.g * EASE ** 2,
   /** Terminal velocity, m/s. */
-  vt: 6.8,
-  /** Quadratic drag coefficient: k * vt^2 = g. */
-  k: 9.81 / 6.8 ** 2,
+  vt: REAL.vt * EASE,
+  /** Quadratic drag coefficient: k * vt^2 = g. It is what the path depends on. */
+  k: REAL.g / REAL.vt ** 2,
   /** Same step as the tennis physics (1/120). */
   dt: 1 / 120,
   /** Net tape depth: a crossing this close under the top clips the cord. */

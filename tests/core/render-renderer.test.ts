@@ -7,7 +7,7 @@ import { createArcheryScene } from '../../src/games/archery/render/scene.ts';
 import { tennis } from '../../src/games/tennis/index.ts';
 
 /** A graphics card that only remembers what it was asked. */
-const card = vi.hoisted(() => ({ ratio: 0, drawn: [] as { environment: unknown }[] }));
+const card = vi.hoisted(() => ({ ratio: 0, drawn: [] as { environment: unknown; turned: number }[] }));
 vi.mock('three', async (load) => ({
   ...(await load<typeof import('three')>()),
   WebGLRenderer: class {
@@ -18,7 +18,8 @@ vi.mock('three', async (load) => ({
     setViewport(): void {}
     setScissor(): void {}
     setScissorTest(): void {}
-    render(scene: { environment: unknown }): void { card.drawn.push({ environment: scene.environment }); }
+    compile(): void {}
+    render(scene: { environment: unknown; environmentRotation: { y: number } }): void { card.drawn.push({ environment: scene.environment, turned: scene.environmentRotation.y }); }
   },
   PMREMGenerator: class { fromScene(): unknown { return null; } dispose(): void {} },
 }));
@@ -51,6 +52,22 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+describe('a sport that is picked', () => {
+  const scenes: [string, () => GameScene][] = [['tennis', () => tennis.createScene()], ['archery', createArcheryScene]];
+  it.each(scenes)('has everything of it drawn once, also what is hidden, and then hides that again: %s', (_id, create) => {
+    const scene = create();
+    const looks = (): string[] => { const all: string[] = []; scene.root.traverse((o) => all.push(`${o.visible} ${o.frustumCulled}`)); return all; };
+    const before = looks();
+    const drawn = vi.fn();
+    const r = new GameRenderer(canvas);
+    vi.spyOn(r['renderer'], 'render').mockImplementation((s) => { let hidden = 0; s.traverse((o) => { if (!o.visible) hidden++; }); drawn(hidden); });
+    r.setGame(scene);
+    expect(before.some((l) => l.startsWith('false'))).toBe(true);
+    expect(drawn.mock.calls).toEqual([[0]]);
+    expect(looks()).toEqual(before);
+  });
+});
+
 describe('a slow computer', () => {
   it('gets fewer pixels in archery, and all of them again in the next sport', () => {
     const r = start(createArcheryScene());
@@ -68,10 +85,10 @@ describe('a slow computer', () => {
     expect(card.ratio).toBe(2);
   });
 
-  it('keeps the picture of a tennis match as it is', () => {
+  it('gets fewer in tennis too, and as many as the page has when it is made smaller', () => {
     const r = start(tennis.createScene());
-    show(r, court, 20, () => 40);
-    expect(card.ratio).toBe(2);
+    show(r, court, 20, () => 9 * card.ratio ** 2);
+    expect(card.ratio).toBe(1.5);
     vi.stubGlobal('window', { devicePixelRatio: 0.8 });
     r.resize();
     expect(card.ratio).toBe(0.8);
@@ -88,9 +105,21 @@ describe('the light from the sky', () => {
     show(r, own, 5, () => 16.7);
     expect(made).toHaveLength(4);
     r.setGame(tennis.createScene());
-    for (const m of made) expect(m.dispose).toHaveBeenCalledTimes(1);
-    expect(light(r, court)).toBeNull();
-    expect(made).toHaveLength(4);
+    for (const m of made.slice(0, 4)) expect(m.dispose).toHaveBeenCalledTimes(1);
+    expect(made).toHaveLength(5);
+    expect(light(r, court)).not.toBeNull();
+    expect(made).toHaveLength(5);
+    expect(made[4]!.dispose).not.toHaveBeenCalled();
+  });
+
+  it('comes from the same side as the sun, also in the picture of side 1, and stays so in the next sport', () => {
+    const r = start(tennis.createScene());
+    r.setViews([{ side: 0, camera: 'half' }, { side: 1, camera: 'half' }]);
+    r.render(court, 1 / 60, []);
+    expect(card.drawn.slice(-2).map((d) => d.turned)).toEqual([0, Math.PI]);
+    r.setGame(createArcheryScene());
+    r.render(own, 1 / 60, []);
+    expect(card.drawn.at(-1)!.turned).toBe(0);
   });
 
   it('is made again when the graphics card has forgotten it', () => {

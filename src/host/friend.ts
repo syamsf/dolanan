@@ -1,15 +1,18 @@
 import type { Game } from '../core/game.ts';
 import { ClockSync } from '../core/clock.ts';
+import { untilFetched } from '../core/fetching.ts';
 import { FULL_VIEW } from '../core/follow.ts';
 import { ScreenNet, tabSecret } from '../core/net.ts';
 import type { About, ToScreen } from '../core/online/messages.ts';
 import { Playback } from '../core/online/playback.ts';
 import { loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { friendView, messageView, resultsView, titleView } from '../core/ui.ts';
+import type { GuideStep } from '../core/guide/clips.ts';
 import { GAMES } from '../games/index.ts';
 import type { ServerToScreen } from '../shared/protocol.ts';
 import { attract, Display, show } from './display.ts';
 import { loadFont } from './font.ts';
+import { whenFresh } from './fresh.ts';
 import { JoinCode } from './joinCode.ts';
 
 /** One more screen for a match that runs on another computer: it shows what it is sent, from its own people's side. */
@@ -31,10 +34,8 @@ const ENDS = {
 let game: Game = GAMES[0]!;
 await loadFont(); // the scenes draw words with it, once, when they are built
 const display = new Display();
-display.setGame(game);
-
-/** After a sport could not be fetched. */
-const RETRY_MS = 3000;
+/** The court of `game` is there; until the first one is, there is only the sky. */
+let open = false;
 
 const playback = new Playback();
 let clock = new ClockSync();
@@ -53,6 +54,7 @@ let screenDelay = loadScreenDelay(() => localStorage);
 const key = params.get('key');
 const code = new JoinCode(lobby, key);
 
+const NO_GUIDE: readonly GuideStep[] = [];
 const lobbyUi = friendView((ms) => {
   screenDelay = screenDelayMs(ms);
   saveScreenDelay(() => localStorage, screenDelay);
@@ -73,9 +75,11 @@ const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('scree
 
 show(titleView(() => {
   display.sfx.unlock();
-  net.connect();
-  setInterval(tell, GOT_MS);
   message('Joining\u2026');
+  void whenFresh(() => {
+    net.connect();
+    setInterval(tell, GOT_MS);
+  });
 }));
 
 function message(text: string): void {
@@ -85,7 +89,7 @@ function message(text: string): void {
 
 function lobby(): void {
   // The address with the key is too long to type: the picture is enough.
-  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], line: about?.line ?? '', screenDelay, lost });
+  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], line: about?.line ?? '', guide: GAMES.find((g) => g.id === about?.game)?.guide ?? NO_GUIDE, screenDelay, lost });
 }
 
 function tell(): void {
@@ -139,35 +143,30 @@ async function fetched(next: Game): Promise<boolean> {
   const mine = ++fetching;
   const wanted = (): boolean => mine === fetching && about?.game === next.id;
   loading = next.id;
-  while (wanted()) {
-    try {
-      await next.load?.();
-      break;
-    } catch (err) {
-      console.error(`${next.name} could not be loaded`, err);
-      if (!wanted()) break;
-      message(`${next.name} could not be loaded.\nTrying again\u2026`);
-      await new Promise((r) => setTimeout(r, RETRY_MS));
-    }
-  }
-  const still = wanted();
+  const still = await untilFetched(next, wanted, () => message(`${next.name} could not be loaded.\nTrying again\u2026`));
   if (mine === fetching) loading = null;
   return still;
+}
+
+/** From now on this sport is on screen. */
+function use(next: Game): void {
+  game = next;
+  open = true;
+  display.setGame(game);
+  behind.dispose();
+  behind = attract(game);
 }
 
 /** Show what the match is about now: the sport, the lobby, the match or the results. */
 async function follow(): Promise<void> {
   if (!about) return;
-  if (about.game === game.id) { // perhaps back to it while another was being fetched
+  if (open && about.game === game.id) { // perhaps back to it while another was being fetched
     fetching++;
     loading = null;
   } else {
     const next = GAMES.find((g) => g.id === about!.game);
     if (!next || loading === next.id || !(await fetched(next)) || !about) return;
-    game = next;
-    display.setGame(game);
-    behind.dispose();
-    behind = attract(game);
+    use(next);
   }
   if (about.stage === 'lobby') {
     if (playing !== null || panel !== 'lobby') {
@@ -205,6 +204,7 @@ function frame(t: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(Math.max((t - last) / 1000, 0), MAX_DT);
   last = t;
+  if (!open) return;
   const a = about;
   const at = hostNow(t);
   const { view, events, stalled } = at === null ? NOTHING : playback.frame(at, (p, q, k, newest) => game.blend(p, q, k, newest, a?.here));
@@ -226,4 +226,8 @@ function frame(t: number): void {
 }
 
 display.showViews(FULL_VIEW);
+// Something to see behind the title, unless the laptop has said by then what it plays.
+void untilFetched(game, () => !open && about === null, () => {}).then((still) => {
+  if (still) use(game);
+});
 requestAnimationFrame(frame);

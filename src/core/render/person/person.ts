@@ -1,5 +1,5 @@
 import { Bone, Group, Matrix4, Object3D, Skeleton, SkinnedMesh, Vector3, type Color } from 'three';
-import { PLAYER_COLORS } from '../player.ts';
+import { PLAYER_COLORS, TEAM_COLORS } from '../player.ts';
 import { BODY, BONES, SIDES, armRest, palmRest, restOf, shouldersOf, signOf, type BoneName, type Side } from './bones.ts';
 import { CAST, type Kit, type Who } from './cast.ts';
 import { personPaint, type Face } from './paint.ts';
@@ -44,7 +44,7 @@ export class Person {
     })) as Person['palms'];
     this.group.updateMatrixWorld(true);
 
-    const { material, face, dye } = personPaint(who, kit, PLAYER_COLORS[slot]!);
+    const { material, face, dye } = personPaint(who, kit, kit === 'court' ? TEAM_COLORS[slot < 2 ? 0 : 1] : PLAYER_COLORS[slot]!);
     this.face = face;
     this.dye = dye;
     const surface = surfaceOf(slot, kit);

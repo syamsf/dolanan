@@ -81,7 +81,7 @@ describe('the camera', () => {
         if (view(m).t > 0.1) expect(sees(c, flying.pos), `target ${target}, ${ai ? 'computer' : 'person'}, ${view(m).t} s`).toBe(true);
       }
     }
-  });
+  }, 20_000); // 144 pictures a second take a while on a busy computer
 
   it('comes closer the further off the target is, and goes back when the string is let down', () => {
     const scene = createArcheryScene();

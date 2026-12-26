@@ -25,8 +25,11 @@ export const tossDropped = (b: Ball): boolean => b.vel.y < 0 && b.pos.y < TOSS.r
 
 /** Teleport the server to its serve position and everyone else home. */
 export function placeForServe(players: Player[], serverSlot: number, side: ServeSide): void {
+  const serving = players.find((p) => p.slot === serverSlot)?.team;
   for (const p of players) {
     const at = p.slot === serverSlot ? servePosition(p, side) : homePosition(p);
+    // A pair changes sides for a serve to the other one: the player at the back is there to return it.
+    if (p.team !== serving && side === 'ad') at.x = -at.x;
     p.pos = { ...at };
     p.target = { ...at };
   }

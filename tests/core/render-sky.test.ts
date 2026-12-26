@@ -12,8 +12,8 @@ import { tennis } from '../../src/games/tennis/index.ts';
 const skiesOf = (s: OwnScene): readonly Sky[] => s.skies ?? [s.sky];
 
 describe('the light from the sky', () => {
-  it('is only in the three sports that were made for it', () => {
-    for (const g of [tennis, badminton]) expect(g.createScene().sky.light).toBeUndefined();
+  it('is in every sport', () => {
+    for (const g of [tennis, badminton]) expect(g.createScene().sky.light!.strong).toBeGreaterThan(0);
     for (const s of [createArcheryScene(), createBowlingScene(), createSwordScene()]) for (const sky of skiesOf(s)) expect(sky.light!.strong).toBeGreaterThan(0);
   });
 

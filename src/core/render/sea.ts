@@ -1,12 +1,20 @@
-import { CircleGeometry, Mesh, MeshStandardMaterial } from 'three';
-import { reducedMotion } from '../../../core/motion.ts';
+import { CircleGeometry, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
+import { reducedMotion } from '../motion.ts';
 
-/** Water with small waves that glint in the sun, and foam round the posts. `posts`: how many stand in a ring, and how far from the middle, m. */
+/** Foam round each post, that breathes. */
+const foam = (posts: { n: number; r: number }): string => `
+        float part = ${(2 * Math.PI / posts.n).toFixed(5)}, turnTo = atan(vSea.y, vSea.x);
+        turnTo = (turnTo / part - floor(turnTo / part + 0.5)) * part;
+        float post = length(vec2(seaOut * cos(turnTo) - ${posts.r.toFixed(3)}, seaOut * sin(turnTo)));
+        float ring = 0.27 + 0.05 * sin(time * 1.7 + floor(atan(vSea.y, vSea.x) / part + 0.5) * 2.0) + sea.z * 0.5;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.98, 1.0), 0.75 * smoothstep(0.07, 0.02, abs(post - ring)));`;
+
+/** Water with small waves that glint in the sun, and foam round the posts. `posts`: how many stand in a ring, and how far from the middle, m, if there are any; `shape`: of the water, flat in x and y. */
 export class Sea {
-  readonly mesh: Mesh<CircleGeometry, MeshStandardMaterial>;
+  readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
   private readonly time = { value: 0 };
 
-  constructor(posts: { n: number; r: number }) {
+  constructor(posts: { n: number; r: number } | null, shape: BufferGeometry = new CircleGeometry(70, 48)) {
     const m = new MeshStandardMaterial({ color: '#1f93c8', roughness: 0.16 });
     m.onBeforeCompile = (s) => {
       s.uniforms.time = this.time;
@@ -32,22 +40,17 @@ export class Sea {
         float seaOut = length(vSea);
         // Lighter where a wave stands up, and round the deck, where one sees the ground.
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.62, 0.74), clamp(0.3 + sea.z * 7.0 * seaCalm, 0.0, 1.0) * 0.75);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.72, 0.76), 0.4 * smoothstep(9.0, 3.0, seaOut));
+        ${posts ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.72, 0.76), 0.4 * smoothstep(9.0, 3.0, seaOut));' : ''}
         // Bright threads of light, as on the ground of a pool.
         vec2 q = vSea * 1.15 + sea.xy * 1.6;
         float net = abs(sin(q.x + 1.3 * sin(q.y * 0.9 + time * 0.55)) + sin(q.y * 1.1 + 1.2 * sin(q.x * 0.8 - time * 0.45)));
         diffuseColor.rgb += 0.2 * seaCalm * smoothstep(0.16, 0.0, net) * vec3(0.7, 1.0, 1.0);
-        // Foam round each post, that breathes.
-        float part = ${(2 * Math.PI / posts.n).toFixed(5)}, turnTo = atan(vSea.y, vSea.x);
-        turnTo = (turnTo / part - floor(turnTo / part + 0.5)) * part;
-        float post = length(vec2(seaOut * cos(turnTo) - ${posts.r.toFixed(3)}, seaOut * sin(turnTo)));
-        float ring = 0.27 + 0.05 * sin(time * 1.7 + floor(atan(vSea.y, vSea.x) / part + 0.5) * 2.0) + sea.z * 0.5;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.98, 1.0), 0.75 * smoothstep(0.07, 0.02, abs(post - ring)));`)
+        ${posts ? foam(posts) : ''}`)
         .replace('#include <normal_fragment_maps>', `
         normal = normalize((viewMatrix * vec4(normalize(vec3(-sea.x * seaCalm * 1.5, 1.0, -sea.y * seaCalm * 1.5)), 0.0)).xyz);`);
     };
-    m.customProgramCacheKey = () => 'sea';
-    this.mesh = new Mesh(new CircleGeometry(70, 48).rotateX(-Math.PI / 2), m);
+    m.customProgramCacheKey = () => (posts ? 'sea' : 'open sea');
+    this.mesh = new Mesh(shape.rotateX(-Math.PI / 2), m);
     this.mesh.name = 'sea';
     this.mesh.receiveShadow = true;
   }

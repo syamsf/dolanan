@@ -14,7 +14,7 @@ const LOOKAHEAD = 4;
  * Where a human is asked to meet the shuttle: `time` s or more after the hit, so there is time to
  * see it and swing, and `net` m or more past the net, but not after it has fallen below `height` m.
  */
-const COMFORT = { time: 0.5, net: 1.2, height: 0.5 } as const;
+export const COMFORT = { time: 0.65, net: 1.2, height: 0.5 } as const;
 
 export interface BPlayer {
   slot: number;

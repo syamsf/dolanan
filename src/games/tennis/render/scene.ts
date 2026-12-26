@@ -1,38 +1,46 @@
 import { Group } from 'three';
 import type { CourtScene } from '../../../core/game.ts';
-import { COMPLEX_SKY, buildComplex } from '../../../core/render/complex.ts';
+import type { SceneBlend } from '../../../core/online/blend.ts';
+import { outBy } from '../../../core/render/fans.ts';
 import { v3 } from '../../../core/vec.ts';
+import { blendTennis } from '../blend.ts';
 import { COURT } from '../court.ts';
 import type { MatchView } from '../match.ts';
 import { BallMesh } from './ball.ts';
 import { buildCourt } from './court.ts';
+import { Dust } from './dust.ts';
 import { buildRacket } from './racket.ts';
-import { buildUmpire } from './umpire.ts';
-
-/** Hard hitting pushes players up to 23.3 m from the net: they need room before the boards, and a shadow. */
-const DEEPEST = 24;
+import { Shore, SHORE_SKY } from './shore.ts';
+import { Umpire } from './umpire.ts';
 
 export function createTennisScene(): CourtScene {
   const root = new Group();
-  const { group, stands } = buildComplex({
-    indoor: false,
-    boardZ: DEEPEST + 0.5,
-    boardX: COURT.doublesHalfWidth + 6,
-    rows: 5,
-    words: 'DOLANAN TENNIS',
-    benchX: COURT.doublesHalfWidth + 3.4,
-    shadow: { x: 15, z: DEEPEST },
-  });
+  const shore = new Shore();
+  const umpire = new Umpire();
   const ball = new BallMesh();
-  root.add(group, buildCourt(), buildUmpire(), ball.group);
+  const dust = new Dust();
+  root.add(shore.group, buildCourt(), umpire.group, ball.group, dust.group);
+  /** How the ball flies, and whether it was hit hard and has not come down since. */
+  let flies = v3(0, 0, 0);
+  let hard = false;
+  /** How many play. */
+  let players = 0;
 
   return {
     root,
-    surroundings: group,
-    sky: COMPLEX_SKY,
+    surroundings: shore.group,
+    sky: SHORE_SKY,
     trail: '#f2ff9a',
     racket: buildRacket,
+    style: 'tennis',
     serve: 'toss',
+    again: {
+      blend: blendTennis as SceneBlend,
+      ball: (view, pos) => {
+        const v = view as MatchView;
+        return v.ball ? { ...v, ball: { ...v.ball, pos } } : v;
+      },
+    },
     held: (view) => {
       const { ball: b, phase } = view as MatchView;
       return b && phase === 'serveWait' ? b.pos : null;
@@ -46,10 +54,11 @@ export function createTennisScene(): CourtScene {
       }),
       // A long lens from far back, as on TV: it has to show players from 21 m behind the net to 23 m beyond it.
       broadcast: { pos: v3(0, 12.5, 39), look: v3(0, 0, 8.5), fov: 28 },
+      low: { x: 7.2, back: 3.6 },
       half: {
         one: (at) => ({
-          pos: v3(0.45 * at.x, 4.7, Math.max(20.4, at.z + 9)),
-          look: v3(0.25 * at.x, 0.2, 0.5 + 1.2 * Math.max(0, at.z - 11.4)),
+          pos: v3(0.65 * at.x, 4.7, Math.max(20.4, at.z + 9)),
+          look: v3(0.45 * at.x, 0.2, 0.5 + 1.2 * Math.max(0, at.z - 11.4)),
           fov: 52,
         }),
         two: (at) => ({
@@ -59,14 +68,31 @@ export function createTennisScene(): CourtScene {
         }),
       },
     },
-    update(view, dt) {
+    update(view, dt, inHand = true) {
       const v = view as MatchView;
-      ball.update(v.ballVisible && v.ball ? v.ball.pos : null, dt);
-      stands.update(dt);
+      const there = v.ballVisible && (inHand || v.phase !== 'serveWait');
+      if (v.ball) flies = v.ball.vel;
+      dust.update(dt);
+      ball.update(there && v.ball ? v.ball.pos : null, dt);
+      players = v.players.length;
+      shore.update(v.phase, dt);
+      umpire.update(dt);
+    },
+    cut() {
+      hard = false;
+      dust.clear();
+      shore.fans.cut();
     },
     onEvent(e) {
-      stands.onEvent(e);
-      if (e.type === 'fx' && e.name === 'bounce' && e.pos) ball.showBounce(e.pos);
+      if (e.type === 'hit') hard = e.hard;
+      if (e.type === 'fx' && e.name === 'bounce' && e.pos) {
+        ball.showBounce(e.pos);
+        if (hard) dust.at(e.pos, flies);
+        hard = false;
+        const out = (e.data as { inside?: boolean } | undefined)?.inside === false;
+        shore.fans.landed(e.pos.z, !out ? null : outBy(e.pos, players > 2 ? COURT.doublesHalfWidth : COURT.singlesHalfWidth, COURT.halfLength));
+      }
+      shore.fans.onEvent(e);
     },
     sound(e) {
       if (e.type !== 'fx') return null;

@@ -1,6 +1,9 @@
 import type { Quality, SoundCue } from './game.ts';
 
 const THUMP_HZ: Record<Quality, number> = { perfect: 180, good: 150, weak: 110 };
+/** A hard hit, deep down, and a perfect one, clear and short. */
+const BLOW = { hz: 88, sec: 0.3, gain: 0.62 } as const;
+const CLEAR = { hz: 1320, sec: 0.12, gain: 0.07 } as const;
 const CROWD = { rest: 0.035, most: 0.09, fromHits: 2, toHits: 12, riseSec: 0.4, fallSec: 1.2 } as const;
 
 /** How loud the crowd is after `rally` hits. */
@@ -43,12 +46,14 @@ export class Sfx {
     if (!hard) {
       this.noise(0.04, 0.5, { type: 'highpass', freq: 1500 });
       this.thump(THUMP_HZ[q], 0.12, 0.7);
+      if (q === 'perfect' && this.ctx) this.tone(CLEAR.hz, this.ctx.currentTime, CLEAR.sec, CLEAR.gain, 'sine');
       return;
     }
-    // A sharper crack: mostly high noise, with less thump so that all of it together does not distort.
-    this.noise(0.06, 0.52, { type: 'highpass', freq: 3500 });
-    this.noise(0.1, 0.3, { type: 'bandpass', freq: 1900 });
-    this.thump(THUMP_HZ[q], 0.12, 0.35);
+    // A sharp crack, and a deep blow under it that lasts longer; each a little less loud, so that all of it together does not distort.
+    this.noise(0.05, 0.42, { type: 'highpass', freq: 3500 });
+    this.noise(0.09, 0.26, { type: 'bandpass', freq: 1900 });
+    this.thump(THUMP_HZ[q], 0.1, 0.25);
+    this.thump(BLOW.hz, BLOW.sec, BLOW.gain);
   }
 
   bounce(): void {

@@ -1,5 +1,5 @@
 import type { CameraPose } from '../../../core/game.ts';
-import { ease, mix } from '../../../core/render/figure/pose.ts';
+import { ease, mix } from '../../../core/render/ease.ts';
 import { v3, type Vec3 } from '../../../core/vec.ts';
 import type { SwordView } from '../match.ts';
 import { reducedMotion } from '../../../core/motion.ts';

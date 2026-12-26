@@ -94,7 +94,16 @@ export class Display {
 
   /** `here`: whom to help with rings and marks; null for nobody. */
   draw(view: GameView, dt: number, here: ((slot: number) => boolean) | null): void {
-    this.renderer.render(view, dt, here ? this.views.map((v) => aidsFor(view, here, this.views.length > 1 ? v.side : 'both')) : []);
+    const again = this.renderer.render(view, dt, here ? this.views.map((v) => aidsFor(view, here, this.views.length > 1 ? v.side : 'both')) : []);
+    for (const e of again) this.hear(e); // of a replay
+    this.hud.setReplay(this.renderer.replaying);
+  }
+
+  /** What a hit, a landing or the net sounds like. */
+  private hear(e: GameEvent): void {
+    if (e.type === 'hit') this.sfx.hit(e.quality, e.hard);
+    const cue = e.type === 'fx' ? this.renderer.sound(e) : null;
+    if (cue) this.sfx.cue(cue);
   }
 
   /** The look only: no sound, no HUD, a still camera. */
@@ -109,15 +118,10 @@ export class Display {
     this.sfx.setRally(this.callouts.rally);
     for (const e of events) {
       this.renderer.onEvent(e);
-      if (e.type === 'hit') {
-        this.sfx.hit(e.quality, e.hard);
-        this.addLabel(labelText(e.label), labelLook(e), e.slot, view);
-      } else if (e.type === 'swingMissed') this.addLabel(MISSED_TEXT[e.why], 'weak', e.slot, view);
+      this.hear(e);
+      if (e.type === 'hit') this.addLabel(labelText(e.label), labelLook(e), e.slot, view);
+      else if (e.type === 'swingMissed') this.addLabel(MISSED_TEXT[e.why], 'weak', e.slot, view);
       else if (e.type === 'point') this.sfx.cheer();
-      else if (e.type === 'fx') {
-        const cue = this.renderer.sound(e);
-        if (cue) this.sfx.cue(cue);
-      }
     }
   }
 
@@ -130,7 +134,7 @@ export class Display {
 
   around(view: GameView, a: Around): void {
     const { hud, renderer } = this;
-    hud.seeThrough(view.ball ? renderer.shownAt(view.ball) : []); // first: it measures the page, the rest changes it
+    hud.seeThrough(view.ball && !renderer.replaying ? renderer.shownAt(view.ball) : []); // first: it measures the page, the rest changes it
     this.labels = this.labels.filter((l) => l.node.isConnected);
     for (const l of this.labels) {
       const p = view.players.find((q) => q.slot === l.slot);

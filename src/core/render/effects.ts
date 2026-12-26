@@ -1,10 +1,12 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, Shape, ShapeGeometry, Vector3,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, RingGeometry, Shape, ShapeGeometry, Vector3,
 } from 'three';
 import type { GameEvent, HitKind } from '../game.ts';
+import { reducedMotion } from '../motion.ts';
 import { createRng } from '../rng.ts';
 import type { Vec3 } from '../vec.ts';
 import { EXACT } from './kit.ts';
+import { Swoosh, type Edge } from './swoosh.ts';
 
 /** The trail: how long a point of it lasts, s; half its width at the ball, m; and its opacity there. */
 const TRAIL = { life: 0.42, points: 128, soft: { half: 0.07, alpha: 0.5 }, hard: { half: 0.13, alpha: 0.9 } } as const;
@@ -14,7 +16,9 @@ const PALE = new Color('#cfd6e6');
 /** A drop's trail is dots: this long, half this wide, m, with gaps as long; drawn from points at most `step` apart. */
 const DOTS = { color: new Color('#28b7ff'), length: 0.22, half: 0.085, step: 0.08 } as const;
 const STAR = { life: 0.2, scale: 1.7, spin: 9 } as const;
-const SPARKS = { pool: 40, perHit: 20, life: 0.45, speed: 6, gravity: 9 } as const;
+/** Round the ball at the hit: how far it grows, m, and how much of it is seen. */
+const RING = { life: 0.28, hard: { size: 1.15, alpha: 0.9 }, perfect: { size: 0.5, alpha: 0.65 } } as const;
+const SPARKS = { pool: 40, hard: { n: 20, speed: 6 }, perfect: { n: 6, speed: 3.2 }, life: 0.45, gravity: 9 } as const;
 
 /** `run`: the distance flown when the ball was here, m. */
 interface TrailPoint { x: number; y: number; z: number; age: number; run: number }
@@ -30,7 +34,10 @@ function starShape(): Shape {
   return s;
 }
 
-/** What a hit looks like: a trail behind the ball that tells the kind of hit, and for a hard one also a starburst and sparks. */
+/**
+ * What a hit looks like: a trail behind the ball that tells the kind of hit. A hard one also has a starburst, a ring, sparks, and the racket
+ * leaves a streak; a perfect one a little of that.
+ */
 export class Effects {
   readonly group = new Group();
 
@@ -52,6 +59,15 @@ export class Effects {
   private starAge: number = STAR.life;
   private starTurn = 0;
 
+  private readonly ring = new Mesh(
+    new RingGeometry(0.86, 1, 40),
+    new MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false, side: DoubleSide, ...EXACT }),
+  );
+  private ringAge: number = RING.life;
+  private ringLook: { size: number; alpha: number } = RING.hard;
+
+  private readonly swooshes = [0, 1, 2, 3].map(() => new Swoosh());
+
   private readonly sparks = new InstancedMesh(new OctahedronGeometry(0.05), new MeshBasicMaterial({ color: '#ffb02e', ...EXACT }), SPARKS.pool);
   private readonly bits = Array.from({ length: SPARKS.pool }, () => ({ at: new Vector3(), vel: new Vector3(), left: 0 }));
   private nextBit = 0;
@@ -71,9 +87,10 @@ export class Effects {
     this.trail = new Mesh(this.geometry, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, ...EXACT }));
     this.trail.name = 'trail';
     this.star.name = 'star';
+    this.ring.name = 'ring';
     this.sparks.name = 'sparks';
     this.trail.frustumCulled = this.sparks.frustumCulled = false; // their shapes change every frame
-    this.group.add(this.trail, this.star, this.sparks);
+    this.group.add(this.trail, this.star, this.ring, this.sparks, ...this.swooshes.map((s) => s.mesh));
     this.clear();
   }
 
@@ -88,11 +105,16 @@ export class Effects {
       this.inPlay = true;
       this.hot = e.hard;
       this.hitKind = e.kind;
-      if (e.hard) this.burst(e.pos);
+      const how = e.hard ? 'hard' : e.quality === 'perfect' ? 'perfect' : null;
+      this.swooshes[e.slot]?.hit(how);
+      if (how) this.burst(e.pos, how);
     } else if (e.type === 'point' || e.type === 'toast' || e.type === 'match') {
       this.inPlay = false;
     }
   }
+
+  /** The ball has not been on its way so far. */
+  noTrail(): void { this.points = []; }
 
   /** Moves on by `dt`. `ball`: where it is now. Nothing here depends on who is looking: see `face`. */
   update(ball: Vec3 | null, dt: number): void {
@@ -102,12 +124,17 @@ export class Effects {
     if (this.points.length > TRAIL.points) this.points.splice(0, this.points.length - TRAIL.points);
     this.trail.visible = this.points.length > 1;
     this.drawStar(dt);
+    this.drawRing(dt);
     this.drawSparks(dt);
   }
+
+  /** Where the racket of `slot` is now, while it is swung: once a frame. */
+  swing(slot: number, edge: Edge | null, dt: number): void { this.swooshes[slot]?.update(edge, dt); }
 
   /** Turns the flat shapes to a camera at `eye`: before each picture, if a frame has several. */
   face(eye: Vector3): void {
     if (this.trail.visible) this.drawTrail(eye);
+    if (this.ring.visible) this.ring.lookAt(eye);
     if (!this.star.visible) return;
     this.star.lookAt(eye);
     this.star.rotateZ(this.starTurn);
@@ -132,8 +159,10 @@ export class Effects {
     this.points = [];
     this.inPlay = false;
     this.starAge = STAR.life;
+    this.ringAge = RING.life;
+    for (const s of this.swooshes) s.clear();
     for (const b of this.bits) b.left = 0;
-    this.trail.visible = this.star.visible = this.sparks.visible = false;
+    this.trail.visible = this.star.visible = this.ring.visible = this.sparks.visible = false;
   }
 
   /** A ribbon through the points, turned to the camera, narrowing and fading towards its old end. */
@@ -170,14 +199,18 @@ export class Effects {
     return blend ? this.mix.lerpColors(blend.tail, blend.head, k ** 2) : this.plain; // mostly the tail's colour
   }
 
-  private burst(at: Vec3): void {
+  private burst(at: Vec3, how: 'hard' | 'perfect'): void {
     this.star.position.set(at.x, at.y, at.z);
-    this.starAge = 0;
-    for (let i = 0; i < SPARKS.perHit; i++) {
+    this.ring.position.copy(this.star.position);
+    this.starAge = how === 'hard' && !reducedMotion() ? 0 : STAR.life;
+    this.ringAge = 0;
+    this.ringLook = RING[how];
+    const { n, speed } = SPARKS[how];
+    for (let i = 0; i < n; i++) {
       const b = this.bits[this.nextBit]!;
       this.nextBit = (this.nextBit + 1) % SPARKS.pool;
       b.at.set(at.x, at.y, at.z);
-      b.vel.set(this.rng() - 0.5, this.rng() - 0.3, this.rng() - 0.5).normalize().multiplyScalar(SPARKS.speed * (0.4 + this.rng()));
+      b.vel.set(this.rng() - 0.5, this.rng() - 0.3, this.rng() - 0.5).normalize().multiplyScalar(speed * (0.4 + this.rng()));
       b.left = SPARKS.life;
     }
   }
@@ -190,6 +223,15 @@ export class Effects {
     this.star.scale.setScalar(STAR.scale * (0.5 + 0.5 * k));
     (this.star.material as MeshBasicMaterial).opacity = 1 - k;
     this.starAge += dt;
+  }
+
+  private drawRing(dt: number): void {
+    this.ring.visible = this.ringAge < RING.life;
+    if (!this.ring.visible) return;
+    const k = this.ringAge / RING.life;
+    this.ring.scale.setScalar(this.ringLook.size * (0.25 + 0.75 * (1 - (1 - k) ** 3)));
+    this.ring.material.opacity = this.ringLook.alpha * (1 - k) ** 1.5;
+    this.ringAge += dt;
   }
 
   private drawSparks(dt: number): void {

@@ -132,4 +132,17 @@ describe('badminton players', () => {
       }
     }
   });
+
+  it('a human is asked for a drive 0.6 s after it was hit or later, unless it comes down before that', () => {
+    const p = createBPlayers('singles').find((q) => q.slot === 0)!;
+    for (const from of [2, 3.5, 5]) {
+      for (const depth of ZONE.drive) {
+        const flight = solveShuttle(v3(-0.8, 1.5, -from), v3(1, 0, depth), 'drive');
+        const c = humanContact(flight, p)!;
+        const low = c.pos.y < 0.56;
+        expect(c.time >= 0.6 || low, `from ${from} to ${depth}: ${c.time.toFixed(2)} s, ${c.pos.y.toFixed(2)} m`).toBe(true);
+        expect(c.time).toBeGreaterThan(0.45);
+      }
+    }
+  });
 });

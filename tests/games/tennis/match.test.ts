@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { Match, TOSS_BACKDATE_MAX, type MatchConfig, type MatchEvent } from '../../../src/games/tennis/match.ts';
 import { TOSS } from '../../../src/games/tennis/serve.ts';
 import { PHYS, simulate } from '../../../src/games/tennis/ball.ts';
-import { MOVE, predictContact, type Contact } from '../../../src/games/tennis/players.ts';
+import { MOVE, predictContact } from '../../../src/games/tennis/players.ts';
 import { AIM, SPEED_CAP } from '../../../src/games/tennis/shot.ts';
-import { dist2D } from '../../../src/core/vec.ts';
+import { dist2D, type Vec3 } from '../../../src/core/vec.ts';
 
 const STEP = 1 / 60;
 
@@ -60,12 +60,13 @@ function untilOwner(m: Match, slot: number, ev: MatchEvent[], maxSec = 10, acros
   return false;
 }
 
-/** `slot`'s expected contact (same prediction the match latched), with its absolute sim time. */
-function contact(m: Match, slot: number): Contact & { at: number } {
-  const v = m.view;
-  const c = predictContact(v.ball!, v.players.find((p) => p.slot === slot)!);
-  expect(c).not.toBeNull();
-  return { ...c!, at: m.time + c!.time };
+/** `slot`'s contact as the match has it, with its absolute sim time. */
+function contact(m: Match, slot: number): { pos: Vec3; at: number; expectedSide: 'fore' | 'back' } {
+  const c = m.view.contact;
+  expect(c?.slot).toBe(slot);
+  // They are sent to stand a reach to the side of it.
+  const right = c!.pos.x > m.view.players.find((p) => p.slot === slot)!.target.x;
+  return { pos: c!.pos, at: m.time + c!.inSec, expectedSide: right === (slot < 2) ? 'fore' : 'back' };
 }
 const contactTime = (m: Match, slot: number): number => contact(m, slot).at;
 
@@ -75,8 +76,6 @@ describe('match', () => {
       const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 6 }); // slot 2 is team 1
       const ev: MatchEvent[] = [];
       expect(untilOwner(m, 2, ev)).toBe(true);
-      // Right after the serve the receiver's contact isn't predictable yet: let the ball bounce in.
-      while (predictContact(m.view.ball!, m.view.players.find((p) => p.slot === 2)!) === null) ev.push(...m.step(STEP));
       const tc = contactTime(m, 2);
       while (m.time < tc - 0.01) ev.push(...m.step(STEP));
       // A phone still sends its face angle; the match ignores it (calibration still records it).
@@ -90,20 +89,19 @@ describe('match', () => {
   });
 
   it('a phone forehand with a learned lane goes there: the hitter\u2019s left', () => {
-    const vx = (lane: 'left' | 'right'): number => {
+    const landsAt = (lane: 'left' | 'right'): number => {
       const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed: 6 }); // slot 2 is team 1: its left is +x
       const ev: MatchEvent[] = [];
       expect(untilOwner(m, 2, ev)).toBe(true);
-      while (predictContact(m.view.ball!, m.view.players.find((p) => p.slot === 2)!) === null) ev.push(...m.step(STEP));
       const tc = contactTime(m, 2);
       while (m.time < tc - 0.01) ev.push(...m.step(STEP));
       m.input(2, { kind: 'swing', ageSec: m.time - tc, power: 1, side: 'fore', shot: 'flat', lane });
       const out = run(m, 0.4, (e) => e.type === 'hit' && e.slot === 2);
       expect(hitsFrom(out, 2)).toHaveLength(1);
-      return m.view.ball!.vel.x;
+      return m.view.landing!.pos.x;
     };
-    expect(vx('left')).toBeGreaterThan(0);
-    expect(vx('right')).toBeLessThan(0);
+    expect(landsAt('left')).toBeGreaterThan(0);
+    expect(landsAt('right')).toBeLessThan(0);
   });
 
   it('AI vs AI singles match finishes', () => {
@@ -168,7 +166,7 @@ describe('match', () => {
     m.input(0, { kind: 'swing', ageSec: m.time - tc, power: 0.7, side: 'auto', shot: 'flat' });
     const rest = run(m, 10, isPoint);
     expect(hitsFrom(rest, 0)).toHaveLength(0);
-    expect(rest.find(isPoint)).toMatchObject({ type: 'point', team: 1 });
+    expect([...ev, ...rest].find(isPoint)).toMatchObject({ type: 'point', team: 1 });
   });
 
   it('a swing dropped for arriving late is reported, as lag when it was on time on the phone', () => {
@@ -605,7 +603,7 @@ describe('match', () => {
       swing(m, 0, m.time - swingAt);
       ev.push(...run(m, STEP));
       expect(hitsFrom(ev, 0)).toHaveLength(1); // only the serve
-      while (m.time < c.at) ev.push(...m.step(STEP));
+      while (m.time < c.at + STEP) ev.push(...m.step(STEP)); // what it is struck at, if at all
       swing(m, 0); // on time, but the attempt is spent
       expect(hitsFrom(run(m, 1), 0)).toHaveLength(0);
     });
@@ -639,10 +637,10 @@ describe('match', () => {
       expect(hitsFrom(run(m, STEP), 0)).toHaveLength(1);
     });
 
-    /** The AI serves to a human, who swings `early` s before the ideal contact; whether the serve had bounced by then. */
+    /** A full-power serve to a human (the soonest they can meet one), who swings `early` s before the ideal contact; whether the serve had bounced by then. */
     const returnServe = (early: number, seed: number) => {
-      const m = match({ controllers: { 0: 'ai', 2: 'human' }, seed, difficulty: 'normal' });
-      const ev = run(m, 6, (e) => e.type === 'hit');
+      const m = match({ controllers: { 0: 'human', 2: 'human' }, seed });
+      const ev = humanServe(m, 0, 1, seed * 0.005);
       while (m.view.contact && m.view.contact.inSec > early) ev.push(...m.step(STEP));
       const flying = m.view.phase === 'toss';
       m.input(2, { kind: 'swing', ageSec: 0, power: 0.6, side: 'auto', shot: 'flat' });

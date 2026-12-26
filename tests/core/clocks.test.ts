@@ -22,6 +22,21 @@ describe('PhoneClocks', () => {
     expect(c.ageSec('p1', 7000, 1180)).toBe(0);
   });
 
+  it('knows how long slow swings take lately, and lets one alone be chance', () => {
+    const c = new PhoneClocks();
+    c.reset('p1');
+    expect(c.slow('p1')).toBe(0);
+    c.swung('p1', 0.9);
+    expect(c.slow('p1')).toBe(0);
+    c.swung('p1', 0.2);
+    c.swung('p1', 0.05);
+    expect(c.slow('p1')).toBe(0.2);
+    for (let i = 0; i < 10; i++) c.swung('p1', 0.04);
+    expect(c.slow('p1')).toBe(0.04);
+    c.swung('nobody', 1);
+    expect(c.slow('nobody')).toBe(0);
+  });
+
   it('phoneTime runs evenly, also when the estimate of its clock changes', () => {
     const c = new PhoneClocks();
     c.reset('p1');

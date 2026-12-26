@@ -7,8 +7,8 @@ import { ENOUGH, n, share, title, type Rec } from './share.ts';
 
 export { share };
 
-/** What scripts/balance.ts assumes about a player: the spread of their timing, ms. */
-const ASSUMED_SPREAD = 90;
+/** What the levels are set for: the spread of the timing of `USUAL` (scripts/simPlayer.ts), ms. */
+const ASSUMED_SPREAD = 130;
 /** A swing further than this from the ideal moment was hardly meant for that ball, ms. */
 const MEANT_MS = 600;
 /** A ball aimed by lane goes to the middle or some 3 m to a side; this is halfway, m. */

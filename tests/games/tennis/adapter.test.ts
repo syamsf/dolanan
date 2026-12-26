@@ -51,7 +51,7 @@ describe('tennis adapter', () => {
         const e = m.step(1 / 120).find((x) => x.type === 'hit');
         if (r?.type !== 'hit' || e?.type !== 'hit') continue;
         expect(e.pos).toEqual(r.pos);
-        const kind = r.serve ? (r.quality === 'perfect' ? 'power' : 'serve') : r.speed >= 30 ? 'fast' : 'slow';
+        const kind = r.serve ? (r.quality === 'perfect' ? 'power' : 'serve') : r.speed >= 30 || r.kind === 'smash' ? 'fast' : 'slow';
         expect(e.hard).toBe(kind === 'power' || kind === 'fast');
         expect(e.label === 'POWER SERVE').toBe(kind === 'power');
         seen[kind]++;

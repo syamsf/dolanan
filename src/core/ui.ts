@@ -1,3 +1,5 @@
+import type { GuideStep } from './guide/clips.ts';
+import { guideView } from './guide/view.ts';
 import { SCREEN_DELAY, type ScreenDelayTest } from './screenDelay.ts';
 import type { OnlineState } from '../shared/protocol.ts';
 import type { Difficulty } from './types.ts';
@@ -100,6 +102,8 @@ export interface LobbyModel {
   difficulty: Difficulty;
   games: { id: string; name: string }[];
   gameId: string;
+  /** How to hold the phone for it. */
+  guide: readonly GuideStep[];
   lengths: { value: number; label: string }[];
   lengthTitle?: string;
   length: number;
@@ -214,6 +218,7 @@ export interface FriendModel {
   qr: string | null;
   players: readonly { name: string; slot: number; here: boolean }[];
   line: string;
+  guide: readonly GuideStep[];
   screenDelay: number;
   /** The line to the host is broken for now. */
   lost: boolean;
@@ -228,10 +233,12 @@ export function friendView(onScreenDelay: (ms: number) => void): { root: HTMLEle
   const players = el('div', 'slots');
   const line = el('div', 'line');
   const delay = delayField(onScreenDelay);
+  const guide = guideView();
   const reason = el('div', 'reason');
   const root = el('div', 'panel lobby', '', [
     el('div', 'join', '', [el('div', 'field-title', 'Scan with your phone'), qr, url, el('div', 'field-title', 'Room'), code, appLink('app-link')]),
     el('div', 'setup', '', [line, players, delay.node, reason]),
+    guide.root,
   ]);
   return {
     root,
@@ -241,6 +248,7 @@ export function friendView(onScreenDelay: (ms: number) => void): { root: HTMLEle
       code.textContent = m.room ?? '\u2026';
       url.textContent = m.url ?? '';
       line.textContent = m.line;
+      guide.set(m.guide);
       players.replaceChildren(...m.players.filter((p) => p.slot >= 0).map((p) => {
         const card = el('div', 'slot slot-human', '', [el('div', 'slot-team', p.here ? 'At this screen' : 'At another screen'), el('div', 'slot-name', p.name)]);
         card.style.borderColor = TEAM_COLORS[p.slot < 2 ? 0 : 1];
@@ -280,7 +288,8 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     game, cards, bench, mode.node, ai.node, lengthSlot, specialSlot, delay.node, start, reason,
     hint,
   ]);
-  const root = el('div', 'panel lobby', '', [join, setup]);
+  const guide = guideView();
+  const root = el('div', 'panel lobby', '', [join, setup, guide.root]);
   let cardsKey = '';
   let gameKey = '';
   let lengthKey = '';
@@ -319,6 +328,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
       game.replaceChildren(gameSeg.node);
     }
     gameSeg.set(m.gameId);
+    guide.set(m.guide);
     const nextLengthKey = JSON.stringify([m.gameId, m.lengthTitle, m.lengths]);
     if (nextLengthKey !== lengthKey || !lengthSeg) {
       lengthKey = nextLengthKey;
@@ -501,6 +511,7 @@ export class Hud {
   private readonly chips = el('div', 'chips');
   private readonly labels = el('div', 'labels');
   private readonly chanceBox = el('div', 'chance', 'Chance! Smash it');
+  private readonly replayBox = el('div', 'replay', 'Replay');
   private readonly toastBox = el('div', 'toast');
   private readonly waitBox = el('div', 'wait');
   /** The sport's own scoreboard, if it has one. */
@@ -512,8 +523,9 @@ export class Hud {
   constructor() {
     // The banner and the rally count share a place under the score: the banner hides the count (style.css).
     this.scoreboard.append(this.board, this.chanceBox, this.rally);
-    this.root.append(this.scoreboard, this.chips, this.labels, this.toastBox, this.waitBox);
+    this.root.append(this.scoreboard, this.chips, this.labels, this.replayBox, this.toastBox, this.waitBox);
     this.chanceBox.hidden = true;
+    this.replayBox.hidden = true;
     this.toastBox.hidden = true;
     this.waitBox.hidden = true;
     this.hide();
@@ -561,6 +573,12 @@ export class Hud {
   /** Whether the screen shows two halves: a line between them, and what is for one side goes in its half. */
   setSplit(on: boolean): void {
     this.root.classList.toggle('split', on);
+  }
+
+  /** What is on screen has already been: one picture over all of it, also in split screen. */
+  setReplay(on: boolean): void {
+    this.replayBox.hidden = !on;
+    this.root.classList.toggle('again', on);
   }
 
   /** Fades the score while the ball is behind it, at one of `ps` in px: a high shuttle often is, just before it has to be hit. */

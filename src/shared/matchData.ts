@@ -59,6 +59,7 @@ export const SHOT = {
   outcome: 'word',
   /** negative is early */
   timing_ms: 'num?', power: 'num?', side: 'word?', tip_deg: 'num?', point_deg: 'num?', drop_button: 'bool', delay_ms: 'num?',
+  /** compass headings, only good within a match: where the racket pointed and where its tip went */ head_deg: 'num?', way_deg: 'num?', /** what was made of them: -1 left to 1 right */ steer: 'num?',
   /** swings before the window, and after the one that counted */
   early_swings: 'int', extra_swings: 'int',
   // what came of it

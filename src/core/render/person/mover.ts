@@ -29,6 +29,16 @@ const PALM: Record<Side, Vector3> = { R: new Vector3(...palmRest(1)), L: new Vec
 const ARM_BACK: Record<Side, Quaternion> = { R: axes(ALONG.R, AHEAD).invert(), L: axes(ALONG.L, AHEAD).invert() };
 const LEG_BACK = axes(new Vector3(0, -1, 0), AHEAD).invert();
 
+/** Where a pose has the hips, the spine and the chest, and how they are turned. */
+export function trunkOf(p: Channels): { hips: Vector3; spine: Vector3; chest: Vector3; low: Quaternion; waist: Quaternion; high: Quaternion } {
+  const hips = new Vector3(p.hx, BODY.pelvis - 0.012 + p.hy, p.hz);
+  const [low, high] = [turned(p.hyaw, p.hbend, p.htilt), turned(p.cyaw, p.cbend, p.ctilt)];
+  const waist = between(low, high);
+  const spine = new Vector3(0, BODY.spine - BODY.pelvis, 0).applyQuaternion(between(low, waist)).add(hips);
+  const chest = new Vector3(0, BODY.chest - BODY.spine, 0).applyQuaternion(waist).add(spine);
+  return { hips, spine, chest, low, waist, high };
+}
+
 /** `pole`: the way the joint is off the line between the ends. */
 interface Bent { mid: Vector3; end: Vector3; pole: Vector3 }
 /** Two bones, `a` and `b` m long, from `from` towards `to`, with the joint out towards `out`. They never snap straight: the last bit is hard to reach. */
@@ -67,6 +77,8 @@ const OTHER = 0.25;
 const SWING = 13;
 /** Nor does a hand turn faster than this round what it holds, rad/s: when the forearm comes in line with a sword, the fingers could go either way. */
 const TWIST = 14;
+/** A hand on its way to a hold or from it turns no faster than this, rad/s: half-way the short way round can become the other one. */
+const TURN_OVER = 45;
 
 /** Puts a person's bones where a pose wants them. First `trunk`, then `limbs`: what is held may depend on where the chest is. */
 export class Mover {
@@ -83,7 +95,13 @@ export class Mover {
   private readonly held: Record<Side, { turn: number; at: number }> = { R: { turn: 0, at: 0 }, L: { turn: 0, at: 0 } };
   private readonly shown: Record<Side, Reach | null> = { R: null, L: null };
   private readonly slip: Record<Side, (Reach & { t: number }) | null> = { R: null, L: null };
+  private readonly turning: Record<Side, boolean> = { R: false, L: false };
 
+  /** Feet on their way through the air, which the leg takes along, however far they are sent. */
+  readonly lifted: Record<Side, boolean> = { R: false, L: false };
+  private readonly ahead: Record<Side, boolean> = { R: false, L: false };
+  /** A hand on its way to a hold, or from it, never turns over in one picture. */
+  steady = false;
   /** The player asked their system for less motion. */
   still = false;
 
@@ -118,11 +136,7 @@ export class Mover {
   onChest(x: number, y: number, z: number): Vector3 { return new Vector3(x, y - BODY.chest, z).applyQuaternion(this.chest.turn).add(this.chest.at); }
 
   trunk(p: Channels): void {
-    const hips = new Vector3(p.hx, BODY.pelvis - 0.012 + p.hy, p.hz);
-    const [low, high] = [turned(p.hyaw, p.hbend, p.htilt), turned(p.cyaw, p.cbend, p.ctilt)];
-    const waist = between(low, high);
-    const spine = hips.clone().add(this.from('pelvis', 'spine').applyQuaternion(between(low, waist)));
-    const chest = spine.clone().add(this.from('spine', 'chest').applyQuaternion(waist));
+    const { hips, spine, chest, low, waist, high } = trunkOf(p);
     this.put('pelvis', hips, low);
     this.put('spine', spine, waist);
     this.put('chest', chest, high);
@@ -161,7 +175,14 @@ export class Mover {
     let solved = this.solve(S, p, hold, slip, dt);
     const round = this.round(S, solved, dt);
     if (round) solved = this.solve(S, p, hold, slip, dt, round);
-    const { hand, out, shoulder, arm, fore } = solved;
+    const { out, shoulder, arm, fore } = solved;
+    let { hand } = solved;
+    const partly = this.steady && hold !== undefined && hold.k < 1;
+    const most = TURN_OVER * dt;
+    if (shown && (partly || this.turning[S]) && shown.hand.angleTo(hand) > most) {
+      hand = shown.hand.clone().rotateTowards(hand, most);
+      this.turning[S] = true;
+    } else this.turning[S] = false;
     this.shown[S] = { to: arm.end.clone(), hand: hand.clone(), out };
     this.grasp[S] = solved.grasp;
     const front = arm.pole.clone().negate(); // never in line with either bone, as `out` may be
@@ -281,7 +302,9 @@ export class Mover {
     };
     let heel = lift;
     let at = stand(heel);
-    if (!at.near) { // the heel comes up when the leg is too short, as little as will do
+    // Come down out of reach, it waits for the body to get there.
+    this.ahead[S] = this.lifted[S] || (this.ahead[S] && !at.near);
+    if (!at.near && !this.ahead[S]) { // the heel comes up when the leg is too short, as little as will do
       let [low, high] = [Math.max(0, heel), 1.25];
       for (let i = 0; i < 8; i++) {
         const mid = (low + high) / 2;

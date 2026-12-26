@@ -41,10 +41,16 @@ export const jumped = (a: GameView, b: GameView): boolean => (b.atServeBoundary 
 
 /** The match `k` of the way from one moment to the next. */
 export function blendViews(a: GameView, b: GameView, k: number, newest: GameView = b, scene?: SceneBlend): GameView {
+  // Match time runs on, also in a replay, for a screen that shows it from what it has seen itself.
+  const time = {
+    ...(a.clock !== undefined && b.clock !== undefined ? { clock: mix(a.clock, b.clock, k) } : {}),
+    ...(a.replay && b.replay ? { replay: { ...a.replay, clock: mix(a.replay.clock, b.replay.clock, k) } } : {}),
+  };
   const own = scene ? scene(a.scene, b.scene, k, newest.scene) : a.scene;
   if (jumped(a, b)) return { ...a, scene: own };
   return {
     ...a,
+    ...time,
     players: a.players.map((p) => player(p, b.players.find((q) => q.slot === p.slot), k)),
     ball: mixOr(a.ball, b.ball, (p, q) => mixVec(p, q, k)),
     contact: mixOr(a.contact, b.contact, (p, q) => contact(p, q, k)),

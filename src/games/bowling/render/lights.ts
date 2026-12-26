@@ -2,7 +2,7 @@ import {
   AdditiveBlending, Color, ConeGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, SpotLight, type Object3D,
 } from 'three';
 import { canvasTexture } from '../../../core/render/kit.ts';
-import { ease, mix, smooth } from '../../../core/render/figure/pose.ts';
+import { ease, mix, smooth } from '../../../core/render/ease.ts';
 import { LANE } from '../lane.ts';
 
 /** Warm lamps over a warm floor. */

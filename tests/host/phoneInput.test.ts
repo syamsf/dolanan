@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SwingSense } from '../../src/core/steer.ts';
 import { calSwing, phoneInput } from '../../src/host/phoneInput.ts';
 
 describe('phoneInput', () => {
@@ -47,6 +48,14 @@ describe('phoneInput', () => {
   it('carries the drop button', () => {
     expect(phoneInput({ ...swing, drop: true }, 0, 1)).toMatchObject({ drop: true });
     expect(phoneInput(swing, 0, 1)).not.toHaveProperty('drop');
+  });
+
+  it('sets the side right and says where it goes, from the phone\u2019s headings', () => {
+    const sense = new SwingSense();
+    const turned = { ...swing, side: 'back', tip: 0 } as const; // the phone held the other way round
+    for (let i = 0; i < 3; i++) phoneInput({ ...turned, head: 20, way: -70 }, 0, 1, null, sense);
+    expect(phoneInput({ ...turned, head: 65, way: -25 }, 0, 1, null, sense)).toMatchObject({ side: 'fore', steer: 1, head: 65, way: -25 });
+    expect(phoneInput(turned, 0, 1, null, sense)).not.toHaveProperty('steer');
   });
 
   it('ignores other messages', () => {

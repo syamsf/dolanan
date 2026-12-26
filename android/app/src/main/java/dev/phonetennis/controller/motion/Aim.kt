@@ -29,6 +29,13 @@ object AimConfig {
 /** World heading, clockwise from world +Y seen from above; larger is further right. */
 fun headingDeg(v: Vec3): Double = Math.toDegrees(atan2(v.x, v.y))
 
+/** Heading of v, or null when it goes so steeply up or down that it has none. Nobody has to have set a forward. */
+fun levelHeading(v: Vec3): Double? {
+    val len = v.length()
+    if (!(len > 0.0) || sqrt(v.x * v.x + v.y * v.y) / len < AimConfig.LOG_MIN_HORIZONTAL) return null
+    return headingDeg(v).finiteOrNull()
+}
+
 /** Maps to (-180, 180]. */
 fun wrapDeg(d: Double): Double {
     var r = d % 360.0

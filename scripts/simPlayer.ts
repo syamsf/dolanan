@@ -18,8 +18,11 @@ export interface SimPlayer {
 }
 /** Quick and steady: what the AI levels were first measured with. */
 export const steady = (error: number): SimPlayer => ({ late: 0, error, reaction: { mean: 0.5, warned: 0.5, spread: 0.06 }, skips: 0, power: [0.3, 1] });
-/** As the first recorded matches were played (badminton, 2026-12-23: 150 shots by one person new to it). */
-export const RECORDED: SimPlayer = { late: 0.03, error: 0.13, reaction: { mean: 0.73, warned: 0.57, spread: 0.08 }, skips: 0.08, power: [0.6, 1] };
+/**
+ * As people play in the stored matches (badminton, up to 2026-12-24): they return about 25% of the shots with less than 0.5 s to
+ * react, 49 to 56% with up to 0.8 s, 79% with up to 1.2 s and 90% with more.
+ */
+export const USUAL: SimPlayer = { late: 0.06, error: 0.13, reaction: { mean: 0.83, warned: 0.63, spread: 0.16 }, skips: 0.03, power: [0.6, 1] };
 
 export interface SimMatch {
   game: GameRules;

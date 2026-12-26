@@ -12,6 +12,9 @@ const TIE = 0.05;
 /** Front players volley no closer to the net than this (|z|, m): flush-net volleys become unreturnable rockets. */
 export const FRONT_MIN_NET = 1.5;
 
+/** Nobody runs further than this, m, to meet a serve at the top of its bounce rather than as it passes them. */
+export const SERVE_RUN = 6;
+
 export interface Player {
   slot: number;
   team: 0 | 1;
@@ -63,11 +66,13 @@ export interface Limits { minTime?: number; maxRun?: number; delay?: number; spe
  * 'front' players take the earliest reachable contact (volleys allowed); 'back' and
  * 'single' players prefer a contact after the bounce: the first reachable one at or past the
  * bounce's apex, else the earliest reachable one. `noVolley` (serve returns) allows only contacts
- * after the bounce and
+ * after the bounce, and those not at the net meet a serve whose apex is a long run away where it passes nearest.
  * `limits` narrows them further.
  */
 export function predictContact(ball: Ball, p: Player, noVolley = false, { minTime = 0, maxRun = Infinity, delay = 0, speed = MOVE.speed }: Limits = {}): Contact | null {
   const mode: CourtMode = p.role === 'single' ? 'singles' : 'doubles';
+  /** At the net this would be right after the bounce, with hardly any time to swing. */
+  const passing = noVolley && p.role !== 'front';
   let pre: Contact | null = null;
   let post: Contact | null = null;
   /** First reachable post-bounce point at or past the bounce's apex: height barely changes with timing error there. */
@@ -79,7 +84,7 @@ export function predictContact(ball: Ball, p: Player, noVolley = false, { minTim
     if (
       t >= minTime &&
       dist2D(p.pos, b.pos) <= maxRun &&
-      (slot === 'pre' ? !pre && !noVolley : !post || (!postTop && b.vel.y <= 0)) &&
+      (slot === 'pre' ? !pre && !noVolley : !post || (!postTop && (b.vel.y <= 0 || (passing && dist2D(p.pos, b.pos) < dist2D(p.pos, post.pos))))) &&
       teamOfZ(b.pos.z) === p.team &&
       (p.role !== 'front' || Math.abs(b.pos.z) >= FRONT_MIN_NET) &&
       b.pos.y >= MOVE.minHeight &&
@@ -89,7 +94,7 @@ export function predictContact(ball: Ball, p: Player, noVolley = false, { minTim
       const fore = p.team === 0 ? b.pos.x >= p.pos.x : b.pos.x <= p.pos.x;
       const c: Contact = { time: t, pos: { ...b.pos }, expectedSide: fore ? 'fore' : 'back' };
       if (slot === 'pre') pre = c;
-      else if (!post) post = c;
+      else if (!post || b.vel.y > 0) post = c;
       if (slot === 'post' && b.vel.y <= 0) postTop = c;
     }
     for (const e of ev) {
@@ -106,12 +111,16 @@ export function predictContact(ball: Ball, p: Player, noVolley = false, { minTim
   });
   if (outBounce) return null;
   const first = pre as Contact | null;
-  const second = (postTop ?? post) as Contact | null;
+  const top = postTop as Contact | null;
+  const second = top && !(passing && dist2D(p.pos, top.pos) > SERVE_RUN) ? top : (post as Contact | null);
   if (p.role === 'front') return first && second ? (first.time <= second.time ? first : second) : (first ?? second);
   return second ?? first;
 }
 
-/** The teammate with the earliest reachable contact (ties within TIE go to the nearer one). */
+/**
+ * The teammate with the earliest reachable contact (ties within TIE go to the nearer one). A serve (`noVolley`)
+ * is for the player at the back: the one at the net takes it only when the other can't get there.
+ */
 export function chooseOwner(
   teamPlayers: Player[],
   ball: Ball,
@@ -122,10 +131,11 @@ export function chooseOwner(
   for (const player of teamPlayers) {
     const contact = predictContact(ball, player, noVolley, limits);
     if (!contact) continue;
-    if (!best) {
+    if (!best || (noVolley && best.player.role === 'front')) {
       best = { player, contact };
       continue;
     }
+    if (noVolley && player.role === 'front') continue;
     const dt = contact.time - best.contact.time;
     const nearer = dist2D(player.pos, contact.pos) < dist2D(best.player.pos, best.contact.pos);
     if (dt < -TIE || (Math.abs(dt) <= TIE && nearer)) best = { player, contact };

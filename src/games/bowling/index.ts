@@ -23,6 +23,9 @@ export const bowlingRules: GameRules = {
   throws: true,
   keys: 'left and right to move, A and D to turn, Space to throw, Z or X to curve',
   load: loadPhysics,
+  guide: [
+    { clip: 'bowl', text: 'Hold the big button, arm back, then swing it forward low. The ball goes as your arm passes straight down.' },
+  ],
   createMatch: (c) => new BowlingMatch(c),
   blend: blendBowling as SceneBlend,
   tuning: (d) => ({ ai: BOWL_AI[d], limits: LIMITS, fit: FIT, hand: HAND, grip: GRIP }),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Stride, type StrideInput } from '../../src/core/render/figure/stride.ts';
+import { Stride, type StrideInput } from '../../src/core/render/person/stride.ts';
 import { v3, type Vec3 } from '../../src/core/vec.ts';
 
 const flat = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z);

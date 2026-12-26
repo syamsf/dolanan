@@ -1,7 +1,7 @@
 import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
 import type { GameEvent, OwnScene, SoundCue } from '../../../core/game.ts';
 import { reducedMotion } from '../../../core/motion.ts';
-import { smooth } from '../../../core/render/figure/pose.ts';
+import { smooth } from '../../../core/render/ease.ts';
 import { canvasTexture, matte } from '../../../core/render/kit.ts';
 import { v3, type Vec3 } from '../../../core/vec.ts';
 import { PLAYER_COLORS, type Mood } from '../../../core/render/player.ts';

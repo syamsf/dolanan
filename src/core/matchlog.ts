@@ -3,7 +3,7 @@ import type { HitKind, Quality } from './game.ts';
 import type { Vec3 } from './vec.ts';
 
 /** A swing as the player made it. `ageSec`: how long before now that was. */
-export interface SwingFacts { ageSec: number; power: number; side: string; tip?: number; point?: number; drop?: boolean; lane?: Lane }
+export interface SwingFacts { ageSec: number; power: number; side: string; tip?: number; point?: number; drop?: boolean; lane?: Lane; head?: number; way?: number; steer?: number }
 
 /**
  * Where a match reports what happens in it, for the record (core/recorder.ts). It only listens: a match

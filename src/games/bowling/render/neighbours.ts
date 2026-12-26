@@ -1,7 +1,7 @@
 import { Color, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { reducedMotion } from '../../../core/motion.ts';
 import { PLAYER_COLORS } from '../../../core/render/player.ts';
-import { smooth } from '../../../core/render/figure/pose.ts';
+import { smooth } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
 import { LANE, SPOTS } from '../lane.ts';
 import { RELEASE, THROW_SEC, type Bowler } from './bowler.ts';

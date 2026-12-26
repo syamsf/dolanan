@@ -78,7 +78,8 @@ class MotionPipeline(cal: Calibration, private val leftHanded: () -> Boolean, an
             } else null
             // The swing direction for aim lanes, only from a held forward (lanes are learnt against it).
             val point = it.contact?.let { q -> aim.pointHeading(q.rotate(Vec3(0.0, 1.0, 0.0))) }
-            out.add(PhoneMsg.Swing(it.t, it.power, side, it.shot, aimDeg, tipDeg, dbg, point = point.finiteOrNull()))
+            out.add(PhoneMsg.Swing(it.t, it.power, side, it.shot, aimDeg, tipDeg, dbg, point = point.finiteOrNull(),
+                head = it.contact?.let { q -> levelHeading(q.rotate(Vec3(0.0, 1.0, 0.0))) }, way = it.travel?.let { v -> levelHeading(v) }))
             onDebug?.invoke(
                 "swing side=$side shot=${it.shot} power=${"%.2f".format(java.util.Locale.ROOT, it.power)} " +
                     "peak=${it.peakDps.toLong()}dps tilt=${"%.1f".format(java.util.Locale.ROOT, it.tiltDeg)} faceElev=${it.faceElevDeg?.let { e -> "%.1f".format(java.util.Locale.ROOT, e) } ?: "none"} elev=${"%.1f".format(java.util.Locale.ROOT, it.elevDeg)} aim=${aimDeg?.let { a -> "%.1f".format(java.util.Locale.ROOT, a) } ?: "none(timing)"} " +

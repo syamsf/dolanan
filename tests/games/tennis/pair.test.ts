@@ -29,7 +29,7 @@ describe('solo 2v2', () => {
         const server = s.view.serveWaitSlot;
         if (server === 0 || server === 1) {
           serves.add(server);
-          expect(s.phoneState(0).prompt).toBe('serve');
+          expect(s.phoneState(0).prompt).toBe(s.view.serveLater ? null : 'serve'); // not just after a replay
         }
         for (const e of ev) if (e.type === 'hit') hits[e.slot]!++;
       });

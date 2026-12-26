@@ -11,7 +11,7 @@ import { createRng, type Rng } from '../../../core/rng.ts';
 import type { SwordView } from '../match.ts';
 import { DECK, looseAt, reachAt, ringsGone, SHRINK, WATER } from '../rules.ts';
 import { Boats, Gulls } from './faraway.ts';
-import { Sea } from './sea.ts';
+import { Sea } from '../../../core/render/sea.ts';
 
 export const SWORD_SKY: Sky = {
   ...COMPLEX_SKY,

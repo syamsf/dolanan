@@ -1,17 +1,20 @@
 import { aimLane, type AimProfile } from '../core/aim.ts';
 import type { CalSwing } from '../core/calibration.ts';
 import type { PlayerInput } from '../core/game.ts';
+import type { SwingSense } from '../core/steer.ts';
 import type { PhoneMsg } from '../shared/protocol.ts';
 
 /**
  * The match input for what a player does with their phone (null for any other message).
  * `ageSec` is the message's age on the host clock, `arrivedMs` the host time it arrived; `profile`
- * is the player's learned aim, which turns a forehand's racket direction into a lane.
+ * is the player's learned aim, which turns a forehand's racket direction into a lane. `sense` knows the phone's last
+ * swings: it sets the side right and tells how far to the left or right this one goes.
  */
-export function phoneInput(msg: PhoneMsg, ageSec: number, arrivedMs: number, profile: AimProfile | null = null): PlayerInput | null {
+export function phoneInput(msg: PhoneMsg, ageSec: number, arrivedMs: number, profile: AimProfile | null = null, sense?: SwingSense): PlayerInput | null {
   if (msg.type === 'swing') {
-    const lane = aimLane(profile, msg.point, msg.side);
-    return { kind: 'swing', ageSec, arrivedMs, power: msg.power, side: msg.side, shot: msg.shot, aim: msg.aim, tip: msg.tip, ...(msg.point !== undefined ? { point: msg.point } : {}), ...(lane ? { lane } : {}), ...(msg.drop ? { drop: true } : {}) };
+    const { side, steer } = sense?.read(msg) ?? { side: msg.side };
+    const lane = aimLane(profile, msg.point, side);
+    return { kind: 'swing', ageSec, arrivedMs, power: msg.power, side, shot: msg.shot, aim: msg.aim, tip: msg.tip, ...(msg.point !== undefined ? { point: msg.point } : {}), ...(msg.head !== undefined ? { head: msg.head } : {}), ...(msg.way !== undefined ? { way: msg.way } : {}), ...(steer !== undefined ? { steer } : {}), ...(lane ? { lane } : {}), ...(msg.drop ? { drop: true } : {}) };
   }
   switch (msg.type) {
     case 'serveReady': return { kind: 'serveReady', ageSec, arrivedMs };
