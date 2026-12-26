@@ -84,6 +84,7 @@ export class GameRenderer {
       disposeTree(p.group);
     }
     this.game = scene;
+    this.scene.environmentRotation.y = 0;
     this.pace.begin();
     this.scene.add(scene.root);
     this.lightUp(scene);
@@ -180,8 +181,8 @@ export class GameRenderer {
   render(view: GameView, dt: number, aids: readonly (Aids | null)[]): void {
     const game = this.game;
     const shake = this.shake.step(dt);
+    if (game) this.keepPace();
     if (game && isOwn(game)) {
-      this.keepPace();
       game.update(view.scene, dt);
       this.paintSky(game.sky);
       this.scene.environmentIntensity = (game.sky.light?.strong ?? 1) * (game.skyLeft ?? 1);
@@ -223,7 +224,7 @@ export class GameRenderer {
         const target = this.target(p, game, view);
         p.pose = p.pose ? easePose(p.pose, target, dt) : target;
         this.aim(p, turnPose(p.pose, p.view.side), shake);
-        game.surroundings.rotation.y = p.view.side === 0 ? 0 : Math.PI;
+        game.surroundings.rotation.y = this.scene.environmentRotation.y = p.view.side === 0 ? 0 : Math.PI; // and the light with them
       }
       p.aids.update(aids[i] ?? null, view.players, p.camera, dt);
       this.effects.face(p.camera.position);

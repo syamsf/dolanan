@@ -10,7 +10,7 @@ const LINE_W = 0.075;
 export function buildCourt(): Group {
   const g = new Group();
   const { halfLength: hl, doublesHalfWidth: dw, singlesHalfWidth: sw, serviceLine: sl } = COURT;
-  g.add(buildMat({ halfWidth: dw, halfLength: hl, marginX: 3.2, marginZ: 6, court: '#17858c', edge: '#2aa3a3', roughness: 0.85 }));
+  g.add(buildMat({ halfWidth: dw, halfLength: hl, marginX: 3.2, marginZ: 6, court: '#13747c', edge: '#209494', roughness: 0.85, wear: 0.3 }));
 
   const white = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, emissive: '#ffffff', emissiveIntensity: 0.08 });
   const line = (w: number, d: number, x: number, z: number): void => void g.add(floorPlane(w, d, white, 0.012, x, z));

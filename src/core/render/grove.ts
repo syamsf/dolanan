@@ -60,14 +60,15 @@ export class Grove {
   private readonly wind = { value: 0 };
   private readonly time = { value: 0 };
 
-  constructor(o: { trees: readonly Plant[]; bushes: readonly Plant[] }, rng: Rng) {
+  constructor(o: { trees: readonly Plant[]; bushes: readonly Plant[]; leaves?: readonly string[] }, rng: Rng) {
+    const leaves = o.leaves ?? LEAVES;
     this.group.name = 'grove';
-    if (o.trees.length) this.group.add(this.plants(plant(TREE, true, 4), o.trees, 0.021, rng));
-    if (o.bushes.length) this.group.add(this.plants(plant(BUSH, false, 2), o.bushes, 0.07, rng));
+    if (o.trees.length) this.group.add(this.plants(plant(TREE, true, 4), o.trees, 0.021, leaves, rng));
+    if (o.bushes.length) this.group.add(this.plants(plant(BUSH, false, 2), o.bushes, 0.07, leaves, rng));
   }
 
   /** `soft`: how far the wind moves it 1 m up, m for each m/s. */
-  private plants(geo: BufferGeometry, places: readonly Plant[], soft: number, rng: Rng): InstancedMesh<BufferGeometry, MeshStandardMaterial> {
+  private plants(geo: BufferGeometry, places: readonly Plant[], soft: number, leaves: readonly string[], rng: Rng): InstancedMesh<BufferGeometry, MeshStandardMaterial> {
     const m = matte('#ffffff', 0.95);
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { wind: this.wind, time: this.time, soft: { value: soft } });
@@ -100,7 +101,7 @@ export class Grove {
       const [wide, tall] = [p.size * (0.92 + rng() * 0.22), p.size * (0.94 + rng() * 0.16)];
       turn.setFromEuler(new Euler(0, rng() * 6.28, 0));
       mesh.setMatrixAt(i, at.compose(new Vector3(p.x, p.y, p.z), turn, new Vector3(wide, tall, wide)));
-      mesh.setColorAt(i, color.set(LEAVES[Math.floor(rng() * LEAVES.length)]!));
+      mesh.setColorAt(i, color.set(leaves[Math.floor(rng() * leaves.length)]!));
     });
     mesh.frustumCulled = false; // it moves
     return mesh;

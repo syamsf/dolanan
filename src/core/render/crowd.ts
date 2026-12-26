@@ -88,8 +88,8 @@ function legs(a: Vector3, b: Vector3, c: Vector3, d: Vector3): (x: number, y: nu
 const HEAD = /* glsl */ `
 attribute vec3 up; attribute vec2 kind;
 attribute vec3 shirt, skin, hair;
-attribute vec3 who; // where in the swing they are, how keen, and which way to be glad: 0 claps, 1 waves, 2 jumps
-uniform float time, joy, claps, oh, moves;
+attribute vec4 who; // where in the swing they are, how keen, which way to be glad: 0 claps, 1 waves, 2 jumps, and 1 for behind the play
+uniform float time, joy, claps, oh, moves, hush, play;
 varying vec3 vTone;
 /** p hangs down from the origin: turned so that it goes to 'way'. */
 vec3 hang(vec3 p, vec3 way) {
@@ -104,42 +104,43 @@ vec3 nod(vec3 p, float turn, float down) {
 }
 `;
 /** Both what it does to a point and to its normal, which comes first. */
-const POSE = /* glsl */ `
+const pose = (dull: number): string => /* glsl */ `
 vec3 objectNormal = normal, posed = position;
 {
   float phase = who.x, keen = who.y, late = fract(phase * 1.7) * 0.45;
-  float glad = smoothstep(late, late + 0.5, joy), sorry = smoothstep(late, late + 0.5, oh) * (1.0 - glad);
-  float hands = max(smoothstep(1.0 - keen, 1.25 - keen, claps), glad * step(who.z, 0.5)) * (1.0 - sorry);
+  float free = 1.0 - max(hush, play * who.w), lively = moves * free;
+  float glad = smoothstep(late, late + 0.5, joy * free), sorry = smoothstep(late, late + 0.5, oh * free) * (1.0 - glad);
+  float hands = max(smoothstep(1.0 - keen, 1.25 - keen, claps * free), glad * step(who.z, 0.5)) * (1.0 - sorry);
   float waves = glad * step(0.5, who.z), jumps = glad * step(1.5, who.z);
   float t = time + phase;
   int limb = int(kind.x + 0.5);
   if (limb == ${LIMB.head}) {
     vec3 neck = vec3(0.0, ${NECK.toFixed(2)}, 0.0);
-    float turn = moves * (0.22 * sin(t * 0.43) * sin(t * 0.19 + 1.0) + sorry * 0.24 * sin(t * 5.0)), down = sorry * 0.16 - glad * 0.12;
+    float turn = lively * (0.22 * sin(t * 0.43) * sin(t * 0.19 + 1.0) + sorry * 0.24 * sin(t * 5.0)), down = sorry * 0.16 - glad * 0.12;
     if (int(kind.y + 0.5) == ${TONE.mouth}) posed.y = mix(0.62, posed.y, 0.35 + 0.9 * max(glad, sorry));
     posed = neck + nod(posed - neck, turn, down);
     objectNormal = nod(objectNormal, turn, down);
   } else if (limb == ${LIMB.right} || limb == ${LIMB.left}) {
     float s = limb == ${LIMB.left} ? 1.0 : -1.0;
-    float beat = 0.5 + 0.5 * sin(t * 13.0) * moves;
+    float beat = 0.5 + 0.5 * sin(t * 13.0) * lively;
     vec3 way = vec3(-0.1 * s, -0.7, 0.62);
     way = mix(way, vec3((mix(-0.42, -0.1, beat)) * s, 0.05, 0.85), hands);
-    way = mix(way, vec3((0.3 + 0.35 * sin(t * 7.0) * moves) * s, 1.0, 0.12), waves);
+    way = mix(way, vec3((0.3 + 0.35 * sin(t * 7.0) * lively) * s, 1.0, 0.12), waves);
     way = mix(way, vec3(-0.18 * s, 0.86, 0.42), sorry); // to the head
     posed = vec3(${SHOULDER[0]} * s, ${SHOULDER[1]}, ${SHOULDER[2].toFixed(1)}) + hang(posed, way);
     objectNormal = hang(objectNormal, way);
   }
   posed += up * waves;
-  float hop = abs(sin(t * 5.2)) * jumps * moves;
+  float hop = abs(sin(t * 5.2)) * jumps * lively;
   posed.y += 0.2 * hop * keen;
   if (limb != ${LIMB.legs}) {
-    posed.y += 0.006 * sin(t * 1.9) * moves;
-    float lean = 0.05 * sin(t * 0.7) * moves * (1.0 - glad) + 0.1 * waves * sin(t * 3.5) * moves;
+    posed.y += 0.006 * sin(t * 1.9) * lively;
+    float lean = 0.05 * sin(t * 0.7) * lively * (1.0 - glad) + 0.1 * waves * sin(t * 3.5) * lively;
     posed.x += lean * posed.y;
     posed.z += (0.12 * hands - 0.12 * sorry) * posed.y;
   }
   int tone = int(kind.y + 0.5);
-  vTone = tone == ${TONE.shirt} ? shirt : tone == ${TONE.skin} ? skin : tone == ${TONE.hair} ? hair : tone == ${TONE.legs} ? vec3(${new Color(TROUSERS).lerp(HAZE, DULL).toArray().map((x) => x.toFixed(4)).join(', ')})
+  vTone = tone == ${TONE.shirt} ? shirt : tone == ${TONE.skin} ? skin : tone == ${TONE.hair} ? hair : tone == ${TONE.legs} ? vec3(${new Color(TROUSERS).lerp(HAZE, dull).toArray().map((x) => x.toFixed(4)).join(', ')})
     : tone == ${TONE.dark} ? vec3(0.03, 0.025, 0.03) : tone == ${TONE.mouth} ? mix(skin * 0.45, vec3(0.3, 0.05, 0.06), max(glad, sorry)) : vec3(0.75, 0.75, 0.72);
 }
 `;
@@ -148,22 +149,27 @@ vec3 objectNormal = normal, posed = position;
 const LONG = { joy: 2.6, claps: 1.7, oh: 1.3 } as const;
 const RATE = { up: 3.2, down: 1.3 } as const;
 type Feeling = keyof typeof LONG;
+export type Quiet = 'no' | 'behind' | 'all';
+/** They fall quiet, and come to life again, in this time, s. */
+const HUSH = 0.35;
 
 /** People who sit and watch, all in one draw call, moved by the graphics card. Each has their own way to be glad. */
 export class Crowd {
   readonly mesh: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
-  private readonly now = { time: { value: 0 }, joy: { value: 0 }, claps: { value: 0 }, oh: { value: 0 }, moves: { value: 1 } };
+  private readonly now = { time: { value: 0 }, joy: { value: 0 }, claps: { value: 0 }, oh: { value: 0 }, moves: { value: 1 }, hush: { value: 0 }, play: { value: 0 } };
+  private quiet: Quiet = 'no';
   /** How much longer each goes on, s. */
   private readonly left: Record<Feeling, number> = { joy: 0, claps: 0, oh: 0 };
 
-  constructor(seats: readonly Seat[], rng: Rng) {
+  /** `behind`: who sits behind the play in the picture; `dull`: how far their colours are pulled towards the haze. */
+  constructor(seats: readonly Seat[], rng: Rng, { behind = () => false, dull = DULL }: { behind?: (s: Seat) => boolean; dull?: number } = {}) {
     const material = matte('#ffffff', 0.85);
     material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.now);
-      s.vertexShader = (HEAD + s.vertexShader).replace('#include <beginnormal_vertex>', POSE).replace('#include <begin_vertex>', 'vec3 transformed = posed;');
+      s.vertexShader = (HEAD + s.vertexShader).replace('#include <beginnormal_vertex>', pose(dull)).replace('#include <begin_vertex>', 'vec3 transformed = posed;');
       s.fragmentShader = `varying vec3 vTone;\n${s.fragmentShader}`.replace('#include <color_fragment>', 'diffuseColor.rgb = vTone;');
     };
-    material.customProgramCacheKey = () => 'crowd';
+    material.customProgramCacheKey = () => `crowd ${dull}`;
     const body = figure();
     this.mesh = new InstancedMesh(body, material, seats.length);
     this.mesh.name = 'crowd';
@@ -171,16 +177,17 @@ export class Crowd {
     const pick = (from: readonly string[]): string => from[Math.floor(rng() * from.length)]!;
     const paint = { shirt: SHIRTS, skin: SKINS, hair: HAIRS };
     const colors = Object.fromEntries(Object.keys(paint).map((k) => [k, new Float32Array(seats.length * 3)])) as Record<keyof typeof paint, Float32Array>;
-    const who = new Float32Array(seats.length * 3);
+    const who = new Float32Array(seats.length * 4);
     const [at, color, turn] = [new Matrix4(), new Color(), new Quaternion()];
     seats.forEach((s, i) => {
       const size = 0.92 + rng() * 0.16;
       turn.setFromEuler(new Euler(0, s.turn + (rng() - 0.5) * 0.24, 0));
       this.mesh.setMatrixAt(i, at.compose(new Vector3(s.x, s.y, s.z), turn, new Vector3(size, size, size)));
-      for (const k of ['shirt', 'skin', 'hair'] as const) color.set(pick(paint[k])).lerp(HAZE, DULL).toArray(colors[k], i * 3);
-      who.set([rng() * 6.28, 0.3 + rng() * 0.7, Math.floor(rng() * 3)], i * 3);
+      for (const k of ['shirt', 'skin', 'hair'] as const) color.set(pick(paint[k])).lerp(HAZE, dull).toArray(colors[k], i * 3);
+      who.set([rng() * 6.28, 0.3 + rng() * 0.7, Math.floor(rng() * 3), Number(behind(s))], i * 4);
     });
-    for (const [name, data] of [...Object.entries(colors), ['who', who] as const]) body.setAttribute(name, new InstancedBufferAttribute(data, 3));
+    for (const [name, data] of Object.entries(colors)) body.setAttribute(name, new InstancedBufferAttribute(data, 3));
+    body.setAttribute('who', new InstancedBufferAttribute(who, 4));
   }
 
   /** Something good: some clap. */
@@ -195,8 +202,11 @@ export class Crowd {
     this.left[what] = LONG[what];
   }
 
+  /** Who sits quite still from now on, whatever they feel: nobody, whoever is behind the play, or all. */
+  hush(who: Quiet): void { this.quiet = who; }
+
   /** What they feel ends, softly. */
-  private calm(): void { this.left.joy = this.left.claps = this.left.oh = 0; }
+  calm(): void { this.left.joy = this.left.claps = this.left.oh = 0; }
 
   /** They sit as if nothing had happened. */
   reset(): void {
@@ -207,9 +217,13 @@ export class Crowd {
   /** How much of each there is, 0..1. */
   get mood(): Record<Feeling, number> { return { joy: this.now.joy.value, claps: this.now.claps.value, oh: this.now.oh.value }; }
 
+  /** How much everyone keeps still, and whoever is behind the play, 0..1. */
+  get stillness(): { all: number; behind: number } { return { all: this.now.hush.value, behind: Math.max(this.now.hush.value, this.now.play.value) }; }
+
   update(dt: number): void {
     this.now.time.value = (this.now.time.value + dt) % 3600;
     this.now.moves.value = reducedMotion() ? 0 : 1;
+    for (const [v, on] of [[this.now.hush, this.quiet === 'all'], [this.now.play, this.quiet !== 'no']] as const) v.value = on ? Math.min(1, v.value + dt / HUSH) : Math.max(0, v.value - dt / HUSH);
     for (const k of ['joy', 'claps', 'oh'] as const) {
       this.left[k] = Math.max(0, this.left[k] - dt);
       const v = this.now[k];

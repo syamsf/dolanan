@@ -1,35 +1,28 @@
 import { Group } from 'three';
 import type { CourtScene } from '../../../core/game.ts';
-import { COMPLEX_SKY, buildComplex } from '../../../core/render/complex.ts';
+import { outBy } from '../../../core/render/fans.ts';
 import { v3 } from '../../../core/vec.ts';
 import { COURT } from '../court.ts';
 import type { MatchView } from '../match.ts';
 import { BallMesh } from './ball.ts';
 import { buildCourt } from './court.ts';
 import { buildRacket } from './racket.ts';
-import { buildUmpire } from './umpire.ts';
-
-/** Hard hitting pushes players up to 23.3 m from the net: they need room before the boards, and a shadow. */
-const DEEPEST = 24;
+import { Shore, SHORE_SKY } from './shore.ts';
+import { Umpire } from './umpire.ts';
 
 export function createTennisScene(): CourtScene {
   const root = new Group();
-  const { group, stands } = buildComplex({
-    indoor: false,
-    boardZ: DEEPEST + 0.5,
-    boardX: COURT.doublesHalfWidth + 6,
-    rows: 5,
-    words: 'DOLANAN TENNIS',
-    benchX: COURT.doublesHalfWidth + 3.4,
-    shadow: { x: 15, z: DEEPEST },
-  });
+  const shore = new Shore();
+  const umpire = new Umpire();
   const ball = new BallMesh();
-  root.add(group, buildCourt(), buildUmpire(), ball.group);
+  root.add(shore.group, buildCourt(), umpire.group, ball.group);
+  /** How many play. */
+  let players = 0;
 
   return {
     root,
-    surroundings: group,
-    sky: COMPLEX_SKY,
+    surroundings: shore.group,
+    sky: SHORE_SKY,
     trail: '#f2ff9a',
     racket: buildRacket,
     style: 'tennis',
@@ -64,12 +57,18 @@ export function createTennisScene(): CourtScene {
       const v = view as MatchView;
       const there = v.ballVisible && (inHand || v.phase !== 'serveWait');
       ball.update(there && v.ball ? v.ball.pos : null, dt);
-      stands.update(dt);
+      players = v.players.length;
+      shore.update(v.phase, dt);
+      umpire.update(dt);
     },
-    cut() {},
+    cut() { shore.fans.cut(); },
     onEvent(e) {
-      stands.onEvent(e);
-      if (e.type === 'fx' && e.name === 'bounce' && e.pos) ball.showBounce(e.pos);
+      if (e.type === 'fx' && e.name === 'bounce' && e.pos) {
+        ball.showBounce(e.pos);
+        const out = (e.data as { inside?: boolean } | undefined)?.inside === false;
+        shore.fans.landed(e.pos.z, !out ? null : outBy(e.pos, players > 2 ? COURT.doublesHalfWidth : COURT.singlesHalfWidth, COURT.halfLength));
+      }
+      shore.fans.onEvent(e);
     },
     sound(e) {
       if (e.type !== 'fx') return null;

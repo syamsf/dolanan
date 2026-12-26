@@ -1,13 +1,14 @@
 import { Group } from 'three';
 import type { CourtScene } from '../../../core/game.ts';
-import { COMPLEX_SKY, buildComplex } from '../../../core/render/complex.ts';
 import { mix } from '../../../core/render/ease.ts';
+import { outBy } from '../../../core/render/fans.ts';
 import { CATCH_UP, SERVE, STANDS } from '../../../core/render/person/swingTrack.ts';
 import { v3, type Vec3 } from '../../../core/vec.ts';
 import { BCOURT } from '../court.ts';
 import type { BadmintonSceneView } from '../match.ts';
 import type { Shuttle } from '../shuttle.ts';
 import { buildCourt } from './court.ts';
+import { Hall, HALL_SKY } from './hall.ts';
 import { buildRacket } from './racket.ts';
 import { ShuttleMesh } from './shuttle.ts';
 
@@ -24,19 +25,13 @@ const between = (a: Vec3, b: Vec3, k: number): Vec3 => v3(mix(a.x, b.x, k), mix(
 
 export function createBadmintonScene(): CourtScene {
   const root = new Group();
-  const { group, stands } = buildComplex({
-    indoor: true,
-    boardZ: BCOURT.halfLength + 4,
-    boardX: BCOURT.doublesHalfWidth + 4,
-    rows: 4,
-    words: 'DOLANAN BADMINTON',
-    benchX: BCOURT.doublesHalfWidth + 2.3,
-    shadow: { x: 9.5, z: 11 },
-  });
+  const hall = new Hall();
   const shuttle = new ShuttleMesh();
-  root.add(group, buildCourt(), shuttle.group);
+  root.add(hall.group, buildCourt(), shuttle.group);
   /** The serve in the picture: from which hand, where it is met, and how long ago it went, s. The match has it go from the server's middle. */
   let serve: { hand: Vec3; met: Vec3; age: number } | null = null;
+  /** How many play. */
+  let players = 0;
   /** Where it leaves a trail, which begins at the racket; undefined for where the match has it. */
   let trailed: Vec3 | null | undefined;
 
@@ -59,8 +54,8 @@ export function createBadmintonScene(): CourtScene {
 
   return {
     root,
-    surroundings: group,
-    sky: COMPLEX_SKY,
+    surroundings: hall.group,
+    sky: HALL_SKY,
     trail: '#ffffff',
     get ball() { return trailed; },
     racket: buildRacket,
@@ -82,16 +77,24 @@ export function createBadmintonScene(): CourtScene {
     update(view, dt, inHand = true) {
       const v = view as BadmintonSceneView;
       const waiting = v.phase === 'serveWait';
+      players = v.players.length;
       const s = v.shuttle && (inHand || !waiting) ? drawn(v.shuttle, waiting, dt) : null;
       if (waiting && !inHand) serve = null;
       trailed = serve ? (serve.age < CATCH_UP ? null : s?.pos ?? null) : undefined;
       shuttle.update(s, v.phase === 'pointOver' || v.phase === 'matchOver', dt);
-      stands.update(dt);
+      hall.update(v.phase, dt);
     },
-    cut() { serve = null; },
+    cut() {
+      serve = null;
+      hall.fans.cut();
+    },
     onEvent(e) {
-      stands.onEvent(e);
-      if (e.type === 'fx' && e.name === 'floor' && e.pos) shuttle.showFloorMark(e.pos);
+      if (e.type === 'fx' && e.name === 'floor' && e.pos) {
+        shuttle.showFloorMark(e.pos);
+        const out = (e.data as { inside?: boolean } | undefined)?.inside === false;
+        hall.fans.landed(e.pos.z, !out ? null : outBy(e.pos, players > 2 ? BCOURT.doublesHalfWidth : BCOURT.singlesHalfWidth, BCOURT.halfLength));
+      }
+      hall.fans.onEvent(e);
     },
     sound(e) {
       if (e.type !== 'fx') return null;
