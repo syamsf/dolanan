@@ -171,6 +171,9 @@ While you play, the screen helps with timing (never in demo mode):
 - **Landing spot.** A yellow mark on your side shows where the shot will come down.
 - **Smash warning.** A red triangle shows above an AI opponent about to smash.
 
+**Replay.** In tennis and badminton the end of a great point is shown once more, slowly: a smash nobody got, the end of a rally
+of 10 hits or more, or the last point of the match. Swing to go on.
+
 **Split screen.** In tennis and badminton, when people play on both sides, the screen splits: orange on
 the left, blue on the right, each seen from behind. The ring, the landing spot, the warnings and the
 words for a hit show only in the half they are for. Partners share a half. When everyone is on one
@@ -403,7 +406,7 @@ Pick one:
 ### Play
 
 1. **Calibrate.** The first time, the Setup screen shows three steps, each with a moving picture.
-   Hold the phone upright with the screen facing the TV and keep still until it buzzes. Take your grip,
+   Hold the phone upright with the screen facing the TV and the camera facing you, and keep still until it buzzes. Take your grip,
    the bottom end as the handle and the top edge as the racket's head, and keep still until it buzzes
    again. Then swing a forehand. If it says "Didn't catch that", swing a bit harder.
    While waiting for a match you can tap **Recalibrate**.

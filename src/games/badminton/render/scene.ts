@@ -1,13 +1,16 @@
 import { Group } from 'three';
 import type { CourtScene } from '../../../core/game.ts';
+import type { SceneBlend } from '../../../core/online/blend.ts';
 import { mix } from '../../../core/render/ease.ts';
 import { outBy } from '../../../core/render/fans.ts';
 import { CATCH_UP, SERVE, STANDS } from '../../../core/render/person/swingTrack.ts';
 import { v3, type Vec3 } from '../../../core/vec.ts';
+import { blendBadminton } from '../blend.ts';
 import { BCOURT } from '../court.ts';
 import type { BadmintonSceneView } from '../match.ts';
 import type { Shuttle } from '../shuttle.ts';
 import { buildCourt } from './court.ts';
+import { Feathers } from './feathers.ts';
 import { Hall, HALL_SKY } from './hall.ts';
 import { buildRacket } from './racket.ts';
 import { ShuttleMesh } from './shuttle.ts';
@@ -27,7 +30,8 @@ export function createBadmintonScene(): CourtScene {
   const root = new Group();
   const hall = new Hall();
   const shuttle = new ShuttleMesh();
-  root.add(hall.group, buildCourt(), shuttle.group);
+  const feathers = new Feathers();
+  root.add(hall.group, buildCourt(), shuttle.group, feathers.mesh);
   /** The serve in the picture: from which hand, where it is met, and how long ago it went, s. The match has it go from the server's middle. */
   let serve: { hand: Vec3; met: Vec3; age: number } | null = null;
   /** How many play. */
@@ -61,6 +65,13 @@ export function createBadmintonScene(): CourtScene {
     racket: buildRacket,
     style: 'badminton',
     serve: 'hand',
+    again: {
+      blend: blendBadminton as SceneBlend,
+      ball: (view, pos) => {
+        const v = view as BadmintonSceneView;
+        return v.shuttle ? { ...v, shuttle: { ...v.shuttle, pos } } : v;
+      },
+    },
     held: (view) => {
       const { shuttle: s, phase } = view as BadmintonSceneView;
       return s && phase === 'serveWait' ? held(s).pos : null;
@@ -69,6 +80,7 @@ export function createBadmintonScene(): CourtScene {
       // It steps back with a player near the back line, whose feet would leave the screen.
       solo: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3 + Math.max(0, at.z - 5.2)), look: v3(0.2 * at.x, 1.05, -1), fov: 46 }),
       broadcast: { pos: v3(0, 7.8, 13.6), look: v3(0, 0.4, 0.5), fov: 41 },
+      low: { x: 4.6, back: 2.6 },
       half: {
         one: (at) => ({ pos: v3(0.4 * at.x, 3.5, 11.3 + Math.max(0, at.z - 5.2)), look: v3(0.2 * at.x, 1.05, -1), fov: 61 }),
         two: (at) => ({ pos: v3(0.8 * at.x, 3.5, 11.3 + Math.max(0, at.z - 5.2)), look: v3(0.55 * at.x, 1.05, -1), fov: 62 }),
@@ -82,13 +94,16 @@ export function createBadmintonScene(): CourtScene {
       if (waiting && !inHand) serve = null;
       trailed = serve ? (serve.age < CATCH_UP ? null : s?.pos ?? null) : undefined;
       shuttle.update(s, v.phase === 'pointOver' || v.phase === 'matchOver', dt);
+      feathers.update(dt);
       hall.update(v.phase, dt);
     },
     cut() {
       serve = null;
+      feathers.clear();
       hall.fans.cut();
     },
     onEvent(e) {
+      if (e.type === 'hit' && e.hard) feathers.at(e.pos);
       if (e.type === 'fx' && e.name === 'floor' && e.pos) {
         shuttle.showFloorMark(e.pos);
         const out = (e.data as { inside?: boolean } | undefined)?.inside === false;

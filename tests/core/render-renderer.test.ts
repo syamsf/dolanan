@@ -18,6 +18,7 @@ vi.mock('three', async (load) => ({
     setViewport(): void {}
     setScissor(): void {}
     setScissorTest(): void {}
+    compile(): void {}
     render(scene: { environment: unknown; environmentRotation: { y: number } }): void { card.drawn.push({ environment: scene.environment, turned: scene.environmentRotation.y }); }
   },
   PMREMGenerator: class { fromScene(): unknown { return null; } dispose(): void {} },
@@ -50,6 +51,22 @@ beforeEach(() => {
   });
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('a sport that is picked', () => {
+  const scenes: [string, () => GameScene][] = [['tennis', () => tennis.createScene()], ['archery', createArcheryScene]];
+  it.each(scenes)('has everything of it drawn once, also what is hidden, and then hides that again: %s', (_id, create) => {
+    const scene = create();
+    const looks = (): string[] => { const all: string[] = []; scene.root.traverse((o) => all.push(`${o.visible} ${o.frustumCulled}`)); return all; };
+    const before = looks();
+    const drawn = vi.fn();
+    const r = new GameRenderer(canvas);
+    vi.spyOn(r['renderer'], 'render').mockImplementation((s) => { let hidden = 0; s.traverse((o) => { if (!o.visible) hidden++; }); drawn(hidden); });
+    r.setGame(scene);
+    expect(before.some((l) => l.startsWith('false'))).toBe(true);
+    expect(drawn.mock.calls).toEqual([[0]]);
+    expect(looks()).toEqual(before);
+  });
+});
 
 describe('a slow computer', () => {
   it('gets fewer pixels in archery, and all of them again in the next sport', () => {

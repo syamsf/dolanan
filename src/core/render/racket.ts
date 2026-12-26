@@ -84,7 +84,7 @@ function strings(n: number): MeshStandardMaterial {
   return new MeshStandardMaterial({ color: '#fbfaf2', map, transparent: true, opacity: map ? 0.95 : 0.4, roughness: 0.6, side: DoubleSide, depthWrite: false });
 }
 
-/** A racket with its origin in the hand and its +y running from the grip to the head; `userData.middle` is how far up the middle of the head is. */
+/** A racket with its origin in the hand and its +y running from the grip to the head; `userData.middle` is how far up the middle of the head is, and `userData.half` how far it is from there to its ends. */
 export function racketMesh(s: RacketShape): Group {
   const g = new Group();
   const gripTop = s.grip.length * 0.8; // the hand holds it near the end
@@ -112,5 +112,6 @@ export function racketMesh(s: RacketShape): Group {
   const bed = new Mesh(new CircleGeometry(r * 0.97, 40).scale(0.97, HEAD_STRETCH, 1).rotateY(Math.PI / 2).translate(0, headY, 0), strings(s.strings));
   g.add(solid, bed);
   g.userData.middle = headY;
+  g.userData.half = r * HEAD_STRETCH;
   return g;
 }

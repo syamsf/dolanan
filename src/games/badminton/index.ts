@@ -23,7 +23,7 @@ export const badmintonRules: GameRules = {
   createMatch: (c) => new BadmintonMatch(c),
   blend: blendBadminton as SceneBlend,
   guide: [
-    { clip: 'still', text: 'To set up: hold it upright and still, its screen to this screen, until it buzzes. Then do what it says.' },
+    { clip: 'still', text: 'To set up: top edge up, its screen to this screen, its camera to you. Keep still until it buzzes, then do what it says.' },
     { clip: 'grip', text: 'The bottom end is the handle. The top edge, by the camera, is the racket\u2019s head.' },
     { clip: 'sides', text: 'A racket has two sides: the screen or the back may face the ball.' },
     { clip: 'overhead', text: 'Hit it high for a smash. It goes to the side where the racket points.' },

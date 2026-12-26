@@ -7,6 +7,7 @@ import type { GuideStep } from './guide/clips.ts';
 import type { MatchLog } from './matchlog.ts';
 import type { SceneBlend } from './online/blend.ts';
 import type { Reach } from './reach.ts';
+import type { ReplayView } from './replay.ts';
 import type { SkyLight } from './render/skyLight.ts';
 import type { Difficulty } from './types.ts';
 import type { Vec3 } from './vec.ts';
@@ -108,17 +109,23 @@ export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging
  * within `perfectSec` of that moment is perfect. `swung`: its one judged swing is already made.
  * `planned`: when and where the racket will really meet the ball, once that is settled: for the computer from
  * the start, unless it has to wait for the ball to be playable; for a person once their swing is made. With `miss`
- * that is where the computer swings in vain. `fooled`: the computer still stands there, taken in by the last shot.
+ * that is where the computer swings in vain; `seen`: it has been hit there, and this is a replay. `fooled`: the computer still stands there, taken in by the last shot.
  */
-export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSec: number; swung: boolean; planned?: { inSec: number; pos: Vec3; miss?: true } | null; fooled?: true }
+export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSec: number; swung: boolean; planned?: { inSec: number; pos: Vec3; miss?: true; seen?: true } | null; fooled?: true }
 
 /** The scoreboard, team A first. `games` is null in a sport without them. */
 export interface HudScore { games: [number, number] | null; points: [string, string]; serving: 0 | 1 }
 
 export interface GameView {
   phase: string;
+  /** Match time, s, in a sport that shows points once more: it stands still when the match does. */
+  clock?: number;
+  /** The end of the point is shown once more: which moment of it now. */
+  replay?: ReplayView | null;
   /** Slot asked to serve now, else null. */
   serveWaitSlot: number | null;
+  /** ... but not yet: what they do now is still about the replay before it, so their phone does not ask for a serve. */
+  serveLater?: boolean;
   /** Safe moment for a rejoining human to take a slot back. */
   atServeBoundary: boolean;
   paused: boolean;
@@ -248,6 +255,8 @@ export interface CourtScene extends Scenery {
   racket(): Object3D;
   /** How the players move. */
   readonly style: 'tennis' | 'badminton';
+  /** For showing a point once more: a view between two moments, and one with the ball at another place. */
+  readonly again: { blend: SceneBlend; ball(view: unknown, pos: Vec3): unknown };
   /** How a serve starts: hit out of the hand, or tossed up first. */
   readonly serve: 'hand' | 'toss';
   /** Where the server holds the ball before serving, as it is drawn; null when nobody does. */
@@ -260,7 +269,7 @@ export interface CourtScene extends Scenery {
    * All as for side 0. `solo` follows a lone player, and so does `half`, on half a screen (HALF_ASPECT): `one`
    * player or `two`. `at` is where to look after (see focusOn).
    */
-  cameras: { solo: (at: Vec3) => CameraPose; broadcast: CameraPose; half: { one: (at: Vec3) => CameraPose; two: (at: Vec3) => CameraPose } };
+  cameras: { solo: (at: Vec3) => CameraPose; broadcast: CameraPose; /** for a replay: how far beside the middle it stands, and behind where the ball lands, m */ low: { x: number; back: number }; half: { one: (at: Vec3) => CameraPose; two: (at: Vec3) => CameraPose } };
 }
 
 /** A scene that draws its own players and steers the camera itself. */

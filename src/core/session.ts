@@ -183,7 +183,7 @@ export class MatchSession {
       };
     }
     const wait = this.waitingFor();
-    const serve = !wait && mine !== null && v.serveWaitSlot !== null && this.phoneSlot(v.serveWaitSlot) === mine && this.isHuman(mine);
+    const serve = !wait && mine !== null && v.serveWaitSlot !== null && !v.serveLater && this.phoneSlot(v.serveWaitSlot) === mine && this.isHuman(mine);
     const skip = !wait && mine !== null && v.skippable === true && !this.turnTaken && this.isHuman(mine);
     const lane: LaneTurn = serve ? 'throw' : skip ? 'skip' : 'watch';
     const bow: BowTurn = serve ? 'shoot' : lane === 'skip' ? 'skip' : 'watch';

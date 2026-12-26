@@ -13,9 +13,9 @@ export type SwingKind = 'over' | 'fore' | 'back' | 'under' | 'lowBack' | 'serve'
 /**
  * A player's next hit. `sure`: it will happen then and there; otherwise it is the ideal moment, and waits for a
  * person's swing. `serve`: they are about to serve from the hand, at no set time. `miss`: they will swing in vain.
- * `waiting`: they have not seen yet that they have to run.
+ * `waiting`: they have not seen yet that they have to run. `seen`: a replay of it.
  */
-export interface NextHit { inSec: number; pos: Vec3; sure: boolean; serve?: boolean; miss?: boolean; waiting?: boolean }
+export interface NextHit { inSec: number; pos: Vec3; sure: boolean; serve?: boolean; miss?: boolean; waiting?: boolean; seen?: boolean }
 
 /** Heights that decide the swing, m. */
 const OVERHEAD = 1.72;
@@ -153,7 +153,7 @@ export class SwingTrack {
     this.u = this.target = null;
   }
 
-  private expect({ inSec, pos, sure, miss }: NextHit, me: Vec3, dt: number): void {
+  private expect({ inSec, pos, sure, miss, seen }: NextHit, me: Vec3, dt: number): void {
     if (!this.target || this.kind === 'serve' || apart(pos, this.target) > (this.vain ? 1 : 0.6)) {
       this.kind = swingKind(pos, me, this.team, this.style, this.style === 'tennis' && this.toss > 0);
       this.ahead = 0;
@@ -162,7 +162,7 @@ export class SwingTrack {
     // Over a ball near the floor, and not into it as it lies there.
     this.target = miss ? { ...pos, y: Math.max(pos.y, LOWEST_MISS) } : { ...pos };
     if (sure) {
-      this.u = Math.min(-inSec - (miss ? TOO_LATE : 0), ABOUT_TO);
+      this.u = Math.min(-inSec - (miss ? TOO_LATE : 0), seen ? 0 : ABOUT_TO);
       this.ahead *= 1 - ease(14, dt);
     } else if (-inSec > HOLD.givenUp) this.u = null;
     else {

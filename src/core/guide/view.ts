@@ -29,7 +29,7 @@ export function drawPrims(g: CanvasRenderingContext2D, prims: readonly Prim[], c
   g.globalAlpha = 1;
 }
 
-/** How to hold the phone, in moving pictures. They rest while they are not on the page. */
+/** How to hold the phone, in moving pictures. They end when they are taken off the page. */
 export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[]): void } {
   const root = document.createElement('div');
   root.className = 'guide';
@@ -61,9 +61,14 @@ export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[
     drawPrims(g, CLIPS[id].at(t));
   }
 
+  let shown = false;
+  let drawn = '';
+
   function tick(now: number): void {
+    if (shown && !root.isConnected) return; // taken off the page: it does not come back
     frame = requestAnimationFrame(tick);
-    if (!root.isConnected) return;
+    shown = root.isConnected;
+    if (!canvas.offsetParent) return; // not on the page yet, or no room for it
     const still = reducedMotion();
     let step = steps[index]!;
     if (now - from >= CLIPS[step.clip].ms * ROUNDS) {
@@ -72,7 +77,10 @@ export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[
       step = steps[index]!;
     }
     if (text.textContent !== step.text) text.textContent = step.text;
-    draw(step.clip, still ? CLIPS[step.clip].best : ((now - from) / CLIPS[step.clip].ms) % 1);
+    const t = still ? CLIPS[step.clip].best : ((now - from) / CLIPS[step.clip].ms) % 1;
+    const next = `${step.clip} ${t} ${devicePixelRatio}`;
+    if (next !== drawn) draw(step.clip, t);
+    drawn = next;
   }
 
   return {

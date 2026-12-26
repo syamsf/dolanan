@@ -131,6 +131,8 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 @keyframes big { 0% { opacity: 0; transform: scale(2.4) rotate(-8deg); } 12% { opacity: 1; transform: scale(0.92) rotate(-3deg); } 20% { transform: scale(1.1) rotate(-3deg); } 28%, 78% { opacity: 1; transform: scale(1) rotate(-3deg); } 100% { opacity: 0; transform: scale(1.06) rotate(-3deg); } }
 @keyframes pop { 0% { opacity: 0; transform: scale(0.6); } 14% { opacity: 1; transform: scale(1.08); } 24%, 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
 .hud .wait { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--paper); padding: 0.8em 1.3em; border-radius: 1em; font-size: 1.2em; font-weight: 700; text-align: center; white-space: pre-line; box-shadow: 0 0.25em 0.9em rgba(29, 43, 69, 0.35); }
+.replay { position: absolute; top: 5.6em; left: 50%; translate: -50% 0; padding: 0.2em 0.9em 0.3em; border-radius: 999px; background: #c8321a; color: #fff; font-weight: 900; }
+.again :is(.rally, .labels, .toast), .hud.again::before { display: none; }
 .chance { background: var(--yellow); border-radius: 999px; padding: 0.15em 0.8em 0.22em; font-size: 1.45em; font-weight: 900; line-height: 1.1; white-space: nowrap; box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); animation: chance 0.18s ease-out; }
 @keyframes chance { from { opacity: 0; transform: scale(0.7); } }
 /* Two halves, orange's and blue's, with a line between them. The chance message goes in the half of who has it. */

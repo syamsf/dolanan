@@ -511,6 +511,7 @@ export class Hud {
   private readonly chips = el('div', 'chips');
   private readonly labels = el('div', 'labels');
   private readonly chanceBox = el('div', 'chance', 'Chance! Smash it');
+  private readonly replayBox = el('div', 'replay', 'Replay');
   private readonly toastBox = el('div', 'toast');
   private readonly waitBox = el('div', 'wait');
   /** The sport's own scoreboard, if it has one. */
@@ -522,8 +523,9 @@ export class Hud {
   constructor() {
     // The banner and the rally count share a place under the score: the banner hides the count (style.css).
     this.scoreboard.append(this.board, this.chanceBox, this.rally);
-    this.root.append(this.scoreboard, this.chips, this.labels, this.toastBox, this.waitBox);
+    this.root.append(this.scoreboard, this.chips, this.labels, this.replayBox, this.toastBox, this.waitBox);
     this.chanceBox.hidden = true;
+    this.replayBox.hidden = true;
     this.toastBox.hidden = true;
     this.waitBox.hidden = true;
     this.hide();
@@ -571,6 +573,12 @@ export class Hud {
   /** Whether the screen shows two halves: a line between them, and what is for one side goes in its half. */
   setSplit(on: boolean): void {
     this.root.classList.toggle('split', on);
+  }
+
+  /** What is on screen has already been: one picture over all of it, also in split screen. */
+  setReplay(on: boolean): void {
+    this.replayBox.hidden = !on;
+    this.root.classList.toggle('again', on);
   }
 
   /** Fades the score while the ball is behind it, at one of `ps` in px: a high shuttle often is, just before it has to be hit. */

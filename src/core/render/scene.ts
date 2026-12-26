@@ -1,10 +1,12 @@
-import { Color, Fog, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { Color, Fog, Light, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type Object3D } from 'three';
 import type { Aids } from '../aids.ts';
-import { easePose, focusOn, FULL_VIEW, HALF_ASPECT, turnPose, widen, type View } from '../follow.ts';
-import type { CameraPose, CourtScene, GameEvent, GameScene, GameView, OwnScene, Sky, SoundCue } from '../game.ts';
+import { easePose, focusOn, FULL_VIEW, HALF_ASPECT, sideOf, turnPose, widen, type Side, type View } from '../follow.ts';
+import type { CameraPose, CorePlayerView, CourtScene, GameEvent, GameScene, GameView, OwnScene, Sky, SoundCue } from '../game.ts';
 import { reducedMotion } from '../motion.ts';
+import { REPLAY, type ReplayView } from '../replay.ts';
 import { Shake } from '../shake.ts';
 import type { Vec3 } from '../vec.ts';
+import { lowAt, lowPose, type Low } from './again.ts';
 import { AidsMesh } from './aids.ts';
 import { disposeTree } from './dispose.ts';
 import { Effects } from './effects.ts';
@@ -12,6 +14,7 @@ import { Pace, sharpness } from './pace.ts';
 import { CourtPlayer } from './person/courtPlayer.ts';
 import { moodAfter, nextHit } from './player.ts';
 import { SkyLights } from './skyLight.ts';
+import { Tape, type Reel } from './tape.ts';
 
 const SLOTS = 4;
 /** A part of the canvas, in page px from its top left, and what is seen in it. */
@@ -25,6 +28,12 @@ interface Pane {
   /** Where the camera is, as if the court were turned to its side; null after a cut, so the next frame starts right at its target. */
   pose: CameraPose | null;
 }
+
+/** The point that is shown once more: until when it has been shown, by the match's clock, and where from. */
+interface Again { reel: Reel; clock: number; low: Low }
+/** Before a replay is seen the figures play this much of it, s, in steps like this, so that they are already running. */
+const RUN_IN = { sec: 0.9, step: 1 / 60 } as const;
+const NOTHING: readonly GameEvent[] = [];
 
 const isOwn = (s: GameScene): s is OwnScene => 'camera' in s;
 
@@ -42,6 +51,11 @@ export class GameRenderer {
   private readonly shake = new Shake();
   /** Who won the point just played, until the next serve is due. */
   private winner: 0 | 1 | null = null;
+  private readonly tape = new Tape();
+  /** `none`: a replay is due, but this screen has not seen enough of the point. */
+  private again: Again | 'none' | null = null;
+  /** The one picture of a replay. */
+  private readonly whole: Pane = { view: FULL_VIEW[0]!, camera: new PerspectiveCamera(40, 16 / 9, 0.1, 200), aids: new AidsMesh(), x: 0, w: 1, h: 1, pose: null };
   private readonly scratch = new Vector3();
   private readonly pace = new Pace();
   private drawnAt = 0;
@@ -98,7 +112,27 @@ export class GameRenderer {
         this.scene.add(p.group);
       }
     }
+    this.warmUp();
     this.setViews(this.views);
+  }
+
+  /** Everything is drawn once, into one pixel, also what is hidden: the first smash must not have to wait until its ring, streak and feathers are ready. */
+  private warmUp(): void {
+    const { renderer, scene } = this;
+    const { camera } = this.whole;
+    const changed: { o: Object3D; visible: boolean; frustumCulled: boolean }[] = [];
+    scene.traverse((o) => {
+      if (o instanceof Light) return; // another light would be another look for all of them
+      changed.push({ o, visible: o.visible, frustumCulled: o.frustumCulled });
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    renderer.compile(scene, camera);
+    renderer.setScissorTest(true); // resize() sets it right again
+    renderer.setScissor(0, 0, 1, 1);
+    renderer.setViewport(0, 0, 1, 1);
+    renderer.render(scene, camera);
+    for (const { o, visible, frustumCulled } of changed) Object.assign(o, { visible, frustumCulled });
   }
 
   /** The light of all its skies is made now, and not in the middle of a match. */
@@ -125,12 +159,20 @@ export class GameRenderer {
 
   /** `shake`: whether a hard hit may move the camera. */
   onEvent(e: GameEvent, shake = true): void {
+    this.tape.hear(e);
+    this.show(e, shake);
+    if (e.type === 'point' || e.type === 'match') this.winner = e.team;
+  }
+
+  private show(e: GameEvent, shake: boolean): void {
     this.game?.onEvent(e);
     this.effects.onEvent(e);
     if (e.type === 'hit') this.players[e.slot]?.hit(e.pos, e.kind);
-    if (e.type === 'point' || e.type === 'match') this.winner = e.team;
     if (shake && e.type === 'hit' && e.hard && !reducedMotion()) this.shake.hit();
   }
+
+  /** It shows the end of a point once more. */
+  get replaying(): boolean { return this.again !== null && this.again !== 'none'; }
 
   /** Cut to these pictures of the match, from left to right. A scene with its own camera gets the whole canvas, unless it has one for each side. */
   setViews(views: readonly View[]): void {
@@ -146,6 +188,8 @@ export class GameRenderer {
     this.effects.clear();
     this.shake.stop();
     this.winner = null; // a cut is to another match
+    this.tape.clear();
+    this.again = null;
     for (const p of this.players) p.reset();
     this.game?.cut();
   }
@@ -177,8 +221,8 @@ export class GameRenderer {
     this.renderer.render(this.scene, p.camera);
   }
 
-  /** Draw a frame. `aids`: what to show the human players in each view, null or nothing for none. */
-  render(view: GameView, dt: number, aids: readonly (Aids | null)[]): void {
+  /** Draw a frame. `aids`: what to show the human players in each view, null or nothing for none. What it returns happens once more now, in a replay. */
+  render(view: GameView, dt: number, aids: readonly (Aids | null)[]): readonly GameEvent[] {
     const game = this.game;
     const shake = this.shake.step(dt);
     if (game) this.keepPace();
@@ -192,11 +236,36 @@ export class GameRenderer {
         p.aids.update(null, [], p.camera, dt);
         this.draw(p);
       }
-      return;
+      return NOTHING;
     }
+    if (game && view.replay) {
+      this.again ??= this.beginAgain(game, view.replay);
+      if (this.again !== 'none') return this.renderAgain(game, this.again, view.replay, shake);
+    } else {
+      if (this.replaying) this.anew(game);
+      this.again = null;
+      this.tape.watch(view);
+    }
+    if (view.atServeBoundary) this.winner = null;
+    this.play(game, view, dt);
+    this.panes.forEach((p, i) => {
+      if (game) {
+        const target = this.target(p, game, view);
+        p.pose = p.pose ? easePose(p.pose, target, dt) : target;
+        this.aim(p, turnPose(p.pose, p.view.side), shake);
+        this.turnTo(game, p.view.side);
+      }
+      p.aids.update(aids[i] ?? null, view.players, p.camera, dt);
+      this.effects.face(p.camera.position);
+      this.draw(p);
+    });
+    return NOTHING;
+  }
+
+  /** The figures, the ball and all that moves around them go on by `dt`. */
+  private play(game: CourtScene | null, view: GameView, dt: number): void {
     const serve = game?.serve ?? 'hand';
     const held = game?.held(view.scene) ?? null;
-    if (view.atServeBoundary) this.winner = null;
     const shown = new Set<number>();
     let inHand = true;
     for (const p of view.players) {
@@ -216,20 +285,67 @@ export class GameRenderer {
       m.reset();
     });
     for (const [a, b] of [[0, 1], [2, 3]] as const) if (shown.has(a) && shown.has(b)) CourtPlayer.meet(this.players[a]!, this.players[b]!);
+    this.players.forEach((m, slot) => this.effects.swing(slot, shown.has(slot) ? m.edge() : null, dt));
     game?.update(view.scene, dt, inHand);
     if (game?.ball === null) this.effects.noTrail();
     this.effects.update(game?.ball === undefined ? view.ball : game.ball, dt);
-    this.panes.forEach((p, i) => {
-      if (game) {
-        const target = this.target(p, game, view);
-        p.pose = p.pose ? easePose(p.pose, target, dt) : target;
-        this.aim(p, turnPose(p.pose, p.view.side), shake);
-        game.surroundings.rotation.y = this.scene.environmentRotation.y = p.view.side === 0 ? 0 : Math.PI; // and the light with them
-      }
-      p.aids.update(aids[i] ?? null, view.players, p.camera, dt);
-      this.effects.face(p.camera.position);
-      this.draw(p);
-    });
+  }
+
+  /** What stands around the court is built to be seen from side 0, and the light comes with it. */
+  private turnTo(game: CourtScene, side: Side): void {
+    game.surroundings.rotation.y = this.scene.environmentRotation.y = side === 0 ? 0 : Math.PI;
+  }
+
+  /** Everyone and everything is somewhere else now: nothing may be left of where it was. */
+  private anew(game: CourtScene | null): void {
+    for (const p of this.players) p.reset();
+    for (const p of this.panes) p.pose = null;
+    this.effects.clear();
+    this.shake.stop();
+    this.winner = null;
+    game?.cut();
+  }
+
+  private beginAgain(game: CourtScene, r: ReplayView): Again | 'none' {
+    const reel = this.tape.cut(r, game.again);
+    if (!reel) return 'none';
+    this.anew(game);
+    const places = (clock: number, who: (p: CorePlayerView) => boolean): Vec3[] => reel.at(clock).players.filter(who).map((p) => p.pos);
+    const low = lowAt(r, game.cameras.low, places(r.hit.clock, (p) => p.slot !== r.hit.slot), places(r.down.clock, (p) => p.team !== sideOf(r.hit.slot)));
+    const from = r.hit.clock - REPLAY.before;
+    const again = { reel, clock: Math.max(reel.start, from - RUN_IN.sec) - 1e-6, low };
+    // Seen from later on only: until then they stand as they were first seen.
+    if (again.clock >= from) for (let t = 0; t < RUN_IN.sec; t += RUN_IN.step) this.play(game, reel.at(reel.start), RUN_IN.step);
+    while (again.clock < from) this.goOn(game, again, Math.min(from, again.clock + RUN_IN.step), false);
+    return again;
+  }
+
+  /** On to `clock`, and at what happens until then just when it does. */
+  private goOn(game: CourtScene, again: Again, clock: number, shake = true): GameEvent[] {
+    const events = again.reel.between(again.clock, clock);
+    for (const { clock: at, e } of events) {
+      this.playAgain(game, again, at);
+      this.show(e, shake);
+    }
+    this.playAgain(game, again, clock);
+    return events.map(({ e }) => e);
+  }
+
+  private playAgain(game: CourtScene, again: Again, clock: number): void {
+    const dt = clock - again.clock;
+    if (dt <= 0) return;
+    again.clock = clock;
+    this.play(game, again.reel.at(clock), dt);
+  }
+
+  private renderAgain(game: CourtScene, again: Again, r: ReplayView, shake: { x: number; y: number }): GameEvent[] {
+    const events = this.goOn(game, again, r.clock);
+    const { whole: p } = this;
+    this.aim(p, turnPose(lowPose(r, again.low, again.reel.ball(r.clock), game.cameras.low, reducedMotion()), again.low.side), shake);
+    this.turnTo(game, again.low.side);
+    this.effects.face(p.camera.position);
+    this.draw(p);
+    return events;
   }
 
   /** Where `p` is on the page, px, in one of the views. */
@@ -259,12 +375,14 @@ export class GameRenderer {
     this.renderer.setSize(w, h, false);
     const n = this.panes.length;
     this.renderer.setScissorTest(n > 1);
-    this.panes.forEach((p, i) => {
-      p.x = Math.round((w * i) / n);
-      p.w = Math.round((w * (i + 1)) / n) - p.x;
+    const put = (p: Pane, from: number, to: number): void => {
+      p.x = Math.round(w * from);
+      p.w = Math.round(w * to) - p.x;
       p.h = h;
       p.camera.aspect = p.w / h;
       p.camera.updateProjectionMatrix();
-    });
+    };
+    this.panes.forEach((p, i) => put(p, i / n, (i + 1) / n));
+    put(this.whole, 0, 1);
   }
 }

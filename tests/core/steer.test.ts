@@ -55,6 +55,25 @@ describe('SwingSense', () => {
     expect(s.read({ side: 'fore', tip: 80, head: 170, way: -27.5 }).steer).toBeCloseTo(0.5);
   });
 
+  it('sends an overhead where its tip travels, though that hardly goes to either side of the racket', () => {
+    // The racket points forward or, further back in the swing, the opposite way; which side of it the tip passes is chance.
+    for (const head of [-50, 130]) for (const off of [-20, -4, 4, 20]) for (const side of ['fore', 'back'] as const) {
+      const s = used(40, 40, 40);
+      expect(s.read({ side, tip: 60, head: head + off, way: -50 })).toEqual({ side, steer: expect.closeTo(0) });
+      expect(s.read({ side, tip: 50, head: head + 22.5 + off, way: -27.5 }).steer).toBeCloseTo(0.5);
+      expect(s.read({ side: 'back', tip: 80, head: 0, way: 0 }).side).toBe('back'); // nor does it say how the phone is held
+    }
+  });
+
+  it('does not count the arm going back before a swing', () => {
+    const s = new SwingSense();
+    for (let i = 0, t = 0; i < 12; i++, t += 2000) {
+      s.read({ ...back(60), t, power: 0.4 });
+      expect(s.read({ ...fore(60), t: t + 300, power: 0.9 }).steer).toBeCloseTo(0);
+    }
+    expect(s.read({ ...fore(105), t: 30000, power: 0.9 }).steer).toBeCloseTo(1);
+  });
+
   it('says nothing about a phone that says nothing, and leaves a keyboard alone', () => {
     expect(new SwingSense().read({ side: 'back', tip: 10 })).toEqual({ side: 'back' });
     expect(new SwingSense().read({ side: 'auto' })).toEqual({ side: 'auto' });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Color, Matrix4, Vector3, type BufferGeometry, type InstancedMesh, type Mesh, type Object3D } from 'three';
 import type { GameEvent, HitKind } from '../../src/core/game.ts';
 import { Effects } from '../../src/core/render/effects.ts';
@@ -194,5 +194,73 @@ describe('two pictures of one frame', () => {
     for (let i = 0; i < 100; i++) e.face(i % 2 ? eye : other);
     expect(extent(e)).toBeCloseTo(long, 1);
     expect(shown(part(e, 'trail'))).toBe(true);
+  });
+});
+
+describe('how big a hit looks', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const struck = (o: { hard?: boolean; quality?: 'perfect' | 'good' }): Effects => {
+    const e = new Effects();
+    e.onEvent({ type: 'hit', slot: 0, quality: 'good', label: '', hard: false, pos: v3(1, 2.4, 5), ...o });
+    step(e, v3(1, 2.4, 5), DT);
+    for (let i = 0; i < 6; i++) step(e, v3(1, 2.4, 5 - i), DT);
+    return e;
+  };
+  const sparks = (e: Effects): number => {
+    const all = part(e, 'sparks') as InstancedMesh;
+    const m = new Matrix4();
+    return !all.visible ? 0 : Array.from({ length: all.count }, (_, i) => { all.getMatrixAt(i, m); return m.getMaxScaleOnAxis() > 0.01; }).filter(Boolean).length;
+  };
+
+  it('is nothing for an ordinary one, a little for a perfect one, and a lot for a smash', () => {
+    const [plain, perfect, smash] = [struck({}), struck({ quality: 'perfect' }), struck({ hard: true, quality: 'perfect' })];
+    expect([plain, perfect, smash].map((e) => shown(part(e, 'ring')))).toEqual([false, true, true]);
+    expect(part(smash, 'ring').scale.x).toBeGreaterThan(2 * part(perfect, 'ring').scale.x);
+    expect([plain, perfect, smash].map((e) => shown(part(e, 'star')))).toEqual([false, false, true]);
+    expect([plain, perfect, smash].map(sparks)).toEqual([0, 6, 20]);
+  });
+
+  it('does not flash for somebody who wants less motion', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const e = struck({ hard: true });
+    expect([part(e, 'star'), part(e, 'ring')].map(shown)).toEqual([false, true]);
+  });
+});
+
+describe('the streak behind a racket', () => {
+  /** A racket goes round in a fifth of a second, and hits after half of it. */
+  const swung = (fps: number, hard: boolean, quality: 'perfect' | 'good' = 'good'): { long: number; after: boolean; before: boolean } => {
+    const e = new Effects();
+    const streak = e.group.getObjectsByProperty('name', 'swoosh')[2] as Mesh;
+    let [before, long] = [false, 0];
+    for (let i = 0; i <= 0.2 * fps; i++) {
+      const a = (i / (0.2 * fps)) * Math.PI;
+      const way = new Vector3(0, Math.sin(a), Math.cos(a));
+      e.swing(2, [way.clone().multiplyScalar(0.8), way.clone().multiplyScalar(1.2)], 1 / fps);
+      if (i < 0.1 * fps) before ||= streak.visible;
+      if (Math.abs(i - 0.1 * fps) < 0.5) e.onEvent({ type: 'hit', slot: 2, quality, label: '', hard, pos: v3(0, 1, 0) });
+      if (!streak.visible) continue;
+      const at = streak.geometry.getAttribute('position');
+      let far = 0;
+      const n = streak.geometry.drawRange.count / 6 + 1;
+      for (let k = 1; k < n; k++) far += Math.hypot(at.getY(k * 2 + 1) - at.getY(k * 2 - 1), at.getZ(k * 2 + 1) - at.getZ(k * 2 - 1));
+      long = Math.max(long, far);
+    }
+    for (let i = 0; i < 0.2 * fps; i++) e.swing(2, null, 1 / fps);
+    return { long, before, after: streak.visible };
+  };
+
+  it('is there only once the ball is hit hard or perfectly, and gone after it', () => {
+    expect(swung(60, false)).toEqual({ long: 0, before: false, after: false });
+    const [smash, perfect] = [swung(60, true), swung(60, false, 'perfect')];
+    expect(smash).toMatchObject({ before: false, after: false });
+    expect(perfect.long).toBeGreaterThan(0.5);
+    expect(smash.long).toBeGreaterThan(perfect.long * 1.3);
+  });
+
+  it('is as long and as round at 30 as at 144 pictures a second', () => {
+    const [slow, usual, fast] = [30, 60, 144].map((fps) => swung(fps, true).long) as [number, number, number];
+    expect(Math.abs(usual - fast)).toBeLessThan(0.35);
+    expect(Math.abs(slow - fast)).toBeLessThan(0.8);
   });
 });

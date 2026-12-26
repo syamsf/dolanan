@@ -12,6 +12,7 @@ import { Person } from './person.ts';
 import { Stride } from './stride.ts';
 import { HIGH, blend, channelsOf, contactOf, feetOf, gripTurn, nearest, onto, poseOf, restOf, strokeAt, turnOf, upOf, type Contact, type Pose, type Sides } from './strokes.ts';
 import { SwingTrack, type Style, type SwingKind } from './swingTrack.ts';
+import type { Edge } from '../swoosh.ts';
 
 /** What else a player minds: `ball` to look at, and `held` while it is in their hand. `pause`: nothing is in play. */
 export interface Around { ball: Vec3 | null; held: Vec3 | null; pause?: boolean }
@@ -22,6 +23,9 @@ const NEARBY = 1.6;
 const AHEAD = 3;
 /** From the hand to the middle of a racket that does not say, m. */
 const RACKET = 0.65;
+/** From the middle of a racket's head to its ends, for one that does not say, m; and when in a swing, from the hit, it goes fast enough to be worth following, s. */
+const HEAD = 0.2;
+const FAST = [-0.2, 0.26] as const;
 /** A small hop as the other side hits, ready to go either way. */
 const SPLIT_STEP = { sec: 0.28, high: 0.075 } as const;
 /** How far the hips and the chest turn the way they run, rad, and how quickly, per second; and how far the toes of someone standing point outwards. */
@@ -76,6 +80,8 @@ export class CourtPlayer {
   private readonly tall: number;
   /** From the hand to the middle of the racket's head, in the person's own m. */
   private readonly reach: number;
+  /** The ends of the racket's head, as far up as they are from the hand, m. */
+  private readonly head: readonly [number, number];
   private readonly stride = new Stride();
   private readonly track: SwingTrack;
   private readonly gaze = new Gaze();
@@ -133,6 +139,8 @@ export class CourtPlayer {
     this.mover.steady = true;
     this.tall = this.person.who.tall;
     this.reach = (typeof racket.userData.middle === 'number' ? racket.userData.middle : RACKET) / this.tall;
+    const [middle, half] = [this.reach * this.tall, typeof racket.userData.half === 'number' ? racket.userData.half : HEAD];
+    this.head = [middle - half, middle + half];
     this.track = new SwingTrack(this.team, style);
     const ready = restOf(style, false);
     this.pose = [...ready];
@@ -202,6 +210,15 @@ export class CourtPlayer {
     this.run(p, next, dt, around.held !== null);
     this.settle(p, around, dt);
     this.draw(p, around, dt);
+  }
+
+  /** Where the racket's head is in the court, as it was last drawn, while it is swung fast. */
+  edge(): Edge | null {
+    const u = this.track.time;
+    if (u === null || u < FAST[0] || u > FAST[1]) return null;
+    this.racket.updateWorldMatrix(true, false);
+    const at = (y: number): Vector3 => new Vector3(0, y, 0).applyMatrix4(this.racket.matrixWorld);
+    return [at(this.head[0]), at(this.head[1])];
   }
 
   /** A place in the court, as the player sees it, in their own m. */
