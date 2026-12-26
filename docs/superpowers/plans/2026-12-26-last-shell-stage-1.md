@@ -1,5 +1,7 @@
 # Last Shell stage 1: against the dealer, by keyboard
 
+> **Out of date (2026-12-26):** written for the first version of the design. The design now begins with one finished turn; a new plan follows once it is approved. Do not build from this one.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** a full match of Last Shell against the dealer on the big screen, played with the keyboard: three rounds, nine items, three levels.
