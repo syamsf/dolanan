@@ -43,7 +43,7 @@ export class MarketCourse extends FriendsCourse {
   override begin(): Begin {
     const { round } = this;
     const brings: More[] = this.purses.map((p) => ({ things: p.bought.things, lighter: has(p, 'korek') }));
-    const laters: Say[] = this.purses.flatMap((p, i): Say[] => (p.bought.things.length > 0 ? [{ key: 'f_bought', parts: { name: this.names[i]!, n: p.bought.things.length } }] : []));
+    const laters: Say[] = this.purses.flatMap((p, i): Say[] => (p.bought.things.length > 0 && this.there.includes(i) ? [{ key: 'f_bought', parts: { name: this.names[i]!, n: p.bought.things.length } }] : []));
     for (const p of this.purses) p.bought = { things: [], lamp: false };
     return { ...super.begin(), rules: this.rules[round], more: brings, laters };
   }

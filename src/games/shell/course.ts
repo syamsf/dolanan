@@ -124,6 +124,8 @@ export class FriendsCourse implements Course {
     this.wins = names.map((_, i) => (i < round - 1 ? 1 : 0));
   }
 
+  /** Who plays the next round, or this one. */
+  get there(): readonly number[] { return this.level ?? this.names.map((_, i) => i); }
   private get two(): boolean { return this.names.length === 2; }
   private name(i: number): string { return this.names[i] ?? ''; }
   /** Those with the most rounds, if `by` wins this one. */
@@ -166,7 +168,7 @@ export class FriendsCourse implements Course {
     this.gone = [];
     if (over) return 'over';
     this.level = !this.two && this.played >= 3 ? this.wins.flatMap((w, i) => (w === Math.max(...this.wins) ? [i] : [])) : null;
-    const there = this.level ?? this.names.map((_, i) => i);
+    const { there } = this;
     this.first = gone.find((i) => there.includes(i)) ?? there.find((i) => i !== by) ?? there[0]!;
     this.round = Math.min(3, this.round + 1) as Round;
     return 'round';

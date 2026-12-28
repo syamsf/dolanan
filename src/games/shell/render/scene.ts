@@ -360,7 +360,7 @@ export class ShellScene implements OwnScene {
 
   /** Friends at the stall, in the same order on every screen. */
   private atStall({ seats, friends, market }: ShellView): NonNullable<Shown['friends']> {
-    return seats.map((s, i) => ({ slot: s.slot, name: friends!.names[i]! })).sort((a, b) => a.slot - b.slot).map(({ slot, name }, i) => ({ name, dye: DYES[i]!, ready: market!.ready.includes(slot) }));
+    return seats.map((s, i) => ({ slot: s.slot, name: friends!.names[i]! })).sort((a, b) => a.slot - b.slot).map((s, i) => ({ ...s, dye: DYES[i]! })).filter(({ slot }) => market!.there.includes(slot)).map(({ slot, name, dye }) => ({ name, dye, ready: market!.ready.includes(slot) }));
   }
 
   /** The ring grows and is gone; the gun gleams as long as the echo waits. */

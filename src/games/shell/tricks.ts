@@ -1,5 +1,5 @@
 import type { Rng } from '../../core/rng.ts';
-import { act, foeOf, gets, light, others, putOut, seatOf, whyNot, windy, type Copied, type Seat, type Shell, type Shot, type Table, type Thing, type Used } from './rules.ts';
+import { act, foeOf, gets, light, others, putOut, seatOf, whyNot, windy, type Copied, type Seat, type Shell, type Shot, type Table, type Thing, type Used, targets } from './rules.ts';
 
 /** What the twelve things of a run do to each other, and to a shot. */
 
@@ -58,6 +58,7 @@ export function copies(t: Table, { kind }: Pick<Used, 'kind'>, by: number, rng: 
   // Oil and the bag cost nothing here, so what they ask for does not stand in the way; nor does a mask that allows one thing a turn.
   const free = kind === 'oil' || kind === 'bag';
   if (!free && whyNot({ ...t, used: 0 }, owner.slot, kind, seen) !== null) return null;
+  if ((kind === 'cuffs' || kind === 'chili') && !targets(t, owner.slot, kind).some((s) => s.slot === by)) return null; // it does that to whoever did it, and they have it already
   if (kind === 'matches' && owner.lamps === owner.max) return null;
   if (owner.blind && (kind === 'magnifier' || kind === 'card' || kind === 'oil')) return null; // chili in the eyes: they would see nothing
   owner.doll = false;

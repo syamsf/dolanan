@@ -236,6 +236,13 @@ describe('among friends', () => {
     const boxes = [...goods(scene), ...lanterns(scene)].map((o) => [o.name, new Box3().setFromObject(o, true)] as const);
     boxes.forEach(([a, x], i) => { for (const [b, y] of boxes.slice(i + 1)) expect(Math.min(x.max.x - y.min.x, y.max.x - x.min.x) > 0.035 && x.intersectsBox(y), `${a} in ${b}`).toBe(false); });
   });
+  it('whoever does not play the next round has no lantern, and the others keep their colours', () => {
+    const [scene, m] = atMarket(4);
+    const colours = lanterns(scene).map((o) => o.userData.dye as string);
+    const v = see(m);
+    scene.update({ ...v, market: { ...v.market!, there: [0, 2, 3] } }, 1 / 60);
+    expect(lanterns(scene).map((o) => o.userData.dye)).toEqual([colours[0], colours[2], colours[3]]);
+  });
   it('close to one of the goods no lantern hangs before the points', () => {
     const [scene, m] = atMarket(2, [0]);
     does(m, 0, `good:${see(m).stall!.goods[0]!.id}`);
