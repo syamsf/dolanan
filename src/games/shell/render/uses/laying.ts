@@ -24,7 +24,7 @@ const CLOTH = { wide: 0.165, high: 0.024, far: 0.066 } as const;
 const LETS = { from: 0.04, over: 0.14 } as const;
 const PULL = { from: 0.18, over: 0.8 } as const;
 
-/** A mirror or a firecracker is laid down, the other hand pulls a cloth over it, and pushes that to its place. What Dalang lays down is not to be seen. */
+/** A mirror or a firecracker is laid down, the other hand pulls a cloth over it, and then it is carried to its place. What Dalang lays down is not to be seen. */
 export class Laying extends InHand {
   readonly props = drape();
   private readonly cloth = this.props.children[0] as Mesh;
@@ -53,7 +53,7 @@ export class Laying extends InHand {
 
   protected use(w: Who, a: Sitter, m: DrawnMove): Hand {
     const [s, low, glass] = [Laying.way(w), Laying.low(m), m.part === 'mirror'];
-    if (Laying.lets(m) >= 0.5) return m.k >= 1 ? { ...a.goal[this.side], rate: 9 } : over(this.side, v3(s * 0.2, TOP + 0.05, -0.4), [0.3, 0.3, 0.1, 0.1], 9);
+    if (Laying.lets(m) >= 0.5) return over(this.side, v3(s * 0.2, TOP + 0.05, -0.4), [0.3, 0.3, 0.1, 0.1], 9);
     const up = v3(0, 1, 0).multiplyScalar(1 - low).add((glass ? v3(-s * 0.95, 0.05, -0.32) : v3(-s, 0, 0)).multiplyScalar(low)).normalize();
     const ahead = v3(-s * 0.45, 0.05, -0.9).multiplyScalar(1 - low).add((glass ? v3(s * 0.32, -0.12, -0.95) : v3(0, -0.1, -1)).multiplyScalar(low));
     const on = NEAR.clone().add(glass ? v3(s * STEM * LAID, 0.036, 0.012) : v3(0, 0.034, 0));
@@ -88,8 +88,8 @@ export class Laying extends InHand {
     this.side = w ? 'L' : 'R';
     super.goals(w, a, thing, m, dt);
     const [other, s, low, pull] = [w ? 'R' as const : 'L' as const, Laying.way(w), Laying.low(m), Laying.pull(m)];
-    if (m.k >= 1) { // under this hand it goes to its place
-      a.goal[other] = over(other, local(w, m.traps.at(w, 'cloth').clone()).add(v3(0, 0.05, 0.035)), [0.5, 0.3, 0.1, 0.1], 60, v3(s * 0.15, -0.35, -1));
+    if (m.k >= 1) { // under the hand on that side it goes to its place
+      a.goal.R = over('R', local(w, m.traps.at(w, 'cloth').clone()).add(v3(0, 0.05, 0.035)), [0.5, 0.3, 0.1, 0.1], this.over < 0.15 ? 26 : 60, v3(-0.15, -0.35, -1));
       return;
     }
     const from = NEAR.clone().add(v3(-s * 0.05, 0.045, 0));

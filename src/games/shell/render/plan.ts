@@ -42,6 +42,8 @@ const IN_HAND: Partial<Record<Part, { shots: readonly [Shot, Shot]; stays: numbe
   mirror: { shots: ['lay', 'hisLay'], stays: 0.25 }, cracker: { shots: ['lay', 'hisLay'], stays: 0.25 }, carbon: { shots: ['rubs', 'hisRubs'], stays: 1.5 }, doll: { shots: ['hug', 'hisHug'], stays: 0.2 },
   dice: { shots: ['near', 'hisNear'], stays: 0.12 }, bag: { shots: ['tear', 'hisNear'], stays: 0.3 }, chili: { shots: ['fling', 'hisNear'], stays: 0.1 },
 };
+/** The camera comes closer once the own arm has reached for a thing, s: before that it would look into the sleeve. */
+const REACHES = 0.36;
 /** What is done to the gun: it is held for so long after that, s; and what the camera shows of the player, and of Dalang. */
 const AT_GUN: Partial<Record<Part, { stays: number; shots: readonly [Shot, Shot] }>> = {
   driver: { stays: 1.15, shots: ['drive', 'hisDrive'] }, oil: { stays: 0.45, shots: ['pour', 'hisPour'] }, chalk: { stays: 0.3, shots: ['write', 'hisWrite'] },
@@ -95,6 +97,7 @@ function plainly(v: ShellView): Plan {
       const works = working(v, v.move, by);
       if (works) return plan(works);
       const hands = IN_HAND[part];
+      if (hands && by === 0 && v.move.age < REACHES) return plan();
       if (hands) return plan(v.move.over < hands.stays || (by === 0 && part === 'dice') ? { shot: hands.shots[by] } : {});
       const shot = by === 0 ? SHOTS[part] : part === 'saw' ? 'hisSaw' : undefined;
       return plan({ ...(part === 'saw' ? { held: { by, how: 'sawing' } } : {}), ...(shot ? { shot, near: nearOf(v.move) } : {}) });
