@@ -5,7 +5,7 @@ import { teamOf } from '../../core/tally.ts';
 import { v3 } from '../../core/vec.ts';
 import type { TableKind, TableState } from '../../shared/protocol.ts';
 import { odds, doubt, DOUBTS, type Mood } from './dealer.ts';
-import { byItself, Move, type Job } from './moves.ts';
+import { byItself, Move, type Job, type What } from './moves.ts';
 import { eject, loadGun, newTable, shoot, shuffle, use, type Seat, type ShellKind, type Shot, type Table } from './rules.ts';
 import { CHARMS, countAt, countSec, countShot, type CharmId, type Count } from './score.ts';
 import type { Key } from './words.ts';
@@ -73,8 +73,8 @@ export const IN = 0.62;
 const SLOTS = [0, 2] as const;
 const STEP = 1 / 120;
 /** The hand takes hold of a thing first, and puts it away afterwards, s; the computer takes a little longer. */
-const READY: Record<Job, number> = { saw: 0.45, pump: 0.42 };
-const AFTER: Record<Job, number> = { saw: 0.5, pump: 0.26 };
+const READY: Partial<Record<Job, number>> = { pump: 0.42 };
+const AFTER: Partial<Record<Job, number>> = { pump: 0.26 };
 const SLOWER = 0.25;
 /** The computer's hand is so much slower. */
 const CALM = 0.85;
@@ -286,7 +286,7 @@ export class ShellMatch implements GameMatch {
   private begin(by: number, job: Job, id: number | null): void {
     this.focus = null;
     this.trigger = null;
-    this.work = { by, id, move: new Move(job), t: 0, still: 0, mark: 0, touch: false, hand: 0, auto: null, goal: null, held: null, left: AFTER[job] };
+    this.work = { by, id, move: new Move(job), t: 0, still: 0, mark: 0, touch: false, hand: 0, auto: null, goal: null, held: null, left: AFTER[job] ?? 0.5 };
   }
 
   private putBack(work: Work): void {
@@ -506,7 +506,7 @@ export class ShellMatch implements GameMatch {
     const human = this.humans.has(w.by);
     w.t += STEP;
     w.still += STEP;
-    if (w.t < READY[move.job] + (human ? 0 : SLOWER)) return;
+    if (w.t < (READY[move.job] ?? 0.45) + (human ? 0 : SLOWER)) return;
     const did = move.to(this.handOf(w, human), STEP);
     if (move.k > w.mark + PROGRESS) {
       w.mark = move.k;
@@ -528,7 +528,7 @@ export class ShellMatch implements GameMatch {
     return move.along + clamp(to - move.along, QUICK * STEP);
   }
 
-  private did(w: Work, what: 'stroke' | 'open' | 'done'): void {
+  private did(w: Work, what: What): void {
     const { by, move } = w;
     const { job, k, speed } = move;
     if (what === 'open') {

@@ -1,5 +1,23 @@
-/** What is done with the hands. `along`, here and in the match: where the hand is, -1 back to 1 forward. */
-export type Job = 'saw' | 'pump';
+import type { ItemKind } from './rules.ts';
+
+/** What is done with the hands: one of the things is used, or the gun is pumped. */
+export type Job = ItemKind | 'pump';
+export const JOBS = ['magnifier', 'tea', 'matches', 'saw', 'cuffs', 'coin', 'card', 'glove', 'remedy', 'pump'] as const satisfies readonly Job[];
+/** What the hand has to do now: matches are struck, and then the flame is lowered. */
+export type Part = Job | 'flame';
+/** What just happened, for sound and buzz. */
+export type What = 'stroke' | 'open' | 'light' | 'blown' | 'snap' | 'turned' | 'done';
+
+/** Where the hand came from and is, -1..1 along its way, and how fast it is, in reaches a second. */
+interface Step { from: number; at: number; sec: number; speed: number }
+interface Way {
+  /** 0..1; done at 1. */
+  k: number;
+  part?: Part;
+  /** The pump was at its back. */
+  open?: boolean;
+  to(s: Step): What | null;
+}
 
 /** So far has the hand to go for a barrel, in so many bites. */
 const SAW = 11;
@@ -9,61 +27,234 @@ const PLAY = 0.15;
 /** The slide is at its back below this, and home again above that. */
 const OPEN = -0.55;
 const HOME = -0.18;
+/** The magnifier is before the eyes above this, for so long, s; lowered, it loses so much a second. */
+const LOOK = { up: 0.45, sec: 0.8, less: 1.5 };
+/** The glass runs above this, and is empty in so long when fully tipped, s. */
+const DRINK = { tip: 0.3, sec: 1.3, sips: 6 };
+/** A match takes fire at this speed after so much of a stroke. The flame takes `carry` s to the lamp; it goes out at this speed, and lights the wick below `low` in so long. */
+const STRIKE = { speed: 4.5, way: 0.55 };
+const FLAME = { carry: 0.35, speed: 6.5, low: -0.42, sec: 0.75, less: 2, from: 0.3 };
+/** Down at this speed for so far, twice, and up again by so much in between. */
+const SNAP = { speed: 3, way: 0.5, up: 0.35, times: 2 };
+/** Upwards, faster than this, and up there; `most` is as high as it goes. */
+const FLICK = { speed: 3.5, up: 0.25, most: 16 };
+const TURN = { over: 0.8, back: 0.25 };
+const GRAB = { out: 0.55, back: 0 };
+/** So many ways, to and fro, each at least so far. */
+const SHAKE = { ways: 8, way: 0.5 };
+
+function saw(): Way {
+  /** Where the saw is; the hand is somewhere around it. */
+  let blade = 0;
+  return {
+    k: 0,
+    to({ at }) {
+      const way = Math.max(0, Math.abs(at - blade) - PLAY);
+      blade += Math.sign(at - blade) * way;
+      return ticks(this, this.k + way / SAW, BITES);
+    },
+  };
+}
+/** Goes on to `k`, and says so at each of `n` marks. */
+function ticks(w: Way, k: number, n: number): 'stroke' | null {
+  const was = Math.floor(w.k * n);
+  w.k = k;
+  return Math.floor(k * n) > was ? 'stroke' : null;
+}
+
+const pump = (): Way => ({
+  k: 0,
+  open: false,
+  to({ at }) {
+    if (this.open) {
+      this.k = at > HOME ? 1 : 0.9;
+      return null;
+    }
+    this.open = at < OPEN;
+    this.k = Math.min(0.9, Math.max(0, -at * 0.6));
+    return this.open ? 'open' : null;
+  },
+});
+
+const magnifier = (): Way => ({
+  k: 0,
+  to({ at, sec }) {
+    this.k = Math.max(0, this.k + (at > LOOK.up ? sec / LOOK.sec : -sec * LOOK.less));
+    return null;
+  },
+});
+
+const tea = (): Way => ({ k: 0, to({ at, sec }) { return at > DRINK.tip ? ticks(this, this.k + (sec * Math.min(1, at)) / DRINK.sec, DRINK.sips) : null; } });
+
+/** How far a hand has gone one way without turning round, faster than `least`; below 0 downwards. */
+function oneWay(least: number): (s: Step) => number {
+  let gone = 0;
+  return ({ from, at, speed }) => {
+    const way = at - from;
+    if (way !== 0 && Math.sign(way) !== Math.sign(gone)) gone = 0;
+    if (speed > least) gone += way;
+    return gone;
+  };
+}
+
+function matches(): Way {
+  let stroke = oneWay(STRIKE.speed);
+  let lit = 0;
+  return {
+    k: 0,
+    part: 'matches',
+    to(s) {
+      if (this.part === 'matches') {
+        if (Math.abs(stroke(s)) < STRIKE.way) return null;
+        this.part = 'flame';
+        this.k = FLAME.from;
+        lit = 0;
+        return 'light';
+      }
+      lit += s.sec;
+      if (lit < FLAME.carry) return null;
+      if (s.speed > FLAME.speed) {
+        this.part = 'matches';
+        this.k = 0;
+        stroke = oneWay(STRIKE.speed);
+        return 'blown';
+      }
+      const more = s.at < FLAME.low ? s.sec / FLAME.sec : -s.sec * FLAME.less;
+      this.k = Math.max(FLAME.from, this.k + more * (1 - FLAME.from));
+      return null;
+    },
+  };
+}
+
+function cuffs(): Way {
+  let stroke = oneWay(SNAP.speed);
+  /** Where the hand was lowest since a snap; null when it was up again. */
+  let low: number | null = null;
+  return {
+    k: 0,
+    to(s) {
+      if (low !== null) {
+        low = Math.min(low, s.at);
+        if (s.at <= low + SNAP.up) return null;
+        low = null;
+        stroke = oneWay(SNAP.speed);
+      }
+      if (stroke(s) > -SNAP.way) return null;
+      low = s.at;
+      this.k += 1 / SNAP.times;
+      return 'snap';
+    },
+  };
+}
+
+const coin = (): Way => ({
+  k: 0,
+  to({ from, at, speed }) {
+    if (at > from && at > FLICK.up && speed > FLICK.speed) this.k = 1;
+    return null;
+  },
+});
+
+/** There, and back again. */
+const thereAndBack = (there: number, back: number, what: What) => (): Way => {
+  let was = false;
+  return {
+    k: 0,
+    to({ at }) {
+      if (was) {
+        this.k = at < back ? 1 : Math.max(this.k, Math.min(0.95, 1 - at * 0.45));
+        return null;
+      }
+      this.k = Math.max(this.k, Math.min(0.5, (at / there) * 0.5));
+      was = at > there;
+      return was ? what : null;
+    },
+  };
+};
+
+function remedy(): Way {
+  /** The hand turned round here last, and the way it went since. */
+  let turn = 0;
+  let end = 0;
+  let way = 0;
+  return {
+    k: 0,
+    to({ at }) {
+      if (way === 0 ? Math.abs(at - turn) < SHAKE.way : (at - end) * way > 0) {
+        if (way !== 0) end = at;
+        return null;
+      }
+      if (way !== 0 && Math.abs(at - end) < SHAKE.way) return null;
+      way = Math.sign(at - (way === 0 ? turn : end));
+      turn = end = at;
+      return ticks(this, this.k + 1 / SHAKE.ways, SHAKE.ways);
+    },
+  };
+}
+
+const WAYS: Record<Job, () => Way> = {
+  saw, pump, magnifier, tea, matches, cuffs, coin, remedy,
+  card: thereAndBack(TURN.over, TURN.back, 'turned'), glove: thereAndBack(GRAB.out, GRAB.back, 'snap'),
+};
 
 /** How far a movement is, from where the hand is. The dealer and a movement by itself go through the same. */
 export class Move {
+  private readonly way: Way;
   private at = 0;
-  private far = 0;
   private quick = 0;
-  private back = false;
-  private strokes = 0;
-  /** Where the saw is; the hand is at `at`. */
-  private blade = 0;
+  private most = 0;
 
-  constructor(readonly job: Job) {}
+  constructor(readonly job: Job) { this.way = WAYS[job](); }
 
   /** 0..1 */
-  get k(): number { return this.far; }
+  get k(): number { return this.way.k; }
+  get part(): Part { return this.way.part ?? this.job; }
   get along(): number { return this.at; }
   /** How fast the hand is, in reaches a second. */
   get speed(): number { return this.quick; }
-  get done(): boolean { return this.far >= 1; }
+  /** How hard it was done, 0..1: only for the looks of it. */
+  get force(): number { return Math.min(1, this.most / FLICK.most); }
+  get done(): boolean { return this.way.k >= 1; }
   /** The pump was at its back. */
-  get opened(): boolean { return this.back; }
+  get opened(): boolean { return this.way.open === true; }
 
-  /** The hand is `along` after `sec`. Says what just happened, for sound and buzz. */
-  to(along: number, sec: number): 'stroke' | 'open' | 'done' | null {
+  /** The hand is `along` after `sec`. */
+  to(along: number, sec: number): What | null {
     if (this.done || sec <= 0) return null;
-    const way = Math.abs(along - this.at);
-    this.quick += (way / sec - this.quick) * Math.min(1, sec * 25);
+    const { at: from } = this;
+    this.quick += (Math.abs(along - from) / sec - this.quick) * Math.min(1, sec * 25);
+    this.most = Math.max(this.most, this.quick);
     this.at = along;
-    const what = this.job === 'saw' ? this.saw(along) : this.pump(along);
-    if (this.far < 1 - 1e-9) return what;
-    this.far = 1;
+    const { part } = this;
+    const what = this.way.to({ from, at: along, sec, speed: this.quick });
+    if (this.part !== part) this.at = this.quick = 0; // another way for the hand to go
+    if (this.way.k < 1 - 1e-9) return what;
+    this.way.k = 1;
     return 'done';
-  }
-
-  private saw(along: number): 'stroke' | null {
-    const way = Math.max(0, Math.abs(along - this.blade) - PLAY);
-    this.blade += Math.sign(along - this.blade) * way;
-    this.far += way / SAW;
-    const strokes = Math.floor(this.far * BITES);
-    if (strokes <= this.strokes) return null;
-    this.strokes = strokes;
-    return 'stroke';
-  }
-
-  private pump(along: number): 'open' | null {
-    if (this.back) {
-      this.far = along > HOME ? 1 : 0.9;
-      return null;
-    }
-    this.back = along < OPEN;
-    this.far = Math.min(0.9, Math.max(0, -along * 0.6));
-    return this.back ? 'open' : null;
   }
 }
 
-/** The same done by itself, `t` s after it began: where the hand is. */
-export const byItself = (job: Job, t: number): number =>
-  job === 'saw' ? Math.sin(t * 8.5) * 0.95 : -Math.sin(Math.min(1, Math.max(0, t - 0.12) / 0.42) * Math.PI) * 0.95;
+const bump = (t: number, from: number, sec: number): number => Math.sin(Math.min(1, Math.max(0, t - from) / sec) * Math.PI);
+/** From `a` to `b`, beginning at `t0`, so many reaches a second. */
+const glide = (t: number, t0: number, a: number, b: number, quick: number): number => a + Math.sign(b - a) * Math.min(Math.abs(b - a), Math.max(0, t - t0) * quick);
+
+/** The same done by itself, `t` s after this part of it began: where the hand is. */
+export function byItself(part: Part, t: number): number {
+  switch (part) {
+    case 'saw': return Math.sin(t * 8.5) * 0.95;
+    case 'pump': return -bump(t, 0.12, 0.42) * 0.95;
+    case 'magnifier': return Math.min(1, t * 2.6);
+    case 'tea': return Math.min(1, t * 1.6);
+    case 'matches': return t < 0.45 ? glide(t, 0, 0, -0.5, 1.5) : glide(t, 0.45, -0.5, 0.7, 9);
+    case 'flame': return glide(t, 0.35, 0, -0.9, 1.7);
+    case 'cuffs': { // up, wait, down; and once more
+      const again = t >= 0.8;
+      const u = again ? t - 0.8 : t;
+      return u < 0.5 ? glide(u, 0, again ? -0.5 : 0, 0.55, 3) : glide(u, 0.5, 0.55, -0.5, 10.5);
+    }
+    case 'coin': return t < 0.4 ? glide(t, 0, 0, -0.2, 0.5) : glide(t, 0.4, -0.2, 1, 8);
+    case 'card': return (1 - Math.cos(Math.min(1, Math.max(0, t - 0.15) / 1.7) * 2 * Math.PI)) / 2;
+    case 'glove': return t < 0.72 ? bump(t, 0.12, 0.6) * 0.95 : -Math.min(0.2, (t - 0.72) * 4);
+    case 'remedy': return Math.sin(t * 13) * 0.8;
+  }
+}
