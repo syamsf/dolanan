@@ -129,7 +129,7 @@ async function attempt(site: number, o: Try): Promise<string> {
     await sleep(4000);
     const before = { slots: phones.map((x) => x.state.slot), score: phones.map((x) => x.state.score), match: tv.about.match };
     line.set(o.way);
-    await until('the page says so', async () => (await text()).includes(LOST), 7500);
+    await until('the page says so', async () => (await text()).includes(LOST), 15_000); // after 5 s of silence, but a page drawn by the processor may stand still for seconds itself
     const [cut, seen] = [Date.now(), tv.moments];
     await sleep(500);
     if (pictures) await p.shot(join(pictures, `${o.game}-${o.sec}.png`));
