@@ -93,6 +93,22 @@ describe('each thing', () => {
       expect(see(m).say.key).toBe(lamps > 0 ? 'healed' : 'poison');
     },
   };
+  it('an old remedy that puts out the last lamp says what that means', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const m = whole({ seed, round: 3, lamps: 1, load: [[B, L, B]], things: [[['remedy'], []]] });
+      until(m, turnOf(0));
+      choose(m, `item:${see(m).seats[0]!.items[0]!.id}`);
+      choose(m, 'use');
+      key(m, 'act');
+      for (let i = 0; i < 12 && see(m).move; i++) { key(m, 'act'); run(m, 0.4); }
+      until(m, (v) => v.phase.name === 'turn' && !v.move);
+      if (see(m).seats[0]!.lamps > 0) continue;
+      expect(see(m)).toMatchObject({ seats: [{ dark: true }, {}], say: { key: 'darkYou' } });
+      return;
+    }
+    throw new Error('it never went off');
+  });
+
   /** One lamp is out, and it is the player's turn with a fresh gun. */
   function hurt(kind: ItemKind): ShellMatch {
     const m = whole({ round: 3, lamps: 4, load: [[L], [L, B, L, B, B]], things: [[[], []], [[kind], []]] });

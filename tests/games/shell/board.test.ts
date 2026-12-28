@@ -48,6 +48,17 @@ describe('what can be read', () => {
     expect(said.size).toBeGreaterThan(9);
   });
 
+  it.each([['en', 'One hit left'], ['id', 'Sisa satu tembakan']] as const)('says as long as it lasts that whoever has no lamp left is still in it, in %s', (lang, text) => {
+    const [b, m] = [start(lang), whole({ special: true, lamps: 1, load: [['live', 'blank', 'blank', 'blank']], things: [[[], []]] })];
+    until(m, turnOf(0));
+    b.show(see(m));
+    expect(b.root.all('shell-dark').map((x) => x.hidden)).toEqual([true, true]);
+    choose(m, 'at:0');
+    until(m, (v) => v.phase.name === 'turn' && v.up === 2);
+    b.show(see(m));
+    expect(b.root.all('shell-dark').map((x) => [x.hidden, x.textContent])).toEqual([[false, text], [true, '']]);
+  });
+
   it('calls out what was fired, and who has won, but not over the count', () => {
     const [b, m] = [start(), make({ load: [['live', 'blank', 'blank']] })];
     until(m, turnOf(0));

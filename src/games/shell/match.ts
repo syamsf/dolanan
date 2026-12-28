@@ -718,7 +718,10 @@ export class ShellMatch implements GameMatch {
         this.used.lamps = done.lamps;
         this.say = this.tell(done.lamps > 0 ? this.either(by, 'hisHealed', 'healed') : done.lamps < 0 ? this.either(by, 'hisPoison', 'poison') : 'litNone');
         if (done.lamps !== 0) this.lamps(by);
-        if (!wasDark && this.seat(by).dark) this.fx('dark', { slot: by });
+        if (!wasDark && this.seat(by).dark) {
+          this.fx('dark', { slot: by });
+          this.say = this.lampsLeft(by);
+        }
         if (his) this.mood = done.lamps < 0 ? 'hurt' : 'glad';
         break;
       case 'cuffs':

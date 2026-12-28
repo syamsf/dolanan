@@ -273,6 +273,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-lamps { display: flex; gap: 0.28em; }
 .shell-lamps i { width: 0.8em; height: 1.1em; border-radius: 50% 50% 46% 46% / 68% 68% 34% 34%; box-shadow: inset 0 0 0 0.13em #8478bd; }
 .shell-lamps .lit { background: #ffb340; box-shadow: none; }
+.shell-dark { color: #ff9c86; white-space: nowrap; }
 .shell-load { display: grid; justify-items: end; gap: 0.35em; padding: 0.4em 0.8em 0.5em; }
 .shell-row { display: flex; align-items: center; gap: 0.7em; }
 .shell-rest { color: var(--cloth); }

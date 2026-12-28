@@ -54,6 +54,8 @@ export const WORDS = {
   again: ['Play again', 'Main lagi'],
   darkYou: ['Your last lamp is out. The next live shell ends it.', 'Lampu terakhirmu padam. Peluru tajam berikutnya mengakhiri semuanya.'],
   darkHim: ['His last lamp is out. The next live shell ends it.', 'Lampu terakhirnya padam. Peluru tajam berikutnya mengakhiri semuanya.'],
+  /** Beside the empty lamps of whoever sits in the dark. */
+  inDark: ['One hit left', 'Sisa satu tembakan'],
   // Points and charms
   shotBase: ['Shot', 'Tembakan'],
   lostRound: ['Round lost', 'Kalah satu babak'],

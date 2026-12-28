@@ -52,11 +52,11 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
   const part = (name: string, kids: Node[] = [], tag: 'div' | 'b' | 'span' = 'div'): HTMLElement => el(tag, `shell-${name}`, '', kids);
   const [round, potName, potSum] = [part('round'), part('pot-name', [], 'span'), part('pot-sum', [], 'b')];
   const pot = part('pot', [potName, potSum]);
-  const whose = [0, 1].map(() => ({ name: part('name', [], 'span'), lamps: part('lamps', [], 'span') }));
+  const whose = [0, 1].map(() => ({ name: part('name', [], 'span'), lamps: part('lamps', [], 'span'), dark: part('dark', [], 'span') }));
   const [shapes, told] = [part('shapes', [], 'span'), part('told', [], 'span')];
   const [rest, known] = [part('rest'), part('known')];
   const load = part('load', [part('row', [shapes, told]), rest, known]);
-  const side = part('side', [...whose.map(({ name, lamps }) => part('who', [name, lamps])), load]);
+  const side = part('side', [...whose.map(({ name, lamps, dark }) => part('who', [name, dark, lamps])), load]);
   const call = part('call');
   const [chipName, chipAdds] = [part('chip-name', [], 'span'), part('chip-adds', [], 'b')];
   const chip = part('chip', [chipName, chipAdds]);
@@ -118,7 +118,10 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       whose.forEach(({ lamps }, i) => lamps.replaceChildren(...Array.from({ length: v.seats[i]!.max }, (_, n) => el('i', n < v.seats[i]!.lamps ? 'lit' : ''))));
       shapes.replaceChildren(...(['live', 'blank'] as const).flatMap((kind) => Array.from({ length: v.told[kind] }, () => el('i', kind))));
     }
-    whose.forEach(({ name }, i) => write(name, t(i ? 'dalang' : 'you')));
+    whose.forEach(({ name, dark }, i) => {
+      write(name, t(i ? 'dalang' : 'you'));
+      write(dark, v.seats[i]!.dark ? t('inDark') : null);
+    });
     const lie = v.told.live + v.told.blank > 0 && v.phase.name !== 'round' && v.phase.name !== 'deal';
     shapes.hidden = !lie;
     write(told, lie ? t({ key: 'loaded', parts: { l: v.told.live, b: v.told.blank } }) : null);
