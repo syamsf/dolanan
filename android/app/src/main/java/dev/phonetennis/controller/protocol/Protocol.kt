@@ -121,7 +121,7 @@ sealed interface PhoneMsg {
     @Serializable @SerialName("skip")
     data object Skip : PhoneMsg
 
-    /** At a table something was chosen: `item:3`, `at:2`, `use`, `back`, `touch` or `skip`. */
+    /** At a table something was chosen: `item:3`, `at:2`, `take:14`, `use`, `back`, `touch` or `skip`. */
     @Serializable @SerialName("choose")
     data class Choose(val what: String) : PhoneMsg
 
@@ -178,10 +178,18 @@ data class Move(val job: String, val k: Double, val touch: Boolean, val back: Bo
 @Serializable
 data class Say(val key: String, val parts: Map<String, JsonPrimitive> = emptyMap())
 
-/** What the phone shows in a game at a table: [do] is choose, move or watch. [lamps]: lit and all, of each player, one's own first. [aims]: the slots that may be shot at, oneself last. */
+/** A shell this player has seen: its place from 1, the chamber, and live or blank. */
+@Serializable
+data class Known(val place: Int, val kind: String)
+
+/**
+ * What the phone shows in a game at a table: [do] is choose, take, move or watch. [lamps]: lit and all, of each player, one's own first. [aims]: the
+ * slots that may be shot at, oneself last. [others]: what a glove may take, and for how many more seconds, [left]. [full]: how many things one has, and may have.
+ */
 @Serializable
 data class Table(
     val `do`: String, val lamps: List<List<Int>>, val items: List<Item>, val aims: List<Int>, val move: Move? = null, val say: Say? = null,
+    val others: List<Item> = emptyList(), val left: Int? = null, val known: List<Known> = emptyList(), val full: List<Int>? = null,
 )
 
 // server/host -> phone

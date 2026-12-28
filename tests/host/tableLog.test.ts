@@ -61,16 +61,23 @@ describe('the movements that are kept', () => {
 });
 
 describe('the phones at a table', () => {
-  const state = (job: string | null): Pick<TableState, 'move'> => (job ? { move: { job, k: 0, touch: false, back: true } } : {});
+  const state = (job: string | null, touch = false): Pick<TableState, 'move'> => (job ? { move: { job, k: 0, touch, back: true } } : {});
   const blades = sway({ hz: 2, metres: 0.2, sec: 2 }).map((m) => ({ type: 'blade' as const, ...m }));
   it('move the hand with the phone, or with a finger', () => {
     const phones = new TablePhones(() => new TableHand());
     expect(phones.heard('a', blades[0]!, state(null))).toBeNull();
     const along = blades.map((m) => phones.heard('a', m, state('saw')));
     expect(Math.max(...(along as number[]))).toBeGreaterThan(0.5);
-    expect(phones.heard('a', { type: 'slide', t: 5, x: -0.4 }, state('saw'))).toBe(-0.4);
+    expect(phones.heard('a', { type: 'slide', t: 5, x: -0.4 }, state('saw', true))).toBe(-0.4);
     expect(phones.heard('a', { type: 'slide', t: 5, x: -0.4 }, state(null))).toBeNull();
     expect(phones.heard('a', { type: 'slide', t: 5, x: -0.4 }, undefined)).toBeNull();
+  });
+  it('a finger still on its way from the movement before says nothing about this one, and does not take it from the phone', () => {
+    const phones = new TablePhones(() => new TableHand());
+    phones.heard('a', { type: 'slide', t: 5, x: -1 }, state('glove', true));
+    phones.happened('a', 0, { type: 'fx', name: 'take', data: { by: 0 } });
+    expect(phones.heard('a', { type: 'slide', t: 25, x: -1 }, state('saw'))).toBeNull();
+    expect(phones.heard('a', blades[0]!, state('saw'))).not.toBeNull();
   });
   it('say how each movement ended', () => {
     const how = (end: (p: TablePhones) => void): unknown => {
@@ -82,7 +89,7 @@ describe('the phones at a table', () => {
     const fx = (name: string, data: object) => ({ type: 'fx' as const, name, data });
     expect(how((p) => p.happened('a', 0, fx('use', { by: 0, kind: 'saw' })))).toBe('moved');
     expect(how((p) => p.happened('a', 0, fx('back', { by: 0, kind: 'saw' })))).toBe('back');
-    expect(how((p) => { p.heard('a', { type: 'slide', t: 5, x: 1 }, state('saw')); p.happened('a', 0, fx('use', { by: 0, kind: 'saw' })); })).toBe('touch');
+    expect(how((p) => { p.heard('a', { type: 'slide', t: 5, x: 1 }, state('saw', true)); p.happened('a', 0, fx('use', { by: 0, kind: 'saw' })); })).toBe('touch');
     expect(how((p) => p.happened('a', 0, fx('use', { by: 2, kind: 'saw' })))).toBeUndefined();
     const pump = new TablePhones(() => new TableHand());
     pump.heard('a', blades[0]!, state('pump'));

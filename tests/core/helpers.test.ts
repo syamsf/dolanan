@@ -275,10 +275,10 @@ describe('an app too old to throw with', () => {
     expect(mayStart(lobby('c1', '1.8'), { two: true, sword: true }, null)).toEqual({ ok: true });
     expect(mayStart(lobby('kb-0'), { two: true, sword: true }, null)).toEqual({ ok: true });
   });
-  it('needs the newest for a table, and 1.10 is later than 1.9', () => {
+  it('needs the newest for a table, and 1.11 is later than 1.9', () => {
     const table = shellRules.table;
-    for (const app of ['1.8', '1.9', '1.9.9']) expect(mayStart(lobby('c1', app), { table }, null), app).toEqual({ ok: false, reason: 'Ann needs the new app (1.10 or later) for this one' });
-    for (const app of ['1.10', '1.11', '2.0']) expect(mayStart(lobby('c1', app), { table }, null), app).toEqual({ ok: true });
+    for (const app of ['1.8', '1.9', '1.9.9', '1.10']) expect(mayStart(lobby('c1', app), { table }, null), app).toEqual({ ok: false, reason: 'Ann needs the new app (1.11 or later) for this one' });
+    for (const app of ['1.11', '1.11.2', '2.0']) expect(mayStart(lobby('c1', app), { table }, null), app).toEqual({ ok: true });
     expect(mayStart(lobby('kb-0'), { table }, null)).toEqual({ ok: true });
   });
   it('is asked about again when the phone comes back with a newer one', () => {
@@ -295,7 +295,7 @@ describe('a game of which only the first part is there', () => {
   });
   it('says so to the second one', () => {
     const l = new Lobby();
-    for (const n of ['Ann', 'Ben']) { l.join(n, n, '1.10'); l.setReady(n, true); }
+    for (const n of ['Ann', 'Ben']) { l.join(n, n, '1.11'); l.setReady(n, true); }
     expect(mayStart(l, shellRules, null)).toEqual({ ok: false, reason: 'Last Shell is for one player for now' });
     l.leave('Ben');
     l.remove('Ben');

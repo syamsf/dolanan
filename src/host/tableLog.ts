@@ -70,8 +70,8 @@ export class TablePhones {
     const job = state?.move?.job ?? null;
     if (this.fingers.get(phoneId) !== job) this.fingers.delete(phoneId);
     if (m.type === 'slide') {
-      if (job === null) return null;
-      this.fingers.set(phoneId, job);
+      if (!state?.move?.touch) return null; // late: its movement is over
+      this.fingers.set(phoneId, state.move.job);
       return m.x;
     }
     this.log.heard(phoneId, m, job);

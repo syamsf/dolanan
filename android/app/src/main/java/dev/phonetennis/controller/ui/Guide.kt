@@ -3,7 +3,6 @@ package dev.phonetennis.controller.ui
 import android.animation.ValueAnimator
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,14 +74,17 @@ private fun DrawScope.part(p: GuidePart, path: Path) {
     if (p[3] > 0f) drawPath(path, color, p[2], Stroke(p[3], cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
+/** Read once: each movement at the table begins with a picture at once. */
+private var read: GuideFile? = null
+
 /** Plays [clip] over and over; [mirrored] for the left hand. A still picture where animations are turned off. */
 @Composable
 fun GuidePicture(clip: String, mirrored: Boolean) {
     val context = LocalContext.current
-    val file by produceState<GuideFile?>(null) {
-        value = withContext(Dispatchers.Default) {
+    val file by produceState(read) {
+        value = read ?: withContext(Dispatchers.Default) {
             parseGuide(context.resources.openRawResource(R.raw.guide).bufferedReader().use { it.readText() })
-        }
+        }.also { read = it }
     }
     val moves = remember { ValueAnimator.areAnimatorsEnabled() }
     var ms by remember(clip) { mutableLongStateOf(0L) }
@@ -92,7 +94,7 @@ fun GuidePicture(clip: String, mirrored: Boolean) {
         while (true) withFrameNanos { ms = (it - from) / 1_000_000 }
     }
     val path = remember { Path() }
-    Canvas(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(220f / 170f).clipToBounds()) {
+    Canvas(Modifier.widthIn(max = 340.dp).aspectRatio(220f / 170f).clipToBounds()) {
         val f = file ?: return@Canvas
         val c = f.clips[clip] ?: return@Canvas
         val k = size.width / f.w

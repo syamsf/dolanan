@@ -525,6 +525,112 @@
       }
     },
     {
+      "name": "state of a table, take",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "take",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              4,
+              4
+            ]
+          ],
+          "items": [
+            {
+              "id": 7,
+              "kind": "glove"
+            }
+          ],
+          "aims": [],
+          "others": [
+            {
+              "id": 11,
+              "kind": "saw"
+            },
+            {
+              "id": 14,
+              "kind": "tea"
+            }
+          ],
+          "left": 9,
+          "full": [
+            1,
+            20
+          ],
+          "say": {
+            "key": "choose"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, what was seen",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "choose",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              4,
+              4
+            ]
+          ],
+          "items": [
+            {
+              "id": 7,
+              "kind": "card"
+            }
+          ],
+          "aims": [
+            2,
+            0
+          ],
+          "known": [
+            {
+              "place": 1,
+              "kind": "live"
+            },
+            {
+              "place": 4,
+              "kind": "blank"
+            }
+          ],
+          "full": [
+            14,
+            20
+          ],
+          "say": {
+            "key": "yourTurn"
+          }
+        }
+      }
+    },
+    {
       "name": "hit beat",
       "from": "host",
       "json": {

@@ -115,6 +115,21 @@ class ProtocolFixturesTest {
         assertEquals(Move("saw", 0.45, touch = true, back = true), state("state of a table, move").table!!.move)
         assertEquals(mapOf("n" to JsonPrimitive(3), "i" to JsonPrimitive("saw")), state("state of a table, watch").table!!.say!!.parts)
         assertNull(state("state of a table, choose").sword)
+        assertEquals(emptyList<Known>(), choose.known)
+        assertNull(choose.full)
+    }
+
+    @Test
+    fun whatAGloveMayTakeAndWhatWasSeenIsRead() {
+        val take = state("state of a table, take").table!!
+        assertEquals("take", take.`do`)
+        assertEquals(listOf(Item(11, "saw"), Item(14, "tea")), take.others)
+        assertEquals(9, take.left)
+        val seen = state("state of a table, what was seen").table!!
+        assertEquals(listOf(Known(1, "live"), Known(4, "blank")), seen.known)
+        assertEquals(listOf(14, 20), seen.full)
+        assertEquals(emptyList<Item>(), seen.others)
+        assertNull(seen.left)
     }
 
     @Test

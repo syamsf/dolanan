@@ -444,6 +444,13 @@
       }
     },
     {
+      "name": "choose what the glove takes",
+      "json": {
+        "type": "choose",
+        "what": "take:14"
+      }
+    },
+    {
       "name": "slide",
       "json": {
         "type": "slide",
