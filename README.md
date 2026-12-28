@@ -531,6 +531,19 @@ same address, is ready in a few seconds, and still ends with a new key each time
 
 Without that line the game makes a new address each time, as above.
 
+### Trying the public site
+
+`npm run site` starts what is to become the public site: every phone comes over the internet, yours too, so there is no Wi-Fi to share and no port to open on the
+laptop. It listens on port 5180, where the tunnel of [your own address](#your-own-address) leads. While it runs, **Play online** in `npm start` cannot use that address.
+
+1. Start it, and open the address it prints. That one ends with a secret of yours (`SITE_PASS`, kept in `.env`): without it nobody can start a game there.
+2. Scan the code with your phone, wherever it is. The link below it is for a friend elsewhere.
+
+- **Nothing is kept:** no matches, no calibration, no aim. So there is no Calibrate either.
+- **When the connection is gone** the match stands still and goes on once it is back. After a minute it has ended.
+- **After tennis or badminton** the results say how long the swings were on their way, and how many came too late. `?still=on` before the `#` makes the ball always wait for a swing
+  that is on its way, `?still=off` never. Without it, it waits only when a person is on the other side.
+
 Do not put `npm start` or `npm run dev` on the internet yourself, for example with a tunnel of your own to port 5173. They are for
 your home: whoever reaches them has the rights of the host, and `npm run dev` can show the files of this folder.
 
