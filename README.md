@@ -289,7 +289,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 
 ### Last Shell
 
-You need app 1.11 or later, and 1.12 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
+You need app 1.11 or later, and 1.13 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
   knows the order. Remember what has been shot; on Easy the screen counts what is left.
@@ -340,6 +340,26 @@ One long run: nights of three rounds each, and every night Dalang plays a little
 - **In the third round Dalang wears a mask,** and with it comes a rule. You see at the start of the night which one it will be.
 - **Nobody plays for you here.** If your phone drops out, the table waits until it is back.
 - **Your best** on each level, points and nights, is kept in this browser, for each phone.
+
+Besides the nine things of the match there are twelve more:
+
+| Thing | What it does | With the phone |
+| --- | --- | --- |
+| Wing mirror | A trap: if a live shot of Dalang's hits you, he loses a lamp too | Lay the phone down flat |
+| Firecracker | A trap: the next thing Dalang picks up is blown to bits | Lay the phone down flat |
+| Screwdriver | The shell in the chamber goes to the back of the row | Turn it to the right, again and again |
+| Shaker | Mixes the shells that are left: whatever anyone knew is worth nothing now | Shake it |
+| Spare shell | One shell more, live or blank as you choose, somewhere in the row | Push it in |
+| Lamp oil | Costs you one lamp, and you see every shell that is left | Tip it and pour |
+| Dice | You see the shell at that place in the row. If there is none, Dalang sees the one in the chamber | Shake it, then throw it |
+| Black bag | One of your things goes in, two others come out | Pull it open sideways |
+| Carbon | Does the same as the last thing anyone used | Rub from side to side |
+| Chili | Dalang knows nothing about the shells until the next load | Throw it in his face |
+| Rag doll | The next thing Dalang uses for himself works for you too | Press the screen and hold |
+| Chalk | Write live or blank on the gun. If the next shell is that, you get two things | Write |
+
+- **Dalang has them too.** He lays his traps under a cloth: you see that something lies there, but not what. One trap and one doll each wait at a time.
+- **A trap waits** until it has something to do, or the round ends. A mirror throws nothing back once your last lamp is out, and a firecracker never goes off under its owner's things.
 
 | Mask | Rule |
 | --- | --- |
