@@ -66,7 +66,11 @@ export class Visit {
       const groups = [...new Set(this.all.map((x) => x.split(':')[0]!))];
       const next = groups[(groups.indexOf(this.focus?.split(':')[0] ?? '') + 1) % groups.length]!;
       this.look(this.all.find((x) => x.startsWith(next))!);
-    } else if (this.menu) this.menu = OWN[(OWN.indexOf(this.menu) + way + OWN.length) % OWN.length]!;
+    } else if (this.menu) {
+      const c = this.own === null ? undefined : this.run.charms[this.own];
+      const all = OWN.filter((x) => x !== 'sell' || (c && sellPrice(this.run, c.id) !== null));
+      this.menu = all[(all.indexOf(this.menu) + way + all.length) % all.length]!;
+    }
     else {
       const { all } = this;
       const at = this.focus === null ? -1 : all.indexOf(this.focus);

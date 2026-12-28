@@ -268,6 +268,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-round { padding: 0.5em 0.9em 0.6em; }
 .shell-pot { display: flex; align-items: baseline; gap: 0.6em; padding: 0.35em 0.9em 0.45em; }
 .shell-pot-sum { display: inline-block; font-size: 1.75em; line-height: 1.1; font-weight: 900; color: var(--cloth); font-variant-numeric: tabular-nums; }
+.shell-dared { padding: 0.5em 0.9em 0.6em; border-radius: 0.7em; background: #7a2230; box-shadow: inset 0 0 0 0.1em var(--cloth); white-space: nowrap; }
 .shell-odds { display: flex; gap: 0.9em; padding: 0.5em 0.9em 0.6em; white-space: nowrap; }
 /* The rule of the night, below them. */
 .shell-mask { position: absolute; top: calc(2 * var(--u) + 3.4em); left: calc(2 * var(--u)); max-width: 40vw; padding: 0.35em 0.9em 0.5em; font-size: 0.92em; }
@@ -288,13 +289,25 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-known i { display: grid; place-items: center; width: 1.3em; height: 1.75em; border-radius: 0.2em; box-shadow: inset 0 0 0 0.1em #8478bd; color: #b6acdf; font-style: normal; line-height: 1; }
 .shell-known .live, .shell-known .blank { box-shadow: none; color: #fff; font-weight: 900; background: linear-gradient(#2c5fc4 78%, #d9a441 78%); }
 .shell-known .live { background: linear-gradient(#c9382b 78%, #d9a441 78%); }
+/* Gold, salt, honey and echo: a colour and a shape of their own. */
+.shell-known :is(.gold, .salt, .honey, .echo) { box-shadow: none; color: #2a1238; font-weight: 900; }
+.shell-known .gold { background: linear-gradient(#ffc83a 14%, #c9382b 14% 24%, #ffc83a 24% 66%, #c9382b 66% 76%, #d9a441 76%); }
+.shell-known .salt { background: linear-gradient(#f4f2ff 12%, #2f6fd6 12% 20%, #f4f2ff 20% 68%, #2f6fd6 68% 76%, #d9a441 76%); }
+.shell-known .honey { border-radius: 0.65em 0.65em 0.2em 0.2em; background: linear-gradient(#ffab1a 78%, #d9a441 78%); }
+.shell-known .echo { color: #fff; background: linear-gradient(#8a3fe8 8%, #fff 8% 14%, #8a3fe8 14% 66%, #fff 66% 72%, #8a3fe8 72% 78%, #d9a441 78%); }
 .shell-shapes { display: flex; gap: 0.25em; }
 /* A live one has a ring round it, so that nobody needs the colours. */
 .shell-shapes i { width: 0.62em; height: 1.35em; border-radius: 0.14em; background: linear-gradient(var(--blank) 72%, #d9a441 72%); }
 .shell-shapes .live { background: linear-gradient(var(--live) 14%, #ffe08a 14% 26%, var(--live) 26% 72%, #d9a441 72%); }
+.shell-shapes .gold { background: linear-gradient(#ffc83a 16%, #c9382b 16% 27%, #ffc83a 27% 38%, #c9382b 38% 49%, #ffc83a 49% 72%, #d9a441 72%); }
+.shell-shapes .salt { background: linear-gradient(#f4f2ff 14%, #2f6fd6 14% 24%, #f4f2ff 24% 48%, #2f6fd6 48% 58%, #f4f2ff 58% 72%, #d9a441 72%); }
+.shell-shapes .honey { border-radius: 0.31em 0.31em 0.14em 0.14em; background: linear-gradient(#ffab1a 72%, #d9a441 72%); }
+.shell-shapes .echo { background: linear-gradient(#a45bff 12%, #fff 12% 20%, #a45bff 20% 32%, #fff 32% 40%, #a45bff 40% 52%, #fff 52% 60%, #a45bff 60% 72%, #d9a441 72%); }
+.shell-shapes :is(.salt, .honey, .echo) { margin-left: 0.35em; }
 .shell-shapes .hidden { background: linear-gradient(#5d5672 72%, #d9a441 72%); }
 .shell-shapes .more { box-shadow: 0 0 0 0.12em var(--night), 0 0 0 0.22em var(--cloth); margin-left: 0.2em; }
 .shell-written { font-weight: 900; }
+.shell-echo { padding: 0.1em 0.6em 0.2em; border-radius: 0.5em; background: #6a2fc4; color: #fff; }
 /* Chili in the eyes: the picture burns at its edges. */
 .shell-burnt::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 55%, rgba(226, 58, 22, 0) 38%, rgba(226, 58, 22, 0.42) 78%, rgba(170, 24, 10, 0.72)); animation: shell-burn 1.6s both; }
 @keyframes shell-burn { 0% { opacity: 0; transform: scale(0.6); } 25% { opacity: 1; } }
@@ -329,6 +342,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-secs { font-size: 2.2em; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
 .shell-what { font-size: 1.5em; line-height: 1.15; font-weight: 900; }
 .shell-how { font-size: 0.9em; }
+.shell-costs { padding: 0.25em 0.6em 0.35em; border-radius: 0.5em; background: #8a1f16; color: #fff; font-size: 0.95em; line-height: 1.2; }
 .shell-bar { width: 100%; min-width: 10em; height: 0.55em; margin-top: 0.25em; border-radius: 1em; overflow: hidden; background: rgba(42, 18, 56, 0.25); }
 .shell-bar::before { content: ''; display: block; height: 100%; background: #c9382b; transform: scaleX(var(--k, 0)); transform-origin: left; }
 .shell-mask:not([hidden]) ~ .shell-first { top: 27%; }
@@ -338,12 +352,19 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-menu .on { background: #c9382b; color: #fff; }
 .shell-stall .shell-focus { right: var(--u); max-width: 20vw; }
 /* At the stall: the own charms, from left to right, and what else can be done there. */
+.shell-pouch { position: absolute; top: calc(2 * var(--u) + 7.2em); left: calc(2 * var(--u)); max-width: 30vw; padding: 0.3em 0.9em 0.4em; border-radius: 0.7em; background: rgba(18, 13, 46, 0.84); }
 .shell-own { position: absolute; left: 35vw; right: 14vw; bottom: calc(1.6 * var(--u)); display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4em; }
 .shell-own span { padding: 0.3em 0.8em 0.4em; border-radius: 0.5em; background: #8a2f2a; box-shadow: inset 0 0 0 0.1em #ffcf6a; }
 .shell-own b { margin-left: 0.5em; color: #ffe08a; font-weight: 900; }
 .shell-own .on { background: var(--cloth); color: #2a1238; box-shadow: inset 0 0 0 0.14em #fff; }
 .shell-own .on b { color: #8a2f2a; }
 .shell-options { position: absolute; inset: 44% 0 auto; display: flex; justify-content: center; gap: calc(2 * var(--u)); }
+/* Below his face: that says something too. */
+.shell-dares .shell-call { inset: 56% 0 auto; font-size: calc(5 * var(--u)); }
+.shell-dares .shell-options { inset: 69% 0 auto; }
+.shell-dares .shell-below { max-width: 25vw; }
+.shell-bargains .shell-call { inset: 13% 0 auto; }
+.shell-bargains .shell-first { top: 27%; }
 .shell-options span { padding: 0.6em 1.2em 0.75em; border-radius: 0.6em; background: rgba(18, 13, 46, 0.88); font-size: calc(2.6 * var(--u)); font-weight: 900; }
 .shell-options .on { background: var(--cloth); color: #2a1238; }
 .shell-corner { position: absolute; right: calc(2 * var(--u)); bottom: calc(1.6 * var(--u)); display: grid; justify-items: end; gap: 0.4em; font-size: 0.85em; }

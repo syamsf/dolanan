@@ -695,3 +695,144 @@ describe('the twelve things of a run', () => {
     expect(b.read('call')).toMatch(/^Dadu [1-6]!$/);
   });
 });
+
+describe('gold, own shells, dares and the bargain', () => {
+  const W = (k: keyof typeof WORDS, i: 0 | 1 = 0): string => WORDS[k][i];
+  const own = (o: Parameters<typeof night>[0] = {}): ShellMatch => night({ lamps: 4, load: [['gold', 'live', 'blank', 'blank', 'salt']], things: [[['tea', 'saw'], ['tea']]], ...o });
+  const row = (b: ReturnType<typeof start>): string[] => b.root.all('shell-shapes')[0]!.children.map((x) => x.className);
+  const dared = (which: 'self' | 'bare', lang: Lang = 'en') => {
+    const [b, m] = [start(lang), own({ dares: [which, null] })];
+    until(m, phase('dare'));
+    run(m, 0.7);
+    return { b, m };
+  };
+  it('the row shows gold and the own shell as what they are, always in the same order', () => {
+    for (const seed of [1, 2, 3]) {
+      const [b, m] = [start(), own({ seed })];
+      until(m, turnOf(0));
+      b.show(see(m));
+      expect([row(b), b.read('told')]).toEqual([['live', 'gold', 'blank', 'blank', 'salt'], '2 live (1 gold), 2 blank + Salt shell']);
+    }
+    const [b, m] = [start('id'), own({ run: { round: 3, mask: 'fog' } })];
+    until(m, turnOf(0));
+    b.show(see(m));
+    expect(row(b)).toEqual(['hidden', 'hidden', 'hidden', 'hidden', 'salt']);
+    expect(b.read('told')).toMatch(/\+ Peluru garam$/);
+    expect(b.root.texts().join()).not.toMatch(/emas/i);
+  });
+  it('those that were seen: a letter for what they count as, and a look of their own', () => {
+    const [b, m] = [start(), own({ things: [[['magnifier'], []]] })];
+    until(m, turnOf(0));
+    b.show({ ...see(m), known: [{ place: 1, kind: 'gold' }, { place: 2, kind: 'salt' }, { place: 3, kind: 'honey' }, { place: 4, kind: 'echo' }] });
+    expect(b.root.all('shell-known')[0]!.children.map((x) => [x.className, x.textContent])).toEqual([['gold', 'L'], ['salt', 'L'], ['honey', 'B'], ['echo', 'B']]);
+  });
+  it('an echo is told as long as it waits', () => {
+    const [b, m] = [start(), own({ load: [['echo', 'live', 'blank']] })];
+    until(m, turnOf(0));
+    b.show(see(m));
+    expect(b.read('echo')).toBeNull();
+    choose(m, 'at:0');
+    until(m, (v) => v.phase.name === 'turn');
+    b.show(see(m));
+    expect(b.read('echo')).toBe(W('echoOn'));
+  });
+  it.each([['en', 0], ['id', 1]] as const)('a dare is a question with two answers, in %s', (lang, i) => {
+    const { b, m } = dared('self', lang);
+    b.show(see(m), KEYS);
+    expect([b.read('call'), b.read('note')]).toEqual([W('dare', i), W('dare_self', i)]);
+    const options = b.root.all('shell-options')[0]!;
+    expect(options.children.map((x) => [x.textContent, x.className])).toEqual([[W('accept', i), ''], [W('refuse', i), '']]);
+    key(m, 'right'); key(m, 'right');
+    b.show(see(m), KEYS);
+    expect(options.children.map((x) => x.className)).toEqual(['', 'on']);
+  });
+  it('one that was taken stands there until it is over, and says what would break it', () => {
+    for (const which of ['self', 'bare'] as const) {
+      const { b, m } = dared(which);
+      choose(m, 'yes');
+      until(m, turnOf(0));
+      b.show(see(m), KEYS);
+      expect([b.read('dared'), b.read('costs')]).toEqual([W(`dareNow_${which}`), null]);
+      const at = (focus: string): string | null => { b.show({ ...see(m), focus }, KEYS); return b.read('costs'); };
+      const item = `item:${see(m).seats[0]!.items[0]!.id}`;
+      expect([at('at:2'), at('at:0'), at(item)]).toEqual(which === 'self' ? [W('dareCosts'), null, null] : [null, null, W('dareCosts')]);
+      choose(m, 'at:0');
+      until(m, (v) => v.phase.name === 'pump');
+      b.show(see(m), KEYS);
+      expect(b.read('dared')).toBe(which === 'self' ? null : W('dareNow_bare'));
+    }
+  });
+  it('the bargain: what it is, what it does, what it costs, and two answers', () => {
+    const [b, m] = [start(), night({ lamps: 1, load: [['live', 'blank']], things: [[[], []]], tempt: 'sumur' })];
+    until(m, turnOf(0));
+    choose(m, 'at:2');
+    until(m, phase('bargain'));
+    b.show(see(m), KEYS);
+    expect([b.read('call'), b.read('what'), b.read('does'), b.read('costs'), b.read('note')]).toEqual([W('bargain'), W('sumur'), W('sumur_'), W('bargain_'), W('bargainSay')]);
+    expect(b.root.all('shell-menu')[0]!.children.map((x) => x.textContent)).toEqual([W('bargainYes'), W('bargainNo')]);
+    run(m, 0.7);
+    choose(m, 'yes');
+    b.show(see(m), KEYS);
+    expect([b.read('menu'), b.read('what'), b.read('note')]).toEqual([null, null, W('bargainDone')]);
+  });
+  it('gold and a dare have their steps in a count', () => {
+    const { b, m } = dared('bare');
+    choose(m, 'yes');
+    until(m, turnOf(0));
+    choose(m, 'at:2');
+    until(m, phase('count'));
+    const steps = new Set<string>();
+    until(m, (v) => v.phase.name !== 'count', 9, () => { b.show(see(m)); const c = b.read('chip'); if (c) steps.add(c); });
+    expect([...steps]).toEqual(expect.arrayContaining([`${W('goldBonus')}\u00d73`, `${W('dareBonus')}\u00d72`]));
+  });
+  it('gold is called out as large as a live one, good or bad by who is hit', () => {
+    const [b, m] = [start(), own()];
+    until(m, turnOf(0));
+    const v = see(m);
+    const cls = (k: 'gold' | 'salt' | 'honey' | 'echo', by: number, at: number): string[] => { b.show({ ...v, call: { key: k }, aim: { by, at } }); return b.root.all('shell-call')[0]!.className.split(' ').filter((x) => ['good', 'bad', 'small'].includes(x)).sort(); };
+    expect([cls('gold', 0, 2), cls('gold', 2, 0), cls('salt', 0, 2), cls('salt', 0, 0), cls('honey', 0, 0), cls('honey', 0, 2), cls('echo', 0, 0)]).toEqual([['good'], ['bad'], ['good', 'small'], ['bad', 'small'], ['good', 'small'], ['bad', 'small'], ['good', 'small']]);
+  });
+  it('at the stall: a shell for sale, the own ones, and a black charm that cannot be sold', () => {
+    const [b, m] = [start(), night({ lamps: 1, load: [['live', 'blank']], things: [[[], []]], run: { pot: 5000, own: ['salt', 'salt'], charms: [{ id: 'lintah', grown: 0 }] } })];
+    until(m, turnOf(0));
+    choose(m, 'at:2');
+    until(m, phase('stall'));
+    run(m, 0.7);
+    b.show(see(m), KEYS);
+    expect(b.read('pouch')).toBe(`${W('pouch')}: ${W('salt')}, ${W('salt')}`);
+    const good = see(m).stall!.goods.find((g) => g.ware.kind === 'shell')!;
+    choose(m, `good:${good.id}`);
+    b.show(see(m), KEYS);
+    expect([b.read('what'), b.read('does')]).toEqual([W(good.ware.what as 'salt'), W(`${good.ware.what as 'salt'}_`)]);
+    choose(m, 'own:0');
+    key(m, 'act');
+    b.show(see(m), KEYS);
+    expect(b.root.all('shell-menu')[0]!.children.map((x) => x.textContent)).toEqual([W('toLeft'), W('toRight')]);
+    expect(b.read('how')).toBe(W('kept'));
+    const menus = new Set<string | null>();
+    for (let i = 0; i < 5; i++) { key(m, 'right'); menus.add(see(m).stall!.menu); }
+    expect([...menus].sort()).toEqual(['left', 'right']);
+  });
+  it('the first time: gold, an own shell, a dare and the bargain are explained, once each', () => {
+    let kept: string | null = JSON.stringify({ met: ITEMS, used: ITEMS, told: ['pot', 'times', 'yourCharms'] });
+    const store: Kept = { get: () => kept, set: (s) => { kept = s; } };
+    const lines = (): string[] => {
+      const [b, m] = [start('en', () => {}, store), own({ lamps: 1, load: [['gold', 'salt', 'blank', 'blank']], dares: ['bare'], tempt: 'sumur' })];
+      const all = new Set<string>();
+      const look = (): void => { b.show(see(m)); if (!b.root.all('shell-first')[0]!.hidden) for (const x of b.root.all('shell-first')[0]!.children) all.add(x.children[0]!.textContent); };
+      until(m, phase('dare'), 60, look);
+      look(); run(m, 0.7); look();
+      choose(m, 'no');
+      until(m, turnOf(0));
+      choose(m, 'at:2');
+      until(m, phase('bargain'), 60, look);
+      look();
+      return [...all].sort();
+    };
+    const [b, m] = [start('en', () => {}, { get: () => null, set: () => {} }), own({ dares: ['self'], things: [[['tea', 'saw', 'coin', 'chalk', 'oil', 'dice'], []]] })];
+    until(m, phase('dare'), 60, () => b.show(see(m)));
+    for (let i = 0; i < 60; i++) { b.show(see(m)); expect(b.read('first')).toBe(`${W('dareFirst')}${W('dareFirst_')}`); run(m, 0.05); }
+    expect(lines()).toEqual([W('bargainFirst'), W('dareFirst'), W('goldShell'), W('ownShell')].sort());
+    expect(lines()).toEqual([]);
+  });
+});
