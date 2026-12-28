@@ -1,16 +1,19 @@
 import { expect, it } from 'vitest';
-import { CHARMS, countAt, countRound, countSec, countShot } from '../../../src/games/shell/score.ts';
+import { countAt, countRound, countSec, countShot, type GoodShot } from '../../../src/games/shell/score.ts';
+import { THREE } from './play.ts';
+
+const shot = (o: Pick<GoodShot, 'at' | 'good' | 'spent'>): GoodShot => ({ used: 0, streak: 1, lastLamp: false, first: false, wins: false, ...o });
 
 it('counts from left to right', () => {
-  expect(countShot({ at: 'self', good: 0.4, spent: 2 }, CHARMS)).toEqual({ base: 50, mul: 3, steps: [{ charm: 'kendang', mul: 2 }, { charm: 'kelereng', add: 20 }], total: 350 });
-  expect(countShot({ at: 'other', good: 0.6, spent: 0 }, CHARMS)).toEqual({ base: 50, mul: 2, steps: [{ charm: 'kentongan', mul: 2 }], total: 200 });
-  expect(countShot({ at: 'other', good: 1, spent: 0 }, [])).toMatchObject({ mul: 1, total: 50 });
+  expect(countShot(shot({ at: 'self', good: 0.4, spent: 2 }), THREE)).toEqual({ base: 50, mul: 3, steps: [{ charm: 'kendang', mul: 2 }, { charm: 'kelereng', add: 20 }], total: 350 });
+  expect(countShot(shot({ at: 'other', good: 0.6, spent: 0 }), THREE)).toEqual({ base: 50, mul: 2, steps: [{ charm: 'kentongan', mul: 2 }], total: 200 });
+  expect(countShot(shot({ at: 'other', good: 1, spent: 0 }), [])).toMatchObject({ mul: 1, total: 50 });
 });
 it('is not fooled by how a computer divides', () => {
-  expect(countShot({ at: 'self', good: 1 - 2 / 3, spent: 0 }, []).mul).toBe(3);
+  expect(countShot(shot({ at: 'self', good: 1 - 2 / 3, spent: 0 }), []).mul).toBe(3);
 });
 it('shows it step by step, in no more than 2.5 s', () => {
-  const c = countShot({ at: 'self', good: 0.4, spent: 2 }, CHARMS);
+  const c = countShot(shot({ at: 'self', good: 0.4, spent: 2 }), THREE);
   expect(countAt(c, 0.1)).toEqual({ points: 50, mul: 3, done: 0, total: null });
   expect(countAt(c, 0.36)).toEqual({ points: 50, mul: 5, done: 1, total: null });
   expect(countAt(c, countSec(c))).toEqual({ points: 70, mul: 5, done: 2, total: 350 });
@@ -19,7 +22,7 @@ it('shows it step by step, in no more than 2.5 s', () => {
   expect(countAt(long, 2.4).done).toBe(12);
 });
 it('gets quicker with each step', () => {
-  const c = countShot({ at: 'self', good: 0.4, spent: 2 }, CHARMS);
+  const c = countShot(shot({ at: 'self', good: 0.4, spent: 2 }), THREE);
   const long = { ...c, steps: Array.from({ length: 6 }, () => c.steps[0]!) };
   const when: number[] = [];
   for (let t = 0; t < 2.5; t += 0.001) if (countAt(long, t).done > when.length) when.push(t);

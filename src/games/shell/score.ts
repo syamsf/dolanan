@@ -1,8 +1,10 @@
-export type CharmId = 'kendang' | 'kentongan' | 'kelereng';
-export const CHARMS: readonly CharmId[] = ['kendang', 'kentongan', 'kelereng'];
+import { effects, type Charm, type CharmId, type Does } from './charms.ts';
+
 /** What takes points away at the end of a round. */
 export type CostId = 'lostRound' | 'teas' | 'matchesUsed';
-export interface Step { charm: CharmId | CostId; add?: number; mul?: number }
+/** What gives points when a round of a run was won. */
+export type GainId = 'roundWon' | 'lampsLit' | 'doubled';
+export interface Step extends Does { charm: CharmId | CostId | GainId }
 export interface Count { base: number; mul: number; steps: Step[]; total: number }
 export interface GoodShot {
   at: 'self' | 'other';
@@ -10,12 +12,24 @@ export interface GoodShot {
   good: number;
   /** shells on the table before it */
   spent: number;
+  /** things used in this turn */
+  used: number;
+  /** so many in a row went well, this one too */
+  streak: number;
+  /** the player has one lamp left */
+  lastLamp: boolean;
+  /** the first shot of a load */
+  first: boolean;
+  /** it ended the round */
+  wins: boolean;
 }
 
 /** What a match begins with. */
 export const START = 1000;
 const COST: Record<CostId, number> = { lostRound: 60, teas: 7, matchesUsed: 3 };
 const BASE = 50;
+const ROUND_WON = 200;
+const LAMP_LIT = 100;
 /** When the first step is shown, s; each next one so much sooner, but never closer than `least`. */
 const FIRST = 0.35;
 const SOONER = 0.055;
@@ -26,33 +40,36 @@ const STAY = 0.5;
 const BIG = 1000;
 const MOST = 2.5;
 
-const EFFECT: Record<CharmId, (s: GoodShot) => Omit<Step, 'charm'> | null> = {
-  kendang: (s) => (s.at === 'self' ? { mul: 2 } : null),
-  kentongan: (s) => (s.at === 'other' ? { mul: 2 } : null),
-  kelereng: (s) => (s.spent > 0 ? { add: 10 * s.spent } : null),
-};
-
 const upTo = (c: Count, steps: number): { points: number; mul: number } => {
-  const done = c.steps.slice(0, steps);
-  return { points: done.reduce((n, s) => n + (s.add ?? 0), c.base), mul: done.reduce((n, s) => n + (s.mul ?? 0), c.mul) };
+  let [points, mul] = [c.base, c.mul];
+  for (const s of c.steps.slice(0, steps)) {
+    points += s.add ?? 0;
+    mul = (mul + (s.mul ?? 0)) * (s.times ?? 1);
+  }
+  return { points, mul };
 };
 
 /** What a shot that went well is worth: 50 times how daring it was, then the charms from left to right. */
-export function countShot(s: GoodShot, charms: readonly CharmId[]): Count {
-  const steps = charms.flatMap((charm) => {
-    const does = EFFECT[charm](s);
-    return does ? [{ charm, ...does }] : [];
-  });
-  const c: Count = { base: BASE, mul: Math.ceil(1 / s.good - 1e-9), steps, total: 0 };
-  const { points, mul } = upTo(c, steps.length);
-  return { ...c, total: points * mul };
+export const countShot = (s: GoodShot, charms: readonly Charm[]): Count => counted(BASE, daring(s.good), effects(s, charms));
+/** How many times a shot counts that goes well with this chance. */
+export const daring = (good: number): number => Math.ceil(1 / good - 1e-9);
+function counted(base: number, mul: number, steps: Step[]): Count {
+  const c: Count = { base, mul, steps, total: 0 };
+  const all = upTo(c, steps.length);
+  return { ...c, total: all.points * all.mul };
 }
+
+/** What a round won in a run brings to the pot, and then `double` all of it. */
+export const countWon = (o: { pot: number; lamps: number; double: boolean }): Count => counted(o.pot, 1, [
+  { charm: 'roundWon', add: ROUND_WON },
+  ...(o.lamps > 0 ? [{ charm: 'lampsLit', add: LAMP_LIT * o.lamps } as const] : []),
+  ...(o.double ? [{ charm: 'doubled', times: 2 } as const] : []),
+]);
 
 /** What is left of the points after a round, which is worth nothing in itself. */
 export function countRound(o: { won: boolean; pot: number; teas: number; matches: number }): Count {
   const cost = (charm: CostId, n: number): Step[] => (n > 0 ? [{ charm, add: -COST[charm] * n }] : []);
-  const c: Count = { base: o.pot, mul: 1, steps: [...cost('lostRound', o.won ? 0 : 1), ...cost('teas', o.teas), ...cost('matchesUsed', o.matches)], total: 0 };
-  return { ...c, total: upTo(c, c.steps.length).points };
+  return counted(o.pot, 1, [...cost('lostRound', o.won ? 0 : 1), ...cost('teas', o.teas), ...cost('matchesUsed', o.matches)]);
 }
 
 /** When each step is shown, when the numbers meet, and when it is over, s. */

@@ -108,14 +108,14 @@ describe('a shot', () => {
     [true, L, 2, 2, false], [true, B, 0, 0, true],
   ] as const)('sawn %s, %s, at %i', (sawn, kind, at, lost, again) => {
     const t = table({ shells: shells(kind), sawn });
-    expect(shoot(t, 0, at)).toEqual({ kind, lost, again, out: false });
+    expect(shoot(t, 0, at)).toEqual({ kind, lost, again, out: false, saved: false });
     expect(t.seats.find((s) => s.slot === at)!.lamps).toBe(4 - lost);
     expect(eject(t, true).kind).toBe(kind);
     expect([t.shells, t.spent.map((s) => s.kind), t.sawn]).toEqual([[], [kind], false]);
   });
   it.each([[1, true], [2, true], [3, false]] as const)('at the last lamp in round %i: out is %s', (round, out) => {
     const t = table({ round, shells: shells(L), sawn: true, him: { lamps: 1 } });
-    expect(shoot(t, 0, 2)).toEqual({ kind: L, lost: 1, again: false, out });
+    expect(shoot(t, 0, 2)).toEqual({ kind: L, lost: 1, again: false, out, saved: false });
     expect([t.seats[1]!.lamps, t.seats[1]!.dark, alive(t.seats[1]!)]).toEqual([0, !out, !out]);
   });
   it('in the dark ends it, but only a live one', () => {
@@ -144,6 +144,19 @@ describe('each thing', () => {
     const t = table({ mine: ['matches'], me: { lamps: from } });
     expect(uses(t)).toEqual({ kind: 'matches', lit });
     expect([t.seats[0]!.lamps, t.seats[0]!.items]).toEqual([to, []]);
+  });
+  it('matches of whoever has the lighter: two lamps', () => {
+    const t = table({ mine: ['matches', 'matches'], me: { lamps: 1, lighter: true } });
+    expect([uses(t), uses(t), t.seats[0]!.lamps]).toEqual([{ kind: 'matches', lit: 2 }, { kind: 'matches', lit: 1 }, 4]);
+  });
+  it('remedy: an umbrella saves the lamp of the last sip', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const t = table({ mine: ['remedy'], me: { lamps: 1, umbrella: true } });
+      const u = uses(t, NONE, seed);
+      if (u?.kind !== 'remedy') throw new Error('no remedy');
+      if (u.lamps <= 0) expect([u, t.seats[0]!.lamps, t.seats[0]!.umbrella]).toEqual([{ kind: 'remedy', lamps: 0, out: false, saved: true }, 1, false]);
+      else expect([u.saved, t.seats[0]!.umbrella]).toEqual([false, true]);
+    }
   });
   it('saw, once on a barrel', () => {
     const t = table({ mine: ['saw', 'saw'], shells: shells(L) });

@@ -11,7 +11,7 @@ import { local, type Who } from '../../../src/games/shell/render/seats.ts';
 import { SEAT, TOP } from '../../../src/games/shell/render/sitter.ts';
 import { barrelEnd, blangkon, charmTag, cup, grasp, lampBowl, shell } from '../../../src/games/shell/render/things.ts';
 import { ITEMS } from '../../../src/games/shell/rules.ts';
-import { CHARMS } from '../../../src/games/shell/score.ts';
+import { CHARMS } from '../../../src/games/shell/charms.ts';
 
 const meshes = (o: Object3D): Mesh[] => {
   const all: Mesh[] = [];

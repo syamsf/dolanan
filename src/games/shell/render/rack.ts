@@ -1,6 +1,6 @@
 import { CylinderGeometry, Group, Vector3 } from 'three';
 import { createRng } from '../../../core/rng.ts';
-import type { CharmId } from '../score.ts';
+import type { CharmId } from '../charms.ts';
 import { TOP } from './sitter.ts';
 import { charmTag, solid, WOOD } from './things.ts';
 

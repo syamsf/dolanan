@@ -4,9 +4,11 @@ import { ShellMatch, type PhaseName, type ShellView } from '../../../src/games/s
 import { createRng } from '../../../src/core/rng.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
 import { shuffle, type ItemKind, type Round, type ShellKind } from '../../../src/games/shell/rules.ts';
-import { CHARMS } from '../../../src/games/shell/score.ts';
+import type { Charm } from '../../../src/games/shell/charms.ts';
 import type { TableState } from '../../../src/shared/protocol.ts';
 
+/** Those of the first stage. */
+export const THREE: readonly Charm[] = (['kendang', 'kentongan', 'kelereng'] as const).map((id) => ({ id, grown: 0 }));
 type Who = 'human' | 'ai';
 /** Each one in turn, the last one for all that follow. */
 const turns = <T>(all: readonly T[]): (() => T) => { let i = 0; return () => all[Math.min(i++, all.length - 1)]!; };
@@ -16,7 +18,7 @@ const config = (o: { a?: Who; seed?: number; level?: Difficulty; special?: boole
 export function make(o: { a?: Who; seed?: number; load?: ShellKind[][] } = {}): ShellMatch {
   const five = createRng((o.seed ?? 1) + 77);
   const load = o.load ? turns(o.load) : () => shuffle<ShellKind>(['live', 'blank', 'live', 'blank', five() < 0.5 ? 'live' : 'blank'], five);
-  return new ShellMatch(config(o), { load: () => [...load()], things: ([me]) => [me!.items.length > 0 ? [] : ['saw'], []], charms: CHARMS, round: 2, lamps: 3 });
+  return new ShellMatch(config(o), { load: () => [...load()], things: ([me]) => [me!.items.length > 0 ? [] : ['saw'], []], charms: THREE, round: 2, lamps: 3 });
 }
 /** A match as it is played, or with some of it given: each load in turn, and what both are dealt with it. */
 export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: ShellKind[][]; things?: [ItemKind[], ItemKind[]][] } = {}): ShellMatch {

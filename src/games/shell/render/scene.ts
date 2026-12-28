@@ -5,7 +5,7 @@ import { clamp } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
 import { TIMES, type ShellView } from '../match.ts';
 import type { ItemKind, ShellKind } from '../rules.ts';
-import type { CharmId } from '../score.ts';
+import type { CharmId } from '../charms.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
 import { Air } from './air.ts';
 import { Cuffs } from './cuffs.ts';
@@ -236,7 +236,7 @@ export class ShellScene implements OwnScene {
       }
       thing.toss(turned(by, v3(0.5 + 0.5 * this.rng(), 0, 1.6)).setY(2.1)); // used up: over the shoulder with it
     }
-    this.rack.hang(v.charms);
+    this.rack.hang(v.charms.map((c) => c.id));
     this.rack.root.visible = v.charms.length > 0;
   }
 

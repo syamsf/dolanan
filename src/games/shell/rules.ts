@@ -7,8 +7,10 @@ export type ItemKind = (typeof ITEMS)[number];
 export interface Thing { id: number; kind: ItemKind }
 /** `kind`: what it is now; `turned`: that is not what it was loaded as. */
 export interface Shell { id: number; kind: ShellKind; turned: boolean }
-/** `tied`: misses the next turn; `freed`: has just missed one. `dark`: the last lamp is out, nothing lights one again, and the next live shell ends it. */
-export interface Seat { slot: number; lamps: number; max: number; items: Thing[]; tied: 'tied' | 'freed' | null; dark: boolean }
+/** `tied`: misses the next turn; `freed`: has just missed one. `dark`: the last lamp is out, nothing lights one again, and the next live shell ends it. `umbrella`: the next lamp they would lose stays lit; `lighter`: their matches light two. */
+export interface Seat { slot: number; lamps: number; max: number; items: Thing[]; tied: 'tied' | 'freed' | null; dark: boolean; umbrella: boolean; lighter: boolean }
+/** What the first seat has in a round besides what the round says. */
+export interface More { lamps?: number; things?: readonly ItemKind[]; umbrella?: boolean; lighter?: boolean }
 export type Round = 1 | 2 | 3;
 export interface Told { live: number; blank: number }
 /** A mask that Dalang puts on is one rule for a round. Fog: only how many shells there are is told. Wind: no lamp can be lit. Fingers: he takes one of the player's things at each load. Haste: a turn has a clock. Thunder: the first live shell of a load takes one lamp more. Word: he begins every load. Quiet: one thing a turn. */
@@ -18,7 +20,8 @@ export type MaskId = (typeof MASKS)[number];
 export interface RoundRules { lamps: number; given: number; kinds: readonly ItemKind[]; loads: readonly Told[]; dark: boolean; mask: MaskId | null; keep: boolean }
 /** `shells`: the next one first. A secret: only match.ts may hold it. `told`: how many went in. `made`: how many things and shells there were, for their ids. `loads`: of this round. `thunder`: the next live shell takes one lamp more. `used`: things in this turn. */
 export interface Table { seats: Seat[]; shells: Shell[]; spent: Shell[]; told: Told; sawn: boolean; thunder: boolean; used: number; made: number; rules: RoundRules; loads: number }
-export interface Shot { kind: ShellKind; lost: number; again: boolean; out: boolean }
+/** `saved`: by the umbrella. */
+export interface Shot { kind: ShellKind; lost: number; again: boolean; out: boolean; saved: boolean }
 
 /** So many things lie before one player at most. */
 export const FULL = 20;
@@ -40,16 +43,17 @@ export const loadedAs = ({ kind, turned }: Pick<Shell, 'kind' | 'turned'>): Shel
 export const alive = (s: Pick<Seat, 'lamps' | 'dark'>): boolean => s.lamps > 0 || s.dark;
 
 export function newTable(slots: readonly number[], rules: RoundRules = NORMAL[1]): Table {
-  const t: Table = { seats: slots.map((slot) => ({ slot, lamps: 0, max: 0, items: [], tied: null, dark: false })), shells: [], spent: [], told: { live: 0, blank: 0 }, sawn: false, thunder: false, used: 0, made: 0, rules, loads: 0 };
+  const t: Table = { seats: slots.map((slot) => ({ slot, lamps: 0, max: 0, items: [], tied: null, dark: false, umbrella: false, lighter: false })), shells: [], spent: [], told: { live: 0, blank: 0 }, sawn: false, thunder: false, used: 0, made: 0, rules, loads: 0 };
   startRound(t, rules);
   return t;
 }
 
 /** All lamps lit, and nothing on the table but what may stay. `more`: what the first seat has besides. */
-export function startRound(t: Table, rules: RoundRules, more: { lamps?: number; things?: readonly ItemKind[] } = {}): void {
+export function startRound(t: Table, rules: RoundRules, more: More = {}): void {
   t.seats.forEach((s, i) => {
-    const lamps = rules.lamps + (i === 0 ? more.lamps ?? 0 : 0);
-    Object.assign(s, { lamps, max: lamps, items: rules.keep ? s.items : [], tied: null, dark: false });
+    const own = i === 0 ? more : {};
+    const lamps = rules.lamps + (own.lamps ?? 0);
+    Object.assign(s, { lamps, max: lamps, items: rules.keep ? s.items : [], tied: null, dark: false, umbrella: own.umbrella ?? false, lighter: own.lighter ?? false } satisfies Omit<Seat, 'slot'>);
   });
   const { items } = t.seats[0]!;
   for (const kind of (more.things ?? []).slice(0, FULL - items.length)) items.push({ id: ++t.made, kind });
@@ -157,12 +161,12 @@ export function take(t: Table, slot: number, glove: number, id: number, seen: Re
   return thing;
 }
 
-/** What a thing did. `place`: from 1, the chamber. `lit`, `lamps`: how many lamps more. */
+/** What a thing did. `place`: from 1, the chamber. `lit`, `lamps`: how many lamps more. `saved`: by the umbrella. */
 export type Used =
   | { kind: 'magnifier'; shell: Shell }
   | { kind: 'card'; shell: Shell; place: number }
   | { kind: 'matches'; lit: number }
-  | { kind: 'remedy'; lamps: number; out: boolean }
+  | { kind: 'remedy'; lamps: number; out: boolean; saved: boolean }
   | { kind: 'cuffs'; at: number }
   | { kind: 'tea' | 'saw' | 'coin' };
 
@@ -180,8 +184,12 @@ export function use(t: Table, slot: number, id: number, seen: ReadonlySet<number
       const shell = pick(t.shells.slice(1).filter((s) => !seen.has(s.id)), rng);
       return { kind, shell, place: t.shells.indexOf(shell) + 1 };
     }
-    case 'matches': return { kind, lit: light(me, 1) };
-    case 'remedy': return rng() < 0.5 ? { kind, lamps: light(me, 2), out: false } : { kind, lamps: -1, out: putOut(t, me, 1).out };
+    case 'matches': return { kind, lit: light(me, me.lighter ? 2 : 1) };
+    case 'remedy': {
+      if (rng() < 0.5) return { kind, lamps: light(me, 2), out: false, saved: false };
+      const { lost, out, saved } = putOut(t, me, 1);
+      return { kind, lamps: 0 - lost, out, saved };
+    }
     case 'cuffs': {
       const foe = foeOf(t, slot);
       foe.tied = 'tied';
@@ -206,11 +214,13 @@ function light(s: Seat, n: number): number {
 }
 
 /** Where it goes dark after the last lamp, it is not over yet. */
-function putOut(t: Table, s: Seat, n: number): { lost: number; out: boolean } {
-  const lost = Math.min(s.lamps, n);
+function putOut(t: Table, s: Seat, n: number): { lost: number; out: boolean; saved: boolean } {
+  const saved = s.umbrella && s.lamps > 0;
+  if (saved) s.umbrella = false;
+  const lost = Math.min(s.lamps, saved ? n - 1 : n);
   s.lamps -= lost;
   s.dark = lost > 0 && s.lamps === 0 && t.rules.dark;
-  return { lost, out: !alive(s) };
+  return { lost, out: !alive(s), saved };
 }
 
 function chamber(t: Table): Shell {
@@ -225,7 +235,7 @@ export const takes = (t: Pick<Table, 'sawn' | 'thunder'>): number => 1 + (t.sawn
 /** The shell stays in the gun until eject(). */
 export function shoot(t: Table, by: number, at: number): Shot {
   const { kind } = chamber(t);
-  const hit = kind === 'live' ? putOut(t, seatOf(t, at), takes(t)) : { lost: 0, out: false };
+  const hit = kind === 'live' ? putOut(t, seatOf(t, at), takes(t)) : { lost: 0, out: false, saved: false };
   if (kind === 'live') t.thunder = false;
   return { kind, ...hit, again: kind === 'blank' && by === at };
 }

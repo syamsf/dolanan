@@ -11,7 +11,8 @@ import {
   alive, deal, eject, FULL, loadGun, newTable, nextUp, NORMAL, shoot, shuffle, startRound, take, takeable, use, whyNot,
   type ItemKind, type Round, type Seat, type ShellKind, type Shot, type Table, type Told,
 } from './rules.ts';
-import { countAt, countRound, countSec, countShot, START, type CharmId, type Count } from './score.ts';
+import type { Charm } from './charms.ts';
+import { countAt, countRound, countSec, countShot, START, type Count } from './score.ts';
 import { FROM_STAND, PUMP_ALONE, STUCK, Work } from './work.ts';
 import type { Key } from './words.ts';
 
@@ -62,7 +63,7 @@ export interface ShellView {
   /** What was used last in this turn. `lamps`: how many more, `place`: of the shell a card told. */
   used: { by: number; kind: ItemKind; id: number; lamps?: number; place?: number } | null;
   points: number;
-  charms: readonly CharmId[];
+  charms: readonly Charm[];
   count: Count | null;
   /** Dalang's. */
   mood: Mood;
@@ -107,7 +108,7 @@ const PICKS = 0.8;
 
 interface Think { t: number; sec: number; act: Act }
 /** A match that is set up otherwise: for tests, and later for the challenge. `things`: dealt at each load, by seat. `lamps`: in every round. */
-export interface Own { load?: () => ShellKind[]; things?: (seats: readonly Seat[]) => ItemKind[][]; charms?: readonly CharmId[]; round?: Round; lamps?: number }
+export interface Own { load?: () => ShellKind[]; things?: (seats: readonly Seat[]) => ItemKind[][]; charms?: readonly Charm[]; round?: Round; lamps?: number }
 
 /** Three rounds against Dalang, in slot 2. All timing is here, and what everyone may know; the order of the shells never leaves it. */
 export class ShellMatch implements GameMatch {
@@ -120,7 +121,7 @@ export class ShellMatch implements GameMatch {
   /** Only one person plays: what they know may be on the screen. */
   private readonly single: boolean;
   private readonly easy: boolean;
-  private readonly charms: readonly CharmId[];
+  private readonly charms: readonly Charm[];
   private time = 0;
   private steps = 0;
   private phase: { name: PhaseName; steps: number; sec: number } = { name: 'round', steps: 0, sec: TIMES.round };
@@ -596,7 +597,7 @@ export class ShellMatch implements GameMatch {
       this.say = this.tell(by !== at ? 'nothing' : this.either(by, 'hisSelfGood', 'selfGood'));
     }
     const well = by === at ? !bang : bang;
-    this.count = well && !this.isDalang(by) && this.charms.length > 0 ? countShot({ at: by === at ? 'self' : 'other', good, spent: this.table.spent.length }, this.charms) : null;
+    this.count = well && !this.isDalang(by) && this.charms.length > 0 ? countShot({ at: by === at ? 'self' : 'other', good, spent: this.table.spent.length, used: this.table.used, streak: 0, lastLamp: this.seat(by).lamps === 1, first: this.table.spent.length === 0, wins: shot.out }, this.charms) : null;
     this.go('shot', bang ? TIMES.live : TIMES.blank);
   }
   private lamps(slot: number): void { this.fx('lamp', { slot, lamps: this.seat(slot).lamps }); }
