@@ -1,0 +1,157 @@
+import { Box3, InstancedMesh, Mesh, Vector3, type BufferGeometry, type Material, type Object3D } from 'three';
+import { describe, expect, it } from 'vitest';
+import { disposeTree } from '../../../src/core/render/dispose.ts';
+import { Air } from '../../../src/games/shell/render/air.ts';
+import { GUN, Gun } from '../../../src/games/shell/render/gun.ts';
+import { Room } from '../../../src/games/shell/render/room.ts';
+import { barrelEnd, blangkon, charmTag, cup, grasp, lampBowl, saw, shell } from '../../../src/games/shell/render/things.ts';
+import { CHARMS } from '../../../src/games/shell/score.ts';
+
+const meshes = (o: Object3D): Mesh[] => {
+  const all: Mesh[] = [];
+  o.traverse((x) => { if (x instanceof Mesh) all.push(x); });
+  return all;
+};
+const gun = (): Object3D => {
+  const g = new Gun();
+  g.update(0, 1);
+  return g.root;
+};
+/** Without its flame. */
+const bowl = (): Object3D => {
+  const { o } = lampBowl();
+  o.children.slice(2).forEach((c) => c.removeFromParent());
+  return o;
+};
+
+describe('the things on the table', () => {
+  // Width, height and depth, then the middle, in m, measured on the approved mockup (docs/mockups/last-shell).
+  it.each<[string, () => Object3D, number[]]>([
+    ['a live shell', () => shell('live'), [0.0423, 0.094, 0.043, 0, 0, 0]],
+    ['a blank', () => shell('blank'), [0.0423, 0.094, 0.043, 0, 0, 0]],
+    ['the saw', saw, [0.1389, 0.0148, 0.0599, -0.0018, 0.008, -0.0043]],
+    ['a lamp', bowl, [0.0675, 0.057, 0.068, 0, 0.0285, 0]],
+    ['the cup', cup, [0.125, 0.13, 0.125, 0, 0.065, 0]],
+    ['the hat', blangkon, [0.508, 0.2876, 0.5522, 0, 0.1472, 0.0339]],
+    ['a charm', () => charmTag('kendang'), [0.062, 0.1125, 0.004, 0, -0.0562, 0]],
+    ['the end of the barrel', barrelEnd, [0.0414, 0.205, 0.042, 0, 0.0025, 0]],
+    ['the gun', gun, [0.063, 0.1922, 0.938, 0, -0.0451, -0.167]],
+  ])('%s is as large as in the mockup', (_, make, want) => {
+    const o = make();
+    o.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(o, true);
+    const got = [...box.getSize(new Vector3()).toArray(), ...box.getCenter(new Vector3()).toArray()];
+    got.forEach((v, i) => expect(Math.abs(v - want[i]!), `${i}: ${v}`).toBeLessThan(0.02 * Math.max(want[i % 3]!, 0.02)));
+  });
+
+  it('tell a live shell from a blank by its shape too, but not in the dark', () => {
+    expect(meshes(shell('live')).length).toBeGreaterThan(meshes(shell('blank')).length);
+    expect(meshes(shell('dark')).length).toBe(meshes(shell('blank')).length);
+  });
+
+  it('are copies that share what they are made of, but each lamp has its own light', () => {
+    const [a, b] = [shell('live'), shell('live')];
+    expect(a).not.toBe(b);
+    expect(meshes(a)[0]!.geometry).toBe(meshes(b)[0]!.geometry);
+    const [p, q] = [lampBowl(), lampBowl()];
+    p.set(true, 1);
+    q.set(false, 1);
+    const color = (o: Object3D): string => ((meshes(o)[0]!.material as unknown as { color: { getHexString(): string } }).color.getHexString());
+    expect(color(p.o)).not.toBe(color(q.o));
+    expect(q.o.children.slice(2).every((c) => !c.visible)).toBe(true);
+    expect(p.o.children.every((c) => c.visible)).toBe(true);
+  });
+
+  it('are let go of on the graphics card with the scene', () => {
+    const [room, air, theGun] = [new Room(), new Air(), new Gun()];
+    room.root.add(air.root, theGun.root, shell('live'), saw(), lampBowl().o, cup(), blangkon(), barrelEnd(), ...CHARMS.map(charmTag));
+    const waiting = new Set<object>();
+    const watch = (x: { addEventListener(t: 'dispose', f: () => void): void }): void => { waiting.add(x); x.addEventListener('dispose', () => waiting.delete(x)); };
+    for (const m of meshes(room.root)) {
+      watch(m.geometry as BufferGeometry);
+      for (const mat of [m.material].flat()) watch(mat as Material);
+      if (m instanceof InstancedMesh) watch(m);
+    }
+    expect(waiting.size).toBeGreaterThan(40);
+    disposeTree(room.root);
+    expect(waiting.size).toBe(0);
+  });
+
+  it('are held deeper in the hand the thicker they are', () => {
+    const [thin, thick] = [grasp(0.012), grasp(0.031)];
+    expect(thick.out).toBeGreaterThan(thin.out);
+    expect(thick.grip).toBeLessThan(thin.grip);
+    expect(grasp(0.0185)).toEqual({ grip: 0.12, out: 0.009, on: 0.025 });
+    expect(grasp(1)).toEqual(grasp(0.055));
+    expect(grasp(0)).toEqual(grasp(0.004));
+  });
+});
+
+describe('the gun', () => {
+  const end = (g: Gun): number => {
+    g.root.updateMatrixWorld(true);
+    return new Box3().setFromObject(g.root, true).min.z;
+  };
+  it('has a short barrel as soon as it is sawn, and its muzzle is where the barrel ends', () => {
+    const g = new Gun();
+    g.update(0, 1 / 60);
+    expect(end(g)).toBeCloseTo(GUN.muzzle, 1);
+    expect(Math.abs(end(g) - g.muzzle.z)).toBeLessThan(0.02);
+    g.sawn = true;
+    g.update(0, 1 / 60);
+    expect(Math.abs(end(g) - GUN.cut)).toBeLessThan(0.02);
+    expect(Math.abs(end(g) - g.muzzle.z)).toBeLessThan(0.02);
+    g.sawn = false;
+    for (let i = 0; i < 90; i++) g.update(0, 1 / 60);
+    expect(Math.abs(end(g) - g.muzzle.z)).toBeLessThan(0.02);
+  });
+  it('shows the cut only while it is being sawn', () => {
+    const g = new Gun();
+    const kerf = g.root.children[0]!;
+    for (const [cut, sawn, seen] of [[0, false, false], [0.5, false, true], [1, true, false]] as const) {
+      Object.assign(g, { cut, sawn });
+      g.update(0, 1 / 60);
+      expect(kerf.visible).toBe(seen);
+    }
+  });
+});
+
+describe('the room', () => {
+  const light = (r: Room): number[] => {
+    const all: number[] = [];
+    r.root.traverse((o) => { if ('isLight' in o) all.push((o as unknown as { intensity: number }).intensity); });
+    return all;
+  };
+  it.each([false, true])('is lit again some time after a bang, and as it was after a reset (calm: %s)', (calm) => {
+    const r = new Room();
+    const run = (sec: number): void => { for (let i = 0; i < sec * 60; i++) r.update(1 / 60, calm); };
+    run(1);
+    const before = light(r);
+    r.bang(1, true, new Vector3(0, 1, 0), calm);
+    expect(Math.max(...light(r))).toBeGreaterThan(calm ? 5 : 30);
+    run(0.3);
+    expect(light(r)[0]! + light(r)[1]!).toBeLessThan((before[0]! + before[1]!) * 0.6);
+    run(3);
+    light(r).forEach((v, i) => expect(Math.abs(v - before[i]!)).toBeLessThan(2));
+    r.root.traverse((o) => expect([...o.position.toArray(), o.rotation.x, o.rotation.z].every(Number.isFinite)).toBe(true));
+  });
+});
+
+describe('the air', () => {
+  it('holds 110 bits at most, and none after 3 s', () => {
+    const a = new Air();
+    a.puff(new Vector3(), 60, 0.1, 0.5);
+    a.sparks(new Vector3(), 60, 1);
+    a.embers(20);
+    expect(a.count).toBe(110);
+    a.update(1 / 60);
+    const drawn = a.root.children.reduce((n, o) => n + (o as InstancedMesh).count, 0);
+    expect(drawn).toBe(110);
+    for (let i = 0; i < 180; i++) a.update(1 / 60);
+    expect(a.count).toBe(0);
+    expect(a.root.children.every((o) => (o as InstancedMesh).count === 0)).toBe(true);
+    a.puff(new Vector3(), 5, 0.1, 0.5);
+    a.clear();
+    expect(a.count).toBe(0);
+  });
+});
