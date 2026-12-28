@@ -117,7 +117,8 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
     val ask = table.ask.takeIf { table.`do` == "ask" }
     val dare = table.dare.takeIf { table.`do` == "dare" }
     val bargain = table.bargain.takeIf { table.`do` == "bargain" }
-    val watching = move == null && !choosing && !kinds && stall == null && ask == null && dare == null && bargain == null
+    val tale = table.tale.takeIf { table.`do` == "tale" }
+    val watching = move == null && !choosing && !kinds && stall == null && ask == null && dare == null && bargain == null && tale == null
     val say = when {
         leaving -> word("leaveAsk")
         state.screen == "paused" -> word("paused")
@@ -146,11 +147,11 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
             verticalArrangement = Arrangement.spacedBy(l.gap.dp),
         ) {
             val ink = if (move != null) OnCloth else Cream
-            if (stall == null && ask == null && bargain == null) Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (stall == null && ask == null && bargain == null && tale == null) Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 table.lamps.forEachIndexed { i, (lit, of) -> Lamps(word(if (i == 0) "you" else "dalang"), lit, of, ink) }
             }
             // Not while the phone is moved about: a palm is all over the screen, and others may see it.
-            if (move == null && stall == null && ask == null && bargain == null) Seen(table, indonesian, ::word)
+            if (move == null && stall == null && ask == null && bargain == null && tale == null) Seen(table, indonesian, ::word)
             when {
                 move != null -> {
                     val touch = byFinger(move, touchOnly, vm.canAim)
@@ -163,6 +164,7 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
                 }
                 stall != null -> AtStall(stall, stallLayout(stall.goods.size, stall.own.size, wide, high), say, numbered(indonesian), ::choose)
                 ask != null -> HomeOrOn(ask, say, numbered(indonesian), ::choose)
+                tale != null -> Told(if (leaving || state.screen == "paused") say ?: "" else word(tale.key), ::word, ::choose)
                 dare != null -> Dared(dare, if (leaving || state.screen == "paused") say else null, ::word, ::choose)
                 bargain != null -> Offered(bargain, say, ::word, ::choose)
                 kinds -> LiveOrBlank(table.about, say, ::word, ::choose)
@@ -283,8 +285,10 @@ private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: Stri
                 Fitted(word(open.kind), MaterialTheme.typography.headlineMedium, Cloth, Modifier.weight(1f).fillMaxHeight())
                 if (take) table.left?.let { Fitted("$it", MaterialTheme.typography.headlineMedium, Warn, Modifier.width(48.dp).fillMaxHeight()) } // it still runs
             }
-            Fitted(word(open.no ?: "${open.kind}_"), MaterialTheme.typography.headlineSmall, Cream, Modifier.fillMaxWidth().weight(1f))
-            if (!take && open.no == null && breaks(table.dare, "use")) Costs(word("dareCosts"), 48)
+            val costs = !take && open.no == null && breaks(table.dare, "use")
+            val apart = costsApart(l.foot, l.gap)
+            Fitted(word(open.no ?: "${open.kind}_") + if (costs && !apart) " " + word("dareCosts") else "", MaterialTheme.typography.headlineSmall, if (costs && !apart) Warn else Cream, Modifier.fillMaxWidth().weight(1f))
+            if (costs && apart) Costs(word("dareCosts"), COSTS.toInt())
             Row(Modifier.fillMaxWidth().height(60.dp), Arrangement.spacedBy(l.gap.dp)) {
                 Wide(word("cancel"), Raised, Cream) {
                     picked = null

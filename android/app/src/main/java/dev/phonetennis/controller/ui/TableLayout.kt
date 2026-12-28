@@ -50,6 +50,22 @@ fun tableLayout(count: Int, wide: Float, high: Float): TableLayout {
     )
 }
 
+/** Where a picked thing is told of: its name, and its two buttons. */
+private const val NAME = 32f
+private const val BUTTONS = 60f
+const val COSTS = 48f
+/** What it costs has a line of its own; where there is no room for that it follows what the thing does, in the same text. */
+fun costsApart(foot: Float, gap: Float): Boolean = foot - openHigh(gap, true) >= 56f
+/** All but the text. */
+fun openHigh(gap: Float, costs: Boolean): Float = NAME + BUTTONS + 2 * gap + if (costs) COSTS + gap else 0f
+
+/** What is called when a night was won, and what going on is. */
+fun nextWords(next: String?): Pair<String, String> = when (next) {
+    "dawn" -> "winNight" to "goDawn"
+    "seat" -> "winDawn" to "takeSeat"
+    else -> "winNight" to "goOnNight"
+}
+
 /** The stall, in dp, from the top: points, what the seller says, what is for sale, one's own charms, what the picked one does with its button, other things and back to the table, the switches. */
 class StallLayout(
     val edge: Float, val gap: Float, val say: Float, val inARow: Int, val rows: Int, val goodWide: Float, val goodHigh: Float, val ownWide: Float, val ownHigh: Float, val foot: Float,

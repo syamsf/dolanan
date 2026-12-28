@@ -135,11 +135,23 @@ internal fun ColumnScope.AtStall(stall: Stall, l: StallLayout, say: String?, wor
 /** Home with so many points, or on for double: both as large as can be, and well apart. */
 @Composable
 internal fun ColumnScope.HomeOrOn(ask: Ask, say: String?, word: Words, choose: (String) -> Unit) {
-    Fitted(word("winNight", null), MaterialTheme.typography.displaySmall, Cloth, Modifier.fillMaxWidth().height(64.dp))
+    val (won, on) = nextWords(ask.next)
+    Fitted(word(won, null), MaterialTheme.typography.displaySmall, Cloth, Modifier.fillMaxWidth().height(64.dp))
     Fitted(say ?: "", MaterialTheme.typography.titleLarge, Cream, Modifier.fillMaxWidth().weight(1f))
     Row(Modifier.fillMaxWidth().height(104.dp)) { Big(word("goHome", ask.points), Cloth, OnCloth) { choose("home") } }
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth().height(104.dp)) { Big(word("goOnNight", null), Leather, Color.White) { choose("on") } }
+    Row(Modifier.fillMaxWidth().height(104.dp)) { Big(word(on, null), Leather, Color.White) { choose("on") } }
+}
+
+/** A line of the story, as it stands over the cloth. "Next" is all of the lower part, and nothing else is near it. */
+@Composable
+internal fun ColumnScope.Told(line: String, word: (String) -> String, choose: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.End) {
+        Spacer(Modifier.weight(1f))
+        Big(word("skipTale"), Raised, Faint) { choose("skip") }
+    }
+    Fitted(line, MaterialTheme.typography.headlineMedium, Cream, Modifier.fillMaxWidth().weight(1.2f).padding(horizontal = 6.dp))
+    Row(Modifier.fillMaxWidth().weight(1f)) { Big(word("nextLine"), Cloth, OnCloth) { choose("next") } }
 }
 
 /** He dares one: [first] what matters more now (paused, or about to leave); what it is, what it brings and costs, and yes or no, both as large as can be. */

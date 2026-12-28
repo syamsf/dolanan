@@ -95,6 +95,24 @@ class TableLayoutTest {
         assertEquals("one this app does not know", "blank", shellLook("pepper").countsAs)
     }
 
+    @Test fun `what a thing does and what it costs to use it both have room`() {
+        for ((w, h) in screens) for (n in 1..20) {
+            val l = tableLayout(n, w, h)
+            val text = l.foot - openHigh(l.gap, costsApart(l.foot, l.gap))
+            assertTrue("$n things on $w x $h: $text for the text", text >= 50f)
+        }
+        assertTrue(costsApart(300f, 10f))
+        assertTrue(!costsApart(160f, 6f))
+    }
+
+    @Test fun `after a night, after the seventh, and after the dawn`() {
+        assertEquals("winNight" to "goOnNight", nextWords(null))
+        assertEquals("winNight" to "goOnNight", nextWords("night"))
+        assertEquals("winNight" to "goDawn", nextWords("dawn"))
+        assertEquals("winDawn" to "takeSeat", nextWords("seat"))
+        for (next in listOf(null, "dawn", "seat")) for (key in nextWords(next).toList()) assertTrue(key, tell(key, emptyMap(), true) != null)
+    }
+
     @Test fun `what would break the dare`() {
         val self = Dare("self", taken = true)
         val bare = Dare("bare", taken = true)

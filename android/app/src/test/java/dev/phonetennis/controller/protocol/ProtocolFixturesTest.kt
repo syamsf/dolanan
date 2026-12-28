@@ -167,7 +167,10 @@ class ProtocolFixturesTest {
         assertEquals("no_points", stall.goods[2].no)
         assertEquals(listOf(Own("gong", 150), Own("cermin", 175), Own("sumur", 0, kept = true)), stall.own)
         assertEquals(Good(8, "shell", "salt", 100, sold = false), stall.goods[4])
-        assertEquals(Ask(2, 1800), state("state of a table, ask").table!!.ask)
+        assertEquals(Ask(2, 1800, "dawn"), state("state of a table, ask").table!!.ask)
+        assertEquals(Ask(2, 1800), state("state of a table, ask without what comes next").table!!.ask)
+        assertEquals("tale" to Tale("s1"), state("state of a table, a line of the story").table!!.let { it.`do` to it.tale })
+        assertEquals(Tale("s4", last = true), state("state of a table, the last line").table!!.tale)
         val clock = state("state of a table, clock").table!!
         assertEquals(7, clock.clock)
         assertNull(clock.stall)
