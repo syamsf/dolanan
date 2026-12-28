@@ -163,7 +163,7 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
                 }
                 stall != null -> AtStall(stall, stallLayout(stall.goods.size, stall.own.size, wide, high), say, numbered(indonesian), ::choose)
                 ask != null -> HomeOrOn(ask, say, numbered(indonesian), ::choose)
-                dare != null -> Dared(dare, ::word, ::choose)
+                dare != null -> Dared(dare, if (leaving || state.screen == "paused") say else null, ::word, ::choose)
                 bargain != null -> Offered(bargain, say, ::word, ::choose)
                 kinds -> LiveOrBlank(table.about, say, ::word, ::choose)
                 watching -> {

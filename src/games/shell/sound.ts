@@ -1,4 +1,3 @@
-import { loaded } from './mind.ts';
 import type { Desk } from '../../core/audio.ts';
 import type { GameEvent, SoundCue } from '../../core/game.ts';
 import { FALLS, IN, pushes, TIMES, UNDER, type ShellView } from './match.ts';
@@ -346,7 +345,7 @@ export class Undertone {
     if (name === 'shake' && Math.floor(t / RATTLE) > Math.floor(before / RATTLE)) all.push(clack(2 + Math.random()), clack(2 + Math.random()));
     if (name === 'put' && now(PUT)) all.push(clack(3));
     if (name === 'fill') {
-      const last = pushes(loaded(v.told)).at(-1);
+      const last = pushes(v.shown.length).at(-1);
       if (last && now(last.from + last.sec)) all.push(own((d) => slide(d, false)));
     }
     all.push(...this.shaker(v));

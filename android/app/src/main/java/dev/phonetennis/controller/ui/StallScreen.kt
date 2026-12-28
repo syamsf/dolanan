@@ -142,10 +142,10 @@ internal fun ColumnScope.HomeOrOn(ask: Ask, say: String?, word: Words, choose: (
     Row(Modifier.fillMaxWidth().height(104.dp)) { Big(word("goOnNight", null), Leather, Color.White) { choose("on") } }
 }
 
-/** He dares one: what it is, what it brings and costs, and yes or no, both as large as can be. */
+/** He dares one: [first] what matters more now (paused, or about to leave); what it is, what it brings and costs, and yes or no, both as large as can be. */
 @Composable
-internal fun ColumnScope.Dared(dare: Dare, word: (String) -> String, choose: (String) -> Unit) {
-    Fitted(word("dare"), MaterialTheme.typography.displaySmall, Cloth, Modifier.fillMaxWidth().height(56.dp))
+internal fun ColumnScope.Dared(dare: Dare, first: String?, word: (String) -> String, choose: (String) -> Unit) {
+    Fitted(first ?: word("dare"), MaterialTheme.typography.displaySmall, Cloth, Modifier.fillMaxWidth().height(56.dp))
     Fitted(word("dare_${dare.which}"), MaterialTheme.typography.headlineSmall, Cream, Modifier.fillMaxWidth().weight(1f))
     Row(Modifier.fillMaxWidth().height(96.dp)) { Big(word("accept"), Leather, Color.White) { choose("yes") } }
     Spacer(Modifier.height(8.dp))

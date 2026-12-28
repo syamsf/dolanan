@@ -85,6 +85,10 @@ describe('the leech', () => {
   it('lights one lamp for a live shot at the other one, also with salt, and never more than one', () => {
     expect([lit({}), lit({ shell: { sort: 'salt' } }), lit({ shell: { sort: 'gold' }, echo: true }), lit({ lamps: 1 })]).toEqual([[1, 3], [1, 3], [1, 3], [1, 2]]);
   });
+  it('nor in the wind', () => {
+    const t = table({ shells: shells(L!), me: { lamps: 2 }, rules: { mask: 'wind' } });
+    expect([leeches(t, shoot(t, 0, 2, createRng(1)), 0, 2), t.seats[0]!.lamps]).toEqual([0, 2]);
+  });
   it('not with all of them lit, nor for a blank, nor for a shot at oneself', () => {
     expect([lit({ lamps: 4 }), lit({ shell: { kind: B } }), lit({ at: 0 })]).toEqual([[0, 4], [0, 2], [0, 1]]);
   });

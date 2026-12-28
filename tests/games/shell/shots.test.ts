@@ -2,6 +2,8 @@ import { Box3, type Mesh, type MeshStandardMaterial, type Object3D, Vector3 } fr
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharmId } from '../../../src/games/shell/charms.ts';
 import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
+import type { GameEvent } from '../../../src/core/game.ts';
+import { planOf } from '../../../src/games/shell/render/plan.ts';
 import { ShellScene } from '../../../src/games/shell/render/scene.ts';
 import { TOP } from '../../../src/games/shell/render/sitter.ts';
 import { shell } from '../../../src/games/shell/render/things.ts';
@@ -50,6 +52,26 @@ describe('six kinds of shells', () => {
     const seen = new Set<string>();
     film(scene, m, turnOf(0), () => { if (scene.loading.ball.visible) seen.add(color(scene.loading.ball.children.find((o) => o.visible)!.children[0]!)); });
     expect([...seen]).toEqual([color(shell('dark').children[0]!)]);
+  });
+  it.each<[Look[]]>([[['live', 'blank', 'live']], [['live', 'blank', 'salt']], [['live', 'live', 'live', 'live', 'blank', 'blank', 'blank', 'blank', 'echo']]])('each is seen going in, once, with a click while the gun is still in his hand: %j', (load) => {
+    for (const run of [{}, { round: 3, mask: 'fog' }] as const) {
+      const [scene, m] = [new ShellScene(), set({ load: [load], run })];
+      let [seen, was, shut] = [0, false, Infinity];
+      const clicks: number[] = [];
+      film(scene, m, phase('fill'));
+      for (let i = 0; i < 60 * 20 && see(m).phase.name === 'fill'; i++) {
+        const heard: GameEvent[] = [];
+        frame(scene, m, 60, heard);
+        const v = see(m);
+        const now = scene.loading.ball.visible;
+        if (now && !was) seen++;
+        was = now;
+        if (heard.some((e) => e.type === 'fx' && e.name === 'in')) { clicks.push(v.phase.t); expect(planOf(v).held).toEqual({ by: 1, how: 'loading' }); }
+        if (v.phase.name === 'fill' && planOf(v).held === null) shut = Math.min(shut, v.phase.t);
+      }
+      expect([seen, clicks.length]).toEqual([load.length, load.length]);
+      expect(shut).toBeGreaterThan(clicks.at(-1)!);
+    }
   });
   it('fly out as what they were, and an own one is still there on the rail', () => {
     for (const sort of ['gold', 'salt', 'honey', 'echo'] as const) {

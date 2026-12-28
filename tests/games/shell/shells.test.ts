@@ -117,6 +117,14 @@ describe('a honey shell', () => {
   });
 });
 
+it('in the wind honey lights nothing, at anybody', () => {
+  for (const at of [0, 2]) {
+    const t = table({ shells: [shell('honey')], me: { lamps: 2 }, him: { lamps: 2 }, over: { rules: { ...RULES, mask: 'wind' }, echo: true } });
+    expect(fire(t, 0, at)).toMatchObject({ sort: 'honey', lit: 0, again: at === 0 });
+    expect(lamps(t)).toEqual([2, 2]);
+  }
+});
+
 describe('an echo', () => {
   it('waits for the next shell that is fired, also over a tipped one and a new load', () => {
     const t = table({ shells: [shell('echo'), shell(L)] });

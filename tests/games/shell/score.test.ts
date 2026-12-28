@@ -44,3 +44,8 @@ it('gold at Dalang counts three times, and a dare that is kept, before the charm
   expect(steps({ at: 'self', dare: 'bare' })).toEqual([['dareBonus', 2], ['kendang', 2], ['kelereng', 10]]);
   expect(countShot({ ...shot({ at: 'other', good: 0.5, spent: 0 }), gold: true, dare: 'bare' }, THREE).total).toBe(50 * (2 * 3 * 2 + 2));
 });
+
+it('no shot is worth more than nine times: whoever was sure and wrong gets no endless points', () => {
+  for (const good of [0, 1e-12, 0.01]) expect(countShot(shot({ at: 'self', good, spent: 0 }), []).total).toBe(450);
+  expect(countShot(shot({ at: 'self', good: 1 / 9, spent: 0 }), []).mul).toBe(9);
+});

@@ -163,7 +163,7 @@ export function whyNot(t: Table, slot: number, kind: ItemKind, seen: ReadonlySet
       return tied === 'tied' ? 'no_tied' : tied === 'freed' ? 'no_freed' : null;
     }
     case 'card': return t.shells.length < 2 ? 'no_last' : t.shells.slice(1).every((s) => seen.has(s.id)) ? 'no_known' : null;
-    case 'matches': case 'remedy': return t.rules.mask === 'wind' ? 'no_wind' : me.dark ? 'no_dark' : null;
+    case 'matches': case 'remedy': return windy(t) ? 'no_wind' : me.dark ? 'no_dark' : null;
     case 'glove': return takeable(t, slot, seen).length === 0 ? 'no_steal' : null;
     case 'mirror': case 'cracker': return me.trap ? 'no_trap' : null;
     case 'driver': case 'shaker': return t.shells.length < 2 ? 'no_last' : null;
@@ -316,6 +316,8 @@ export function gets(t: Table, s: Seat, rng: Rng, n: number, not: readonly ItemK
   return { got, lost: n - got.length };
 }
 
+/** With that mask no lamp can be lit, by anything. */
+export const windy = (t: Pick<Table, 'rules'>): boolean => t.rules.mask === 'wind';
 export function light(s: Seat, n: number): number {
   const lit = Math.min(n, s.max - s.lamps);
   s.lamps += lit;
@@ -354,7 +356,7 @@ export function shoot(t: Table, by: number, at: number, rng: Rng): Shot {
   const hit = seatOf(t, at);
   const shot: Shot = { kind, sort, echoed, items: [], lit: 0, lost: 0, out: false, saved: false, again: kind === 'blank' && by === at };
   if (sort === 'salt') return { ...shot, items: loses(t, hit, twice, rng) };
-  if (sort === 'honey') return { ...shot, lit: light(hit, twice) };
+  if (sort === 'honey') return { ...shot, lit: windy(t) ? 0 : light(hit, twice) };
   if (kind === 'blank') return shot;
   t.thunder = false;
   return { ...shot, ...putOut(t, hit, n) };

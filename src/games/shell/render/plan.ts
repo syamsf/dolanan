@@ -1,4 +1,3 @@
-import { loaded } from '../mind.ts';
 import { pushes, RISES, type ShellView } from '../match.ts';
 import { clamp } from '../../../core/render/ease.ts';
 import type { Part } from '../moves.ts';
@@ -75,7 +74,7 @@ const RAIL = 1.5;
 
 /** When the last shell is in, s into `fill`. */
 const allIn = (v: ShellView): number => {
-  const last = pushes(loaded(v.told)).at(-1);
+  const last = pushes(v.shown.length).at(-1); // the player's own one too
   return last ? last.from + last.sec : 0;
 };
 

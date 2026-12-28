@@ -11,7 +11,7 @@ import type { Job, Part, What } from './moves.ts';
 import { breaks, kept, offers, type Dare } from './dares.ts';
 import { burst, copies, leeches, mirrors, readsChalk, returns } from './tricks.ts';
 import {
-  alive, asks, beginner, COUNTS, countsAs, deal, eject, FULL, loadGun, lookOf, newTable, nextUp, shoot, shuffle, sortOf, startRound, steal, take, takeable, takes, use, whyNot,
+  alive, asks, beginner, COUNTS, countsAs, deal, eject, FULL, loadGun, lookOf, newTable, nextUp, shoot, shuffle, sortOf, startRound, steal, take, takeable, takes, use, whyNot, windy,
   loadedAs, type Answer, type Copied, type ItemKind, type Look, type MaskId, type Round, type Seat, type ShellKind, type Shot, type Special, type Table, type Told, type TrapKind, type Used,
 } from './rules.ts';
 import { HOOKS, type Charm, type CharmId } from './charms.ts';
@@ -954,7 +954,7 @@ export class ShellMatch implements GameMatch {
     this.count = this.isDalang(by) ? null : this.course.shot(well ? { at: by === at ? 'self' : 'other', good, first, wins: shot.out, gold: sort === 'gold', dare: this.dare, ...this.sofar(by) } : null);
     if (!this.isDalang(by) && this.dare) this.dare = kept(this.dare, 'shot');
     const mine = this.seat(by);
-    this.leeching = bang && by !== at && !this.isDalang(by) && this.run !== null && has(this.run.run, 'lintah') && mine.lamps < mine.max;
+    this.leeching = bang && by !== at && !this.isDalang(by) && this.run !== null && has(this.run.run, 'lintah') && !windy(this.table) && mine.lamps < mine.max;
     const sec = (sort === null || sort === 'gold' ? (bang ? TIMES.live : TIMES.blank) : TIMES[sort]) + (echoed ? ECHOES : 0);
     this.go('shot', Math.max(sec, this.leeching ? this.tells + LEECH.after + LEECH.sec : 0));
   }
@@ -979,7 +979,7 @@ export class ShellMatch implements GameMatch {
       if (got === 0) return this.tell(items.length > 0 ? 'saltGone' : 'saltNone');
       return this.tell(got > 1 ? this.either(at, 'saltHim2', 'saltYou2') : this.either(at, 'saltHim', 'saltYou'));
     }
-    if (sort === 'honey') return this.tell(lit === 0 ? 'honeyFull' : lit > 1 ? this.either(at, 'honeyHim2', 'honeyYou2') : this.either(at, 'honeyHim', 'honeyYou'));
+    if (sort === 'honey') return this.tell(windy(this.table) ? 'no_wind' : lit === 0 ? 'honeyFull' : lit > 1 ? this.either(at, 'honeyHim2', 'honeyYou2') : this.either(at, 'honeyHim', 'honeyYou'));
     if (sort === 'echo') return this.tell('echoOn');
     if (kind === 'blank') return echoed ? this.tell('echoLost') : null;
     return !saved ? this.lampsLeft(at) : lost > 0 ? this.tell('umbrellaOne', { n: this.seat(at).lamps }) : this.tell('umbrella');

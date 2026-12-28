@@ -124,6 +124,18 @@ describe('each shell, by either at either', () => {
     const all = [...fires(m, 2), ...until(m, phase('stall'), 40)];
     expect([fx(all, 'won').length, fx(all, 'lamp').filter((e) => e.slot === 2)]).toEqual([1, [{ slot: 2, lamps: 0 }]]);
   });
+  it('in the wind honey and the leech light nothing, and it says why', () => {
+    const wind = { round: 3, mask: 'wind', charms: [{ id: 'lintah', grown: 0 }] } as const;
+    for (const [sort, at] of [['honey', 0], ['honey', 2], [L, 2]] as const) {
+      const m = set({ load: [[sort, B, L, B]], run: { ...wind, charms: [...wind.charms] }, seats: [{ lamps: 2 }, { lamps: 3 }] });
+      until(m, turnOf(0));
+      choose(m, `at:${at}`);
+      const heard: GameEvent[] = [];
+      const words = new Set<string>();
+      until(m, (v) => v.phase.name === 'pump' || v.phase.name === 'count', 30, (e) => { heard.push(...e); words.add(see(m).say.key); });
+      expect([lampsOf(m), fx(heard, 'leech'), words.has('leech'), words.has('no_wind')]).toEqual([sort === L ? [2, 2] : [2, 3], [], false, sort === 'honey']);
+    }
+  });
   it('a leech gives a lamp for a live shot at him, after the lamps are told, and not when all are lit', () => {
     const leech = (lamps: number, sort: Look, at: 0 | 2 = 2) => {
       const m = set({ load: [[sort, B, L, B]], things: [[[], ['tea']]], run: { charms: [{ id: 'lintah', grown: 0 }] }, seats: [{ lamps }] });

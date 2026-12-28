@@ -1,4 +1,5 @@
 import type { Dare } from './dares.ts';
+import { HOLDS } from './rules.ts';
 import { effects, type Charm, type CharmId, type Does } from './charms.ts';
 
 /** What takes points away at the end of a round. */
@@ -66,8 +67,8 @@ function bonus({ at, gold, dare }: GoodShot): Step[] {
     ...(dare === 'bare' || (dare === 'self' && at === 'self') ? [{ charm: 'dareBonus', times: DARED[dare] } as const] : []),
   ];
 }
-/** How many times a shot counts that goes well with this chance. */
-export const daring = (good: number): number => Math.ceil(1 / good - 1e-9);
+/** How many times a shot counts that goes well with this chance. Whoever counted wrong may have been sure that it does not: with nine shells nothing is less likely than one in nine. */
+export const daring = (good: number): number => Math.ceil(1 / Math.max(good, 1 / HOLDS) - 1e-9);
 function counted(base: number, mul: number, steps: Step[]): Count {
   const c: Count = { base, mul, steps, total: 0 };
   const all = upTo(c, steps.length);

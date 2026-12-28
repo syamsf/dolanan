@@ -1,4 +1,3 @@
-import { loaded } from '../mind.ts';
 import { Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, smooth } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
@@ -97,7 +96,7 @@ export class Loading {
   private next(v: ShellView, by: Who, hold: HeldGun, lay: Vector3 | null, dt: number): Push | null {
     const { move } = v;
     const home = HOME.clone().add(OVER.deep);
-    if (!move) return { by, k: Loading.along(v.phase.t, loaded(v.told)), from: home, kind: 'dark' };
+    if (!move) return { by, k: Loading.along(v.phase.t, v.shown.length), from: home, kind: 'dark' };
     if (move.part === 'shaker') return { by, k: Loading.along(move.over, inAll(v)), from: JAR.clone().add(OVER.deep), kind: 'dark' };
     if (hold.k < 0.5) this.own = 0;
     else if (move.k >= 1) this.own = Math.min(1, Math.max(this.own, OWN.in) + dt / OWN.rest);
