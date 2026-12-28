@@ -176,7 +176,7 @@ describe('against every order there may be', () => {
 
 describe('what the twelve do to a memory', () => {
   const both = (): Map<number, Memory> => new Map([0, 2].map((slot) => { const m = new Memory(1, createRng(1)); m.newLoad({ live: 2, blank: 2 }); return [slot, m]; }));
-  const row = [shell(1, L), shell(2, B), shell(3, B), shell(4, L)].map((s) => ({ ...s, spare: null }));
+  const row = [shell(1, L), shell(2, B), shell(3, B), shell(4, L)].map((s) => ({ ...s, spare: null, sort: null }));
   it('chili: they know nothing until the next load, whatever they look at', () => {
     const minds = both();
     learns({ kind: 'magnifier', shell: row[0]! }, 2, minds);

@@ -8,8 +8,8 @@ import { burst, COPIES, copies, readsChalk, throwsBack } from '../../../src/game
 const [L, B]: ShellKind[] = ['live', 'blank'] as const as never;
 let ids = 1000;
 const NONE = new Set<number>();
-const RULES: RoundRules = { lamps: 4, given: 3, kinds: ITEMS, loads: [], dark: false, mask: null, keep: true };
-const shells = (...kinds: ShellKind[]): Shell[] => kinds.map((kind) => ({ id: ++ids, kind, turned: false, spare: null }));
+const RULES: RoundRules = { lamps: 4, given: 3, kinds: ITEMS, loads: [], dark: false, mask: null, keep: true, gold: false };
+const shells = (...kinds: ShellKind[]): Shell[] => kinds.map((kind) => ({ id: ++ids, kind, turned: false, spare: null, sort: null }));
 function table(o: { mine?: ItemKind[]; his?: ItemKind[]; me?: Partial<Seat>; him?: Partial<Seat>; shells?: Shell[]; rules?: Partial<RoundRules>; last?: Table['last'] } = {}): Table {
   const t = newTable([0, 2], { ...RULES, ...o.rules });
   t.shells = o.shells ?? shells(L!, B!, L!);
@@ -29,6 +29,16 @@ describe('the firecracker', () => {
     expect(whyNot(t, 0, 'tea', NONE)).toBe('no_quiet');
     expect(burst(t, 0, tea!.id)).toBeNull();
   });
+  it('a thing that was burnt is one of the turn, but nobody is paid for it', () => {
+    const t = table({ mine: ['saw', 'tea'], him: { trap: 'cracker' } });
+    const [saw, tea] = t.seats[0]!.items;
+    burst(t, 0, saw!.id);
+    expect([t.used, t.paid]).toEqual([1, 0]);
+    use(t, 0, tea!.id, NONE, createRng(1));
+    expect([t.used, t.paid]).toEqual([2, 1]);
+    nextUp(t, 0);
+    expect([t.used, t.paid]).toEqual([0, 0]);
+  });
   it('is not set off by whoever laid it, nor is a mirror one', () => {
     expect(burst(table({ mine: ['saw'], me: { trap: 'cracker' } }), 0, ids)).toBeNull();
     const t = table({ mine: ['saw'], him: { trap: 'mirror' } });
@@ -41,7 +51,7 @@ describe('the mirror', () => {
   const shot = (o: { sawn?: boolean; thunder?: boolean; me?: Partial<Seat>; him?: Partial<Seat>; kind?: ShellKind; at?: number }) => {
     const t = table({ shells: shells(o.kind ?? L!), me: o.me, him: { trap: 'mirror', ...o.him } });
     Object.assign(t, { sawn: o.sawn ?? false, thunder: o.thunder ?? false });
-    const s = shoot(t, 0, o.at ?? 2);
+    const s = shoot(t, 0, o.at ?? 2, createRng(1));
     return { t, s, back: throwsBack(t, s, 0, o.at ?? 2) };
   };
   it.each([[{}, 3], [{ sawn: true }, 2], [{ thunder: true }, 2], [{ sawn: true, thunder: true }, 1]] as const)('takes one lamp, whatever the shot took: %j', (o, his) => {
@@ -95,6 +105,15 @@ describe('the doll', () => {
     const seen = new Set(kind === 'card' ? t.shells.map((x) => x.id) : []);
     expect(copies(t, { kind } as Used, 2, createRng(1), seen)).toBeNull();
     expect(t.seats[0]!.doll).toBe(true);
+  });
+  it.each(['magnifier', 'card', 'oil'] as const)('waits while its owner has chili in the eyes: %s', (kind) => {
+    const { t, does } = after(kind, { me: { blind: true } });
+    expect([does, t.seats[0]!.doll]).toEqual([null, true]);
+    t.seats[0]!.blind = false;
+    expect(copies(t, { kind } as Used, 2, createRng(1), NONE)).toMatchObject({ kind, copy: true });
+  });
+  it.each(['matches', 'cuffs', 'bag', 'mirror'] as const)('but does for them what needs no eyes: %s', (kind) => {
+    expect(after(kind, { me: { blind: true } }).does).toMatchObject({ kind });
   });
   it('is not kept from it by the mask of one thing a turn', () => {
     const { does } = after('chili', { rules: { mask: 'quiet' } });
@@ -165,7 +184,7 @@ it('always adds up, whatever is done with all 21', () => {
         }
       } else {
         const at = pick([0, 2]);
-        const s = shoot(t, up, at);
+        const s = shoot(t, up, at, rng);
         if (throwsBack(t, s, up, at)) did.add('mirror');
         out(true);
         if (!s.again) up = nextUp(t, up);

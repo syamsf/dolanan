@@ -1,7 +1,7 @@
 import { createRng, type Rng } from '../../../src/core/rng.ts';
 import { decide, sightOf, type Way } from '../../../src/games/shell/dealer.ts';
 import { chance, learns, Memory, settled } from '../../../src/games/shell/mind.ts';
-import { alive, beginner, deal, eject, loadGun, newTable, nextUp, NORMAL, shoot, steal, take, use, type ItemKind, type Table, type Used } from '../../../src/games/shell/rules.ts';
+import { alive, beginner, COUNTS, deal, eject, loadGun, newTable, nextUp, NORMAL, shoot, steal, take, use, type ItemKind, type Table, type Used } from '../../../src/games/shell/rules.ts';
 import type { GoodShot } from '../../../src/games/shell/score.ts';
 import { burst, copies, readsChalk, throwsBack } from '../../../src/games/shell/tricks.ts';
 
@@ -28,7 +28,10 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
       deal(t, rng, watch?.more);
       if (t.rules.mask === 'fingers') steal(t, rng);
       loadGun(t, rng);
-      for (const m of minds.values()) m.newLoad(t.rules.mask === 'fog' ? { all: t.shells.length } : t.told);
+      for (const m of minds.values()) {
+        m.newLoad(t.rules.mask === 'fog' ? { all: t.told.live + t.told.blank } : t.told);
+        if (t.own) m.adds(COUNTS[t.own]);
+      }
       up = beginner(t);
       shots = 0;
     }
@@ -38,11 +41,11 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
     const { act } = decide(sight, ways[t.seats.findIndex((s) => s.slot === up)]!, rng);
     if (act.do === 'shoot') {
       const live = chance(mine.mind);
-      const shot = shoot(t, up, act.at);
+      const shot = shoot(t, up, act.at, rng);
       const { again, kind, lost, out: wins } = shot;
       if (watch && up === 0) {
         const at = act.at === 0 ? 'self' : 'other';
-        if ((kind === 'live') === (at === 'other')) watch.good({ at, good: at === 'other' ? live : 1 - live, spent: t.spent.length, used: t.used, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins });
+        if ((kind === 'live') === (at === 'other')) watch.good({ at, good: at === 'other' ? live : 1 - live, spent: t.spent.length, used: t.paid, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins });
         else watch.bad();
       } else if (act.at === 0 && lost > 0) watch?.bad();
       if (throwsBack(t, shot, up, act.at)?.lost && up === 0) watch?.bad();
@@ -58,7 +61,7 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
     watch?.used?.(up, used);
     learns(used, up, minds);
     if (used.kind === 'tea') {
-      if (watch && up === 0 && t.shells[0]!.kind === 'live') watch.tipped({ at: 'other', good: chance(mine.mind), spent: t.spent.length, used: t.used, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins: false });
+      if (watch && up === 0 && t.shells[0]!.kind === 'live') watch.tipped({ at: 'other', good: chance(mine.mind), spent: t.spent.length, used: t.paid, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins: false });
       out(false);
     }
     if (used.kind === 'remedy' && up === 0 && used.lamps < 0) watch?.bad();

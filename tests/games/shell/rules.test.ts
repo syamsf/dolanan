@@ -6,7 +6,7 @@ import {
 } from '../../../src/games/shell/rules.ts';
 
 let ids = 1000;
-const shells = (...kinds: ShellKind[]): Shell[] => kinds.map((kind) => ({ id: ++ids, kind, turned: false, spare: null }));
+const shells = (...kinds: ShellKind[]): Shell[] => kinds.map((kind) => ({ id: ++ids, kind, turned: false, spare: null, sort: null }));
 const things = (...kinds: ItemKind[]): Thing[] => kinds.map((kind) => ({ id: ++ids, kind }));
 const NONE = new Set<number>();
 const L: ShellKind = 'live';
@@ -109,28 +109,28 @@ describe('a shot', () => {
     [true, L, 2, 2, false], [true, B, 0, 0, true],
   ] as const)('sawn %s, %s, at %i', (sawn, kind, at, lost, again) => {
     const t = table({ shells: shells(kind), sawn });
-    expect(shoot(t, 0, at)).toEqual({ kind, lost, again, out: false, saved: false });
+    expect(shoot(t, 0, at, createRng(1))).toMatchObject({ kind, lost, again, out: false, saved: false });
     expect(t.seats.find((s) => s.slot === at)!.lamps).toBe(4 - lost);
     expect(eject(t, true).kind).toBe(kind);
     expect([t.shells, t.spent.map((s) => s.kind), t.sawn]).toEqual([[], [kind], false]);
   });
   it.each([[1, true], [2, true], [3, false]] as const)('at the last lamp in round %i: out is %s', (round, out) => {
     const t = table({ round, shells: shells(L), sawn: true, him: { lamps: 1 } });
-    expect(shoot(t, 0, 2)).toEqual({ kind: L, lost: 1, again: false, out, saved: false });
+    expect(shoot(t, 0, 2, createRng(1))).toMatchObject({ kind: L, lost: 1, again: false, out, saved: false });
     expect([t.seats[1]!.lamps, t.seats[1]!.dark, alive(t.seats[1]!)]).toEqual([0, !out, !out]);
   });
   it('in the dark ends it, but only a live one', () => {
     const t = table({ round: 3, shells: shells(B, L), him: { lamps: 0, dark: true } });
-    expect(shoot(t, 0, 2)).toMatchObject({ lost: 0, out: false });
+    expect(shoot(t, 0, 2, createRng(1))).toMatchObject({ lost: 0, out: false });
     eject(t, true);
-    expect(shoot(t, 0, 2)).toMatchObject({ lost: 0, out: true });
+    expect(shoot(t, 0, 2, createRng(1))).toMatchObject({ lost: 0, out: true });
     expect(alive(t.seats[1]!)).toBe(false);
   });
   it('is not to be had from an empty gun', () => {
     const t = table({ shells: shells(L), sawn: true });
     eject(t, false);
     expect(t.shells).toEqual([]);
-    expect(() => shoot(t, 0, 2)).toThrow('the gun is empty');
+    expect(() => shoot(t, 0, 2, createRng(1))).toThrow('the gun is empty');
   });
 });
 
@@ -163,7 +163,7 @@ describe('each thing', () => {
     for (const [lamps, left] of [[4, 3], [2, 1], [1, 1]] as const) {
       const t = table({ me: { lamps, umbrella: true }, shells: shells(L) });
       t.sawn = true;
-      expect(shoot(t, 0, 0)).toMatchObject({ lost: lamps - left, saved: true, out: false });
+      expect(shoot(t, 0, 0, createRng(1))).toMatchObject({ lost: lamps - left, saved: true, out: false });
       expect(t.seats[0]!.lamps).toBe(left);
     }
   });
@@ -298,7 +298,7 @@ describe('whose turn it is', () => {
 });
 
 /** A round as in the challenge. */
-const run = (o: Partial<RoundRules> = {}): RoundRules => ({ lamps: 3, given: 3, kinds: ITEMS, loads: [], dark: false, mask: null, keep: true, ...o });
+const run = (o: Partial<RoundRules> = {}): RoundRules => ({ lamps: 3, given: 3, kinds: ITEMS, loads: [], dark: false, mask: null, keep: true, gold: false, ...o });
 const masked = (mask: MaskId): RoundRules => run({ mask });
 
 describe('a round of a run', () => {
@@ -321,7 +321,7 @@ describe('a round of a run', () => {
   });
   it('is over with the last lamp, by a shot or by a remedy', () => {
     const t = table({ rules: run(), shells: shells(L), him: { lamps: 1 } });
-    expect(shoot(t, 0, 2)).toMatchObject({ lost: 1, out: true });
+    expect(shoot(t, 0, 2, createRng(1))).toMatchObject({ lost: 1, out: true });
     expect(t.seats[1]!.dark).toBe(false);
     const outs = Array.from({ length: 20 }, (_, seed) => {
       const own = table({ rules: run(), mine: ['remedy'], me: { lamps: 1 } });
@@ -337,12 +337,12 @@ describe('the masks', () => {
     const t = table({ rules: masked('thunder'), him: { lamps: 4 } });
     const put = (sawn: boolean, ...kinds: ShellKind[]) => { loadGun(t, createRng(1)); t.shells = shells(...kinds); t.sawn = sawn; t.seats[1]!.lamps = 4; };
     put(false, B, L, L);
-    expect([0, 0, 0].map(() => { const { lost } = shoot(t, 0, 2); eject(t, true); return lost; })).toEqual([0, 2, 1]);
+    expect([0, 0, 0].map(() => { const { lost } = shoot(t, 0, 2, createRng(1)); eject(t, true); return lost; })).toEqual([0, 2, 1]);
     put(true, L);
-    expect(shoot(t, 0, 2).lost).toBe(3);
+    expect(shoot(t, 0, 2, createRng(1)).lost).toBe(3);
     put(false, L, L);
     eject(t, false); // tipped out
-    expect(shoot(t, 0, 2).lost).toBe(2);
+    expect(shoot(t, 0, 2, createRng(1)).lost).toBe(2);
   });
   it('wind: no lamp can be lit, nor is a glove any help', () => {
     const t = table({ rules: masked('wind'), mine: ['glove'], his: ['matches', 'remedy', 'tea'], shells: shells(L, B), me: { lamps: 1 } });
@@ -408,7 +408,7 @@ it('always adds up, whatever is done', () => {
         if (used!.kind === 'tea') eject(t, false);
         if (used!.kind === 'spare') spares++;
       } else {
-        const { again } = shoot(t, up, pick([0, 2]));
+        const { again } = shoot(t, up, pick([0, 2]), createRng(1));
         eject(t, true);
         if (!again) up = nextUp(t, up);
       }
@@ -474,9 +474,9 @@ describe('the twelve of a run', () => {
   it('shaker: the same shells in every order', () => {
     const orders = new Set<string>();
     for (let seed = 0; seed < 200; seed++) {
-      const t = run21({ mine: ['shaker'], shells: [1, 2, 3].map((id) => ({ id, kind: id === 1 ? L : B, turned: id === 2, spare: null })) });
+      const t = run21({ mine: ['shaker'], shells: [1, 2, 3].map((id) => ({ id, kind: id === 1 ? L : B, turned: id === 2, spare: null, sort: null })) });
       expect(first(t, {}, seed)).toEqual({ kind: 'shaker' });
-      expect([...t.shells].sort((a, b) => a.id - b.id)).toEqual([1, 2, 3].map((id) => ({ id, kind: id === 1 ? L : B, turned: id === 2, spare: null })));
+      expect([...t.shells].sort((a, b) => a.id - b.id)).toEqual([1, 2, 3].map((id) => ({ id, kind: id === 1 ? L : B, turned: id === 2, spare: null, sort: null })));
       orders.add(t.shells.map((x) => x.id).join());
     }
     expect(orders.size).toBe(6);

@@ -103,9 +103,9 @@ describe('the umbrella', () => {
     return t;
   };
   const hit = (t: ReturnType<typeof table>, sawn: boolean) => {
-    t.shells = [{ id: 1, kind: 'live', turned: false, spare: null }];
+    t.shells = [{ id: 1, kind: 'live', turned: false, spare: null, sort: null }];
     t.sawn = sawn;
-    return shoot(t, 2, 0);
+    return shoot(t, 2, 0, createRng(1));
   };
   it('saves one lamp a night, also the last one', () => {
     const r = wears(start(), 'payung');

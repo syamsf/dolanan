@@ -3,7 +3,7 @@ import { act, foeOf, gets, putOut, seatOf, whyNot, type Copied, type Shell, type
 
 /** What the twelve things of a run do to each other, and to a shot. */
 
-/** The other one's firecracker goes off under the thing that was just picked up: it is gone, unused, and that was the thing of this turn. Null: there is none. */
+/** The other one's firecracker goes off under the thing that was just picked up: it is gone, unused, and that was the thing of this turn, for which nothing is paid. Null: there is none. */
 export function burst(t: Table, slot: number, id: number): Thing | null {
   const foe = foeOf(t, slot);
   const { items } = seatOf(t, slot);
@@ -19,10 +19,10 @@ export function burst(t: Table, slot: number, id: number): Thing | null {
 export function throwsBack(t: Table, shot: Shot, by: number, at: number): { lost: number; out: boolean; saved: boolean } | null {
   return mirrors(t, shot, by, at) ? returns(t, by) : null;
 }
-/** The mirror under the cloth of whoever was hit rises: it is used up. */
+/** The mirror under the cloth of whoever was hit rises: it is used up. It does not answer salt, which takes no lamp. */
 export function mirrors(t: Table, shot: Shot, by: number, at: number): boolean {
   const hit = seatOf(t, at);
-  if (shot.kind !== 'live' || by === at || hit.trap !== 'mirror' || hit.lamps < 1) return false;
+  if (shot.kind !== 'live' || shot.sort === 'salt' || by === at || hit.trap !== 'mirror' || hit.lamps < 1) return false;
   hit.trap = null;
   return true;
 }
@@ -45,6 +45,7 @@ export function copies(t: Table, { kind }: Pick<Used, 'kind'>, by: number, rng: 
   const free = kind === 'oil' || kind === 'bag';
   if (!free && whyNot({ ...t, used: 0 }, owner.slot, kind, seen) !== null) return null;
   if (kind === 'matches' && owner.lamps === owner.max) return null;
+  if (owner.blind && (kind === 'magnifier' || kind === 'card' || kind === 'oil')) return null; // chili in the eyes: they would see nothing
   owner.doll = false;
   if (kind === 'oil') return { kind, shells: t.shells, copy: true };
   if (kind === 'bag') return { kind, gone: null, got: gets(t, owner, rng, 2, ['bag']).got, copy: true };

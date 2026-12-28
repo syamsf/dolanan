@@ -10,7 +10,7 @@ import { chance, isFog, learns, Memory, settled, type Load } from './mind.ts';
 import type { Job, Part, What } from './moves.ts';
 import { burst, copies, mirrors, readsChalk, returns } from './tricks.ts';
 import {
-  alive, asks, beginner, deal, eject, FULL, loadGun, newTable, nextUp, shoot, shuffle, startRound, steal, take, takeable, takes, use, whyNot,
+  alive, asks, beginner, COUNTS, deal, eject, FULL, loadGun, newTable, nextUp, shoot, shuffle, sortOf, startRound, steal, take, takeable, takes, use, whyNot,
   loadedAs, type Answer, type Copied, type ItemKind, type MaskId, type Round, type Seat, type ShellKind, type Shot, type Table, type Told, type TrapKind, type Used,
 } from './rules.ts';
 import type { Charm } from './charms.ts';
@@ -660,12 +660,15 @@ export class ShellMatch implements GameMatch {
     loadGun(table, this.rngs.load);
     if (this.own.load) {
       const kinds = this.own.load();
-      table.shells = kinds.map((kind) => ({ id: ++table.made, kind, turned: false, spare: null }));
+      table.shells = kinds.map((kind) => ({ id: ++table.made, kind, turned: false, spare: null, sort: null }));
       const live = kinds.filter((s) => s === 'live').length;
       table.told = { live, blank: kinds.length - live };
     }
     const { told } = this;
-    for (const m of this.minds.values()) m.newLoad(told);
+    for (const m of this.minds.values()) {
+      m.newLoad(told);
+      if (table.own) m.adds(COUNTS[table.own]);
+    }
     // From the numbers, not from the row: nothing of the order can get into it.
     this.shown = isFog(told) ? Array<'hidden'>(told.all).fill('hidden') : shuffle([...Array<ShellKind>(told.live).fill('live'), ...Array<ShellKind>(told.blank).fill('blank')], this.rngs.shown);
     this.load++;
@@ -679,8 +682,8 @@ export class ShellMatch implements GameMatch {
 
   /** What everyone may know of the load. */
   private get told(): Load {
-    const { rules, shells, spent, told } = this.table;
-    return rules.mask === 'fog' ? { all: [...shells, ...spent].filter((s) => s.spare === null).length } : { ...told };
+    const { rules, told } = this.table;
+    return rules.mask === 'fog' ? { all: told.live + told.blank } : { ...told };
   }
 
   private fill(over: boolean): void {
@@ -804,9 +807,10 @@ export class ShellMatch implements GameMatch {
     if (!over) return;
     const live = chance(this.mind(by).mind);
     const good = by === at ? 1 - live : live;
-    const heavy = takes(this.table) > 1 && this.table.shells[0]!.kind === 'live';
+    const shell = this.table.shells[0]!;
+    const heavy = shell.kind === 'live' && sortOf(shell) !== 'salt' && takes(this.table, shell) > 1;
     const wasDark = this.seat(at).dark;
-    const shot = shoot(this.table, by, at);
+    const shot = shoot(this.table, by, at, this.rngs.luck);
     const bang = shot.kind === 'live';
     this.shot = shot;
     this.fx('shot', { by, at, kind: shot.kind, heavy });
@@ -832,7 +836,7 @@ export class ShellMatch implements GameMatch {
   }
   /** What a shot of theirs is counted by, besides itself. */
   private sofar(slot: number): Pick<Fired, 'spent' | 'used' | 'lastLamp'> {
-    return { spent: this.table.spent.length, used: this.table.used, lastLamp: this.seat(slot).lamps === 1 };
+    return { spent: this.table.spent.length, used: this.table.paid, lastLamp: this.seat(slot).lamps === 1 };
   }
   private lamps(slot: number): void { this.fx('lamp', { slot, lamps: this.seat(slot).lamps }); }
 

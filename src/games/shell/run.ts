@@ -48,7 +48,7 @@ export function nextRound(r: Run, rng: Rng): { rules: RoundRules; more: Required
   const { things, lamp } = r.bought;
   r.bought = { things: [], lamp: false };
   return {
-    rules: { lamps: from(LAMPS, rng), given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true },
+    rules: { lamps: from(LAMPS, rng), given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true, gold: false },
     more: { lamps: lamp ? 1 : 0, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
   };
 }

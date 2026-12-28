@@ -13,7 +13,7 @@ interface At { shells: ShellKind[]; his?: ItemKind[]; mine?: ItemKind[]; him?: P
 function at(o: At): { t: Table; memory: Memory } {
   const t = newTable([0, 2], { ...NORMAL[3], ...o.rules });
   let id = 0;
-  t.shells = o.shells.map((kind) => ({ id: ++id, kind, turned: false, spare: null }));
+  t.shells = o.shells.map((kind) => ({ id: ++id, kind, turned: false, spare: null, sort: null }));
   t.told = { live: o.shells.filter((k) => k === L).length, blank: o.shells.filter((k) => k === B).length };
   t.sawn = o.sawn ?? false;
   t.last = o.last ?? null;
@@ -115,8 +115,8 @@ describe('the twelve of a run', () => {
       const plays = (all: ShellKind[], spare: ShellKind): string => {
         const { t, memory } = at({ ...o, shells: all });
         if (theirs) memory.theySee(1);
-        learns({ kind: 'spare', shell: { id: 99, kind: spare, turned: false, spare: 0 }, place: n + 1 }, 0, new Map([[2, memory]]));
-        t.shells.push({ id: 99, kind: spare, turned: false, spare: 0 });
+        learns({ kind: 'spare', shell: { id: 99, kind: spare, turned: false, spare: 0, sort: null }, place: n + 1 }, 0, new Map([[2, memory]]));
+        t.shells.push({ id: 99, kind: spare, turned: false, spare: 0, sort: null });
         return JSON.stringify(decide(sightOf(t, 2, memory), wayOf(level, 1 + (seed % 9)), createRng(seed + 7)));
       };
       const a = plays(shells, L);
@@ -158,7 +158,7 @@ describe('in a round of a run', () => {
       const kinds = <T>(of: readonly T[], n: number): T[] => Array.from({ length: n }, () => of[Math.floor(rng() * of.length)]!);
       const { t, memory } = at({ shells: [L, B, ...kinds([L, B], 4)], his: kinds(NINE, 5), mine: kinds(NINE, 3), him: { lamps: 1 + Math.floor(rng() * 4) }, rules: { mask, dark: false } });
       const { act } = decide(sightOf(t, 2, memory), LEVELS[level], rng);
-      if (act.do === 'shoot') { shoot(t, 2, act.at); eject(t, true); continue; }
+      if (act.do === 'shoot') { shoot(t, 2, act.at, createRng(1)); eject(t, true); continue; }
       const thing = t.seats[1]!.items.find((x) => x.id === act.id)!;
       expect(whyNot(t, 2, thing.kind, memory.ids)).toBeNull();
       if (act.take !== undefined) continue;

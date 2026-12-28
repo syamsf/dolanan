@@ -190,6 +190,20 @@ describe('on each other', () => {
     expect(see(m)).toMatchObject({ sawn: false, up: 0 });
     expect(has(m)).not.toContain('saw');
   });
+  it('Kerupuk pays for what was used this turn, not for what was burnt', () => {
+    const steps = (trap: 'cracker' | null, first: ItemKind): object[] => {
+      const m = mine([first, 'coin'], [], [B, L, B, L], { run: { charms: [{ id: 'kerupuk', grown: 0 }] }, seats: [{}, { trap }] });
+      pick(m, first);
+      const h = hand();
+      until(m, (v) => v.phase.name === 'turn' && phone(m).do === 'choose' && !v.move, 20, () => h(m));
+      uses(m, 'coin'); // the blank is live now
+      choose(m, 'at:2');
+      until(m, phase('count'), 20);
+      return see(m).count!.steps;
+    };
+    expect(steps('cracker', 'saw')).toEqual([{ charm: 'kerupuk', add: 25 }]);
+    expect(steps(null, 'saw')).toEqual([{ charm: 'kerupuk', add: 50 }]);
+  });
   it('the mirror of the player throws his shot back, once it has been fired', () => {
     const m = mine(['mirror'], [], [B, L, L, L], { lamps: 2 });
     uses(m, 'mirror');
