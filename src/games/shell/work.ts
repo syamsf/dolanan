@@ -21,7 +21,9 @@ const HELD = 0.2;
 const QUICK = 20;
 const MOST = 1.25;
 /** Made of strokes: one tap of the key is one of them. All others are done by a tap. */
-const STROKES: ReadonlySet<Job> = new Set<Job>(['saw', 'remedy']);
+const STROKES: ReadonlySet<Job> = new Set<Job>(['saw', 'remedy', 'driver', 'shaker', 'carbon', 'chalk']);
+/** No phone can feel it: always by finger. */
+const PRESSED: ReadonlySet<Job> = new Set<Job>(['doll']);
 
 const clamp = (v: number, most: number): number => Math.min(most, Math.max(-most, v));
 
@@ -51,6 +53,7 @@ export class Work {
     this.move = new Move(job);
     this.left = job === 'pump' || job === 'card' ? AFTER[job] : AFTER.thing;
     this.drink = job === 'remedy' ? DRINK : 0;
+    this.touch = PRESSED.has(job);
   }
 
   get alone(): boolean { return this.auto !== null; }
@@ -60,6 +63,12 @@ export class Work {
   /** It takes so much longer until the hand has hold of it, s. */
   later(sec: number): this {
     this.t -= sec;
+    return this;
+  }
+
+  /** Once it is done the hand is busy for so much longer, s. */
+  stays(sec: number): this {
+    this.left += sec;
     return this;
   }
 

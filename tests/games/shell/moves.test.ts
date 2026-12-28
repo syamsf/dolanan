@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { byItself, JOBS as ALL, Move, type Job } from '../../../src/games/shell/moves.ts';
-import { NINE, type ItemKind } from '../../../src/games/shell/rules.ts';
+import { byItself, JOBS, Move, type Job } from '../../../src/games/shell/moves.ts';
+import { NINE } from '../../../src/games/shell/rules.ts';
 
-/** The movements of the twelve come with Task 4. */
-const JOBS = ALL.filter((j) => j === 'pump' || NINE.includes(j as ItemKind));
+/** What is lost again when the hand goes back. */
+const LOSES: readonly Job[] = ['magnifier', 'mirror', 'cracker'];
+/** Counted in strokes. */
+const COUNTED: readonly Job[] = ['saw', 'remedy', 'driver', 'shaker', 'carbon', 'chalk'];
 
 /** The whole of it by itself, `fps` steps a second: how long it took, and all that was said. */
 function alone(job: Job, fps: number): { sec: number; said: string[]; ks: number[] } {
@@ -108,12 +110,14 @@ describe('each movement', () => {
       expect(said.filter((s) => s === 'done')).toHaveLength(1);
     }
     const secs = all.map((a) => a.sec);
-    expect(Math.max(...secs) - Math.min(...secs)).toBeLessThan(job === 'saw' || job === 'remedy' ? 0.35 : 0.1); // those two are counted in strokes
+    expect(Math.max(...secs) - Math.min(...secs)).toBeLessThan(COUNTED.includes(job) ? 0.35 : 0.1);
   });
   it.each<[Job, number[], number, number]>([
     ['magnifier', [1], 2, 1], ['tea', [1], 2, 1.4], ['cuffs', [1, -1, 1, -1], 7, 0.1], ['coin', [-0.2, 1], 7, 0],
     ['card', [1, 0], 2, 0.2], ['glove', [1, -1], 2, 0], ['remedy', [1, -1, 1, -1, 1, -1, 1, -1, 1], 7, 0],
     ['saw', [1, -1, 1, -1, 1, -1, 1], 7, 0], ['pump', [-1, 0], 7, 0],
+    ['mirror', [-1], 2, 1.2], ['cracker', [-1], 2, 1.2], ['driver', [1, -1, 1, -1, 1], 5, 0], ['shaker', [1, -1, 1, -1, 1, -1, 1], 7, 0], ['spare', [1], 2, 0.3], ['oil', [1], 2, 1.7], ['dice', [-0.2, 1], 7, 0],
+    ['bag', [1], 1.2, 0.1], ['bag', [-1], 1.2, 0.1], ['carbon', [1, -1, 1, -1, 1, -1, 1], 7, 0], ['chili', [-0.2, 1], 7, 0], ['doll', [1], 20, 1.6], ['chalk', [1, -1, 1, -1, 1], 7, 0],
   ])('%s: is done by a finger', (job, places, quick, rest) => {
     const m = new Move(job);
     expect(goes(m, places, quick, rest).at(-1)).toBe('done');
@@ -125,11 +129,38 @@ describe('each movement', () => {
       expect([m.done, m.part]).toEqual([false, job]);
     }
   });
-  it.each(JOBS.filter((j) => j !== 'magnifier'))('%s: never goes back, and is 1 once', (job) => {
+  it.each(JOBS.filter((j) => !LOSES.includes(j)))('%s: never goes back, and is 1 once', (job) => {
     const { ks } = alone(job, 60);
     expect(ks.every((k, i) => k >= (ks[i - 1] ?? 0))).toBe(true);
     expect(ks.filter((k) => k === 1)).toHaveLength(1);
   });
+});
+
+it.each<[Job, number]>([['driver', 8], ['shaker', 11], ['oil', 7], ['bag', 4], ['carbon', 11], ['doll', 3], ['chalk', 9]])('%s: is heard %i times on the way, the last one being the end', (job, times) => {
+  expect(alone(job, 120).said).toEqual([...Array<string>(times - 1).fill('stroke'), 'done']);
+});
+it('the screwdriver turns the screw to the right only', () => {
+  const m = new Move('driver');
+  goes(m, [-1], 5);
+  expect(m.k).toBe(0);
+  goes(m, [0], 5);
+  const { k } = m;
+  expect(k).toBeGreaterThan(0.15);
+  goes(m, [-1], 5);
+  expect(m.k).toBe(k);
+});
+it('a trap that is lifted again is not laid', () => {
+  const m = new Move('mirror');
+  goes(m, [-1], 5, 0.6);
+  expect(m.k).toBeGreaterThan(0.5);
+  goes(m, [0], 5, 0.5);
+  expect([m.k, m.done]).toEqual([0, false]);
+});
+it('a spare shell has to stay in for a moment', () => {
+  const m = new Move('spare');
+  goes(m, [0.9, 0], 20);
+  expect(m.done).toBe(false);
+  expect(goes(m, [0.9], 5, 0.2)).toEqual(['done']);
 });
 
 describe('the magnifier', () => {
@@ -190,7 +221,8 @@ it('the card is known when it lies as before', () => {
 /** What is alike as long as it is only one number: the phone's readings tell these apart (hands.test.ts). */
 it('says which movements finish which others', () => {
   const alike: string[] = [];
-  for (const job of JOBS) for (const other of JOBS) {
+  const nine = JOBS.filter((j) => j === 'pump' || NINE.includes(j)); // the twelve are alike in many more ways
+  for (const job of nine) for (const other of nine) {
     if (job === other) continue;
     const m = new Move(other);
     for (let n = 1; n <= 360 && !m.done; n++) m.to(byItself(job, n / 120), 1 / 120);

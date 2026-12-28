@@ -36,13 +36,13 @@ class Stroke implements Reader {
   /** Of the pushes in the last while: x by x, x by y, y by y. */
   private sums: [number, number, number] = [0, 0, 0];
 
-  /** `any`: any way will do, and + is either end of it. Otherwise it is most likely that of the phone's long side. */
-  constructor(private readonly any = false) {}
+  /** `more`: one push is told so much larger: it fades while it goes on. `any`: any way will do, and + is either end of it. Otherwise it is most likely that of the phone's long side. */
+  constructor(private readonly any = false, private readonly more = 1) {}
 
   read({ step, g }: Blade, gap: boolean): number {
     if (gap) this.speed = [0, 0];
     for (let i = 3; i + 1 < g.length; i += 6) this.push([g[i]!, g[i + 1]!], step);
-    return ((this.place[0] - this.middle[0]) * this.way[0] + (this.place[1] - this.middle[1]) * this.way[1]) / HAND.stroke;
+    return ((this.place[0] - this.middle[0]) * this.way[0] + (this.place[1] - this.middle[1]) * this.way[1]) * this.more / HAND.stroke;
   }
 
   private push(felt: Pair, ms: number): void {
@@ -147,7 +147,39 @@ function turning(): Reader {
   };
 }
 
-const READERS: Partial<Record<string, () => Reader>> = { magnifier: lifting, tea: tipping, flame: sinking, cuffs: flicking, coin: flicking, card: turning, matches: () => new Stroke(true), remedy: () => new Stroke(true) } satisfies Partial<Record<Part, () => Reader>>;
+/** A trap: -1 when the phone lies within so many degrees of flat, either side up. It has to be lifted by `more` first: one that lay there all the time was not laid down. */
+const FLAT = { most: 20, more: 30 };
+function laying(): Reader {
+  let lifted = false;
+  return {
+    read({ q }) {
+      const off = Math.acos(Math.min(1, Math.abs(faceOf(q)[2]))) * DEG;
+      lifted ||= off > FLAT.more;
+      return lifted && off < FLAT.most ? -1 : 0;
+    },
+  };
+}
+/** Turning a screw: how far the right side is down against where it was in the last while, ms: 1 at so many degrees. */
+const SCREW = { while: 900, most: 40 };
+function screwing(): Reader {
+  let middle: number | null = null;
+  let last = 0;
+  return {
+    read({ t, q: [w, x, y, z] }, gap) {
+      const right = -Math.asin(Math.min(1, Math.max(-1, 2 * (x * z - w * y)))) * DEG;
+      middle = middle === null || gap ? right : middle + (right - middle) * (1 - Math.exp((last - t) / SCREW.while));
+      last = t;
+      return (right - middle) / SCREW.most;
+    },
+  };
+}
+
+/** A single push, not to and fro. */
+const PUSHED = { shell: 2, bag: 2.8 };
+const READERS: Partial<Record<string, () => Reader>> = {
+  mirror: laying, cracker: laying, driver: screwing, oil: tipping, dice: flicking, chili: flicking, shaker: () => new Stroke(true), bag: () => new Stroke(true, PUSHED.bag), spare: () => new Stroke(false, PUSHED.shell), carbon: () => new Stroke(true), chalk: () => new Stroke(true),
+  magnifier: lifting, tea: tipping, flame: sinking, cuffs: flicking, coin: flicking, card: turning, matches: () => new Stroke(true), remedy: () => new Stroke(true),
+} satisfies Partial<Record<Part, () => Reader>>;
 
 /** From a phone's readings to where the hand is, for whatever is done with it now. */
 export class TableHand {
@@ -162,7 +194,7 @@ export class TableHand {
       this.reader = part === null ? null : READERS[part]?.() ?? new Stroke();
       this.last = -Infinity;
     }
-    if (!this.reader || m.t <= this.last) return null;
+    if (!this.reader || part === 'doll' || m.t <= this.last) return null; // a squeeze cannot be felt
     const at = this.reader.read(m, m.t - this.last > HAND.gap);
     this.last = m.t;
     return Math.min(MOST, Math.max(-MOST, at));

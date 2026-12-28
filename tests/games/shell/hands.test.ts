@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import { TableHand, type Blade } from '../../../src/games/shell/hands.ts';
-import { JOBS as ALL, Move, type Job } from '../../../src/games/shell/moves.ts';
+import { JOBS, Move, type Job } from '../../../src/games/shell/moves.ts';
 import { Work } from '../../../src/games/shell/work.ts';
 import moves from './hand-moves.json' with { type: 'json' };
 import uses from './hand-uses.json' with { type: 'json' };
 import { DEG, ease, messages, SEC, sway, tilting, turned } from './readings.ts';
-import { NINE, type ItemKind } from '../../../src/games/shell/rules.ts';
-
-/** The movements of the twelve come with Task 4. */
-const JOBS = ALL.filter((j) => j === 'pump' || NINE.includes(j as ItemKind));
+import { NINE } from '../../../src/games/shell/rules.ts';
 
 /** Moves the hand by these messages, as the match does, 100 times a second. */
 function play(job: Job, all: readonly Blade[]): { move: Move; sec: number; opened: number; along: number[]; told: string[] } {
@@ -170,6 +167,50 @@ describe('a phone in each of these hands', () => {
     expect(sec).toBeLessThan(3);
   });
 
+  it.each([[30, 0], [50, 40], [70, -60]])('a trap is laid by laying the phone down, from %i degrees up, facing %i', (up, heading) => {
+    const all = tilting({ sec: 3, heading, up: (t) => ease(t, 0.3, 0.9, up, 2) });
+    for (const job of ['mirror', 'cracker'] as const) {
+      const { move, sec } = play(job, all);
+      expect(move.done).toBe(true);
+      expect(sec).toBeGreaterThan(1.5);
+    }
+  });
+  it('a phone that lies there already has to be taken up first', () => {
+    expect(play('mirror', tilting({ sec: 5 })).move.k).toBe(0);
+  });
+  it.each([[1.6, 35, 0], [2, 28, 40], [1.2, 45, 20]])('a screw is turned %f times a second, %i degrees to each side, held up %i', (hz, far, up) => {
+    const { move, sec } = play('driver', tilting({ sec: 6, up: () => up, roll: (t) => far * Math.sin(2 * Math.PI * hz * t) }));
+    expect(move.done).toBe(true);
+    expect(sec).toBeGreaterThan(1);
+    expect(sec).toBeLessThan(5);
+  });
+  it.each([['shaker', 3, 0.14, 0], ['shaker', 4, 0.12, 80], ['carbon', 2.5, 0.16, 90], ['chalk', 2.5, 0.12, 50], ['chalk', 3, 0.1, -20]] as const)('%s: %f times a second, %f m, %i degrees off', (job, hz, metres, off) => {
+    const { move, sec } = play(job, sway({ hz, metres, off, sec: 6 }));
+    expect(move.done).toBe(true);
+    expect(sec).toBeGreaterThan(0.6);
+    expect(sec).toBeLessThan(4.5);
+  });
+  it.each([0, 30])('a shell is pushed in, %i degrees off', (off) => {
+    const push = (t: number): number => (t < 0.45 ? 0.14 * ((2 * Math.PI) / 0.45) / 0.45 * Math.sin((2 * Math.PI * t) / 0.45) : 0);
+    const all = messages(1.5, (t) => ({ push: push(t - 0.3) * Number(t > 0.3) * Math.cos(off / DEG), side: push(t - 0.3) * Number(t > 0.3) * Math.sin(off / DEG) }));
+    expect(play('spare', all).move.done).toBe(true);
+  });
+  it('a bag is pulled open to one side', () => {
+    const pull = (t: number): number => (t < 0.7 ? 0.16 * ((2 * Math.PI) / 0.7) / 0.7 * Math.sin((2 * Math.PI * t) / 0.7) : 0);
+    for (const to of [1, -1]) expect(play('bag', messages(1.6, (t) => ({ push: 0, side: to * pull(t) }))).move.done, `${to}`).toBe(true);
+  });
+  it.each([50, 80])('oil is poured by tipping the phone %i degrees', (far) => {
+    const { move, sec } = play('oil', tilting({ sec: 4, up: (t) => ease(t, 0.3, 0.8, 60, 60 - far) }));
+    expect(move.done).toBe(true);
+    expect(sec).toBeLessThan(3.6);
+  });
+  it.each(['dice', 'chili'] as const)('%s: thrown with a flick', (job) => {
+    expect(play(job, tilting({ sec: 1.5, up: (t) => 20 + ease(t, 0.5, 0.62, 0, 45) })).move.done).toBe(true);
+  });
+  it('no phone can feel a squeeze', () => {
+    expect(play('doll', sway({ hz: 3, metres: 0.2, sec: 3 })).move.k).toBe(0);
+  });
+
   /** Carried about: it sways a little, bounces with each step, and the one who carries it turns round. */
   const walk = tilting({ sec: 20, up: (t) => 30 + 7 * Math.sin(6 * t) + 3 * Math.sin(2.3 * t), roll: (t) => 6 * Math.sin(5 * t), push: (t) => 0.6 * Math.sin(12 * t) });
   const lies = tilting({ sec: 20 });
@@ -236,7 +277,7 @@ describe('real hands use things', () => {
     return work.move.done;
   };
   it('of every kind but the saw', () => {
-    expect(new Set(USED.map((u) => u.job))).toEqual(new Set(JOBS.filter((j) => j !== 'saw' && j !== 'pump')));
+    expect(new Set(USED.map((u) => u.job))).toEqual(new Set(JOBS.filter((j) => j !== 'saw' && j !== 'pump' && NINE.includes(j)))); // those of the twelve come when somebody has made them
   });
   it('at least 9 times in 10 as they meant to', () => {
     const missed = USED.filter(({ job, all }) => !done(job, all)).map((u) => u.job);

@@ -19,9 +19,8 @@ interface Way {
   to(s: Step): What | null;
 }
 
-/** So far has the hand to go for a barrel, in so many bites. */
-const SAW = 11;
-const BITES = 13;
+/** So far has the hand to go for a barrel, for a screw, to mix the shells, over the paper and along the letters, and how often one hears it on the way. */
+const FAR = { saw: [11, 13], driver: [4.2, 8], shaker: [11, 11], carbon: [11, 11], chalk: [6.5, 9] } as const;
 /** The saw follows the hand with so much play to either side: a hand that only trembles does not move it. */
 const PLAY = 0.15;
 /** The slide is at its back below this, and home again above that. */
@@ -42,19 +41,37 @@ const TURN = { over: 0.8, back: 0.25 };
 const GRAB = { out: 0.55, back: 0 };
 /** So many ways, to and fro, each at least so far. */
 const SHAKE = { ways: 8, way: 0.5 };
+/** A trap lies on the table below this, for so long, s; the oil runs above this; a doll is pressed. */
+const LAY = { low: -0.45, sec: 1.05 };
+const POUR = { tip: 0.35, sec: 1.5, gulps: 7 };
+const SQUEEZE = { by: 0.5, sec: 1.5, squeaks: 3 };
+/** A shell is home above this, after so long, s. */
+const PUSH = { home: 0.75, sec: 0.12 };
+/** The bag is torn open at so much, and no faster than so much a second. */
+const OPENS = { at: 0.86, most: 1.3, tears: 4 };
 
-function saw(): Way {
-  /** Where the saw is; the hand is somewhere around it. */
+/** To and fro, `far` in all, in so many bites. `right`: only the way to that side counts, the way back is free. */
+const strokes = (far: number, bites: number, right = false) => (): Way => {
+  /** Where the tool is; the hand is somewhere around it. */
   let blade = 0;
   return {
     k: 0,
     to({ at }) {
       const way = Math.max(0, Math.abs(at - blade) - PLAY);
-      blade += Math.sign(at - blade) * way;
-      return ticks(this, this.k + way / SAW, BITES);
+      const to = Math.sign(at - blade);
+      blade += to * way;
+      return ticks(this, this.k + (right && to < 0 ? 0 : way) / far, bites);
     },
   };
-}
+};
+/** Held beyond `at` for so long, s; past it the other way it loses `less` times as fast. */
+const held = (at: number, sec: number, bites: number, less = 0) => (): Way => ({
+  k: 0,
+  to(s) {
+    const there = at > 0 ? s.at > at : s.at < at;
+    return ticks(this, Math.max(0, this.k + (there ? s.sec : -less * s.sec) / sec), bites);
+  },
+});
 /** Goes on to `k`, and says so at each of `n` marks. */
 function ticks(w: Way, k: number, n: number): 'stroke' | null {
   const was = Math.floor(w.k * n);
@@ -96,6 +113,25 @@ function oneWay(least: number): (s: Step) => number {
     return gone;
   };
 }
+
+function spare(): Way {
+  let home = 0;
+  return {
+    k: 0,
+    to({ at, sec }) {
+      home = at > PUSH.home ? home + sec : 0;
+      this.k = home >= PUSH.sec ? 1 : Math.max(this.k, Math.min(0.95, at / PUSH.home));
+      return null;
+    },
+  };
+}
+const bag = (): Way => ({
+  k: 0,
+  to({ at, sec }) {
+    const k = this.k + Math.max(0, Math.min(sec * OPENS.most, Math.abs(at) - this.k));
+    return ticks(this, k > OPENS.at ? 1 : k, OPENS.tears);
+  },
+});
 
 function matches(): Way {
   let stroke = oneWay(STRIKE.speed);
@@ -193,9 +229,10 @@ function remedy(): Way {
 }
 
 const WAYS: Record<Job, () => Way> = {
-  saw, pump, magnifier, tea, matches, cuffs, coin, remedy,
+  saw: strokes(...FAR.saw), pump, magnifier, tea, matches, cuffs, coin, remedy,
   card: thereAndBack(TURN.over, TURN.back, 'turned'), glove: thereAndBack(GRAB.out, GRAB.back, 'snap'),
-  mirror: coin, cracker: coin, driver: coin, shaker: coin, spare: coin, oil: coin, dice: coin, bag: coin, carbon: coin, chili: coin, doll: coin, chalk: coin,
+  mirror: held(LAY.low, LAY.sec, 1, 2), cracker: held(LAY.low, LAY.sec, 1, 2), driver: strokes(...FAR.driver, true), shaker: strokes(...FAR.shaker), spare,
+  oil: held(POUR.tip, POUR.sec, POUR.gulps), dice: coin, bag, carbon: strokes(...FAR.carbon), chili: coin, doll: held(SQUEEZE.by, SQUEEZE.sec, SQUEEZE.squeaks), chalk: strokes(...FAR.chalk),
 };
 
 /** How far a movement is, from where the hand is. The dealer and a movement by itself go through the same. */
@@ -257,6 +294,19 @@ export function byItself(part: Part, t: number): number {
     case 'card': return (1 - Math.cos(Math.min(1, Math.max(0, t - 0.15) / 1.7) * 2 * Math.PI)) / 2;
     case 'glove': return t < 0.72 ? bump(t, 0.12, 0.6) * 0.95 : -Math.min(0.2, (t - 0.72) * 4);
     case 'remedy': return Math.sin(t * 13) * 0.8;
-    default: return byItself('coin', t);
+    case 'mirror': case 'cracker': return -Math.min(0.95, Math.max(0, t - 0.25) * 1.7);
+    case 'driver': { // to the right, and back for the next turn
+      const u = (t % 0.62) / 0.62;
+      return u < 0.62 ? -0.75 + 1.5 * (u / 0.62) : 0.75 - 1.5 * ((u - 0.62) / 0.38);
+    }
+    case 'shaker': return Math.sin(t * 13) * 0.8;
+    case 'spare': return Math.max(0, Math.min(1, (t - 0.35) * 1.35));
+    case 'oil': return Math.min(1, t * 1.3);
+    case 'dice': return t < 0.95 ? Math.sin(t * 26) * 0.16 - 0.15 * Math.min(1, t * 4) : glide(t, 0.95, -0.15, 1, 8);
+    case 'bag': return glide(t, 0.35, 0, 1, 0.9);
+    case 'carbon': return Math.sin(t * 8) * 0.9;
+    case 'chili': return t < 0.5 ? glide(t, 0, 0, -0.35, 0.7) : glide(t, 0.5, -0.35, 1, 8);
+    case 'doll': return t < 0.1 ? 0 : 1;
+    case 'chalk': return Math.sin(t * 9) * 0.7;
   }
 }
