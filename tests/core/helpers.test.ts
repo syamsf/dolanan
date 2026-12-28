@@ -329,33 +329,49 @@ describe('a game at a table', () => {
     for (const [id, app] of all) { l.join(id, id, app); l.setReady(id, true); }
     return l;
   };
-  it('starts for one with an app that is older than for two', () => {
+  it('starts for one with an app that is older than for two, and for two with one that is older than for more', () => {
     expect(read(mayStart(lobby(['Ann', '1.11']), shellRules, null))).toEqual({ ok: true });
     const l = lobby(['Ann', '1.17'], ['Ben', '1.16']);
-    expect(read(mayStart(l, shellRules, null)).reason).toBe('Solo is for one player \u2014 pick Versus');
-    l.setMode('versus');
+    expect(read(mayStart(l, shellRules, null)).reason).toBe('Solo is for one player \u2014 pick Friends');
+    l.setMode('friends');
     expect(read(mayStart(l, shellRules, null))).toEqual({ ok: false, reason: 'Ben needs the new app (1.17 or later) for this one' });
     l.join('Ben', 'Ben', '1.17');
     l.setReady('Ben', true);
     expect(read(mayStart(l, shellRules, null))).toEqual({ ok: true });
+    l.join('Cat', 'Cat', '1.18');
+    l.setReady('Cat', true);
+    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.18 or later) for this one' });
+    for (const id of ['Ann', 'Ben', 'Dan', 'Eve']) { l.join(id, id, '1.18'); l.setReady(id, true); }
+    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: true });
+    expect(l.bench().map((p) => p.name)).toEqual(['Eve']);
+    expect(gameConfigFrom(l, 1, 0)).toMatchObject({ slots: [0, 1, 2, 3], controllers: { 0: 'human', 1: 'human', 2: 'human', 3: 'human' } });
   });
-  it('is one picture for two in front of it, and one\u2019s own when the other one sits elsewhere', () => {
+  it('offers Friends, from every mode it may come from', () => {
+    for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, false, shellRules.each, shellRules.two)).toBe('friends');
+    for (const mode of ['solo', 'solo2', 'calibrate'] as const) expect(modeForGame(mode, false, false, shellRules.each, shellRules.two)).toBe('solo');
+  });
+  it('is one picture for all in front of it, and one\u2019s own for whoever sits alone', () => {
     const h = 'human' as const;
-    expect(viewsFor('versus', { 0: h, 2: h }, () => true, true)).toEqual([{ side: 0, camera: 'broadcast' }]);
-    expect(viewsFor('versus', { 0: h, 2: h }, (s) => s === 2, true)).toEqual([{ side: 1, camera: 'solo' }]);
+    const four = { 0: h, 1: h, 2: h, 3: h };
+    expect(viewsFor('friends', four, () => true, true)).toEqual([{ side: 0, camera: 'broadcast' }]);
+    expect(viewsFor('friends', four, (s) => s > 1, true)).toEqual([{ side: 0, camera: 'broadcast' }]);
+    expect(viewsFor('friends', four, () => false, true)).toEqual([{ side: 0, camera: 'broadcast' }]);
+    expect([0, 1, 2, 3].map((n) => viewsFor('friends', four, (s) => s === n, true)[0])).toEqual([0, 1, 2, 3].map((slot) => ({ side: slot < 2 ? 0 : 1, camera: 'solo', slot })));
   });
   it('counts only those at the keyboard who play, not one on the bench', () => {
     const l = lobby(['Ann', '1.17'], ['kb-0', ''], ['kb-2', '']);
-    l.setMode('versus');
-    expect(l.bench().map((p) => p.clientId)).toEqual(['kb-2']);
-    expect(keyboardsOf(l)).toEqual([0]);
-    l.remove('Ann');
+    expect(l.bench().map((p) => p.clientId)).toEqual(['kb-0', 'kb-2']);
+    l.setMode('friends');
     expect(keyboardsOf(l).sort()).toEqual([0, 2]);
+    for (const id of ['Ben', 'Cat']) l.join(id, id, '1.18');
+    expect(l.bench().map((p) => p.name)).toEqual(['Cat']);
+    l.remove('kb-0');
+    expect(keyboardsOf(l)).toEqual([2]);
   });
   it('knows who plays, and who has no phone', () => {
     const l = lobby(['Ann', '1.17'], ['kb-0', '']);
-    l.setMode('versus');
-    expect(peopleOf(l)).toEqual({ names: { 0: 'Ann', 2: 'kb-0' }, keys: [2] });
+    l.setMode('friends');
+    expect(peopleOf(l)).toEqual({ names: { 0: 'Ann', 1: 'kb-0' }, keys: [1] });
   });
 });
 

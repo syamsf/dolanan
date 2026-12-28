@@ -4,9 +4,10 @@ import type { ShellView } from './match.ts';
 /** It is seen with the eyes of one player: against Dalang always, of two friends when only one of them is in front of the screen. */
 export const byOne = (v: ShellView, { camera }: View): boolean => v.friends === null || camera === 'solo';
 
-/** As it is to be drawn from there: whoever sits in slot 2 is the first one on their own screen. */
+/** As it is to be drawn from there: whoever is alone in front of a screen is the first one on it, and the others come after them as they sit round the table. */
 export function seenFrom(v: ShellView, view: View): ShellView {
-  if (!v.friends || !byOne(v, view) || view.side === 0) return v;
-  const back = <T>(all: readonly T[]): T[] => [...all].reverse();
-  return { ...v, seats: back(v.seats), friends: { names: back(v.friends.names), wins: back(v.friends.wins) } };
+  const at = v.seats.findIndex((s) => s.slot === view.slot);
+  if (!v.friends || !byOne(v, view) || at < 1) return v;
+  const from = <T>(all: readonly T[]): T[] => [...all.slice(at), ...all.slice(0, at)];
+  return { ...v, seats: from(v.seats), friends: { ...v.friends, names: from(v.friends.names), wins: from(v.friends.wins) } };
 }

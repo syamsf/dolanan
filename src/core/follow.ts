@@ -7,8 +7,8 @@ const RATE = 5;
 /** An end of the court: 0 is the near one, 1 the far one, to someone looking from behind side 0. */
 export type Side = 0 | 1;
 
-/** A picture of the match from behind `side`: `solo` follows its player, `broadcast` stays put, `half` is for half a screen. */
-export interface View { side: Side; camera: 'solo' | 'broadcast' | 'half' }
+/** A picture of the match from behind `side`: `solo` follows its player, `broadcast` stays put, `half` is for half a screen. `slot`: who alone sits in front of it, in a sport that is seen from each one's own place. */
+export interface View { side: Side; camera: 'solo' | 'broadcast' | 'half'; slot?: number }
 
 /** The whole court in one picture. */
 export const FULL_VIEW: readonly View[] = [{ side: 0, camera: 'broadcast' }];

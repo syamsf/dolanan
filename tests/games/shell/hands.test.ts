@@ -194,6 +194,22 @@ describe('a phone in each of these hands', () => {
     const all = messages(1.5, (t) => ({ push: push(t - 0.3) * Number(t > 0.3) * Math.cos(off / DEG), side: push(t - 0.3) * Number(t > 0.3) * Math.sin(off / DEG) }));
     expect(play('spare', all).move.done).toBe(true);
   });
+  it('a bell rings when it is swung to and fro, by nine hands of ten, however each does it', () => {
+    const rng = createRng(12);
+    const some = (a: number, b: number): number => a + (b - a) * rng();
+    const all = Array.from({ length: 100 }, () => play('bell', sway({ hz: some(1.1, 2.6), metres: some(0.12, 0.35), off: some(-90, 90), sec: 5 })));
+    const done = all.filter((x) => x.move.done);
+    expect(done.length).toBeGreaterThanOrEqual(90);
+    for (const { sec, told } of done) {
+      expect(told).toHaveLength(4); // it rings each time, and the fourth ends it
+      expect(sec).toBeGreaterThan(0.5);
+    }
+    expect(done.filter((x) => x.sec < 3.6).length).toBeGreaterThanOrEqual(90);
+  });
+  it('a bell does not ring when the phone is put down, or by one swing', () => {
+    expect(play('bell', tilting({ sec: 3, up: (t) => ease(t, 0.5, 1.2, 50, 2) })).move.done).toBe(false);
+    expect(play('bell', sway({ hz: 1.6, metres: 0.2, sec: 0.6 })).move.done).toBe(false);
+  });
   it('a bag is pulled open to one side', () => {
     const pull = (t: number): number => (t < 0.7 ? 0.16 * ((2 * Math.PI) / 0.7) / 0.7 * Math.sin((2 * Math.PI * t) / 0.7) : 0);
     for (const to of [1, -1]) expect(play('bag', messages(1.6, (t) => ({ push: 0, side: to * pull(t) }))).move.done, `${to}`).toBe(true);

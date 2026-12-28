@@ -19,7 +19,7 @@ beforeAll(async () => {
 }, 60_000);
 
 const TV = FULL_VIEW[0]!;
-const EYES = [{ side: 0, camera: 'solo' }, { side: 1, camera: 'solo' }] as const satisfies readonly View[];
+const EYES = [{ side: 0, camera: 'solo' }, { side: 1, camera: 'solo', slot: 2 }] as const satisfies readonly View[];
 const from = (view: View): ShellScene => { const s = new ShellScene(); s.from(view); return s; };
 const free = (v: ShellView): boolean => v.phase.name === 'turn' && !v.move && !v.taking;
 const headOf = (s: { root: Object3D }): Vector3 => s.root.getObjectByName('head')!.getWorldPosition(v3(0, 0, 0)).add(v3(0, 0.2, 0));

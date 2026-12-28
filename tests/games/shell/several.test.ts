@@ -173,7 +173,7 @@ describe('who wins', () => {
     const c = course(3);
     expect(play(c, [[1, [0, 2]], [1, [2, 0]], [0, [1, 2]]])).toEqual(['round', 'round', 'over']);
     expect(c.wins).toEqual([1, 2, 0]);
-    expect(c.ending(1).ending).toEqual({ title: { key: 'f_match', parts: { name: 'Budi' } }, lines: [{ key: 'f_rounds', parts: { name: 'Budi', n: 2 } }, { key: 'f_rounds', parts: { name: 'Ann', n: 1 } }, { key: 'f_rounds', parts: { name: 'Cy', n: 0 } }] });
+    expect(c.ending().ending).toEqual({ title: { key: 'f_match', parts: { name: 'Budi' } }, lines: [{ key: 'f_rounds', parts: { name: 'Budi', n: 2 } }, { key: 'f_rounds', parts: { name: 'Ann', n: 1 } }, { key: 'f_rounds', parts: { name: 'Cy', n: 0 } }] });
     expect([0, 1, 2].map((i) => c.farewell(i))).toEqual([{ key: 'f_lost', parts: { name: 'Budi', n: 1 } }, { key: 'f_won', parts: { n: 2 } }, { key: 'f_lost', parts: { name: 'Budi', n: 0 } }]);
   });
   it('the ones who are level play one more, without the others, and that decides', () => {

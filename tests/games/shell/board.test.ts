@@ -903,7 +903,7 @@ describe('the story, two masks and the dawn', () => {
 
 describe('two friends', () => {
   const TV: View = { side: 0, camera: 'broadcast' };
-  const EYES: readonly View[] = [{ side: 0, camera: 'solo' }, { side: 1, camera: 'solo' }];
+  const EYES: readonly View[] = [{ side: 0, camera: 'solo' }, { side: 1, camera: 'solo', slot: 2 }];
   const PHONES = new Map([[0, 'Ann'], [2, 'Budi']]);
   const BOTH_KEYS = new Map([[0, 'Keys: Space'], [2, 'Keys: Enter']]);
   const board = (view: View, lang: Lang = 'en', seen?: Kept) => { const b = start(lang, () => {}, seen); b.from(view); return b; };

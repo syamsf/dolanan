@@ -517,4 +517,6 @@ export const PHONE_KEYS: readonly Key[] = [
   'buy', 'takeIt', 'sell', 'toLeft', 'toRight', 'free', 'sold', 'fresh', 'leave', 'askHome', 'goHome', 'goOnNight', 'winNight', 'stallHint', 'endWin', 'endLose', 'endHome',
   'putBack', 'use', 'cancel', 'atHim', 'atMe', 'hold', 'goOn', 'dalang', 'you', 'touchOnly',
   'inGo',
+  // What happens at the table, for whoever is out.
+  'f_begins', 'f_extra', 'f_out', 'f_aim', 'f_aimSelf', 'nothing', 'f_goesOn', 'f_lamps', 'f_dark', 'f_pump', 'f_skip', 'f_cuffed', 'f_use', 'f_steals', 'f_rings', 'f_look', 'f_card', 'f_lit', 'f_healed', 'f_poison', 'litNone', 'sawn', 'turned', 'wasted', 'loaded', 'shake',
 ];

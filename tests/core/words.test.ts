@@ -218,10 +218,10 @@ describe('the button for the other language', () => {
   });
 });
 
-it('Last Shell is for one, or for two against each other, and says what a keyboard gives away', () => {
+it('Last Shell is for one, or for up to four against each other, and says what a keyboard gives away', () => {
   const ui = lobbyView(handlers(), new Tongue('en'));
   const text = (m: LobbyModel): string => { ui.update(m); return JSON.stringify(box(ui.root).all('hint').map((h) => h.textContent)); };
-  expect(modeForGame('friends', false, false, false, shell.two === true)).toBe('versus');
+  expect(modeForGame('versus', false, false, shell.each === true, shell.two === true)).toBe('friends');
   expect(text(model(shell, lobbyOf('Ann')))).not.toContain('for all to see');
   expect(text(model(shell, lobbyOf('Ann', 'Ben'), { open: true }))).toContain('what you look at is on the screen for all to see');
 });

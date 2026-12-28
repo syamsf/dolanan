@@ -61,11 +61,14 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
   };
 }
 
-/** One picture from behind each side that people at this screen play on; `controllers` as the match starts with, `here`: who sits here, `whole`: Game.whole. */
+/** One picture from behind each side that people at this screen play on, and in a sport that is seen `whole` from the place of the only one there; `controllers` as the match starts with, `here`: who sits here, `whole`: Game.whole. */
 export function viewsFor(mode: Mode, controllers: GameConfig['controllers'], here: (slot: number) => boolean = () => true, whole = false): readonly View[] {
-  if (mode === 'friends' || mode === 'calibrate') return FULL_VIEW;
+  if (mode === 'calibrate') return FULL_VIEW;
+  if (mode === 'friends') {
+    const own = whole ? Object.entries(controllers).filter(([slot, c]) => c === 'human' && here(Number(slot))).map(([slot]) => Number(slot)) : [];
+    return own.length === 1 ? [{ side: sideOf(own[0]!), camera: 'solo', slot: own[0]! }] : FULL_VIEW;
+  }
   const sides = ([0, 1] as const).filter((side) => Object.entries(controllers).some(([slot, c]) => c === 'human' && sideOf(Number(slot)) === side && here(Number(slot))));
-  if (sides.length === 2 && whole) return FULL_VIEW;
   if (sides.length === 2) return sides.map((side) => ({ side, camera: 'half' }));
   if (sides.length === 0) return FULL_VIEW;
   return [{ side: sides[0]!, camera: mode === 'solo' || mode === 'versus' ? 'solo' : 'broadcast' }];
@@ -131,8 +134,8 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
   };
 }
 
-/** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, the stall of a run, and the other one's name at a table. */
-const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 15], pair: [1, 17] } as const;
+/** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, the stall of a run, the other one's name at a table, and more than one other there. */
+const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 15], pair: [1, 17], several: [1, 18] } as const;
 
 function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
   if (p.clientId.startsWith(KEYBOARD_PREFIX)) return true;
@@ -148,7 +151,7 @@ export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'e
   const other = game.each ? 'friends' : game.two ? 'versus' : null;
   if (!may.ok) return other && several && lobby.mode === 'solo' ? { ok: false, reason: say('soloPick', { mode: other }) } : may;
   const run = lobby.special === 'more' && specialNow(lobby, game.special).on;
-  const least = game.table ? NEEDS_APP[run ? 'run' : lobby.mode === 'versus' ? 'pair' : 'table'] : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
+  const least = game.table ? NEEDS_APP[run ? 'run' : lobby.mode !== 'friends' ? 'table' : lobby.activeSlots().length > 2 ? 'several' : 'pair'] : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
   const old = least && lobby.players().find((p) => p.slot >= 0 && !hasApp(p, least));
   return old ? { ok: false, reason: say('oldApp', { name: old.name, app: least.join('.') }) } : may;
 }

@@ -21,7 +21,7 @@ describe('who wins between two', () => {
     expect(c.begin().rules).toBe(NORMAL[2]);
     expect(c.called(1)).toEqual({ key: 'f_match', parts: { name: 'Budi' }, last: true });
     expect([c.next(1), c.wins]).toEqual(['over', [0, 2]]);
-    expect(c.ending(1).ending).toEqual({ title: { key: 'f_match', parts: { name: 'Budi' } }, lines: [{ key: 'f_score', parts: { name: 'Budi', n: 2, name2: 'Ann', m: 0 } }] });
+    expect(c.ending().ending).toEqual({ title: { key: 'f_match', parts: { name: 'Budi' } }, lines: [{ key: 'f_score', parts: { name: 'Budi', n: 2, name2: 'Ann', m: 0 } }] });
     expect([0, 1].map((i) => c.farewell(i))).toEqual([{ key: 'f_endLose', parts: { n: 2, m: 0 } }, { key: 'f_endWin', parts: { n: 2, m: 0 } }]);
   });
   it('at one each the third round decides, with the dark', () => {

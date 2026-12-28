@@ -332,6 +332,17 @@ describe('two people at a table', () => {
     }
     expect([0, 2].map((slot) => s.phoneState(slot).table!.say)).toEqual([{ key: 'f_endLose', parts: { n: 2, m: 0 } }, { key: 'f_endWin', parts: { n: 2, m: 0 } }]);
   });
+  it('says who won, by name, and gives nobody a team', () => {
+    const s = new MatchSession(shellRules, { mode: 'doubles', slots: [0, 1, 2], length: 1, controllers: { 0: 'human', 1: 'human', 2: 'human' }, difficulty: 'normal', seed: 3, names: { 0: 'Ann', 1: 'Ben', 2: 'Cat' } }, { 0: 'Ann', 1: 'Ben', 2: 'Cat' });
+    expect(s.phoneState(1)).toMatchObject({ screen: 'match', team: null, table: { names: ['Ann', 'Cat'], who: [0, 2], lamps: [[2, 2], [2, 2], [2, 2]] } });
+    expect(s.phoneState(3).table).toBeUndefined();
+    for (let i = 0; i < 60 * 1800 && s.view.winner === null; i++) {
+      for (const slot of [0, 1, 2]) if (s.phoneState(slot).table?.do === 'choose') s.input(slot, { kind: 'choose', what: `at:${s.phoneState(slot).table!.aims.find((a) => a !== 2)}` }); // nobody shoots at Cat
+      s.step(DT);
+    }
+    expect(s.title()).toBe('Cat wins!');
+    expect([0, 1, 2].map((slot) => s.phoneState(slot).table!.say)).toEqual([{ key: 'f_lost', parts: { name: 'Cat', n: 0 } }, { key: 'f_lost', parts: { name: 'Cat', n: 0 } }, { key: 'f_won', parts: { n: 3 } }]);
+  });
   it('waits while both are gone, and goes on when one is back', () => {
     const s = two();
     run(s, 0, 4);

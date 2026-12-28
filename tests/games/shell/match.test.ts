@@ -516,7 +516,7 @@ describe('what it promises', () => {
 
 describe('another screen', () => {
   const v = (o: Partial<ShellView> = {}): ShellView => ({ ...see(mine([L, B, L, B, B])), ...o });
-  const move = (k: number, along: number) => ({ by: 0, job: 'saw' as const, part: 'saw' as const, id: 1, take: null, secret: false, age: 1, over: 0, says: null, as: null, force: 0, k, along, speed: 1, touch: false });
+  const move = (k: number, along: number) => ({ by: 0, job: 'saw' as const, part: 'saw' as const, id: 1, take: null, secret: false, at: null, age: 1, over: 0, says: null, as: null, force: 0, k, along, speed: 1, touch: false });
   it('sees what lies between two moments', () => {
     const a = v({ t: 1, phase: { name: 'turn', t: 1, sec: 0 }, move: move(0.2, -1), trigger: 0 });
     const b = { ...a, t: 2, phase: { name: 'turn' as const, t: 2, sec: 0 }, move: move(0.4, 1), trigger: 0.5, points: 100 };

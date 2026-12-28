@@ -255,7 +255,7 @@ function lobbyModel(): LobbyModel {
     each: game.each === true,
     two: game.two === true,
     untimed: game.each === true || game.sword === true || game.table !== undefined,
-    ...(game.table && lobby.mode === 'versus' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
+    ...(game.table && lobby.mode === 'friends' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
     note: picker.note ?? (open ? null : openNote),
     calibrate: game.calibration !== undefined,

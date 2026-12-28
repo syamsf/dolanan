@@ -18,7 +18,7 @@ export const shellRules: GameRules = {
   serve: 'swing',
   table: { hand: () => new TableHand() },
   quiet: true,
-  two: true,
+  each: true,
   whole: true,
   special: { title: 'Play', off: 'Three rounds', on: 'Last round only', more: 'Challenge', solo: true },
   keys: 'arrows choose, Tab goes to the gun and back, Space uses a thing, hold it to shoot, Backspace puts back; two at one keyboard: A, D, W, Space and Q, and the arrows, Enter and Backspace',

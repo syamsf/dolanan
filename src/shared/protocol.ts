@@ -20,20 +20,24 @@ export type SwordTurn = 'fight' | 'watch';
 
 /** What a phone shows in a game at a table. Sentences are keys, not words: the phone has its own language. */
 export interface TableState {
-  /** `take`: one of the others' things, for a glove; `kind`: live or blank; `thing`: one of their own, which goes; `dare`, `bargain`: yes or no; `tale`: a line of the story, next or skip. */
-  do: 'choose' | 'move' | 'watch' | 'take' | 'stall' | 'ask' | 'kind' | 'thing' | 'dare' | 'bargain' | 'tale';
+  /** `take`: one of the others' things, for a glove; `kind`: live or blank; `thing`: one of their own, which goes; `whom`: one of `aims`; `dare`, `bargain`: yes or no; `tale`: a line of the story, next or skip. */
+  do: 'choose' | 'move' | 'watch' | 'take' | 'stall' | 'ask' | 'kind' | 'thing' | 'whom' | 'dare' | 'bargain' | 'tale';
   /** For each player, their own first. */
   lamps: [lit: number, of: number][];
   /** What the others are called, in that order; absent against Dalang. */
   names?: string[];
+  /** With more than one other: the slot of each, in that order. */
+  who?: number[];
+  /** They are out, or not in this round, which their lamps show: none of none. `say` is then the news of the table. */
+  out?: true;
   /** `no`: the key of why it cannot be used now. */
   items: { id: number; kind: string; no?: string }[];
   /** The slots that may be shot at: the others first, themselves last. */
   aims: number[];
   /** `k`: how far it is, 0..1; `touch`: a finger may do it; `back`: the thing may be put back. */
   move?: { job: string; k: number; touch: boolean; back: boolean };
-  /** To take from, and the whole seconds left for it. */
-  others?: { id: number; kind: string }[];
+  /** To take from, and the whole seconds left for it. `of`: whose it is, by place in `names`. */
+  others?: { id: number; kind: string; of?: number }[];
   left?: number;
   /** The shells this player has seen, by place from 1, the chamber. */
   known?: { place: number; kind: string }[];
@@ -232,12 +236,14 @@ const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins',
 const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
 const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
 const SWORD_TURNS: readonly unknown[] = ['fight', 'watch'];
-const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch', 'take', 'stall', 'ask', 'kind', 'thing', 'dare', 'bargain', 'tale'];
+const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch', 'take', 'stall', 'ask', 'kind', 'thing', 'whom', 'dare', 'bargain', 'tale'];
 /** As many shells as a gun holds. */
 const MAX_SHELLS = 9;
 /** Things on a phone at a table, and players there. */
 const MAX_ITEMS = 20;
 const MAX_SEATS = 4;
+/** Before three others lie twelve each at most. */
+const MAX_OTHERS = 36;
 /** For sale at once, and charms of one's own. */
 const MAX_GOODS = 8;
 const CHOICE = /^[a-z]{1,8}(:\d{1,6})?$/;
@@ -305,12 +311,14 @@ const parts = (v: unknown): boolean => v === undefined || (obj(v) && Object.valu
 /** All of it or nothing: a phone cannot show half a table. */
 function isTable(v: unknown): v is TableState {
   if (!obj(v) || !TABLE_DOES.includes(v.do)) return false;
-  const { lamps, items, aims, move, others, left, known, full, clock, stall, ask, about, lies, blind, dare, bargain, tale, echo, say } = v;
+  const { lamps, items, aims, who, out, move, others, left, known, full, clock, stall, ask, about, lies, blind, dare, bargain, tale, echo, say } = v;
   return list(lamps, MAX_SEATS, (x) => nums(x) && x.length === 2)
     && list(items, MAX_ITEMS, (x) => obj(x) && num(x.id) && str(x.kind) && (x.no === undefined || str(x.no)))
     && list(aims, MAX_SEATS, num)
     && (move === undefined || (obj(move) && str(move.job) && part(move.k) && typeof move.touch === 'boolean' && typeof move.back === 'boolean'))
-    && (others === undefined || list(others, MAX_ITEMS, (x) => obj(x) && num(x.id) && str(x.kind)))
+    && (who === undefined || list(who, MAX_SEATS, num))
+    && (out === undefined || out === true)
+    && (others === undefined || list(others, MAX_OTHERS, (x) => obj(x) && num(x.id) && str(x.kind) && (x.of === undefined || num(x.of))))
     && (left === undefined || num(left))
     && (known === undefined || list(known, MAX_SHELLS, (x) => obj(x) && num(x.place) && str(x.kind)))
     && (full === undefined || (nums(full) && full.length === 2))

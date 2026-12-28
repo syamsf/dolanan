@@ -3,7 +3,7 @@ import type { GameEvent } from '../../src/core/game.ts';
 import type { ToScreen } from '../../src/core/online/messages.ts';
 import { Screens } from '../../src/host/screens.ts';
 import { byItself } from '../../src/games/shell/moves.ts';
-import { does, two } from '../games/shell/pair.ts';
+import { does, table, two } from '../games/shell/pair.ts';
 import { see, until } from '../games/shell/play.ts';
 
 function setup() {
@@ -80,6 +80,26 @@ describe('the other screens', () => {
     expect(sent.flatMap(({ m }) => (m.type === 'events' ? m.events : []))).toEqual([toast]);
   });
 
+  it('are not told what one of four at a table has seen, also when two of the others look at that screen, or one moves there', () => {
+    const { s, sent } = setup();
+    s.joined('friend', 0);
+    const m = table(4, { seed: 3, round: 2, keys: [0], load: [['live', 'blank', 'blank', 'live']], things: [[['magnifier'], ['magnifier'], ['magnifier'], ['magnifier']]] });
+    until(m, (v) => v.phase.name === 'turn');
+    const { up } = see(m);
+    does(m, up, `item:${see(m).seats.find((x) => x.slot === up)!.items[0]!.id}`);
+    does(m, up, 'use');
+    until(m, (v) => v.used?.kind === 'magnifier' && v.move === null, 30, () => { const { move } = see(m); if (move) m.input(up, { kind: 'reach', along: byItself(move.part, move.age) }); });
+    expect(m.view.phones!.get(up)!.known).toHaveLength(1);
+    for (let t = 0; t < 2000; t += 20) {
+      if (t === 1000) s.joined('late', t);
+      m.step(0.02);
+      s.frame(t, () => m.view, []);
+      for (const id of ['friend', 'late']) s.got(id, { type: 'got', s: t, at: null, late: 0 }, t);
+    }
+    const all = sent.filter((x) => x.m.type === 'moment').map((x) => JSON.stringify(x.m));
+    expect(new Set(sent.map((x) => x.to))).toEqual(new Set(['friend', 'late']));
+    for (const one of all) expect(one).not.toMatch(/"place"|"phones"|elsewhere/);
+  });
   it.each([['by phone', []], ['by keyboard, at the first screen', [0, 2]]] as [string, number[]][])('are not told what one of two at a table has seen, who play %s', (_, keys) => {
     const { s, sent } = setup();
     s.joined('friend', 0);

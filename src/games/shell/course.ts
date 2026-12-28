@@ -130,7 +130,9 @@ export class FriendsCourse implements Course {
     const then = this.wins.map((w, i) => w + (i === by ? 1 : 0));
     return then.flatMap((w, i) => (w === Math.max(...then) ? [i] : []));
   }
-  /** With this round they have won it all. */
+  /** Who has won it all, once it is over: not always whoever won the last round. */
+  get champion(): number { return this.wins.indexOf(Math.max(...this.wins)); }
+  /** With this round it is over. */
   private last(by: number): boolean { return this.two ? this.wins[by]! + 1 >= TO_WIN : this.played >= 2 && this.best(by).length === 1; }
 
   begin(): Begin {
@@ -149,7 +151,7 @@ export class FriendsCourse implements Course {
   hit(): void { /* nothing remembers it */ }
   called(by: number): { key: Key; parts: Say['parts']; last: boolean } {
     const last = this.last(by);
-    return { key: last ? 'f_match' : 'f_round', parts: { name: this.name(by) }, last };
+    return { key: last && this.best(by)[0] === by ? 'f_match' : 'f_round', parts: { name: this.name(by) }, last };
   }
   end(_by: number, _lamps: number, _things: number): null { return null; }
   add(): void { /* there is nothing to add */ }
@@ -166,7 +168,8 @@ export class FriendsCourse implements Course {
     this.round = Math.min(3, this.round + 1) as Round;
     return 'round';
   }
-  ending(by: number): Pick<GameView, 'ending'> {
+  ending(): Pick<GameView, 'ending'> {
+    const by = this.champion;
     const title: Say = { key: 'f_match', parts: { name: this.name(by) } };
     if (this.two) return { ending: { title, lines: [{ key: 'f_score', parts: { name: this.name(by), n: this.wins[by]!, name2: this.name(1 - by), m: this.wins[1 - by]! } }] } };
     const order = this.names.map((_, i) => i).sort((a, b) => this.wins[b]! - this.wins[a]! || a - b);
