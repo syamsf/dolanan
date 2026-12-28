@@ -50,15 +50,20 @@ describe('dares, black charms and own shells', () => {
     for (const i of [0, 1]) expect(all[i]!).toBeLessThan(wise[i]! - 0.015);
     for (const dares of ['all', 'none'] as const) expect(ratio({}, { dares }, 0)).toBeGreaterThan(1);
   }, 30_000);
-  it('a black charm is a bad bargain, but the eclipse pays for who means to go home early', () => {
-    expect(best({})).toBeGreaterThan(best({ black: 'all' }));
+  it('a black charm costs a lamp and is worth it to somebody: the eclipse to who goes home early, the well and the leech to who plays on', () => {
     expect(ratio({ black: 'gerhana' }, {}, 0)).toBeGreaterThan(1.03);
     expect(ratio({ black: 'gerhana' }, {}, 2)).toBeLessThan(1);
+    const [none, well, leech] = [{}, { black: 'sumur' } as const, { black: 'lintah' } as const].map((how) => wins(runs('normal', 'sensible', how))) as [number[], number[], number[]];
+    for (const w of [well, leech]) {
+      expect(w[0]!).toBeLessThan(none[0]! + 0.02);
+      expect(w[2]!).toBeGreaterThan(none[2]! - 0.005);
+      expect(w[2]!).toBeLessThan(none[2]! + 0.03);
+    }
   }, 30_000);
-  it('salt and honey are worth having to somebody, and an echo costs little who is careful', () => {
+  it('salt, honey and an echo are worth having to somebody', () => {
     expect(ratio({ own: ['salt'], charms: ['kentongan'] }, { charms: ['kentongan'] }, 0)).toBeGreaterThan(1.03);
     expect(ratio({ self: 0.3, own: ['honey'], charms: ['angklung'] }, { self: 0.3, charms: ['angklung'] }, 1)).toBeGreaterThan(1.03);
-    expect(ratio({ self: 0.3, own: ['echo'], charms: ['kendang'] }, { self: 0.3, charms: ['kendang'] }, 0)).toBeGreaterThan(0.93);
+    expect(ratio({ self: 0.3, own: ['echo'], charms: ['kendang'] }, { self: 0.3, charms: ['kendang'] }, 0)).toBeGreaterThan(1.1);
   }, 30_000);
 });
 

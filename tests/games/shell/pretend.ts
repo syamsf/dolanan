@@ -11,8 +11,8 @@ export const CLEVER: Way = { keeps: 1, honest: 1, care: 1, uses: 'clear' };
 /** What the design calls clear ("The dealer"): its pretend player leaves the rest lying. */
 export const LIST: readonly ItemKind[] = ['matches', 'magnifier', 'cuffs', 'coin', 'saw'];
 
-/** What a run wants to know of a round. `more`: things at each load, by seat; `good`: the first seat's shots that went well; `bad`: one that did not, or a lamp it lost; `tipped`: a live shell it tipped out. `first`: things more at the first load; `own`: the shell of its own for the next one; `leech`: it hangs there; `risks`: it fires at itself only when it is no likelier than this to be live; `takes`: whether it takes a dare, by the chance that the next shell is live. */
-export interface Watch { more: readonly number[]; good(s: Omit<GoodShot, 'streak'>): void; bad(): void; tipped(s: Omit<GoodShot, 'streak'>): void; used?(by: number, u: Used): void; first?: number; own?(): Special | null; leech?: boolean; risks?: number; takes?(d: Dare, live: number): boolean }
+/** What a run wants to know of a round. `more`: things at each load, by seat; `good`: the first seat's shots that went well; `bad`: one that did not, or a lamp it lost; `tipped`: a live shell it tipped out. `own`: the shell of its own for the next one; `leech`: it hangs there; `risks`: it fires at itself only when it is no likelier than this to be live; `takes`: whether it takes a dare, by the chance that the next shell is live. */
+export interface Watch { more: readonly number[]; good(s: Omit<GoodShot, 'streak'>): void; bad(): void; tipped(s: Omit<GoodShot, 'streak'>): void; used?(by: number, u: Used): void; own?(): Special | null; leech?: boolean; risks?: number; takes?(d: Dare, live: number): boolean }
 
 /** After an echo a hit costs two lamps: at oneself only when it is this unlikely to be live. */
 const AFTER_ECHO = 0.2;
@@ -30,7 +30,7 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
   let [dare, asked]: [Dare | null, boolean] = [null, false];
   while (t.seats.every(alive)) {
     if (t.shells.length === 0) {
-      deal(t, rng, watch && [watch.more[0]! + (t.loads === 0 ? watch.first ?? 0 : 0), watch.more[1]!]);
+      deal(t, rng, watch && watch.more);
       if (t.rules.masks[0] === 'fingers') steal(t, rng);
       t.own = watch?.own?.() ?? null;
       loadGun(t, rng);
@@ -62,7 +62,7 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
       const { again, kind, lost, out: wins } = shot;
       if (watch && up === 0) {
         const at = act.at === 0 ? 'self' : 'other';
-        if ((kind === 'live') === (at === 'other')) watch.good({ at, good: at === 'other' ? live : 1 - live, spent: t.spent.length, used: t.paid, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins, gold: shot.sort === 'gold', dare });
+        if ((kind === 'live') === (at === 'other')) watch.good({ at, good: at === 'other' ? live : 1 - live, spent: t.spent.length, used: t.paid, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins, gold: shot.sort === 'gold', echoed: shot.echoed, dare });
         else watch.bad();
       } else if (act.at === 0 && lost > 0) watch?.bad();
       if (up === 0 && watch?.leech) leeches(t, shot, up, act.at);
@@ -80,7 +80,7 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
     watch?.used?.(up, used);
     learns(used, up, minds);
     if (used.kind === 'tea') {
-      if (watch && up === 0 && t.shells[0]!.kind === 'live') watch.tipped({ at: 'other', good: chance(mine.mind), spent: t.spent.length, used: t.paid, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins: false, gold: false, dare });
+      if (watch && up === 0 && t.shells[0]!.kind === 'live') watch.tipped({ at: 'other', good: chance(mine.mind), spent: t.spent.length, used: t.paid, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins: false, gold: false, echoed: false, dare });
       out(false);
     }
     if (used.kind === 'remedy' && up === 0 && used.lamps < 0) watch?.bad();

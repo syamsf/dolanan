@@ -21,8 +21,8 @@ export const COUNTS: Record<Sort, ShellKind> = { gold: 'live', salt: 'live', hon
 export interface Shell { id: number; kind: ShellKind; turned: boolean; spare: number | null; sort: Sort | null }
 /** `tied`: misses the next turn; `freed`: has just missed one. `dark`: the last lamp is out, nothing lights one again, and the next live shell ends it. `umbrella`: the next lamp they would lose stays lit; `lighter`: their matches light two. `trap`: under a cloth, a secret of theirs; `doll`: it waits; `blind`: chili, nothing is known until the next load. */
 export interface Seat { slot: number; lamps: number; max: number; items: Thing[]; tied: 'tied' | 'freed' | null; dark: boolean; umbrella: boolean; lighter: boolean; trap: TrapKind | null; doll: boolean; blind: boolean }
-/** What the first seat has in a round besides what the round says; fewer lamps too. `first`: so many things more at the first load. */
-export interface More { lamps?: number; first?: number; things?: readonly ItemKind[]; umbrella?: boolean; lighter?: boolean }
+/** What the first seat has in a round besides what the round says; fewer lamps too. */
+export interface More { lamps?: number; things?: readonly ItemKind[]; umbrella?: boolean; lighter?: boolean }
 export type Round = 1 | 2 | 3;
 export interface Told { live: number; blank: number }
 /** A mask that Dalang puts on is one rule for a round. Fog: only how many shells there are is told. Wind: no lamp can be lit. Fingers: he takes one of the player's things at each load. Haste: a turn has a clock. Thunder: the first live shell of a load takes one lamp more. Word: he begins every load. Quiet: one thing a turn. */
@@ -347,7 +347,10 @@ function chamber(t: Table): Shell {
 export const takes = (t: Pick<Table, 'sawn' | 'thunder'> & Partial<Pick<Table, 'echo'>>, shell: Pick<Shell, 'sort' | 'turned'> | null = null): number =>
   (1 + (shell && sortOf(shell) === 'gold' ? 1 : 0) + (t.sawn ? 1 : 0) + (t.thunder ? 1 : 0)) * (t.echo ? 2 : 1);
 
-/** The shell stays in the gun until eject(). `rng`: what salt takes. */
+/** Who fires after a blank of `by` at `at`. */
+const nextIs = (t: Table, by: number, at: number): number => (by === at || foeOf(t, by).tied === 'tied' ? by : foeOf(t, by).slot);
+
+/** The shell stays in the gun until eject(). An echo waits only for the first seat: with the other one it is gone. `rng`: what salt takes. */
 export function shoot(t: Table, by: number, at: number, rng: Rng): Shot {
   const shell = chamber(t);
   const { kind } = shell;
@@ -355,7 +358,7 @@ export function shoot(t: Table, by: number, at: number, rng: Rng): Shot {
   const echoed = t.echo;
   const n = takes(t, shell);
   const twice = echoed ? 2 : 1;
-  t.echo = sort === 'echo';
+  t.echo = sort === 'echo' && nextIs(t, by, at) === t.seats[0]!.slot;
   const hit = seatOf(t, at);
   const shot: Shot = { kind, sort, echoed, items: [], lit: 0, lost: 0, out: false, saved: false, again: kind === 'blank' && by === at };
   if (sort === 'salt') return { ...shot, items: loses(t, hit, twice, rng) };

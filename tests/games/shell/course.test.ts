@@ -3,7 +3,7 @@ import { createRng } from '../../../src/core/rng.ts';
 import { NormalCourse, RunCourse, type Fired } from '../../../src/games/shell/course.ts';
 import { NORMAL } from '../../../src/games/shell/rules.ts';
 
-const FIRED: Fired = { at: 'other', good: 0.5, first: false, wins: false, spent: 1, used: 0, lastLamp: false, gold: false, dare: null };
+const FIRED: Fired = { at: 'other', good: 0.5, first: false, wins: false, spent: 1, used: 0, lastLamp: false, gold: false, echoed: false, dare: null };
 
 describe('the normal match', () => {
   it('is three rounds, and the third one decides', () => {

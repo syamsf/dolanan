@@ -290,7 +290,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 
 ### Last Shell
 
-You need app 1.11 or later, and 1.15 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
+You need app 1.11 or later, and 1.16 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
   knows the order. Remember what has been shot; on Easy the screen counts what is left.
@@ -366,7 +366,7 @@ knows where it is.
 | Gold | live | Puts out two lamps. At Dalang a good shot counts three times |
 | Salt | live | Takes a thing instead of a lamp. Whoever was not hit gets it |
 | Honey | blank | Lights a lamp of whoever it hits |
-| Echo | blank | The next shell that is fired counts twice, whoever fires it |
+| Echo | blank | If you fire the next shell too, it counts twice, and a good shot scores double. If Dalang fires it, the echo is gone |
 
 The coin makes any of them an ordinary one.
 
@@ -382,8 +382,8 @@ with one lamp less. It cannot be sold, and he offers no other.
 | Black charm | What it does |
 | --- | --- |
 | Gerhana (eclipse) | Multiplies every good shot by three |
-| Sumur (well) | Three things more at the start of every round |
-| Lintah (leech) | A live shot at Dalang lights one of your lamps |
+| Sumur (well) | Four things more at every load |
+| Lintah (leech) | A live shot at Dalang lights two of your lamps, also more than you began with, up to five |
 
 Besides the nine things of the match there are twelve more:
 

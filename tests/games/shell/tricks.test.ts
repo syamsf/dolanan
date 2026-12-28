@@ -82,15 +82,20 @@ describe('the leech', () => {
     const [by, at] = [o.by ?? 0, o.at ?? 2];
     return [leeches(t, shoot(t, by, at, createRng(1)), by, at), t.seats[0]!.lamps];
   };
-  it('lights one lamp for a live shot at the other one, also with salt, and never more than one', () => {
-    expect([lit({}), lit({ shell: { sort: 'salt' } }), lit({ shell: { sort: 'gold' }, echo: true }), lit({ lamps: 1 })]).toEqual([[1, 3], [1, 3], [1, 3], [1, 2]]);
+  it('lights two lamps for a live shot at the other one, also with salt, and never more than two', () => {
+    expect([lit({}), lit({ shell: { sort: 'salt' } }), lit({ shell: { sort: 'gold' }, echo: true }), lit({ lamps: 1 })]).toEqual([[2, 4], [2, 4], [2, 4], [2, 3]]);
   });
   it('nor in the wind', () => {
     const t = table({ shells: shells(L!), me: { lamps: 2 }, rules: { masks: ['wind'] } });
     expect([leeches(t, shoot(t, 0, 2, createRng(1)), 0, 2), t.seats[0]!.lamps]).toEqual([0, 2]);
   });
-  it('not with all of them lit, nor for a blank, nor for a shot at oneself', () => {
-    expect([lit({ lamps: 4 }), lit({ shell: { kind: B } }), lit({ at: 0 })]).toEqual([[0, 4], [0, 2], [0, 1]]);
+  it('also more than there were at the start, up to five, and then there is room for them', () => {
+    expect([lit({ lamps: 4 }), lit({ lamps: 5 })]).toEqual([[1, 5], [0, 5]]);
+    const t = table({ shells: shells(L!, L!), me: { lamps: 1, max: 1 } });
+    expect([leeches(t, shoot(t, 0, 2, createRng(1)), 0, 2), t.seats[0]!.lamps, t.seats[0]!.max]).toEqual([2, 3, 3]);
+  });
+  it('not for a blank, nor for a shot at oneself', () => {
+    expect([lit({ shell: { kind: B } }), lit({ at: 0 })]).toEqual([[0, 2], [0, 1]]);
   });
 });
 

@@ -23,8 +23,9 @@ export interface Run {
 
 /** For each thing that is left at the end of a round. */
 const SAVED = 5;
-/** Things more at the first load of a round, out of the well. */
-const WELL = 3;
+/** Things more at each load: out of the well, and in the basket. */
+export const WELL = 4;
+const BASKET = 1;
 /** How often Dalang holds out a black charm. */
 const TEMPTS = 0.4;
 const LAMPS = [2, 4] as const;
@@ -79,9 +80,11 @@ export function nextRound(r: Run, rng: Rng): { rules: RoundRules; more: Required
   const lamps = from(LAMPS, rng);
   return {
     rules: { lamps: isDawn(r) ? LAMPS[1] : lamps, given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, masks: r.round === 3 ? r.masks : [], wants: r.wants, keep: true, gold: r.night > 1 || r.round > 1 },
-    more: { lamps: (lamp ? 1 : 0) - r.debt, first: has(r, 'sumur') ? WELL : 0, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
+    more: { lamps: (lamp ? 1 : 0) - r.debt, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
   };
 }
+
+export const moreThings = (r: Run): number => (has(r, 'sumur') ? WELL : 0) + (has(r, 'keranjang') ? BASKET : 0);
 
 /** A shot that went well: one more in the row, and what it is worth. It comes to the pot with scored(). */
 export const wentWell = (r: Run, s: Omit<GoodShot, 'streak'>): Count => countShot({ ...s, streak: ++r.streak }, r.charms);

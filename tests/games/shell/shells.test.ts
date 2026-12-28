@@ -139,7 +139,12 @@ describe('an echo', () => {
     const t = table({ shells: [shell(B), shell('echo')], over: { echo: true } });
     expect([fire(t, 0, 2), t.echo]).toMatchObject([{ echoed: true, lost: 0, lit: 0, items: [] }, false]);
     t.echo = true;
-    expect([fire(t, 0, 2), t.echo]).toMatchObject([{ echoed: true, sort: 'echo' }, true]);
+    expect([fire(t, 0, 0), t.echo]).toMatchObject([{ echoed: true, sort: 'echo' }, true]);
+  });
+  it.each([[0, 0, null, true], [0, 2, null, false], [0, 2, 'tied', true], [2, 0, null, true], [2, 2, null, false], [2, 0, 'tied', false]] as const)('is only for the player: slot %i at %i, the other one %s: %s', (by, at, tied, on) => {
+    const t = table({ shells: [shell('echo'), shell(L)], ...(by === 0 ? { him: { tied } } : { me: { tied } }) });
+    fire(t, by, at);
+    expect(t.echo).toBe(on);
   });
   it('ends with the round', () => {
     const t = table({ shells: [shell(B)], over: { echo: true, own: 'salt' } });

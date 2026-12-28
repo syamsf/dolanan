@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import { BLACK, HOOKS, type CharmId } from '../../../src/games/shell/charms.ts';
 import { ITEMS, newTable, shoot, startRound, type RoundRules } from '../../../src/games/shell/rules.ts';
-import { accept, endRound, goOn, missed, newRun, nextOwn, nextRound, tempts, roundCount, wentWell, type Run } from '../../../src/games/shell/run.ts';
+import { accept, endRound, goOn, missed, moreThings, newRun, nextOwn, nextRound, roundCount, type Run, tempts, wentWell } from '../../../src/games/shell/run.ts';
 
 const start = (seed = 1): Run => newRun(createRng(seed));
 const wears = (r: Run, ...ids: CharmId[]): Run => { r.charms = ids.map((id) => ({ id, grown: 0 })); return r; };
@@ -14,7 +14,7 @@ function night(r: Run, left = 0, seed = 5): void {
     end = endRound(r, roundCount(r, 0), { left, saved: false });
   }
 }
-const SHOT = { at: 'other', good: 1, spent: 0, used: 0, lastLamp: false, first: false, wins: false, gold: false, dare: null } as const;
+const SHOT = { at: 'other', good: 1, spent: 0, used: 0, lastLamp: false, first: false, wins: false, gold: false, echoed: false, dare: null } as const;
 
 describe('a round', () => {
   it('has 2 to 4 lamps, 1 to 5 of all things a load, and nothing given', () => {
@@ -86,11 +86,13 @@ describe('a bad bargain', () => {
     }
     expect(r.debt).toBe(1);
   });
-  it('the well gives three things more, at the first load of a round', () => {
+  it('the well gives four things more at every load, and the basket one', () => {
     const r = start();
-    expect(nextRound(r, createRng(1)).more.first).toBe(0);
+    expect(moreThings(r)).toBe(0);
     accept(r, 'sumur');
-    expect(nextRound(r, createRng(1)).more.first).toBe(3);
+    expect(moreThings(r)).toBe(4);
+    wears(r, 'sumur', 'keranjang');
+    expect(moreThings(r)).toBe(5);
   });
 });
 

@@ -7,7 +7,7 @@ export type CostId = 'lostRound' | 'teas' | 'matchesUsed';
 /** What gives points when a round of a run was won. */
 export type GainId = 'roundWon' | 'lampsLit' | 'doubled';
 /** What a shot is worth besides the charms, and before them. */
-export type BonusId = 'goldBonus' | 'dareBonus';
+export type BonusId = 'goldBonus' | 'echoBonus' | 'dareBonus';
 export interface Step extends Does { charm: CharmId | CostId | GainId | BonusId }
 export interface Count { base: number; mul: number; steps: Step[]; total: number }
 export interface GoodShot {
@@ -28,6 +28,8 @@ export interface GoodShot {
   wins: boolean;
   /** with a gold shell */
   gold: boolean;
+  /** the shell after an echo */
+  echoed: boolean;
   /** the dare that was taken and is still kept */
   dare: Dare | null;
 }
@@ -37,6 +39,7 @@ export const START = 1000;
 const COST: Record<CostId, number> = { lostRound: 60, teas: 7, matchesUsed: 3 };
 const BASE = 50;
 const GOLD = 3;
+const ECHO = 2;
 const DARED: Record<Dare, number> = { self: 3, bare: 2 };
 const ROUND_WON = 200;
 const LAMP_LIT = 100;
@@ -59,11 +62,12 @@ const upTo = (c: Count, steps: number): { points: number; mul: number } => {
   return { points, mul };
 };
 
-/** What a shot that went well is worth: 50 times how daring it was, then gold and a dare, then the charms from left to right. */
+/** What a shot that went well is worth: 50 times how daring it was, then gold, an echo and a dare, then the charms from left to right. */
 export const countShot = (s: GoodShot, charms: readonly Charm[]): Count => counted(BASE, daring(s.good), [...bonus(s), ...effects(s, charms)]);
-function bonus({ at, gold, dare }: GoodShot): Step[] {
+function bonus({ at, gold, echoed, dare }: GoodShot): Step[] {
   return [
     ...(gold && at === 'other' ? [{ charm: 'goldBonus', times: GOLD } as const] : []),
+    ...(echoed ? [{ charm: 'echoBonus', times: ECHO } as const] : []),
     ...(dare === 'bare' || (dare === 'self' && at === 'self') ? [{ charm: 'dareBonus', times: DARED[dare] } as const] : []),
   ];
 }

@@ -572,7 +572,7 @@ export class ShellScene implements OwnScene {
       case 'leech': case 'well': {
         const at = this.rack.hop(e.name === 'leech' ? 'lintah' : 'sumur');
         if (at) this.air.sparks(at, 7, 0.5, '#ffd76a');
-        if (e.name === 'leech') this.air.sparks(lampPlace(0, this.last!.seats[0]!.lamps - 1).add(v3(0, 0.07, 0)), 12, 0.7, '#ffd36a');
+        for (let n = 0; e.name === 'leech' && n < d.lit; n++) this.air.sparks(lampPlace(0, this.last!.seats[0]!.lamps - 1 - n).add(v3(0, 0.07, 0)), 12, 0.7, '#ffd36a');
         return;
       }
       case 'piece': return this.cloth.comes(d.n);

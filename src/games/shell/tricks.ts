@@ -29,8 +29,17 @@ export function mirrors(t: Table, shot: Shot, by: number, at: number): boolean {
 /** What it threw back is there: a lamp of the one who fired. */
 export const returns = (t: Table, by: number): { lost: number; out: boolean; saved: boolean } => putOut(t, seatOf(t, by), 1);
 
-/** The black leech of whoever fired: a live shot at the other one lights one of their lamps. How many it lit. */
-export const leeches = (t: Table, shot: Shot, by: number, at: number): number => (shot.kind === 'live' && by !== at && !windy(t) ? light(seatOf(t, by), 1) : 0);
+/** The leech lights so many, and until there are so many, also more than there were at the start. */
+const DRINKS = { lamps: 2, most: 5 } as const;
+/** How many lamps the black leech of whoever fired would light: it drinks from a live shot at the other one. */
+export const thirsty = (t: Table, shot: Pick<Shot, 'kind'>, by: number, at: number): number => (shot.kind === 'live' && by !== at && !windy(t) ? Math.max(0, Math.min(DRINKS.lamps, DRINKS.most - seatOf(t, by).lamps)) : 0);
+/** It lights them. How many. */
+export function leeches(t: Table, shot: Pick<Shot, 'kind'>, by: number, at: number): number {
+  const s = seatOf(t, by);
+  const n = thirsty(t, shot, by, at);
+  s.max = Math.max(s.max, s.lamps + n);
+  return light(s, n);
+}
 
 /** What a doll can do after somebody. The old remedy is not among them: it might kill whoever the doll belongs to, unasked. */
 export const COPIES = ['magnifier', 'matches', 'cuffs', 'oil', 'bag', 'chili', 'card', 'mirror', 'cracker'] as const satisfies readonly Copied[];

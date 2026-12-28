@@ -125,7 +125,7 @@ class TableLayoutTest {
         val t = table(null, what = "choose").copy(say = Say("yourTurn"))
         assertNull(stillGoes(t, false))
         assertEquals("Dare: no items", stillGoes(t.copy(dare = Dare("bare", taken = true)), false))
-        assertEquals("Tantangan: tembak diri sendiri dulu Peluru berikutnya berlaku dua kali.", stillGoes(t.copy(dare = Dare("self", taken = true), echo = true), true))
+        assertEquals("Tantangan: tembak diri sendiri dulu Peluru berikutnya berlaku dan bernilai dua kali.", stillGoes(t.copy(dare = Dare("self", taken = true), echo = true), true))
         assertNull("it is only asked", stillGoes(t.copy(dare = Dare("bare")), false))
     }
 

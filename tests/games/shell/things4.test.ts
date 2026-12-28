@@ -74,7 +74,8 @@ describe('each shell, by either at either', () => {
         expect([seat.lamps, fx(all, 'honeyed')]).toEqual([3, [{ slot: at, lit: 1 }]]);
         expect(words).toContain(him ? 'honeyHim' : 'honeyYou');
       }
-      if (sort === 'echo') expect([see(m).echo, fx(all, 'echo'), words.includes('echoOn'), lampsOf(m)]).toEqual([true, [{ on: true }], true, [2, 2]]);
+      const mine = (at === 0); // the next shell is the player's
+      if (sort === 'echo') expect([see(m).echo, fx(all, 'echo'), words.includes('echoOn'), words.includes('echoLost'), lampsOf(m)]).toEqual([mine, [{ on: mine }], mine, !mine, [2, 2]]);
       else expect([see(m).echo, fx(all, 'echo')]).toEqual([false, []]);
     }
   });
@@ -100,7 +101,19 @@ describe('each shell, by either at either', () => {
     const salt = twice('salt');
     expect([kinds(salt.m!).length, salt.includes('saltHim2')]).toEqual([3, true]);
     const blank = twice(B);
-    expect([see(blank.m!).echo, blank.includes('echoLost')]).toEqual([false, true]);
+    expect([see(blank.m!).echo, blank.includes('echoLost'), blank.includes('echoed')]).toEqual([false, true, false]);
+  });
+  it('a good shot after an echo counts double points, also a blank at oneself, and says so', () => {
+    for (const [sort, at] of [[L, 2], [B, 0]] as const) {
+      const m = set({ load: [['echo', sort, B, L]], seats: [{ lamps: 4 }, { lamps: 4 }] });
+      until(m, turnOf(0));
+      fires(m, 0);
+      until(m, free());
+      choose(m, `at:${at}`);
+      const words = said({ m, until: phase('count') });
+      expect(see(m).count!.steps).toEqual([{ charm: 'echoBonus', times: 2 }]);
+      expect([words.includes('echoed'), words.includes('echoLost')]).toEqual([true, false]);
+    }
   });
   it('that it was twice can be read, also before honey, and then what it did', () => {
     for (const sort of ['honey', 'salt', 'gold'] as const) {
@@ -149,14 +162,15 @@ describe('each shell, by either at either', () => {
       expect([lampsOf(m), fx(heard, 'leech'), words.has('leech'), words.has('no_wind')]).toEqual([sort === L ? [2, 2] : [2, 3], [], false, sort === 'honey']);
     }
   });
-  it('a leech gives a lamp for a live shot at him, after the lamps are told, and not when all are lit', () => {
+  it('a leech gives two lamps for a live shot at him, after the lamps are told, up to five', () => {
     const leech = (lamps: number, sort: Look, at: 0 | 2 = 2) => {
       const m = set({ load: [[sort, B, L, B]], things: [[[], ['tea']]], run: { charms: [{ id: 'lintah', grown: 0 }] }, seats: [{ lamps }] });
       until(m, turnOf(0));
       const all = fires(m, at);
-      return [lampsOf(m)[0], fx(all, 'leech').length];
+      return [lampsOf(m)[0], ...fx(all, 'leech').map((e) => e.lit), see(m).say.key];
     };
-    expect([leech(2, L), leech(2, 'salt'), leech(4, L), leech(2, B), leech(3, L, 0)]).toEqual([[3, 1], [3, 1], [4, 0], [2, 0], [2, 0]]);
+    expect([leech(2, L), leech(2, 'salt'), leech(4, L), leech(5, L).slice(0, 2)]).toEqual([[4, 2, 'leech2'], [4, 2, 'leech2'], [5, 1, 'leech'], [5, 'lampsHim']]);
+    expect([leech(2, B), leech(3, L, 0)].map((x) => x[0])).toEqual([2, 2]);
   });
 });
 
@@ -179,13 +193,14 @@ describe('a load', () => {
       expect(gold({ seed, run: { own: ['salt', 'salt'] } }).filter((k) => k === 'salt')).toHaveLength(1);
     }
   });
-  it('the well gives three things more, once a round', () => {
+  it('the well gives four things more, at every load', () => {
     const m = night({ seed: 3, load: [[B, B], [L, B]], run: { charms: [{ id: 'sumur', grown: 0 }] } });
     const heard = until(m, turnOf(0));
-    expect(see(m).dealt[0]!.ids.length - see(m).dealt[1]!.ids.length).toBe(3);
-    expect(fx(heard, 'well')).toHaveLength(1);
-    until(m, (v) => v.load === 2 && v.phase.name === 'drop', 60, () => { if (free()(see(m))) choose(m, 'at:0'); });
-    expect(see(m).dealt[0]!.ids.length).toBe(see(m).dealt[1]!.ids.length);
+    expect(see(m).dealt[0]!.ids.length - see(m).dealt[1]!.ids.length).toBe(4);
+    expect(fx(heard, 'well')).toEqual([{ n: 4 }]);
+    const then = until(m, (v) => v.load === 2 && v.phase.name === 'drop', 60, () => { if (free()(see(m))) choose(m, 'at:0'); });
+    expect(see(m).dealt[0]!.ids.length - see(m).dealt[1]!.ids.length).toBe(4);
+    expect(fx(then, 'well')).toHaveLength(1);
   });
   it('what was seen is known as what it is', () => {
     const m = set({ load: [['honey', B, L, B]], things: [[['magnifier'], []]] });

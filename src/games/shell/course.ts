@@ -4,7 +4,7 @@ import type { Charm } from './charms.ts';
 import type { Rng } from '../../core/rng.ts';
 import { LEVELS, wayOf, type Level, type Way } from './dealer.ts';
 import { NORMAL, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
-import { endRound, goOn, isDawn, has, lose, missed, newRun, nextRound, roundCount, rounds, scored, wentWell, type Run } from './run.ts';
+import { endRound, goOn, isDawn, has, lose, missed, moreThings, newRun, nextRound, roundCount, rounds, scored, wentWell, type Run } from './run.ts';
 import { countRound, countShot, START, type Count, type GoodShot } from './score.ts';
 import type { Key } from './words.ts';
 
@@ -106,7 +106,7 @@ export class RunCourse implements Course {
   get charms(): readonly Charm[] { return this.run.charms; }
   get masks(): readonly MaskId[] { return this.run.masks; }
   get way(): Way { return wayOf(this.level, this.run.night); }
-  get more(): readonly number[] { return [has(this.run, 'keranjang') ? 1 : 0, wayOf(this.level, this.run.night).more]; }
+  get more(): readonly number[] { return [moreThings(this.run), wayOf(this.level, this.run.night).more]; }
 
   begin(): Begin {
     const { round, night, masks: [m, o], wants } = this.run;
