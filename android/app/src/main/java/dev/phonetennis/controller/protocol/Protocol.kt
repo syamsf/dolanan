@@ -182,14 +182,31 @@ data class Say(val key: String, val parts: Map<String, JsonPrimitive> = emptyMap
 @Serializable
 data class Known(val place: Int, val kind: String)
 
+/** For sale: [kind] is charm, item or lamp, and [what] it is. [price] 0: a gift. [no]: the key of why it cannot be bought now. */
+@Serializable
+data class Good(val id: Int, val kind: String, val what: String, val price: Int, val sold: Boolean, val no: String? = null)
+
+/** A charm of one's own, and what it would bring. */
+@Serializable
+data class Own(val what: String, val sell: Int)
+
+/** At the stall: one's [points], what is for sale, what other things cost ([fresh]), and one's own charms from left to right. */
+@Serializable
+data class Stall(val points: Int, val fresh: Int, val goods: List<Good>, val own: List<Own>)
+
+/** A night is won: home with so many [points], or on? */
+@Serializable
+data class Ask(val night: Int, val points: Int)
+
 /**
- * What the phone shows in a game at a table: [do] is choose, take, move or watch. [lamps]: lit and all, of each player, one's own first. [aims]: the
+ * What the phone shows in a game at a table: [do] is choose, take, move, watch, stall or ask. [clock]: seconds until the gun goes off at oneself. [lamps]: lit and all, of each player, one's own first. [aims]: the
  * slots that may be shot at, oneself last. [others]: what a glove may take, and for how many more seconds, [left]. [full]: how many things one has, and may have.
  */
 @Serializable
 data class Table(
     val `do`: String, val lamps: List<List<Int>>, val items: List<Item>, val aims: List<Int>, val move: Move? = null, val say: Say? = null,
     val others: List<Item> = emptyList(), val left: Int? = null, val known: List<Known> = emptyList(), val full: List<Int>? = null,
+    val clock: Int? = null, val stall: Stall? = null, val ask: Ask? = null,
 )
 
 // server/host -> phone

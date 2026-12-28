@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Tongue, tell } from '../../../src/core/lang.ts';
 import { endingView } from '../../../src/core/ui.ts';
 import { shellRules } from '../../../src/games/shell/index.ts';
-import { WORDS } from '../../../src/games/shell/words.ts';
+import { MatchSession } from '../../../src/core/session.ts';
+import { PHONE_KEYS, WORDS } from '../../../src/games/shell/words.ts';
 import { page, type Box } from './page.ts';
 import { choose, phase, see, turnOf, until, whole } from './play.ts';
 
@@ -25,6 +26,18 @@ it('the end is told as sentences, in no language yet: who won, and with how much
   expect(ended(2).view.ending).toEqual({ title: { key: 'winMatch' }, lines: [{ key: 'keptPoints', parts: { n: 1000 } }] });
   expect(ended(0).view.ending).toEqual({ title: { key: 'loseMatch' }, lines: [{ key: 'lostPoints' }] });
   expect(shellRules.words).toBe(WORDS);
+});
+
+it('the phone is told who won and with how much, in one sentence, and does not ask how it was: nothing would keep the answer', () => {
+  const told = (at: 0 | 2) => {
+    const s = new MatchSession(shellRules, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 }, { 0: 'Ann' });
+    Object.assign(s, { current: ended(at).view });
+    return s.phoneState(0);
+  };
+  expect(told(2)).toMatchObject({ screen: 'results', table: { do: 'watch', items: [], aims: [], say: { key: 'endWin', parts: { n: 1000 } } } });
+  expect(told(0)).toMatchObject({ screen: 'results', table: { say: { key: 'endLose' } } });
+  expect(told(2)).not.toHaveProperty('ask');
+  for (const k of ['endWin', 'endLose', 'endHome'] as const) expect(PHONE_KEYS).toContain(k);
 });
 
 it('the screen puts them into its own language, also after a switch, which is kept', () => {

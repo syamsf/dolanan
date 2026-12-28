@@ -36,13 +36,28 @@ class TableLayoutTest {
         }
     }
 
+    @Test fun `the stall is whole on the screen, with room for a finger on everything`() {
+        for ((w, h) in screens) for (goods in 2..5) for (own in 0..5) {
+            val at = "$goods for sale and $own charms on $w x $h"
+            val l = stallLayout(own, w, h)
+            assertTrue("$at: a good is ${l.goodWide} x ${l.goodHigh}", l.goodWide >= 48f && l.goodHigh >= 48f)
+            if (own > 0) assertTrue("$at: a charm is ${l.ownHigh} high", l.ownHigh >= 48f)
+            assertTrue("$at: 5 beside each other", 5 * l.goodWide + 4 * l.gap + 2 * l.edge <= w + 0.01f)
+            assertTrue("$at: ${l.high} high", l.high <= h + 0.01f)
+            assertTrue("$at: room for what a thing does and its button: ${l.foot}", l.foot >= 140f)
+            assertTrue("$at: Buy and Back to the table are apart", l.apart >= 12f)
+            assertTrue("$at: buttons", StallLayout.BUTTON >= 48f)
+        }
+    }
+
     private val words = Json.parseToJsonElement(File(System.getProperty("fixtures"), "table-words.json").readText()).jsonObject.keys
 
     @Test fun `every thing the laptop knows has an icon`() {
-        val kinds = words.filter { "${it}_" in words }
-        assertEquals(9, kinds.size)
-        for (kind in kinds) assertTrue(kind, kind in ICONS)
-        assertEquals(kinds.size, kinds.map { ICONS.getValue(it) }.distinct().size)
+        val kinds = words.filter { "${it}_" in words && it != "lampGood" }
+        assertEquals(9 + 15, kinds.size)
+        val icon = { kind: String -> ICONS[kind] ?: CHARM_ICONS[kind] }
+        for (kind in kinds) assertTrue(kind, icon(kind) != null)
+        assertEquals(kinds.size, kinds.map { icon(it) }.distinct().size)
     }
 
     @Test fun `every movement has a picture`() {

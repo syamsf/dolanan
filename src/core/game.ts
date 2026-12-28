@@ -153,6 +153,8 @@ export interface GameView {
   title?: string;
   /** What the results screen says in a game with `words`, instead of all that: each screen puts it into its own language. */
   ending?: { title: Say; lines: Say[] };
+  /** ... and what the phone of a player at a table says then, in one sentence. */
+  farewell?: Say;
   /** How far a single player got, for their best so far. */
   progress?: { done: number; of: number };
   /** What a run came to, once it is over: the most of each is kept, for each level. */

@@ -21,7 +21,9 @@ private val ANSWERS = listOf("easy", "right", "hard")
 fun ResultsScreen(state: ToPhone.State, onFelt: (String) -> Unit) {
     var answer by rememberSaveable { mutableStateOf<String?>(null) }
     Screen {
-        Text(state.score, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
+        // A table says who won, and not only a number.
+        val said = state.table?.say?.let { tell(it.key, it.parts, LocalIndonesian.current) }
+        Text(said ?: state.score, style = if (said == null) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
         if (state.ask == true) {
             Text(word(if (answer == null) "howWasIt" else "thanks"), style = MaterialTheme.typography.titleLarge)
             for (value in ANSWERS) {

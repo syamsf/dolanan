@@ -297,6 +297,18 @@ describe('an app too old to throw with', () => {
     expect(read(mayStart(lobby('c1', '1.8'), { two: true, sword: true }, null))).toEqual({ ok: true });
     expect(read(mayStart(lobby('kb-0'), { two: true, sword: true }, null))).toEqual({ ok: true });
   });
+  it('needs 1.12 for a run, and 1.11 is enough for the rest of that sport', () => {
+    const game = { table: {}, special: { title: 'Play', off: 'Three rounds', on: 'Last round only', more: 'Challenge', solo: true } } as never;
+    const l = lobby('c1', '1.11');
+    expect(mayStart(l, game, null)).toEqual({ ok: true });
+    l.special = true;
+    expect(mayStart(l, game, null)).toEqual({ ok: true });
+    l.special = 'more';
+    expect(read(mayStart(l, game, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.12 or later) for this one' });
+    const m = lobby('c1', '1.12');
+    m.special = 'more';
+    expect(mayStart(m, game, null)).toEqual({ ok: true });
+  });
   it('needs the newest for a table, and 1.11 is later than 1.9', () => {
     const table = shellRules.table;
     for (const app of ['1.8', '1.9', '1.9.9', '1.10']) expect(read(mayStart(lobby('c1', app), { table }, null)), app).toEqual({ ok: false, reason: 'Ann needs the new app (1.11 or later) for this one' });

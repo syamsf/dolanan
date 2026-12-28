@@ -133,6 +133,23 @@ class ProtocolFixturesTest {
     }
 
     @Test
+    fun aStallAQuestionAndAClockAreRead() {
+        val stall = state("state of a table, stall").table!!.stall!!
+        assertEquals(430, stall.points)
+        assertEquals(100, stall.fresh)
+        assertEquals(Good(3, "charm", "kendang", 250, sold = false), stall.goods[0])
+        assertEquals("no_points", stall.goods[2].no)
+        assertEquals(listOf(Own("gong", 150), Own("cermin", 175)), stall.own)
+        assertEquals(Ask(2, 1800), state("state of a table, ask").table!!.ask)
+        val clock = state("state of a table, clock").table!!
+        assertEquals(7, clock.clock)
+        assertNull(clock.stall)
+        val over = state("state of a table, over")
+        assertEquals("results", over.screen)
+        assertEquals("endHome", over.table!!.say!!.key)
+    }
+
+    @Test
     fun malformedAndUnknownRejected() {
         assertNull(decodeToPhone("nope"))
         assertNull(decodeToPhone("""{"type":"bogus"}"""))

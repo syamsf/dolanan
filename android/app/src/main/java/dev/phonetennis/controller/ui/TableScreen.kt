@@ -51,12 +51,12 @@ import dev.phonetennis.controller.protocol.ToPhone
 import kotlinx.coroutines.delay
 
 internal val Deep = Color(0xFF1D1648)
-private val Lit = Color(0xFF33245F)
-private val Raised = Color(0xFF4A3A86)
+internal val Lit = Color(0xFF33245F)
+internal val Raised = Color(0xFF4A3A86)
 internal val Cloth = Color(0xFFFFCF7A)
 internal val OnCloth = Color(0xFF2A1238)
 internal val Cream = Color(0xFFFBF3E4)
-private val Faint = Color(0xFFC3B8E4)
+internal val Faint = Color(0xFFC3B8E4)
 private val Flame = Color(0xFFFFB340)
 internal val AtOther = Color(0xFFC9382B)
 private val AtSelf = Color(0xFF2F5FC4)
@@ -74,12 +74,14 @@ internal val ICONS = mapOf(
     "glove" to "M8.500 21v-4L4 12.500l1.800-1.800 2.700 2.300V5.500h2.700V11V3.500h2.700V11V5h2.700v7V8H19v8l-2 5z",
     "remedy" to "M10 3h4v4.500l3.500 4V21h-11v-9.500l3.500-4zM6.500 14h11M10 17.500h4",
 )
-private const val UNKNOWN = "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"
+internal const val UNKNOWN = "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"
 /** The movements it has a picture of. */
 internal val JOBS = setOf("saw", "pump", "magnifier", "tea", "matches", "flame", "cuffs", "coin", "card", "glove", "remedy")
 private const val TELL_MS = 2500L
+/** So many seconds are not many any more. */
+private const val LATE = 5
 
-/** For a game at a table: in your turn your things and the trigger, then the movement to make, and else nothing to do. */
+/** For a game at a table: in your turn your things and the trigger, then the movement to make; between rounds the stall; and else nothing to do. */
 @Composable
 fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
     val indonesian by vm.indonesian.collectAsState()
@@ -90,9 +92,11 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
     fun choose(what: String) = vm.session.send(PhoneMsg.Choose(what))
     val move = table.move.takeIf { table.`do` == "move" }
     val choosing = move == null && (table.`do` == "choose" || table.`do` == "take")
-    val watching = move == null && !choosing
+    val stall = table.stall.takeIf { table.`do` == "stall" }
+    val ask = table.ask.takeIf { table.`do` == "ask" }
+    val watching = move == null && !choosing && stall == null && ask == null
     val say = when {
-        leaving -> word("leave")
+        leaving -> word("leaveAsk")
         state.screen == "paused" -> word("paused")
         else -> table.say?.let { tell(it.key, it.parts, indonesian) }
     }
@@ -109,7 +113,8 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
     val back = if (move != null) Cloth else if (watching) Deep else Lit
     BoxWithConstraints(Modifier.fillMaxSize().background(back)) {
         val things = if (table.`do` == "take") table.others else table.items
-        val l = tableLayout(things.size, maxWidth.value, maxHeight.value)
+        val (wide, high) = maxWidth.value to maxHeight.value
+        val l = tableLayout(things.size, wide, high)
         Column(
             Modifier.fillMaxSize()
                 .then(if (watching) Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { choose("skip") } else Modifier)
@@ -118,11 +123,11 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
             verticalArrangement = Arrangement.spacedBy(l.gap.dp),
         ) {
             val ink = if (move != null) OnCloth else Cream
-            Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (stall == null && ask == null) Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 table.lamps.forEachIndexed { i, (lit, of) -> Lamps(word(if (i == 0) "you" else "dalang"), lit, of, ink) }
             }
             // Not while the phone is moved about: a palm is all over the screen, and others may see it.
-            if (move == null) Seen(table, ::word)
+            if (move == null && stall == null && ask == null) Seen(table, ::word)
             when {
                 move != null -> {
                     val touch = byFinger(move, touchOnly, vm.canAim)
@@ -133,6 +138,8 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
                     val what = if (leaving || state.screen == "paused") say else tell("do_${move.job}${if (touch) "_touch" else ""}", emptyMap(), indonesian) ?: say
                     Moving(move, what, touch, left, vm.strip)
                 }
+                stall != null -> AtStall(stall, stallLayout(stall.own.size, wide, high), say, numbered(indonesian), ::choose)
+                ask != null -> HomeOrOn(ask, say, numbered(indonesian), ::choose)
                 watching -> Fitted(say ?: word("watch"), MaterialTheme.typography.headlineMedium, Faint, Modifier.weight(1f).fillMaxWidth())
                 else -> Choosing(table, things, l, say, ::word, ::choose)
             }
@@ -164,6 +171,7 @@ private fun Seen(table: Table, word: (String) -> String) {
     Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         for (kind in shellRow(table.known)) Shell(kind, kind?.let { word("k_$it") }, Modifier.size(18.dp, TableLayout.LINE.dp))
         Box(Modifier.weight(1f))
+        table.clock?.let { Fitted("$it", MaterialTheme.typography.titleLarge, if (it <= LATE) OnCloth else Warn, Modifier.width(48.dp).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if (it <= LATE) Warn else Deep)) }
         table.full?.let { (n, of) -> Fitted("$n/$of", MaterialTheme.typography.titleMedium, if (n >= of) Warn else Faint, Modifier.width(72.dp).fillMaxHeight(), Alignment.CenterEnd) }
     }
 }
@@ -204,7 +212,10 @@ private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: Stri
     }
     if (open != null) {
         Column(Modifier.fillMaxWidth().height(l.foot.dp), Arrangement.spacedBy(l.gap.dp)) {
-            Fitted(word(open.kind), MaterialTheme.typography.headlineMedium, Cloth, Modifier.fillMaxWidth().height(32.dp))
+            Row(Modifier.fillMaxWidth().height(32.dp), Arrangement.spacedBy(8.dp)) {
+                Fitted(word(open.kind), MaterialTheme.typography.headlineMedium, Cloth, Modifier.weight(1f).fillMaxHeight())
+                if (take) table.left?.let { Fitted("$it", MaterialTheme.typography.headlineMedium, Warn, Modifier.width(48.dp).fillMaxHeight()) } // it still runs
+            }
             Fitted(word(open.no ?: "${open.kind}_"), MaterialTheme.typography.headlineSmall, Cream, Modifier.fillMaxWidth().weight(1f))
             Row(Modifier.fillMaxWidth().height(60.dp), Arrangement.spacedBy(l.gap.dp)) {
                 Wide(word("cancel"), Raised, Cream) {

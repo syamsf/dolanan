@@ -48,6 +48,34 @@ fun tableLayout(count: Int, wide: Float, high: Float): TableLayout {
     )
 }
 
+/** The stall, in dp, from the top: points, what the seller says, what is for sale, one's own charms, what the picked one does with its button, other things and back to the table, the switches. */
+class StallLayout(
+    val edge: Float, val gap: Float, val say: Float, val goodWide: Float, val goodHigh: Float, val ownHigh: Float, val foot: Float,
+    /** Between the button that buys and the one that leaves. */
+    val apart: Float,
+) {
+    val high: Float get() = 2 * edge + POINTS + say + goodHigh + (if (ownHigh > 0) LABEL + ownHigh + 2 * gap else 0f) + foot + apart + BUTTON + TableLayout.SWITCHES + gap * 4
+
+    companion object {
+        const val POINTS = 40f
+        const val BUTTON = 52f
+        /** The line above one's own charms. */
+        const val LABEL = 18f
+    }
+}
+
+fun stallLayout(own: Int, wide: Float, high: Float): StallLayout {
+    val small = high < 700
+    val edge = if (small) 12f else 20f
+    val gap = if (small) 6f else 10f
+    val say = if (small) 40f else 64f
+    val good = if (small) 78f else 104f
+    val charm = if (own == 0) 0f else if (small) 54f else 72f
+    val apart = 2 * gap + 2 // the gaps of the column, and a little more
+    val rest = StallLayout(edge, gap, say, (wide - 2 * edge - 4 * gap) / 5, good, charm, 0f, apart)
+    return StallLayout(edge, gap, say, rest.goodWide, good, charm, high - rest.high, apart)
+}
+
 /** The movement is made on the screen, and not with the phone. */
 fun byFinger(move: Move, touchOnly: Boolean, canAim: Boolean): Boolean = move.touch || touchOnly || !canAim || move.job !in JOBS
 

@@ -36,8 +36,10 @@ export interface Course {
   add(c: Count, of: 'shot' | 'round'): void;
   /** What comes after the round. */
   next(won: boolean): 'round' | 'stall' | 'ask' | 'over';
-  ending(won: boolean): Pick<GameView, 'ending' | 'best'>;
+  ending(won: boolean): Pick<GameView, 'ending' | 'farewell' | 'best'>;
 }
+
+const farewell = (key: 'endWin' | 'endLose' | 'endHome', n: number): Say => (key === 'endLose' ? { key } : { key, parts: { n } });
 
 /** Three rounds, of which the last one decides. `charms`: each shot counts then, for tests. */
 export class NormalCourse implements Course {
@@ -83,8 +85,8 @@ export class NormalCourse implements Course {
     this.round++;
     return 'round';
   }
-  ending(won: boolean): Pick<GameView, 'ending'> {
-    return { ending: { title: { key: won ? 'winMatch' : 'loseMatch' }, lines: [won ? { key: 'keptPoints', parts: { n: this.points } } : { key: 'lostPoints' }] } };
+  ending(won: boolean): Pick<GameView, 'ending' | 'farewell'> {
+    return { farewell: farewell(won ? 'endWin' : 'endLose', this.points), ending: { title: { key: won ? 'winMatch' : 'loseMatch' }, lines: [won ? { key: 'keptPoints', parts: { n: this.points } } : { key: 'lostPoints' }] } };
   }
 }
 
@@ -148,9 +150,10 @@ export class RunCourse implements Course {
     this.night = false;
     goOn(this.run, this.rng);
   }
-  ending(won: boolean): Pick<GameView, 'ending' | 'best'> {
+  ending(won: boolean): Pick<GameView, 'ending' | 'farewell' | 'best'> {
     const { pot, won: nights } = this.run;
     return {
+      farewell: farewell(won ? 'endHome' : 'endLose', pot),
       ending: {
         title: { key: won ? 'homeTitle' : 'loseMatch' },
         lines: [won ? { key: 'keptPoints', parts: { n: pot } } : { key: 'lostPoints' }, ...(nights > 0 ? [{ key: 'nightsWon', parts: { n: nights } }] : [])],

@@ -118,6 +118,9 @@ export const WORDS = {
   loseMatch: ['You lose', 'Kamu kalah'],
   keptPoints: ['You keep {n} points.', 'Kamu membawa pulang {n} poin.'],
   lostPoints: ['All your points are gone.', 'Semua poinmu hilang.'],
+  endWin: ['You win! You keep {n} points.', 'Kamu menang! Kamu membawa pulang {n} poin.'],
+  endLose: ['You lose. All your points are gone.', 'Kamu kalah. Semua poinmu hilang.'],
+  endHome: ['You go home with {n} points.', 'Kamu pulang membawa {n} poin.'],
   again: ['Play again', 'Main lagi'],
   darkYou: ['Your last lamp is out. The next live shell ends it.', 'Lampu terakhirmu padam. Peluru tajam berikutnya mengakhiri semuanya.'],
   darkHim: ['His last lamp is out. The next live shell ends it.', 'Lampu terakhirnya padam. Peluru tajam berikutnya mengakhiri semuanya.'],
@@ -256,7 +259,7 @@ export const PHONE_KEYS: readonly Key[] = [
   'no_wind', 'no_quiet', 'no_points', 'no_hook', 'no_room',
   ...CHARMS.flatMap((k) => [k, `${k}_`] as const), 'lampGood', 'lampGood_', 'itemNext', 'yourCharms', 'pot',
   'stallFirst', 'stallHi1', 'stallHi2', 'stallGift', 'bought1', 'bought2', 'bought3', 'freshened', 'soldBack', 'orderNote',
-  'buy', 'takeIt', 'sell', 'toLeft', 'toRight', 'free', 'sold', 'fresh', 'leave', 'askHome', 'goHome', 'goOnNight', 'winNight',
+  'buy', 'takeIt', 'sell', 'toLeft', 'toRight', 'free', 'sold', 'fresh', 'leave', 'askHome', 'goHome', 'goOnNight', 'winNight', 'stallHint', 'endWin', 'endLose', 'endHome',
   'putBack', 'use', 'cancel', 'atHim', 'atMe', 'hold', 'goOn', 'dalang', 'you', 'touchOnly',
   'inGo',
 ];
