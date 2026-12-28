@@ -6,7 +6,7 @@ import { v3 } from '../../core/vec.ts';
 import type { TableKind, TableState } from '../../shared/protocol.ts';
 import { decide, doubt, DOUBTS, type Mood } from './dealer.ts';
 import { byItself, Move, type Job } from './moves.ts';
-import { chanceLive, eject, loadGun, newTable, sawOff, shoot, shuffle, type Seat, type ShellKind, type Shot, type Table } from './rules.ts';
+import { eject, loadGun, newTable, shoot, shuffle, use, type Seat, type ShellKind, type Shot, type Table } from './rules.ts';
 import { CHARMS, countAt, countSec, countShot, type CharmId, type Count } from './score.ts';
 import type { Key } from './words.ts';
 
@@ -147,6 +147,7 @@ export class ShellMatch implements GameMatch {
 
   constructor(cfg: GameConfig, private readonly own: OwnShells = {}) {
     this.table = newTable(SLOTS);
+    for (const s of this.table.seats) s.lamps = s.max = 3;
     this.humans = new Set<number>(SLOTS.filter((s) => cfg.controllers[s] === 'human'));
     this.show = this.humans.size === 0;
     this.rngs = { load: createRng(cfg.seed), shown: createRng(cfg.seed ^ 0x5bd1e995), toss: createRng(cfg.seed ^ 0x2c1b3c6d) };
@@ -158,6 +159,7 @@ export class ShellMatch implements GameMatch {
   private passed(sec: number): boolean { return this.t >= sec - 1e-9 && this.t - STEP < sec - 1e-9; }
   private lampsOf(slot: number): number { return this.table.seats.find((s) => s.slot === slot)!.lamps; }
   private things(slot: number): Seat['items'] { return this.table.seats.find((s) => s.slot === slot)!.items; }
+  private chance(): number { return this.table.shells.filter((s) => s.kind === 'live').length / this.table.shells.length; }
   /** The others first, themselves last. */
   private aims(slot: number): number[] {
     const there = this.table.seats.filter((s) => s.lamps > 0).map((s) => s.slot);
@@ -344,10 +346,15 @@ export class ShellMatch implements GameMatch {
   private newLoad(): void {
     const { table } = this;
     if (table.seats.some((s) => s.lamps === 0)) for (const s of table.seats) s.lamps = s.max;
-    loadGun(table, this.rngs.load);
-    if (this.own.load) table.shells = this.own.load();
-    const live = table.shells.filter((s) => s === 'live').length;
-    const blank = table.shells.length - live;
+    loadGun(table, createRng(0));
+    // One turn, as in stage 1, until the match knows rounds: five shells, and a saw for the player.
+    const lives = this.rngs.load() < 0.5 ? 2 : 3;
+    const kinds = this.own.load?.() ?? shuffle(Array.from({ length: 5 }, (_, i): ShellKind => (i < lives ? 'live' : 'blank')), this.rngs.load);
+    table.shells = kinds.map((kind) => ({ id: ++table.made, kind, turned: false }));
+    const { items } = table.seats[0]!;
+    if (items.length === 0) items.push({ id: ++table.made, kind: 'saw' });
+    const live = kinds.filter((s) => s === 'live').length;
+    const blank = kinds.length - live;
     this.told = { live, blank };
     // From the numbers, not from the row: nothing of the order can get into it.
     this.shown = shuffle([...Array<ShellKind>(live).fill('live'), ...Array<ShellKind>(blank).fill('blank')], this.rngs.shown);
@@ -389,7 +396,7 @@ export class ShellMatch implements GameMatch {
       if (this.trigger >= TIMES.trigger - 1e-9) this.pointAt(this.up, Number(this.focus!.split(':')[1]));
       return;
     }
-    const chance = chanceLive(this.table);
+    const chance = this.chance();
     const own = this.up === this.table.seats[0]!.slot;
     if (!this.think) {
       const { self, sec, mood } = decide(chance, this.rngs.toss());
@@ -431,8 +438,8 @@ export class ShellMatch implements GameMatch {
       this.buzz(at, 'beat');
     }
     if (!over) return;
-    const good = by === at ? 1 - chanceLive(this.table) : chanceLive(this.table);
-    const heavy = this.table.sawn && this.table.shells[0] === 'live';
+    const good = by === at ? 1 - this.chance() : this.chance();
+    const heavy = this.table.sawn && this.table.shells[0]!.kind === 'live';
     const shot = shoot(this.table, by, at);
     const live = shot.kind === 'live';
     this.shot = shot;
@@ -526,7 +533,7 @@ export class ShellMatch implements GameMatch {
     const { job, k, speed } = move;
     if (what === 'open') {
       this.inGun--;
-      this.fx('open', { by, kind: eject(this.table), speed });
+      this.fx('open', { by, kind: eject(this.table, true).kind, speed });
       return;
     }
     if (what === 'stroke' || job === 'saw') {
@@ -535,7 +542,7 @@ export class ShellMatch implements GameMatch {
     }
     if (what !== 'done') return;
     if (job === 'pump') return this.fx('shut', { by, alone: w.auto !== null });
-    sawOff(this.table, by, w.id!);
+    use(this.table, by, w.id!, new Set(), this.rngs.toss);
     this.short = true;
     this.say = this.tell('sawn');
     this.fx('sawn', { by });
