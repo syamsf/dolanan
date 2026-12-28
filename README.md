@@ -1,10 +1,11 @@
 # Dolanan
 
-Tennis, badminton, bowling, archery and sword duel games that run in the browser on your laptop. Phones are the rackets:
+Tennis, badminton, bowling, archery, sword duel and Last Shell: games that run in the browser on your laptop. Phones are the rackets:
 swing your phone and the player on screen swings. In bowling you swing
 your arm and the ball goes. In archery your finger pulls the string and the phone
 is the bow. Up to four people can play, and the AI fills any empty spot (in bowling and archery you play either against the computer or against each other).
-In the sword duel, one against one, the phone is your sword.
+In the sword duel, one against one, the phone is your sword. In Last Shell you sit at a table with a gun that may be loaded,
+and saw, shoot and pump with the phone.
 
 ## Requirements
 
@@ -30,11 +31,12 @@ Press Start on the title screen to reach the lobby:
 
 - **QR code and room code.** Players join by scanning the code (see Phones below).
 - **How to hold your phone.** Small moving pictures for the chosen game, on a window at least 1180 pixels wide.
-- **Game.** Tennis, Badminton, Bowling, Archery or Sword duel. The court behind the lobby changes with your pick.
+- **Game.** Tennis, Badminton, Bowling, Archery, Sword duel or Last Shell. The court behind the lobby changes with your pick.
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
   Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling and archery have
   Solo and Friends: two to four people, everyone for themselves. The sword duel has Solo and Versus.
+  Last Shell is for one player for now, and has no levels and no length: Esc ends it.
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
@@ -128,10 +130,22 @@ level, which is kept in this browser.
 | Layang | Cuts that turn into others on their way | Turn your sword late |
 | Dalang | The champion: some of everything. After the first fall there are no lines any more, but on Easy | Read the sword |
 
+In Last Shell:
+
+| Key | Action |
+| --- | --- |
+| Arrows or Tab | Go from the saw to the gun, and choose whom to aim at |
+| Space | Pick up the saw. On the gun: hold it to shoot |
+| Space, held or tapped | Saw, and pump the gun |
+| Backspace | Put the saw back |
+| Esc | Back to the lobby |
+
+A key that is held while you leave the window does not shoot.
+
 ## Demo mode
 
 Open the page with `?demo` added to the URL (for example `http://192.168.1.20:5173/?demo`), or
-`?demo=badminton`, `?demo=bowling`, `?demo=archery` or `?demo=sword`, to watch the AI play a match on its own, restarting
+`?demo=badminton`, `?demo=bowling`, `?demo=archery`, `?demo=sword` or `?demo=shell`, to watch the AI play a match on its own, restarting
 after each one. Click once on the page to enable sound.
 
 ## Calibrate
@@ -266,6 +280,24 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
   when the Wi-Fi is usually slow. After about 12 seconds the computer fights for you, until the next round after your sword is heard again.
 - **Back in mid-fight,** for example after a phone call: the fight waits until you have pointed your sword at the other one, 5 seconds at most.
 
+### Last Shell
+
+You need app 1.10 or later. This is a first version: one turn against Dalang, again and again, with one item.
+
+- **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
+  knows the order. Remember what has been shot.
+- **Lamps are lives.** You have three each. A live shell puts one out.
+- **Shoot at Dalang or at yourself.** Hold the button for a moment; a short touch does nothing. A blank at yourself keeps
+  your turn, and anything else ends it.
+- **The saw** makes the next live shot take one lamp more. Pick it up, hold the phone tight and saw to and fro. **Put it back** returns it unused.
+- **After a shot, pump:** pull the phone back, then push it forward.
+- **No movement ever shoots.** Only the button does.
+- **Rather not move, or no room?** Turn on **Touch only** on the phone and slide a finger instead. If a movement
+  does not get on, that is offered by itself.
+- **Points** come for a blank at yourself and a live shell at Dalang. Three charms on the table make them more.
+- **English or Indonesian:** the switch is on the big screen, and the phone has one of its own.
+- **If your phone drops out** the game waits 10 seconds, then the computer plays for you until the phone is back.
+
 ## A second screen
 
 Two rooms, or two people who each want their own picture: open the address that stands under the room code in
@@ -273,7 +305,7 @@ the lobby (`http://192.168.1.20:5173/?room=ABCD`) on another computer or TV in t
 Up to three more screens can join.
 
 - **Each screen has its own code.** Scan the one on the screen you look at. The game then knows where you
-  sit, and shows your side of the court there. All four sports work.
+  sit, and shows your side of the court there. All games work.
 - **One laptop runs the match.** Pick the game and press Start match there. The other screens show the
   match 0.1 to 0.3 s later, and their players are judged by what they saw.
 - **The ball waits.** When someone at another screen has to hit, the ball stands still for a moment on the
@@ -331,7 +363,7 @@ what the phone measured, and the pins before and after. In archery it is every a
 it landed, and how steady the hand was. In the sword duel it is every swing and stab: its line, the guard it met, what came of it and
 how far it pushed, stored after each round. Demo matches are not stored. For now the full motion of a finished game's
 throws, arrows or sword moves is kept too, in the database and in `calibration/`, to fit how a swing becomes a ball and how a hand
-becomes an aim. If the database is off, the match plays as normal
+becomes an aim. Last Shell stores no matches yet, only the movements of sawing and pumping, without a name. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
 Players are told apart by the random ID the phone app makes for itself, not by name, so two phones both
