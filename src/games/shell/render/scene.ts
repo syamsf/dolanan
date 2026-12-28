@@ -7,7 +7,8 @@ import { TIMES, type ShellView } from '../match.ts';
 import { MASKS, type ItemKind, type ShellKind } from '../rules.ts';
 import { CHARMS, type CharmId } from '../charms.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
-import { tongue } from '../../../core/lang.ts';
+import { WORDS } from '../words.ts';
+import { tell, tongue } from '../../../core/lang.ts';
 import { Air } from './air.ts';
 import { charmTag } from './charms.ts';
 import { Cuffs } from './cuffs.ts';
@@ -16,7 +17,9 @@ import { Gun, GUN } from './gun.ts';
 import { HeldGun } from './held.ts';
 import { Loading } from './loading.ts';
 import { Loose, Thing } from './loose.ts';
-import { LYING, MAKE } from './items.ts';
+import { LYING } from './items.ts';
+import { lid } from './items12.ts';
+import { MAKE } from './made.ts';
 import { lampPlace, lie, Places } from './lying.ts';
 import { mask, SKULL } from './masks.ts';
 import { planOf, type Plan } from './plan.ts';
@@ -25,6 +28,7 @@ import { Room } from './room.ts';
 import { turned, type Who } from './seats.ts';
 import { rest, SEAT, Sitter, TOP } from './sitter.ts';
 import { Stall } from './stall.ts';
+import { Traps } from './traps.ts';
 import { USES } from './uses/all.ts';
 import { shutBy } from './uses/cuffing.ts';
 import { Sawing } from './uses/sawing.ts';
@@ -76,6 +80,7 @@ export class ShellScene implements OwnScene {
   private readonly sawing = new Sawing();
   private readonly room = new Room();
   private readonly rack = new Rack();
+  readonly traps = new Traps();
   readonly stall = new Stall();
   /** What Dalang has before his face. */
   readonly face = new Group();
@@ -120,7 +125,8 @@ export class ShellScene implements OwnScene {
     him.wear(hat);
     him.wear(this.face);
     this.samples.visible = false;
-    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...CHARMS.map(charmTag), ...MASKS.map(mask), this.stall.samples);
+    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), lid(), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...CHARMS.map(charmTag), ...MASKS.map(mask), this.stall.samples);
+    this.table.add(this.traps.root);
     this.root.add(this.samples, this.room.root, this.stall.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table, ...this.cuffs.map((c) => c.root));
   }
 
@@ -150,6 +156,8 @@ export class ShellScene implements OwnScene {
     const { move } = v;
     const { inHand } = this;
     this.gun.sawn = v.sawn;
+    this.gun.chalk.word = v.chalk && tell(WORDS, { key: `c_${v.chalk.kind}` }, tongue().lang);
+    if (v.chalk) this.gun.chalk.done = 1;
     this.gun.back = move?.job === 'pump' ? clamp(-move.along * 1.1, 0, 1) : 0;
     const saws = p.held?.how === 'sawing' && move ? { by: p.held.by, move, saw: inHand?.thing ?? null } : null;
     if (saws === null) {
@@ -271,6 +279,7 @@ export class ShellScene implements OwnScene {
       }
       thing.toss(turned(by, v3(0.5 + 0.5 * this.rng(), 0, 1.6)).setY(2.1)); // used up: over the shoulder with it
     }
+    this.traps.update(v.seats, this.dt);
     this.rack.hang(v.charms.map((c) => c.id));
     this.rack.root.visible = v.charms.length > 0;
   }
@@ -486,6 +495,7 @@ export class ShellScene implements OwnScene {
     this.room.reset();
     this.stall.reset();
     this.rack.reset();
+    this.traps.reset();
     this.lens.cut();
     this.gun.reset();
     this.hold.reset();

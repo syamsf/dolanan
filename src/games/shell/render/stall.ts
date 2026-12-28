@@ -10,7 +10,8 @@ import type { ItemKind, MaskId } from '../rules.ts';
 import type { Good } from '../stall.ts';
 import { WORDS } from '../words.ts';
 import { charmForSale } from './charms.ts';
-import { alike, clear, dyed, MAKE } from './items.ts';
+import { alike, clear, dyed } from './items.ts';
+import { MAKE } from './made.ts';
 import { mask } from './masks.ts';
 import { shadow, type Draw } from './room.ts';
 import { BRASS, glow, group, lampBowl, lathe, paint, solid, WOOD } from './things.ts';
@@ -23,7 +24,7 @@ const [TOP, BAR] = [0.93, 1.76];
 const HANG = [-0.06, 0.27, 0.6] as const;
 const SHELF = { item: 0.05, lamp: 0.46 } as const;
 /** Things that lie on the table lean on a little stand here, so far, rad. */
-const LEANS: Record<ItemKind, number> = { magnifier: 0.95, tea: 0, matches: 0.5, saw: 0.95, cuffs: 0.95, coin: 0.95, card: 0.95, glove: 0.95, remedy: 0, mirror: 0, cracker: 0, driver: 0, shaker: 0, spare: 0, oil: 0, dice: 0, bag: 0, carbon: 0, chili: 0, doll: 0, chalk: 0 };
+const LEANS: Record<ItemKind, number> = { magnifier: 0.95, tea: 0, matches: 0.5, saw: 0.95, cuffs: 0.95, coin: 0.95, card: 0.95, glove: 0.95, remedy: 0, mirror: 0.95, cracker: 0.95, driver: 0.95, shaker: 0, spare: 0, oil: 0, dice: 0, bag: 0, carbon: 0.95, chili: 0, doll: 0, chalk: 0.95 };
 const TAG = { w: 0.15, h: 0.066 } as const;
 /** Where the cart stands, beside the cloth. */
 const PLACE = { at: new Vector3(2.35, 0, -0.35), turn: -1.08 } as const;
@@ -130,6 +131,7 @@ class OnSale {
       } else {
         o = MAKE[ware.what]();
         o.scale.setScalar(1.7);
+        if (ware.what === 'doll') o.rotation.y = Math.PI; // her face to whoever may buy her
         const lean = LEANS[ware.what];
         if (lean > 0) {
           if (!stands.has(lean)) stands.set(lean, stand(lean));

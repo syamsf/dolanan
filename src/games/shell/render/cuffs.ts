@@ -1,7 +1,8 @@
 import { Group, Vector3 } from 'three';
 import { SIDES } from '../../../core/render/person/bones.ts';
 import { smooth } from '../../../core/render/ease.ts';
-import { cuffLink, cuffRing, MAKE } from './items.ts';
+import { cuffLink, cuffRing } from './items.ts';
+import { MAKE } from './made.ts';
 import type { Sitter } from './sitter.ts';
 
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);

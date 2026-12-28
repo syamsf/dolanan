@@ -5,13 +5,17 @@ import { disposeTree } from '../../../src/core/render/dispose.ts';
 import { Air } from '../../../src/games/shell/render/air.ts';
 import { GUN, Gun } from '../../../src/games/shell/render/gun.ts';
 import { Room } from '../../../src/games/shell/render/room.ts';
-import { LYING, MAKE } from '../../../src/games/shell/render/items.ts';
-import { LAMP, lampPlace, lie } from '../../../src/games/shell/render/lying.ts';
+import { LYING } from '../../../src/games/shell/render/items.ts';
+import { drape, lid } from '../../../src/games/shell/render/items12.ts';
+import { MAKE } from '../../../src/games/shell/render/made.ts';
+import { DOLL, LAMP, lampPlace, lie, waits } from '../../../src/games/shell/render/lying.ts';
 import { local, type Who } from '../../../src/games/shell/render/seats.ts';
 import { SEAT, TOP } from '../../../src/games/shell/render/sitter.ts';
 import { barrelEnd, blangkon, cup, grasp, lampBowl, shell } from '../../../src/games/shell/render/things.ts';
 import { charmTag } from '../../../src/games/shell/render/charms.ts';
-import { NINE } from '../../../src/games/shell/rules.ts';
+import { Traps } from '../../../src/games/shell/render/traps.ts';
+import { ITEMS } from '../../../src/games/shell/rules.ts';
+import { WORDS } from '../../../src/games/shell/words.ts';
 import { CHARMS } from '../../../src/games/shell/charms.ts';
 
 const meshes = (o: Object3D): Mesh[] => {
@@ -41,6 +45,12 @@ describe('the things on the table', () => {
     ['the cup', cup, [0.125, 0.13, 0.125, 0, 0.065, 0]],
     ['the hat', blangkon, [0.508, 0.2876, 0.5522, 0, 0.1472, 0.0339]],
     ['a charm', () => charmTag('kendang'), [0.062, 0.1125, 0.004, 0, -0.0562, 0]],
+    ['the mirror', MAKE.mirror, [0.0786, 0.0173, 0.1471, 0, 0.0087, 0]], ['the firecracker', MAKE.cracker, [0.077, 0.0243, 0.0891, 0, 0.0119, 0]], ['the screwdriver', MAKE.driver, [0.1335, 0.0244, 0.0215, 0.0018, 0.0115, 0]],
+    ['the shaker', MAKE.shaker, [0.0868, 0.1092, 0.0868, 0, 0.0546, 0]], ['the spare shell', MAKE.spare, [0.0423, 0.094, 0.043, 0, 0.047, 0]], ['the oil', MAKE.oil, [0.0538, 0.152, 0.0538, 0, 0.076, 0]],
+    ['the die', MAKE.dice, [0.032, 0.032, 0.032, 0, 0.016, 0]], ['the bag', MAKE.bag, [0.0781, 0.0767, 0.0572, 0.002, 0.0383, 0.0001]], ['the carbon', MAKE.carbon, [0.0951, 0.0031, 0.0681, 0.0035, 0.0019, -0.004]],
+    ['the chili', MAKE.chili, [0.0406, 0.0646, 0.041, 0, 0.0323, 0]], ['the doll', MAKE.doll, [0.0714, 0.0872, 0.068, 0, 0.0436, 0]], ['the chalk', MAKE.chalk, [0.056, 0.0133, 0.0136, 0, 0.0068, 0]],
+    ['the cloth', drape, [0.165, 0.0245, 0.135, 0, 0.0152, 0]], ['the lid', lid, [0.094, 0.019, 0.094, 0, -0.0065, 0]],
+    ['the screw', () => { const g = new Gun().screw; g.position.set(0, 0, 0); return g; }, [0.0189, 0.017, 0.017, -0.0071, 0, 0]],
     ['the end of the barrel', barrelEnd, [0.0414, 0.205, 0.042, 0, 0.0025, 0]],
     ['the gun', gun, [0.063, 0.1922, 0.938, 0, -0.0451, -0.167]],
   ])('%s is as large as in the mockup', (_, make, want) => {
@@ -71,7 +81,7 @@ describe('the things on the table', () => {
 
   it('are let go of on the graphics card with the scene', () => {
     const [room, air, theGun] = [new Room(), new Air(), new Gun()];
-    room.root.add(air.root, theGun.root, shell('live'), ...NINE.map((k) => MAKE[k]()), lampBowl().o, cup(), blangkon(), barrelEnd(), ...CHARMS.map(charmTag));
+    room.root.add(air.root, theGun.root, shell('live'), ...ITEMS.map((k) => MAKE[k]()), lampBowl().o, cup(), blangkon(), barrelEnd(), ...CHARMS.map(charmTag));
     const waiting = new Set<object>();
     const watch = (x: { addEventListener(t: 'dispose', f: () => void): void }): void => { waiting.add(x); x.addEventListener('dispose', () => waiting.delete(x)); };
     for (const m of meshes(room.root)) {
@@ -99,22 +109,22 @@ const boxOf = (o: Object3D): Box3 => {
   return new Box3().setFromObject(o, true);
 };
 
-describe('the nine things', () => {
-  it.each(NINE)('%s stands on the table, is made of few parts, and all copies share them', (kind) => {
+describe('all things', () => {
+  it.each(ITEMS)('%s stands on the table, is made of few parts, and all copies share them', (kind) => {
     const [a, b] = [MAKE[kind](), MAKE[kind]()];
     expect(Math.abs(boxOf(a).min.y)).toBeLessThan(0.001);
     expect(meshes(a).length).toBeLessThanOrEqual(3);
     expect(a).not.toBe(b);
     meshes(a).forEach((m, i) => expect(m.geometry).toBe(meshes(b)[i]!.geometry));
     const size = boxOf(a).getSize(new Vector3());
-    expect(Math.max(size.x, size.z), 'to be seen').toBeGreaterThan(0.05);
+    expect(Math.max(...size.toArray()), 'to be seen').toBeGreaterThan(kind === 'dice' ? 0.03 : 0.05);
   });
 
   /** How much of the table a thing of any kind takes at most in that place, x and z, with the way it may be turned. */
   function taken(by: Who, n: number, of: number): Box3 {
     const { at, size } = lie(by, n, of);
     const all = new Box3();
-    for (const kind of NINE) for (const yaw of [-0.1, 0, 0.1]) {
+    for (const kind of ITEMS) for (const yaw of [-0.1, 0, 0.1]) {
       const o = MAKE[kind]();
       o.position.copy(at);
       o.rotation.y = (by ? Math.PI : 0) + (LYING[kind] ?? 0) + yaw;
@@ -127,6 +137,9 @@ describe('the nine things', () => {
   /** What else is there: lamps, the stand of the gun, the row of shells before they are gathered, and the cup. */
   const others: [string, Box3][] = [
     ...([0, 1] as const).flatMap((w) => Array.from({ length: w ? 4 : 5 }, (_, n): [string, Box3] => [`lamp ${w} ${n}`, new Box3().setFromCenterAndSize(lampPlace(w, n), new Vector3(LAMP * 2, 1, LAMP * 2))])),
+    ...([0, 1] as const).flatMap((w): [string, Box3][] => [
+      [`cloth ${w}`, new Box3().setFromCenterAndSize(waits(w, 'cloth'), new Vector3(0.18, 1, 0.155))], [`doll ${w}`, new Box3().setFromCenterAndSize(waits(w, 'doll'), new Vector3(0.0714 * DOLL, 1, 0.068 * DOLL))],
+    ]),
     ['the stand', new Box3(new Vector3(-0.09, 0, -0.09), new Vector3(0.09, 1, 0.09))],
     ['the shells', new Box3(new Vector3(-0.33, 0, 0.145), new Vector3(0.33, 1, 0.255))],
     ['the cup', new Box3().setFromCenterAndSize(new Vector3(0.37, 0.5, -0.49), new Vector3(0.12, 1, 0.12))],
@@ -138,6 +151,14 @@ describe('the nine things', () => {
       for (const [name, b] of others) expect(a.intersectsBox(flat(b)), `${i} and ${name}`).toBe(false);
       for (const x of [a.min.x, a.max.x]) for (const z of [a.min.z, a.max.z]) expect(Math.hypot(x, z), `${i} on the table`).toBeLessThan(0.76);
     });
+  });
+  it('so do a cloth and a doll of each', () => {
+    const waiting = others.filter(([name]) => /cloth|doll/.test(name));
+    expect(waiting).toHaveLength(4);
+    for (const [name, b] of waiting) {
+      for (const [other, o] of others) if (other !== name) expect(b.intersectsBox(o), `${name} and ${other}`).toBe(false);
+      for (const x of [b.min.x, b.max.x]) for (const z of [b.min.z, b.max.z]) expect(Math.hypot(x, z), `${name} on the table`).toBeLessThan(0.75);
+    }
   });
   it('so do the lamps, also the fifth that was bought', () => {
     const lamps = others.filter(([name]) => name.startsWith('lamp'));
@@ -193,6 +214,56 @@ describe('the gun', () => {
       g.update(1 / 60);
       expect(kerf.visible).toBe(seen);
     }
+  });
+});
+
+describe('chalk on the gun', () => {
+  const words = [WORDS.c_live, WORDS.c_blank].flat();
+  it.each(words)('writes %s on its side, from left to right, without leaving the metal', (word) => {
+    const { chalk } = new Gun();
+    chalk.word = word;
+    expect(chalk.root.visible).toBe(true);
+    expect([chalk.tip(0).down, chalk.tip(1).down]).toEqual([true, true]);
+    expect(chalk.tip(0).at.z, 'the shooter reads it from the right').toBeGreaterThan(chalk.tip(1).at.z + 0.05);
+    let [was, lifted] = [chalk.tip(0).at, 0];
+    for (let k = 0; k <= 1; k += 0.005) {
+      const { at, down } = chalk.tip(k);
+      expect(at.distanceTo(was)).toBeLessThan(0.006);
+      expect(Math.abs(at.y - 0.003)).toBeLessThan(0.02);
+      expect(Math.abs(at.z - 0.02)).toBeLessThan(0.064);
+      if (!down) lifted++;
+      was = at;
+    }
+    expect(lifted).toBeGreaterThan(5);
+  });
+  it('is wiped off, and another word begins anew', () => {
+    const { chalk } = new Gun();
+    expect(chalk.root.visible).toBe(false);
+    chalk.word = 'LIVE';
+    chalk.done = 1;
+    chalk.word = 'LIVE';
+    expect(chalk.done).toBe(1);
+    chalk.word = 'BLANK';
+    expect(chalk.done).toBe(0);
+    chalk.word = null;
+    expect(chalk.root.visible).toBe(false);
+  });
+});
+
+describe('what waits beside the gun', () => {
+  const side = (cloth: boolean, doll: boolean) => ({ cloth, doll });
+  const seen = (t: Traps): string[] => t.root.children.filter((o) => o.visible).map((o) => o.name);
+  it('comes from above, stays, and is gone when it is over', () => {
+    const t = new Traps();
+    t.update([side(true, false), side(false, true)], 1 / 60);
+    expect(seen(t)).toEqual(['cloth 0', 'waiting doll 1']);
+    const cloth = t.root.getObjectByName('cloth 0')!;
+    expect(cloth.position.y).toBeGreaterThan(TOP + 0.1);
+    for (let i = 0; i < 60; i++) t.update([side(true, false), side(false, true)], 1 / 60);
+    expect(cloth.position.toArray()).toEqual(waits(0, 'cloth').toArray());
+    expect(boxOf(t.root.getObjectByName('waiting doll 1')!).min.y).toBeCloseTo(TOP, 2);
+    t.update([side(false, false), side(false, false)], 1 / 60);
+    expect(seen(t)).toEqual([]);
   });
 });
 

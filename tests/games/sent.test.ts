@@ -36,7 +36,7 @@ function numbers(v: unknown, at = '', out = new Map<string, number>()): Map<stri
   return out;
 }
 /** Places, turns and times: what may be anything in between. */
-const FLOWS = /^\/ball\/|\/(pos|turn|way|centre|aim|t|clock|wind|coming|inSec|swinging|stumble|throwing|pull|hit|k|along|trigger)(\/|$)/;
+const FLOWS = /^\/ball\/|\/(pos|turn|way|centre|aim|t|clock|wind|coming|inSec|swinging|stumble|throwing|pull|hit|k|along|trigger|age|over)(\/|$)/;
 
 beforeAll(async () => { for (const g of GAMES) await g.load?.(); });
 

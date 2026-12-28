@@ -14,6 +14,11 @@ export function lampPlace(w: Who, n: number): Vector3 {
   return v3(-Math.sin(a) * 0.665, TOP, -Math.cos(a) * 0.665);
 }
 
+/** Where a trap lies under its cloth, and where a doll sits: beside the gun, in front of nobody's things. */
+export const waits = (w: Who, what: 'cloth' | 'doll'): Vector3 => (what === 'cloth' ? (w ? v3(-0.42, TOP, -0.13) : v3(0.5, TOP, 0.1)) : w ? v3(-0.585, TOP, -0.16) : v3(0.655, TOP, 0.02));
+/** How large the doll sits there. */
+export const DOLL = 1.3;
+
 /** So many things lie there as large as they are; more of them are smaller, and lie closer. */
 export const LARGE = 8;
 const SMALL = 0.72;
