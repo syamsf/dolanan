@@ -334,6 +334,9 @@ export const WORDS = {
   aLive: ['live', 'tajam'],
   aBlank: ['blank', 'hampa'],
   which: ['Live or blank?', 'Tajam atau hampa?'],
+  // Written on the gun, and on the two buttons
+  c_live: ['LIVE', 'TAJAM'],
+  c_blank: ['BLANK', 'HAMPA'],
   // The gun on the phone
   atHim: ['Dalang', 'Dalang'],
   atMe: ['Yourself', 'Diri sendiri'],
@@ -352,7 +355,7 @@ export const PHONE_KEYS: readonly Key[] = [
   'yourTurn', 'hisTurn', 'watch', 'still', 'choose', 'deal', 'fullCall', 'fullSome', 'fullNone',
   ...PARTS.flatMap((p) => [`do_${p}`, `do_${p}_touch`] as const), ...ITEMS.flatMap((k) => [k, `${k}_`] as const),
   'sawn_already', 'no_tied', 'no_freed', 'no_last', 'no_known', 'no_dark', 'no_steal',
-  'no_wind', 'no_quiet', 'no_trap', 'no_doll', 'no_tube', 'no_oil', 'no_other', 'no_chili', 'no_chalk', 'no_copy', 'no_points', 'no_hook', 'no_room',
+  'no_wind', 'no_quiet', 'no_trap', 'no_doll', 'no_tube', 'no_oil', 'no_other', 'no_chili', 'no_chalk', 'no_copy', 'which', 'burnWhich', 'underCloth', 'dollThere', 'chiliYou', 'c_live', 'c_blank', 'no_points', 'no_hook', 'no_room',
   ...CHARMS.flatMap((k) => [k, `${k}_`] as const), 'lampGood', 'lampGood_', 'itemNext', 'yourCharms', 'pot',
   'stallFirst', 'stallHi1', 'stallHi2', 'stallGift', 'bought1', 'bought2', 'bought3', 'freshened', 'soldBack', 'orderNote',
   'buy', 'takeIt', 'sell', 'toLeft', 'toRight', 'free', 'sold', 'fresh', 'leave', 'askHome', 'goHome', 'goOnNight', 'winNight', 'stallHint', 'endWin', 'endLose', 'endHome',

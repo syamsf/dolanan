@@ -11,6 +11,6 @@ export function blendShell(a: ShellView, b: ShellView, k: number): ShellView {
     clock: a.clock !== null && b.clock !== null && b.clock < a.clock ? mix(a.clock, b.clock, k) : a.clock,
     // Letting go is at once.
     trigger: b.trigger > a.trigger ? mix(a.trigger, b.trigger, k) : a.trigger,
-    move: a.move && b.move ? { ...a.move, k: mix(a.move.k, b.move.k, k), along: mix(a.move.along, b.move.along, k) } : a.move,
+    move: a.move && b.move ? { ...a.move, age: mix(a.move.age, b.move.age, k), over: mix(a.move.over, b.move.over, k), k: mix(a.move.k, b.move.k, k), along: mix(a.move.along, b.move.along, k) } : a.move,
   };
 }

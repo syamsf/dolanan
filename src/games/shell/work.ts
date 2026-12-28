@@ -35,6 +35,7 @@ export class Work {
   /** Without progress for so long, s. */
   still = 0;
   private t = 0;
+  private past = 0;
   private mark = 0;
   /** Where the player's hand is. */
   private hand = 0;
@@ -57,6 +58,11 @@ export class Work {
   }
 
   get alone(): boolean { return this.auto !== null; }
+  /** Since the hand began to reach for it, and since it was done, s. */
+  get age(): number { return this.t; }
+  get over(): number { return this.past; }
+  /** The hand has hold of it. */
+  get got(): boolean { return this.t >= READY.thing; }
   /** It may still be put back, unused. */
   get back(): boolean { return this.id !== null && !this.bound && !this.move.done; }
 
@@ -105,6 +111,7 @@ export class Work {
   /** `human`: a person's hand moves it. Says what happened, and `free` once the hand is. */
   step(sec: number, human: boolean): What | 'free' | null {
     const { move } = this;
+    if (move.done) this.past += sec;
     if (this.drink > 0 && move.done) {
       this.drink -= sec;
       if (this.drink > 1e-9) return null;

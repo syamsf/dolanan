@@ -14,11 +14,11 @@ export const LEVELS: Record<Level, Way> = {
   hard: { keeps: 1, honest: 0.6, care: 1, uses: 'ahead' },
 };
 
-/** In a run: how much he remembers and how seldom he overlooks a clear thing, in the first three nights. Fitted, in this order, to how many of 4000 runs a player who counts wins with sensible charms (tests/games/shell/runs.test.ts): on Easy 74, 54 and 35 of 100 for one, two and three nights, on Normal 61, 35 and 16, on Hard 47, 18 and 7. */
+/** In a run: how much he remembers and how seldom he overlooks a clear thing, in the first three nights. Fitted, in this order, to how many of 4000 runs a player who counts wins with sensible charms (tests/games/shell/runs.test.ts): on Easy 69, 51 and 34 of 100 for one, two and three nights, on Normal 61, 35 and 15, on Hard 47, 19 and 7. */
 const NIGHTS: Record<Level, readonly (readonly [keeps: number, care: number])[]> = {
-  easy: [[0.55, 0.15], [0.6, 0.22], [0.65, 0.35]],
-  normal: [[0.75, 0.32], [0.8, 0.36], [0.85, 0.52]],
-  hard: [[0.95, 0.42], [0.97, 0.48], [1, 0.62]],
+  easy: [[0.2, 0.07], [0.3, 0.1], [0.4, 0.17]],
+  normal: [[0.75, 0.135], [0.8, 0.18], [0.85, 0.32]],
+  hard: [[0.95, 0.26], [0.97, 0.335], [1, 0.445]],
 };
 /** After those he gains so much a night, and gets one thing more at each load every other night, up to `most`. */
 const GAINS = { keeps: 0.05, care: 0.12, most: 5 };

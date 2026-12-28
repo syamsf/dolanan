@@ -175,6 +175,14 @@ export class Memory {
       turned: new Set(row.flatMap((p, i) => (p.turned ? [i] : []))), seen: new Map(row.flatMap((p, i): [number, ShellKind][] => (p.seen ? [[i, p.seen.kind]] : []))),
     };
   }
+  /** What is left by the count, as it was loaded; null when nobody could say: chili, fog, somebody else's spare shell, or a turned one among the mixed. */
+  get rest(): Told | null {
+    const { told, gone, added } = this;
+    if (this.blind || isFog(told) || added.some((a) => a.kind === null)) return null;
+    const live = told.live + added.filter((a) => a.kind === 'live').length - lives(gone);
+    const blank = told.blank + added.filter((a) => a.kind === 'blank').length - (gone.length - lives(gone));
+    return Math.abs(live - Math.round(live)) < 1e-6 ? { live: Math.round(live), blank: Math.round(blank) } : null;
+  }
   /** The shells they have seen that are still in the gun. */
   get ids(): ReadonlySet<number> { return new Set(this.row.flatMap((p) => (p.seen ? [p.seen.id] : []))); }
 }

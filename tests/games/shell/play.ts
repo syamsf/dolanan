@@ -3,7 +3,7 @@ import type { Difficulty, GameConfig, GameEvent, TableInput } from '../../../src
 import { ShellMatch, type PhaseName, type ShellView } from '../../../src/games/shell/match.ts';
 import { createRng } from '../../../src/core/rng.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
-import { shuffle, type ItemKind, type Round, type ShellKind } from '../../../src/games/shell/rules.ts';
+import { shuffle, type ItemKind, type Round, type Seat, type ShellKind } from '../../../src/games/shell/rules.ts';
 import type { Charm } from '../../../src/games/shell/charms.ts';
 import type { Run } from '../../../src/games/shell/run.ts';
 import type { TableState } from '../../../src/shared/protocol.ts';
@@ -22,11 +22,11 @@ export function make(o: { a?: Who; seed?: number; load?: ShellKind[][] } = {}): 
   return new ShellMatch(config(o), { load: () => [...load()], things: ([me]) => [me!.items.length > 0 ? [] : ['saw'], []], charms: THREE, round: 2, lamps: 3 });
 }
 /** A match as it is played, or with some of it given: each load in turn, and what both are dealt with it. */
-export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: ShellKind[][]; things?: [ItemKind[], ItemKind[]][]; challenge?: boolean; run?: Partial<Run> } = {}): ShellMatch {
+export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: ShellKind[][]; things?: [ItemKind[], ItemKind[]][]; challenge?: boolean; run?: Partial<Run>; seats?: Partial<Seat>[] } = {}): ShellMatch {
   const [load, things] = [o.load && turns(o.load), o.things && turns([...o.things, [[], []] as [ItemKind[], ItemKind[]]])];
   return new ShellMatch(config(o), {
     ...(load ? { load: () => [...load()] } : {}), ...(things ? { things: () => things() } : {}),
-    ...(o.round ? { round: o.round } : {}), ...(o.lamps ? { lamps: o.lamps } : {}), ...(o.run ? { run: o.run } : {}),
+    ...(o.round ? { round: o.round } : {}), ...(o.lamps ? { lamps: o.lamps } : {}), ...(o.run ? { run: o.run } : {}), ...(o.seats ? { seats: o.seats } : {}),
   });
 }
 /** A run, or some of it. */
@@ -57,6 +57,8 @@ export function player(m: ShellMatch, think = 3, fps = 120): (heard: readonly Ga
       return choose(m, 'buy');
     }
     if (p.do === 'take') return choose(m, `take:${p.others![0]!.id}`);
+    if (p.do === 'kind') return choose(m, 'live');
+    if (p.do === 'thing') return choose(m, `gives:${p.others![0]!.id}`);
     const dull = new Set(['card', ...(p.lamps[0]![0] === p.lamps[0]![1] ? ['matches', 'remedy'] : []), ...(p.known ? ['magnifier', 'tea'] : ['coin'])]);
     const thing = p.items.find((x) => !x.no && !dull.has(x.kind));
     if (thing) {

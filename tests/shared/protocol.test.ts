@@ -161,7 +161,7 @@ describe('the state of a table', () => {
   });
   const stall = { points: 430, fresh: 100, goods: [{ id: 3, kind: 'charm', what: 'kendang', price: 300, sold: false, no: 'no_points' }, { id: 5, kind: 'lamp', what: 'lamp', price: 150, sold: true }], own: [{ what: 'gong', sell: 150 }] };
   it('is passed on at the stall, at the end of a night, and with a clock', () => {
-    for (const more of [{ do: 'stall', stall }, { do: 'ask', ask: { night: 2, points: 1800 } }, { clock: 7 }]) expect(state({ ...good, ...more })).toMatchObject({ table: { ...good, ...more } });
+    for (const more of [{ do: 'kind', about: 'chalk' }, { do: 'thing', about: 'bag', others: [{ id: 7, kind: 'tea' }] }, { lies: { trap: 'mirror', doll: true } }, { lies: {} }, { blind: true }, { do: 'stall', stall }, { do: 'ask', ask: { night: 2, points: 1800 } }, { clock: 7 }]) expect(state({ ...good, ...more })).toMatchObject({ table: { ...good, ...more } });
   });
   it.each([
     ['something else to do', { ...good, do: 'dance' }],
@@ -183,6 +183,9 @@ describe('the state of a table', () => {
     ['a thing for sale without a price', { ...good, stall: { ...stall, goods: [{ id: 1, kind: 'charm', what: 'gong', sold: false }] } }],
     ['too many charms of their own', { ...good, stall: { ...stall, own: Array(9).fill(stall.own[0]) } }],
     ['a night won without its points', { ...good, ask: { night: 2 } }],
+    ['a question about nothing one can name', { ...good, do: 'kind', about: 3 }],
+    ['something under the cloth that has no name', { ...good, lies: { trap: 1 } }],
+    ['eyes that are not simply blind', { ...good, blind: 'yes' }],
     ['nothing in it', null],
   ])('is dropped with %s, and the state stays', (_, table) => {
     const s = state(table);

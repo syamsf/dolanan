@@ -1,6 +1,6 @@
 import type { Rng } from '../../core/rng.ts';
 import type { Charm, CharmId } from './charms.ts';
-import { MASKS, NINE, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
+import { ITEMS, MASKS, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
 import { countShot, countWon, type Count, type GoodShot } from './score.ts';
 import type { Stall } from './stall.ts';
 
@@ -22,8 +22,8 @@ const LAMPS = [2, 4] as const;
 const GIVEN = [1, 5] as const;
 const from = ([least, most]: readonly [number, number], rng: Rng): number => least + Math.floor(rng() * (most - least + 1));
 
-/** What is dealt and sold. The other twelve come once the match can use them. */
-export const KINDS: readonly ItemKind[] = NINE;
+/** What is dealt and sold. */
+export const KINDS: readonly ItemKind[] = ITEMS;
 
 export const has = (r: Run, id: CharmId): boolean => r.charms.some((c) => c.id === id);
 

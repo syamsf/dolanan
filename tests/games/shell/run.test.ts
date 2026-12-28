@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import type { CharmId } from '../../../src/games/shell/charms.ts';
-import { newTable, NINE, shoot, startRound, type RoundRules } from '../../../src/games/shell/rules.ts';
+import { ITEMS, newTable, shoot, startRound, type RoundRules } from '../../../src/games/shell/rules.ts';
 import { endRound, goOn, missed, newRun, nextRound, roundCount, wentWell, type Run } from '../../../src/games/shell/run.ts';
 
 const start = (seed = 1): Run => newRun(createRng(seed));
@@ -17,12 +17,12 @@ function night(r: Run, left = 0, seed = 5): void {
 const SHOT = { at: 'other', good: 1, spent: 0, used: 0, lastLamp: false, first: false, wins: false } as const;
 
 describe('a round', () => {
-  it('has 2 to 4 lamps, 1 to 5 of all nine things a load, and nothing given', () => {
+  it('has 2 to 4 lamps, 1 to 5 of all things a load, and nothing given', () => {
     const [rng, r] = [createRng(3), start()];
     const all: RoundRules[] = Array.from({ length: 1000 }, () => nextRound(r, rng).rules);
     expect([...new Set(all.map((x) => x.lamps))].sort()).toEqual([2, 3, 4]);
     expect([...new Set(all.map((x) => x.given))].sort()).toEqual([1, 2, 3, 4, 5]);
-    for (const x of all) expect(x).toMatchObject({ kinds: NINE, loads: [], dark: false, keep: true });
+    for (const x of all) expect(x).toMatchObject({ kinds: ITEMS, loads: [], dark: false, keep: true });
   });
   it('has the mask only when it is the third', () => {
     const r = start();

@@ -1,6 +1,6 @@
 import type { Rng } from '../../core/rng.ts';
 import { CHARMS, HOOKS, type CharmId } from './charms.ts';
-import { FULL, NINE, shuffle, type ItemKind } from './rules.ts';
+import { FULL, ITEMS, shuffle, type ItemKind } from './rules.ts';
 import type { Run } from './run.ts';
 
 export type Ware = { kind: 'charm'; what: CharmId } | { kind: 'item'; what: ItemKind } | { kind: 'lamp'; what: 'lamp' };
@@ -11,7 +11,7 @@ export interface Stall { goods: Good[]; changed: number }
 
 /** In the first night. Fitted so that no charm hangs in more than twice as many of the best runs as the middle one (tests/games/shell/runs.test.ts). */
 export const PRICE: Record<CharmId | 'item' | 'lamp' | 'fresh', number> = {
-  kelereng: 150, kerupuk: 150, korek: 200, sisa: 200, kendang: 250, kentongan: 250, payon: 250,
+  kelereng: 150, kerupuk: 250, korek: 200, sisa: 200, kendang: 250, kentongan: 250, payon: 250,
   gong: 300, kunang: 300, celengan: 300, batik: 300, payung: 350, keranjang: 350, cermin: 350, angklung: 400,
   item: 100, lamp: 300, fresh: 50,
 };
@@ -32,7 +32,7 @@ function stock(r: Run, rng: Rng, was: readonly Good[], gift: boolean): Good[] {
   const kept = was.filter((g) => g.price === 0 && !g.sold);
   const free = CHARMS.filter((id) => !r.charms.some((c) => c.id === id) && !kept.some((g) => g.ware.what === id));
   const charms = newFirst(free).slice(0, CHARMS_THERE - kept.length).map((what, i) => make({ kind: 'charm', what }, gift && i === 0 ? 0 : undefined));
-  return [...kept, ...charms, make({ kind: 'item', what: newFirst(NINE)[0]! }), was.find((g) => g.ware.kind === 'lamp') ?? make({ kind: 'lamp', what: 'lamp' })];
+  return [...kept, ...charms, make({ kind: 'item', what: newFirst(ITEMS)[0]! }), was.find((g) => g.ware.kind === 'lamp') ?? make({ kind: 'lamp', what: 'lamp' })];
 }
 
 /** `gift`: one charm is there for nothing. */
