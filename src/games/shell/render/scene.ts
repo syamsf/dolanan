@@ -294,15 +294,15 @@ export class ShellScene implements OwnScene {
     });
   }
 
-  private drop(kinds: readonly ShellKind[]): void {
+  private drop(kinds: ShellView['shown']): void {
     kinds.forEach((k, i) => {
       const at = v3((i - (kinds.length - 1) / 2) * 0.075 + (this.rng() - 0.5) * 0.02, TOP + 0.3 + i * 0.05, 0.155 + (this.rng() - 0.5) * 0.05);
       this.shellAt(k, at, v3(0, -0.9, (this.rng() - 0.5) * 0.15), 1);
     });
   }
 
-  private shellAt(kind: ShellKind, at: Vector3, v: Vector3, spin: number): void {
-    const o = shell(kind);
+  private shellAt(kind: ShellView['shown'][number], at: Vector3, v: Vector3, spin: number): void {
+    const o = shell(kind === 'hidden' ? 'dark' : kind);
     o.name = 'shell';
     o.userData.kind = kind;
     o.scale.setScalar(SHELL_SIZE);

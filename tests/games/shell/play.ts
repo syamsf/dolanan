@@ -5,6 +5,7 @@ import { createRng } from '../../../src/core/rng.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
 import { shuffle, type ItemKind, type Round, type ShellKind } from '../../../src/games/shell/rules.ts';
 import type { Charm } from '../../../src/games/shell/charms.ts';
+import type { Run } from '../../../src/games/shell/run.ts';
 import type { TableState } from '../../../src/shared/protocol.ts';
 
 /** Those of the first stage. */
@@ -12,8 +13,8 @@ export const THREE: readonly Charm[] = (['kendang', 'kentongan', 'kelereng'] as 
 type Who = 'human' | 'ai';
 /** Each one in turn, the last one for all that follow. */
 const turns = <T>(all: readonly T[]): (() => T) => { let i = 0; return () => all[Math.min(i++, all.length - 1)]!; };
-const config = (o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean }): GameConfig =>
-  ({ mode: 'singles', length: 1, controllers: { 0: o.a ?? 'human', 2: 'ai' }, difficulty: o.level ?? 'normal', seed: o.seed ?? 1, ...(o.special ? { special: true } : {}) });
+const config = (o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; challenge?: boolean }): GameConfig =>
+  ({ mode: 'singles', length: 1, controllers: { 0: o.a ?? 'human', 2: 'ai' }, difficulty: o.level ?? 'normal', seed: o.seed ?? 1, ...(o.special ? { special: true } : {}), ...(o.challenge ? { challenge: true as const } : {}) });
 /** For looking at one turn: three lamps each, five shells, a saw for the player at each load, nothing for Dalang, and charms that count each shot. `load`: each load in turn, the last one for all that follow. */
 export function make(o: { a?: Who; seed?: number; load?: ShellKind[][] } = {}): ShellMatch {
   const five = createRng((o.seed ?? 1) + 77);
@@ -21,13 +22,15 @@ export function make(o: { a?: Who; seed?: number; load?: ShellKind[][] } = {}): 
   return new ShellMatch(config(o), { load: () => [...load()], things: ([me]) => [me!.items.length > 0 ? [] : ['saw'], []], charms: THREE, round: 2, lamps: 3 });
 }
 /** A match as it is played, or with some of it given: each load in turn, and what both are dealt with it. */
-export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: ShellKind[][]; things?: [ItemKind[], ItemKind[]][] } = {}): ShellMatch {
+export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: ShellKind[][]; things?: [ItemKind[], ItemKind[]][]; challenge?: boolean; run?: Partial<Run> } = {}): ShellMatch {
   const [load, things] = [o.load && turns(o.load), o.things && turns([...o.things, [[], []] as [ItemKind[], ItemKind[]]])];
   return new ShellMatch(config(o), {
     ...(load ? { load: () => [...load()] } : {}), ...(things ? { things: () => things() } : {}),
-    ...(o.round ? { round: o.round } : {}), ...(o.lamps ? { lamps: o.lamps } : {}),
+    ...(o.round ? { round: o.round } : {}), ...(o.lamps ? { lamps: o.lamps } : {}), ...(o.run ? { run: o.run } : {}),
   });
 }
+/** A run, or some of it. */
+export const night = (o: Omit<Parameters<typeof whole>[0] & object, 'challenge'> = {}): ShellMatch => whole({ ...o, challenge: true });
 /** Somebody plays slot 0 by the phone: uses what may be used, thinks for `think` s before each act, and shoots by the count. To be called before each step of 1/`fps` s with what the last one told. */
 export function player(m: ShellMatch, think = 3, fps = 120): (heard: readonly GameEvent[]) => void {
   let [gone, load, wait, t] = [{ live: 0, blank: 0 }, 0, 0, 0];
@@ -46,6 +49,13 @@ export function player(m: ShellMatch, think = 3, fps = 120): (heard: readonly Ga
     if (p.do === 'watch') { wait = 0; return; }
     if ((wait += 1 / fps) < think) return;
     wait = 0;
+    if (p.do === 'ask') return choose(m, 'on');
+    if (p.do === 'stall') { // one thing that can be had, and on
+      const g = p.stall!.goods.find((x) => !x.sold && !x.no);
+      if (!g || p.stall!.goods.some((x) => x.sold)) return choose(m, 'leave');
+      choose(m, `good:${g.id}`);
+      return choose(m, 'buy');
+    }
     if (p.do === 'take') return choose(m, `take:${p.others![0]!.id}`);
     const dull = new Set(['card', ...(p.lamps[0]![0] === p.lamps[0]![1] ? ['matches', 'remedy'] : []), ...(p.known ? ['magnifier', 'tea'] : ['coin'])]);
     const thing = p.items.find((x) => !x.no && !dull.has(x.kind));
@@ -53,9 +63,10 @@ export function player(m: ShellMatch, think = 3, fps = 120): (heard: readonly Ga
       choose(m, `item:${thing.id}`);
       return choose(m, 'use');
     }
-    const live = v.told.live - gone.live;
     const seen = p.known?.find((x) => x.place === 1)?.kind;
-    choose(m, seen === 'live' || (!seen && live / (live + v.told.blank - gone.blank) >= 0.5) ? 'at:2' : 'at:0');
+    const told = 'all' in v.told ? { live: v.told.all / 2, blank: v.told.all / 2 } : v.told;
+    const live = told.live - gone.live;
+    choose(m, seen === 'live' || (!seen && live / (live + told.blank - gone.blank) >= 0.5) ? 'at:2' : 'at:0');
   };
 }
 

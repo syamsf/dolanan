@@ -159,6 +159,10 @@ describe('the state of a table', () => {
     const take = { ...good, do: 'take', others: [{ id: 7, kind: 'tea' }], left: 10, known: [{ place: 2, kind: 'live' }], full: [14, 20], move: { job: 'flame', k: 0.3, touch: false, back: true } };
     expect(state(take)).toMatchObject({ table: take });
   });
+  const stall = { points: 430, fresh: 100, goods: [{ id: 3, kind: 'charm', what: 'kendang', price: 300, sold: false, no: 'no_points' }, { id: 5, kind: 'lamp', what: 'lamp', price: 150, sold: true }], own: [{ what: 'gong', sell: 150 }] };
+  it('is passed on at the stall, at the end of a night, and with a clock', () => {
+    for (const more of [{ do: 'stall', stall }, { do: 'ask', ask: { night: 2, points: 1800 } }, { clock: 7 }]) expect(state({ ...good, ...more })).toMatchObject({ table: { ...good, ...more } });
+  });
   it.each([
     ['something else to do', { ...good, do: 'dance' }],
     ['too many items', { ...good, items: Array.from({ length: 21 }, (_, id) => ({ id, kind: 'saw' })) }],
@@ -173,6 +177,12 @@ describe('the state of a table', () => {
     ['a shell seen nowhere', { ...good, known: [{ kind: 'live' }] }],
     ['seconds that are no number', { ...good, left: '10' }],
     ['half of how much there is', { ...good, full: [14] }],
+    ['a clock that is no number', { ...good, clock: '7' }],
+    ['a stall with nothing in it', { ...good, stall: {} }],
+    ['too many goods', { ...good, stall: { ...stall, goods: Array(9).fill(stall.goods[0]) } }],
+    ['a thing for sale without a price', { ...good, stall: { ...stall, goods: [{ id: 1, kind: 'charm', what: 'gong', sold: false }] } }],
+    ['too many charms of their own', { ...good, stall: { ...stall, own: Array(9).fill(stall.own[0]) } }],
+    ['a night won without its points', { ...good, ask: { night: 2 } }],
     ['nothing in it', null],
   ])('is dropped with %s, and the state stays', (_, table) => {
     const s = state(table);

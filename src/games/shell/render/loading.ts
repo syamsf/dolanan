@@ -1,3 +1,4 @@
+import { loaded } from '../mind.ts';
 import { Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, smooth } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
@@ -95,7 +96,7 @@ export class Loading {
 
   /** How far the shell is that goes in now, 0..1. Before the first one the hand waits over the cup. */
   private static along(v: ShellView): number {
-    const now = pushes(v.told.live + v.told.blank).find(({ from, sec }) => v.phase.t >= from && v.phase.t < from + sec);
+    const now = pushes(loaded(v.told)).find(({ from, sec }) => v.phase.t >= from && v.phase.t < from + sec);
     return now ? (v.phase.t - now.from) / now.sec : 1;
   }
 

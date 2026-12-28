@@ -1,8 +1,10 @@
 import type { GameView } from '../../core/game.ts';
 import type { Say } from '../../core/lang.ts';
 import type { Charm } from './charms.ts';
-import { LEVELS, type Level, type Way } from './dealer.ts';
-import { NORMAL, type ItemKind, type More, type Round, type RoundRules } from './rules.ts';
+import type { Rng } from '../../core/rng.ts';
+import { LEVELS, wayOf, type Level, type Way } from './dealer.ts';
+import { NORMAL, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
+import { endRound, goOn, has, missed, newRun, nextRound, roundCount, scored, wentWell, type Run } from './run.ts';
 import { countRound, countShot, START, type Count, type GoodShot } from './score.ts';
 import type { Key } from './words.ts';
 
@@ -33,8 +35,8 @@ export interface Course {
   /** It has been counted: a shot, or the end of a round. */
   add(c: Count, of: 'shot' | 'round'): void;
   /** What comes after the round. */
-  next(won: boolean): 'round' | 'over';
-  ending(won: boolean): Pick<GameView, 'ending'>;
+  next(won: boolean): 'round' | 'stall' | 'ask' | 'over';
+  ending(won: boolean): Pick<GameView, 'ending' | 'best'>;
 }
 
 /** Three rounds, of which the last one decides. `charms`: each shot counts then, for tests. */
@@ -83,5 +85,77 @@ export class NormalCourse implements Course {
   }
   ending(won: boolean): Pick<GameView, 'ending'> {
     return { ending: { title: { key: won ? 'winMatch' : 'loseMatch' }, lines: [won ? { key: 'keptPoints', parts: { n: this.points } } : { key: 'lostPoints' }] } };
+  }
+}
+
+/** Nights against Dalang, one after the other, until one is lost or the player goes home. */
+export class RunCourse implements Course {
+  readonly run: Run;
+  private night = false;
+  private saved = false;
+
+  constructor(private readonly level: Level, private readonly rng: Rng, own: Partial<Run> = {}) { this.run = { ...newRun(rng), ...own }; }
+
+  get round(): Round { return this.run.round; }
+  get points(): number { return this.run.pot; }
+  get charms(): readonly Charm[] { return this.run.charms; }
+  get mask(): MaskId { return this.run.mask; }
+  get way(): Way { return wayOf(this.level, this.run.night); }
+  get more(): readonly number[] { return [has(this.run, 'keranjang') ? 1 : 0, wayOf(this.level, this.run.night).more]; }
+
+  begin(): Begin {
+    const { round, night, mask } = this.run;
+    this.saved = false;
+    return {
+      ...nextRound(this.run, this.rng),
+      call: { key: 'nightCall', parts: { n: night, r: round } },
+      say: round === 1 ? { key: 'maskTonight', parts: { m: mask } } : { key: 'watch' },
+    };
+  }
+  shot(s: Fired | null): Count | null {
+    if (s) return wentWell(this.run, s);
+    missed(this.run);
+    return null;
+  }
+  tipped(s: Fired): Count | null { return has(this.run, 'sisa') ? wentWell(this.run, s) : null; }
+  used(): void { /* nothing costs points here */ }
+  hit(lost: number, saved: boolean): void {
+    if (lost > 0) missed(this.run);
+    if (saved) this.saved = true;
+  }
+  called(won: boolean): { key: Key; last: boolean } {
+    const boss = this.run.round === 3;
+    return { key: won ? (boss ? 'winNight' : 'winRound') : 'loseMatch', last: boss || !won };
+  }
+  /** All of it is gone with one lost round. */
+  end(won: boolean, lamps: number, things: number): Count | null {
+    if (!won) {
+      this.run.pot = 0;
+      return null;
+    }
+    const c = roundCount(this.run, lamps);
+    this.left = things;
+    return c;
+  }
+  private left = 0;
+  add(c: Count, of: 'shot' | 'round'): void {
+    if (of === 'shot') scored(this.run, c);
+    else this.night = endRound(this.run, c, { left: this.left, saved: this.saved });
+  }
+  next(won: boolean): 'stall' | 'ask' | 'over' { return !won ? 'over' : this.night ? 'ask' : 'stall'; }
+  /** To the next night. */
+  goOn(): void {
+    this.night = false;
+    goOn(this.run, this.rng);
+  }
+  ending(won: boolean): Pick<GameView, 'ending' | 'best'> {
+    const { pot, won: nights } = this.run;
+    return {
+      ending: {
+        title: { key: won ? 'homeTitle' : 'loseMatch' },
+        lines: [won ? { key: 'keptPoints', parts: { n: pot } } : { key: 'lostPoints' }, ...(nights > 0 ? [{ key: 'nightsWon', parts: { n: nights } }] : [])],
+      },
+      best: [{ key: 'points', value: pot }, { key: 'night', value: nights }],
+    };
   }
 }

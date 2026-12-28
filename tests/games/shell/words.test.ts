@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { CHARMS } from '../../../src/games/shell/charms.ts';
+import { MASKS } from '../../../src/games/shell/rules.ts';
 import { PHONE_KEYS, WORDS } from '../../../src/games/shell/words.ts';
 
 const all = Object.entries(WORDS);
@@ -19,4 +21,7 @@ it('talks to a friend in Indonesian', () => {
 it('gives the app the same words', () => {
   const file: unknown = JSON.parse(readFileSync(new URL('../../../protocol-fixtures/table-words.json', import.meta.url), 'utf8'));
   expect(file).toEqual(Object.fromEntries(PHONE_KEYS.map((k) => [k, [...WORDS[k]]])));
+});
+it('has a name and a line for every mask and every charm', () => {
+  for (const k of [...MASKS, ...CHARMS]) for (const x of [k, `${k}_`]) expect(Object.keys(WORDS)).toContain(x);
 });

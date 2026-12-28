@@ -4,24 +4,27 @@ import { createRng, type Rng } from '../../core/rng.ts';
 import { teamOf } from '../../core/tally.ts';
 import { v3 } from '../../core/vec.ts';
 import type { TableKind, TableState } from '../../shared/protocol.ts';
-import { NormalCourse, type Course } from './course.ts';
+import { NormalCourse, RunCourse, type Course, type Fired } from './course.ts';
 import { decide, doubt, DOUBTS, LEVELS, sightOf, type Act, type Mood } from './dealer.ts';
-import { chance, Memory } from './mind.ts';
+import { chance, isFog, Memory, type Load } from './mind.ts';
 import type { Job, Part, What } from './moves.ts';
 import {
-  alive, deal, eject, FULL, loadGun, newTable, nextUp, shoot, shuffle, startRound, take, takeable, use, whyNot,
-  type ItemKind, type Round, type Seat, type ShellKind, type Shot, type Table, type Told,
+  alive, beginner, deal, eject, FULL, loadGun, newTable, nextUp, shoot, shuffle, startRound, steal, take, takeable, takes, use, whyNot,
+  type ItemKind, type MaskId, type Round, type Seat, type ShellKind, type Shot, type Table, type Told,
 } from './rules.ts';
 import type { Charm } from './charms.ts';
-import { countAt, countSec, type Count } from './score.ts';
+import type { Run } from './run.ts';
+import { countAt, countSec, daring, type Count } from './score.ts';
+import { Visit, type StallView } from './visit.ts';
 import { FROM_STAND, PUMP_ALONE, STUCK, Work } from './work.ts';
 import type { Key } from './words.ts';
 
 /**
  * A round is called; things are dealt; the shells lie on the table; Dalang takes them in his cup, shakes it, puts it down and loads; someone's turn;
  * the gun is pointed; it is fired; points; the pump; somebody won the round; the match is over.
+ * In a run there are also: Dalang puts on his mask; he takes one of the player's things; the stall; go home or go on.
  */
-export type PhaseName = 'round' | 'deal' | 'drop' | 'gather' | 'shake' | 'put' | 'fill' | 'turn' | 'aim' | 'shot' | 'count' | 'pump' | 'won' | 'over';
+export type PhaseName = 'round' | 'deal' | 'drop' | 'gather' | 'shake' | 'put' | 'fill' | 'turn' | 'aim' | 'shot' | 'count' | 'pump' | 'won' | 'over' | 'mask' | 'steal' | 'stall' | 'ask';
 
 export interface ShellView {
   /** Match time, s. */
@@ -29,6 +32,10 @@ export interface ShellView {
   /** `sec`: how long it lasts, 0 when nobody knows. */
   phase: { name: PhaseName; t: number; sec: number };
   round: Round;
+  /** Of a run, from 1; null in the normal match. */
+  night: number | null;
+  /** That Dalang wears this night, and whether he has it on. */
+  mask: { id: MaskId; on: boolean } | null;
   /** From 1, over the whole match. */
   load: number;
   /** Whose turn it is. */
@@ -36,9 +43,9 @@ export interface ShellView {
   seats: Seat[];
   /** What was dealt before this load. */
   dealt: { slot: number; ids: number[]; lost: number }[];
-  /** What goes into the gun, as it lies on the table: not the order it is fired in. */
-  shown: ShellKind[];
-  told: Told;
+  /** What goes into the gun, as it lies on the table: not the order it is fired in. In fog nobody can see which they are. */
+  shown: (ShellKind | 'hidden')[];
+  told: Load;
   inGun: number;
   /** How many are out in this load. */
   spent: number;
@@ -49,7 +56,7 @@ export interface ShellView {
   aim: { by: number; at: number } | null;
   /** The barrel is short. */
   sawn: boolean;
-  /** What the player looks at: 'item:<id>', 'at:<slot>', or 'take:<id>' with the glove. */
+  /** What the player looks at: 'item:<id>', 'at:<slot>', or 'take:<id>' with the glove; at the stall what Visit says; 'home' or 'on'. */
   focus: string | null;
   /** Why the thing they look at cannot be used now. */
   no: Key | null;
@@ -66,6 +73,13 @@ export interface ShellView {
   points: number;
   charms: readonly Charm[];
   count: Count | null;
+  /** What a shot at either would be multiplied by if it goes well, before the charms: on Easy, in a run. Null: it cannot go well. */
+  odds: { self: number | null; other: number | null } | null;
+  /** Until the gun goes off at the player, s, where a turn has a clock. */
+  clock: number | null;
+  stall: StallView | null;
+  /** The night is won: home with so many points, or on. */
+  ask: { night: number; points: number } | null;
   /** Dalang's. */
   mood: Mood;
   /** The line below, and now and then a word to be called out. */
@@ -73,12 +87,13 @@ export interface ShellView {
   call: Say | null;
 }
 
-/** All in s. `shell`: how long the first one takes to push in, how much less each next one, and the least. `thing`: for each that is dealt. `take`: to choose with the glove. `ask`, `alone`: someone who does nothing is asked, and then the computer plays their turn. */
+/** All in s. `shell`: how long the first one takes to push in, how much less each next one, and the least. `thing`: for each that is dealt. `take`: to choose with the glove. `ask`, `alone`: someone who does nothing is asked, and then the computer plays their turn. `haste`: for a turn, with that mask. */
 export const TIMES = {
   round: 2.2, deal: 1.2, thing: 0.25,
   drop: 4, gather: 1.65, shake: 1.65, put: 0.5, take: 0.76, shell: [0.74, 0.06, 0.46], turnGun: 0.42,
   aim: 2.37, live: 1.4, blank: 0.8, pumpAlone: PUMP_ALONE, stuck: STUCK, trigger: 0.6, won: 3,
   choose: 10, ask: 45, alone: 15,
+  mask: 2.6, steal: 1.6, haste: 20,
 } as const;
 /** The heart beats at these moments while the gun is pointed, s. */
 export const HEARTS = [0.85, 1.47] as const;
@@ -108,18 +123,26 @@ const LOOKS_SLY = 0.85;
 const PICKS = 0.8;
 
 interface Think { t: number; sec: number; act: Act }
-/** A match that is set up otherwise: for tests, and later for the challenge. `things`: dealt at each load, by seat. `lamps`: in every round. */
-export interface Own { load?: () => ShellKind[]; things?: (seats: readonly Seat[]) => ItemKind[][]; charms?: readonly Charm[]; round?: Round; lamps?: number }
+/** The clock is heard in its last seconds. */
+const LAST = 5;
+/** It stands still while a movement got on so short a time ago, s. */
+const GETS_ON = 0.6;
+/** Nobody is there from the start: the computer goes on from the stall and goes home after so long, s. */
+const DEMO = 2;
+/** A match that is set up otherwise: for tests. `things`: dealt at each load, by seat. `lamps`: in every round. `run`: where a run begins. */
+export interface Own { run?: Partial<Run>; load?: () => ShellKind[]; things?: (seats: readonly Seat[]) => ItemKind[][]; charms?: readonly Charm[]; round?: Round; lamps?: number }
 
 /** Three rounds against Dalang, in slot 2. All timing is here, and what everyone may know; the order of the shells never leaves it. */
 export class ShellMatch implements GameMatch {
   /** Each its own, so that none tells of another: what is loaded, how it lies on the table, what is dealt, what a card or a remedy does, and what the computer makes of it. */
-  private readonly rngs: Record<'load' | 'shown' | 'deal' | 'luck' | 'toss', Rng>;
+  private readonly rngs: Record<'load' | 'shown' | 'deal' | 'luck' | 'toss' | 'run' | 'stall', Rng>;
   private readonly table: Table;
   private readonly humans: Set<number>;
   private readonly minds: ReadonlyMap<number, Memory>;
   /** What comes after what, and the points. */
   private readonly course: Course;
+  /** The same, when it is a run. */
+  private readonly run: RunCourse | null;
   /** Only one person plays: what they know may be on the screen. */
   private readonly single: boolean;
   private readonly easy: boolean;
@@ -129,13 +152,15 @@ export class ShellMatch implements GameMatch {
   private load = 0;
   private up = 0;
   private dealt: ShellView['dealt'] = [];
-  private shown: ShellKind[] = [];
+  private shown: ShellView['shown'] = [];
   private inGun = 0;
   private aim: { by: number; at: number } | null = null;
   private short = false;
   private shot: Shot | null = null;
   private count: Count | null = null;
   private counted = 0;
+  /** What is counted: a shot, a shell that was tipped out, or the end of a round. */
+  private countOf: 'shot' | 'tipped' | 'round' = 'shot';
   /** Shots in this load. */
   private shots = 0;
   private focus: string | null = null;
@@ -149,6 +174,13 @@ export class ShellMatch implements GameMatch {
   /** For so long the player whose turn it is has done nothing, s, and whether the computer plays it for them. */
   private idle = 0;
   private stand = false;
+  /** Of a run: its player's phone is gone, and everything waits for it. */
+  private away = false;
+  private masked = false;
+  /** Left of this turn, s, with a clock. */
+  private clock = 0;
+  private visit: Visit | null = null;
+  private visits = 0;
   private winner: number | null = null;
   private mood: Mood = 'calm';
   private say: Say = { key: 'watch' };
@@ -158,8 +190,9 @@ export class ShellMatch implements GameMatch {
 
   constructor(cfg: GameConfig, private readonly own: Own = {}) {
     const rng = (n: number): Rng => createRng(cfg.seed ^ n);
-    this.rngs = { load: rng(0), shown: rng(0x5bd1e995), deal: rng(0x1b873593), luck: rng(0x38b34ae5), toss: rng(0x2c1b3c6d) };
-    this.course = new NormalCourse(cfg.difficulty, own.round ?? (cfg.special ? 3 : 1), own.charms ?? []);
+    this.rngs = { load: rng(0), shown: rng(0x5bd1e995), deal: rng(0x1b873593), luck: rng(0x38b34ae5), toss: rng(0x2c1b3c6d), run: rng(0x297a2d39), stall: rng(0x4cf5ad43) };
+    this.run = cfg.challenge ? new RunCourse(cfg.difficulty, this.rngs.run, own.run) : null;
+    this.course = this.run ?? new NormalCourse(cfg.difficulty, own.round ?? (cfg.special ? 3 : 1), own.charms ?? []);
     this.easy = cfg.difficulty === 'easy';
     this.table = newTable(SLOTS);
     this.minds = new Map(SLOTS.map((slot, i) => [slot, new Memory(i === 0 ? 1 : this.course.way.keeps, rng(0x7a3c15 + slot))]));
@@ -203,11 +236,21 @@ export class ShellMatch implements GameMatch {
 
   setController(slot: number, c: 'human' | 'ai'): void {
     if (this.humans.has(slot) === (c === 'human')) return;
+    if (this.run && !this.isDalang(slot)) return this.waits(slot, c === 'ai');
     if (c === 'human') this.humans.add(slot);
     else this.humans.delete(slot);
     if (this.up === slot) this.anew();
     // Whoever has it now goes on from where it is.
     if (this.work?.by === slot) this.work.handOver();
+  }
+  /** Nobody else plays somebody's run. */
+  private waits(slot: number, away: boolean): void {
+    this.letGo(slot);
+    this.away = away;
+    if (away) this.humans.delete(slot);
+    else this.humans.add(slot);
+    if (!away && this.work?.by === slot) this.work.handOver();
+    this.idle = 0;
   }
   /** Someone else plays this turn now. */
   private anew(): void {
@@ -219,7 +262,7 @@ export class ShellMatch implements GameMatch {
   }
 
   input(slot: number, i: PlayerInput): void {
-    if (this.paused || !this.humans.has(slot)) return;
+    if (this.paused || this.away || !this.humans.has(slot)) return;
     if (i.kind === 'choose' || (i.kind === 'key' && i.down)) this.wakes(slot);
     if (i.kind === 'choose') this.choose(slot, i.what);
     else if (i.kind === 'reach') this.workOf(slot)?.reach(i.along);
@@ -232,7 +275,7 @@ export class ShellMatch implements GameMatch {
       this.anew();
       if (this.work?.by === slot) this.work.handOver();
     }
-    if (this.idle >= TIMES.ask) this.say = this.tell('yourTurn');
+    if (this.idle >= TIMES.ask && this.phase.name === 'turn') this.say = this.tell('yourTurn');
     this.idle = 0;
   }
 
@@ -242,6 +285,8 @@ export class ShellMatch implements GameMatch {
 
   private choose(slot: number, what: string): void {
     if (this.phase.name === 'count') return this.counting(true);
+    if (this.visit) return this.visit.choose(what) ? this.leave() : this.visited();
+    if (this.phase.name === 'ask') return this.answer(what);
     const work = this.workOf(slot);
     if (work) {
       if (what === 'touch') work.touch = true;
@@ -269,6 +314,12 @@ export class ShellMatch implements GameMatch {
     }
     if (this.phase.name === 'count') {
       if (key === 'act') this.counting(true);
+      return;
+    }
+    if (this.visit) return this.visit.key(key) ? this.leave() : this.visited();
+    if (this.phase.name === 'ask') {
+      if (key === 'act') this.answer(this.focus ?? '');
+      else this.focus = key === 'back' ? null : this.focus === 'home' ? 'on' : 'home';
       return;
     }
     const work = this.workOf(slot);
@@ -376,7 +427,7 @@ export class ShellMatch implements GameMatch {
   // --- time ---------------------------------------------------------------
 
   step(dt: number): GameEvent[] {
-    if (this.paused) return [];
+    if (this.paused || this.away) return [];
     this.time += dt;
     while ((this.steps + 1) * STEP <= this.time + 1e-9) {
       this.steps++;
@@ -394,9 +445,16 @@ export class ShellMatch implements GameMatch {
     const over = this.phase.sec > 0 && this.t >= this.phase.sec - 1e-9;
     switch (this.phase.name) {
       case 'round':
+        if (over && this.run && this.table.rules.mask) return this.putOn();
+        if (over) this.newLoad();
+        return;
+      case 'mask':
         if (over) this.newLoad();
         return;
       case 'deal':
+        if (over) this.reaches();
+        return;
+      case 'steal':
         if (over) this.lay();
         return;
       case 'drop':
@@ -425,14 +483,21 @@ export class ShellMatch implements GameMatch {
       case 'won':
         if (over) this.afterRound();
         return;
+      case 'stall':
+        if (this.humans.size === 0 && this.passed(DEMO)) this.leave();
+        return;
+      case 'ask':
+        if (this.humans.size === 0 && this.passed(DEMO)) this.answer('home');
+        return;
       case 'over':
     }
   }
 
   private newRound(): void {
     const { rules, more, call, say } = this.course.begin();
-    startRound(this.table, rules, more);
-    if (this.own.lamps) for (const s of this.table.seats) s.lamps = s.max = this.own.lamps;
+    startRound(this.table, this.own.lamps ? { ...rules, lamps: this.own.lamps } : rules, more);
+    this.minds.get(this.table.seats[1]!.slot)!.keeps = this.course.way.keeps;
+    this.masked = false;
     this.dealt = [];
     this.used = null;
     this.mood = 'calm';
@@ -442,10 +507,20 @@ export class ShellMatch implements GameMatch {
     this.go('round', TIMES.round);
   }
 
+  /** The last round of a night: he puts his mask on. */
+  private putOn(): void {
+    this.masked = true;
+    this.mood = 'sly';
+    this.call = this.tell(this.run!.mask);
+    this.say = this.tell('putOn');
+    this.fx('mask', { id: this.run!.mask });
+    this.go('mask', TIMES.mask);
+  }
+
   /** New things for everyone, if there are any, and then the shells. */
   private newLoad(): void {
     const { table } = this;
-    this.up = table.seats[0]!.slot;
+    this.up = beginner(table);
     this.mood = 'calm';
     this.call = null;
     this.used = null;
@@ -458,7 +533,7 @@ export class ShellMatch implements GameMatch {
     }) : deal(table, this.rngs.deal, this.course.more);
     this.dealt = all.map(({ slot, got, lost }) => ({ slot, ids: got.map((x) => x.id), lost }));
     const most = Math.max(...all.map((d) => d.got.length + d.lost));
-    if (most === 0) return this.lay();
+    if (most === 0) return this.reaches();
     const mine = all[0]!;
     this.say = this.tell('deal', { n: mine.got.length });
     if (mine.lost > 0) {
@@ -468,6 +543,19 @@ export class ShellMatch implements GameMatch {
     }
     this.fx('deal', { n: most });
     this.go('deal', TIMES.deal + TIMES.thing * most);
+  }
+
+  /** Long fingers: he helps himself, if there is anything. */
+  private reaches(): void {
+    const got = this.table.rules.mask === 'fingers' ? steal(this.table, this.rngs.luck) : null;
+    if (!got) return this.lay();
+    const { thing: { id, kind }, kept } = got;
+    this.call = null;
+    this.mood = 'sly';
+    this.say = this.tell(kept ? 'stole' : 'stoleGone', { i: kind });
+    this.fx('steal', { id, kind, kept });
+    this.buzz(this.table.seats[0]!.slot, 'tick');
+    this.go('steal', TIMES.steal);
   }
 
   /** The shells of the next load lie on the table. */
@@ -480,17 +568,23 @@ export class ShellMatch implements GameMatch {
       const live = kinds.filter((s) => s === 'live').length;
       table.told = { live, blank: kinds.length - live };
     }
-    const { live, blank } = table.told;
-    for (const m of this.minds.values()) m.newLoad(table.told);
+    const { told } = this;
+    for (const m of this.minds.values()) m.newLoad(told);
     // From the numbers, not from the row: nothing of the order can get into it.
-    this.shown = shuffle([...Array<ShellKind>(live).fill('live'), ...Array<ShellKind>(blank).fill('blank')], this.rngs.shown);
+    this.shown = isFog(told) ? Array<'hidden'>(told.all).fill('hidden') : shuffle([...Array<ShellKind>(told.live).fill('live'), ...Array<ShellKind>(told.blank).fill('blank')], this.rngs.shown);
     this.load++;
     this.inGun = 0;
     this.shots = 0;
     this.short = false;
     this.call = null;
-    this.say = this.tell('loaded', { l: live, b: blank });
+    this.say = isFog(told) ? this.tell('fogLoaded', { n: told.all }) : this.tell('loaded', { l: told.live, b: told.blank });
     this.go('drop', TIMES.drop);
+  }
+
+  /** What everyone may know of the load. */
+  private get told(): Load {
+    const { rules, shells, spent, told } = this.table;
+    return rules.mask === 'fog' ? { all: shells.length + spent.length } : { ...told };
   }
 
   private fill(over: boolean): void {
@@ -511,11 +605,38 @@ export class ShellMatch implements GameMatch {
     this.think = null;
     this.used = null;
     this.idle = 0;
+    this.clock = TIMES.haste;
     this.say = this.tell(say);
     this.go('turn');
   }
 
+  /** This turn has a clock: only a player's, he never needs so long. */
+  private get timed(): boolean { return this.table.rules.mask === 'haste' && this.phase.name === 'turn' && !this.isDalang(this.up); }
+
+  /** True: the time is up, and the gun goes off at them. */
+  private ticks(): boolean {
+    const { work } = this;
+    if (work && (work.move.done || work.move.job === 'pump' || work.still < GETS_ON)) return false;
+    const was = this.clock;
+    this.clock -= STEP;
+    const left = Math.ceil(was - 1e-9);
+    if (left <= LAST && left < Math.ceil(was + STEP - 1e-9)) {
+      this.fx('clock', { left });
+      this.buzz(this.up, 'tick');
+    }
+    if (this.clock > 1e-9) return false;
+    if (work) {
+      this.work = null;
+      this.fx('back', { by: work.by, kind: work.move.job });
+    }
+    this.taking = null;
+    this.pointAt(this.up, this.up);
+    this.say = this.tell('timeUp');
+    return true;
+  }
+
   private turn(): void {
+    if (this.timed && this.plays(this.up) && this.ticks()) return;
     if (this.work) return this.working();
     if (this.taking) return this.choosing();
     if (!this.plays(this.up)) return this.thinking();
@@ -524,7 +645,7 @@ export class ShellMatch implements GameMatch {
       this.say = this.tell('still');
       this.buzz(this.up, 'bang');
     }
-    if (this.idle >= TIMES.ask + TIMES.alone) {
+    if (!this.run && this.idle >= TIMES.ask + TIMES.alone) {
       this.anew();
       this.stand = true;
       return;
@@ -578,13 +699,14 @@ export class ShellMatch implements GameMatch {
     if (!over) return;
     const live = chance(this.mind(by).mind);
     const good = by === at ? 1 - live : live;
-    const heavy = this.table.sawn && this.table.shells[0]!.kind === 'live';
+    const heavy = takes(this.table) > 1 && this.table.shells[0]!.kind === 'live';
     const wasDark = this.seat(at).dark;
     const shot = shoot(this.table, by, at);
     const bang = shot.kind === 'live';
     this.shot = shot;
     this.fx('shot', { by, at, kind: shot.kind, heavy });
     if (shot.lost > 0) this.lamps(at);
+    this.hit(at, shot.lost, shot.saved);
     if (!wasDark && this.seat(at).dark) this.fx('dark', { slot: at });
     for (const s of new Set([by, at])) this.buzz(s, bang ? 'bang' : 'click');
     this.call = this.tell(shot.kind);
@@ -598,17 +720,22 @@ export class ShellMatch implements GameMatch {
     this.count = this.isDalang(by) ? null : this.course.shot(well ? { at: by === at ? 'self' : 'other', good, first, wins: shot.out, ...this.sofar(by) } : null);
     this.go('shot', bang ? TIMES.live : TIMES.blank);
   }
+  private hit(slot: number, lost: number, saved: boolean): void {
+    if (this.isDalang(slot)) return;
+    this.course.hit(lost, saved);
+    if (saved) this.fx('saved', { slot });
+  }
   /** What a shot of theirs is counted by, besides itself. */
-  private sofar(slot: number): { spent: number; used: number; lastLamp: boolean } {
+  private sofar(slot: number): Pick<Fired, 'spent' | 'used' | 'lastLamp'> {
     return { spent: this.table.spent.length, used: this.table.used, lastLamp: this.seat(slot).lamps === 1 };
   }
   private lamps(slot: number): void { this.fx('lamp', { slot, lamps: this.seat(slot).lamps }); }
 
   private after(over: boolean): void {
     const { at } = this.aim!;
-    if (this.shot!.kind === 'live' && this.passed(TELLS)) this.say = this.lampsLeft(at);
+    if (this.shot!.kind === 'live' && this.passed(TELLS)) this.say = this.shot!.saved ? this.tell('umbrella') : this.lampsLeft(at);
     if (!over) return;
-    if (this.count) this.toCount(this.count);
+    if (this.count) this.toCount(this.count, 'shot');
     else this.pump();
   }
   private lampsLeft(slot: number): Say {
@@ -616,8 +743,9 @@ export class ShellMatch implements GameMatch {
     return dark ? this.tell(this.either(slot, 'darkHim', 'darkYou')) : this.tell(this.either(slot, 'lampsHim', 'lampsYou'), { n: lamps });
   }
 
-  private toCount(c: Count): void {
+  private toCount(c: Count, of: ShellMatch['countOf']): void {
     this.count = c;
+    this.countOf = of;
     this.counted = 0;
     this.go('count', countSec(c));
   }
@@ -635,9 +763,11 @@ export class ShellMatch implements GameMatch {
       if (this.t < this.phase.sec - 1e-9) return;
     }
     this.count = null;
-    this.course.add(c, this.aim ? 'shot' : 'round');
-    if (this.aim) return this.pump();
-    this.nextRound();
+    this.course.add(c, this.countOf === 'round' ? 'round' : 'shot');
+    if (this.countOf === 'shot') return this.pump();
+    if (this.countOf === 'round') return this.nextRound();
+    this.go('turn');
+    this.tipped();
   }
 
   private pump(): void {
@@ -665,6 +795,7 @@ export class ShellMatch implements GameMatch {
     const { job, k, speed } = move;
     if (what === 'open') {
       this.inGun--;
+      if (this.aim === null && !this.isDalang(by) && this.table.shells[0]!.kind === 'live') this.count = this.course.tipped({ at: 'other', good: chance(this.mind(by).mind), first: this.shots === 0, wins: false, ...this.sofar(by) });
       const shell = eject(this.table, this.aim !== null);
       for (const m of this.minds.values()) m.out(shell);
       this.fx('open', { by, kind: shell.kind, speed });
@@ -721,6 +852,8 @@ export class ShellMatch implements GameMatch {
         this.used.lamps = done.lamps;
         this.say = this.tell(done.lamps > 0 ? this.either(by, 'hisHealed', 'healed') : done.lamps < 0 ? this.either(by, 'hisPoison', 'poison') : 'litNone');
         if (done.lamps !== 0) this.lamps(by);
+        if (done.lamps < 0 || done.saved) this.hit(by, Math.max(0, -done.lamps), done.saved);
+        if (done.saved) this.say = this.tell('umbrella');
         if (!wasDark && this.seat(by).dark) {
           this.fx('dark', { slot: by });
           this.say = this.lampsLeft(by);
@@ -767,6 +900,7 @@ export class ShellMatch implements GameMatch {
   /** The shell went out without a shot: the same turn goes on. */
   private tipped(): void {
     this.call = null;
+    if (this.count) return this.toCount(this.count, 'tipped');
     if (this.table.shells.length === 0) return this.empty();
     this.idle = 0;
     if (!this.isDalang(this.up)) this.say = this.tell('yourTurn');
@@ -814,18 +948,68 @@ export class ShellMatch implements GameMatch {
     this.call = null;
     const { lamps, items } = this.table.seats[0]!;
     const c = this.course.end(this.won, lamps, items.length);
-    if (c) this.toCount(c);
+    if (c) this.toCount(c, 'round');
     else this.nextRound();
   }
 
   private nextRound(): void {
-    if (this.course.next(this.won) === 'round') {
-      this.winner = null;
-      return this.newRound();
-    }
-    this.call = this.tell(this.won ? 'winMatch' : 'loseMatch');
+    const next = this.course.next(this.won);
+    if (next === 'over') return this.finish();
+    this.masked = false;
+    if (next === 'ask') return this.ask();
+    this.winner = null;
+    if (next === 'stall') return this.stall(false);
+    this.newRound();
+  }
+  private finish(): void {
+    this.focus = null;
+    this.call = this.course.ending(this.won).ending!.title;
     this.go('over');
     this.events.push({ type: 'match', team: teamOf(this.winner!) });
+  }
+
+  // --- between the rounds of a run ------------------------------------------
+
+  /** The table is left alone meanwhile. `gift`: a boss was beaten. */
+  private stall(gift: boolean): void {
+    this.clear();
+    this.call = this.tell('stallCall');
+    this.visit = new Visit(this.run!.run, gift, this.things(this.table.seats[0]!.slot).length, this.visits++ === 0, this.rngs.stall, (name, data) => this.fx(name, data));
+    this.go('stall');
+    this.visited();
+  }
+  private clear(): void {
+    Object.assign(this.table, { shells: [], spent: [], told: { live: 0, blank: 0 } });
+    this.inGun = 0;
+    this.shown = [];
+    this.dealt = [];
+    this.up = this.table.seats[0]!.slot;
+    this.mood = 'calm';
+    this.focus = null;
+  }
+  private visited(): void {
+    this.focus = this.visit!.focus;
+    this.say = this.visit!.say;
+  }
+  private leave(): void {
+    this.visit = null;
+    this.focus = null;
+    this.newRound();
+  }
+
+  /** The night is won: home, or on? */
+  private ask(): void {
+    this.clear();
+    this.call = this.tell('winNight');
+    this.say = this.tell('askHome');
+    this.go('ask');
+  }
+  private answer(what: string): void {
+    if (what === 'home') return this.finish();
+    if (what !== 'on') return;
+    this.winner = null;
+    this.run!.goOn();
+    this.stall(true);
   }
 
   // --- what is to be seen --------------------------------------------------
@@ -842,6 +1026,15 @@ export class ShellMatch implements GameMatch {
     return thing ? whyNot(this.table, this.up, thing.kind, this.mind(this.up).ids) : null;
   }
 
+  /** On Easy a run says beforehand what a shot is worth. */
+  private get odds(): ShellView['odds'] {
+    if (!this.run || !this.easy || this.phase.name !== 'turn' || this.isDalang(this.up)) return null;
+    const live = chance(this.mind(this.up).mind);
+    const times = (good: number): number | null => (good > 1e-9 ? daring(good) : null);
+    return { self: times(1 - live), other: times(live) };
+  }
+  private get asks(): ShellView['ask'] { return this.phase.name === 'ask' ? { night: this.run!.run.night, points: this.course.points } : null; }
+
   private seen(slot: number): ShellView['known'] {
     return [...this.mind(slot).mind.seen].map(([at, kind]) => ({ place: at + 1, kind })).sort((a, b) => a.place - b.place);
   }
@@ -855,13 +1048,14 @@ export class ShellMatch implements GameMatch {
     const { ids } = this.mind(slot);
     const { name } = this.phase;
     const known = this.seen(slot);
-    const say: Say = work ? this.tell(`do_${work.move.part}`)
+    const { visit, asks } = this;
+    const say: Say = visit || asks ? this.say : work ? this.tell(`do_${work.move.part}`)
       : taking ? this.tell('choose')
         : free ? this.tell(this.idle >= TIMES.ask || this.stand ? 'still' : 'yourTurn')
           : name === 'deal' ? this.say
             : this.tell(name === 'fill' ? 'inGo' : name === 'turn' && this.up !== slot ? 'hisTurn' : 'watch');
     return {
-      do: work ? 'move' : taking ? 'take' : free ? 'choose' : 'watch',
+      do: visit ? 'stall' : asks ? 'ask' : work ? 'move' : taking ? 'take' : free ? 'choose' : 'watch',
       lamps: [own, ...seats.filter((s) => s !== own)].map((s) => [s.lamps, s.max]),
       items: own.items.map(({ id, kind }) => {
         const no = whyNot(this.table, slot, kind, ids);
@@ -871,13 +1065,17 @@ export class ShellMatch implements GameMatch {
       ...(work ? { move: { job: work.move.part, k: Math.floor(work.move.k * 20 + 1e-9) / 20, touch: work.touch, back: work.id !== null && !work.bound } } : {}),
       ...(taking ? { others: this.takes(slot).map(({ id, kind }) => ({ id, kind })), left: Math.max(0, Math.ceil(TIMES.choose - taking.t - 1e-9)) } : {}),
       ...(known.length > 0 ? { known } : {}),
+      ...(visit ? { stall: visit.phone } : {}),
+      ...(asks ? { ask: asks } : {}),
+      ...(this.timed && this.up === slot ? { clock: Math.max(0, Math.ceil(this.clock - 1e-9)) } : {}),
       ...(own.items.length > 0 ? { full: [own.items.length, FULL] as [number, number] } : {}),
       say,
     };
   }
 
   get view(): GameView {
-    const { seats, spent, told } = this.table;
+    const { seats, spent } = this.table;
+    const { told, run, away } = this;
     const { name, sec } = this.phase;
     const nowhere = v3(0, 0, 0);
     const lamps = seats.map((s) => s.lamps).join(' \u2013 ');
@@ -885,20 +1083,23 @@ export class ShellMatch implements GameMatch {
     const gone = this.mind(player).mind.gone;
     const out = gone.filter((k) => k === 'live').length;
     const scene: ShellView = {
-      t: this.steps * STEP, phase: { name, t: this.t, sec }, round: this.course.round, load: this.load, up: this.up,
+      t: this.steps * STEP, phase: { name, t: this.t, sec }, round: this.course.round,
+      night: run && run.run.night, mask: run && { id: run.mask, on: this.masked }, load: this.load, up: this.up,
       seats: seats.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i })) })), dealt: this.dealt,
-      shown: this.shown, told: { ...told }, inGun: this.inGun, spent: spent.length,
-      known: this.single ? this.seen(player) : [], rest: this.easy ? { live: told.live - out, blank: told.blank - (gone.length - out) } : null,
+      shown: this.shown, told, inGun: this.inGun, spent: spent.length,
+      known: this.single ? this.seen(player) : [], rest: this.easy && !isFog(told) ? { live: told.live - out, blank: told.blank - (gone.length - out) } : null,
       aim: this.aim, sawn: this.short, focus: this.focus, no: this.whyNot, human: this.humans.has(player), trigger: this.trigger === null ? 0 : Math.min(1, this.trigger / TIMES.trigger),
       taking: this.taking && { by: this.taking.by, id: this.taking.id, left: Math.max(0, TIMES.choose - this.taking.t) },
       move: this.moveView(), used: this.used,
-      points: this.course.points, charms: this.course.charms, count: name === 'count' ? this.count : null, mood: this.mood, say: this.say, call: this.call,
+      points: this.course.points, charms: this.course.charms, count: name === 'count' ? this.count : null, mood: this.mood,
+      odds: this.odds, clock: this.timed ? Math.max(0, this.clock) : null, stall: this.visit?.view ?? null, ask: this.asks,
+      say: away ? this.tell('away') : this.say, call: this.call,
     };
     return {
       phase: name,
       serveWaitSlot: null,
       // Not while their own shot or movement is half done.
-      atServeBoundary: this.isDalang(this.up) || (this.work === null && this.taking === null && !['aim', 'shot', 'count', 'pump'].includes(name)),
+      atServeBoundary: away || this.isDalang(this.up) || (this.work === null && this.taking === null && !['aim', 'shot', 'count', 'pump'].includes(name)),
       paused: this.paused,
       players: seats.map(({ slot }) => ({ slot, team: teamOf(slot), pos: nowhere, swinging: 0, owner: slot === this.up })),
       scoreLabel: lamps,

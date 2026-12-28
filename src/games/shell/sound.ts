@@ -1,3 +1,4 @@
+import { loaded } from './mind.ts';
 import type { Desk } from '../../core/audio.ts';
 import type { GameEvent, SoundCue } from '../../core/game.ts';
 import { pushes, TIMES, type ShellView } from './match.ts';
@@ -200,7 +201,7 @@ export class Undertone {
     if (name === 'shake' && Math.floor(t / RATTLE) > Math.floor(before / RATTLE)) all.push(clack(2 + Math.random()), clack(2 + Math.random()));
     if (name === 'put' && now(PUT)) all.push(clack(3));
     if (name === 'fill') {
-      const last = pushes(v.told.live + v.told.blank).at(-1);
+      const last = pushes(loaded(v.told)).at(-1);
       if (last && now(last.from + last.sec)) all.push(own((d) => slide(d, false)));
     }
     if (name === 'aim' && now(0)) all.push(own((d) => d.noise(0.5, 400, 0.25, 0.8, 0, 700))); // the gun swings round

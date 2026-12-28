@@ -21,7 +21,7 @@ export type SwordTurn = 'fight' | 'watch';
 /** What a phone shows in a game at a table. Sentences are keys, not words: the phone has its own language. */
 export interface TableState {
   /** `take`: one of the others' things, for a glove. */
-  do: 'choose' | 'move' | 'watch' | 'take';
+  do: 'choose' | 'move' | 'watch' | 'take' | 'stall' | 'ask';
   /** For each player, their own first. */
   lamps: [lit: number, of: number][];
   /** `no`: the key of why it cannot be used now. */
@@ -37,6 +37,12 @@ export interface TableState {
   known?: { place: number; kind: string }[];
   /** How many things they have, and how many there may be. */
   full?: [n: number, of: number];
+  /** Whole seconds until the gun goes off at them, where a turn has a clock. */
+  clock?: number;
+  /** What is for sale, `kind` charm, item or lamp; `fresh`: what other things cost; and their own charms, from left to right, and what each would bring. */
+  stall?: { points: number; fresh: number; goods: { id: number; kind: string; what: string; price: number; sold: boolean; no?: string }[]; own: { what: string; sell: number }[] };
+  /** A night is won: go home with so many points, or on. */
+  ask?: { night: number; points: number };
   say?: { key: string; parts?: Record<string, string | number> };
 }
 
@@ -210,12 +216,14 @@ const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins',
 const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
 const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
 const SWORD_TURNS: readonly unknown[] = ['fight', 'watch'];
-const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch', 'take'];
+const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch', 'take', 'stall', 'ask'];
 /** As many shells as a gun holds. */
 const MAX_SHELLS = 9;
 /** Things on a phone at a table, and players there. */
 const MAX_ITEMS = 20;
 const MAX_SEATS = 4;
+/** For sale at once, and charms of one's own. */
+const MAX_GOODS = 8;
 const CHOICE = /^[a-z]{1,8}(:\d{1,6})?$/;
 /** An arm is not faster than this, deg/s. */
 const MAX_DPS = 3000;
@@ -281,7 +289,7 @@ const parts = (v: unknown): boolean => v === undefined || (obj(v) && Object.valu
 /** All of it or nothing: a phone cannot show half a table. */
 function isTable(v: unknown): v is TableState {
   if (!obj(v) || !TABLE_DOES.includes(v.do)) return false;
-  const { lamps, items, aims, move, others, left, known, full, say } = v;
+  const { lamps, items, aims, move, others, left, known, full, clock, stall, ask, say } = v;
   return list(lamps, MAX_SEATS, (x) => nums(x) && x.length === 2)
     && list(items, MAX_ITEMS, (x) => obj(x) && num(x.id) && str(x.kind) && (x.no === undefined || str(x.no)))
     && list(aims, MAX_SEATS, num)
@@ -290,6 +298,11 @@ function isTable(v: unknown): v is TableState {
     && (left === undefined || num(left))
     && (known === undefined || list(known, MAX_SHELLS, (x) => obj(x) && num(x.place) && str(x.kind)))
     && (full === undefined || (nums(full) && full.length === 2))
+    && (clock === undefined || num(clock))
+    && (stall === undefined || (obj(stall) && num(stall.points) && num(stall.fresh)
+      && list(stall.goods, MAX_GOODS, (x) => obj(x) && num(x.id) && str(x.kind) && str(x.what) && num(x.price) && typeof x.sold === 'boolean' && (x.no === undefined || str(x.no)))
+      && list(stall.own, MAX_GOODS, (x) => obj(x) && str(x.what) && num(x.sell))))
+    && (ask === undefined || (obj(ask) && num(ask.night) && num(ask.points)))
     && (say === undefined || (obj(say) && str(say.key) && parts(say.parts)));
 }
 

@@ -1,3 +1,4 @@
+import { isFog, loaded } from './mind.ts';
 import type { GameBoard } from '../../core/game.ts';
 import { CLIPS } from '../../core/guide/clips.ts';
 import { drawClip } from '../../core/guide/view.ts';
@@ -7,6 +8,7 @@ import { reducedMotion } from '../../core/motion.ts';
 import { el, langButton } from '../../core/ui.ts';
 import { FirstTimes, type Kept } from './first.ts';
 import type { ShellView } from './match.ts';
+import type { Told } from './rules.ts';
 import { countAt } from './score.ts';
 import { FLIES } from './sound.ts';
 import { WORDS, type Key } from './words.ts';
@@ -116,15 +118,15 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     if (next !== icons) {
       icons = next;
       whose.forEach(({ lamps }, i) => lamps.replaceChildren(...Array.from({ length: v.seats[i]!.max }, (_, n) => el('i', n < v.seats[i]!.lamps ? 'lit' : ''))));
-      shapes.replaceChildren(...(['live', 'blank'] as const).flatMap((kind) => Array.from({ length: v.told[kind] }, () => el('i', kind))));
+      shapes.replaceChildren(...(isFog(v.told) ? Array<'hidden'>(v.told.all).fill('hidden') : (['live', 'blank'] as const).flatMap((kind) => Array<string>((v.told as Told)[kind]).fill(kind))).map((kind) => el('i', kind)));
     }
     whose.forEach(({ name, dark }, i) => {
       write(name, t(i ? 'dalang' : 'you'));
       write(dark, v.seats[i]!.dark ? t('inDark') : null);
     });
-    const lie = v.told.live + v.told.blank > 0 && v.phase.name !== 'round' && v.phase.name !== 'deal';
+    const lie = loaded(v.told) > 0 && !['round', 'mask', 'deal', 'steal'].includes(v.phase.name);
     shapes.hidden = !lie;
-    write(told, lie ? t({ key: 'loaded', parts: { l: v.told.live, b: v.told.blank } }) : null);
+    write(told, lie ? t(isFog(v.told) ? { key: 'fogRow', parts: { n: v.told.all } } : { key: 'loaded', parts: { l: v.told.live, b: v.told.blank } }) : null);
     write(rest, lie && v.rest ? t({ key: 'left', parts: { l: v.rest.live, b: v.rest.blank } }) : null);
     // No further than the last one they have seen: how many are left is for them to count.
     known.hidden = v.known.length === 0;

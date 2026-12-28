@@ -525,6 +525,13 @@ describe('another screen', () => {
     expect(got.move!.k).toBeCloseTo(0.3);
     expect(got.move!.along).toBeCloseTo(0);
   });
+  it('lets a clock run down, and never up', () => {
+    const at = (clock: number | null): ShellView => ({ ...v(), clock });
+    expect(blendShell(at(8), at(7), 0.5).clock).toBeCloseTo(7.5);
+    expect(blendShell(at(1), at(20), 0.5).clock).toBe(1);
+    expect(blendShell(at(1), at(null), 0.5).clock).toBe(1);
+    expect(blendShell(at(null), at(20), 0.5).clock).toBeNull();
+  });
   it('makes nothing up between two phases, loads or movements', () => {
     const a = v();
     expect(blendShell(a, { ...a, phase: { ...a.phase, name: 'aim' } }, 0.5)).toBe(a);

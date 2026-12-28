@@ -3,6 +3,7 @@ import { halves, loadedAs, type Shell, type ShellKind, type Told } from './rules
 
 /** What is told of a load; in fog only how many there are. */
 export type Load = Told | { all: number };
+export const isFog = (l: Load): l is { all: number } => 'all' in l;
 export const loaded = (l: Load): number => ('all' in l ? l.all : l.live + l.blank);
 
 /** What one player knows of the gun. Nobody's order of shells gets in here: whoever decides from this cannot cheat. */
@@ -59,7 +60,7 @@ export class Memory {
   private turned = false;
 
   /** `keeps`: how many of the spent ones are remembered, 0..1. */
-  constructor(private readonly keeps: number, private readonly rng: Rng) {}
+  constructor(public keeps: number, private readonly rng: Rng) {}
 
   newLoad(told: Load): void {
     this.told = { ...told };

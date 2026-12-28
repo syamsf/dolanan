@@ -38,6 +38,8 @@ export interface GameConfig {
   gentle?: boolean;
   /** The sport's other way to play it (Game.special). */
   special?: boolean;
+  /** ... or its third way, a run for one player (Game.special.more). */
+  challenge?: true;
   /** Told what happens, for the record; it never changes the match. */
   log?: MatchLog;
 }
@@ -102,7 +104,7 @@ export interface BladeInput { kind: 'blade'; way: Vec3; spin: Vec3; speed: numbe
 
 /** What a game at a table is played with. */
 export type TableInput =
-  /** Something on the phone was chosen: 'item:<id>', 'at:<slot>', 'take:<id>', 'use', 'back', 'touch', 'skip' (a count). */
+  /** Something on the phone was chosen: 'item:<id>', 'at:<slot>', 'take:<id>', 'use', 'back', 'touch', 'skip' (a count); at a stall 'good:<id>', 'buy', 'own:<place>', 'left', 'right', 'sell', 'fresh', 'leave'; after a night 'home', 'on'. */
   | { kind: 'choose'; what: string }
   /** Where the hand is, -1 back to 1 forward. */
   | { kind: 'reach'; along: number }
@@ -153,6 +155,8 @@ export interface GameView {
   ending?: { title: Say; lines: Say[] };
   /** How far a single player got, for their best so far. */
   progress?: { done: number; of: number };
+  /** What a run came to, once it is over: the most of each is kept, for each level. */
+  best?: { key: string; value: number }[];
   winner: 0 | 1 | null;
   /** In a sport played each for themselves, who won: several after a draw. `winner` then only says that it is over. */
   winners?: readonly number[];

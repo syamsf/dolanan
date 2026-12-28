@@ -1,3 +1,4 @@
+import { loaded } from '../mind.ts';
 import { pushes, type ShellView } from '../match.ts';
 import { clamp } from '../../../core/render/ease.ts';
 import type { Part } from '../moves.ts';
@@ -36,8 +37,8 @@ function nearOf({ part, along, k }: NonNullable<ShellView['move']>): number {
 const INTO = 0.85;
 
 /** When the last shell is in, s into `fill`. */
-const loaded = (v: ShellView): number => {
-  const last = pushes(v.told.live + v.told.blank).at(-1);
+const allIn = (v: ShellView): number => {
+  const last = pushes(loaded(v.told)).at(-1);
   return last ? last.from + last.sec : 0;
 };
 
@@ -55,7 +56,7 @@ function plainly(v: ShellView): Plan {
     case 'gather': return plan({ cup: 'catch' });
     case 'shake': return plan({ cup: 'shake', shot: 'load' });
     case 'put': return plan({ cup: 'put', shot: 'load' });
-    case 'fill': return t < loaded(v) ? plan({ held: { by: 1, how: 'loading' }, shot: 'load' }) : plan();
+    case 'fill': return t < allIn(v) ? plan({ held: { by: 1, how: 'loading' }, shot: 'load' }) : plan();
     case 'turn': {
       if (!v.move) return plan();
       const by = who(v.move.by);
@@ -65,7 +66,7 @@ function plainly(v: ShellView): Plan {
       return plan({ ...(part === 'saw' ? { held: { by, how: 'sawing' } } : {}), ...(shot ? { shot, near: nearOf(v.move) } : {}) });
     }
     case 'aim': case 'shot': case 'count': case 'pump': break;
-    case 'over': return plan();
+    case 'mask': case 'steal': case 'stall': case 'ask': case 'over': return plan();
   }
   if (!v.aim) return plan();
   const [by, at] = [who(v.aim.by), who(v.aim.at)];

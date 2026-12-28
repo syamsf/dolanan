@@ -10,7 +10,7 @@ import { ShellScene } from '../../../src/games/shell/render/scene.ts';
 import { TOP } from '../../../src/games/shell/render/sitter.ts';
 import { ITEMS, type ItemKind, type ShellKind } from '../../../src/games/shell/rules.ts';
 import { anyhow, film, frame, place, sees, shells, v3, wait } from './film.ts';
-import { choose, make, phase, see, turnOf, whole } from './play.ts';
+import { choose, make, night, phase, see, turnOf, whole } from './play.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -317,6 +317,15 @@ describe('what is heard without an event', () => {
     expect(scene.noises()).toEqual([]);
     film(scene, make(), wait(0.1));
     expect(play(scene.noises()).hums, 'it was turned off with the match before').toEqual([1]);
+  });
+
+  it('grey shells in fog, that tell nobody which they are', () => {
+    const [scene, m] = [new ShellScene(), night({ run: { mask: 'fog', round: 3 } })];
+    film(scene, m, (v) => v.phase.name === 'drop' && v.phase.t > 1);
+    const kinds: unknown[] = [];
+    scene.root.traverse((o) => { if (o.name === 'shell' && o.userData.kind) kinds.push(o.userData.kind); });
+    expect(kinds).toHaveLength(see(m).shown.length);
+    expect(new Set(kinds)).toEqual(new Set(['hidden']));
   });
 
   it('every event has its sound', () => {
