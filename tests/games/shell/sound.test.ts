@@ -32,6 +32,24 @@ describe('what happens', () => {
     expect(soundOf(fx('something new', {}))).toBeNull();
   });
 
+  it('the stall, the mask and the clock are heard too', () => {
+    const heard = (name: string, data: object): Heard => listen([soundOf(fx(name, data))]);
+    const all: [string, object][] = [
+      ['stall', { open: true }], ['stall', { open: false }], ['look', { what: 'good:1' }], ['refuse', { id: 1 }], ['bought', { id: 1, kind: 'charm', what: 'gong', price: 300 }], ['bought', { id: 1, kind: 'charm', what: 'gong', price: 0 }],
+      ['fresh', { price: 50 }], ['sold', { what: 'gong', price: 150 }], ['moved', { what: 'gong' }], ['mask', { id: 'fog' }], ['steal', { id: 1, kind: 'saw', kept: true }], ['clock', { left: 5 }], ['clock', { left: 1 }], ['saved', { slot: 0 }],
+    ];
+    for (const [name, data] of all) {
+      const h = heard(name, data);
+      expect(h.noises.length + h.tones.length, name).toBeGreaterThan(0);
+      for (const x of [...h.noises, ...h.tones].flat()) expect(Number.isFinite(x), name).toBe(true);
+      for (const [from, to, sec] of h.tones) expect(Math.min(from!, to!, sec!), name).toBeGreaterThan(0);
+    }
+    const coins = (price: number): number => heard('bought', { price }).tones.length;
+    expect(coins(1200), 'more coins for more points, and none for a gift').toBeGreaterThan(coins(100));
+    expect(coins(100)).toBeGreaterThan(coins(0));
+    expect(heard('clock', { left: 1 }).tones[0]![0], 'it gets more urgent').toBeGreaterThan(heard('clock', { left: 5 }).tones[0]![0]!);
+  });
+
   it('a count climbs, step by step, and ends the highest', () => {
     const first = (e: GameEvent): number => listen([soundOf(e)]).tones[0]![0]!;
     const steps = [1, 2, 3, 4, 5, 6].map((n) => first(fx('step', { n, charm: 'kendang' })));

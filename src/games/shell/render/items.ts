@@ -21,10 +21,10 @@ function joined(parts: readonly Mesh[], m: Material, dye: boolean): Mesh {
   })), m);
 }
 /** Parts of the same stuff in different colours. */
-const dyed = (parts: readonly Mesh[], roughness = 0.6, metalness = 0): Mesh => joined(parts, new MeshStandardMaterial({ vertexColors: true, roughness, metalness }), true);
-const alike = (...parts: Mesh[]): Mesh => joined(parts, parts[0]!.material as Material, false);
+export const dyed = (parts: readonly Mesh[], roughness = 0.6, metalness = 0): Mesh => joined(parts, new MeshStandardMaterial({ vertexColors: true, roughness, metalness }), true);
+export const alike = (...parts: Mesh[]): Mesh => joined(parts, parts[0]!.material as Material, false);
 /** Something to be seen through. */
-const clear = (color: string, opacity: number, roughness = 0.1): MeshStandardMaterial => new MeshStandardMaterial({ color, roughness, transparent: true, opacity, side: DoubleSide, depthWrite: false });
+export const clear = (color: string, opacity: number, roughness = 0.1): MeshStandardMaterial => new MeshStandardMaterial({ color, roughness, transparent: true, opacity, side: DoubleSide, depthWrite: false });
 
 const CHROME = paint('#cfd8e6', 0.22, 0.75);
 const [RED, HOLE, STRAW] = [paint('#d8352a'), paint('#141020'), paint('#ecd2a0')];

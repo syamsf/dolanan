@@ -90,10 +90,19 @@ const STROKES: Partial<Record<Job, (d: Desk, e: Data) => void>> = {
   },
 };
 
+/** A few coins, one after the other. */
+function coins(d: Desk, n: number): void {
+  for (let i = 0; i < n; i++) {
+    d.tone(2500 + (i % 3) * 420, 2400, 0.12, 0.05, i * 0.055);
+    d.tone(5200 + (i % 2) * 500, 5150, 0.09, 0.02, i * 0.055);
+    d.noise(0.02, 4200, 0.18, 4, i * 0.055);
+  }
+}
+
 /** From so large a sum on a gong is struck for it. */
 const GREAT = 0.45;
 
-interface Data { by: number; n: number; kind: ShellKind | ItemKind; heavy: boolean; job: Job; k: number; speed: number; size: number; lamps: number; slot: number; last: boolean }
+interface Data { by: number; n: number; kind: ShellKind | ItemKind; heavy: boolean; job: Job; k: number; speed: number; size: number; lamps: number; slot: number; last: boolean; open: boolean; price: number; left: number }
 const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
   // Each shell goes in with a click, a little higher than the one before.
   in: (d, { n }) => {
@@ -137,6 +146,44 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
     d.noise(0.1, 2400, 0.6, 2.5);
     d.tone(1750, 1100, 0.22, 0.12);
     d.tone(3100, 3060, 0.6, 0.04, 0.03);
+  },
+  // The blind goes up, and three notes; or it goes down.
+  stall: (d, { open }) => {
+    if (!open) return d.noise(0.4, 700, 0.25, 0.8, 0, 300);
+    d.noise(0.5, 900, 0.2, 0.8, 0.1, 1800);
+    [0, 2, 5].forEach((n, i) => note(d, n, 0.16, 0.25 + i * 0.15));
+  },
+  look: (d) => note(d, 2, 0.08, 0, 0.3),
+  refuse: (d) => d.tone(190, 150, 0.16, 0.2),
+  bought: (d, { price }) => {
+    if (price > 0) coins(d, Math.min(9, 3 + Math.floor(price / 80)));
+    d.noise(0.35, 700, 0.25, 0.8, 0.05, 2200);
+    note(d, 4, 0.25, 0.3);
+    note(d, 6, 0.2, 0.4);
+  },
+  fresh: (d) => {
+    coins(d, 3);
+    d.noise(0.45, 500, 0.35, 0.7, 0, 1900);
+  },
+  sold: (d) => coins(d, 4),
+  moved: (d) => knock(d, 3),
+  mask: (d) => {
+    gong(d, 0.45);
+    d.noise(0.3, 500, 0.3, 0.9, 0, 250);
+  },
+  steal: (d) => {
+    d.noise(0.25, 600, 0.4, 1.2, 0, 1900);
+    note(d, -4, 0.12, 0.15);
+  },
+  clock: (d, { left }) => {
+    const f = 1500 - left * 110;
+    d.tone(f, f * 0.96, 0.05, 0.16);
+    d.noise(0.02, 3000, 0.2, 4);
+  },
+  // Rain on an umbrella.
+  saved: (d) => {
+    d.noise(0.5, 2600, 0.2, 0.8, 0.3, 1400);
+    note(d, 5, 0.14, 0.35);
   },
   open: (d) => slide(d, true),
   shut: (d) => slide(d, false),

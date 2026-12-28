@@ -2,7 +2,8 @@ import { CylinderGeometry, Group, Vector3 } from 'three';
 import { createRng } from '../../../core/rng.ts';
 import type { CharmId } from '../charms.ts';
 import { TOP } from './sitter.ts';
-import { charmTag, solid, WOOD } from './things.ts';
+import { charmTag } from './charms.ts';
+import { solid, WOOD } from './things.ts';
 
 interface Tag { id: CharmId; o: Group; swing: number; speed: number; hop: number }
 const APART = 0.075;
@@ -26,17 +27,21 @@ export class Rack {
     this.tags = ids.map((id, i) => {
       const t = this.tags.find((x) => x.id === id) ?? { id, o: charmTag(id), swing: 0, speed: 0, hop: 0 };
       t.o.position.set((i - (ids.length - 1) / 2) * APART, 0.195, 0.006);
+      t.o.name = `charm ${id}`;
       this.root.add(t.o);
       return t;
     });
   }
 
-  /** This one counts. Returns where it is, if it hangs there. */
+  /** This one counts; the mirror together with the one it copies. Returns where it is, if it hangs there. */
   hop(id: CharmId): Vector3 | null {
-    const t = this.tags.find((x) => x.id === id);
+    const i = this.tags.findIndex((x) => x.id === id);
+    const t = this.tags[i];
     if (!t) return null;
-    t.hop = 1;
-    t.speed += 9;
+    for (const c of [t, ...(id === 'cermin' ? this.tags.slice(i + 1, i + 2) : [])]) {
+      c.hop = 1;
+      c.speed += 9;
+    }
     return t.o.getWorldPosition(new Vector3()).add(new Vector3(0, -0.05, 0.02));
   }
 

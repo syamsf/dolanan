@@ -6,16 +6,16 @@ import { EDGE } from './loose.ts';
 import { SEAT, TOP } from './sitter.ts';
 import { BRASS, glow, lathe, paint, solid, WOOD } from './things.ts';
 
-type Draw = (g: CanvasRenderingContext2D) => void;
+export type Draw = (g: CanvasRenderingContext2D) => void;
 
 /** A shadow on the cloth: cut out of leather, with light through the holes. Without a canvas there is nothing to see. */
-function shadow(draw: Draw, w: number, h: number): Mesh<PlaneGeometry, MeshBasicMaterial> {
+export function shadow(draw: Draw, w: number, h: number, dark = 0.86): Mesh<PlaneGeometry, MeshBasicMaterial> {
   const map = canvasTexture(512, 768, (g) => {
     g.fillStyle = g.strokeStyle = '#1c0a1c';
     g.lineCap = g.lineJoin = 'round';
     draw(g);
   });
-  return new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map, transparent: true, fog: false, opacity: map ? 0.86 : 0 }));
+  return new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map, transparent: true, fog: false, opacity: map ? dark : 0 }));
 }
 /** The mountain leaf that opens and closes a shadow play. */
 const HILL: Draw = (g) => {
@@ -167,7 +167,8 @@ export class Room {
   private readonly spot = new SpotLight('#ffc98a', FULL.spot, 8, 0.86, 0.7, 1.7);
   private readonly sky = new HemisphereLight('#8a90ff', '#331433', FULL.sky);
   private readonly back = new PointLight('#ff9a4a', FULL.back, 6, 1.5);
-  private readonly flash = new PointLight('#fff0c8', 0, 6, 1.4);
+  /** Of a shot; between rounds the stall has it, so that there is never one light more. */
+  readonly flash = new PointLight('#fff0c8', 0, 6, 1.4);
   private readonly seats = [new PointLight(WARM, 0.5, 2.6, 1.7), new PointLight(WARM, 0.5, 2.6, 1.7)] as const;
   private readonly lamp = new Group();
   /** The lamp is a pendulum: how far it hangs to the side and to the front, and how fast that changes. */
@@ -242,6 +243,7 @@ export class Room {
 
   /** A live shell, out of a gun whose muzzle is at `muzzle`, into the one who looks (0) or the other one (1). */
   bang(at: 0 | 1, heavy: boolean, muzzle: Vector3, calm: boolean): void {
+    this.flash.color.set('#fff0c8');
     this.flash.position.copy(muzzle);
     this.flash.intensity = calm ? 0 : 40;
     this.dim = this.duck = 1;

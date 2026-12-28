@@ -2,10 +2,10 @@ import { Vector3 } from 'three';
 import type { CameraPose } from '../../../core/game.ts';
 import { clamp, ease, mix } from '../../../core/render/ease.ts';
 import type { Shot } from './plan.ts';
-import { SEAT } from './sitter.ts';
+import { SEAT, TOP } from './sitter.ts';
 
 type At = readonly [number, number, number];
-interface Pose { at: At; look: At; fov: number }
+export interface Pose { at: At; look: At; fov: number }
 /** `near`: what of it is different once the movement is as far as it goes. */
 interface Look extends Pose { near?: Partial<Pose> }
 const SEATED: Pose = { at: [0, 1.53, SEAT + 0.12], look: [0, 0.98, -0.2], fov: 65 };
@@ -28,6 +28,8 @@ const LOOKS: Record<Shot, Look> = {
   read: { ...SEATED, near: { look: [0.07, 1.06, 0.36], fov: 40 } },
   reach: { ...SEATED, near: { at: [0, 1.5, SEAT - 0.3], look: [0, 0.82, -0.32], fov: 60 } }, // the body goes along
   tied: { ...SEATED, look: [0, 0.88, 0.1], fov: 62 },
+  stall: SEATED, // where that is, the stall says
+  rack: { at: [-0.18, 1.34, 0.86], look: [-0.47, TOP + 0.16, 0.26], fov: 50 },
 };
 /** Thrown back by a shot for so long, s. */
 const KNOCKED = 1.7;
@@ -55,9 +57,9 @@ export class TableCamera {
   /** The player is hit. */
   knock(): void { this.knocked = 1; }
 
-  /** `k`: how far the movement is that it shows, 0..1. `calm`: nothing shakes and nobody is thrown back. */
-  update(shot: Shot, k: number, calm: boolean, dt: number): CameraPose {
-    const { near, ...far } = LOOKS[shot];
+  /** `k`: how far the movement is that it shows, 0..1. `calm`: nothing shakes and nobody is thrown back. `own`: from there, in place of the shot's. */
+  update(shot: Shot, k: number, calm: boolean, dt: number, own?: Pose): CameraPose {
+    const { near, ...far }: Look = own ?? LOOKS[shot];
     const { at, look, fov } = { ...far, ...near };
     const to = (a: At, b: At): Vector3 => new Vector3(...a).lerp(new Vector3(...b), k);
     const by = (rate: number): number => (this.fresh ? 1 : ease(shot === 'reach' ? 9 : rate, dt));

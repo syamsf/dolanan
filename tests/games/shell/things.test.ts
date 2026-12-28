@@ -9,7 +9,8 @@ import { LYING, MAKE } from '../../../src/games/shell/render/items.ts';
 import { LAMP, lampPlace, lie } from '../../../src/games/shell/render/lying.ts';
 import { local, type Who } from '../../../src/games/shell/render/seats.ts';
 import { SEAT, TOP } from '../../../src/games/shell/render/sitter.ts';
-import { barrelEnd, blangkon, charmTag, cup, grasp, lampBowl, shell } from '../../../src/games/shell/render/things.ts';
+import { barrelEnd, blangkon, cup, grasp, lampBowl, shell } from '../../../src/games/shell/render/things.ts';
+import { charmTag } from '../../../src/games/shell/render/charms.ts';
 import { ITEMS } from '../../../src/games/shell/rules.ts';
 import { CHARMS } from '../../../src/games/shell/charms.ts';
 

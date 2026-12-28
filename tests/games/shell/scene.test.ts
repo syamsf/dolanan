@@ -273,6 +273,31 @@ describe('before a match', () => {
     expect([...late]).toEqual([]);
   }, 30_000);
 
+  it('also for a night: the stall, what is bought there, and the mask', () => {
+    const scene = new ShellScene();
+    const looks = new Set(all(scene).map(look));
+    const late = new Set<string>();
+    const m = night({ seed: 5, lamps: 1, load: [['live', 'live', 'live', 'live']], things: [[[], []]], run: { pot: 9000 } });
+    const been = new Set<string>();
+    for (let i = 0; i < 20 * 150 && see(m).night! < 2; i++) {
+      const v = see(m);
+      been.add(v.phase.name);
+      if (i % 20 === 0) {
+        if (turnOf(0)(v)) choose(m, 'at:2');
+        if (v.phase.name === 'ask') choose(m, 'on');
+        const good = v.stall?.goods.find((g) => !g.sold && !g.no);
+        if (v.stall && v.phase.t > 3 && !good) choose(m, 'leave');
+        if (good) choose(m, `good:${good.id}`);
+        if (good) choose(m, 'buy');
+      }
+      frame(scene, m, 20);
+      for (const o of all(scene)) if (!looks.has(look(o))) late.add(look(o));
+    }
+    expect(see(m).night).toBe(2);
+    expect([...been]).toEqual(expect.arrayContaining(['stall', 'mask', 'ask']));
+    expect([...late]).toEqual([]);
+  }, 30_000);
+
   it('and none of it is seen', () => {
     const scene = new ShellScene();
     const seen: string[] = [];

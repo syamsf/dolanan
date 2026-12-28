@@ -5,11 +5,13 @@ import { clamp } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
 import { TIMES, type ShellView } from '../match.ts';
 import type { ItemKind, ShellKind } from '../rules.ts';
-import type { CharmId } from '../charms.ts';
+import { CHARMS, type CharmId } from '../charms.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
+import { tongue } from '../../../core/lang.ts';
 import { Air } from './air.ts';
+import { charmTag } from './charms.ts';
 import { Cuffs } from './cuffs.ts';
-import { TableCamera } from './camera.ts';
+import { TableCamera, type Pose } from './camera.ts';
 import { Gun, GUN } from './gun.ts';
 import { HeldGun } from './held.ts';
 import { Loading } from './loading.ts';
@@ -21,6 +23,7 @@ import { Rack } from './rack.ts';
 import { Room } from './room.ts';
 import { turned, type Who } from './seats.ts';
 import { rest, SEAT, Sitter, TOP } from './sitter.ts';
+import { Stall } from './stall.ts';
 import { USES } from './uses/all.ts';
 import { shutBy } from './uses/cuffing.ts';
 import { Sawing } from './uses/sawing.ts';
@@ -48,10 +51,13 @@ const RODS = { shell: { r: 0.025, half: 0.034 }, barrel: { r: 0.019, half: 0.081
 /** Things are dealt from so far into `deal` on, one after the other, s. */
 const DEALS = 0.3;
 
+/** The camera is at the stall after so long, s: from then on the table is not drawn. */
+const THERE = 0.9;
 /** The shadows dance for so long when a round is won, s. */
 const DANCE = 2.6;
 
 type Lamp = ReturnType<typeof lampBowl>;
+const poseOf = ({ at, look, fov }: ReturnType<Stall['eye']>): Pose => ({ at: at.toArray(), look: look.toArray(), fov });
 
 /** A shadow theatre at night, seen from the player's own seat. It draws what the match says, and decides nothing. */
 export class ShellScene implements OwnScene {
@@ -67,6 +73,7 @@ export class ShellScene implements OwnScene {
   private readonly sawing = new Sawing();
   private readonly room = new Room();
   private readonly rack = new Rack();
+  readonly stall = new Stall();
   private readonly lens = new TableCamera();
   private readonly table = new Group();
   private things = new Map<number, { thing: Thing; by: Who }>();
@@ -107,8 +114,8 @@ export class ShellScene implements OwnScene {
     hat.position.y = 0.175;
     him.wear(hat);
     this.samples.visible = false;
-    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), ...[...this.uses.values()].flatMap((u) => u.props ?? []));
-    this.root.add(this.samples, this.room.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table, ...this.cuffs.map((c) => c.root));
+    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...CHARMS.map(charmTag), this.stall.samples);
+    this.root.add(this.samples, this.room.root, this.stall.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table, ...this.cuffs.map((c) => c.root));
   }
 
   /** How many lamps burn before the one who looks, and before the other one. */
@@ -178,6 +185,11 @@ export class ShellScene implements OwnScene {
     this.room.lit = this.burning;
     this.room.dark = [v.seats[0]!.dark, v.seats[1]!.dark];
     this.room.update(dt, calm);
+    this.stall.update(v.stall && { goods: v.stall.goods, focus: v.focus }, dt, calm, tongue().lang, this.stall.lit > 0 || v.stall ? this.room.flash : undefined);
+    this.heard.push(...this.stall.noises().map(clack));
+    const there = v.phase.name !== 'stall' || v.phase.t < THERE;
+    for (const o of [me.root, him.root, this.gun.root, this.room.stand, this.loose.root, this.loading.root, this.table]) o.visible = there;
+    for (const o of [this.rack.root, ...this.cuffs.map((c) => c.root)]) o.visible &&= there;
     this.last = v;
   }
 
@@ -352,7 +364,7 @@ export class ShellScene implements OwnScene {
   camera(_view: unknown): CameraPose {
     const { shot, near } = this.plan ?? { shot: 'seat', near: 0 };
     // Not before the gun has come.
-    return this.lens.update(shot === 'saw' && this.hold.k < NEAR ? 'seat' : shot, near, reducedMotion(), this.dt);
+    return this.lens.update(shot === 'saw' && this.hold.k < NEAR ? 'seat' : shot, near, reducedMotion(), this.dt, shot === 'stall' ? poseOf(this.stall.eye()) : undefined);
   }
 
   // --- what happens ---------------------------------------------------------
@@ -367,6 +379,7 @@ export class ShellScene implements OwnScene {
     if (e.type !== 'fx') return;
     const d = (e.data ?? {}) as { by: number; at: number; kind: ShellKind; heavy: boolean; speed: number; n: number; charm: CharmId; size: number; slot: number };
     const who = (slot: number): Who => (slot === (this.last?.seats[0]?.slot ?? 0) ? 0 : 1);
+    this.stall.onEvent(e.name);
     switch (e.name) {
       case 'in':
         this.loading.jolt = 1;
@@ -444,6 +457,7 @@ export class ShellScene implements OwnScene {
     this.loose.clear();
     this.air.clear();
     this.room.reset();
+    this.stall.reset();
     this.rack.reset();
     this.lens.cut();
     this.gun.reset();
