@@ -163,6 +163,17 @@ describe('the saw', () => {
     choose(m, 'item:99');
     expect(see(m).focus).toBeNull();
   });
+  it('offers a finger when strokes hardly get anywhere, instead of a minute of them', () => {
+    const m = make();
+    until(m, turnOf(0));
+    sawing(m, 0);
+    for (let i = 0; i < 24; i++) { // 6 s of strokes that are a little longer than nothing
+      m.input(0, { kind: 'reach', along: i % 2 ? -0.16 : 0.16 });
+      run(m, 0.25);
+    }
+    expect(see(m).move!.k).toBeGreaterThan(0.005);
+    expect(phone(m).move!.touch).toBe(true);
+  });
   it('asks for a finger after 4 s without progress, or at once', () => {
     const m = mine([L, B, L, B, B]);
     sawing(m, 3);

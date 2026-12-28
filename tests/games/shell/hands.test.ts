@@ -56,6 +56,12 @@ describe('a hand that does nothing', () => {
     expect(play('saw', still).move.k).toBeLessThan(0.02);
     expect(play('pump', still).opened).toBe(0);
   });
+  it.each([0.5, 1, 2])('saws nothing in a minute when it is restless, at up to %s m/s2', (most) => {
+    const w = 2 * Math.PI;
+    const all = messages(60, (t) => ({ push: most * (0.5 * Math.sin(1.5 * w * t) + 0.3 * Math.sin(3.1 * w * t + 1) + 0.2 * Math.sin(6 * w * t + 2)) }));
+    expect(play('saw', all).move.k).toBeLessThan(0.02);
+    expect(play('pump', all).opened).toBe(0);
+  });
   it.each(['x', 'y', 'z'] as const)('is not moved by turning the phone about its %s, nor by the little sway of walking', (axis) => {
     const w = 2 * Math.PI;
     const all = messages(5, (t) => ({ push: -0.01 * w * w * Math.sin(w * t), turn: { [axis]: 60 * w * Math.cos(w * t) }, q: turned(60 * Math.sin(w * t), axis) }));

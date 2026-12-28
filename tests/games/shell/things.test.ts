@@ -128,7 +128,8 @@ describe('the room', () => {
     run(1);
     const before = light(r);
     r.bang(1, true, new Vector3(0, 1, 0), calm);
-    expect(Math.max(...light(r))).toBeGreaterThan(calm ? 5 : 30);
+    if (calm) expect(Math.max(...light(r).map((v, i) => v - before[i]!)), 'no flash').toBeLessThanOrEqual(0);
+    else expect(Math.max(...light(r))).toBeGreaterThan(30);
     run(0.3);
     expect(light(r)[0]! + light(r)[1]!).toBeLessThan((before[0]! + before[1]!) * 0.6);
     run(3);

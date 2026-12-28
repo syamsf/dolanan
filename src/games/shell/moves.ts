@@ -1,8 +1,11 @@
 /** What is done with the hands. `along`, here and in the match: where the hand is, -1 back to 1 forward. */
 export type Job = 'saw' | 'pump';
 
-/** So far has the hand to go for a barrel. */
-const SAW = 13;
+/** So far has the hand to go for a barrel, in so many bites. */
+const SAW = 11;
+const BITES = 13;
+/** The saw follows the hand with so much play to either side: a hand that only trembles does not move it. */
+const PLAY = 0.15;
 /** The slide is at its back below this, and home again above that. */
 const OPEN = -0.55;
 const HOME = -0.18;
@@ -14,6 +17,8 @@ export class Move {
   private quick = 0;
   private back = false;
   private strokes = 0;
+  /** Where the saw is; the hand is at `at`. */
+  private blade = 0;
 
   constructor(readonly job: Job) {}
 
@@ -32,15 +37,17 @@ export class Move {
     const way = Math.abs(along - this.at);
     this.quick += (way / sec - this.quick) * Math.min(1, sec * 25);
     this.at = along;
-    const what = this.job === 'saw' ? this.saw(way) : this.pump(along);
+    const what = this.job === 'saw' ? this.saw(along) : this.pump(along);
     if (this.far < 1 - 1e-9) return what;
     this.far = 1;
     return 'done';
   }
 
-  private saw(way: number): 'stroke' | null {
+  private saw(along: number): 'stroke' | null {
+    const way = Math.max(0, Math.abs(along - this.blade) - PLAY);
+    this.blade += Math.sign(along - this.blade) * way;
     this.far += way / SAW;
-    const strokes = Math.floor(this.far * SAW);
+    const strokes = Math.floor(this.far * BITES);
     if (strokes <= this.strokes) return null;
     this.strokes = strokes;
     return 'stroke';

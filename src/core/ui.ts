@@ -327,6 +327,7 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     if (nextGameKey !== gameKey || !gameSeg) {
       gameKey = nextGameKey;
       gameSeg = segmented<string>('Game', m.games.map((g): [string, string] => [g.id, g.name]), h.onGame);
+      gameSeg.node.classList.add('sports');
       game.replaceChildren(gameSeg.node);
     }
     gameSeg.set(m.gameId);

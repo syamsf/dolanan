@@ -79,7 +79,7 @@ const SLOWER = 0.25;
 /** The computer's hand is so much slower. */
 const CALM = 0.85;
 /** A movement that got so much further made progress. */
-const PROGRESS = 0.02;
+const PROGRESS = 0.08;
 /** With keys: held for longer than this it goes on by itself, s, and so fast the hand goes at most, reaches a second. */
 const HELD = 0.2;
 const QUICK = 20;

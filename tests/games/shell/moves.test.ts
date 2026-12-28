@@ -29,6 +29,11 @@ describe('the saw', () => {
     const at = [30, 60, 144].map((fps) => alone('saw', fps).ks[Math.round(1.5 * fps) - 1]!);
     expect(Math.max(...at) - Math.min(...at)).toBeLessThan(1 / 13);
   });
+  it('is not sawn by a hand that only trembles, however long, nor does that help a stroke on', () => {
+    const m = new Move('saw');
+    for (let i = 0; i < 5000; i++) expect(m.to(i % 2 ? 0.14 : -0.14, 0.05)).toBeNull();
+    expect(m.k).toBe(0);
+  });
   it('counts the way the hand goes, both ways', () => {
     const m = new Move('saw');
     const to = (x: number): void => { m.to(x, 0.25); };

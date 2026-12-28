@@ -232,9 +232,10 @@ export class Room {
   /** A live shell, out of a gun whose muzzle is at `muzzle`, into the one who looks (0) or the other one (1). */
   bang(at: 0 | 1, heavy: boolean, muzzle: Vector3, calm: boolean): void {
     this.flash.position.copy(muzzle);
-    this.flash.intensity = calm ? 6 : 40;
+    this.flash.intensity = calm ? 0 : 40;
     this.dim = this.duck = 1;
-    const hard = (heavy ? 1.4 : 1) * (calm ? 0.2 : 1);
+    if (calm) return;
+    const hard = heavy ? 1.4 : 1;
     this.swinging.add(new Vector2(Math.sin(this.t * 7), at ? -2.2 : 2.2).multiplyScalar(hard));
   }
 
