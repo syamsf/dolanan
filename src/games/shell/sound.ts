@@ -76,6 +76,19 @@ const USED: Partial<Record<ShellKind | ItemKind, (d: Desk, e: Data) => void>> = 
   tea: (d) => d.tone(1900, 1850, 0.25, 0.06), // the glass is put down
 };
 
+/** What is heard while it is done: how far it is climbs with it. */
+const STROKES: Partial<Record<Job, (d: Desk, e: Data) => void>> = {
+  saw: (d, { k, speed }) => d.noise(0.13, 900 + 1500 * k, Math.min(0.55, 0.18 + speed * 0.04), 3.5, 0, 1300 + 2100 * k),
+  tea: (d, { k }) => d.tone(380 + 260 * k, 300, 0.09, 0.14), // a gulp
+  // It fizzes more each time; at last the cork comes off, and down it goes.
+  remedy: (d, { k }) => {
+    d.noise(0.22 + 0.25 * k, 3200 + 2600 * k, 0.1 + 0.16 * k, 0.8, 0, 5200);
+    if (k < 1) return d.noise(0.06, 700, 0.22, 1.6);
+    d.tone(420, 1100, 0.07, 0.35);
+    for (let i = 0; i < 3; i++) d.tone(330 - i * 25, 240, 0.09, 0.15, 0.36 + i * 0.16);
+  },
+};
+
 /** From so large a sum on a gong is struck for it. */
 const GREAT = 0.45;
 
@@ -99,7 +112,7 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
     knock(d, 2);
   },
   // It climbs as the cut gets deeper.
-  stroke: (d, { job, k, speed }) => (job === 'saw' ? d.noise(0.13, 900 + 1500 * k, Math.min(0.55, 0.18 + speed * 0.04), 3.5, 0, 1300 + 2100 * k) : d.noise(0.12, 700, 0.35, 1.5)),
+  stroke: (d, e) => (STROKES[e.job] ?? ((x: Desk) => x.noise(0.12, 700, 0.35, 1.5)))(d, e),
   light: (d) => {
     d.noise(0.12, 3200, 0.5, 1.2);
     d.noise(0.5, 1200, 0.25, 0.7, 0.05, 2600);

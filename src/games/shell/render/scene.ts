@@ -138,7 +138,10 @@ export class ShellScene implements OwnScene {
     for (const w of [0, 1] as const) this.pose(w, v, p);
     this.loading.before(v, p, him, this.loose, this.gun.root, this.hold, dt);
     if (saws) this.sawing.before(saws.by, this.sitters[saws.by], saws.move, saws.saw?.o ?? null, this.gun, this.hold, dt);
-    const drawn: DrawnMove | null = move && inHand?.use ? { ...move, wick: inHand.wick, port: this.onGun(v3(0, 0.012, 0.012)) } : null;
+    const drawn: DrawnMove | null = move && inHand?.use ? {
+      ...move, wick: inHand.wick, port: this.onGun(v3(0, 0.012, 0.012)), taken: this.things.get(move.take ?? -1)?.thing ?? null,
+      told: (inHand.by === 0 && v.used?.id === move.id && v.known.find((x) => x.place === v.used!.place)) || null,
+    } : null;
     if (drawn) inHand!.use!.goals(inHand!.by, this.sitters[inHand!.by], inHand!.thing, drawn, dt);
     me.update(this.t, dt);
     him.update(this.t + 2.1, dt);
@@ -150,6 +153,7 @@ export class ShellScene implements OwnScene {
     }
 
     if (drawn) inHand!.use!.follow(inHand!.by, this.sitters[inHand!.by], inHand!.thing, drawn, this.air);
+    this.fallen(inHand?.use);
     this.tie(v, dt);
 
     this.loose.update(dt);
@@ -242,8 +246,8 @@ export class ShellScene implements OwnScene {
     if (was) {
       const { thing, use, id } = was;
       const left = seats.some((s) => s.items.some((x) => x.id === id));
-      const rod = use?.leave?.(thing, !left) ?? null;
-      if (rod) this.loose.add(rod.o, rod.o.position.clone(), v3(0, 0, 0), 2, rod.r, rod.half);
+      use?.leave?.(thing, !left);
+      this.fallen(use);
       if (thing.state === 'held' && left) thing.letGo();
       use?.props?.removeFromParent();
     }
@@ -254,11 +258,15 @@ export class ShellScene implements OwnScene {
     now.thing.state = 'held';
     const kind = move.job as ItemKind;
     let use = this.uses.get(kind) ?? null;
-    if (!use && (use = USES[kind]?.() ?? null)) this.uses.set(kind, use);
+    if (!use && kind !== 'saw') this.uses.set(kind, use = USES[kind]());
     use?.reset();
     if (use?.props) this.root.add(use.props);
     const { lamps, max } = seats[by]!;
     this.inHand = { id: move.id!, by, thing: now.thing, use, wick: lampPlace(by, Math.min(lamps, max - 1)).add(v3(0, 0.07, 0)) };
+  }
+
+  private fallen(use: Use | null | undefined): void {
+    for (const { o, v, spin, r, half } of use?.drops?.splice(0) ?? []) this.loose.add(o, o.position.clone(), v, spin, r, half);
   }
 
   /** Handcuffs: on their way to somebody's wrists, on them, or falling off. */
@@ -310,6 +318,8 @@ export class ShellScene implements OwnScene {
       };
     }
     a.under = false;
+    a.across = 0;
+    a.still = false;
     a.brace = mine !== null && (mine.how === 'aimed' || mine.how === 'ready');
     a.recoil = a.brace ? hold.recoil : 0;
     a.lean = w && mine?.how === 'aimed' ? 0.05 : 0;

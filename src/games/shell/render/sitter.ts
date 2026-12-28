@@ -1,4 +1,4 @@
-import { DoubleSide, Group, Mesh, Quaternion, Vector3, type BufferAttribute, type BufferGeometry, type MeshStandardMaterial, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3, type Object3D } from 'three';
 import { armRest, BONES, palmRest, SIDES, signOf, type BoneName, type Side } from '../../../core/render/person/bones.ts';
 import { alive, STAND, type Channels, type Part } from '../../../core/render/person/channels.ts';
 import { clamp } from '../../../core/render/person/clay.ts';
@@ -33,6 +33,8 @@ const FACE_PARTS = ['smile', 'open', 'eye', 'arc', 'focus', 'low', 'brow', 'sad'
 /** Where the elbows go: as always; behind a gun; the left one under what it holds; the left one up and out, to reach over something. */
 const ELBOWS = { usual: { rex: 0.8, rey: -0.5, rez: 0.35, lex: -0.8, ley: -0.5, lez: 0.35 }, brace: { rex: 1, rey: -0.62, rez: 0.35, lex: -0.45, ley: -1, lez: 0.1 }, under: { lex: 0.15, ley: -1, lez: 0.15 }, wing: { lex: -1, ley: 0.25, lez: 0.3 } } as const satisfies Record<string, Part>;
 const ELBOW_PARTS = ['rex', 'rey', 'rez', 'lex', 'ley', 'lez'] as const;
+/** How much of what an arm is too short each of its bones goes on. */
+const LONGER = [['elbow', 0.45], ['fore', 0.5], ['tw1', 0.72], ['tw2', 0.88], ['hand', 1], ['f1', 1], ['f2', 1], ['thumb', 1]] as const;
 /** The legs under the table, and wrists that no pose has a say in: hands are always told. */
 const LEGS: Part = { Rx: 0.17, Lx: -0.17, Rz: -0.4, Lz: -0.4, Rw: -0.15, Lw: 0.15 };
 const WRISTS: Part = { rx: 0.2, ry: 1.2, rz: -0.3, lx: -0.2, ly: 1.2, lz: -0.3 };
@@ -79,6 +81,46 @@ function ownFaces(g: BufferGeometry): { arms: number[]; chest: number[] } {
   return { arms, chest };
 }
 
+const COTTON = new Color('#e9e2d0');
+const STICKY = new Color('#d9a02c');
+const HEM = new Color('#2f7a4a');
+/** The glove stands off the hand by so much, and goes so far up from the wrist, m. */
+const GLOVE = { off: 0.0035, cuff: 0.035 } as const;
+/** A glove for the right hand of a figure, cut from the surface of that hand, so that it fits however it is held. Without a surface there is none. */
+function gloveOf(person: Person): SkinnedMesh | null {
+  const body = person.group.children.find((o) => o instanceof SkinnedMesh);
+  if (!body) return null;
+  const of = body.geometry as BufferGeometry;
+  const [at, normal, index] = [of.getAttribute('position'), of.getAttribute('normal'), of.index!];
+  const [arm, palm, wrist] = [v3(...armRest(1)), v3(...palmRest(1)), person.rest.handR];
+  const p = v3(0, 0, 0);
+  /** How far down the arm a point is from the wrist: towards the fingers. */
+  const down = Array.from({ length: at.count }, (_, i) => {
+    p.fromBufferAttribute(at, i).sub(wrist);
+    const along = p.dot(arm);
+    return p.addScaledVector(arm, -along).length() < 0.09 ? along : -1;
+  });
+  const [place, color] = [new Float32Array(at.count * 3), new Float32Array(at.count * 3)];
+  for (let i = 0; i < at.count; i++) {
+    const n = v3(normal.getX(i), normal.getY(i), normal.getZ(i));
+    p.fromBufferAttribute(at, i).addScaledVector(n, GLOVE.off).toArray(place, i * 3);
+    (down[i]! < -GLOVE.cuff + 0.018 ? HEM : n.dot(palm) > 0.55 && down[i]! > 0.02 ? STICKY : COTTON).toArray(color, i * 3);
+  }
+  const faces: number[] = [];
+  for (let k = 0; k < index.count; k += 3) {
+    const f = [index.getX(k), index.getX(k + 1), index.getX(k + 2)];
+    if (f.every((i) => down[i]! > -GLOVE.cuff)) faces.push(...f);
+  }
+  const g = new BufferGeometry().setAttribute('position', new BufferAttribute(place, 3)).setAttribute('normal', normal).setAttribute('color', new BufferAttribute(color, 3))
+    .setAttribute('skinIndex', of.getAttribute('skinIndex')).setAttribute('skinWeight', of.getAttribute('skinWeight')).setIndex(faces);
+  const o = new SkinnedMesh(g, new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide }));
+  o.castShadow = o.receiveShadow = true;
+  o.frustumCulled = false;
+  person.group.add(o);
+  o.bind(body.skeleton, new Matrix4());
+  return o;
+}
+
 /** Someone sitting at the table, whose hands go where they are told. What they hold is to be put into the palm after `update`, never the other way round. */
 export class Sitter {
   readonly root = new Group();
@@ -98,6 +140,8 @@ export class Sitter {
   wing = false;
   /** Sits up straight, however far the hands go. */
   still = false;
+  /** Rises and leans far over the table, 0..1. */
+  across = 0;
   /** Their hands are tied together: they fly up as one. */
   cuffed = false;
   /** How much of a gun's kick there is now, 0..1. */
@@ -111,6 +155,8 @@ export class Sitter {
   private back = 0;
   private speed = 0;
   private slump = 0;
+  private glove: SkinnedMesh | null = null;
+  private wants = false;
   private faces: { mesh: Mesh; arms: BufferAttribute; all: BufferAttribute }[] = [];
 
   /** `own`: seen by the one it is, from the eyes: only the arms. */
@@ -143,6 +189,8 @@ export class Sitter {
   /** As if they had just sat down: nothing is left of what they did before. */
   reset(): void {
     this.back = this.speed = this.slump = this.recoil = this.lean = 0;
+    this.across = 0;
+    this.gloved = false;
     this.out = this.drum = this.brace = this.under = this.wing = this.still = this.cuffed = false;
     this.look = null;
     this.mood = 'calm';
@@ -153,6 +201,14 @@ export class Sitter {
       this.bent[S] = [0.2, 0.2, 0.1, 0];
     }
     this.mover.reset();
+  }
+
+  /** A glove is on the right hand. */
+  get gloved(): boolean { return this.glove?.visible ?? this.wants; }
+  set gloved(on: boolean) {
+    this.wants = on;
+    if (on) this.glove ??= gloveOf(this.person);
+    if (this.glove) this.glove.visible = on;
   }
 
   /** Something on the head, from then on. */
@@ -203,7 +259,16 @@ export class Sitter {
     this.root.updateMatrixWorld(true);
     this.mover.trunk(p);
     this.mover.limbs(p, Math.max(dt, 0.001), { R: this.hold('R'), L: this.hold('L') });
+    if (this.own && this.across > 0) this.stretch();
     for (const S of SIDES) this.curl(S);
+  }
+
+  /** Across the table the own arm gets as long as it has to be: leaning far enough, the player would look into their own sleeves. */
+  private stretch(): void {
+    const { bones, group } = this.person;
+    const more = group.worldToLocal(this.hand('R')).sub(group.worldToLocal(this.palm('R').at));
+    for (const [n, k] of LONGER) bones[`${n}R`].position.addScaledVector(more, k);
+    bones.handR.updateMatrixWorld(true);
   }
 
   /** The body, the head and the face. `k`: the part of what is left that is done now. */
@@ -213,8 +278,8 @@ export class Sitter {
     for (const n of FACE_PARTS) p[n] += ((face[n] ?? 0) - p[n]) * k;
     // The further the hands go, the more they lean.
     const far = this.brace ? 0 : Math.max(0, ...SIDES.map((S) => Math.hypot(this.now[S].at.x - signOf(S) * 0.17, this.now[S].at.z) - 0.5));
-    p.hy = -0.4;
-    p.hz += (-Math.min(0.12, far * 0.3) - p.hz) * k;
+    p.hy = -0.4 + 0.12 * this.across;
+    p.hz += (-Math.min(0.12, far * 0.3) - (this.own ? 0.2 : 0.36) * this.across - p.hz) * k;
     p.cbend += (0.1 + this.lean + Math.min(this.still ? 0 : 0.75, far * 1.7) + this.slump * 0.75 - p.cbend) * k;
     p.hbend = p.cbend * 0.35;
     p.cyaw += ((this.brace ? TURN : 0) - p.cyaw) * k;

@@ -17,7 +17,7 @@ beforeAll(async () => {
   await loadPeople('bowler', async (at) => new Response(readFileSync([at.replace(/^\/@fs/, ''), `${process.cwd()}${at}`].map((p) => p.split('?')[0]!).find((p) => existsSync(p))!)));
 }, 60_000);
 
-const KINDS = ['magnifier', 'tea', 'matches', 'cuffs', 'coin'] as const satisfies readonly ItemKind[];
+const KINDS = ['magnifier', 'tea', 'matches', 'cuffs', 'coin', 'card', 'remedy'] as const satisfies readonly ItemKind[];
 const SEATS = [0, 1] as const satisfies readonly Who[];
 const NAMES = ['the player', 'Dalang'] as const;
 const LOAD: ShellKind[] = ['live', 'blank', 'live', 'blank'];
@@ -33,9 +33,9 @@ const swapped = (v: ShellView, w: Who): ShellView => {
   };
 };
 interface Film { scene: ShellScene; m: ShellMatch; id: number; w: Who; thing(): Object3D | undefined; go(sec: number, along?: (t: number) => number, each?: () => void): void }
-function begin(kind: ItemKind, w: Who, o: { load?: ShellKind[]; lamps?: number; extra?: ItemKind[] } = {}): Film {
+function begin(kind: ItemKind, w: Who, o: { load?: ShellKind[]; lamps?: number; extra?: ItemKind[]; theirs?: ItemKind[]; a?: 'human' | 'ai' } = {}): Film {
   const scene = new ShellScene();
-  const m = whole({ round: 2, load: [o.load ?? LOAD], things: [[[kind, ...(o.extra ?? [])], []]] });
+  const m = whole({ round: 2, load: [o.load ?? LOAD], things: [[[kind, ...(o.extra ?? [])], o.theirs ?? []]] });
   const go: Film['go'] = (sec, along, each) => {
     for (let i = 0; i < Math.round(sec * 60); i++) {
       if (along) m.input(0, { kind: 'reach', along: along((i + 1) / 60) });
@@ -78,7 +78,7 @@ function depth(scene: ShellScene, w: Who, o: Object3D, solid: (p: Vector3) => nu
   let worst = 0;
   const scale = o.getWorldScale(new Vector3()).x;
   scene.sitters[w].root.traverse((x) => {
-    if (!(x instanceof SkinnedMesh)) return;
+    if (!(x instanceof SkinnedMesh) || !x.visible) return;
     const [bone, weight] = [x.geometry.getAttribute('skinIndex'), x.geometry.getAttribute('skinWeight')] as [BufferAttribute, BufferAttribute];
     for (let i = 0; i < bone.count; i++) {
       let best = 0;
@@ -98,6 +98,8 @@ const SOLID: Record<(typeof KINDS)[number], (p: Vector3) => number> = {
   matches: (p) => box(p, v3(-0.0015, 0.011, 0), v3(0.095, 0.022, 0.048)),
   cuffs: (p) => Math.min(...[-1, 1].map((s) => Math.max(Math.abs(Math.hypot(p.x - s * 0.036, p.z + 0.012) - 0.031) - 0.004, Math.abs(p.y - 0.0081) - 0.0075))),
   coin: (p) => cylinder(p, 0.032, 0.0008, 0.0078),
+  card: (p) => box(p, v3(0, 0.0012, 0), v3(0.062, 0.0022, 0.092)),
+  remedy: (p) => Math.min(cylinder(p, 0.0265, 0, 0.066), cylinder(p, 0.0123, 0.06, 0.112)),
 };
 
 describe.each(SEATS.map((w) => [NAMES[w], w] as const))('%s', (_, w) => {
@@ -236,6 +238,97 @@ describe.each(SEATS.map((w) => [NAMES[w], w] as const))('%s', (_, w) => {
     const [a, b] = [all(['live', 'blank', 'live', 'blank']), all(['blank', 'live', 'live', 'blank'])];
     expect(a.down).toBe(true);
     expect(a.told === b.told, 'nothing of what is in the chamber is to be seen').toBe(true);
+  });
+});
+
+describe.each(SEATS.map((w) => [NAMES[w], w] as const))('%s, with the new ones', (_, w) => {
+  it('a card is turned over with the hand, and tells only the player what it told them', () => {
+    const f = begin('card', w);
+    use(f);
+    const up = (): number => v3(0, 1, 0).transformDirection(f.thing()!.matrixWorld).y;
+    f.go(0.8);
+    expect(up(), 'its back').toBeGreaterThan(0.6);
+    f.go(0.5, (t) => Math.min(0.78, t * 3));
+    expect(up(), 'its face').toBeLessThan(-0.4);
+    const face = (): string => f.thing()!.children[2]!.name;
+    expect(face(), 'nobody has read it').toBe('');
+    f.go(0.4, (t) => 0.78 - t * 2);
+    f.go(0.5, () => 0.9);
+    f.go(0.4, (t) => 0.9 - t * 3);
+    const v = see(f.m);
+    expect(v.used).toMatchObject({ kind: 'card' });
+    const told = v.known.find((x) => x.place === v.used!.place)!;
+    expect(face()).toBe(w ? '' : `${told.kind} ${told.place}`);
+    if (!w) expect(up(), 'its face to the player').toBeLessThan(-0.2);
+  });
+
+  it('a glove goes on, the arm goes across the table, and what it took is used at once from the hand', () => {
+    const f = begin('glove', w, { theirs: ['tea'] });
+    const taken = see(f.m).seats[1]!.items[0]!.id;
+    const o = (): Object3D => f.scene.root.getObjectByName(`item ${taken}`)!;
+    const me = f.scene.sitters[w];
+    const home = place(o());
+    use(f);
+    choose(f.m, `take:${taken}`);
+    f.go(0.6);
+    expect(me.gloved).toBe(true);
+    expect(f.thing()!.visible).toBe(false);
+    f.go(0.35, (t) => Math.min(0.5, t * 2));
+    expect(place(o()).distanceTo(home), 'not yet').toBeLessThan(0.003);
+    let far = 0;
+    let before = place(o());
+    const each = (): void => { far = Math.max(far, place(o()).distanceTo(before)); before = place(o()); };
+    f.go(0.3, () => 0.9, each);
+    expect(me.palm('R').at.distanceTo(home), 'over there').toBeLessThan(0.14);
+    f.go(0.4, (t) => 0.9 - t * 1.5, each);
+    expect(place(o()).distanceTo(me.palm('R').at), 'it comes along').toBeLessThan(0.1);
+    f.go(0.3, (t) => 0.3 - t * 2, each);
+    expect(see(f.m).seats[0]!.items.map((x) => x.id)).toEqual([taken]);
+    f.go(0.45, undefined, each);
+    expect(see(f.m).move).toMatchObject({ job: 'tea', id: taken });
+    expect(place(o()).y, 'it is not put down').toBeGreaterThan(TOP + 0.08);
+    expect(me.gloved).toBe(false);
+    f.go(0.8, undefined, each);
+    expect(place(o()).distanceTo(me.palm('R').at)).toBeLessThan(0.1);
+    expect(far, 'between two pictures').toBeLessThan(0.12);
+  });
+
+  it('a glove that is put back leaves what it was after', () => {
+    const f = begin('glove', w, { theirs: ['tea'] });
+    const taken = see(f.m).seats[1]!.items[0]!.id;
+    const o = (): Object3D => f.scene.root.getObjectByName(`item ${taken}`)!;
+    const [home, mine] = [place(o()), place(f.thing()!)];
+    use(f);
+    choose(f.m, `take:${taken}`);
+    f.go(1.2, (t) => Math.min(0.9, t * 2));
+    f.go(0.2, () => 0.4);
+    expect(place(o()).distanceTo(home)).toBeGreaterThan(0.1);
+    choose(f.m, 'back');
+    f.go(1.6);
+    expect(place(o()).distanceTo(home)).toBeLessThan(0.003);
+    expect(place(f.thing()!).distanceTo(mine)).toBeLessThan(0.003);
+    expect(f.thing()!.visible).toBe(true);
+    expect(f.scene.sitters[w].gloved).toBe(false);
+  });
+
+  it('a remedy fizzes more with each shake, is drunk, and only then the lamps change', () => {
+    const f = begin('remedy', w);
+    use(f);
+    const foam = (): number => f.scene.root.getObjectByName('foam')?.scale.x ?? 0;
+    f.go(0.7);
+    const seen = [foam()];
+    let [lowest, before] = [9, 0];
+    const mouth = v3(0, w ? 1.15 : 1.29, w ? -0.665 : 0.71);
+    through(f, () => {
+      const { move } = see(f.m);
+      if (move && move.k < 1 && move.k > before) { before = move.k; seen.push(foam()); }
+      if (f.scene.burning[w] === 4 && f.thing()) lowest = Math.min(lowest, place(f.thing()!, v3(0, 0.112, 0)).distanceTo(mouth));
+    });
+    expect(seen.length).toBeGreaterThan(4);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]!);
+    expect(seen.at(-1)).toBeGreaterThan(seen[0]! + 0.3);
+    expect(lowest, 'at the mouth before anything happens').toBeLessThan(0.05);
+    expect(f.scene.loose.root.children.filter((o) => o.name === 'cork')).toHaveLength(1);
   });
 });
 

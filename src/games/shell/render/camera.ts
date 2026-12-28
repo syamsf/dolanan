@@ -25,6 +25,8 @@ const LOOKS: Record<Shot, Look> = {
   strike: { at: [0.03, 1.5, SEAT + 0.06], look: [0, 0.92, 0.2], fov: 56 },
   light: { at: [0.03, 1.5, SEAT + 0.06], look: [0.2, 0.86, 0.3], fov: 50 },
   cuff: { ...SEATED, look: [0, 1, -0.45], fov: 58, near: { look: [0, 0.98, -0.45], fov: 34 } },
+  read: { ...SEATED, near: { look: [0.07, 1.06, 0.36], fov: 40 } },
+  reach: { ...SEATED, near: { at: [0, 1.5, SEAT - 0.3], look: [0, 0.82, -0.32], fov: 60 } }, // the body goes along
   tied: { ...SEATED, look: [0, 0.88, 0.1], fov: 62 },
 };
 /** Thrown back by a shot for so long, s. */
@@ -58,7 +60,7 @@ export class TableCamera {
     const { near, ...far } = LOOKS[shot];
     const { at, look, fov } = { ...far, ...near };
     const to = (a: At, b: At): Vector3 => new Vector3(...a).lerp(new Vector3(...b), k);
-    const by = (rate: number): number => (this.fresh ? 1 : ease(rate, dt));
+    const by = (rate: number): number => (this.fresh ? 1 : ease(shot === 'reach' ? 9 : rate, dt));
     this.at.lerp(to(far.at, at), by(5));
     this.look.lerp(to(far.look, look), by(6));
     this.fov = mix(this.fov, mix(far.fov, fov, k), by(5));

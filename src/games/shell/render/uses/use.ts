@@ -8,18 +8,22 @@ import { local, palmFor, world, type Who } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { grasp } from '../things.ts';
 
-/** A movement, and where in the room its aims are: the chamber of the gun, and the wick of the lamp that is out. */
-export type DrawnMove = NonNullable<ShellView['move']> & { port: Vector3; wick: Vector3 };
+/** A movement, and what it is after: the chamber of the gun, the wick of the lamp that is out, what the glove takes, and what a card told, if the player may see that. */
+export type DrawnMove = NonNullable<ShellView['move']> & { port: Vector3; wick: Vector3; taken: Thing | null; told: ShellView['known'][number] | null };
+/** Something small that falls on the table: a rod along its own y, `r` thick, flying at `v`, m/s. */
+export interface Drop { o: Object3D; r: number; half: number; v: Vector3; spin: number }
 
 /** One movement as drawn. `goals` before the figure moves, `follow` after it, so that things lie in the hand of the same picture. */
 export interface Use {
   /** What is only there during the movement. */
   readonly props?: Object3D;
+  /** What fell since it was looked at last. */
+  readonly drops?: Drop[];
   reset(): void;
   goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void;
   follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void;
-  /** The hand lets go of it, `used` or put back. Something small may fall on the table: a rod, `r` thick, along its own y. */
-  leave?(thing: Thing, used: boolean): { o: Object3D; r: number; half: number } | null;
+  /** The hand lets go of it, `used` or put back. */
+  leave?(thing: Thing, used: boolean): void;
 }
 
 /** The hand is there after so long, and has it in its grip so much later, s. */
@@ -53,15 +57,15 @@ function between(a: Hand, b: Hand, k: number): Hand {
 export abstract class InHand implements Use {
   /** Since it was picked, and since it was done, s. */
   protected t = 0;
-  private over = 0;
-  private from: { at: Vector3; q: Quaternion; size: number } | null = null;
+  protected over = 0;
+  private lay: { at: Vector3; q: Quaternion; size: number } | null = null;
 
   /** `size`: how large it is drawn in the hand. */
   constructor(protected readonly side: Side, protected readonly size: number) {}
 
   reset(): void {
     this.t = this.over = 0;
-    this.from = null;
+    this.lay = null;
   }
 
   /** What the hand does while the thing is used. */
@@ -80,7 +84,7 @@ export abstract class InHand implements Use {
   protected get up(): number { return smooth((this.t - REACH) / LIFT); }
 
   goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
-    this.from ??= { at: thing.o.position.clone(), q: thing.o.quaternion.clone(), size: thing.o.scale.x };
+    this.lay ??= { at: thing.o.position.clone(), q: thing.o.quaternion.clone(), size: thing.o.scale.x };
     this.t += dt;
     if (m.k >= 1) this.over += dt;
     const use = this.use(w, a, m);
@@ -88,20 +92,20 @@ export abstract class InHand implements Use {
       a.goal[this.side] = use;
       return;
     }
-    const grab = this.grab(w, a, local(w, this.from.at));
+    const grab = this.grab(w, a, local(w, this.lay.at));
     a.goal[this.side] = this.t < REACH ? { ...grab, rate: 16 } : between(grab, use, this.up);
   }
 
   follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, _air: Air): void {
-    if (this.t < REACH || !this.from) return;
+    if (this.t < REACH || !this.lay) return;
     const { o } = thing;
     o.scale.setScalar(this.size);
     this.hold(w, a, o, m);
     const k = smooth((this.t - REACH) / GRIP);
     if (k >= 1) return;
-    o.position.lerpVectors(this.from.at, o.position.clone(), k);
-    o.quaternion.copy(this.from.q.clone().slerp(o.quaternion, k));
-    o.scale.setScalar(mix(this.from.size, this.size, k));
+    o.position.lerpVectors(this.lay.at, o.position.clone(), k);
+    o.quaternion.copy(this.lay.q.clone().slerp(o.quaternion, k));
+    o.scale.setScalar(mix(this.lay.size, this.size, k));
   }
 }
 

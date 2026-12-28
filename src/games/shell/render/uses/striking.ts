@@ -5,7 +5,7 @@ import type { Thing } from '../loose.ts';
 import { local, putInHand, type Who } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { flame, glow, match, MATCH } from '../things.ts';
-import { InHand, rod, v3, type DrawnMove } from './use.ts';
+import { InHand, rod, v3, type DrawnMove, type Drop } from './use.ts';
 
 const BIG = 1.25;
 /** On the box, in its own space: the middle of the strip, and the end where the matches are. */
@@ -22,6 +22,7 @@ const TILT = { strike: v3(-0.86, -0.32, -0.4), over: v3(-0.5, 0.35, -0.8), low: 
 /** The box in the left hand, a long match in the right one: struck along the box, and its flame brought down to the wick. */
 export class Striking extends InHand {
   readonly props = new Group();
+  readonly drops: Drop[] = [];
   private readonly match = match();
   private readonly fire = new Group().add(flame(), glow('#ff8a2a', 0.16, 0.5));
   /** For how long it burns, s; null when it does not. */
@@ -91,11 +92,11 @@ export class Striking extends InHand {
   }
 
   /** The match falls on the table. */
-  leave(): { o: Object3D; r: number; half: number } | null {
-    if (!this.match.visible) return null;
+  leave(): void {
+    if (!this.match.visible) return;
     const o = match();
     o.position.copy(this.match.position);
     o.quaternion.copy(this.match.quaternion);
-    return { o, r: MATCH.r, half: MATCH.half };
+    this.drops.push({ o, r: MATCH.r, half: MATCH.half, v: v3(0, 0, 0), spin: 2 });
   }
 }

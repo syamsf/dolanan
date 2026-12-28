@@ -3,7 +3,7 @@ import { clamp } from '../../../core/render/ease.ts';
 import type { Part } from '../moves.ts';
 import type { Who } from './seats.ts';
 
-export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'tied';
+export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied';
 /** What everyone does now, as the picture has it. */
 export interface Plan {
   /** Whose turn it is: the gun on its stand turns to them. */
@@ -20,8 +20,17 @@ export interface Plan {
 }
 
 /** What the camera shows while the player uses something. */
-const SHOTS: Partial<Record<Part, Shot>> = { saw: 'saw', magnifier: 'look', tea: 'drink', matches: 'strike', flame: 'light', cuffs: 'cuff' };
-const nearOf = ({ part, along, k }: NonNullable<ShellView['move']>): number => (part === 'magnifier' ? clamp(along, 0, 1) : part === 'tea' ? (clamp(along, 0, 1) + k) / 2 : k);
+const SHOTS: Partial<Record<Part, Shot>> = { saw: 'saw', magnifier: 'look', tea: 'drink', matches: 'strike', flame: 'light', cuffs: 'cuff', card: 'read', glove: 'reach', remedy: 'drink' };
+function nearOf({ part, along, k }: NonNullable<ShellView['move']>): number {
+  const there = clamp(along, 0, 1);
+  switch (part) {
+    case 'magnifier': case 'glove': return there;
+    case 'tea': return (there + k) / 2;
+    case 'card': return k < 1 ? there : 1; // it is held to be read
+    case 'remedy': return k < 1 ? 0 : 1; // it is drunk once it is shaken
+    default: return k;
+  }
+}
 
 /** From so far into the pointing on the camera looks into the muzzle, s: until then it shows who is pointing. */
 const INTO = 0.85;

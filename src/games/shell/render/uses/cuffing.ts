@@ -38,8 +38,6 @@ export class Cuffing extends InHand {
     thing.o.visible = shutBy(m.k) === 0;
   }
 
-  leave({ o }: Thing, used: boolean): null {
-    o.visible = !used; // then they are on somebody's wrists
-    return null;
-  }
+  /** Used, they are on somebody's wrists. */
+  leave({ o }: Thing, used: boolean): void { o.visible = !used; }
 }

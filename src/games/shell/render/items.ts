@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture, surface } from '../../../core/render/kit.ts';
-import type { ItemKind } from '../rules.ts';
+import type { ItemKind, ShellKind } from '../rules.ts';
 import { BRASS, copies, group, lathe, paint, solid, WOOD } from './things.ts';
 
 /** Several parts as one, so that they are drawn at once. */
@@ -78,6 +78,35 @@ const cardBack = (): MeshStandardMaterial => surface(canvasTexture(200, 300, (c)
     c.stroke();
   }
 }), '#6b2c3b', 0.7);
+/** What a card tells: which shell, counted from the chamber, and what that is. A live one is red with a second ring of brass. */
+export const cardFace = (kind: ShellKind, place: number): MeshStandardMaterial => surface(canvasTexture(200, 300, (c) => {
+  c.translate(200, 300); // its upper edge is at the hand that turned it over
+  c.rotate(Math.PI);
+  c.fillStyle = '#f3e7c6';
+  c.fillRect(0, 0, 200, 300);
+  c.strokeStyle = '#4a1f2b';
+  c.lineWidth = 6;
+  c.strokeRect(10, 10, 180, 280);
+  c.fillStyle = '#4a1f2b';
+  c.font = '800 104px Figtree, system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.fillText(String(place), 100, 112);
+  c.fillStyle = kind === 'live' ? '#c01d18' : '#1f55b8';
+  c.fillRect(72, 140, 56, 92);
+  c.fillStyle = '#d9a441';
+  c.fillRect(66, 228, 68, 36);
+  if (kind === 'live') c.fillRect(69, 158, 62, 14);
+}), '#f3e7c6', 0.8);
+
+const LIGHT_WOOD = paint('#c79a62');
+/** The cork of the remedy: how thick it is, half its length, and where it sits in the bottle. */
+export const CORK = { r: 0.0088, half: 0.006, y: 0.117 } as const;
+/** By itself, along y, its middle at the origin. */
+export const cork = copies(() => {
+  const o = group(solid(new CylinderGeometry(CORK.r, 0.0082, CORK.half * 2, 14), LIGHT_WOOD));
+  o.name = 'cork';
+  return o;
+});
 const jamuLabel = (): MeshStandardMaterial => {
   const m = surface(canvasTexture(448, 96, (c) => {
     c.fillStyle = '#f0dfb4';
@@ -181,15 +210,13 @@ export const MAKE: Record<ItemKind, () => Group> = {
     for (const o of all) o.geometry.translate(0.009, 0, -0.004); // its middle is the origin
     return group(...all);
   }),
-  // [0] the bottle and its cork, [1] its label
+  // [0] the bottle, [1] its label, [2] its cork
   remedy: copies(() => {
-    const brown = paint('#6e3410');
+    const brown = paint('#6e3410', 0.22);
     return group(
-      dyed([
-        solid(lathe([[0, 0], [0.024, 0], [0.0265, 0.004], [0.0265, 0.062], [0.022, 0.074], [0.0105, 0.088], [0.0098, 0.106], [0.0122, 0.107], [0.0122, 0.112], [0, 0.112]], 24), brown),
-        solid(new CylinderGeometry(0.0088, 0.0082, 0.012, 14), paint('#c79a62'), [0, 0.117, 0]),
-      ], 0.22),
+      solid(lathe([[0, 0], [0.024, 0], [0.0265, 0.004], [0.0265, 0.062], [0.022, 0.074], [0.0105, 0.088], [0.0098, 0.106], [0.0122, 0.107], [0.0122, 0.112], [0, 0.112]], 24), brown),
       solid(new CylinderGeometry(0.0269, 0.0269, 0.036, 26, 1, true), jamuLabel(), [0, 0.034, 0], [0, -Math.PI / 2, 0]),
+      solid(new CylinderGeometry(CORK.r, 0.0082, CORK.half * 2, 14), LIGHT_WOOD, [0, CORK.y, 0]),
     );
   }),
 };

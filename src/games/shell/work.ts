@@ -2,7 +2,10 @@ import { byItself, Move, type Job, type What } from './moves.ts';
 
 /** The hand takes hold of a thing first, and puts it away afterwards, s; the computer takes a little longer. */
 const READY = { thing: 0.54, pump: 0.42 };
-const AFTER = { thing: 0.5, pump: 0.26 };
+/** A card is read. */
+const AFTER = { thing: 0.5, card: 1.3, pump: 0.26 };
+/** What is shaken is then drunk, and only then does it do something, s. */
+export const DRINK = 0.9;
 const SLOWER = 0.25;
 /** The computer's hand is so much slower. */
 const CALM = 0.85;
@@ -38,13 +41,16 @@ export class Work {
   /** By key: where the last tap sends the hand, and how long the key is held. */
   private goal: number | null = null;
   private held: number | null = null;
+  /** Until it does something, once the hand has done its part, s. */
+  private drink: number;
   /** Until the hand is free, once it is done, s. */
   private left: number;
 
   /** `id`: the thing; `take`: what the glove is to bring; `bound`: it cannot be put back. */
   constructor(readonly by: number, job: Job, readonly id: number | null, readonly take: number | null = null, readonly bound = false) {
     this.move = new Move(job);
-    this.left = job === 'pump' ? AFTER.pump : AFTER.thing;
+    this.left = job === 'pump' || job === 'card' ? AFTER[job] : AFTER.thing;
+    this.drink = job === 'remedy' ? DRINK : 0;
   }
 
   get alone(): boolean { return this.auto !== null; }
@@ -90,6 +96,12 @@ export class Work {
   /** `human`: a person's hand moves it. Says what happened, and `free` once the hand is. */
   step(sec: number, human: boolean): What | 'free' | null {
     const { move } = this;
+    if (this.drink > 0 && move.done) {
+      this.drink -= sec;
+      if (this.drink > 1e-9) return null;
+      this.drink = 0;
+      return 'done';
+    }
     if (move.done) return (this.left -= sec) > 1e-9 ? null : 'free';
     this.t += sec;
     this.still += sec;
@@ -106,7 +118,7 @@ export class Work {
       this.still = 0;
     }
     if (this.still >= STUCK) this.touch = true;
-    return did;
+    return did === 'done' && this.drink > 0 ? 'stroke' : did;
   }
 
   /** Where the hand is now: as the phone or the keys say, or by itself. */
