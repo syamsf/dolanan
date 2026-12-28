@@ -17,11 +17,17 @@ export function burst(t: Table, slot: number, id: number): Thing | null {
 
 /** The mirror of whoever was hit takes one lamp from the shooter, whatever the shot took. Null: there is none, or whoever it belongs to has no lamp left. */
 export function throwsBack(t: Table, shot: Shot, by: number, at: number): { lost: number; out: boolean; saved: boolean } | null {
-  const hit = seatOf(t, at);
-  if (shot.kind !== 'live' || by === at || hit.trap !== 'mirror' || hit.lamps < 1) return null;
-  hit.trap = null;
-  return putOut(t, seatOf(t, by), 1);
+  return mirrors(t, shot, by, at) ? returns(t, by) : null;
 }
+/** The mirror under the cloth of whoever was hit rises: it is used up. */
+export function mirrors(t: Table, shot: Shot, by: number, at: number): boolean {
+  const hit = seatOf(t, at);
+  if (shot.kind !== 'live' || by === at || hit.trap !== 'mirror' || hit.lamps < 1) return false;
+  hit.trap = null;
+  return true;
+}
+/** What it threw back is there: a lamp of the one who fired. */
+export const returns = (t: Table, by: number): { lost: number; out: boolean; saved: boolean } => putOut(t, seatOf(t, by), 1);
 
 /** What a doll can do after somebody. The old remedy is not among them: it might kill whoever the doll belongs to, unasked. */
 export const COPIES = ['magnifier', 'matches', 'cuffs', 'oil', 'bag', 'chili', 'card', 'mirror', 'cracker'] as const satisfies readonly Copied[];

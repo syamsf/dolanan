@@ -144,6 +144,8 @@ export class Sitter {
   across = 0;
   /** Their hands are tied together: they fly up as one. */
   cuffed = false;
+  /** Rubs their eyes for so long still, s. */
+  rub = 0;
   /** How much of a gun's kick there is now, 0..1. */
   recoil = 0;
 
@@ -188,7 +190,7 @@ export class Sitter {
 
   /** As if they had just sat down: nothing is left of what they did before. */
   reset(): void {
-    this.back = this.speed = this.slump = this.recoil = this.lean = 0;
+    this.back = this.speed = this.slump = this.recoil = this.lean = this.rub = 0;
     this.across = 0;
     this.gloved = false;
     this.out = this.drum = this.brace = this.under = this.wing = this.still = this.cuffed = false;
@@ -242,6 +244,7 @@ export class Sitter {
       this.back += this.speed * h;
     }
     const hurt = Math.max(0, this.back);
+    this.rub = Math.max(0, this.rub - dt);
     this.slump += ((this.out ? 1 : 0) - this.slump) * Math.min(1, dt * 2.5);
     this.sit(hurt, 1 - Math.exp(-dt * 9));
     Object.assign(this.pose, LEGS, ELBOWS.usual, this.brace ? ELBOWS.brace : {}, this.under ? ELBOWS.under : {}, this.wing ? ELBOWS.wing : {});
@@ -274,7 +277,7 @@ export class Sitter {
   /** The body, the head and the face. `k`: the part of what is left that is done now. */
   private sit(hurt: number, k: number): void {
     const p = this.pose;
-    const face: Part = { ...STAND, ...FACE[hurt > 0.3 ? 'hurt' : this.mood] };
+    const face: Part = { ...STAND, ...FACE[hurt > 0.3 || this.rub > 0.2 ? 'hurt' : this.mood] };
     for (const n of FACE_PARTS) p[n] += ((face[n] ?? 0) - p[n]) * k;
     // The further the hands go, the more they lean.
     const far = this.brace ? 0 : Math.max(0, ...SIDES.map((S) => Math.hypot(this.now[S].at.x - signOf(S) * 0.17, this.now[S].at.z) - 0.5));
@@ -299,6 +302,10 @@ export class Sitter {
     if (hurt > THROWN && this.cuffed) return { at: v3(s * 0.09, 1.2, -0.36), thumb: v3(0, 1, 0.2), grip: 0.2, rate: 22 };
     if (hurt > THROWN) return { at: v3(s * 0.46, 1.32, -0.28), thumb: v3(-s * 0.3, 1, 0.2), grip: 0, rate: 22 };
     if (this.out) return { ...rest(S), at: v3(s * 0.36, TOP + 0.014, -0.5) };
+    if (this.rub > 0) {
+      const wild = reducedMotion() ? 0 : 0.008;
+      return { at: v3(s * (0.062 + wild * Math.sin(t * 19)), 1.262 + wild * Math.cos(t * 19 + s), -0.3), thumb: v3(-s * 0.35, 0.9, 0.25), fingers: v3(-s * 0.75, 0.55, 0.2), grip: 0.5, rate: 14 };
+    }
     const goal = this.goal[S];
     if (!this.drum || S !== 'R' || reducedMotion()) return goal;
     const up = Math.max(0, Math.sin(t * 15));

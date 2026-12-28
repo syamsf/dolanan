@@ -174,7 +174,7 @@ describe('on each other', () => {
     const all = until(m, (v) => v.phase.name === 'turn' && v.up === 0 || v.phase.name === 'won', 60);
     const shot = all.findIndex((e) => e.type === 'fx' && e.name === 'shot' && (e.data as { at: number }).at === 0);
     if (shot < 0) return; // he shot himself
-    expect(NAMES(all.slice(shot))).toEqual(expect.arrayContaining(['shot', 'lamp', 'mirror', 'open']));
+    expect(NAMES(all.slice(shot))).toEqual(expect.arrayContaining(['shot', 'lamp', 'mirror', 'flash', 'open']));
     expect(NAMES(all).indexOf('mirror')).toBeLessThan(NAMES(all).indexOf('open'));
     expect(see(m).seats.map((s) => [s.lamps, s.cloth])).toEqual([[1, false], [1, false]]);
   });
@@ -185,11 +185,21 @@ describe('on each other', () => {
       choose(m, 'at:2');
       const all = until(m, (v) => v.phase.name === 'over' || (v.phase.name === 'turn' && v.up === 2), 40, () => hand()(m));
       expect(see(m).phase.name).toBe(ends);
-      const order = NAMES(all).filter((n) => ['shot', 'total', 'mirror', 'saved', 'open', 'won'].includes(n));
-      expect(order).toEqual(['shot', 'total', 'mirror', ...(umbrella ? ['saved'] : []), 'open', ...(ends === 'over' ? ['won'] : [])]);
+      const order = NAMES(all).filter((n) => ['shot', 'total', 'mirror', 'flash', 'saved', 'open', 'won'].includes(n));
+      expect(order).toEqual(['shot', 'total', 'mirror', 'flash', ...(umbrella ? ['saved'] : []), 'open', ...(ends === 'over' ? ['won'] : [])]);
       expect(all.filter((e) => e.type === 'match')).toHaveLength(ends === 'over' ? 1 : 0);
       expect(see(m).seats.map((x) => x.lamps)).toEqual([umbrella ? 1 : lamps - 1, sawn ? 1 : 2]);
     }
+  });
+  it('the lamp goes out when the light comes back, not when the mirror rises', () => {
+    const m = mine([], [], [L, B, L, B], { seats: [{ lamps: 3 }, { trap: 'mirror', lamps: 3 }] });
+    choose(m, 'at:2');
+    until(m, phase('mirror'));
+    expect(see(m)).toMatchObject({ seats: [{ lamps: 3 }, { lamps: 2, cloth: false }] });
+    until(m, (v) => v.phase.t > 0.55);
+    expect(see(m).seats[0]!.lamps).toBe(3);
+    until(m, (v) => v.phase.t > 0.7);
+    expect(see(m)).toMatchObject({ phase: { name: 'mirror' }, seats: [{ lamps: 2 }, { lamps: 2 }] });
   });
   it('the last lamp of whoever has the mirror: it stays where it is', () => {
     const m = mine([], [], [L, B, L, B], { seats: [{}, { trap: 'mirror', lamps: 1 }] });

@@ -25,12 +25,13 @@ import { mask, SKULL } from './masks.ts';
 import { planOf, type Plan } from './plan.ts';
 import { Rack } from './rack.ts';
 import { Room } from './room.ts';
-import { turned, type Who } from './seats.ts';
+import { turned, world, type Who } from './seats.ts';
 import { rest, SEAT, Sitter, TOP } from './sitter.ts';
 import { Stall } from './stall.ts';
-import { Traps } from './traps.ts';
+import { FUSE, Traps } from './traps.ts';
 import { USES } from './uses/all.ts';
 import { shutBy } from './uses/cuffing.ts';
+import { MOUTH } from './uses/opening.ts';
 import { Sawing } from './uses/sawing.ts';
 import type { DrawnMove, Use } from './uses/use.ts';
 import { barrelEnd, blangkon, lampBowl, shell, SHELL_SIZE } from './things.ts';
@@ -60,8 +61,17 @@ const DEALS = 0.3;
 const PUTS_ON = { from: 0.45, sec: 0.75 } as const;
 /** The camera is at the stall after so long, s: from then on the table is not drawn. */
 const THERE = 0.9;
+/** Chili in the eyes is rubbed for so long, s, and again after so long, until the next load. */
+const RUBS = { first: 2.2, again: 1.1, every: 5.5 } as const;
+/** In place of the id of a thing that is a secret. */
+const SECRET = -7;
+/** Dalang's hand comes with what nobody is to see from here, seen from his seat. */
+const HIDDEN = [-0.24, TOP, -0.36] as const;
 /** The shadows dance for so long when a round is won, s. */
 const DANCE = 2.6;
+
+/** Something is on its way into a bag. */
+const goesIn = ({ o }: Thing): boolean => o.name.startsWith('goes in');
 
 type Lamp = ReturnType<typeof lampBowl>;
 const poseOf = ({ at, look, fov }: ReturnType<Stall['eye']>): Pose => ({ at: at.toArray(), look: look.toArray(), fov });
@@ -99,6 +109,8 @@ export class ShellScene implements OwnScene {
   private readonly samples = new Group();
   /** What is in somebody's hand, and the lamp they mean to light. */
   private inHand: { id: number; by: Who; thing: Thing; use: Use | null; wick: Vector3 } | null = null;
+  /** What was in somebody's hand when a firecracker flew at it: it is there until that goes off. */
+  private fused: { id: number; by: Who; t: number; goal: Sitter['goal'] } | null = null;
   private readonly cuffs = [new Cuffs(), new Cuffs()] as const;
   private plan: Plan | null = null;
   private last: ShellView | null = null;
@@ -151,6 +163,7 @@ export class ShellScene implements OwnScene {
     this.takeUp(v);
     this.layOut(v);
 
+    this.burn(dt);
     this.masks(v, calm);
 
     const { move } = v;
@@ -174,7 +187,7 @@ export class ShellScene implements OwnScene {
     if (saws) this.sawing.before(saws.by, this.sitters[saws.by], saws.move, saws.saw?.o ?? null, this.gun, this.hold, dt);
     const drawn: DrawnMove | null = move && inHand?.use ? {
       ...move, wick: inHand.wick, port: this.onGun(v3(0, 0.012, 0.012)), taken: this.things.get(move.take ?? -1)?.thing ?? null,
-      gun: this.gun, hold: this.hold, shells: v.inGun, ball: this.loading.ball,
+      gun: this.gun, hold: this.hold, shells: v.inGun, ball: this.loading.ball, traps: this.traps, n: v.used?.kind === 'dice' ? v.used.n ?? null : null,
       told: (inHand.by === 0 && v.used?.id === move.id && v.known.find((x) => x.place === v.used!.place)) || null,
     } : null;
     if (drawn) inHand!.use!.goals(inHand!.by, this.sitters[inHand!.by], inHand!.thing, drawn, dt);
@@ -193,7 +206,9 @@ export class ShellScene implements OwnScene {
 
     this.loose.update(dt);
     for (const [id, { thing }] of this.things) {
-      if (!thing.update(dt)) this.forget(id);
+      const gone = thing.state === 'held' && goesIn(thing);
+      if (gone) this.air.puff(thing.o.position, 4, 0.05, 0.4, '#8a7fa8');
+      if (gone || !thing.update(dt)) this.forget(id);
       if (thing.struck > 0) this.heard.push(clack(thing.struck));
       thing.struck = 0;
     }
@@ -254,7 +269,7 @@ export class ShellScene implements OwnScene {
           now.by = w;
           now.thing.up = v.focus === `item:${id}` || v.focus === `take:${id}`;
           now.thing.belongs(at, size * SIZE);
-        } else if (v.phase.name !== 'deal' || v.phase.t >= DEALS + dealt.indexOf(id) * TIMES.thing) this.put(id, kind, w, at, size * SIZE);
+        } else if (v.phase.name !== 'deal' || v.phase.t >= DEALS + dealt.indexOf(id) * TIMES.thing) this.put(id, kind, w, at, size * SIZE, v.move?.part === 'bag' && v.move.by === seat.slot);
       }
       this.lamps = this.lamps.filter(({ who, no, bowl }) => {
         if (who !== w || no < seat.max) return true;
@@ -274,24 +289,30 @@ export class ShellScene implements OwnScene {
     this.lit = [v.seats[0]!.lamps, v.seats[1]!.lamps];
     const there = new Set(v.seats.flatMap((s) => s.items.map((x) => x.id)));
     for (const [id, { thing, by }] of this.things) {
-      if (there.has(id) || v.move?.id === id || thing.state === 'gone' || thing.state === 'flies') continue;
-      if (!thing.o.visible) { // it is on somebody's wrists
+      if (there.has(id) || v.move?.id === id || thing.state === 'gone' || thing.state === 'flies' || this.fused?.id === id || goesIn(thing)) continue;
+      if (!thing.o.visible || (v.move?.secret && by === 1)) { // it is on somebody's wrists, or under a cloth: nobody is to see which it was
         this.forget(id);
+        continue;
+      }
+      if (v.move?.part === 'bag' && (v.move.by === v.seats[0]!.slot ? 0 : 1) === by) { // into the bag with it
+        thing.o.name = `goes in ${id}`;
+        thing.flip(world(by, MOUTH), 0.16);
         continue;
       }
       thing.toss(turned(by, v3(0.5 + 0.5 * this.rng(), 0, 1.6)).setY(2.1)); // used up: over the shoulder with it
     }
-    this.traps.update(v.seats, this.dt);
+    const lays = v.move && (v.move.part === 'mirror' || v.move.part === 'cracker' || v.move.part === 'doll') ? (v.move.by === v.seats[0]!.slot ? 0 : 1) : null;
+    this.traps.update(v.seats, lays, this.air, this.dt);
     this.rack.hang(v.charms.map((c) => c.id));
     this.rack.root.visible = v.charms.length > 0;
   }
 
-  private put(id: number, kind: ItemKind, by: Who, at: Vector3, size: number): void {
+  private put(id: number, kind: ItemKind, by: Who, at: Vector3, size: number, fromBag = false): void {
     const o = MAKE[kind]();
     o.name = `item ${id}`;
     o.userData.kind = kind;
     const thing = new Thing(o, at, (by ? Math.PI : 0) + (LYING[kind] ?? 0) + (((id * 7) % 5) - 2) * 0.05, size, this.rng);
-    if (this.last) thing.fall(v3((this.rng() - 0.5) * 0.2, TOP + 0.55, (this.rng() - 0.5) * 0.2));
+    if (this.last) thing.fall(fromBag ? world(by, MOUTH) : v3((this.rng() - 0.5) * 0.2, TOP + 0.55, (this.rng() - 0.5) * 0.2));
     this.things.set(id, { thing, by });
     this.table.add(o);
   }
@@ -304,7 +325,7 @@ export class ShellScene implements OwnScene {
   /** Somebody takes a thing into their hand, or lets go of it. */
   private takeUp({ move, seats }: ShellView): void {
     const was = this.inHand;
-    if ((move?.id ?? null) === (was?.id ?? null)) return;
+    if ((move?.secret ? SECRET : move?.id ?? null) === (was?.id ?? null)) return;
     if (was) {
       const { thing, use, id } = was;
       const left = seats.some((s) => s.items.some((x) => x.id === id));
@@ -314,16 +335,18 @@ export class ShellScene implements OwnScene {
       use?.props?.removeFromParent();
     }
     this.inHand = null;
-    const now = move?.id === undefined || move.id === null ? undefined : this.things.get(move.id);
-    if (!move || !now) return;
+    if (!move) return;
     const by: Who = move.by === seats[0]!.slot ? 0 : 1;
+    const hidden = (): { thing: Thing; by: Who } => ({ thing: new Thing(new Group(), world(by, v3(...HIDDEN)), 0, 1, this.rng), by });
+    const now = move.secret ? hidden() : this.things.get(move.id ?? -1);
+    if (!now) return;
     now.thing.state = 'held';
     const kind = move.job as ItemKind;
     const use = this.uses.get(kind) ?? null; // the saw needs the gun too, and is drawn by itself
     use?.reset();
     if (use?.props) this.root.add(use.props);
     const { lamps, max } = seats[by]!;
-    this.inHand = { id: move.id!, by, thing: now.thing, use, wick: lampPlace(by, Math.min(lamps, max - 1)).add(v3(0, 0.07, 0)) };
+    this.inHand = { id: move.secret ? SECRET : move.id!, by, thing: now.thing, use, wick: lampPlace(by, Math.min(lamps, max - 1)).add(v3(0, 0.07, 0)) };
   }
 
   private fallen(use: Use | null | undefined): void {
@@ -382,6 +405,7 @@ export class ShellScene implements OwnScene {
       const k = clamp(v.phase.t / PUTS_ON.from - 0.2, 0, 1);
       for (const [S, s] of [['R', 1], ['L', -1]] as const) a.goal[S] = { at: v3(s * 0.19, 1.08 + 0.14 * k, -0.46 + 0.16 * k), thumb: v3(-s * 0.4, 0.2, 1), fingers: v3(-s * 0.2, 1, 0.1), grip: 0.35 };
     }
+    if (this.fused?.by === w) a.goal = this.fused.goal;
     a.under = false;
     a.across = 0;
     a.still = false;
@@ -389,6 +413,9 @@ export class ShellScene implements OwnScene {
     a.recoil = a.brace ? hold.recoil : 0;
     a.lean = w && mine?.how === 'aimed' ? 0.05 : 0;
     const waits = v.phase.name === 'turn' && p.up === w && !v.move;
+    // Only a hand that has nothing to do can rub an eye.
+    if (mine || a.cuffed || p.self === w || p.cup || !v.seats[w]!.blind || (v.move && v.move.by === v.seats[w]!.slot)) a.rub = 0;
+    else if (w && a.rub === 0 && this.t - this.rubbed > RUBS.every) this.rubs(RUBS.again);
     if (w) {
       a.mood = v.mood;
       a.look = waits ? v3(0, TOP + 0.1, -SEAT) : null; // at the gun
@@ -397,6 +424,25 @@ export class ShellScene implements OwnScene {
       a.drum = waits && v.focus === null && v.phase.t > WAITS;
       a.body = this.lens.behind;
     }
+  }
+
+  private rubbed = 0;
+  private rubs(sec: number): void {
+    this.sitters[1].rub = sec;
+    this.rubbed = this.t + sec;
+  }
+
+  /** The firecracker reached what was in the hand. */
+  private burn(dt: number): void {
+    const b = this.fused;
+    if (!b || (b.t += dt) < FUSE) return;
+    this.fused = null;
+    const at = this.things.get(b.id)?.thing.o.position.clone() ?? this.sitters[b.by].palm('R').at;
+    this.forget(b.id);
+    this.air.sparks(at, 34, 1.7, '#ffd76a');
+    this.air.puff(at, 14, 0.12, 0.6, '#e8d9c8');
+    this.sitters[b.by].hit();
+    this.thump(0.5);
   }
 
   camera(_view: unknown): CameraPose {
@@ -415,7 +461,7 @@ export class ShellScene implements OwnScene {
 
   onEvent(e: GameEvent): void {
     if (e.type !== 'fx') return;
-    const d = (e.data ?? {}) as { by: number; at: number; kind: ShellKind; heavy: boolean; speed: number; n: number; charm: CharmId; size: number; slot: number };
+    const d = (e.data ?? {}) as { by: number; at: number; kind: ShellKind; heavy: boolean; speed: number; n: number; charm: CharmId; size: number; slot: number; id: number };
     const who = (slot: number): Who => (slot === (this.last?.seats[0]?.slot ?? 0) ? 0 : 1);
     this.stall.onEvent(e.name);
     switch (e.name) {
@@ -424,6 +470,13 @@ export class ShellScene implements OwnScene {
         return this.thump(0.07);
       case 'shot': return this.fire(who(d.at), d.kind === 'live', d.heavy);
       case 'sawn': return this.offWithIt();
+      case 'mirror': return this.traps.spring(who(d.slot), 'mirror');
+      case 'flash': return this.bang(who(d.at), false, this.traps.risen(who(d.slot)));
+      case 'doll': return this.traps.spring(who(d.slot), 'doll');
+      case 'burst': return this.burst(who(d.by), d.id, who(d.slot));
+      case 'use':
+        if ((d.kind as string) === 'chili' && who(d.by) === 0) this.rubs(RUBS.first);
+        return;
       case 'snap': return this.thump(0.12);
       case 'won':
         this.room.dance = DANCE;
@@ -443,7 +496,6 @@ export class ShellScene implements OwnScene {
   }
 
   private fire(at: Who, live: boolean, heavy: boolean): void {
-    const calm = reducedMotion();
     const muzzle = this.onGun(this.gun.muzzle);
     if (!live) {
       this.air.puff(muzzle, 3, 0.05, 0.3);
@@ -453,8 +505,14 @@ export class ShellScene implements OwnScene {
     const way = v3(0, 0, -1.7).applyQuaternion(this.gun.root.quaternion);
     this.air.puff(muzzle, 16, 0.2, 0.5, '#d8c9d0', way);
     this.air.sparks(muzzle, 16, 1.5);
-    this.room.bang(at, heavy, muzzle, calm);
     this.hold.recoil = heavy ? 1.5 : 1;
+    this.bang(at, heavy, muzzle);
+  }
+
+  /** `at` is hit, by a shot from there. */
+  private bang(at: Who, heavy: boolean, from: Vector3): void {
+    const calm = reducedMotion();
+    this.room.bang(at, heavy, from, calm);
     this.lens.shake(heavy ? 1 : 0.8);
     if (!calm) this.stop = STOP.sec;
     for (const { thing } of this.things.values()) thing.jump(heavy ? 1.9 : 1.4);
@@ -463,6 +521,14 @@ export class ShellScene implements OwnScene {
     this.rack.shake();
     this.sitters[at].hit();
     if (at === 0) this.lens.knock();
+  }
+
+  /** A firecracker flies from its cloth at what somebody has just picked up. */
+  private burst(by: Who, id: number, owner: Who): void {
+    const { goal } = this.sitters[by];
+    const o = this.things.get(id)?.thing.o;
+    this.fused = { id, by, t: 0, goal: { R: goal.R, L: goal.L } };
+    this.traps.spring(owner, 'cracker', o?.visible ? o.position.clone() : this.sitters[by].palm('R').at);
   }
 
   /** The end of the barrel falls off. */
@@ -511,7 +577,8 @@ export class ShellScene implements OwnScene {
     for (const s of this.sitters) s.reset();
     for (const id of [...this.things.keys()]) this.forget(id);
     for (const p of this.places) p.clear();
-    this.lit = this.last = this.plan = this.inHand = null;
+    this.lit = this.last = this.plan = this.inHand = this.fused = null;
+    this.rubbed = 0;
     this.load = this.spent = this.stood = this.stop = 0;
     this.slow = 1;
   }

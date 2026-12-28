@@ -40,6 +40,17 @@ const LOOKS: Record<Shot, Look> = {
   hisWrite: { at: [0.12, 1.55, -0.02], look: [0.08, 0.98, -0.5], fov: 40 },
   hisMix: { at: [0.06, 1.36, 0.36], look: [0.02, 1.02, -0.56], fov: 46 },
   hisAdd: { at: [0.03, 1.36, 0.36], look: [0, 1.03, -0.56], fov: 44 },
+  // What is laid, rubbed, squeezed, rolled, torn and thrown.
+  lay: { at: [0, 1.48, 0.89], look: [0, 0.88, 0.43], fov: 50 },
+  rubs: { at: [0, 1.48, 0.87], look: [0, 0.78, 0.43], fov: 46 },
+  hug: { at: [0, 1.42, 0.91], look: [0.02, 1.02, 0.4], fov: 48 },
+  near: { at: [0, 1.5, 0.95], look: [0.02, 0.94, 0.1], fov: 54 },
+  tear: { ...SEATED, look: [0.02, 1, 0], fov: 54 },
+  fling: { ...SEATED, look: [0.02, 1.12, -0.5], fov: 58 },
+  hisLay: { at: [0, 1.5, 0.12], look: [0, 0.88, -0.52], fov: 48 },
+  hisRubs: { at: [0, 1.55, -0.02], look: [0, 0.84, -0.5], fov: 44 },
+  hisHug: { at: [0, 1.36, 0.22], look: [0, 1.08, -0.6], fov: 42 },
+  hisNear: { at: [0.03, 1.4, 0.3], look: [0, 1.04, -0.6], fov: 50 },
   tied: { ...SEATED, look: [0, 0.88, 0.1], fov: 62 },
   stall: SEATED, // where that is, the stall says
   cloth: { at: [-0.42, 1.68, -0.72], look: [-0.05, 1.7, -3], fov: 42 },

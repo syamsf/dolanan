@@ -28,9 +28,9 @@ const swapped = (v: ShellView, w: Who): ShellView => {
   };
 };
 export interface Film { scene: ShellScene; m: ShellMatch; id: number; w: Who; thing(): Object3D | undefined; go(sec: number, along?: (t: number) => number, each?: () => void): void }
-export function begin(kind: ItemKind, w: Who, o: { load?: ShellKind[]; lamps?: number; extra?: ItemKind[]; theirs?: ItemKind[]; a?: 'human' | 'ai' } = {}): Film {
+export function begin(kind: ItemKind, w: Who, o: { load?: ShellKind[]; lamps?: number; extra?: ItemKind[]; theirs?: ItemKind[]; seed?: number } = {}): Film {
   const scene = new ShellScene();
-  const m = whole({ round: 2, load: [o.load ?? LOAD], things: [[[kind, ...(o.extra ?? [])], o.theirs ?? []]] });
+  const m = whole({ round: 2, ...(o.seed ? { seed: o.seed } : {}), load: [o.load ?? LOAD], things: [[[kind, ...(o.extra ?? [])], o.theirs ?? []]] });
   const go: Film['go'] = (sec, along, each) => {
     for (let i = 0; i < Math.round(sec * 60); i++) {
       if (along) m.input(0, { kind: 'reach', along: along((i + 1) / 60) });

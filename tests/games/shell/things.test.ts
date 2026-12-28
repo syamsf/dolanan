@@ -251,18 +251,19 @@ describe('chalk on the gun', () => {
 });
 
 describe('what waits beside the gun', () => {
+  const air = new Air();
   const side = (cloth: boolean, doll: boolean) => ({ cloth, doll });
   const seen = (t: Traps): string[] => t.root.children.filter((o) => o.visible).map((o) => o.name);
   it('comes from above, stays, and is gone when it is over', () => {
     const t = new Traps();
-    t.update([side(true, false), side(false, true)], 1 / 60);
+    t.update([side(true, false), side(false, true)], null, air, 1 / 60);
     expect(seen(t)).toEqual(['cloth 0', 'waiting doll 1']);
     const cloth = t.root.getObjectByName('cloth 0')!;
     expect(cloth.position.y).toBeGreaterThan(TOP + 0.1);
-    for (let i = 0; i < 60; i++) t.update([side(true, false), side(false, true)], 1 / 60);
+    for (let i = 0; i < 60; i++) t.update([side(true, false), side(false, true)], null, air, 1 / 60);
     expect(cloth.position.toArray()).toEqual(waits(0, 'cloth').toArray());
     expect(boxOf(t.root.getObjectByName('waiting doll 1')!).min.y).toBeCloseTo(TOP, 2);
-    t.update([side(false, false), side(false, false)], 1 / 60);
+    t.update([side(false, false), side(false, false)], null, air, 1 / 60);
     expect(seen(t)).toEqual([]);
   });
 });

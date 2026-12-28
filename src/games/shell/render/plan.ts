@@ -1,5 +1,5 @@
 import { loaded } from '../mind.ts';
-import { pushes, type ShellView } from '../match.ts';
+import { pushes, RISES, type ShellView } from '../match.ts';
 import { clamp } from '../../../core/render/ease.ts';
 import type { Part } from '../moves.ts';
 import { inAll } from './loading.ts';
@@ -7,7 +7,8 @@ import type { Who } from './seats.ts';
 import { emptied } from './uses/mixing.ts';
 
 export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied' | 'stall' | 'rack' | 'cloth' | 'mask'
-  | 'drive' | 'pour' | 'write' | 'empty' | 'mix' | 'refill' | 'add' | 'hisDrive' | 'hisPour' | 'hisWrite' | 'hisMix' | 'hisAdd';
+  | 'drive' | 'pour' | 'write' | 'empty' | 'mix' | 'refill' | 'add' | 'hisDrive' | 'hisPour' | 'hisWrite' | 'hisMix' | 'hisAdd'
+  | 'lay' | 'rubs' | 'hug' | 'near' | 'tear' | 'fling' | 'hisLay' | 'hisRubs' | 'hisHug' | 'hisNear';
 /** What everyone does now, as the picture has it. */
 export interface Plan {
   /** Whose turn it is: the gun on its stand turns to them. */
@@ -36,6 +37,11 @@ function nearOf({ part, along, k }: NonNullable<ShellView['move']>): number {
   }
 }
 
+/** The new things that are used without the gun: what the camera shows of the player, and of Dalang, until so long after it is done, s. */
+const IN_HAND: Partial<Record<Part, { shots: readonly [Shot, Shot]; stays: number }>> = {
+  mirror: { shots: ['lay', 'hisLay'], stays: 0.25 }, cracker: { shots: ['lay', 'hisLay'], stays: 0.25 }, carbon: { shots: ['rubs', 'hisRubs'], stays: 1.5 }, doll: { shots: ['hug', 'hisHug'], stays: 0.2 },
+  dice: { shots: ['near', 'hisNear'], stays: 0.12 }, bag: { shots: ['tear', 'hisNear'], stays: 0.3 }, chili: { shots: ['fling', 'hisNear'], stays: 0.1 },
+};
 /** What is done to the gun: it is held for so long after that, s; and what the camera shows of the player, and of Dalang. */
 const AT_GUN: Partial<Record<Part, { stays: number; shots: readonly [Shot, Shot] }>> = {
   driver: { stays: 1.15, shots: ['drive', 'hisDrive'] }, oil: { stays: 0.45, shots: ['pour', 'hisPour'] }, chalk: { stays: 0.3, shots: ['write', 'hisWrite'] },
@@ -88,6 +94,8 @@ function plainly(v: ShellView): Plan {
       if (part === 'pump') return plan({ held: { by, how: 'ready' }, shot: by ? 'seat' : 'over' }); // after the tea
       const works = working(v, v.move, by);
       if (works) return plan(works);
+      const hands = IN_HAND[part];
+      if (hands) return plan(v.move.over < hands.stays || (by === 0 && part === 'dice') ? { shot: hands.shots[by] } : {});
       const shot = by === 0 ? SHOTS[part] : part === 'saw' ? 'hisSaw' : undefined;
       return plan({ ...(part === 'saw' ? { held: { by, how: 'sawing' } } : {}), ...(shot ? { shot, near: nearOf(v.move) } : {}) });
     }
@@ -96,11 +104,13 @@ function plainly(v: ShellView): Plan {
     // The mask of the night, or the charms as they hang now.
     case 'round': return plan(v.night === null || t >= RAIL ? {} : v.round === 1 ? { shot: 'cloth' } : v.charms.length > 0 ? { shot: 'rack' } : {});
     case 'mask': return plan({ shot: 'mask' });
-    case 'steal': case 'ask': case 'over': return plan();
+    case 'steal': case 'ask': case 'over': case 'chalk': return plan();
   }
   if (!v.aim) return plan();
   const [by, at] = [who(v.aim.by), who(v.aim.at)];
   if (name === 'pump') return plan({ held: { by, how: 'ready' }, shot: by ? 'seat' : 'over' });
+  // Whoever is hit by their own shot lets go of the gun.
+  if (name === 'mirror') return t < RISES ? plan({ held: { by, how: 'ready' }, shot: by ? 'him' : 'over' }) : plan();
   if (name === 'count') return by === at ? plan() : plan({ held: { by, how: 'ready' }, shot: by ? 'seat' : 'over' });
   const into = at === 0 && (name === 'shot' || t >= INTO);
   const shot: Shot = into ? 'self' : by === at ? 'seat' : by ? 'him' : 'over';

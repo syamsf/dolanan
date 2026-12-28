@@ -9,9 +9,10 @@ import type { Thing } from '../loose.ts';
 import { local, palmFor, turned, world, type Who } from '../seats.ts';
 import type { Curl, Hand, Sitter } from '../sitter.ts';
 import { grasp, wrap } from '../things.ts';
+import type { Traps } from '../traps.ts';
 
-/** A movement, and what it is after: the chamber of the gun, the wick of the lamp that is out, what the glove takes, and what a card told, if the player may see that; the gun, how it is held, how many shells are in it, and the one that a hand brings to it. */
-export type DrawnMove = NonNullable<ShellView['move']> & { port: Vector3; wick: Vector3; taken: Thing | null; told: ShellView['known'][number] | null; gun: Gun; hold: HeldGun; shells: number; ball: Object3D };
+/** A movement, and what it is after: the chamber of the gun, the wick of the lamp that is out, what the glove takes, and what a card told, if the player may see that; the gun, how it is held, how many shells are in it, and the one that a hand brings to it; what waits beside the gun; and the number a die is to show. */
+export type DrawnMove = NonNullable<ShellView['move']> & { port: Vector3; wick: Vector3; taken: Thing | null; told: ShellView['known'][number] | null; gun: Gun; hold: HeldGun; shells: number; ball: Object3D; traps: Traps; n: number | null };
 /** Something small that falls on the table: a rod along its own y, `r` thick, flying at `v`, m/s. */
 export interface Drop { o: Object3D; r: number; half: number; v: Vector3; spin: number }
 
@@ -96,7 +97,7 @@ export abstract class InHand implements Use {
   private lay: { at: Vector3; q: Quaternion; size: number } | null = null;
 
   /** `size`: how large it is drawn in the hand. */
-  constructor(protected readonly side: Side, protected readonly size: number) {}
+  constructor(protected side: Side, protected readonly size: number) {}
 
   reset(): void {
     this.t = this.over = 0;

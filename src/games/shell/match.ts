@@ -8,7 +8,7 @@ import { NormalCourse, RunCourse, type Course, type Fired } from './course.ts';
 import { decide, doubt, DOUBTS, LEVELS, sightOf, type Act, type Mood } from './dealer.ts';
 import { chance, isFog, learns, Memory, settled, type Load } from './mind.ts';
 import type { Job, Part, What } from './moves.ts';
-import { burst, copies, readsChalk, throwsBack } from './tricks.ts';
+import { burst, copies, mirrors, readsChalk, returns } from './tricks.ts';
 import {
   alive, asks, beginner, deal, eject, FULL, loadGun, newTable, nextUp, shoot, shuffle, startRound, steal, take, takeable, takes, use, whyNot,
   loadedAs, type Answer, type Copied, type ItemKind, type MaskId, type Round, type Seat, type ShellKind, type Shot, type Table, type Told, type TrapKind, type Used,
@@ -130,6 +130,8 @@ export const IN = 0.62;
 const LONGER: Partial<Record<ItemKind, { before?: number; after?: number }>> = {
   driver: { before: 0.35, after: 1.1 }, oil: { before: 0.35, after: 1.1 }, chalk: { before: 0.35, after: 0.3 }, spare: { before: 0.8, after: 0.4 }, shaker: { before: 1.1, after: 0.5 }, dice: { after: 1.7 }, bag: { after: 0.7 }, carbon: { after: 1.1 }, chili: { after: 0.6 },
 };
+/** A mirror rises for so long before it throws the shot back, s. */
+export const RISES = 0.62;
 /** Each shell takes so long out of the gun into the shaker, s. */
 export const FALLS = 0.17;
 
@@ -563,6 +565,7 @@ export class ShellMatch implements GameMatch {
       case 'count': return this.counting(false);
       case 'pump': return this.working();
       case 'mirror':
+        if (this.passed(RISES)) this.flash();
         if (this.passed(TELLS + 0.9)) this.say = this.table.seats.some((s) => !alive(s)) || !this.thrown!.saved ? this.lampsLeft(this.aim!.by) : this.tell('umbrella');
         if (over) this.pump();
         return;
@@ -842,18 +845,23 @@ export class ShellMatch implements GameMatch {
   /** A mirror under the cloth of whoever was hit throws it back, once the shot has been counted. */
   private bounce(): void {
     const { by, at } = this.aim!;
-    const back = this.thrown = throwsBack(this.table, this.shot!, by, at);
-    if (!back) return this.pump();
+    if (!mirrors(this.table, this.shot!, by, at)) return this.pump();
     this.call = null;
     this.say = this.tell(this.isDalang(at) ? 'mirrorHis' : 'mirrorYours');
     this.fx('mirror', { slot: at, at: by });
+    this.go('mirror', TIMES.mirror);
+  }
+  /** It has risen between the two, and the light is back at whoever fired. */
+  private flash(): void {
+    const { by, at } = this.aim!;
+    const back = this.thrown = returns(this.table, by);
+    this.fx('flash', { slot: at, at: by });
     if (back.lost > 0) this.lamps(by);
     this.hit(by, back.lost, back.saved);
     for (const s of [by, at]) this.buzz(s, 'bang');
     this.mood = this.isDalang(by) ? 'hurt' : 'glad';
-    this.go('mirror', TIMES.mirror);
   }
-  private thrown: ReturnType<typeof throwsBack> = null;
+  private thrown: ReturnType<typeof returns> | null = null;
   private lampsLeft(slot: number): Say {
     const { lamps, dark } = this.seat(slot);
     return dark ? this.tell(this.either(slot, 'darkHim', 'darkYou')) : this.tell(this.either(slot, 'lampsHim', 'lampsYou'), { n: lamps });
