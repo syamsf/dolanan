@@ -56,6 +56,39 @@ describe('the clear things', () => {
   });
 });
 
+describe('a salt shell', () => {
+  const sort = (turned: boolean, how: (t: Table, m: Memory) => void): string => {
+    const { t, memory } = at({ shells: [L, B, L], his: ['saw', 'saw'] });
+    Object.assign(t.shells[0]!, { sort: 'salt', turned });
+    how(t, memory);
+    return named(t, decide(sightOf(t, 2, memory), CLEVER, createRng(1)).act);
+  };
+  it('is no use to a saw, once he has seen it', () => {
+    expect(sort(false, (t, m) => m.sees(1, t.shells[0]!))).toBe('you');
+    expect(sort(false, (t, m) => { m.sees(1, t.shells[0]!); m.sees(2, t.shells[1]!); m.moves(); m.moves(); m.moves(); }), 'round and in the chamber again').toBe('you');
+  });
+  it('but an ordinary one that is live, or one he does not know to be salt, is', () => {
+    expect(sort(false, (t, m) => { t.shells[0]!.sort = null; m.sees(1, t.shells[0]!); })).toBe('saw');
+    expect(sort(false, (t, m) => { m.newLoad({ live: 3, blank: 0 }); })).toBe('saw');
+  });
+  it('and what he has seen turned is no salt any more, until it is turned again', () => {
+    const { t, memory } = at({ shells: [L, B], his: [] });
+    t.shells[0]!.sort = 'salt';
+    memory.sees(1, t.shells[0]!);
+    expect(memory.mind.salt).toBe(true);
+    memory.turns();
+    expect(memory.mind.salt).toBe(false);
+    memory.turns();
+    expect(memory.mind.salt).toBe(true);
+    const m = new Memory(1, createRng(1));
+    m.newLoad({ live: 1, blank: 1 });
+    m.sees(1, { ...t.shells[0]!, kind: B, turned: true });
+    expect(m.mind.salt).toBe(false);
+    m.turns();
+    expect(m.mind.salt).toBe(true);
+  });
+});
+
 describe('the twelve of a run', () => {
   const RUN = { dark: false } as const;
   const act = (o: At, way = CLEVER): Act => { const { t, memory } = at({ rules: RUN, ...o }); if (o.theirs) memory.theySee(1); return decide(sightOf(t, 2, memory), way, createRng(1)).act; };

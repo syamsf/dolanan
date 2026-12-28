@@ -1,23 +1,29 @@
 import type { Rng } from '../../core/rng.ts';
-import type { Charm, CharmId } from './charms.ts';
-import { ITEMS, MASKS, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
+import { BLACK, HOOKS, type Charm, type CharmId } from './charms.ts';
+import { ITEMS, MASKS, type ItemKind, type MaskId, type More, type Round, type RoundRules, type Special } from './rules.ts';
 import { countShot, countWon, type Count, type GoodShot } from './score.ts';
 import type { Stall } from './stall.ts';
 
 /**
  * One player's nights against Dalang, as plain data: match.ts plays it, tests play thousands of them.
  * `round`: that is played, or comes next. `mask`: the boss of this night. `worn`: masks that do not come again yet. `won`: nights. `streak`: shots in a row that went well.
+ * `own`: shells of one’s own; `debt`: a lamp less in every round, for a black charm.
  * `umbrella`: it is still open this night. `bought`: for the next round. `made`: things for sale so far, for their ids.
  */
 export interface Run {
   night: number; round: Round; mask: MaskId; worn: MaskId[]; won: number;
   pot: number; streak: number; charms: Charm[]; umbrella: boolean;
+  own: Special[]; debt: 0 | 1;
   bought: { things: ItemKind[]; lamp: boolean };
   stall: Stall | null; made: number;
 }
 
 /** For each thing that is left at the end of a round. */
 const SAVED = 5;
+/** Things more at the first load of a round, out of the well. */
+const WELL = 3;
+/** How often Dalang holds out a black charm. */
+const TEMPTS = 0.4;
 const LAMPS = [2, 4] as const;
 const GIVEN = [1, 5] as const;
 const from = ([least, most]: readonly [number, number], rng: Rng): number => least + Math.floor(rng() * (most - least + 1));
@@ -40,16 +46,17 @@ function nextMask(worn: MaskId[], rng: Rng): MaskId {
 
 export function newRun(rng: Rng): Run {
   const worn: MaskId[] = [];
-  return { night: 1, round: 1, mask: nextMask(worn, rng), worn, won: 0, pot: 0, streak: 0, charms: [], umbrella: true, bought: { things: [], lamp: false }, stall: null, made: 0 };
+  return { night: 1, round: 1, mask: nextMask(worn, rng), worn, won: 0, pot: 0, streak: 0, charms: [], own: [], debt: 0, umbrella: true, bought: { things: [], lamp: false }, stall: null, made: 0 };
 }
 
 /** The round that begins now. What was bought is used up with it. */
 export function nextRound(r: Run, rng: Rng): { rules: RoundRules; more: Required<More> } {
   const { things, lamp } = r.bought;
   r.bought = { things: [], lamp: false };
+  const lamps = from(LAMPS, rng);
   return {
-    rules: { lamps: from(LAMPS, rng), given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true, gold: false },
-    more: { lamps: lamp ? 1 : 0, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
+    rules: { lamps, given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true, gold: r.night > 1 || r.round > 1 },
+    more: { lamps: Math.max(1 - lamps, (lamp ? 1 : 0) - r.debt), first: has(r, 'sumur') ? WELL : 0, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
   };
 }
 
@@ -76,6 +83,19 @@ export function endRound(r: Run, c: Count, o: { left: number; saved: boolean }):
   grow('batik', 1);
   r.won++;
   return true;
+}
+
+/** The one of their own shells that goes into the next load. */
+export const nextOwn = (r: Run, rng: Rng): Special | null => (r.own.length > 0 ? r.own[Math.floor(rng() * r.own.length)]! : null);
+
+/** After a round that was won, but not a boss: the black charm that Dalang offers, if he does. Once one was taken he does not again. */
+export function tempts(r: Run, rng: Rng): CharmId | null {
+  if (r.debt > 0 || r.charms.length >= HOOKS || rng() >= TEMPTS) return null;
+  return BLACK[Math.floor(rng() * BLACK.length)]!;
+}
+export function accept(r: Run, id: CharmId): void {
+  r.charms.push({ id, grown: 0 });
+  r.debt = 1;
 }
 
 /** To the next night. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
-import { CHARMS, type CharmId } from '../../../src/games/shell/charms.ts';
-import { FULL } from '../../../src/games/shell/rules.ts';
+import { BLACK, CHARMS, type CharmId } from '../../../src/games/shell/charms.ts';
+import { FULL, type Special } from '../../../src/games/shell/rules.ts';
 import { goOn, newRun, type Run } from '../../../src/games/shell/run.ts';
 import { buy, cannot, change, freshPrice, move, openStall, PRICE, priceOf, sell, sellPrice, type Good } from '../../../src/games/shell/stall.ts';
 
@@ -18,11 +18,12 @@ const goods = (r: Run, kind?: string): Good[] => r.stall!.goods.filter((g) => !k
 const first = (r: Run, kind: string): Good => goods(r, kind)[0]!;
 
 describe('what is for sale', () => {
-  it('three charms that one does not have, a thing and a lamp', () => {
+  it('three charms that one does not have, a thing, a shell and a lamp', () => {
     for (let seed = 0; seed < 200; seed++) {
       const r = visit({ seed, charms: ['kendang', 'gong'] });
       const charms = goods(r, 'charm').map((g) => g.ware.what);
-      expect([charms.length, new Set(charms).size, goods(r, 'item').length, goods(r, 'lamp').length]).toEqual([3, 3, 1, 1]);
+      expect([charms.length, new Set(charms).size, goods(r, 'item').length, goods(r, 'shell').length, goods(r, 'lamp').length, goods(r).length]).toEqual([3, 3, 1, 1, 1, 6]);
+      expect(BLACK as readonly string[]).not.toContain(charms[0]);
       expect(charms).not.toContain('kendang');
       expect(charms).not.toContain('gong');
     }
@@ -31,6 +32,7 @@ describe('what is for sale', () => {
     expect([1, 2, 3].map((night) => priceOf({ kind: 'charm', what: 'kendang' }, night))).toEqual([1, 1.5, 2.25].map((k) => Math.round((PRICE.kendang * k) / 10) * 10));
     expect(priceOf({ kind: 'lamp', what: 'lamp' }, 1)).toBe(PRICE.lamp);
     expect(priceOf({ kind: 'item', what: 'tea' }, 1)).toBe(PRICE.item);
+    expect((['salt', 'honey', 'echo'] as const).map((what) => priceOf({ kind: 'shell', what }, 1))).toEqual([PRICE.salt, PRICE.honey, PRICE.echo]);
     for (const id of CHARMS) expect(PRICE[id]).toBeGreaterThanOrEqual(100);
   });
   it('one charm is a gift after a boss, and stays when the others change', () => {
@@ -82,6 +84,20 @@ describe('buying', () => {
     buy(r, g.id, 0);
     expect(r.bought.things).toEqual([g.ware.what]);
   });
+  it('puts a shell with one\u2019s own, three at most, also of one kind', () => {
+    const r = visit();
+    for (const n of [1, 2, 3]) {
+      const g = first(r, 'shell');
+      expect(cannot(r, g.id, 0)).toBeNull();
+      buy(r, g.id, 0);
+      expect([r.own.length, r.own.at(-1)]).toEqual([n, g.ware.what]);
+      openStall(r, false, createRng(n));
+    }
+    r.pot = 0;
+    expect([cannot(r, first(r, 'shell').id, 0), buy(r, first(r, 'shell').id, 0), r.own.length]).toEqual(['no_pouch', null, 3]);
+    r.own = ['salt', 'salt'] satisfies Special[];
+    expect(cannot(r, first(r, 'shell').id, 0)).toBe('no_points');
+  });
   it('is not possible without points, a free hook, or room', () => {
     const poor = visit({ pot: 99 });
     expect(cannot(poor, first(poor, 'charm').id, 0)).toBe('no_points');
@@ -105,6 +121,12 @@ describe('one\u2019s own charms', () => {
     expect(sell(r, 1)).toBe(sellPrice(r, 'gong'));
     expect([r.pot, r.charms.map((c) => c.id)]).toEqual([PRICE.gong / 2, ['kendang', 'payon']]);
     expect(sell(r, 2)).toBeNull();
+  });
+  it('a black one can be moved, not sold', () => {
+    const r = visit({ pot: 0, charms: ['kendang', 'lintah'] });
+    expect([sellPrice(r, 'lintah'), sell(r, 1), r.pot, r.charms.length]).toEqual([null, null, 0, 2]);
+    expect(move(r, 1, -1)).toBe(true);
+    expect(r.charms.map((c) => c.id)).toEqual(['lintah', 'kendang']);
   });
   it('change places, but not over the end', () => {
     const r = visit({ charms: ['kendang', 'gong'] });
@@ -133,6 +155,7 @@ it('always adds up, whatever is done', () => {
       const ids = r.charms.map((c) => c.id);
       expect(ids.length).toBeLessThanOrEqual(5);
       expect(new Set(ids).size).toBe(ids.length);
+      expect(r.own.length).toBeLessThanOrEqual(3);
       expect(new Set(r.stall!.goods.map((x) => x.id)).size).toBe(r.stall!.goods.length);
     }
     goOn(r, random);

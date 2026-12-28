@@ -6,8 +6,8 @@ import { buy, cannot, change, freshPrice, move, openStall, sell, sellPrice, type
 
 export type OwnDoes = 'left' | 'right' | 'sell';
 const OWN: readonly OwnDoes[] = ['left', 'right', 'sell'];
-/** `sells`: what each own charm would bring; `fresh`: what other things cost; `menu`: what is about to be done, by key, with the charm that is looked at. */
-export interface StallView { goods: (Good & { no: NotSold | null })[]; fresh: number; bought: Run['bought']; menu: OwnDoes | null; sells: number[] }
+/** `sells`: what each own charm would bring, null if it cannot be sold; `fresh`: what other things cost; `menu`: what is about to be done, by key, with the charm that is looked at. */
+export interface StallView { goods: (Good & { no: NotSold | null })[]; fresh: number; bought: Run['bought']; menu: OwnDoes | null; sells: (number | null)[] }
 
 const AGAIN = 0.5;
 const GREETS = ['stallHi1', 'stallHi2'] as const;
@@ -114,7 +114,8 @@ export class Visit {
     const c = no === null ? undefined : this.run.charms[no];
     if (no === null || !c) return;
     if (what === 'sell') {
-      const price = sell(this.run, no)!;
+      const price = sell(this.run, no);
+      if (price === null) return this.fx('refuse', { id: null });
       this.menu = null;
       this.focus = null;
       this.say = say('soldBack');
@@ -142,7 +143,7 @@ export class Visit {
     return {
       points: this.run.pot, fresh,
       goods: goods.map(({ id, ware, price, sold, no }) => ({ id, kind: ware.kind, what: ware.what, price, sold, ...(no ? { no } : {}) })),
-      own: this.run.charms.map(({ id }, i) => ({ what: id, sell: sells[i]! })),
+      own: this.run.charms.map(({ id }, i) => ({ what: id, sell: sells[i] ?? 0 })),
     };
   }
 }

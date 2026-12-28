@@ -5,7 +5,7 @@ import type { ShellKind } from '../../../src/games/shell/rules.ts';
 
 const L: ShellKind = 'live';
 const B: ShellKind = 'blank';
-const REST = { turned: new Set<number>(), more: { live: 0, blank: 0, either: 0 }, theirs: false, blind: false };
+const REST = { turned: new Set<number>(), more: { live: 0, blank: 0, either: 0 }, theirs: false, salt: false, blind: false };
 const TURNED = new Set([0]);
 const mind = (o: Partial<Mind> & { live: number; blank: number }): Mind => {
   const { live, blank, ...over } = o;
@@ -208,6 +208,34 @@ describe('what the twelve do to a memory', () => {
     expect(two((m) => { m.sees(1, shell(1, L)); m.turns(); m.mixes(); }), 'they know which it was').toEqual({ live: 1, blank: 3 });
     expect(two((m) => { m.adds('live'); m.mixes(); })).toEqual({ live: 3, blank: 2 });
     expect(two((m) => { m.turns(); m.mixes(); m.newLoad({ live: 1, blank: 1 }); })).toEqual({ live: 1, blank: 1 });
+  });
+  it('an own shell that is spent is not counted as one that is still in there, when a spare one comes', () => {
+    const m = new Memory(1, createRng(1));
+    m.newLoad({ live: 1, blank: 2 });
+    m.adds(L); // salt
+    for (const kind of [L, L]) m.out({ kind, turned: false });
+    m.adds(B);
+    expect([chance(m.mind), m.rest]).toEqual([0, { live: 0, blank: 3 }]);
+    m.adds(null);
+    expect(chance(m.mind)).toBeCloseTo(0.5 / 4);
+    const n = new Memory(1, createRng(1));
+    n.newLoad({ live: 2, blank: 1 });
+    n.adds(B); // honey
+    for (const kind of [B, B]) n.out({ kind, turned: false });
+    n.adds(L);
+    expect([chance(n.mind), n.rest]).toEqual([1, { live: 3, blank: 0 }]);
+  });
+  it('in fog too, and there nobody can say what is left', () => {
+    const m = new Memory(1, createRng(1));
+    m.newLoad({ all: 2 });
+    m.adds(L); // salt
+    for (const kind of [L, L]) m.out({ kind, turned: false });
+    m.adds(B);
+    expect(chance(m.mind)).toBeCloseTo(0);
+    expect(m.rest).toBeNull();
+    m.newLoad({ all: 4 });
+    m.mixes();
+    expect(m.rest, 'mixed').toBeNull();
   });
   it('a spare shell: whoever added it knows which, the other one does not', () => {
     const minds = both();

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { countAt, countRound, countSec, countShot, type GoodShot } from '../../../src/games/shell/score.ts';
 import { THREE } from './play.ts';
 
-const shot = (o: Pick<GoodShot, 'at' | 'good' | 'spent'>): GoodShot => ({ used: 0, streak: 1, lastLamp: false, first: false, wins: false, ...o });
+const shot = (o: Pick<GoodShot, 'at' | 'good' | 'spent'>): GoodShot => ({ used: 0, streak: 1, lastLamp: false, first: false, wins: false, gold: false, dare: null, ...o });
 
 it('counts from left to right', () => {
   expect(countShot(shot({ at: 'self', good: 0.4, spent: 2 }), THREE)).toEqual({ base: 50, mul: 3, steps: [{ charm: 'kendang', mul: 2 }, { charm: 'kelereng', add: 20 }], total: 350 });
@@ -34,4 +34,13 @@ it('takes from the points what a round cost, step by step, and nothing for a cle
   expect(c).toEqual({ base: 1000, mul: 1, steps: [{ charm: 'lostRound', add: -60 }, { charm: 'teas', add: -14 }, { charm: 'matchesUsed', add: -3 }], total: 923 });
   expect(countAt(c, countSec(c))).toEqual({ points: 923, mul: 1, done: 3, total: 923 });
   expect(countRound({ won: true, pot: 940, teas: 0, matches: 0 })).toMatchObject({ steps: [], total: 940 });
+});
+
+it('gold at Dalang counts three times, and a dare that is kept, before the charms', () => {
+  const steps = (o: Partial<GoodShot>): unknown => countShot({ ...shot({ at: 'other', good: 1, spent: 1 }), ...o }, THREE).steps.map((s) => [s.charm, s.times ?? s.add ?? s.mul]);
+  expect(steps({ gold: true, dare: 'bare' })).toEqual([['goldBonus', 3], ['dareBonus', 2], ['kentongan', 2], ['kelereng', 10]]);
+  expect(steps({ dare: 'self' }), 'that was another shot than was dared').toEqual([['kentongan', 2], ['kelereng', 10]]);
+  expect(steps({ at: 'self', dare: 'self' })).toEqual([['dareBonus', 3], ['kendang', 2], ['kelereng', 10]]);
+  expect(steps({ at: 'self', dare: 'bare' })).toEqual([['dareBonus', 2], ['kendang', 2], ['kelereng', 10]]);
+  expect(countShot({ ...shot({ at: 'other', good: 0.5, spent: 0 }), gold: true, dare: 'bare' }, THREE).total).toBe(50 * (2 * 3 * 2 + 2));
 });

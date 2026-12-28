@@ -1,5 +1,5 @@
 import type { Rng } from '../../core/rng.ts';
-import { act, foeOf, gets, putOut, seatOf, whyNot, type Copied, type Shell, type Shot, type Table, type Thing, type Used } from './rules.ts';
+import { act, foeOf, gets, light, putOut, seatOf, whyNot, type Copied, type Shell, type Shot, type Table, type Thing, type Used } from './rules.ts';
 
 /** What the twelve things of a run do to each other, and to a shot. */
 
@@ -28,6 +28,9 @@ export function mirrors(t: Table, shot: Shot, by: number, at: number): boolean {
 }
 /** What it threw back is there: a lamp of the one who fired. */
 export const returns = (t: Table, by: number): { lost: number; out: boolean; saved: boolean } => putOut(t, seatOf(t, by), 1);
+
+/** The black leech of whoever fired: a live shot at the other one lights one of their lamps. How many it lit. */
+export const leeches = (t: Table, shot: Shot, by: number, at: number): number => (shot.kind === 'live' && by !== at ? light(seatOf(t, by), 1) : 0);
 
 /** What a doll can do after somebody. The old remedy is not among them: it might kill whoever the doll belongs to, unasked. */
 export const COPIES = ['magnifier', 'matches', 'cuffs', 'oil', 'bag', 'chili', 'card', 'mirror', 'cracker'] as const satisfies readonly Copied[];

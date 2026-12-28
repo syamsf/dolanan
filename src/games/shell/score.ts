@@ -1,10 +1,13 @@
+import type { Dare } from './dares.ts';
 import { effects, type Charm, type CharmId, type Does } from './charms.ts';
 
 /** What takes points away at the end of a round. */
 export type CostId = 'lostRound' | 'teas' | 'matchesUsed';
 /** What gives points when a round of a run was won. */
 export type GainId = 'roundWon' | 'lampsLit' | 'doubled';
-export interface Step extends Does { charm: CharmId | CostId | GainId }
+/** What a shot is worth besides the charms, and before them. */
+export type BonusId = 'goldBonus' | 'dareBonus';
+export interface Step extends Does { charm: CharmId | CostId | GainId | BonusId }
 export interface Count { base: number; mul: number; steps: Step[]; total: number }
 export interface GoodShot {
   at: 'self' | 'other';
@@ -22,12 +25,18 @@ export interface GoodShot {
   first: boolean;
   /** it ended the round */
   wins: boolean;
+  /** with a gold shell */
+  gold: boolean;
+  /** the dare that was taken and is still kept */
+  dare: Dare | null;
 }
 
 /** What a match begins with. */
 export const START = 1000;
 const COST: Record<CostId, number> = { lostRound: 60, teas: 7, matchesUsed: 3 };
 const BASE = 50;
+const GOLD = 3;
+const DARED: Record<Dare, number> = { self: 3, bare: 2 };
 const ROUND_WON = 200;
 const LAMP_LIT = 100;
 /** When the first step is shown, s; each next one so much sooner, but never closer than `least`. */
@@ -49,8 +58,14 @@ const upTo = (c: Count, steps: number): { points: number; mul: number } => {
   return { points, mul };
 };
 
-/** What a shot that went well is worth: 50 times how daring it was, then the charms from left to right. */
-export const countShot = (s: GoodShot, charms: readonly Charm[]): Count => counted(BASE, daring(s.good), effects(s, charms));
+/** What a shot that went well is worth: 50 times how daring it was, then gold and a dare, then the charms from left to right. */
+export const countShot = (s: GoodShot, charms: readonly Charm[]): Count => counted(BASE, daring(s.good), [...bonus(s), ...effects(s, charms)]);
+function bonus({ at, gold, dare }: GoodShot): Step[] {
+  return [
+    ...(gold && at === 'other' ? [{ charm: 'goldBonus', times: GOLD } as const] : []),
+    ...(dare === 'bare' || (dare === 'self' && at === 'self') ? [{ charm: 'dareBonus', times: DARED[dare] } as const] : []),
+  ];
+}
 /** How many times a shot counts that goes well with this chance. */
 export const daring = (good: number): number => Math.ceil(1 / good - 1e-9);
 function counted(base: number, mul: number, steps: Step[]): Count {

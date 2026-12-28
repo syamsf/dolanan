@@ -14,7 +14,7 @@ import { alike, clear, dyed } from './items.ts';
 import { MAKE } from './made.ts';
 import { mask } from './masks.ts';
 import { shadow, type Draw } from './room.ts';
-import { BRASS, glow, group, lampBowl, lathe, paint, solid, WOOD } from './things.ts';
+import { BRASS, glow, group, lampBowl, lathe, paint, shell, solid, WOOD } from './things.ts';
 
 /** What is for sale and what is looked at, as the match says it. */
 export interface Shown { goods: readonly Good[]; focus: string | null; /** Of the night. */ mask?: MaskId | null }
@@ -22,7 +22,7 @@ export interface Shown { goods: readonly Good[]; focus: string | null; /** Of th
 /** The height of the counter, and of the bar that charms hang from, m. */
 const [TOP, BAR] = [0.93, 1.76];
 const HANG = [-0.06, 0.27, 0.6] as const;
-const SHELF = { item: 0.05, lamp: 0.46 } as const;
+const SHELF = { item: 0.05, shell: 0.255, lamp: 0.46 } as const;
 /** Things that lie on the table lean on a little stand here, so far, rad. */
 const LEANS: Record<ItemKind, number> = { magnifier: 0.95, tea: 0, matches: 0.5, saw: 0.95, cuffs: 0.95, coin: 0.95, card: 0.95, glove: 0.95, remedy: 0, mirror: 0.95, cracker: 0.95, driver: 0.95, shaker: 0, spare: 0, oil: 0, dice: 0, bag: 0, carbon: 0.95, chili: 0, doll: 0, chalk: 0.95 };
 const TAG = { w: 0.15, h: 0.066 } as const;
@@ -128,6 +128,9 @@ class OnSale {
         this.lamp = lampBowl();
         o = this.lamp.o;
         o.scale.setScalar(2.1);
+      } else if (ware.kind === 'shell') {
+        o = shell('live');
+        o.scale.setScalar(1.7);
       } else {
         o = MAKE[ware.what]();
         o.scale.setScalar(1.7);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CHARMS, type Charm, type CharmId } from '../../../src/games/shell/charms.ts';
+import { BLACK, CHARMS, type Charm, type CharmId } from '../../../src/games/shell/charms.ts';
 import { countAt, countSec, countShot, countWon, type GoodShot, type Step } from '../../../src/games/shell/score.ts';
 
-const SHOT: GoodShot = { at: 'other', good: 1, spent: 0, used: 0, streak: 1, lastLamp: false, first: false, wins: false };
+const SHOT: GoodShot = { at: 'other', good: 1, spent: 0, used: 0, streak: 1, lastLamp: false, first: false, wins: false, gold: false, dare: null };
 const hung = (...ids: CharmId[]): Charm[] => ids.map((id) => ({ id, grown: 0 }));
 const steps = (s: Partial<GoodShot>, charms: Charm[]): Step[] => countShot({ ...SHOT, ...s }, charms).steps;
 
@@ -29,6 +29,12 @@ describe('each charm', () => {
     expect(steps({ at: 'self', spent: 3, used: 3, streak: 3, lastLamp: true, first: true, wins: true }, hung(id))).toEqual([]);
   });
   it('is one of fifteen', () => { expect(new Set(CHARMS).size).toBe(15); });
+  it('a black one is not among those for sale: the eclipse counts each good shot three times, the other two never', () => {
+    expect(CHARMS.filter((id) => (BLACK as readonly CharmId[]).includes(id))).toEqual([]);
+    for (const at of ['self', 'other'] as const) expect(steps({ at }, hung(...BLACK))).toEqual([{ charm: 'gerhana', times: 3 }]);
+    expect(steps({}, hung('cermin', 'gerhana'))).toEqual([{ charm: 'cermin', times: 3 }, { charm: 'gerhana', times: 3 }]);
+    for (const id of ['sumur', 'lintah'] as const) expect(steps({}, hung('cermin', id))).toEqual([]);
+  });
 });
 
 it('works from left to right, so that the order matters', () => {
@@ -48,7 +54,7 @@ describe('the mirror', () => {
 });
 
 it('counts five charms in 2.5 s, and a great many points right', () => {
-  const c = countShot({ at: 'self', good: 0.2, spent: 7, used: 5, streak: 12, lastLamp: true, first: true, wins: true }, hung('kelereng', 'angklung', 'cermin', 'gong', 'kunang'));
+  const c = countShot({ at: 'self', good: 0.2, spent: 7, used: 5, streak: 12, lastLamp: true, first: true, wins: true, gold: false, dare: null }, hung('kelereng', 'angklung', 'cermin', 'gong', 'kunang'));
   expect(c.total).toBe((50 + 70) * (5 + 12) * 3 * 3 * 2);
   expect(countSec(c)).toBeLessThanOrEqual(2.5);
   expect(countAt(c, countSec(c))).toEqual({ points: 120, mul: 306, done: 5, total: c.total });

@@ -1,6 +1,6 @@
 import { BoxGeometry, CylinderGeometry, DoubleSide, type CanvasTexture, type Group } from 'three';
 import { canvasTexture, surface } from '../../../core/render/kit.ts';
-import { CHARMS, type CharmId } from '../charms.ts';
+import { BLACK, CHARMS, type CharmId } from '../charms.ts';
 import { BRASS, copies, group, solid } from './things.ts';
 
 /** Drawn on a small leather figure, 100 x 100. */
@@ -19,6 +19,9 @@ export const DRAWN: Record<CharmId, string> = {
   payung: 'M12 50q38-62 76 0zM50 14v64q0 10 10 8M32 50q18-30 36 0',
   korek: 'M46 86V44h8v42zM50 12q16 18 0 32-16-14 0-32',
   sisa: 'M28 16h44l-7 68H35zM33 66q8-6 17 0t16 0M58 56l14-48',
+  gerhana: 'M50 18a32 32 0 1 1-.1 0M60 24a26 26 0 1 0 0 52M50 4v6M50 90v6M4 50h6M90 50h6',
+  sumur: 'M26 46h48v38H26zM20 46h60M30 46V20M70 46V20M22 20h56M50 20v18M44 38h12v8M26 60h48M26 72h48M42 46v14M58 60v12',
+  lintah: 'M24 76q-10-20 8-26t24-14 24-16M32 84q-2-16 12-20t26-16 14-26M72 16l12-4 6 10M36 62l8 8M48 52l8 8M60 40l8 8',
   cermin: 'M50 10a23 25 0 1 1-.1 0M50 60v28M42 88h16M40 34l12-12M42 46l20-20',
 };
 const leather = (id: CharmId): CanvasTexture | null => canvasTexture(256, 300, (g) => {
@@ -53,7 +56,7 @@ function tag(id: CharmId, glows: number, color: string): Group {
   }
   return group(solid(thread, BRASS, [0, -0.02, 0]), solid(plate, m, [0, -0.076, 0]));
 }
-const each = (make: (id: CharmId) => Group): Record<CharmId, () => Group> => Object.fromEntries(CHARMS.map((id) => [id, copies(() => make(id))])) as Record<CharmId, () => Group>;
+const each = (make: (id: CharmId) => Group): Record<CharmId, () => Group> => Object.fromEntries([...CHARMS, ...BLACK].map((id) => [id, copies(() => make(id))])) as Record<CharmId, () => Group>;
 const AT_TABLE = each((id) => tag(id, 0.35, '#ffffff'));
 const AT_STALL = each((id) => tag(id, 0.12, '#c9a9a2'));
 /** A charm on its thread; it hangs from the origin. */

@@ -3,7 +3,7 @@ import { createRng } from '../../../src/core/rng.ts';
 import {
   alive, asks, deal, eject, FULL, HOLDS, ITEMS, loadGun, MASKS, newTable, nextUp, NORMAL, shoot, take, takeable, use, whyNot, type ItemKind, type RoundRules, type Seat, type Shell, type ShellKind, type Table, type Used,
 } from '../../../src/games/shell/rules.ts';
-import { burst, COPIES, copies, readsChalk, throwsBack } from '../../../src/games/shell/tricks.ts';
+import { burst, COPIES, copies, leeches, readsChalk, throwsBack } from '../../../src/games/shell/tricks.ts';
 
 const [L, B]: ShellKind[] = ['live', 'blank'] as const as never;
 let ids = 1000;
@@ -72,6 +72,21 @@ describe('the mirror', () => {
     expect(out.back).toEqual({ lost: 1, out: true, saved: false });
     expect(out.t.seats.map(alive)).toEqual([false, true]);
     expect(shot({ me: { lamps: 1, umbrella: true } }).back).toEqual({ lost: 0, out: false, saved: true });
+  });
+});
+
+describe('the leech', () => {
+  const lit = (o: { by?: number; at?: number; lamps?: number; shell?: Partial<Shell>; echo?: boolean }): [number, number] => {
+    const t = table({ shells: [{ ...shells(L!)[0]!, ...o.shell }], me: { lamps: o.lamps ?? 2 } });
+    t.echo = o.echo ?? false;
+    const [by, at] = [o.by ?? 0, o.at ?? 2];
+    return [leeches(t, shoot(t, by, at, createRng(1)), by, at), t.seats[0]!.lamps];
+  };
+  it('lights one lamp for a live shot at the other one, also with salt, and never more than one', () => {
+    expect([lit({}), lit({ shell: { sort: 'salt' } }), lit({ shell: { sort: 'gold' }, echo: true }), lit({ lamps: 1 })]).toEqual([[1, 3], [1, 3], [1, 3], [1, 2]]);
+  });
+  it('not with all of them lit, nor for a blank, nor for a shot at oneself', () => {
+    expect([lit({ lamps: 4 }), lit({ shell: { kind: B } }), lit({ at: 0 })]).toEqual([[0, 4], [0, 2], [0, 1]]);
   });
 });
 

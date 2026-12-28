@@ -1,5 +1,5 @@
 import type { Rng } from '../../core/rng.ts';
-import { halves, loadedAs, type Shell, type ShellKind, type Told, type Used } from './rules.ts';
+import { halves, loadedAs, sortOf, type Shell, type ShellKind, type Told, type Used } from './rules.ts';
 
 /** What is told of a load; in fog only how many there are. */
 export type Load = Told | { all: number };
@@ -20,6 +20,8 @@ export interface Mind {
   turned: ReadonlySet<number>;
   /** Those that somebody added and that might be in the chamber: live, blank, or nobody told them which. */
   more: { live: number; blank: number; either: number };
+  /** What they saw in the chamber is salt: it takes no lamp. */
+  salt: boolean;
   /** The other one has seen the shell in the chamber. */
   theirs: boolean;
   /** Chili in the eyes: they know nothing. */
@@ -64,8 +66,9 @@ export function chance(m: Mind): number {
   return m.turned.has(0) ? 1 - p : p;
 }
 
+type Look = Pick<Shell, 'id' | 'kind' | 'turned' | 'sort'>;
 /** What one player knows of one place in the row. */
-interface Place { seen: { id: number; kind: ShellKind } | null; turned: boolean; theirs: boolean }
+interface Place { seen: Look | null; turned: boolean; theirs: boolean }
 const unknown = (): Place => ({ seen: null, turned: false, theirs: false });
 /** One that was added: its kind, if they were told, and how many places in front of it are certainly others. */
 interface Added { kind: ShellKind | null; behind: number }
@@ -93,9 +96,9 @@ export class Memory {
   }
 
   /** `place`: from 1, the chamber. */
-  sees(place: number, { id, kind }: Pick<Shell, 'id' | 'kind'>): void {
+  sees(place: number, { id, kind, turned = false, sort = null }: Pick<Look, 'id' | 'kind'> & Partial<Look>): void {
     const at = this.row[place - 1];
-    if (at && !this.blind) at.seen = { id, kind };
+    if (at && !this.blind) at.seen = { id, kind, turned, sort };
   }
   /** The other one was shown that shell, and everybody saw them look. */
   theySee(place: number): void {
@@ -108,7 +111,7 @@ export class Memory {
     const [chamber] = this.row;
     if (!chamber) return;
     chamber.turned = !chamber.turned;
-    if (chamber.seen) chamber.seen = { ...chamber.seen, kind: other(chamber.seen.kind) };
+    if (chamber.seen) chamber.seen = { ...chamber.seen, kind: other(chamber.seen.kind), turned: !chamber.seen.turned };
   }
 
   /** The one in the chamber comes last now. */
@@ -123,7 +126,7 @@ export class Memory {
     const mind = { ...this.mind, more: this.more(Infinity) };
     const { live, all } = unseen(mind);
     const p = all > 0 ? live / all : 0.5;
-    this.vague ||= this.row.some((x) => x.turned && !x.seen) || this.added.some((a) => a.kind === null);
+    this.vague ||= isFog(this.told) || this.row.some((x) => x.turned && !x.seen) || this.added.some((a) => a.kind === null);
     const now = this.row.reduce((n, { seen, turned }) => n + (seen ? Number(seen.kind === 'live') : turned ? 1 - p : p), 0);
     this.told = { live: now, blank: this.row.length - now };
     this.gone = [];
@@ -137,9 +140,19 @@ export class Memory {
     const { gone, told } = this;
     if (isFog(told)) {
       const { live, all } = unseen({ ...this.mind, seen: new Map(), more: this.more(Infinity) });
-      if (this.added.length === 0) this.told = { live, blank: all - live };
-    } else this.told = { live: Math.max(0, told.live - lives(gone)), blank: Math.max(0, told.blank - (gone.length - lives(gone))) };
-    if (!isFog(this.told)) this.gone = [];
+      this.told = { live, blank: all - live };
+      this.added = [];
+      this.vague = true;
+    } else {
+      const spent = { live: lives(gone), blank: gone.length - lives(gone) };
+      this.told = { live: Math.max(0, told.live - spent.live), blank: Math.max(0, told.blank - spent.blank) };
+      // More of a kind than were told: some of those that had been added are out.
+      for (const k of ['live', 'blank'] as const) for (let n = spent[k] - told[k]; n > 0.999; n--) {
+        const at = [k, null].map((x) => this.added.findIndex((a) => a.kind === x)).find((i) => i >= 0);
+        if (at !== undefined) this.added.splice(at, 1);
+      }
+    }
+    this.gone = [];
     this.added.push({ kind, behind: this.row.reduce((n, p, i) => (p.seen || p.turned ? i + 1 : n), 0) });
     this.row.push(unknown());
   }
@@ -174,7 +187,7 @@ export class Memory {
   get mind(): Mind {
     const { row } = this;
     return {
-      told: this.told, gone: this.gone, blind: this.blind, left: row.length, more: this.more(0), theirs: row[0]?.theirs ?? false,
+      told: this.told, gone: this.gone, blind: this.blind, left: row.length, more: this.more(0), theirs: row[0]?.theirs ?? false, salt: !!row[0]?.seen && sortOf(row[0].seen) === 'salt',
       turned: new Set(row.flatMap((p, i) => (p.turned ? [i] : []))), seen: new Map(row.flatMap((p, i): [number, ShellKind][] => (p.seen ? [[i, p.seen.kind]] : []))),
     };
   }

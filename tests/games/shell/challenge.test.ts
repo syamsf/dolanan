@@ -50,7 +50,7 @@ describe('a night', () => {
     const m = quick();
     const all = shoot(m, phase('stall'));
     expect(fx(all, 'total').map((d) => d.total)).toEqual([100, 400]);
-    expect(see(m)).toMatchObject({ points: 400, round: 2, up: 0, stall: { fresh: 50, goods: { length: 5 } } });
+    expect(see(m)).toMatchObject({ points: 400, round: 2, up: 0, stall: { fresh: 50, goods: { length: 6 } } });
     expect(phone(m)).toMatchObject({ do: 'stall', stall: { points: 400, own: [], fresh: 50 }, aims: [] });
   });
   it('puts the mask on for its last round, and takes it off', () => {

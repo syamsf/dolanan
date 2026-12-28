@@ -1,7 +1,11 @@
 import type { GoodShot } from './score.ts';
 
 export const CHARMS = ['kendang', 'kentongan', 'kelereng', 'kerupuk', 'angklung', 'kunang', 'payon', 'gong', 'celengan', 'batik', 'keranjang', 'payung', 'korek', 'sisa', 'cermin'] as const;
-export type CharmId = (typeof CHARMS)[number];
+/** Not for sale: Dalang offers one of them, and it costs a lamp in every round. */
+export const BLACK = ['gerhana', 'sumur', 'lintah'] as const;
+export type Sold = (typeof CHARMS)[number];
+export type CharmId = Sold | (typeof BLACK)[number];
+export const isBlack = (id: CharmId): id is (typeof BLACK)[number] => (BLACK as readonly CharmId[]).includes(id);
 /** A charm on the rail. `grown`: what the piggy bank (points) and batik (bosses) have gathered. */
 export interface Charm { id: CharmId; grown: number }
 /** So many hang on the rail at most. */
@@ -13,7 +17,7 @@ const add = (n: number): Does | null => (n > 0 ? { add: n } : null);
 const mul = (n: number): Does | null => (n > 0 ? { mul: n } : null);
 const times = (yes: boolean, n: number): Does | null => (yes ? { times: n } : null);
 
-/** What each does when a shot went well; null: nothing this time. The last four only change the rules, and the mirror does what its neighbour does. */
+/** What each does when a shot went well; null: nothing this time. Those that never count only change the rules, and the mirror does what its neighbour does. */
 const EFFECT: Record<Exclude<CharmId, 'cermin'>, (s: GoodShot, grown: number) => Does | null> = {
   kendang: (s) => mul(s.at === 'self' ? 2 : 0),
   kentongan: (s) => mul(s.at === 'other' ? 2 : 0),
@@ -29,6 +33,9 @@ const EFFECT: Record<Exclude<CharmId, 'cermin'>, (s: GoodShot, grown: number) =>
   payung: () => null,
   korek: () => null,
   sisa: () => null,
+  gerhana: () => ({ times: 3 }),
+  sumur: () => null,
+  lintah: () => null,
 };
 
 /** All that have something to say to this shot, from left to right. */

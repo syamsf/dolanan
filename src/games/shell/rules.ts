@@ -21,8 +21,8 @@ export const COUNTS: Record<Sort, ShellKind> = { gold: 'live', salt: 'live', hon
 export interface Shell { id: number; kind: ShellKind; turned: boolean; spare: number | null; sort: Sort | null }
 /** `tied`: misses the next turn; `freed`: has just missed one. `dark`: the last lamp is out, nothing lights one again, and the next live shell ends it. `umbrella`: the next lamp they would lose stays lit; `lighter`: their matches light two. `trap`: under a cloth, a secret of theirs; `doll`: it waits; `blind`: chili, nothing is known until the next load. */
 export interface Seat { slot: number; lamps: number; max: number; items: Thing[]; tied: 'tied' | 'freed' | null; dark: boolean; umbrella: boolean; lighter: boolean; trap: TrapKind | null; doll: boolean; blind: boolean }
-/** What the first seat has in a round besides what the round says. */
-export interface More { lamps?: number; things?: readonly ItemKind[]; umbrella?: boolean; lighter?: boolean }
+/** What the first seat has in a round besides what the round says; fewer lamps too. `first`: so many things more at the first load. */
+export interface More { lamps?: number; first?: number; things?: readonly ItemKind[]; umbrella?: boolean; lighter?: boolean }
 export type Round = 1 | 2 | 3;
 export interface Told { live: number; blank: number }
 /** A mask that Dalang puts on is one rule for a round. Fog: only how many shells there are is told. Wind: no lamp can be lit. Fingers: he takes one of the player's things at each load. Haste: a turn has a clock. Thunder: the first live shell of a load takes one lamp more. Word: he begins every load. Quiet: one thing a turn. */
@@ -312,7 +312,7 @@ export function gets(t: Table, s: Seat, rng: Rng, n: number, not: readonly ItemK
   return { got, lost: n - got.length };
 }
 
-function light(s: Seat, n: number): number {
+export function light(s: Seat, n: number): number {
   const lit = Math.min(n, s.max - s.lamps);
   s.lamps += lit;
   return lit;

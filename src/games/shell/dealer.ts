@@ -14,7 +14,7 @@ export const LEVELS: Record<Level, Way> = {
   hard: { keeps: 1, honest: 0.6, care: 1, uses: 'ahead' },
 };
 
-/** In a run: how much he remembers and how seldom he overlooks a clear thing, in the first three nights. Fitted, in this order, to how many of 4000 runs a player who counts wins with sensible charms (tests/games/shell/runs.test.ts): on Easy 69, 51 and 34 of 100 for one, two and three nights, on Normal 61, 35 and 15, on Hard 47, 19 and 7. */
+/** In a run: how much he remembers and how seldom he overlooks a clear thing, in the first three nights. Fitted, in this order, to how many of 4000 runs a player who counts wins with sensible charms (tests/games/shell/runs.test.ts): on Easy 71, 51 and 33 of 100 for one, two and three nights, on Normal 62, 37 and 18, on Hard 52, 23 and 9. */
 const NIGHTS: Record<Level, readonly (readonly [keeps: number, care: number])[]> = {
   easy: [[0.2, 0.07], [0.3, 0.1], [0.4, 0.17]],
   normal: [[0.75, 0.135], [0.8, 0.18], [0.85, 0.32]],
@@ -111,7 +111,7 @@ const CLEAR: readonly [ItemKind, (s: Sight, live: number) => boolean][] = [
   ['card', ({ mind }, live) => !mind.blind && doubt(live) > 0 && mind.left >= 3],
   ['tea', ({ mind }, live) => doubt(live) > DOUBTS && mind.left >= 2],
   ['coin', (_, live) => live === 0],
-  ['saw', ({ other }, live) => live === 1 && other.lamps >= 2],
+  ['saw', ({ other, mind }, live) => live === 1 && !mind.salt && other.lamps >= 2],
   // Those of a run.
   ['oil', ({ mine, mind }, live) => !mind.blind && doubt(live) > DOUBTS && mine.lamps >= 3 && mind.left >= 4],
   ['dice', ({ mind }, live) => !mind.blind && doubt(live) > 0 && mind.left >= 4],

@@ -1,5 +1,5 @@
 import type { Words } from '../../core/lang.ts';
-import { CHARMS } from './charms.ts';
+import { BLACK, CHARMS } from './charms.ts';
 import { JOBS } from './moves.ts';
 import { ITEMS } from './rules.ts';
 
@@ -162,6 +162,23 @@ export const WORDS = {
   sisa_: ['The last sip. A live shell you tip out scores like a good shot at Dalang', 'Peluru tajam yang kamu buang bernilai seperti tembakan bagus ke Dalang'],
   cermin: ['Cermin', 'Cermin'],
   cermin_: ['A mirror. Counts like the charm to its right', 'Menghitung seperti jimat di sebelah kanannya'],
+  // The black ones
+  gerhana: ['Gerhana', 'Gerhana'],
+  gerhana_: ['An eclipse. Every good shot: multiplier x3', 'Setiap tembakan bagus: pengali x3'],
+  sumur: ['Sumur', 'Sumur'],
+  sumur_: ['A well. Three items more at the start of every round', 'Tiga barang tambahan di awal setiap babak'],
+  lintah: ['Lintah', 'Lintah'],
+  lintah_: ['A leech. A live shot at Dalang lights one of your lamps', 'Tembakan tajam ke Dalang menyalakan satu lampumu'],
+  goldBonus: ['Gold shell', 'Peluru emas'],
+  dareBonus: ['Dare', 'Tantangan'],
+  // Shells of one's own
+  salt: ['Salt shell', 'Peluru garam'],
+  salt_: ['Live, but takes an item instead of a lamp. Whoever is not hit gets it.', 'Tajam, tapi mengambil satu barang, bukan lampu. Yang tidak kena mendapatkannya.'],
+  honey: ['Honey shell', 'Peluru madu'],
+  honey_: ['Counts as blank. Lights a lamp of whoever it hits.', 'Dihitung hampa. Menyalakan satu lampu orang yang kena.'],
+  echo: ['Echo shell', 'Peluru gema'],
+  echo_: ['Counts as blank. The shell after it counts twice.', 'Dihitung hampa. Peluru sesudahnya berlaku dua kali.'],
+  no_pouch: ['Three shells of your own is the most.', 'Paling banyak tiga peluru sendiri.'],
   roundWon: ['Round won', 'Babak dimenangkan'],
   lampsLit: ['Lamps still lit', 'Lampu yang masih menyala'],
   doubled: ['Doubled', 'Dua kali lipat'],
@@ -357,7 +374,7 @@ export const PHONE_KEYS: readonly Key[] = [
   ...PARTS.flatMap((p) => [`do_${p}`, `do_${p}_touch`] as const), ...ITEMS.flatMap((k) => [k, `${k}_`] as const),
   'sawn_already', 'no_tied', 'no_freed', 'no_last', 'no_known', 'no_dark', 'no_steal',
   'no_wind', 'no_quiet', 'no_trap', 'no_doll', 'no_tube', 'no_oil', 'no_other', 'no_chili', 'no_chalk', 'no_copy', 'which', 'burnWhich', 'underCloth', 'dollThere', 'chiliYou', 'c_live', 'c_blank', 'no_points', 'no_hook', 'no_room',
-  ...CHARMS.flatMap((k) => [k, `${k}_`] as const), 'lampGood', 'lampGood_', 'itemNext', 'yourCharms', 'pot',
+  ...([...CHARMS, ...BLACK, 'salt', 'honey', 'echo'] as const).flatMap((k) => [k, `${k}_`] as const), 'no_pouch', 'lampGood', 'lampGood_', 'itemNext', 'yourCharms', 'pot',
   'stallFirst', 'stallHi1', 'stallHi2', 'stallGift', 'bought1', 'bought2', 'bought3', 'freshened', 'soldBack', 'orderNote',
   'buy', 'takeIt', 'sell', 'toLeft', 'toRight', 'free', 'sold', 'fresh', 'leave', 'askHome', 'goHome', 'goOnNight', 'winNight', 'stallHint', 'endWin', 'endLose', 'endHome',
   'putBack', 'use', 'cancel', 'atHim', 'atMe', 'hold', 'goOn', 'dalang', 'you', 'touchOnly',

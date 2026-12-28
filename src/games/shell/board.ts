@@ -251,7 +251,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       bar.hidden = true;
     }
     const mine = stall && v.focus?.startsWith('own:') ? Number(v.focus.slice(4)) : null;
-    chips(menu, stall?.menu && mine !== null ? (Object.keys(MENU) as OwnDoes[]).map((k) => ({ text: t({ key: MENU[k], parts: { p: stall.sells[mine]! } })!, on: k === stall.menu }))
+    chips(menu, stall?.menu && mine !== null ? (Object.keys(MENU) as OwnDoes[]).map((k) => ({ text: t({ key: MENU[k], parts: { p: stall.sells[mine] ?? 0 } })!, on: k === stall.menu }))
       : v.asking?.by === me && v.asking.what === 'kind' ? (['live', 'blank'] as const).map((k) => ({ text: t(`c_${k}`)!, on: v.focus === k })) : []);
     if (!keys) menu.hidden = true; // the phone has its own buttons
     chips(own, !stall ? [] : [

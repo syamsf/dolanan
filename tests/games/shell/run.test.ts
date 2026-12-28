@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
-import type { CharmId } from '../../../src/games/shell/charms.ts';
+import { BLACK, HOOKS, type CharmId } from '../../../src/games/shell/charms.ts';
 import { ITEMS, newTable, shoot, startRound, type RoundRules } from '../../../src/games/shell/rules.ts';
-import { endRound, goOn, missed, newRun, nextRound, roundCount, wentWell, type Run } from '../../../src/games/shell/run.ts';
+import { accept, endRound, goOn, missed, newRun, nextOwn, nextRound, tempts, roundCount, wentWell, type Run } from '../../../src/games/shell/run.ts';
 
 const start = (seed = 1): Run => newRun(createRng(seed));
 const wears = (r: Run, ...ids: CharmId[]): Run => { r.charms = ids.map((id) => ({ id, grown: 0 })); return r; };
@@ -14,7 +14,7 @@ function night(r: Run, left = 0, seed = 5): void {
     end = endRound(r, roundCount(r, 0), { left, saved: false });
   }
 }
-const SHOT = { at: 'other', good: 1, spent: 0, used: 0, lastLamp: false, first: false, wins: false } as const;
+const SHOT = { at: 'other', good: 1, spent: 0, used: 0, lastLamp: false, first: false, wins: false, gold: false, dare: null } as const;
 
 describe('a round', () => {
   it('has 2 to 4 lamps, 1 to 5 of all things a load, and nothing given', () => {
@@ -34,6 +34,63 @@ describe('a round', () => {
     r.bought = { things: ['tea', 'saw'], lamp: true };
     expect(nextRound(r, createRng(1)).more).toMatchObject({ lamps: 1, things: ['tea', 'saw'] });
     expect(nextRound(r, createRng(1)).more).toMatchObject({ lamps: 0, things: [] });
+  });
+});
+
+describe('gold and own shells', () => {
+  it('gold comes from the second round of the first night on', () => {
+    const r = start();
+    const gold: boolean[] = [];
+    for (let i = 0; i < 5; i++) {
+      gold.push(nextRound(r, createRng(i)).rules.gold);
+      if (endRound(r, roundCount(r, 0), { left: 0, saved: false })) goOn(r, createRng(i));
+    }
+    expect(gold).toEqual([false, true, true, true, true]);
+  });
+  it('one of the own ones, by chance, goes into each load, and stays', () => {
+    const [r, rng] = [start(), createRng(2)];
+    expect(nextOwn(r, rng)).toBeNull();
+    r.own = ['salt', 'salt', 'echo'];
+    const got = Array.from({ length: 3000 }, () => nextOwn(r, rng));
+    expect(got.filter((x) => x === 'salt').length / 3000).toBeCloseTo(2 / 3, 1);
+    expect([new Set(got).size, r.own]).toEqual([2, ['salt', 'salt', 'echo']]);
+  });
+});
+
+describe('a bad bargain', () => {
+  it('is offered 4 times in 10, each black charm as often, while there is a hook free, and once', () => {
+    const [r, rng] = [start(), createRng(4)];
+    const got = Array.from({ length: 6000 }, () => tempts(r, rng));
+    expect(got.filter((x) => x !== null).length / 6000).toBeCloseTo(0.4, 1);
+    for (const id of BLACK) expect(got.filter((x) => x === id).length / 6000).toBeCloseTo(0.4 / 3, 1);
+    wears(r, 'kendang', 'gong', 'payon', 'korek', 'batik');
+    expect(r.charms).toHaveLength(HOOKS);
+    expect(Array.from({ length: 200 }, () => tempts(r, rng)).every((x) => x === null)).toBe(true);
+    wears(r, 'kendang');
+    accept(r, 'sumur');
+    expect([r.charms.map((c) => c.id), r.debt]).toEqual([['kendang', 'sumur'], 1]);
+    expect(Array.from({ length: 200 }, () => tempts(r, rng)).every((x) => x === null)).toBe(true);
+  });
+  it('costs a lamp in every round from then on, but never the last one', () => {
+    const [r, rng] = [start(), createRng(9)];
+    accept(r, 'gerhana');
+    for (let i = 0; i < 40; i++) {
+      r.bought.lamp = i % 3 === 0;
+      const { rules, more } = nextRound(r, rng);
+      const t = newTable([0, 2], rules);
+      startRound(t, rules, more);
+      const want = rules.lamps - 1 + (i % 3 === 0 ? 1 : 0);
+      expect(t.seats.map((s) => [s.lamps, s.max])).toEqual([[want, want], [rules.lamps, rules.lamps]]);
+      expect(want).toBeGreaterThanOrEqual(1);
+      if (endRound(r, roundCount(r, 0), { left: 0, saved: false })) goOn(r, rng);
+    }
+    expect(r.debt).toBe(1);
+  });
+  it('the well gives three things more, at the first load of a round', () => {
+    const r = start();
+    expect(nextRound(r, createRng(1)).more.first).toBe(0);
+    accept(r, 'sumur');
+    expect(nextRound(r, createRng(1)).more.first).toBe(3);
   });
 });
 

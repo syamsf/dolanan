@@ -826,7 +826,7 @@ export class ShellMatch implements GameMatch {
     }
     const well = by === at ? !bang : bang;
     const first = this.shots++ === 0;
-    this.count = this.isDalang(by) ? null : this.course.shot(well ? { at: by === at ? 'self' : 'other', good, first, wins: shot.out, ...this.sofar(by) } : null);
+    this.count = this.isDalang(by) ? null : this.course.shot(well ? { at: by === at ? 'self' : 'other', good, first, wins: shot.out, gold: shot.sort === 'gold', dare: null, ...this.sofar(by) } : null);
     this.go('shot', bang ? TIMES.live : TIMES.blank);
   }
   private hit(slot: number, lost: number, saved: boolean): void {
@@ -926,7 +926,7 @@ export class ShellMatch implements GameMatch {
     const { job, k, speed } = move;
     if (what === 'open') {
       this.inGun--;
-      if (this.aim === null && !this.isDalang(by) && this.table.shells[0]!.kind === 'live') this.count = this.course.tipped({ at: 'other', good: chance(this.mind(by).mind), first: this.shots === 0, wins: false, ...this.sofar(by) });
+      if (this.aim === null && !this.isDalang(by) && this.table.shells[0]!.kind === 'live') this.count = this.course.tipped({ at: 'other', good: chance(this.mind(by).mind), first: this.shots === 0, wins: false, gold: sortOf(this.table.shells[0]!) === 'gold', dare: null, ...this.sofar(by) });
       const shell = eject(this.table, this.aim !== null);
       for (const m of this.minds.values()) m.out(shell);
       this.read = readsChalk(this.table, shell, this.rngs.luck);

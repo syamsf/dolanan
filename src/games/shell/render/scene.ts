@@ -5,7 +5,7 @@ import { clamp, smooth } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
 import { TIMES, type ShellView } from '../match.ts';
 import { MASKS, type ItemKind, type ShellKind } from '../rules.ts';
-import { CHARMS, type CharmId } from '../charms.ts';
+import { BLACK, CHARMS, type CharmId } from '../charms.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
 import { WORDS } from '../words.ts';
 import { tell, tongue } from '../../../core/lang.ts';
@@ -140,7 +140,7 @@ export class ShellScene implements OwnScene {
     him.wear(hat);
     him.wear(this.face);
     this.samples.visible = false;
-    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), lid(), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...CHARMS.map(charmTag), ...MASKS.map(mask), this.stall.samples);
+    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), lid(), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...[...CHARMS, ...BLACK].map(charmTag), ...MASKS.map(mask), this.stall.samples);
     this.table.add(this.traps.root);
     this.root.add(this.samples, this.room.root, this.stall.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table, ...this.cuffs.map((c) => c.root));
   }

@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { CHARMS } from '../../../src/games/shell/charms.ts';
 import { wayOf, type Level } from '../../../src/games/shell/dealer.ts';
-import { playRun, type Buys, type Played } from './pretendRun.ts';
+import { playRun, type Buys, type How, type Played } from './pretendRun.ts';
 
 const N = 4000;
 const LEVELS = ['easy', 'normal', 'hard'] as const;
 const made = new Map<string, Played[]>();
 /** Each kind of runs is played once. */
-function runs(level: Level, buys: Buys): Played[] {
-  const key = `${level} ${buys}`;
-  if (!made.has(key)) made.set(key, Array.from({ length: N }, (_, seed) => playRun(level, buys, seed)));
+function runs(level: Level, buys: Buys, how: How = {}): Played[] {
+  const key = `${level} ${buys} ${JSON.stringify(how)}`;
+  if (!made.has(key)) made.set(key, Array.from({ length: N }, (_, seed) => playRun(level, buys, seed, 3, wayOf, how)));
   return made.get(key)!;
 }
 /** The share that wins one, two and three nights. */
@@ -37,6 +37,25 @@ describe('someone who counts and picks sensible charms', () => {
     const best = Math.max(...sensible);
     expect(best).toBeGreaterThan(Math.max(...all));
     expect(best).toBeGreaterThan(Math.max(...none));
+  }, 30_000);
+});
+
+describe('dares, black charms and own shells', () => {
+  const best = (how: How): number => Math.max(...home(runs('normal', 'sensible', how)));
+  const ratio = (a: How, b: How, night: number): number => home(runs('normal', 'sensible', a))[night]! / home(runs('normal', 'sensible', b))[night]!;
+  it('neither every dare nor none brings the most home', () => {
+    expect(best({})).toBeGreaterThan(best({ dares: 'all' }));
+    expect(ratio({}, { dares: 'none' }, 0)).toBeGreaterThan(1);
+  }, 30_000);
+  it('a black charm is a bad bargain, but the eclipse pays for who means to go home early', () => {
+    expect(best({})).toBeGreaterThan(best({ black: 'all' }));
+    expect(ratio({ black: 'gerhana' }, {}, 0)).toBeGreaterThan(1.03);
+    expect(ratio({ black: 'gerhana' }, {}, 2)).toBeLessThan(1);
+  }, 30_000);
+  it('salt and honey are worth having to somebody, and an echo costs little who is careful', () => {
+    expect(ratio({ own: ['salt'], charms: ['kentongan'] }, { charms: ['kentongan'] }, 0)).toBeGreaterThan(1.03);
+    expect(ratio({ self: 0.3, own: ['honey'], charms: ['angklung'] }, { self: 0.3, charms: ['angklung'] }, 1)).toBeGreaterThan(1.03);
+    expect(ratio({ self: 0.3, own: ['echo'], charms: ['kendang'] }, { self: 0.3, charms: ['kendang'] }, 0)).toBeGreaterThan(0.93);
   }, 30_000);
 });
 
