@@ -315,7 +315,7 @@ describe('a whole match', () => {
     const c = countRound({ won: false, pot: 1000, teas: 2, matches: 1 });
     const seen: string[] = [];
     for (let t = 0; t < countSec(c); t += 0.02) {
-      b.show({ ...v, points: 1000, count: c, phase: { name: 'count', t, sec: countSec(c) } });
+      b.show({ ...v, points: 1000, count: c, counts: 'round', phase: { name: 'count', t, sec: countSec(c) } });
       const now = `${b.read('chip')} | ${b.read('sum')} | ${b.read('total')}`;
       if (now !== seen.at(-1)) seen.push(now);
     }
@@ -448,7 +448,7 @@ describe('a run', () => {
   const hung = (...ids: CharmId[]): Charm[] => ids.map((id) => ({ id, grown: 0 }));
   const quick = (o: Parameters<typeof night>[0] = {}): ShellMatch => night({ lamps: 1, load: [['live', 'blank']], things: [[[], []]], ...o });
   const shoot = (m: ShellMatch, at = 'at:2'): void => { until(m, turnOf(0)); choose(m, at); };
-  const toStall = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick(o); shoot(m); until(m, phase('stall')); return m; };
+  const toStall = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick(o); shoot(m); until(m, phase('stall')); run(m, 0.7); return m; };
 
   it.each([['en', 'Night 2, round 3', 'Wind', 'No lamp can be lit again.'], ['id', 'Malam 2, babak 3', 'Angin', 'Lampu tidak bisa dinyalakan lagi.']] as const)('says which night it is, and the rule of the mask for as long as it holds, in %s', (lang, where, name, rule) => {
     const [b, m] = [start(lang), night({ run: { night: 2, round: 3, mask: 'wind', pot: 1250 } })];
@@ -550,6 +550,7 @@ describe('a run', () => {
     const m = quick({ run: { round: 3, mask: 'thunder', pot: 1000 } });
     shoot(m);
     until(m, phase('ask'));
+    run(m, 0.7);
     const b = start();
     b.show(see(m), KEYS);
     const options = (): string[] => b.root.all('shell-options')[0]!.children.map((c) => `${c.classList.contains('on') ? '>' : ''}${c.textContent}`);
@@ -561,6 +562,18 @@ describe('a run', () => {
     choose(m, 'home');
     b.show(see(m), KEYS);
     expect(b.read('options')).toBeNull();
+  });
+  it('a shell that was tipped out counts as a shot, with its multiplier', () => {
+    const m = night({ lamps: 3, load: [['live', 'blank', 'blank']], things: [[['tea'], []]], run: { charms: hung('sisa') } });
+    until(m, turnOf(0));
+    choose(m, `item:${see(m).seats[0]!.items[0]!.id}`);
+    choose(m, 'use');
+    let t = 0;
+    until(m, phase('count'), 40, () => { if (see(m).move) m.input(0, { kind: 'reach', along: byItself(see(m).move!.part, (t += 1 / 120) % 6) }); });
+    const b = start();
+    b.show(see(m));
+    expect(b.read('chip-name')).toBe('Shot');
+    expect(b.root.all('shell-times')[0]!.hidden).toBe(false);
   });
   it('makes large numbers smaller, so that a count of five charms fits', () => {
     const m = night({ lamps: 3, load: [['live', 'blank', 'blank']], things: [[[], []]], run: { pot: 12_345_678, charms: hung('kentongan', 'kelereng', 'angklung', 'payon', 'cermin') } });

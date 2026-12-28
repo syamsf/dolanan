@@ -150,6 +150,8 @@ export class RunCourse implements Course {
     this.night = false;
     goOn(this.run, this.rng);
   }
+  /** What is kept of it: the nights won in any case, the points only if they are taken `home`. */
+  best(home: boolean): NonNullable<GameView['best']> { return [{ key: 'points', value: home ? this.run.pot : 0 }, { key: 'night', value: this.run.won }]; }
   ending(won: boolean): Pick<GameView, 'ending' | 'farewell' | 'best'> {
     const { pot, won: nights } = this.run;
     return {
@@ -158,7 +160,7 @@ export class RunCourse implements Course {
         title: { key: won ? 'homeTitle' : 'loseMatch' },
         lines: [won ? { key: 'keptPoints', parts: { n: pot } } : { key: 'lostPoints' }, ...(nights > 0 ? [{ key: 'nightsWon', parts: { n: nights } }] : [])],
       },
-      best: [{ key: 'points', value: pot }, { key: 'night', value: nights }],
+      best: this.best(won),
     };
   }
 }

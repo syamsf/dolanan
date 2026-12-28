@@ -8,6 +8,7 @@ const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 export const LAMP = 0.0375;
 /** Lamp `n` of the one who looks lies at their right; those of the other one along the edge of the table. */
 export function lampPlace(w: Who, n: number): Vector3 {
+  if (!w && n === 4) return v3(0.505, TOP, 0.3); // one that was bought: a fifth would hang over the edge
   if (!w) return v3(0.3 + n * 0.082, TOP, SEAT - 0.6 + n * 0.018);
   const a = 0.5 + n * 0.125;
   return v3(-Math.sin(a) * 0.665, TOP, -Math.cos(a) * 0.665);

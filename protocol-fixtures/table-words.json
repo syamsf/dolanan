@@ -56,7 +56,7 @@
   "no_dark": ["No lamp lights any more", "Lampu tidak bisa menyala lagi"],
   "no_steal": ["He has nothing you could use now", "Tidak ada barangnya yang bisa kamu pakai sekarang"],
   "no_wind": ["The wind blows every flame out", "Angin meniup setiap api"],
-  "no_quiet": ["One thing a turn, and that was it", "Satu barang tiap giliran, dan itu sudah"],
+  "no_quiet": ["One item a turn, and that was it", "Satu barang tiap giliran, dan itu sudah"],
   "no_points": ["You need {n} more.", "Kurang {n} poin."],
   "no_hook": ["Five charms is the most. Sell one first.", "Paling banyak lima jimat. Jual satu dulu."],
   "no_room": ["Your side is full: 20 items.", "Mejamu penuh: 20 barang."],

@@ -64,8 +64,8 @@ internal val CHARM_ICONS = mapOf(
 private const val LAMP = "M5 15h14q-1 5-7 5t-7-5M12 15v-2M12 12q-4-3 0-9 4 6 0 9"
 
 /** A sentence with a number in it. */
-private typealias Words = (key: String, n: Int?) -> String
-internal fun numbered(indonesian: Boolean): (String, Int?) -> String = { key, n -> tell(key, if (n == null) emptyMap() else mapOf("n" to JsonPrimitive(n), "p" to JsonPrimitive(n)), indonesian) ?: key }
+private typealias Words = (key: String, n: Long?) -> String
+internal fun numbered(indonesian: Boolean): (String, Long?) -> String = { key, n -> tell(key, if (n == null) emptyMap() else mapOf("n" to JsonPrimitive(n), "p" to JsonPrimitive(n)), indonesian) ?: key }
 
 /** Points, what is for sale, one's own charms, and what can be done about the one that is picked. */
 @Composable
@@ -84,7 +84,7 @@ internal fun ColumnScope.AtStall(stall: Stall, l: StallLayout, say: String?, wor
     Row(Modifier.fillMaxWidth().height(l.goodHigh.dp), Arrangement.spacedBy(l.gap.dp, Alignment.CenterHorizontally)) {
         for (g in stall.goods) {
             val name = nameOf(g)
-            val price = if (g.sold) word("sold", null) else if (g.price == 0) word("free", null) else word("number", g.price)
+            val price = if (g.sold) word("sold", null) else if (g.price == 0L) word("free", null) else word("number", g.price)
             Ware(iconOf(g), word(name, null), price, picked == "good:${g.id}", g.sold || g.no != null, g.kind == "charm", Modifier.width(l.goodWide.dp).fillMaxHeight()) { pick("good:${g.id}") }
         }
     }
@@ -100,7 +100,7 @@ internal fun ColumnScope.AtStall(stall: Stall, l: StallLayout, say: String?, wor
             good != null -> {
                 Told(word(nameOf(good), null), why(good, stall, word) ?: (word("${nameOf(good)}_", null) + if (good.kind == "item") " " + word("itemNext", null) else ""))
                 if (!good.sold && good.no == null) Buttons {
-                    Big(if (good.price == 0) word("takeIt", null) else word("buy", good.price), Cloth, OnCloth) { choose("buy"); picked = null }
+                    Big(if (good.price == 0L) word("takeIt", null) else word("buy", good.price), Cloth, OnCloth) { choose("buy"); picked = null }
                 }
             }
             own != null -> {

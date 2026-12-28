@@ -362,11 +362,13 @@ function showResults(): void {
 }
 
 /** With what the best run is, for one player alone. */
-function endOf({ ending: end, best: got }: GameView): GameView['ending'] {
+function endOf(v: GameView): GameView['ending'] { return v.ending && { ...v.ending, lines: [...v.ending.lines, ...keepRun(v)] }; }
+/** Keeps what a run came to, also one that is left. */
+function keepRun({ best: got }: GameView): Say[] {
   const me = lobby.players().find((p) => p.slot === 0);
-  if (!end || !got || !me || !playsAlone()) return end;
+  if (!got || !me || !playsAlone()) return [];
   const { difficulty } = session.cfg;
-  return { ...end, lines: [...end.lines, ...bestRun(() => localStorage, `${game.id} ${difficulty} ${me.clientId}`, got, difficulty)] };
+  return bestRun(() => localStorage, `${game.id} ${difficulty} ${me.clientId}`, got, difficulty);
 }
 
 /** Keep how far someone got alone, by player and level, and say how that was. */
@@ -755,7 +757,10 @@ const leaving = new Twice(3000);
 window.addEventListener('keydown', (e) => {
   if (screen === 'measure' && e.code === 'Escape') return showLobby();
   if (screen === 'match' && game.alone && !DEMO && e.code === 'Escape') {
-    if (!e.repeat && leaving.press(performance.now())) showLobby(); // not by a key that is only held down
+    if (!e.repeat && leaving.press(performance.now())) { // not by a key that is only held down
+      keepRun(session.view);
+      showLobby();
+    }
     return;
   }
   if (screen !== 'calibrate' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;

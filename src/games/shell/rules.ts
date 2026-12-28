@@ -217,7 +217,7 @@ function light(s: Seat, n: number): number {
 function putOut(t: Table, s: Seat, n: number): { lost: number; out: boolean; saved: boolean } {
   const saved = s.umbrella && s.lamps > 0;
   if (saved) s.umbrella = false;
-  const lost = Math.min(s.lamps, saved ? n - 1 : n);
+  const lost = Math.min(s.lamps, n) - (saved ? 1 : 0); // one of them stays lit, also the last one
   s.lamps -= lost;
   s.dark = lost > 0 && s.lamps === 0 && t.rules.dark;
   return { lost, out: !alive(s), saved };

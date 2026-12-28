@@ -9,6 +9,7 @@ const OWN: readonly OwnDoes[] = ['left', 'right', 'sell'];
 /** `sells`: what each own charm would bring; `fresh`: what other things cost; `menu`: what is about to be done, by key, with the charm that is looked at. */
 export interface StallView { goods: (Good & { no: NotSold | null })[]; fresh: number; bought: Run['bought']; menu: OwnDoes | null; sells: number[] }
 
+const AGAIN = 0.5;
 const GREETS = ['stallHi1', 'stallHi2'] as const;
 const THANKS = ['bought1', 'bought2', 'bought3'] as const;
 const say = (key: string, parts?: Say['parts']): Say => (parts ? { key, parts } : { key });
@@ -19,6 +20,8 @@ export class Visit {
   focus: string | null = null;
   say: Say;
   private menu: OwnDoes | null = null;
+  /** Other things are not asked for again so soon, s: that was one tap too many. */
+  private wait = 0;
 
   /** `mine`: things that lie before them. */
   constructor(private readonly run: Run, gift: boolean, private readonly mine: number, first: boolean, private readonly rng: Rng, private readonly fx: (name: string, data: object) => void) {
@@ -26,6 +29,8 @@ export class Visit {
     this.say = say(gift ? 'stallGift' : first ? 'stallFirst' : this.any(GREETS));
     fx('stall', { open: true });
   }
+
+  tick(sec: number): void { this.wait = Math.max(0, this.wait - sec); }
 
   private any<T>(of: readonly T[]): T { return of[Math.floor(this.rng() * of.length)]!; }
   private get goods(): Good[] { return this.run.stall!.goods; }
@@ -92,6 +97,7 @@ export class Visit {
   }
 
   private fresh(): void {
+    if (this.wait > 0) return;
     const cost = freshPrice(this.run);
     if (!change(this.run, this.rng)) {
       this.say = say('no_points', { n: cost - this.run.pot });
@@ -99,6 +105,7 @@ export class Visit {
     }
     if (this.focus?.startsWith('good:')) this.look(null);
     this.say = say('freshened');
+    this.wait = AGAIN;
     this.fx('fresh', { price: cost });
   }
 

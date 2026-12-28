@@ -126,7 +126,7 @@ describe('the nine things', () => {
   const flat = (b: Box3): Box3 => new Box3(b.min.clone().setY(0), b.max.clone().setY(1));
   /** What else is there: lamps, the stand of the gun, the row of shells before they are gathered, and the cup. */
   const others: [string, Box3][] = [
-    ...([0, 1] as const).flatMap((w) => Array.from({ length: 4 }, (_, n): [string, Box3] => [`lamp ${w} ${n}`, new Box3().setFromCenterAndSize(lampPlace(w, n), new Vector3(LAMP * 2, 1, LAMP * 2))])),
+    ...([0, 1] as const).flatMap((w) => Array.from({ length: w ? 4 : 5 }, (_, n): [string, Box3] => [`lamp ${w} ${n}`, new Box3().setFromCenterAndSize(lampPlace(w, n), new Vector3(LAMP * 2, 1, LAMP * 2))])),
     ['the stand', new Box3(new Vector3(-0.09, 0, -0.09), new Vector3(0.09, 1, 0.09))],
     ['the shells', new Box3(new Vector3(-0.33, 0, 0.145), new Vector3(0.33, 1, 0.255))],
     ['the cup', new Box3().setFromCenterAndSize(new Vector3(0.37, 0.5, -0.49), new Vector3(0.12, 1, 0.12))],
@@ -138,6 +138,17 @@ describe('the nine things', () => {
       for (const [name, b] of others) expect(a.intersectsBox(flat(b)), `${i} and ${name}`).toBe(false);
       for (const x of [a.min.x, a.max.x]) for (const z of [a.min.z, a.max.z]) expect(Math.hypot(x, z), `${i} on the table`).toBeLessThan(0.76);
     });
+  });
+  it('so do the lamps, also the fifth that was bought', () => {
+    const lamps = others.filter(([name]) => name.startsWith('lamp'));
+    expect(lamps).toHaveLength(9);
+    for (const [name] of lamps) {
+      const [, w, n] = name.split(' ').map(Number) as [number, Who, number];
+      const at = lampPlace(w, n);
+      expect(Math.hypot(at.x, at.z) + LAMP, name).toBeLessThan(0.745);
+      for (let k = 0; k < n; k++) expect(at.distanceTo(lampPlace(w, k)), `${name} and ${k}`).toBeGreaterThan(2 * LAMP);
+      for (const [other, b] of others) if (!other.startsWith('lamp')) expect(b.distanceToPoint(at), `${name} and ${other}`).toBeGreaterThan(LAMP * 0.9);
+    }
   });
   it('lie where they lay when one more comes, until there are nine', () => {
     for (const by of [0, 1] as const) {

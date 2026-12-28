@@ -5,7 +5,7 @@ import type { Charm, CharmId } from '../../../src/games/shell/charms.ts';
 import { TIMES, type ShellMatch, type ShellView } from '../../../src/games/shell/match.ts';
 import { MASKS, type ItemKind, type ShellKind } from '../../../src/games/shell/rules.ts';
 import { PHONE_KEYS, WORDS } from '../../../src/games/shell/words.ts';
-import { buzzes, choose, fx, key, night, phase, phone, player, run, see, turnOf, until, whole } from './play.ts';
+import { buzzes, choose, fx, key, night, phase, phone, player, run, sawing, see, turnOf, until, whole } from './play.ts';
 
 const L: ShellKind = 'live';
 const B: ShellKind = 'blank';
@@ -25,8 +25,9 @@ const uses = (m: ShellMatch, kind: ItemKind): void => {
   choose(m, 'use');
   key(m, 'act');
 };
-const toStall = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick(o); shoot(m, phase('stall')); return m; };
-const toAsk = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick({ run: { round: 3, mask: 'thunder' }, ...o }); shoot(m, phase('ask')); return m; };
+const SETTLED = 0.7;
+const toStall = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick(o); shoot(m, phase('stall')); run(m, SETTLED); return m; };
+const toAsk = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick({ run: { round: 3, mask: 'thunder' }, ...o }); shoot(m, phase('ask')); run(m, SETTLED); return m; };
 const overs = (all: readonly GameEvent[]): GameEvent[] => all.filter((e) => e.type === 'match');
 
 describe('a night', () => {
@@ -80,6 +81,7 @@ describe('a night', () => {
     until(m, phase('stall'));
     expect(see(m)).toMatchObject({ night: 2, round: 1, points });
     expect(see(m).stall!.goods.filter((g) => g.price === 0)).toHaveLength(1);
+    run(m, SETTLED);
     choose(m, 'leave');
     until(m, phase('round'));
     expect(see(m)).toMatchObject({ night: 2, round: 1, call: { key: 'nightCall', parts: { n: 2, r: 1 } } });
@@ -348,6 +350,24 @@ describe('charms that change the rules', () => {
     expect(see(m).seats[0]!.lamps).toBe(1);
     expect(fx(all, 'lamp')).toEqual([]);
   });
+  it.each([['a sawn shot', { things: [[['saw'], []]] as [ItemKind[], ItemKind[]][] }, 'uses the saw'], ['thunder', { run: { round: 3, mask: 'thunder' } }, '']] as const)('the umbrella keeps the last lamp lit even before %s, that takes two', (_, o, saw) => {
+    const m = night({ lamps: 1, load: [[L, B, L]], things: NOTHING, ...o, run: { pot: 5000, charms: hung('payung'), ...('run' in o ? o.run : {}) } } as Parameters<typeof night>[0]);
+    if (saw) {
+      until(m, turnOf(0));
+      sawing(m, 9);
+    }
+    const all = shoot(m, (v) => turnOf(2)(v) || v.phase.name === 'over', 'at:0');
+    expect(fx(all, 'saved')).toEqual([{ slot: 0 }]);
+    expect(fx(all, 'shot')[0]).toMatchObject({ heavy: true });
+    expect(see(m)).toMatchObject({ phase: { name: 'turn' }, points: 5000 });
+    expect(see(m).seats[0]!.lamps).toBe(1);
+  });
+  it('the umbrella says so when one of two lamps goes out all the same', () => {
+    const m = night({ lamps: 3, load: [[L, B, L]], things: NOTHING, run: { round: 3, mask: 'thunder', charms: hung('payung') } });
+    shoot(m, (v) => v.phase.name === 'shot' && v.phase.t > 0.5, 'at:0');
+    expect(see(m).seats[0]!.lamps).toBe(2);
+    expect(see(m).say).toEqual({ key: 'umbrellaOne', parts: { n: 2 } });
+  });
   it('the lighter lights two', () => {
     const m = night({ lamps: 4, load: [[L, L, L, B]], things: [[['matches'], []]], run: { charms: hung('korek') } });
     shoot(m, turnOf(2), 'at:0'); // 3 lamps; he shoots too
@@ -466,4 +486,42 @@ it('calls out that the stall is open, and then leaves the goods to be seen', () 
   expect(see(m).call).toEqual({ key: 'stallCall' });
   run(m, TIMES.round + 0.1);
   expect(see(m)).toMatchObject({ phase: { name: 'stall' }, call: null });
+});
+
+describe('a second tap that was meant for the screen before', () => {
+  const counted = (o: Parameters<typeof night>[0]): ShellMatch => { const m = quick(o); shoot(m, (v) => v.phase.name === 'count' && v.aim === null, 'at:2'); return m; };
+  it('neither ends the run nor leaves the stall', () => {
+    const boss = counted({ run: { round: 3, mask: 'thunder', pot: 5000 } });
+    choose(boss, 'skip');
+    expect(see(boss).phase.name).toBe('ask');
+    run(boss, 0.2);
+    choose(boss, 'home');
+    expect(see(boss).phase.name).toBe('ask');
+    run(boss, 0.5);
+    choose(boss, 'on');
+    expect(see(boss).phase.name).toBe('stall');
+    run(boss, 0.2);
+    choose(boss, 'leave');
+    expect(see(boss).phase.name, 'the free charm is still there').toBe('stall');
+    run(boss, 0.5);
+    choose(boss, 'leave');
+    expect(see(boss).phase.name).toBe('round');
+  });
+  it('does not pay for other things twice, by phone or by key', () => {
+    const m = toStall({ run: { pot: 5000 } });
+    const { points } = see(m);
+    const cost = see(m).stall!.fresh;
+    choose(m, 'fresh');
+    run(m, 0.2);
+    choose(m, 'fresh');
+    expect(see(m).points).toBe(points - cost);
+    run(m, 0.6);
+    choose(m, 'fresh');
+    expect(see(m).points, 'later it is meant').toBe(points - cost - 2 * cost);
+  });
+});
+it('knows all along what would be kept of a run that is left: the nights, and no points', () => {
+  const m = night({ run: { won: 4, night: 5, pot: 9000 } });
+  expect(m.view.best).toEqual([{ key: 'points', value: 0 }, { key: 'night', value: 4 }]);
+  expect(whole().view).not.toHaveProperty('best');
 });

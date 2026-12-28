@@ -157,7 +157,7 @@ export interface GameView {
   farewell?: Say;
   /** How far a single player got, for their best so far. */
   progress?: { done: number; of: number };
-  /** What a run came to, once it is over: the most of each is kept, for each level. */
+  /** What a run came to, or would if it were left now: the most of each is kept, for each level. */
   best?: { key: string; value: number }[];
   winner: 0 | 1 | null;
   /** In a sport played each for themselves, who won: several after a draw. `winner` then only says that it is over. */

@@ -158,6 +158,14 @@ describe('each thing', () => {
       else expect([u.saved, t.seats[0]!.umbrella]).toEqual([false, true]);
     }
   });
+  it('an umbrella saves one lamp of two, also the last one', () => {
+    for (const [lamps, left] of [[4, 3], [2, 1], [1, 1]] as const) {
+      const t = table({ me: { lamps, umbrella: true }, shells: shells(L) });
+      t.sawn = true;
+      expect(shoot(t, 0, 0)).toMatchObject({ lost: lamps - left, saved: true, out: false });
+      expect(t.seats[0]!.lamps).toBe(left);
+    }
+  });
   it('saw, once on a barrel', () => {
     const t = table({ mine: ['saw', 'saw'], shells: shells(L) });
     expect(uses(t)).toEqual({ kind: 'saw' });

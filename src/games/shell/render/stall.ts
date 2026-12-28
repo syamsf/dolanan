@@ -74,6 +74,10 @@ function priceTag(text: string, sold: boolean): Mesh {
   o.userData.text = text;
   return o;
 }
+function dispose({ material: m }: Mesh): void {
+  (m as MeshBasicMaterial).map?.dispose();
+  (m as MeshBasicMaterial).dispose();
+}
 const stand = (lean: number): Group => group(dyed([solid(new BoxGeometry(0.23, 0.012, 0.17), WOOD, [0, 0.075, -0.006], [lean, 0, 0]), solid(new BoxGeometry(0.2, 0.09, 0.012), WOOD, [0, 0.045, -0.05])], 0.55));
 const stands = new Map<number, Group>();
 
@@ -147,16 +151,21 @@ class OnSale {
   label(good: Good, lang: Lang): void {
     const text = saying(good, lang);
     if (this.tag.userData.text === text) return;
-    const { map } = this.tag.material as MeshBasicMaterial;
     const o = priceTag(text, good.sold);
     o.position.copy(this.tag.position);
     this.tag.parent?.add(o);
     this.tag.removeFromParent();
-    map?.dispose();
+    dispose(this.tag);
     this.tag = o;
   }
 
   nudge(v: number): void { this.speed += v; }
+
+  /** Off with it: its card was made for it alone. */
+  remove(): void {
+    this.root.removeFromParent();
+    dispose(this.tag);
+  }
 
   /** Bought: it flies to the player, and its tag stays. Else it is swept off. */
   leave(sold: boolean): void {
@@ -477,7 +486,7 @@ export class Stall {
   noises(): number[] { return this.struck.splice(0); }
 
   reset(): void {
-    for (const g of this.goods) g.root.removeFromParent();
+    for (const g of this.goods) g.remove();
     this.goods = [];
     this.lit = this.up = this.rises = this.reach = this.nod = this.no = this.wave = 0;
     this.open = this.root.visible = false;
@@ -519,7 +528,7 @@ export class Stall {
       g.update(dt, t, calm);
       if (g.struck > 0) this.struck.push(g.struck);
       g.struck = 0;
-      if (g.gone) g.root.removeFromParent();
+      if (g.gone) g.remove();
     }
     this.goods = this.goods.filter((g) => !g.gone);
   }
@@ -534,7 +543,7 @@ export class Stall {
     }
     const fresh = !this.open;
     if (fresh) {
-      for (const g of this.goods) g.root.removeFromParent();
+      for (const g of this.goods) g.remove();
       this.goods = [];
       this.up = this.rises = 0;
       this.open = true;

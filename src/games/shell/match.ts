@@ -73,6 +73,8 @@ export interface ShellView {
   points: number;
   charms: readonly Charm[];
   count: Count | null;
+  /** What is counted: a shot, a shell that was tipped out, or the end of a round. */
+  counts: 'shot' | 'tipped' | 'round' | null;
   /** What a shot at either would be multiplied by if it goes well, before the charms: on Easy, in a run. Null: it cannot go well. */
   odds: { self: number | null; other: number | null } | null;
   /** Until the gun goes off at the player, s, where a turn has a clock. */
@@ -127,6 +129,8 @@ interface Think { t: number; sec: number; act: Act }
 const LAST = 5;
 /** It stands still while a movement got on so short a time ago, s. */
 const GETS_ON = 0.6;
+/** The stall and the question take no tap before they have been there so long, s. */
+const SETTLES = 0.6;
 /** Nobody is there from the start: the computer goes on from the stall and goes home after so long, s. */
 const DEMO = 2;
 /** A match that is set up otherwise: for tests. `things`: dealt at each load, by seat. `lamps`: in every round. `run`: where a run begins. */
@@ -285,6 +289,8 @@ export class ShellMatch implements GameMatch {
 
   private choose(slot: number, what: string): void {
     if (this.phase.name === 'count') return this.counting(true);
+    // A second tap, meant for the screen before, must not end a run or leave a stall that has just opened.
+    if ((this.visit || this.phase.name === 'ask') && this.t < SETTLES) return;
     if (this.visit) return this.visit.choose(what) ? this.leave() : this.visited();
     if (this.phase.name === 'ask') return this.answer(what);
     const work = this.workOf(slot);
@@ -484,6 +490,7 @@ export class ShellMatch implements GameMatch {
         if (over) this.afterRound();
         return;
       case 'stall':
+        this.visit?.tick(STEP);
         if (this.passed(TIMES.round)) this.call = null; // the goods are behind it
         if (this.humans.size === 0 && this.passed(DEMO)) this.leave();
         return;
@@ -734,7 +741,7 @@ export class ShellMatch implements GameMatch {
 
   private after(over: boolean): void {
     const { at } = this.aim!;
-    if (this.shot!.kind === 'live' && this.passed(TELLS)) this.say = this.shot!.saved ? this.tell('umbrella') : this.lampsLeft(at);
+    if (this.shot!.kind === 'live' && this.passed(TELLS)) this.say = !this.shot!.saved ? this.lampsLeft(at) : this.shot!.lost > 0 ? this.tell('umbrellaOne', { n: this.seat(at).lamps }) : this.tell('umbrella');
     if (!over) return;
     if (this.count) this.toCount(this.count, 'shot');
     else this.pump();
@@ -1092,7 +1099,7 @@ export class ShellMatch implements GameMatch {
       aim: this.aim, sawn: this.short, focus: this.focus, no: this.whyNot, human: this.humans.has(player), trigger: this.trigger === null ? 0 : Math.min(1, this.trigger / TIMES.trigger),
       taking: this.taking && { by: this.taking.by, id: this.taking.id, left: Math.max(0, TIMES.choose - this.taking.t) },
       move: this.moveView(), used: this.used,
-      points: this.course.points, charms: this.course.charms, count: name === 'count' ? this.count : null, mood: this.mood,
+      points: this.course.points, charms: this.course.charms, count: name === 'count' ? this.count : null, counts: name === 'count' ? this.countOf : null, mood: this.mood,
       odds: this.odds, clock: this.timed ? Math.max(0, this.clock) : null, stall: this.visit?.view ?? null, ask: this.asks,
       say: away ? this.tell('away') : this.say, call: this.call,
     };
@@ -1107,7 +1114,7 @@ export class ShellMatch implements GameMatch {
       hudScore: { games: null, points: [String(seats[0]!.lamps), String(seats[1]!.lamps)], serving: teamOf(this.up) },
       resultLabel: String(this.course.points),
       winner: name === 'over' ? teamOf(this.winner!) : null,
-      ...(name === 'over' ? this.course.ending(this.won) : {}),
+      ...(name === 'over' ? this.course.ending(this.won) : this.run ? { best: this.run.best(false) } : {}),
       ball: null, contact: null, landing: null, threat: null,
       phones: new Map([...this.humans].map((s) => [s, this.phoneOf(s)])),
       scene,

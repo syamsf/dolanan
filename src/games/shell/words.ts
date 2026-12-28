@@ -110,6 +110,7 @@ export const WORDS = {
   selfGood: ['A blank at yourself: you go on.', 'Hampa ke diri sendiri: kamu lanjut.'],
   hisSelfGood: ['A blank at himself: he goes on.', 'Hampa ke dirinya: dia lanjut.'],
   nothing: ['Nothing happens. The turn passes.', 'Tidak terjadi apa-apa. Giliran pindah.'],
+  umbrellaOne: ['The umbrella keeps one of them lit. You have {n} left.', 'Payung melindungi satu lampu. Lampumu tinggal {n}.'],
   umbrella: ['The umbrella keeps that lamp lit.', 'Payung melindungi lampu itu.'],
   pumpNow: ['Pump the gun.', 'Kokang senapannya.'],
   winRound: ['You win the round', 'Kamu menang babak ini'],
@@ -237,7 +238,7 @@ export const WORDS = {
   no_dark: ['No lamp lights any more', 'Lampu tidak bisa menyala lagi'],
   no_steal: ['He has nothing you could use now', 'Tidak ada barangnya yang bisa kamu pakai sekarang'],
   no_wind: ['The wind blows every flame out', 'Angin meniup setiap api'],
-  no_quiet: ['One thing a turn, and that was it', 'Satu barang tiap giliran, dan itu sudah'],
+  no_quiet: ['One item a turn, and that was it', 'Satu barang tiap giliran, dan itu sudah'],
   // The gun on the phone
   atHim: ['Dalang', 'Dalang'],
   atMe: ['Yourself', 'Diri sendiri'],

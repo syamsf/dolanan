@@ -211,7 +211,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       const step = c.steps[now.done - 1];
       const open = now.total === null;
       chip.hidden = sum.hidden = !open;
-      const shot = v.aim !== null; // else it is what is left after a round: there is nothing to multiply
+      const shot = v.counts !== 'round'; // after a round there is nothing to multiply
       const adds = step?.add ?? step?.mul ?? 0;
       times.hidden = !shot && now.mul === 1;
       write(chipName, t(step?.charm ?? (shot ? 'shotBase' : 'pot')));

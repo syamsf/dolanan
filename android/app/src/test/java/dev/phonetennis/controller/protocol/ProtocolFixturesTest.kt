@@ -135,8 +135,8 @@ class ProtocolFixturesTest {
     @Test
     fun aStallAQuestionAndAClockAreRead() {
         val stall = state("state of a table, stall").table!!.stall!!
-        assertEquals(430, stall.points)
-        assertEquals(100, stall.fresh)
+        assertEquals(43_000_000_000, stall.points) // more than an Int holds
+        assertEquals(100L, stall.fresh)
         assertEquals(Good(3, "charm", "kendang", 250, sold = false), stall.goods[0])
         assertEquals("no_points", stall.goods[2].no)
         assertEquals(listOf(Own("gong", 150), Own("cermin", 175)), stall.own)

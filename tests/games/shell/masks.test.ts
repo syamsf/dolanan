@@ -82,6 +82,7 @@ describe('the mask of the night', () => {
       if (v.phase.name === 'stall' && v.phase.t > 2) choose(m, 'leave');
     }
     expect([...on].map(([round, where]) => [round, [...where]])).toEqual([['1', ['cloth']], ['2', ['cloth']], ['3', expect.arrayContaining(['him'])]]);
+    film(scene, m, wait(0.7));
     const next = see(m).mask!.id;
     choose(m, 'on');
     film(scene, m, phase('stall'));

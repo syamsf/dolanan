@@ -184,19 +184,19 @@ data class Known(val place: Int, val kind: String)
 
 /** For sale: [kind] is charm, item or lamp, and [what] it is. [price] 0: a gift. [no]: the key of why it cannot be bought now. */
 @Serializable
-data class Good(val id: Int, val kind: String, val what: String, val price: Int, val sold: Boolean, val no: String? = null)
+data class Good(val id: Int, val kind: String, val what: String, val price: Long, val sold: Boolean, val no: String? = null)
 
 /** A charm of one's own, and what it would bring. */
 @Serializable
-data class Own(val what: String, val sell: Int)
+data class Own(val what: String, val sell: Long)
 
-/** At the stall: one's [points], what is for sale, what other things cost ([fresh]), and one's own charms from left to right. */
+/** At the stall (points grow beyond what an Int holds in a very long run): one's [points], what is for sale, what other things cost ([fresh]), and one's own charms from left to right. */
 @Serializable
-data class Stall(val points: Int, val fresh: Int, val goods: List<Good>, val own: List<Own>)
+data class Stall(val points: Long, val fresh: Long, val goods: List<Good>, val own: List<Own>)
 
 /** A night is won: home with so many [points], or on? */
 @Serializable
-data class Ask(val night: Int, val points: Int)
+data class Ask(val night: Int, val points: Long)
 
 /**
  * What the phone shows in a game at a table: [do] is choose, take, move, watch, stall or ask. [clock]: seconds until the gun goes off at oneself. [lamps]: lit and all, of each player, one's own first. [aims]: the

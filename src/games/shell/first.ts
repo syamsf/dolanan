@@ -42,7 +42,7 @@ export class FirstTimes {
     if (v.t < this.t) this.load(); // another match
     this.t = v.t;
     const { items, slot } = v.seats[0]!;
-    if (v.count && v.aim) this.counted = true;
+    if (v.count && v.counts !== 'round') this.counted = true;
     const loading = v.human && LOADING.has(v.phase.name);
     if (!loading) this.lines = [];
     else if (!this.loading) {

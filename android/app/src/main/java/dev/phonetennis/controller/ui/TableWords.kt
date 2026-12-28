@@ -75,7 +75,7 @@ private val WORDS: Map<String, Pair<String, String>> = mapOf(
     "touchOnly" to ("Touch only" to "Sentuhan saja"),
     "inGo" to ("In they go, one by one." to "Dimasukkan satu per satu."),
     "no_wind" to ("The wind blows every flame out" to "Angin meniup setiap api"),
-    "no_quiet" to ("One thing a turn, and that was it" to "Satu barang tiap giliran, dan itu sudah"),
+    "no_quiet" to ("One item a turn, and that was it" to "Satu barang tiap giliran, dan itu sudah"),
     "no_points" to ("You need {n} more." to "Kurang {n} poin."),
     "no_hook" to ("Five charms is the most. Sell one first." to "Paling banyak lima jimat. Jual satu dulu."),
     "no_room" to ("Your side is full: 20 items." to "Mejamu penuh: 20 barang."),

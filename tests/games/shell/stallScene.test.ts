@@ -1,4 +1,4 @@
-import { Box3, Mesh, Vector3, type Object3D } from 'three';
+import { Box3, Mesh, Vector3, type Material, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Charm, CharmId } from '../../../src/games/shell/charms.ts';
 import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
@@ -111,6 +111,19 @@ describe('the night cart', () => {
     for (const x of old) expect(goodOf(scene, x)).toBeUndefined();
     expect(goodOf(scene, id(see(m), 'lamp'))).toBe(lamp);
     expect(goods(scene)).toHaveLength(see(m).stall!.goods.length);
+  });
+  it('lets go of the price cards with the goods', () => {
+    const stall = new Stall();
+    const good = (n: number): Good => ({ id: n, ware: { kind: 'lamp', what: 'lamp' }, price: 300, sold: false });
+    let freed = 0;
+    for (let n = 1; n < 6; n++) {
+      for (let i = 0; i < 90; i++) stall.update({ goods: [good(n)], focus: null }, 1 / 60, false, 'en');
+      const card = goodOf(stall, n).getObjectByName('tag') as Mesh;
+      (card.material as Material).addEventListener('dispose', () => { freed++; });
+    }
+    expect(freed).toBe(4);
+    stall.reset();
+    expect(freed).toBe(5);
   });
   it('is not drawn together with the table, and in few parts', () => {
     const [scene, m] = atStall({ charms: hung('kendang', 'kentongan', 'kelereng', 'kerupuk', 'gong') });
