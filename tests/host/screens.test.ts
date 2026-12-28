@@ -76,7 +76,7 @@ describe('the other screens', () => {
     const { s, sent } = setup();
     s.joined('tv', 0);
     const toast: GameEvent = { type: 'toast', text: 'x' };
-    s.frame(0, () => ({}) as never, [toast, { type: 'buzz', slot: 0, kind: 'pins' }]);
+    s.frame(0, () => ({}) as never, [toast, { type: 'buzz', slot: 0, kind: 'pins' }, { type: 'round' }, { type: 'act', act: {} as never }, { type: 'run', run: {} as never }]);
     expect(sent.flatMap(({ m }) => (m.type === 'events' ? m.events : []))).toEqual([toast]);
   });
 

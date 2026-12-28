@@ -46,7 +46,9 @@ export interface TableState {
   /** Whole seconds until the gun goes off at them, where a turn has a clock. */
   clock?: number;
   /** What is for sale, `kind` charm, item, shell or lamp; `fresh`: what other things cost; and their own charms, from left to right, and what each would bring; `kept`: that one cannot be sold. */
-  stall?: { points: number; fresh: number; goods: { id: number; kind: string; what: string; price: number; sold: boolean; no?: string }[]; own: { what: string; sell: number; kept?: true }[] };
+  stall?: { points: number; fresh: number; goods: { id: number; kind: string; what: string; price: number; sold: boolean; no?: string }[]; own: { what: string; sell: number; kept?: true }[]; /** Among friends: whole seconds until it closes, and whether they are done. */ left?: number; ready?: true };
+  /** Their own points, among friends with a stall. */
+  pot?: number;
   /** What asks that. */
   about?: string;
   /** What waits there for them: under their cloth, and a doll. */
@@ -313,7 +315,7 @@ const parts = (v: unknown): boolean => v === undefined || (obj(v) && Object.valu
 /** All of it or nothing: a phone cannot show half a table. */
 function isTable(v: unknown): v is TableState {
   if (!obj(v) || !TABLE_DOES.includes(v.do)) return false;
-  const { lamps, items, aims, who, out, move, others, left, known, full, clock, stall, ask, about, lies, blind, told, dare, bargain, tale, echo, say } = v;
+  const { lamps, items, aims, who, out, move, others, left, known, full, clock, stall, ask, about, lies, blind, told, pot, dare, bargain, tale, echo, say } = v;
   return list(lamps, MAX_SEATS, (x) => nums(x) && x.length === 2)
     && list(items, MAX_ITEMS, (x) => obj(x) && num(x.id) && str(x.kind) && (x.no === undefined || str(x.no)))
     && list(aims, MAX_SEATS, num)
@@ -325,12 +327,13 @@ function isTable(v: unknown): v is TableState {
     && (known === undefined || list(known, MAX_SHELLS, (x) => obj(x) && num(x.place) && str(x.kind)))
     && (full === undefined || (nums(full) && full.length === 2))
     && (clock === undefined || num(clock))
-    && (stall === undefined || (obj(stall) && num(stall.points) && num(stall.fresh)
+    && (stall === undefined || (obj(stall) && num(stall.points) && num(stall.fresh) && (stall.left === undefined || num(stall.left)) && (stall.ready === undefined || stall.ready === true)
       && list(stall.goods, MAX_GOODS, (x) => obj(x) && num(x.id) && str(x.kind) && str(x.what) && num(x.price) && typeof x.sold === 'boolean' && (x.no === undefined || str(x.no)))
       && list(stall.own, MAX_GOODS, (x) => obj(x) && str(x.what) && num(x.sell) && (x.kept === undefined || x.kept === true))))
     && (about === undefined || str(about))
     && (lies === undefined || (obj(lies) && (lies.trap === undefined || str(lies.trap)) && (lies.doll === undefined || lies.doll === true)))
     && (blind === undefined || blind === true)
+    && (pot === undefined || num(pot))
     && (told === undefined || (nums(told) && told.length === 2))
     && (dare === undefined || (obj(dare) && str(dare.which) && (dare.taken === undefined || dare.taken === true)))
     && (bargain === undefined || (obj(bargain) && str(bargain.what)))

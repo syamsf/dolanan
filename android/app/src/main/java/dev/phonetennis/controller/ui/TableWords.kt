@@ -7,6 +7,12 @@ import kotlinx.serialization.json.longOrNull
 
 /** What the laptop sends as keys, in English and Indonesian: the same as protocol-fixtures/table-words.json, which a test sees to. */
 private val WORDS: Map<String, Pair<String, String>> = mapOf(
+    "stallHintAll" to ("Look at something. What you buy lies before you in the next round." to "Lihat-lihat barangnya. Yang kamu beli ada di depanmu di babak berikutnya."),
+    "f_bought" to ("New things from {name}: {n}" to "Barang baru {name}: {n}"),
+    "stallAll" to ("Everyone chooses on their own phone." to "Semua memilih di ponsel masing-masing."),
+    "ready" to ("Ready" to "Siap"),
+    "notYet" to ("Not yet" to "Belum"),
+    "stallLeft" to ("{n} s left" to "Sisa {n} dtk"),
     "f_boom" to ("{name2}\u2019s firecracker: {i} is gone." to "Petasan {name2} meledak: {i} hilang."),
     "f_mirror" to ("{name2}\u2019s mirror throws it back at {name}." to "Spion {name2} memantulkannya ke {name}."),
     "f_doll" to ("{name}\u2019s doll does the same: {i}." to "Boneka {name} ikut: {i}."),

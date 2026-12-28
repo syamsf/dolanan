@@ -10,16 +10,16 @@ import { see } from './play.ts';
 const NAMES = { 0: 'Ann', 2: 'Budi' };
 const ALL22: readonly ItemKind[] = [...ITEMS, 'bell'];
 const FOUR = { 0: 'Ann', 1: 'Budi', 2: 'Cici', 3: 'Dedi' };
-export type Setup = { seed?: number; round?: Round; lamps?: number; load?: Look[][]; things?: ItemKind[][][]; seats?: Partial<Seat>[]; names?: Record<number, string>; keys?: number[]; /** In place of `things`: at each load, for each seat. */ deals?: (seats: readonly Seat[]) => ItemKind[][] };
+export type Setup = { seed?: number; round?: Round; lamps?: number; load?: Look[][]; things?: ItemKind[][][]; seats?: Partial<Seat>[]; names?: Record<number, string>; keys?: number[]; /** In place of `things`: at each load, for each seat. */ deals?: (seats: readonly Seat[]) => ItemKind[][]; /** With the stall. */ special?: true };
 /** Each one in turn, the last one for all that follow. */
 const turns = <T>(all: readonly T[]): (() => T) => { let i = 0; return () => all[Math.min(i++, all.length - 1)]!; };
 /** A match of Ann in slot 0 and Budi in slot 2, or some of it given. */
 export const two = (o: Setup = {}): ShellMatch => sat([0, 2], { names: NAMES, ...o });
 /** Of so many at one table, in the slots from 0 on: Ann, Budi, Cici, Dedi. */
 export const table = (n: 2 | 3 | 4, o: Setup = {}): ShellMatch => sat([0, 1, 2, 3].slice(0, n), { names: FOUR, ...o });
-function sat(slots: readonly number[], { seed = 1, names, keys, load, things, deals, ...own }: Setup): ShellMatch {
+function sat(slots: readonly number[], { seed = 1, names, keys, load, things, deals, special, ...own }: Setup): ShellMatch {
   const [l, t] = [load && turns(load), things && turns([...things, slots.map(() => [])])];
-  return new ShellMatch({ mode: 'doubles', slots, length: 1, controllers: Object.fromEntries(slots.map((s) => [s, 'human' as const])), difficulty: 'normal', seed, ...(names ? { names } : {}), ...(keys ? { keys } : {}) },
+  return new ShellMatch({ mode: 'doubles', slots, length: 1, controllers: Object.fromEntries(slots.map((s) => [s, 'human' as const])), difficulty: 'normal', seed, ...(names ? { names } : {}), ...(keys ? { keys } : {}), ...(special ? { special } : {}) },
     { ...own, ...(l ? { load: () => [...l()] } : {}), ...(deals ? { things: deals } : t ? { things: () => t() } : {}) });
 }
 export const phoneOf = (m: ShellMatch, slot: number): TableState => m.view.phones!.get(slot)!;
@@ -37,6 +37,13 @@ export function hand(m: ShellMatch, slot: number, rng: Rng, fps = 120): (p?: Tab
     part = null;
     if ((wait += frames / fps) < 1) return;
     wait = 0;
+    if (p.do === 'stall') { // now and then a thing, and then ready
+      const g = p.stall!.goods.filter((x) => !x.sold && !x.no);
+      if (p.stall!.ready) return;
+      if (g.length === 0 || rng() < 0.4) return does(m, slot, 'leave');
+      does(m, slot, `good:${g[Math.floor(rng() * g.length)]!.id}`);
+      return does(m, slot, 'buy');
+    }
     if (p.do === 'whom') return does(m, slot, rng() < 0.2 ? 'back' : `at:${p.aims[Math.floor(rng() * p.aims.length)]}`);
     if (p.do === 'kind') return does(m, slot, rng() < 0.5 ? 'live' : 'blank');
     if (p.do === 'thing') return does(m, slot, `gives:${p.others![Math.floor(rng() * p.others!.length)]!.id}`);

@@ -17,6 +17,9 @@ export const PRICE: Record<Sold | Special | 'item' | 'lamp' | 'fresh', number> =
 };
 const DEARER = 1.5;
 const CHARMS_THERE = 3;
+/** A friend is shown so many things, and the charms that change the table; those that only make points are of no use there. */
+const FOUR = 4;
+export const TABLE = ['keranjang', 'korek'] as const satisfies readonly Sold[];
 const SHELLS: readonly Special[] = ['salt', 'honey', 'echo'];
 /** So many shells of their own somebody has at most. */
 export const POUCH = 3;
@@ -33,6 +36,10 @@ function stock(r: Run, rng: Rng, was: readonly Good[], gift: boolean): Good[] {
   const make = (ware: Ware, price = priceOf(ware, r.night)): Good => ({ id: ++r.made, ware, price, sold: false });
   const there = new Set<string>(was.map((g) => g.ware.what));
   const newFirst = <T extends string>(all: readonly T[]): T[] => shuffle(all, rng).sort((a, b) => Number(there.has(a)) - Number(there.has(b)));
+  if (r.market) return [
+    ...newFirst(r.market.kinds).slice(0, FOUR).map((what) => make({ kind: 'item', what })),
+    ...TABLE.filter((id) => !r.charms.some((c) => c.id === id)).map((what) => make({ kind: 'charm', what })),
+  ];
   const kept = was.filter((g) => g.price === 0 && !g.sold);
   const free = CHARMS.filter((id) => !r.charms.some((c) => c.id === id) && !kept.some((g) => g.ware.what === id));
   const charms = newFirst(free).slice(0, CHARMS_THERE - kept.length).map((what, i) => make({ kind: 'charm', what }, gift && i === 0 ? 0 : undefined));
@@ -51,7 +58,7 @@ export function cannot(r: Run, id: number, mine: number): NotSold | null {
   const g = r.stall?.goods.find((x) => x.id === id);
   if (!g) return null;
   if (g.ware.kind === 'charm' && r.charms.length >= HOOKS) return 'no_hook';
-  if (g.ware.kind === 'item' && mine + r.bought.things.length >= FULL) return 'no_room';
+  if (g.ware.kind === 'item' && mine + r.bought.things.length >= (r.market?.room ?? FULL)) return 'no_room';
   if (g.ware.kind === 'shell' && r.own.length >= POUCH) return 'no_pouch';
   return r.pot < g.price ? 'no_points' : null;
 }

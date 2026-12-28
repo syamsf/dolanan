@@ -114,6 +114,12 @@ export const WORDS = {
   f_dark: ['{name}’s last lamp is out. The next live shell ends it.', 'Lampu terakhir {name} padam. Peluru tajam berikutnya mengakhiri semuanya.'],
   f_darkOne: ['{name}’s last lamp is out. One more hit, and {name} is out.', 'Lampu terakhir {name} padam. Kena sekali lagi, {name} keluar.'],
   f_skipAll: ['The others are cuffed: {name} goes again.', 'Yang lain diborgol: {name} main lagi.'],
+  f_bought: ['New things from {name}: {n}', 'Barang baru {name}: {n}'],
+  stallHintAll: ['Look at something. What you buy lies before you in the next round.', 'Lihat-lihat barangnya. Yang kamu beli ada di depanmu di babak berikutnya.'],
+  stallAll: ['Everyone chooses on their own phone.', 'Semua memilih di ponsel masing-masing.'],
+  ready: ['Ready', 'Siap'],
+  notYet: ['Not yet', 'Belum'],
+  stallLeft: ['{n} s left', 'Sisa {n} dtk'],
   f_boom: ['{name2}’s firecracker: {i} is gone.', 'Petasan {name2} meledak: {i} hilang.'],
   f_mirror: ['{name2}’s mirror throws it back at {name}.', 'Spion {name2} memantulkannya ke {name}.'],
   f_doll: ['{name}’s doll does the same: {i}.', 'Boneka {name} ikut: {i}.'],
@@ -537,5 +543,5 @@ export const PHONE_KEYS: readonly Key[] = [
   'inGo',
   // What happens at the table, for whoever is out.
   'f_begins', 'f_extra', 'f_out', 'f_aim', 'f_aimSelf', 'nothing', 'f_goesOn', 'f_lamps', 'f_dark', 'f_darkOne', 'f_pump', 'f_skip', 'f_skipAll', 'f_still', 'f_cuffed', 'f_use', 'f_steals', 'f_rings', 'f_look', 'f_card', 'f_lit', 'f_healed', 'f_poison', 'litNone', 'sawn', 'turned', 'wasted', 'loaded', 'shake',
-  'f_boom', 'f_mirror', 'f_doll', 'f_trap', 'f_dollSet', 'f_chili', 'f_blind', 'f_oil', 'f_dice', 'f_diceNone', 'f_spare', 'f_chalkSet', 'f_bag', 'driven', 'shaken',
+  'f_bought', 'stallAll', 'stallHintAll', 'ready', 'notYet', 'stallLeft', 'f_boom', 'f_mirror', 'f_doll', 'f_trap', 'f_dollSet', 'f_chili', 'f_blind', 'f_oil', 'f_dice', 'f_diceNone', 'f_spare', 'f_chalkSet', 'f_bag', 'driven', 'shaken',
 ];

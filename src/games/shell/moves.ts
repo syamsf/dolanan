@@ -245,7 +245,13 @@ export class Move {
   private quick = 0;
   private most = 0;
 
-  constructor(readonly job: Job) { this.way = WAYS[job](); }
+  readonly job: Job;
+
+  // Not in one line: the report reads this file as it is, and Node does not know that shorthand.
+  constructor(job: Job) {
+    this.job = job;
+    this.way = WAYS[job]();
+  }
 
   /** 0..1 */
   get k(): number { return this.way.k; }

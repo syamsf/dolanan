@@ -72,15 +72,15 @@ export function newTable(slots: readonly number[], rules: RoundRules = NORMAL[1]
   return t;
 }
 
-/** All lamps lit, and nothing on the table but what may stay. `more`: what the first seat has besides; `first`: the seat that begins; `plays`: the seats that play it, else all: whoever does not has nothing before them. */
-export function startRound(t: Table, rules: RoundRules, more: More = {}, first = 0, plays?: readonly number[]): void {
+/** All lamps lit, and nothing on the table but what may stay. `more`: what the first seat has besides, or each of them; `first`: the seat that begins; `plays`: the seats that play it, else all: whoever does not has nothing before them. */
+export function startRound(t: Table, rules: RoundRules, more: More | readonly More[] = {}, first = 0, plays?: readonly number[]): void {
+  const all: readonly More[] = Array.isArray(more) ? more : [more];
   t.seats.forEach((s, i) => {
-    const own = i === 0 ? more : {};
+    const own = all[i] ?? {};
     const lamps = plays && !plays.includes(i) ? 0 : Math.max(1, rules.lamps + (own.lamps ?? 0));
     Object.assign(s, { lamps, max: lamps, items: rules.keep ? s.items : [], tied: null, dark: false, umbrella: own.umbrella ?? false, lighter: own.lighter ?? false, trap: null, doll: false, blind: false } satisfies Omit<Seat, 'slot'>);
   });
-  const { items } = t.seats[0]!;
-  for (const kind of (more.things ?? []).slice(0, t.full - items.length)) items.push({ id: ++t.made, kind });
+  t.seats.forEach(({ items }, i) => { for (const kind of (all[i]?.things ?? []).slice(0, t.full - items.length)) items.push({ id: ++t.made, kind }); });
   Object.assign(t, { shells: [], spent: [], told: { live: 0, blank: 0 }, sawn: false, thunder: false, used: 0, paid: 0, own: null, echo: false, first, way: 1, rules, loads: 0, chalk: null, last: null, taken: null });
 }
 

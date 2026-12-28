@@ -10,7 +10,8 @@ import type { Key } from './words.ts';
 
 export type Fired = Omit<GoodShot, 'streak'>;
 /** What a round begins with, and what is called and said then; `later`: and after that. `first`: the seat that begins, when it is not always the player; `seats`: those who play it, when not all do. */
-export interface Begin { rules: RoundRules; more: More; call: Say; say: Say; later?: Say; first?: number; seats?: readonly number[] }
+/** `more`: for the first seat, or for each. `laters`: said one after the other. */
+export interface Begin { rules: RoundRules; more: More | readonly More[]; call: Say; say: Say; later?: Say; laters?: readonly Say[]; first?: number; seats?: readonly number[] }
 
 /** What comes after what: the three rounds of the normal match, the nights of a run, or the rounds of two friends. It also keeps the points. It knows no time: that is match.ts. `by`: the seat that won, 0 the player, or the first of two. */
 export interface Course {
@@ -35,7 +36,7 @@ export interface Course {
   /** It has been counted: a shot, or the end of a round. */
   add(c: Count, of: 'shot' | 'round'): void;
   /** What comes after the round. */
-  next(by: number): 'round' | 'stall' | 'ask' | 'over';
+  next(by: number): 'round' | 'market' | 'stall' | 'ask' | 'over';
   ending(by: number): Pick<GameView, 'ending' | 'farewell' | 'best'>;
 }
 
@@ -103,7 +104,7 @@ export class FriendsCourse implements Course {
   round: Round;
   readonly points = 0;
   readonly charms: readonly Charm[] = [];
-  readonly more: readonly number[] = [];
+  get more(): readonly number[] { return []; }
   /** For a turn that the computer plays for somebody who is gone. */
   readonly way: Way = LEVELS.normal;
   readonly wins: number[];
@@ -146,6 +147,8 @@ export class FriendsCourse implements Course {
   /** Who was out in this round, first to last: to be told before next(). */
   out(order: readonly number[]): void { this.gone = order; }
   shot(_: Fired | null): null { return null; }
+  /** What a shot of that seat that went well brings, where there is something to buy. */
+  earns(_i: number, _s: Fired): number | null { return null; }
   tipped(_: Fired): null { return null; }
   used(): void { /* nothing costs points here */ }
   hit(): void { /* nothing remembers it */ }
@@ -155,7 +158,7 @@ export class FriendsCourse implements Course {
   }
   end(_by: number, _lamps: number, _things: number): null { return null; }
   add(): void { /* there is nothing to add */ }
-  next(by: number): 'round' | 'over' {
+  next(by: number): 'round' | 'market' | 'over' {
     const over = this.last(by);
     this.wins[by]!++;
     this.played++;

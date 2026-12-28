@@ -9,6 +9,7 @@ import type { Stall } from './stall.ts';
  * `round`: that is played, or comes next. `masks`: those of this night. `worn`: masks that do not come again yet. `won`: nights. `streak`: shots in a row that went well.
  * `counts`: how often the player used each thing; `wants`: the one Dalang goes for in this night. `shadow`: how many of its three pieces are back; `seat`: the player has his chair.
  * `own`: shells of one’s own; `debt`: a lamp less in every round, for a black charm.
+ * `market`: it is no run but the purse of a friend: what is sold to them, and how many things fit before them (market.ts).
  * `umbrella`: it is still open this night. `bought`: for the next round. `made`: things for sale so far, for their ids.
  */
 export interface Run {
@@ -19,6 +20,7 @@ export interface Run {
   own: Special[]; debt: 0 | 1;
   bought: { things: ItemKind[]; lamp: boolean };
   stall: Stall | null; made: number;
+  market?: { kinds: readonly ItemKind[]; room: number };
 }
 
 /** For each thing that is left at the end of a round. */
