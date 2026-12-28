@@ -1,6 +1,6 @@
-import type { PhoneMsg } from '../../shared/protocol.ts';
+import type { Blade } from '../../shared/protocol.ts';
 
-export type Blade = Pick<Extract<PhoneMsg, { type: 'blade' }>, 't' | 'q' | 'step' | 'g'>;
+export type { Blade };
 
 /** `stroke`: so far is a full reach, m. `push`, `place`: the speed and the place are forgotten in so long, ms. `gap`: no news for longer. `quiet`: pushes below this are nothing, cm/s2. Guesses, until real hands are recorded. */
 export const HAND = { stroke: 0.12, push: 350, place: 600, gap: 300, quiet: 25 } as const;

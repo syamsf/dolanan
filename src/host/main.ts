@@ -17,6 +17,7 @@ import { whenFresh } from './fresh.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
 import { MatchSaver, matchId } from './matchSaver.ts';
 import { Blades, hasFought, isNew } from './blades.ts';
+import { TablePhones } from './tableLog.ts';
 import { ThrowLog } from './throwLog.ts';
 import { best, bestLine } from './best.ts';
 import { bindKeyboard } from '../core/keyboard.ts';
@@ -76,6 +77,8 @@ const bowHands = new Map<string, BowHand>();
 /** What is known of each phone's swings in this match. */
 const senses = new Map<string, SwingSense>();
 const blades = new Blades();
+/** The phones in a game at a table. */
+const atTable = new TablePhones(() => game.table!.hand());
 /** The server takes one calibration save in 5 s (SAVE_INTERVAL_MS in server/relay.ts). */
 const BETWEEN_SAVES_MS = 5500;
 let resultsUi: ReturnType<typeof resultsView> | null = null;
@@ -202,7 +205,7 @@ function switchGame(next: Game): void {
   game = next;
   open = true;
   lobby.setGame(next.id, next.defaultLength);
-  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true, next.two === true);
+  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true, next.two === true, next.trial === true);
   if (mode !== lobby.mode) lobby.setMode(mode);
   display.setGame(next);
   play(attract(game));
@@ -247,8 +250,9 @@ function lobbyModel(): LobbyModel {
     bench: lobby.bench().map((p) => p.name),
     canStart: mayStart(lobby, game, awaited()),
     each: game.each === true,
-    two: game.two === true,
-    untimed: game.each === true || game.sword === true,
+    two: game.two === true || game.trial === true,
+    untimed: game.each === true || game.sword === true || game.table !== undefined,
+    ...(game.trial ? { trial: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
     keys: game.keys ?? 'Space / Enter to swing',
     note: picker.note ?? (open ? null : openNote),
@@ -282,8 +286,9 @@ function startMatch(): void {
   const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special), ...(gentle ? { gentle } : {}) };
   blades.begin(swords, performance.now());
   senses.clear();
-  record = startRecord(cfg);
-  play(new MatchSession(game, { ...cfg, ...(record.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
+  for (const id of swords) atTable.forget(id);
+  record = game.table ? null : startRecord(cfg);
+  play(new MatchSession(game, { ...cfg, ...(record?.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   beginMatch();
 }
 
@@ -529,6 +534,7 @@ function phoneJoined(clientId: string, name: string, app?: string, at?: string):
   if (!isKeyboard(clientId)) {
     clocks.reset(clientId);
     blades.forget(clientId);
+    atTable.forget(clientId);
     senses.delete(clientId); // its compass may start anew
     bowHands.delete(clientId); // it may have dropped out in the middle of a pull, also without anyone noticing
     matchInput(clientId, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
@@ -602,6 +608,12 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
     else if (msg.type === 'swingFollow') calibrationInput(clientId, (r) => r.follow(msg.t, msg.follow, msg.tipEnd));
     return;
   }
+  if (game.table && (msg.type === 'blade' || msg.type === 'slide')) {
+    const along = screen === 'match' ? atTable.heard(clientId, msg, session.view.phones?.get(slotOf(clientId))) : null;
+    if (along !== null) matchInput(clientId, { kind: 'reach', along });
+    return;
+  }
+  if (msg.type === 'choose') return matchInput(clientId, { kind: 'choose', what: msg.what });
   if (msg.type === 'blade') {
     if (screen !== 'match' || !game.sword) return;
     // While nothing is drawn, as in a hidden tab, the match stands still: a swing would meet a guard that cannot move.
@@ -718,11 +730,12 @@ bindKeyboard(
   },
   () => game.bow === true,
   () => game.sword === true,
+  () => game.table !== undefined && screen === 'match',
 );
 
-/** Calibration keys, only while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. */
+/** Calibration keys, while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. Esc also ends a measurement and a trial. */
 window.addEventListener('keydown', (e) => {
-  if (screen === 'measure' && e.code === 'Escape') showLobby();
+  if ((screen === 'measure' || (screen === 'match' && game.trial && !DEMO)) && e.code === 'Escape') return showLobby(); // a trial has no end of its own
   if (screen !== 'calibrate' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyR') calibrationAct((r) => r.redo());
   else if (e.code === 'KeyS') calibrationAct((r) => r.skip());
@@ -736,6 +749,7 @@ const playsAlone = (): boolean => !DEMO && (lobby.mode === 'solo' || lobby.mode 
 
 function onEvents(events: GameEvent[]): void {
   display.happened(events, session.view, playsAlone());
+  if (game.table) for (const p of lobby.players()) if (p.slot >= 0 && !isKeyboard(p.clientId)) for (const e of events) atTable.happened(p.clientId, p.slot, e);
   for (const e of events) {
     switch (e.type) {
       case 'hit':
@@ -852,6 +866,9 @@ function frame(t: number): void {
   }
   watchSwords(t);
   aimBows(t);
+  // No phone is named: it is only about how people move, and nothing of this game goes with a player into the database.
+  const made = screen === 'calibrate' ? null : atTable.log.next(t);
+  if (made) net.send({ type: 'saveCalibration', game: 'shell', data: made.data });
   // While calibrating or measuring, the attract match is frozen: the court is drawn, nothing moves.
   const events = screen === 'calibrate' || screen === 'measure' ? [] : session.step(dt, stepStart);
   if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out

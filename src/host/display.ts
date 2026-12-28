@@ -24,7 +24,7 @@ export interface Around {
 
 /** A match of computers, to look at behind the title and the lobby. */
 export const attract = (game: Game): MatchSession =>
-  new MatchSession(game, { mode: game.two ? 'singles' : 'doubles', length: game.lengths.at(-1)!.value, controllers: {}, difficulty: 'hard', seed: Date.now() }, {});
+  new MatchSession(game, { mode: game.two || game.trial ? 'singles' : 'doubles', length: game.lengths.at(-1)?.value ?? game.defaultLength, controllers: {}, difficulty: 'hard', seed: Date.now() }, {});
 
 /** The panel over the picture: the title, the lobby, the results. */
 export function show(node: Node | null): void {
@@ -39,6 +39,8 @@ export class Display {
   private callouts = new Callouts();
   /** What the picture shows: one view, or two next to each other. */
   private views: readonly View[] = FULL_VIEW;
+  /** Without a crowd. */
+  private quiet = false;
   /** Labels in flight, each kept beside its player, in the view from their side if the screen is split. `width`: in px. */
   private labels: { node: HTMLElement; slot: number; side: 'left' | 'right'; view: number; width: number }[] = [];
 
@@ -57,6 +59,7 @@ export class Display {
 
   setGame(game: Game): void {
     this.renderer.setGame(game.createScene());
+    this.quiet = game.quiet === true;
     this.hud.setBoard(game.createBoard?.() ?? null);
   }
 
@@ -75,7 +78,7 @@ export class Display {
     this.callouts = new Callouts();
     this.cutTo(views); // also to the same views: nothing of the match before may be left in the picture
     this.hud.show();
-    this.sfx.startCrowd();
+    if (!this.quiet) this.sfx.startCrowd();
   }
 
   /** It is over: its picture and score stay. */

@@ -421,6 +421,35 @@
           40
         ]
       }
+    },
+    {
+      "name": "choose an item",
+      "json": {
+        "type": "choose",
+        "what": "item:3"
+      }
+    },
+    {
+      "name": "choose whom to shoot at",
+      "json": {
+        "type": "choose",
+        "what": "at:0"
+      }
+    },
+    {
+      "name": "choose to skip",
+      "json": {
+        "type": "choose",
+        "what": "skip"
+      }
+    },
+    {
+      "name": "slide",
+      "json": {
+        "type": "slide",
+        "t": 1234.5,
+        "x": -0.75
+      }
     }
   ],
   "invalid": [
@@ -515,6 +544,34 @@
     {
       "name": "blade with a step of nothing",
       "raw": "{\"type\": \"blade\", \"t\": 1, \"q\": [0.5, -0.5, 0.5, 0.5], \"step\": 0, \"g\": [120, -340, 15, -210, 980, 40]}"
+    },
+    {
+      "name": "choose below nothing",
+      "raw": "{\"type\": \"choose\", \"what\": \"at:-1\"}"
+    },
+    {
+      "name": "choose nothing",
+      "raw": "{\"type\": \"choose\", \"what\": \"\"}"
+    },
+    {
+      "name": "choose in capitals",
+      "raw": "{\"type\": \"choose\", \"what\": \"AT:2\"}"
+    },
+    {
+      "name": "choose something long",
+      "raw": "{\"type\": \"choose\", \"what\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+    },
+    {
+      "name": "choose without what",
+      "raw": "{\"type\": \"choose\"}"
+    },
+    {
+      "name": "slide too far",
+      "raw": "{\"type\": \"slide\", \"t\": 1, \"x\": 1.5}"
+    },
+    {
+      "name": "slide without a time",
+      "raw": "{\"type\": \"slide\", \"x\": 0.5}"
     }
   ],
   "lenient": [

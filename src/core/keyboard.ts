@@ -13,13 +13,18 @@ const SWORD_STRENGTH = 0.55;
 /** Keyboard slot for each swing key: Space plays for keyboard player 0, Enter for keyboard player 2. */
 const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 };
 
+/** At a table, for the first player only. With so few things on it the change between them and the gun is one to the right. */
+const TABLE_KEYS: Record<string, Extract<PlayerInput, { kind: 'key' }>['key']> = {
+  ArrowLeft: 'left', ArrowUp: 'left', ArrowRight: 'right', ArrowDown: 'right', Tab: 'right', Space: 'act', Enter: 'act', NumpadEnter: 'act', Backspace: 'back',
+};
+
 /**
  * Dev keyboard controls. A swing key swings (or tosses and serves) with the shot from a held
  * modifier: ArrowUp = lob, ArrowDown = slice, Shift = topspin, none = flat. Holding D makes it a
  * drop shot. In a sport of aiming and throwing the left and right arrows step aside, A and D turn, and Z and X
  * throw a curve; these go to both keyboard players, as the match knows whose turn it is. With a `bow` the arrows aim
  * and a held swing key pulls that player's string. With a `sword` the arrows hold it, for both, a swing key swings it
- * along the way it is held, and S stabs for the first. "K" calls onAddPlayer.
+ * along the way it is held, and S stabs for the first. At a `table` there are only TABLE_KEYS. "K" calls onAddPlayer.
  * Keys pressed on a focused button are left to the button. Returns an unbind function.
  */
 export function bindKeyboard(
@@ -27,8 +32,11 @@ export function bindKeyboard(
   onAddPlayer: () => void = () => {},
   bow: () => boolean = () => false,
   sword: () => boolean = () => false,
+  table: () => boolean = () => false,
 ): () => void {
   const held = new Set<string>();
+  /** Those of a table, which are let go of also when that is over. */
+  const heldThere = new Set<string>();
 
   const shot = (shift: boolean): ShotType =>
     held.has('ArrowUp') ? 'lob' : held.has('ArrowDown') ? 'slice' : shift ? 'topspin' : 'flat';
@@ -75,6 +83,15 @@ export function bindKeyboard(
 
   const down = (e: KeyboardEvent): void => {
     if (e.target instanceof HTMLButtonElement) return;
+    if (table()) {
+      const key = TABLE_KEYS[e.code];
+      if (!key || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      if (e.repeat || heldThere.has(e.code)) return;
+      heldThere.add(e.code);
+      onInput(0, { kind: 'key', key, down: true });
+      return;
+    }
     held.add(e.code);
     sendAim();
     sendBow();
@@ -98,12 +115,17 @@ export function bindKeyboard(
     }
   };
   const up = (e: KeyboardEvent): void => {
+    if (heldThere.delete(e.code)) return onInput(0, { kind: 'key', key: TABLE_KEYS[e.code]!, down: false });
     held.delete(e.code);
     sendAim();
     sendBow();
     sendHold();
   };
   const blur = (): void => {
+    // Nor was the trigger let go of, or pulled, on purpose.
+    if ([...heldThere].some((code) => TABLE_KEYS[code] === 'act')) onInput(0, { kind: 'key', key: 'back', down: true });
+    for (const code of heldThere) onInput(0, { kind: 'key', key: TABLE_KEYS[code]!, down: false });
+    heldThere.clear();
     // Nobody let go on purpose: the string is let down, not shot.
     for (const [slot, said] of bows) if (said.endsWith('true')) onInput(slot, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     held.clear();

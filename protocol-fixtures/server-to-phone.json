@@ -404,6 +404,161 @@
         "quality": "weak",
         "kind": "splash"
       }
+    },
+    {
+      "name": "state of a table, choose",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "choose",
+          "lamps": [
+            [
+              3,
+              3
+            ],
+            [
+              2,
+              3
+            ]
+          ],
+          "items": [
+            {
+              "id": 1,
+              "kind": "saw"
+            },
+            {
+              "id": 4,
+              "kind": "saw",
+              "no": "sawn_already"
+            }
+          ],
+          "aims": [
+            2,
+            0
+          ],
+          "say": {
+            "key": "yourTurn"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, move",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "move",
+          "lamps": [
+            [
+              1,
+              3
+            ],
+            [
+              2,
+              3
+            ]
+          ],
+          "items": [],
+          "aims": [],
+          "move": {
+            "job": "saw",
+            "k": 0.45,
+            "touch": true,
+            "back": true
+          },
+          "say": {
+            "key": "do_saw"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, watch",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "watch",
+          "lamps": [
+            [
+              1,
+              3
+            ],
+            [
+              2,
+              3
+            ]
+          ],
+          "items": [],
+          "aims": [],
+          "say": {
+            "key": "hisTurn",
+            "parts": {
+              "n": 3,
+              "i": "saw"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "hit beat",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "beat"
+      }
+    },
+    {
+      "name": "hit click",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "click"
+      }
+    },
+    {
+      "name": "hit bang",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "bang"
+      }
+    },
+    {
+      "name": "hit tick",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "tick"
+      }
     }
   ],
   "invalid": [

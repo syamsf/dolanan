@@ -31,7 +31,7 @@ export class MatchSession {
   private held = false;
 
   /** `names`: the human player in each slot. */
-  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
+  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
     this.match = game.createMatch(cfg);
     this.slots = slotsOf(cfg);
     // In solo 2v2 the phone in slot 0 also plays slot 1: it leaves, returns and is asked to serve for both.
@@ -190,10 +190,11 @@ export class MatchSession {
     const sword: SwordTurn = mine !== null && this.isHuman(mine) ? 'fight' : 'watch';
     const prompt = !serve || this.game.throws || this.game.bow ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';
     const up = each ? v.players.find((p) => p.owner)?.slot : undefined;
+    const table = this.game.table && !wait && mine !== null && this.isHuman(mine) ? v.phones?.get(mine) : undefined;
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;
     else if (mine === null) banner = 'Watching';
-    else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${each ? 'turn' : this.game.sword ? 'round' : 'serve'}`;
+    else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${each || this.game.table ? 'turn' : this.game.sword ? 'round' : 'serve'}`;
     else if (up !== undefined && up !== mine && this.isHuman(up)) banner = `${this.names.get(up)}\u2019s turn`;
     else if (v.unaimed?.includes(mine)) banner = 'Point your sword at the other one';
     return {
@@ -204,6 +205,7 @@ export class MatchSession {
       ...(this.game.throws ? { lane } : {}),
       ...(this.game.bow ? { bow } : {}),
       ...(this.game.sword ? { sword } : {}),
+      ...(table ? { table } : {}),
       ...(this.game.dropShot && !wait && mine !== null && this.isHuman(mine) ? { drop: true } : {}),
     };
   }

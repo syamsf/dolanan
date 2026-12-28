@@ -8,7 +8,7 @@
 /** One picture and what it says. */
 export interface GuideStep { clip: ClipId; text: string }
 
-export type ClipId = 'still' | 'grip' | 'sides' | 'forehand' | 'overhead' | 'bowl' | 'bow' | 'sword';
+export type ClipId = 'still' | 'grip' | 'sides' | 'forehand' | 'overhead' | 'bowl' | 'bow' | 'sword' | 'saw' | 'pump';
 
 export const GUIDE_SIZE = { w: 220, h: 170 } as const;
 /** What the colour numbers stand for; whoever draws picks the colours. */
@@ -331,6 +331,64 @@ function sword(t: number): Prim[] {
   return pen.prims;
 }
 
+/** The phone is the handle of a saw: forward and back over a barrel, which it goes deeper into. */
+function saw(t: number): Prim[] {
+  const pen = new Pen(-72, 118, [66, 150]);
+  const deep = 0.035 * smooth(t / 0.8) * smooth((1 - t) / 0.1);
+  const h: Held = { hand: [0.12, 0.66 - deep, -0.2 + 0.09 * Math.cos(8 * Math.PI * t)], up: [0, -0.12, -1], face: [0, 1, -0.12] };
+  const { up } = axes(h);
+  const barrel: V = [0.12, 0.555, -0.62];
+  // The table, and the barrel on it, seen from its end.
+  pen.line(PAINT.ink, 4, [[0.12, 0.46, -0.42], [0.12, 0.46, -1.05]], 0.5);
+  pen.line(PAINT.ink, 4, [[0.12, 0.46, -0.95], [0.12, 0, -0.95]], 0.5);
+  pen.line(PAINT.ink, 6, [add(barrel, [0, -0.06, -0.06]), add(barrel, [0, -0.06, 0.06])], 0.5);
+  pen.dot(PAINT.ink, barrel, 0.055);
+  pen.dot(PAINT.screen, barrel, 0.032);
+  arm(pen, 'left', [-0.2, 0.6, -0.2]);
+  body(pen);
+  // Its blade, with teeth below.
+  const from = add(h.hand, up, PHONE.long - PHONE.grip);
+  const teeth: V[] = Array.from({ length: 17 }, (_, i) => add(add(from, up, 0.42 * (i / 16)), [0, i % 2 ? -0.055 : -0.03, 0]));
+  pen.shape(PAINT.ghost, [from, add(from, up, 0.42), ...teeth.reverse()], 0.8, 2);
+  // What falls from the cut.
+  for (const k of [0, 1, 2]) {
+    const u = (t * 4 + k / 3) % 1;
+    pen.dot(PAINT.hit, add(barrel, [0, -0.02 - 0.3 * u * u, 0.03 + (0.04 + 0.03 * k) * u]), 0.012, during(u, 0.02, 0.98, 0.15) * during(t, 0.03, 0.9));
+  }
+  arm(pen, 'right', h.hand);
+  phone(pen, h);
+  fist(pen, h.hand);
+  return pen.prims;
+}
+
+/** The phone is the grip under the barrel of the gun: back once, and forward again. The empty shell flies out when it is back. */
+function pump(t: number): Prim[] {
+  const pen = new Pen(-72, 118, [66, 150]);
+  const back = smooth((t - 0.2) / 0.2) * smooth((0.72 - t) / 0.2);
+  const h: Held = { hand: [0.06, 0.7, -0.32 + 0.17 * back], up: [0, 0, -1], face: [0, -1, 0] };
+  const y = 0.755;
+  arm(pen, 'left', [0, 0.72, -0.06]);
+  body(pen);
+  // The gun: its stock at the shoulder, the barrel to the front.
+  pen.shape(PAINT.ghost, [[0.1, 0.82, 0.02], [0.1, 0.7, 0.02], [0.1, y - 0.03, -0.14], [0.1, y + 0.03, -0.14]], 0.8, 3);
+  pen.line(PAINT.ghost, 8, [[0.1, y, -0.14], [0.1, y, -0.34]], 0.8);
+  pen.line(PAINT.ghost, 5, [[0.1, y + 0.012, -0.34], [0.1, y + 0.012, -0.98]], 0.8);
+  const u = clamp((t - 0.38) / 0.34);
+  const shell: V = [0.1, y + 0.05 + 0.75 * u - 1.35 * u * u, -0.24 + 0.2 * u];
+  const lean: V = [0, 0.035 * Math.cos(9 * u), -0.035 * Math.sin(9 * u) - 0.001];
+  pen.line(PAINT.hit, 6, [add(shell, lean, -1), add(shell, lean)], during(t, 0.37, 0.72, 0.04));
+  arm(pen, 'right', h.hand);
+  phone(pen, h);
+  fist(pen, h.hand);
+  // The way it goes now.
+  for (const [way, from, to] of [[1, 0.16, 0.42], [-1, 0.5, 0.76]] as const) {
+    const mid: V = [0.1, 0.5, -0.36];
+    pen.line(PAINT.hit, 4, [add(mid, [0, 0, -0.13 * way]), add(mid, [0, 0, 0.13 * way])], during(t, from, to));
+    pen.line(PAINT.hit, 4, [add(mid, [0, 0.045, 0.08 * way]), add(mid, [0, 0, 0.13 * way]), add(mid, [0, -0.045, 0.08 * way])], during(t, from, to));
+  }
+  return pen.prims;
+}
+
 export const CLIPS: Record<ClipId, Clip> = {
   still: { ms: 4400, best: 0.75, at: still },
   grip: { ms: 3000, best: 0.75, at: (t) => close(0.35 + 0.65 * during(t, 0.05, 0.98, 0.15), 0, during(t, 0.62, 0.88), t) },
@@ -340,6 +398,8 @@ export const CLIPS: Record<ClipId, Clip> = {
   bowl: { ms: 3000, best: 0.62, at: bowl },
   bow: { ms: 3600, best: 0.55, at: bow },
   sword: { ms: 3200, best: 0.1, at: sword },
+  saw: { ms: 3200, best: 0.375, at: saw },
+  pump: { ms: 2600, best: 0.44, at: pump },
 };
 
 /** The ones the phone app shows, and how many pictures it gets of each; it fills in between them. */

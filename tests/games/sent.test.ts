@@ -6,16 +6,17 @@ import { course } from '../../src/games/archery/course.ts';
 import { archeryRules } from '../../src/games/archery/index.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { bowlingRules } from '../../src/games/bowling/index.ts';
+import { shellRules } from '../../src/games/shell/index.ts';
 import { swordRules } from '../../src/games/sword/index.ts';
 import type { SwordView } from '../../src/games/sword/match.ts';
 import type { ArcheryView } from '../../src/games/archery/match.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 
-const GAMES: GameRules[] = [tennisRules, badmintonRules, bowlingRules, archeryRules, swordRules];
+const GAMES: GameRules[] = [tennisRules, badmintonRules, bowlingRules, archeryRules, swordRules, shellRules];
 
 /** A match of computers, a moment every 1/30 s. */
 function moments(game: GameRules, sec: number): { views: GameView[]; events: GameEvent[] } {
-  const cfg: GameConfig = { mode: 'doubles', length: game.lengths[0]!.value, controllers: {}, difficulty: 'hard', seed: 3 };
+  const cfg: GameConfig = { mode: 'doubles', length: game.lengths[0]?.value ?? game.defaultLength, controllers: {}, difficulty: 'hard', seed: 3 };
   const m = game.createMatch(cfg);
   const views = [m.view];
   const events: GameEvent[] = [];
@@ -35,7 +36,7 @@ function numbers(v: unknown, at = '', out = new Map<string, number>()): Map<stri
   return out;
 }
 /** Places, turns and times: what may be anything in between. */
-const FLOWS = /^\/ball\/|\/(pos|turn|way|centre|aim|t|clock|wind|coming|inSec|swinging|stumble|throwing|pull|hit)(\/|$)/;
+const FLOWS = /^\/ball\/|\/(pos|turn|way|centre|aim|t|clock|wind|coming|inSec|swinging|stumble|throwing|pull|hit|k|along|trigger)(\/|$)/;
 
 beforeAll(async () => { for (const g of GAMES) await g.load?.(); });
 

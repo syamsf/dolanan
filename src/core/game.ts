@@ -1,4 +1,4 @@
-import type { BallKind, HitKind, SwordKind, TableKind, TableState } from '../shared/protocol.ts';
+import type { BallKind, Blade, HitKind, SwordKind, TableKind, TableState } from '../shared/protocol.ts';
 import type { Lane } from './aim.ts';
 import type { View } from './follow.ts';
 import type { Object3D } from 'three';
@@ -327,6 +327,12 @@ export interface Game {
   bow?: true;
   /** Fought with a sword (SwordInput). */
   sword?: true;
+  /** Played at a table: things are chosen on the phone and moved with it (TableInput). `hand`: reads one phone. */
+  table?: { hand(): { feed(m: Blade, job: string | null): number | null } };
+  /** No crowd to be heard. */
+  quiet?: true;
+  /** Only its first part is there: for one player, at one level, without an end. */
+  trial?: true;
   /** One against one only. */
   two?: true;
   /** Everyone plays for themselves, not in two teams. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameConfig, GameMatch, GameRules } from '../../src/core/game.ts';
 import { archeryRules } from '../../src/games/archery/index.ts';
+import { shellRules } from '../../src/games/shell/index.ts';
 import { swordRules } from '../../src/games/sword/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import type { MatchView } from '../../src/games/tennis/match.ts';
@@ -292,5 +293,31 @@ describe('a sport with a sword', () => {
     s.hold(false);
     run(s, 0, 5);
     expect(s.view).toMatchObject({ paused: false, phase: 'fight' });
+  });
+});
+
+describe('a game at a table', () => {
+  const sit = (): MatchSession => new MatchSession(shellRules, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 3 }, { 0: 'Ann' });
+  it('shows each phone what the match has for it, and nothing on the bench', () => {
+    const s = sit();
+    expect(s.phoneState(0).table).toEqual(s.view.phones!.get(0));
+    expect(s.phoneState(0)).toMatchObject({ prompt: null, table: { do: 'watch', lamps: [[3, 3], [3, 3]] } });
+    expect(s.phoneState(null).table).toBeUndefined();
+    expect(solo().phoneState(0).table).toBeUndefined();
+    run(s, 0, 14);
+    expect(s.phoneState(0).table).toMatchObject({ do: 'choose', aims: [2, 0] });
+  });
+  it('shows nothing of it while it waits for someone, nor once the computer plays for them', () => {
+    const s = sit();
+    s.left(0);
+    s.step(DT);
+    expect(s.phoneState(0)).toMatchObject({ screen: 'paused' });
+    expect(s.phoneState(0).table).toBeUndefined();
+    run(s, 0, 11);
+    expect(s.isHuman(0)).toBe(false);
+    s.joined(0, 'Ann');
+    expect(s.phoneState(0).banner).toBe('You\u2019re back in at the next turn');
+    run(s, 11_000, 0.1);
+    expect(s.phoneState(0).table).toBeDefined(); // the shells still lie on the table: nothing to wait for
   });
 });

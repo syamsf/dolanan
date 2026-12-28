@@ -120,6 +120,8 @@ export interface LobbyModel {
   each: boolean;
   /** One against one only. */
   two: boolean;
+  /** Only its first part is there: neither the mode nor the computer's level is to be chosen. */
+  trial?: true;
   /** When the picture is seen does not matter for how it is played. */
   untimed: boolean;
   /** Each player's colour, by slot, where they do not have their team's. */
@@ -345,7 +347,8 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     }
     specialSlot.hidden = !m.special || m.mode === 'calibrate';
     if (m.special) specialSeg?.set(m.special.chosen);
-    ai.node.hidden = m.mode === 'calibrate' || m.mode === 'friends'; // no AI plays there
+    ai.node.hidden = m.trial === true || m.mode === 'calibrate' || m.mode === 'friends'; // no AI plays there
+    mode.node.hidden = m.trial === true;
     bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
     mode.show('calibrate', m.calibrate);
     mode.show('solo2', m.pair);

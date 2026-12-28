@@ -77,9 +77,16 @@ export type PhoneMsg =
   | { type: 'blade'; t: number; q: [number, number, number, number]; step: number; g: number[] }
   /** no need to see the computer's turn */
   | { type: 'skip' }
+  /** at a table: something was chosen, such as 'item:3', 'at:2' or 'use' (TableInput in src/core/game.ts) */
+  | { type: 'choose'; what: string }
+  /** ... and a finger moves what the phone should: from -1, back, to 1, forward */
+  | { type: 'slide'; t: number; x: number }
   /** how the match felt, asked by `state.ask` */
   | { type: 'felt'; felt: Felt }
   | { type: 'pong'; id: number; h0: number; p: number };
+
+/** What a phone that is moved about says of itself. */
+export type Blade = Pick<Extract<PhoneMsg, { type: 'blade' }>, 't' | 'q' | 'step' | 'g'>;
 
 // host -> phone (wrapped in toPhone, delivered unwrapped)
 export type HostToPhone =
@@ -99,6 +106,8 @@ export type HostToPhone =
       bow?: BowTurn;
       /** a sport with a sword: what this phone is for now */
       sword?: SwordTurn;
+      /** a game at a table: what this phone shows now */
+      table?: TableState;
       /** show the drop-shot button */
       drop?: true;
       /** on the results: ask how hard the match felt */
@@ -189,10 +198,15 @@ const SIDES: readonly string[] = ['fore', 'back', 'auto'];
 const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
-const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten', 'cut', 'struck', 'block', 'blocked', 'splash'];
+const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten', 'cut', 'struck', 'block', 'blocked', 'splash', 'beat', 'click', 'bang', 'tick'];
 const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
 const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
 const SWORD_TURNS: readonly unknown[] = ['fight', 'watch'];
+const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch'];
+/** Things on a phone at a table, and players there. */
+const MAX_ITEMS = 20;
+const MAX_SEATS = 4;
+const CHOICE = /^[a-z]{1,8}(:\d{1,6})?$/;
 /** An arm is not faster than this, deg/s. */
 const MAX_DPS = 3000;
 /** Two seconds of a trace, every 10 ms. */
@@ -249,6 +263,22 @@ function parseDbg(v: unknown): SwingDbg | null {
   return out;
 }
 
+const obj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** At most `most` of them, each of them right. */
+const list = (v: unknown, most: number, right: (x: unknown) => boolean): boolean => Array.isArray(v) && v.length <= most && v.every(right);
+const parts = (v: unknown): boolean => v === undefined || (obj(v) && Object.values(v).every((x) => str(x) || num(x)));
+
+/** All of it or nothing: a phone cannot show half a table. */
+function isTable(v: unknown): v is TableState {
+  if (!obj(v) || !TABLE_DOES.includes(v.do)) return false;
+  const { lamps, items, aims, move, say } = v;
+  return list(lamps, MAX_SEATS, (x) => nums(x) && x.length === 2)
+    && list(items, MAX_ITEMS, (x) => obj(x) && num(x.id) && str(x.kind) && (x.no === undefined || str(x.no)))
+    && list(aims, MAX_SEATS, num)
+    && (move === undefined || (obj(move) && str(move.job) && part(move.k) && typeof move.touch === 'boolean' && typeof move.back === 'boolean'))
+    && (say === undefined || (obj(say) && str(say.key) && parts(say.parts)));
+}
+
 function hostToPhone(v: unknown): HostToPhone | null {
   if (v === null || typeof v !== 'object') return null;
   const m = v as Obj;
@@ -269,6 +299,7 @@ function hostToPhone(v: unknown): HostToPhone | null {
         ...(LANE_TURNS.includes(m.lane) ? { lane: m.lane as LaneTurn } : {}),
         ...(BOW_TURNS.includes(m.bow) ? { bow: m.bow as BowTurn } : {}),
         ...(SWORD_TURNS.includes(m.sword) ? { sword: m.sword as SwordTurn } : {}),
+        ...(isTable(m.table) ? { table: m.table } : {}),
         ...(m.drop === true ? { drop: true } : {}),
         ...(m.ask === true ? { ask: true } : {}),
       };
@@ -277,7 +308,7 @@ function hostToPhone(v: unknown): HostToPhone | null {
         ? {
           type: 'hit', quality: m.quality as 'perfect' | 'good' | 'weak',
           // Lenient: an unknown kind is dropped, the hit still buzzes.
-          ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind | BallKind | SwordKind } : {}),
+          ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind | BallKind | SwordKind | TableKind } : {}),
         }
         : null;
     case 'ping':
@@ -371,6 +402,10 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
       return { type: 'blade', t: m.t, q: m.q, step: m.step, g: m.g };
     case 'skip':
       return { type: 'skip' };
+    case 'choose':
+      return str(m.what) && CHOICE.test(m.what) ? { type: 'choose', what: m.what } : null;
+    case 'slide':
+      return num(m.t) && num(m.x) && Math.abs(m.x) <= 1 ? { type: 'slide', t: m.t, x: m.x } : null;
     case 'felt':
       return (FELT as readonly unknown[]).includes(m.felt) ? { type: 'felt', felt: m.felt as Felt } : null;
     case 'pong':

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerInput } from '../../src/core/game.ts';
 import { bindKeyboard } from '../../src/core/keyboard.ts';
+import { ShellMatch } from '../../src/games/shell/match.ts';
 
 let sent: [number, PlayerInput][] = [];
 let unbind = (): void => {};
@@ -148,4 +149,57 @@ describe('a sword from the keyboard', () => {
 it('knows nothing of swords in the other sports', () => {
   for (const code of ['ArrowUp', 'KeyS', 'Space']) key('keydown', code);
   expect(sent.map(([, i]) => i.kind)).toEqual(['swing']);
+});
+
+describe('a table from the keyboard', () => {
+  let at: [number, PlayerInput][] = [];
+  let on = true;
+  beforeEach(() => {
+    unbind();
+    at = [];
+    on = true;
+    unbind = bindKeyboard((slot, i) => at.push([slot, i]), () => {}, () => false, () => false, () => on);
+  });
+  const said = (k: string, down: boolean): [number, PlayerInput] => [0, { kind: 'key', key: k, down } as PlayerInput];
+
+  it.each([['ArrowLeft', 'left'], ['ArrowUp', 'left'], ['ArrowRight', 'right'], ['ArrowDown', 'right'], ['Tab', 'right'], ['Space', 'act'], ['Enter', 'act'], ['Backspace', 'back']])('%s is %s, down once and up, and nothing else', (code, k) => {
+    key('keydown', code);
+    key('keydown', code, true);
+    key('keyup', code);
+    expect(at).toEqual([said(k, true), said(k, false)]);
+  });
+  it('has nothing for the other keys', () => {
+    for (const code of ['KeyS', 'KeyA', 'KeyZ', 'KeyD']) { key('keydown', code); key('keyup', code); }
+    expect(at).toEqual([]);
+  });
+  it('lets go without a shot when the page loses the keyboard', () => {
+    key('keydown', 'Space');
+    window.dispatchEvent(new Event('blur'));
+    expect(at).toEqual([said('act', true), said('back', true), said('act', false)]);
+    window.dispatchEvent(new Event('blur'));
+    expect(at).toHaveLength(3); // nothing was held any more
+  });
+  it('lets go of a key also when the match is over by then', () => {
+    key('keydown', 'Space');
+    on = false;
+    key('keyup', 'Space');
+    expect(at.at(-1)).toEqual(said('act', false));
+    key('keydown', 'Space');
+    expect(at.at(-1)![1]).toMatchObject({ kind: 'swing' });
+  });
+});
+
+it('keeps a held trigger from firing when the page loses the keyboard', () => {
+  const m = new ShellMatch({ mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 });
+  unbind();
+  unbind = bindKeyboard((slot, i) => m.input(slot, i), () => {}, () => false, () => false, () => true);
+  const run = (sec: number): void => { for (let i = 0; i < sec * 60; i++) m.step(1 / 60); };
+  while (m.view.phase !== 'turn') m.step(1 / 60);
+  key('keydown', 'ArrowLeft');
+  key('keyup', 'ArrowLeft');
+  key('keydown', 'Space');
+  run(0.4);
+  window.dispatchEvent(new Event('blur'));
+  run(3);
+  expect(m.view.phase).toBe('turn');
 });

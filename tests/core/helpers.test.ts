@@ -4,6 +4,7 @@ import {
   mayStart, modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
+import { shellRules } from '../../src/games/shell/index.ts';
 import { CalibrationRun, type Calibration } from '../../src/core/calibration.ts';
 
 describe('joinUrl', () => {
@@ -274,11 +275,31 @@ describe('an app too old to throw with', () => {
     expect(mayStart(lobby('c1', '1.8'), { two: true, sword: true }, null)).toEqual({ ok: true });
     expect(mayStart(lobby('kb-0'), { two: true, sword: true }, null)).toEqual({ ok: true });
   });
+  it('needs the newest for a table, and 1.10 is later than 1.9', () => {
+    const table = shellRules.table;
+    for (const app of ['1.8', '1.9', '1.9.9']) expect(mayStart(lobby('c1', app), { table }, null), app).toEqual({ ok: false, reason: 'Ann needs the new app (1.10 or later) for this one' });
+    for (const app of ['1.10', '1.11', '2.0']) expect(mayStart(lobby('c1', app), { table }, null), app).toEqual({ ok: true });
+    expect(mayStart(lobby('kb-0'), { table }, null)).toEqual({ ok: true });
+  });
   it('is asked about again when the phone comes back with a newer one', () => {
     const l = lobby('c1', '1.3');
     l.join('c1', 'Ann', '1.4');
     l.setReady('c1', true);
     expect(mayStart(l, { throws: true }, null)).toEqual({ ok: true });
+  });
+});
+
+describe('a game of which only the first part is there', () => {
+  it('is always for one player', () => {
+    for (const mode of ['solo', 'solo2', 'versus', 'doubles', 'friends', 'calibrate'] as const) expect(modeForGame(mode, true, true, false, false, true), mode).toBe('solo');
+  });
+  it('says so to the second one', () => {
+    const l = new Lobby();
+    for (const n of ['Ann', 'Ben']) { l.join(n, n, '1.10'); l.setReady(n, true); }
+    expect(mayStart(l, shellRules, null)).toEqual({ ok: false, reason: 'Last Shell is for one player for now' });
+    l.leave('Ben');
+    l.remove('Ben');
+    expect(mayStart(l, shellRules, null)).toEqual({ ok: true });
   });
 });
 

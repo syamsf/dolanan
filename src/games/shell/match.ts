@@ -1,4 +1,4 @@
-import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput } from '../../core/game.ts';
+import type { GameConfig, GameEvent, GameMatch, GameView, PlayerInput } from '../../core/game.ts';
 import type { Say } from '../../core/lang.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { teamOf } from '../../core/tally.ts';
@@ -69,6 +69,8 @@ export function pushes(n: number): { from: number; sec: number }[] {
 /** So far through its push a shell clicks in. */
 export const IN = 0.62;
 
+/** For now there are only these two, whatever `cfg` says. */
+const SLOTS = [0, 2] as const;
 const STEP = 1 / 120;
 /** The hand takes hold of a thing first, and puts it away afterwards, s; the computer takes a little longer. */
 const READY: Record<Job, number> = { saw: 0.45, pump: 0.42 };
@@ -144,9 +146,8 @@ export class ShellMatch implements GameMatch {
   private paused = false;
 
   constructor(cfg: GameConfig, private readonly own: OwnShells = {}) {
-    const slots = slotsOf(cfg);
-    this.table = newTable(slots);
-    this.humans = new Set(slots.filter((s) => cfg.controllers[s] === 'human'));
+    this.table = newTable(SLOTS);
+    this.humans = new Set<number>(SLOTS.filter((s) => cfg.controllers[s] === 'human'));
     this.show = this.humans.size === 0;
     this.rngs = { load: createRng(cfg.seed), shown: createRng(cfg.seed ^ 0x5bd1e995), toss: createRng(cfg.seed ^ 0x2c1b3c6d) };
     this.newLoad();
@@ -527,7 +528,8 @@ export class ShellMatch implements GameMatch {
       this.fx('stroke', { by, job, k, speed });
       this.buzz(by, 'tick');
     }
-    if (what !== 'done' || job !== 'saw') return;
+    if (what !== 'done') return;
+    if (job === 'pump') return this.fx('shut', { by, alone: w.auto !== null });
     sawOff(this.table, by, w.id!);
     this.short = true;
     this.say = this.tell('sawn');

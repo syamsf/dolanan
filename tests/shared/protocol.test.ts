@@ -145,3 +145,29 @@ it('takes a sword only as a phone can hold it', () => {
   for (const q of [[1e200, 0, 0, 0], [0, 0, 0, 0], [2, 0, 0, 0], [1, 0, 0]]) expect(blade({ q }), `${q}`).toBeNull();
   for (const g of [[1e9, 0, 0, 0, 0, 0], [], [0, 0, 0], Array(66).fill(0)]) expect(blade({ g }), `${g}`).toBeNull();
 });
+
+describe('the state of a table', () => {
+  const state = (table: unknown): unknown => {
+    const m = parseHostMsg(JSON.stringify({ type: 'toPhone', clientId: 'c1', msg: { type: 'state', screen: 'match', slot: 0, team: 0, score: '', prompt: null, banner: null, debug: false, table } }));
+    return m?.type === 'toPhone' && m.msg.type === 'state' ? m.msg : null;
+  };
+  const good = { do: 'choose', lamps: [[3, 3], [2, 3]], items: [{ id: 1, kind: 'saw' }], aims: [2, 0] };
+  it('is passed on', () => {
+    expect(state(good)).toMatchObject({ table: good });
+  });
+  it.each([
+    ['something else to do', { ...good, do: 'dance' }],
+    ['too many items', { ...good, items: Array.from({ length: 21 }, (_, id) => ({ id, kind: 'saw' })) }],
+    ['too many players', { ...good, lamps: Array(5).fill([1, 1]) }],
+    ['too many aims', { ...good, aims: [0, 1, 2, 3, 4] }],
+    ['an item without a kind', { ...good, items: [{ id: 1 }] }],
+    ['a lamp that is no number', { ...good, lamps: [['3', 3]] }],
+    ['a movement without its job', { ...good, move: { k: 0.5, touch: false, back: true } }],
+    ['a sentence without its key', { ...good, say: { parts: {} } }],
+    ['nothing in it', null],
+  ])('is dropped with %s, and the state stays', (_, table) => {
+    const s = state(table);
+    expect(s).toMatchObject({ type: 'state', screen: 'match' });
+    expect(s).not.toHaveProperty('table');
+  });
+});

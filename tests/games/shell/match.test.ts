@@ -189,6 +189,7 @@ describe('the pump', () => {
     expect(sec).toBeGreaterThan(3);
     expect(sec).toBeLessThan(4);
     expect(fx(all, 'open')).toHaveLength(1);
+    expect(fx(all, 'shut')).toEqual([{ by: 0, alone: true }]);
   });
   it('follows the hand', () => {
     const m = mine([B, L, L, B, B]);
@@ -201,7 +202,7 @@ describe('the pump', () => {
     expect(fx(all, 'open')).toMatchObject([{ by: 0, kind: 'blank' }]);
     expect(phase('pump')(see(m))).toBe(true);
     m.input(0, { kind: 'reach', along: 0 });
-    run(m, 0.5);
+    expect(fx(run(m, 0.5), 'shut')).toEqual([{ by: 0, alone: false }]);
     expect(phase('pump')(see(m))).toBe(false);
   });
   it('is finished for a hand that stopped at its back', () => {
@@ -360,7 +361,7 @@ describe('it goes on', () => {
       points = v.points;
     }
     expect(loads.size).toBeGreaterThan(8);
-    expect([...kinds].sort()).toEqual(['heart', 'in', 'lamp', 'open', 'pick', 'sawn', 'shot', 'step', 'stroke', 'total']);
+    expect([...kinds].sort()).toEqual(['heart', 'in', 'lamp', 'open', 'pick', 'sawn', 'shot', 'shut', 'step', 'stroke', 'total']);
   }, 30_000);
   it('standing still while it is paused', () => {
     const m = mine([L, B, L, B, B]);
