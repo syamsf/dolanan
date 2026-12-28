@@ -55,7 +55,7 @@ const LOOKS: Record<Shot, Look> = {
   tied: { ...SEATED, look: [0, 0.88, 0.1], fov: 62 },
   stall: SEATED, // where that is, the stall says
   // All of the cloth, from beside him.
-  tale: { at: [-0.8, 1.62, -0.62], look: [-0.6, 1.42, -3], fov: 60 },
+  tale: { at: [-0.8, 1.62, -0.62], look: [-0.6, 1.0, -3], fov: 62 },
   hands: { at: [0, 1.5, SEAT - 0.17], look: [0, 0.74, 0.3], fov: 47 },
   cloth: { at: [-0.42, 1.68, -0.72], look: [-0.05, 1.7, -3], fov: 42 },
   mask: { at: [0.05, 1.42, 0.2], look: [0, 1.24, -0.95], fov: 44 },

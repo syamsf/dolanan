@@ -10,6 +10,7 @@ import { FirstTimes, type Kept } from './first.ts';
 import type { ShellView } from './match.ts';
 import type { OwnDoes } from './visit.ts';
 import { breaks } from './dares.ts';
+import { DAWN } from './run.ts';
 import { countsAs, type Special, type Told } from './rules.ts';
 import { countAt } from './score.ts';
 import { FLIES } from './sound.ts';
@@ -85,15 +86,16 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
   const [round, potName, potSum] = [part('round'), part('pot-name', [], 'span'), part('pot-sum', [], 'b')];
   const pot = part('pot', [potName, potSum]);
   const odds = part('odds');
-  const [maskName, maskRule] = [part('mask-name', [], 'b'), part('mask-rule', [], 'span')];
-  const [mask, clock, dared] = [part('mask', [maskName, maskRule]), part('clock'), part('dared')];
+  // Two of them in some nights.
+  const rules = [0, 1].map(() => ({ name: part('mask-name', [], 'b'), rule: part('mask-rule', [], 'span') }));
+  const [mask, clock, dared] = [part('mask', rules.map(({ name, rule }) => el('div', '', '', [name, rule]))), part('clock'), part('dared')];
   const [own, pouch, options, menu] = [part('own'), part('pouch'), part('options'), part('menu')];
-  const whose = [0, 1].map(() => ({ name: part('name', [], 'span'), lamps: part('lamps', [], 'span'), dark: part('dark', [], 'span') }));
+  const whose = [0, 1].map(() => ({ name: part('name', [], 'span'), lamps: part('lamps', [], 'span'), dark: part('dark', [], 'span'), wants: part('wants', [], 'span') }));
   const [shapes, told] = [part('shapes', [], 'span'), part('told', [], 'span')];
   const [rest, known] = [part('rest'), part('known')];
   const [written, echo] = [part('written'), part('echo')];
   const load = part('load', [part('row', [shapes, told]), rest, known, written, echo]);
-  const side = part('side', [...whose.map(({ name, lamps, dark }) => part('who', [name, dark, lamps])), load]);
+  const side = part('side', [...whose.map(({ name, lamps, dark, wants }) => part('who', [wants, name, dark, lamps])), load]);
   const call = part('call');
   const [chipName, chipAdds] = [part('chip-name', [], 'span'), part('chip-adds', [], 'b')];
   const chip = part('chip', [chipName, chipAdds]);
@@ -114,7 +116,11 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     draw();
   });
   const corner = part('corner', [esc, other.root]);
-  const root = part('board', [part('match', [round, pot, odds, dared]), mask, waits, clock, side, firsts, part('below', [clip, note]), call, count, focus, options, pouch, own, corner]);
+  const [line, far, goes] = [part('line'), part('far', [], 'span'), part('goes')];
+  const tale = part('tale', [line, part('steps', [far, goes])]);
+  /** All that belongs to the table: the story has the screen for itself. */
+  const table = part('table', [part('match', [round, pot, odds, dared]), mask, waits, clock, side, firsts, part('below', [clip, note]), call, count, focus, options, pouch, own]);
+  const root = part('board', [table, tale, corner]);
   let lang = chosen();
   const first = new FirstTimes(seen);
 
@@ -155,7 +161,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     const t = (say: Say | Key | null): string | null => (say === null ? null : tell(WORDS, typeof say === 'string' ? { key: say } : say, lang));
     const me = v.seats[0]!.slot;
 
-    write(round, t(v.night === null ? { key: 'roundCall', parts: { r: v.round } } : { key: 'nightCall', parts: { n: v.night, r: v.round } }));
+    write(round, t(v.night === null ? { key: 'roundCall', parts: { r: v.round } } : v.night === DAWN ? 'dawnCall' : { key: 'nightCall', parts: { n: v.night, r: v.round } }));
     write(potName, t('pot'));
     write(potSum, number(v.points, lang));
     jump(potSum, String(v.points));
@@ -163,11 +169,12 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     chips(odds, v.odds ? ([['atHim', v.odds.other], ['atMe', v.odds.self]] as const).map(([k, x]) => ({ text: `${t(k)!} ${x === null ? '\u2013' : `\u00d7${number(x, lang)}`}` })) : []);
     const holds = v.masks?.on === true;
     mask.hidden = !v.masks?.ids[0] || !(holds || stall || (v.phase.name === 'round' && v.round === 1));
-    if (v.masks?.ids[0]) {
-      const [id] = v.masks.ids;
-      write(maskName, t(holds ? id : { key: 'soon', parts: { m: id } }));
-      write(maskRule, t(`${id}_`));
-    }
+    rules.forEach(({ name, rule }, i) => {
+      const id = v.masks?.ids[i];
+      write(name, id ? t(holds || i > 0 ? id : { key: 'soon', parts: { m: id } }) : null);
+      write(rule, id ? t(`${id}_`) : null);
+    });
+    mask.classList.toggle('two', (v.masks?.ids.length ?? 0) > 1);
     const late = v.clock === null ? null : Math.ceil(v.clock);
     write(clock, late === null ? null : String(late));
     clock.classList.toggle('late', late !== null && late <= LATE);
@@ -187,7 +194,8 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       whose.forEach(({ lamps }, i) => lamps.replaceChildren(...Array.from({ length: v.seats[i]!.max }, (_, n) => el('i', n < v.seats[i]!.lamps ? 'lit' : ''))));
       shapes.replaceChildren(...(isFog(v.told) ? Array<'hidden'>(v.told.all).fill('hidden') : [...Array<string>((v.told as Told).live - gold).fill('live'), ...Array<string>(gold).fill('gold'), ...Array<string>((v.told as Told).blank).fill('blank')]).map((kind) => el('i', kind)), ...(special ? [el('i', special)] : []), ...v.more.map((kind) => el('i', `${kind} more`)));
     }
-    whose.forEach(({ name, dark }, i) => {
+    whose.forEach(({ name, dark, wants }, i) => {
+      write(wants, i === 1 && v.wants ? t({ key: 'wantsNow', parts: { i: v.wants } }) : null);
       write(name, t(i ? 'dalang' : 'you'));
       write(dark, v.seats[i]!.dark ? t('inDark') : null);
     });
@@ -282,7 +290,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       ...v.charms.map(({ id }, i) => ({ text: t(id)!, on: i === mine })),
       ...(keys ? [{ text: t('fresh')!, more: number(stall.fresh, lang), on: v.focus === 'fresh' }, { text: t('leave')!, on: v.focus === 'leave' }] : []),
     ]);
-    chips(options, yesNo && !offered ? yesNo.map((k, i) => ({ text: t(k)!, on: v.focus === (i ? 'no' : 'yes') })) : v.ask ? [{ text: t({ key: 'goHome', parts: { n: v.ask.points } })!, on: v.focus === 'home' }, { text: t('goOnNight')!, on: v.focus === 'on' }] : []);
+    chips(options, yesNo && !offered ? yesNo.map((k, i) => ({ text: t(k)!, on: v.focus === (i ? 'no' : 'yes') })) : v.ask ? [{ text: t({ key: 'goHome', parts: { n: v.ask.points } })!, on: v.focus === 'home' }, { text: t(v.ask.next === 'seat' ? 'takeSeat' : v.ask.next === 'dawn' ? 'goDawn' : 'goOnNight')!, on: v.focus === 'on' }] : []);
     if (d) {
       write(secs, d.left === undefined ? null : String(d.left));
       write(what, t(d.what));
@@ -299,6 +307,14 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       drawClip(clip, shows, reducedMotion() ? best : ((v.t * 1000) / ms) % 1);
     }
     write(note, t(v.say));
+    table.hidden = v.tale !== null;
+    tale.hidden = v.tale === null;
+    if (v.tale) {
+      write(line, t(v.tale.keys[v.tale.at]!));
+      write(far, v.tale.keys.length > 1 ? `${v.tale.at + 1}/${v.tale.keys.length}` : null);
+      jump(line, `${v.tale.moment} ${v.tale.at}`);
+    }
+    chips(goes, v.tale && keys ? [{ text: t({ key: 'space', parts: { w: t('nextLine')! } })! }, { text: t({ key: 'backspace', parts: { w: t('skipTale')! } })! }] : []);
     corner.hidden = v.phase.name === 'over'; // the end has a button of its own
     write(esc, t('esc'));
     other.show(lang, t('toLang')!);

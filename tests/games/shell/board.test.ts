@@ -836,3 +836,59 @@ describe('gold, own shells, dares and the bargain', () => {
     expect(lines()).toEqual([]);
   });
 });
+
+describe('the story, two masks and the dawn', () => {
+  const W = (k: keyof typeof WORDS, i: 0 | 1 = 0): string => WORDS[k][i];
+  const quick = (o: Parameters<typeof night>[0] = {}): ShellMatch => night({ lamps: 1, load: [['live', 'blank']], things: [[[], []]], story: 'heard', ...o });
+  const wins = (m: ShellMatch, of: (v: ShellView) => boolean): void => { until(m, turnOf(0)); choose(m, 'at:2'); until(m, of, 60); };
+  it.each([['en', 0], ['id', 1]] as const)('a line stands alone on the screen, with how far it is and how to go on, in %s', (lang, i) => {
+    const [b, m] = [start(lang), night({ story: 'all' })];
+    run(m, 0.5);
+    b.show(see(m), KEYS);
+    expect([b.read('line'), b.read('far'), b.read('goes')]).toEqual([W('s1', i), '1/4', `${i ? 'Spasi' : 'Space'}: ${W('nextLine', i)}${i ? 'Backspace' : 'Backspace'}: ${W('skipTale', i)}`]);
+    for (const other of ['pot', 'round', 'note', 'side', 'call', 'mask']) expect(b.read(other), other).toBeNull();
+    expect(b.button).toBeDefined();
+    choose(m, 'next');
+    b.show(see(m), PHONE);
+    expect([b.read('line'), b.read('far'), b.read('goes')]).toEqual([W('s2', i), '2/4', null]);
+    until(m, phase('round'), 60);
+    b.show(see(m), PHONE);
+    expect([b.read('line'), b.read('pot') === null, b.read('note')]).toEqual([null, false, tell(WORDS, see(m).say, lang)]);
+  });
+  it('both masks with both rules, before and while he wears them', () => {
+    const [b, m] = [start(), quick({ run: { night: 6, masks: ['fog', 'haste'] } })];
+    b.show(see(m));
+    expect(b.read('mask')).toBe(`In round 3: Fog${W('fog_')}Haste${W('haste_')}`);
+    expect(b.root.all('shell-mask')[0]!.className).toContain('two');
+    const n = quick({ run: { night: 6, round: 3, masks: ['fog', 'haste'] } });
+    until(n, turnOf(0));
+    b.show(see(n));
+    expect(b.read('mask')).toBe(`Fog${W('fog_')}Haste${W('haste_')}`);
+    const one = quick({ run: { night: 2, round: 3, masks: ['wind'] } });
+    until(one, turnOf(0));
+    b.show(see(one));
+    expect([b.read('mask'), b.root.all('shell-mask')[0]!.className.includes('two')]).toEqual([`Wind${W('wind_')}`, false]);
+  });
+  it('what he goes for stands beside his name while its night lasts', () => {
+    const [b, m] = [start(), quick({ run: { night: 4, masks: ['wind'], wants: 'saw' } })];
+    until(m, turnOf(0));
+    b.show(see(m));
+    const [mine, his] = b.root.all('shell-wants') as [Box, Box];
+    expect([mine.hidden, his.hidden, his.textContent]).toEqual([true, false, 'after: Saw']);
+    const n = quick({ run: { night: 6 } });
+    until(n, turnOf(0));
+    b.show(see(n));
+    expect(his.hidden).toBe(true);
+  });
+  it('the three questions after a night, and the dawn by its name', () => {
+    for (const [n, label] of [[2, 'goOnNight'], [7, 'goDawn'], [8, 'takeSeat']] as const) {
+      const [b, m] = [start(), quick({ run: { night: n, round: n === 8 ? 1 : 3, masks: n === 8 ? [] : n === 7 ? ['wind', 'thunder'] : ['wind'] } })];
+      until(m, turnOf(0));
+      b.show(see(m));
+      expect(b.read('round')).toBe(n === 8 ? 'Dawn' : `Night ${n}, round 3`);
+      wins(m, phase('ask'));
+      b.show(see(m));
+      expect(b.root.all('shell-options')[0]!.children.map((x) => x.textContent)).toEqual([tell(WORDS, { key: 'goHome', parts: { n: see(m).points } }, 'en'), W(label)]);
+    }
+  });
+});
