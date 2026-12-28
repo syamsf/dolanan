@@ -33,11 +33,11 @@ export class TableLog {
     now.moves.push([to(1)(t - now.from), ...q.map(to(4)), ...g.map(to(0))]);
   }
 
-  done(phoneId: string, job: string, how: How): void {
+  /** What that phone was doing is over. */
+  done(phoneId: string, how: How): void {
     const made = this.making.get(phoneId);
-    this.making.delete(phoneId);
-    if (made?.job !== job) return;
-    this.waiting = [...this.waiting, { phoneId, data: { kind: 'table', job, how, step: made.step, moves: made.moves } }].slice(-WAIT);
+    if (!made || !this.making.delete(phoneId)) return;
+    this.waiting = [...this.waiting, { phoneId, data: { kind: 'table', job: made.job, how, step: made.step, moves: made.moves } }].slice(-WAIT);
   }
 
   /** What is to be sent now, if anything. */
@@ -51,6 +51,10 @@ export class TableLog {
 
 interface Hand { feed(m: Blade, job: string | null): number | null }
 type Moved = Extract<PhoneMsg, { type: 'blade' | 'slide' }>;
+
+/** After these another movement begins, or none; and after these it had not come to its end: put back, or a flame that went out. */
+const ENDS: ReadonlySet<string> = new Set(['use', 'take', 'light', 'blown', 'back', 'shut']);
+const UNDONE: ReadonlySet<string> = new Set(['back', 'blown']);
 
 /** The phones at a table: where the hand of each one is. */
 export class TablePhones {
@@ -81,10 +85,9 @@ export class TablePhones {
   happened(phoneId: string, slot: number, e: GameEvent): void {
     if (e.type !== 'fx') return;
     const { by, alone } = (e.data ?? {}) as { by?: number; alone?: boolean };
-    const job = e.name === 'sawn' || e.name === 'back' ? 'saw' : e.name === 'shut' ? 'pump' : null;
-    if (job === null || by !== slot) return;
+    if (!ENDS.has(e.name) || by !== slot) return;
     const touched = this.fingers.delete(phoneId);
-    this.log.done(phoneId, job, e.name === 'back' ? 'back' : touched ? 'touch' : alone ? 'alone' : 'moved');
+    this.log.done(phoneId, UNDONE.has(e.name) ? 'back' : touched ? 'touch' : alone ? 'alone' : 'moved');
   }
 
   /** It joins anew, or another match begins. */

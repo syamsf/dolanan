@@ -32,7 +32,7 @@ const LOOK = { up: 0.45, sec: 0.8, less: 1.5 };
 /** The glass runs above this, and is empty in so long when fully tipped, s. */
 const DRINK = { tip: 0.3, sec: 1.3, sips: 6 };
 /** A match takes fire at this speed after so much of a stroke. The flame takes `carry` s to the lamp; it goes out at this speed, and lights the wick below `low` in so long. */
-const STRIKE = { speed: 4.5, way: 0.55 };
+const STRIKE = { speed: 3.5, way: 0.45 };
 const FLAME = { carry: 0.35, speed: 6.5, low: -0.42, sec: 0.75, less: 2, from: 0.3 };
 /** Down at this speed for so far, twice, and up again by so much in between. */
 const SNAP = { speed: 3, way: 0.5, up: 0.35, times: 2 };

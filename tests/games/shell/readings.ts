@@ -37,3 +37,16 @@ export function sway(o: { hz: number; metres: number; sec: number; q?: Quat; off
     return { push: a * Math.cos(off), side: a * Math.sin(off), ...(o.q ? { q: o.q } : {}) };
   });
 }
+
+const times = ([a, b, c, d]: Quat, [e, f, g, h]: Quat): Quat => [a * e - b * f - c * g - d * h, a * f + b * e + c * h - d * g, a * g - b * h + c * e + d * f, a * h + b * g - c * f + d * e];
+/** A phone that is turned: how far its top end points `up`, and how far it is rolled about its long side, deg, at `t` s; `heading`: which way the player faces. Its readings tremble and drift as real ones do. */
+export function tilting(o: { sec: number; up?: (t: number) => number; roll?: (t: number) => number; heading?: number; push?: (t: number) => number }): Blade[] {
+  const [up, roll] = [o.up ?? (() => 0), o.roll ?? (() => 0)];
+  return messages(o.sec, (t) => {
+    const shiver = 0.6 * Math.sin(t * 41) + 0.4 * Math.sin(t * 67 + 1);
+    const q = times(turned((o.heading ?? 0) + 0.3 * t, 'z'), times(turned(up(t) + shiver, 'x'), turned(roll(t) + shiver, 'y')));
+    return { push: (o.push?.(t) ?? 0) + 0.12 * shiver, side: 0.1 * shiver, q };
+  });
+}
+/** From `a` to `b` between `from` and `to` s, gently. */
+export const ease = (t: number, from: number, to: number, a: number, b: number): number => a + (b - a) * (0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, (t - from) / (to - from)))));
