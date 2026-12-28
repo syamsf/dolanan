@@ -1,20 +1,119 @@
 import { describe, expect, it } from 'vitest';
-import { decide } from '../../../src/games/shell/dealer.ts';
+import { createRng } from '../../../src/core/rng.ts';
+import { decide, LEVELS, odds, sightOf, type Act, type Level, type Way } from '../../../src/games/shell/dealer.ts';
+import { Memory } from '../../../src/games/shell/mind.ts';
+import { ITEMS, newTable, shuffle, type ItemKind, type Seat, type ShellKind, type Table } from '../../../src/games/shell/rules.ts';
 import { make, phase, run, see, turnOf, until } from './play.ts';
+import { CLEVER } from './pretend.ts';
+
+const L: ShellKind = 'live';
+const B: ShellKind = 'blank';
+interface At { shells: ShellKind[]; his?: ItemKind[]; mine?: ItemKind[]; him?: Partial<Seat>; me?: Partial<Seat>; sees?: number[]; sawn?: boolean }
+/** Dalang, in slot 2, has `his` things. */
+function at(o: At): { t: Table; memory: Memory } {
+  const t = newTable([0, 2], 3);
+  let id = 0;
+  t.shells = o.shells.map((kind) => ({ id: ++id, kind, turned: false }));
+  t.told = { live: o.shells.filter((k) => k === L).length, blank: o.shells.filter((k) => k === B).length };
+  t.sawn = o.sawn ?? false;
+  const give = (all: ItemKind[] = []) => all.map((kind) => ({ id: ++id, kind }));
+  Object.assign(t.seats[0]!, { items: give(o.mine) }, o.me);
+  Object.assign(t.seats[1]!, { items: give(o.his) }, o.him);
+  const memory = new Memory(1, createRng(1));
+  memory.newLoad(t.told);
+  for (const place of o.sees ?? []) memory.sees(place, t.shells[place - 1]!);
+  return { t, memory };
+}
+/** What he does, in words. */
+function does(o: At, way: Way = CLEVER, seed = 1): string {
+  const { t, memory } = at(o);
+  const { act } = decide(sightOf(t, 2, memory), way, createRng(seed));
+  return named(t, act);
+}
+const named = (t: Table, act: Act): string => {
+  const kind = (id: number): string => t.seats.flatMap((s) => s.items).find((x) => x.id === id)!.kind;
+  if (act.do === 'shoot') return act.at === 2 ? 'himself' : 'you';
+  return act.take === undefined ? kind(act.id) : `${kind(act.id)} ${kind(act.take)}`;
+};
+
+describe('the clear things', () => {
+  it.each<[string, At]>([
+    ['matches', { shells: [L, B], his: ['tea', 'matches'], him: { lamps: 3 } }],
+    ['cuffs', { shells: [L, L, B], his: ['cuffs'] }],
+    ['magnifier', { shells: [L, B], his: ['magnifier'] }],
+    ['saw', { shells: [L, B], his: ['saw'], sees: [1] }],
+    ['you', { shells: [L, B], his: ['coin'], sees: [1] }],
+    ['coin', { shells: [B, L], his: ['coin', 'saw'], sees: [1] }],
+    ['himself', { shells: [B, L], his: ['saw'], sees: [1] }],
+    ['you', { shells: [L], his: ['cuffs', 'magnifier'] }],
+    ['glove saw', { shells: [L, B], his: ['glove'], mine: ['tea', 'saw'], sees: [1] }],
+  ])('%s', (what, o) => { expect(does(o)).toBe(what); });
+  it('leave no saw to a blank, nor to someone on the last lamp', () => {
+    expect(does({ shells: [B, L], his: ['saw'], sees: [1] })).toBe('himself');
+    expect(does({ shells: [L, B], his: ['saw'], sees: [1], me: { lamps: 1 } })).toBe('you');
+  });
+});
+
+describe('the levels', () => {
+  it('Easy uses anything that is not useless', () => {
+    const got = new Set<string>();
+    for (let seed = 0; seed < 500; seed++) got.add(does({ shells: [L, B, L, B], his: [...ITEMS], mine: ['tea'] }, LEVELS.easy, seed));
+    expect([...got].map((k) => k.split(' ')[0]).filter((k) => k !== 'you' && k !== 'himself').sort()).toEqual(['card', 'coin', 'cuffs', 'glove', 'magnifier', 'saw', 'tea']);
+  });
+  it('Hard looks ahead', () => {
+    expect(['cuffs', 'saw']).toContain(does({ shells: [L, L, B, L], his: ['saw', 'cuffs'], sees: [1], me: { lamps: 3 } }, LEVELS.hard));
+    expect(does({ shells: [L, L, B, L], his: ['tea', 'magnifier', 'matches'], sees: [1], me: { lamps: 0, dark: true } }, LEVELS.hard)).toBe('you');
+  });
+  it('have him remember as designed', () => {
+    expect([LEVELS.easy.keeps, LEVELS.normal.keeps, LEVELS.hard.keeps]).toEqual([0.6, 0.9, 1]);
+  });
+  it.each([['easy', 0], ['normal', 0.2], ['hard', 0.4]] as const)('show the wrong face on %s in %f', (level, wrong) => {
+    let n = 0;
+    for (let seed = 0; seed < 2000; seed++) {
+      const { t, memory } = at({ shells: [L] });
+      if (decide(sightOf(t, 2, memory), LEVELS[level], createRng(seed)).mood === 'think') n++;
+    }
+    expect(Math.abs(n / 2000 - wrong)).toBeLessThan(0.03);
+  });
+});
+
+it.each(['easy', 'normal', 'hard'] as const)('never cheats on %s: unseen shells in another order, and he does the same', (level: Level) => {
+  const did = new Set<string>();
+  for (let seed = 0; seed < 400; seed++) {
+    const rng = createRng(seed);
+    const kinds = <T>(of: readonly T[], n: number): T[] => Array.from({ length: n }, () => of[Math.floor(rng() * of.length)]!);
+    const n = 2 + Math.floor(rng() * 7);
+    const sees = [1, 2, 3].filter((p) => p <= n && rng() < 0.25);
+    const shells = [L, B, ...kinds([L, B], n - 2)];
+    const o: At = { shells, his: kinds(ITEMS, 4), mine: kinds(ITEMS, 4), sees, him: { lamps: 1 + Math.floor(rng() * 4) } };
+    const free = shells.map((_, i) => i).filter((i) => !sees.includes(i + 1));
+    const mixed = shuffle(free.map((i) => shells[i]!), rng);
+    const other = [...shells];
+    free.forEach((i, k) => { other[i] = mixed[k]!; });
+    const plays = (all: ShellKind[]): string => {
+      const { t, memory } = at({ ...o, shells: all });
+      return JSON.stringify(decide(sightOf(t, 2, memory), LEVELS[level], createRng(seed + 7)));
+    };
+    const a = plays(shells);
+    expect(plays(other)).toBe(a);
+    did.add(a);
+  }
+  expect(did.size).toBeGreaterThan(20);
+});
 
 describe('Dalang', () => {
   it('shoots where it is most likely to be good for him', () => {
-    expect([decide(0.6, 0).self, decide(0.4, 0).self, decide(1, 0.9).self, decide(0, 0).self]).toEqual([false, true, false, true]);
+    expect([odds(0.6, 0).self, odds(0.4, 0).self, odds(1, 0.9).self, odds(0, 0).self]).toEqual([false, true, false, true]);
   });
   it('tosses a coin at even odds', () => {
-    expect(decide(0.5, 0.2).self).not.toBe(decide(0.5, 0.8).self);
+    expect(odds(0.5, 0.2).self).not.toBe(odds(0.5, 0.8).self);
   });
   it('waits longer the less sure he is, and it shows', () => {
-    const secs = [1, 0.8, 0.6, 0.5].map((p) => decide(p, 0).sec);
+    const secs = [1, 0.8, 0.6, 0.5].map((p) => odds(p, 0).sec);
     expect(secs[0]).toBeCloseTo(1.2);
     expect(secs[3]).toBeCloseTo(2.5);
     expect([...secs].sort((a, b) => a - b)).toEqual(secs);
-    expect([decide(0, 0), decide(1, 0), decide(0.75, 0), decide(0.6, 0), decide(0.5, 0)].map((d) => d.mood)).toEqual(['sure', 'sure', 'sure', 'think', 'think']);
+    expect([odds(0, 0), odds(1, 0), odds(0.75, 0), odds(0.6, 0), odds(0.5, 0)].map((d) => d.mood)).toEqual(['sure', 'sure', 'sure', 'think', 'think']);
   });
   it('does not know what he cannot know: with the unseen shells in another order he does the same', () => {
     // The first shell is fired at him; what is left of the same shells lies in another order.

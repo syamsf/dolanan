@@ -4,7 +4,7 @@ import { createRng, type Rng } from '../../core/rng.ts';
 import { teamOf } from '../../core/tally.ts';
 import { v3 } from '../../core/vec.ts';
 import type { TableKind, TableState } from '../../shared/protocol.ts';
-import { decide, doubt, DOUBTS, type Mood } from './dealer.ts';
+import { odds, doubt, DOUBTS, type Mood } from './dealer.ts';
 import { byItself, Move, type Job } from './moves.ts';
 import { eject, loadGun, newTable, shoot, shuffle, use, type Seat, type ShellKind, type Shot, type Table } from './rules.ts';
 import { CHARMS, countAt, countSec, countShot, type CharmId, type Count } from './score.ts';
@@ -399,7 +399,7 @@ export class ShellMatch implements GameMatch {
     const chance = this.chance();
     const own = this.up === this.table.seats[0]!.slot;
     if (!this.think) {
-      const { self, sec, mood } = decide(chance, this.rngs.toss());
+      const { self, sec, mood } = odds(chance, this.rngs.toss());
       this.think = { t: 0, sec, self };
       if (!own) this.mood = mood;
     }
