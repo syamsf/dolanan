@@ -267,6 +267,46 @@ describe('the keys', () => {
     run(m, 2);
     expect(see(m)).toMatchObject({ trigger: 0, phase: { name: 'turn' } });
   });
+  it('let go of the trigger when a phone on the same seat chooses something', () => {
+    for (const [what, focus] of [['back', null], ['item:1', 'item:1']] as const) {
+      const m = make({ load: [['live', 'blank']] });
+      until(m, turnOf(0));
+      const id = see(m).seats[0]!.items[0]!.id;
+      while (!see(m).focus?.startsWith('at:')) key(m, 'right');
+      key(m, 'act');
+      run(m, 0.3);
+      choose(m, what.replace('1', String(id)));
+      run(m, 1);
+      expect(see(m), what).toMatchObject({ focus: focus && `item:${id}`, trigger: 0, phase: { name: 'turn' } });
+    }
+  });
+
+  it('let go of everything when the game is paused, since nobody hears it then', () => {
+    const m = make({ load: [['live', 'blank']] });
+    until(m, turnOf(0));
+    while (!see(m).focus?.startsWith('at:')) key(m, 'right');
+    key(m, 'act');
+    run(m, 0.3);
+    m.setPaused(true);
+    key(m, 'act', false);
+    m.setPaused(false);
+    run(m, 1);
+    expect(see(m)).toMatchObject({ trigger: 0, phase: { name: 'turn' } });
+
+    choose(m, `item:${see(m).seats[0]!.items[0]!.id}`);
+    choose(m, 'use');
+    run(m, 0.6);
+    key(m, 'act');
+    run(m, 0.4);
+    m.setPaused(true);
+    key(m, 'act', false);
+    m.setPaused(false);
+    run(m, 0.5);
+    const { along } = see(m).move!;
+    run(m, 0.5);
+    expect(see(m).move!.along).toBeCloseTo(along, 3);
+  });
+
   it('saw through while act is held', () => {
     const m = mine([L, B, L, B, B]);
     key(m, 'right');

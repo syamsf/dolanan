@@ -172,7 +172,11 @@ export class ShellMatch implements GameMatch {
 
   // --- what players do ----------------------------------------------------
 
-  setPaused(p: boolean): void { this.paused = p; }
+  setPaused(p: boolean): void {
+    // What is let go meanwhile is not heard.
+    if (p) for (const s of this.humans) this.letGo(s);
+    this.paused = p;
+  }
 
   setController(slot: number, c: 'human' | 'ai'): void {
     if (this.humans.has(slot) === (c === 'human')) return;
@@ -207,6 +211,7 @@ export class ShellMatch implements GameMatch {
       return;
     }
     if (!this.free(slot)) return;
+    this.trigger = null; // held by key, at what was chosen before
     const [is, no] = what.split(':');
     if (is === 'item' && this.things(slot).some((x) => x.id === Number(no))) this.focus = what;
     else if (is === 'at' && this.aims(slot).includes(Number(no))) this.pointAt(slot, Number(no));
