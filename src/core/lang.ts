@@ -23,3 +23,22 @@ export function tell(words: Words, { key, parts = {} }: Say, lang: Lang): string
 /** The one that was kept, else the browser's own if it is one of ours, else English. */
 export const firstLang = (kept: string | null, browser: string): Lang =>
   kept === 'en' || kept === 'id' ? kept : /^id\b/i.test(browser) ? 'id' : 'en';
+
+/** The language of this screen. Just touching localStorage can throw. */
+export function loadLang(): Lang {
+  let kept: string | null = null;
+  try {
+    kept = localStorage.getItem(LANG_KEY);
+  } catch {
+    // Storage is blocked: then it is the browser's.
+  }
+  return firstLang(kept, navigator.language);
+}
+
+export function saveLang(l: Lang): void {
+  try {
+    localStorage.setItem(LANG_KEY, l);
+  } catch {
+    // Storage is blocked or full: it still holds until the page is closed.
+  }
+}

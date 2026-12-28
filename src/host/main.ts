@@ -20,7 +20,7 @@ import { Blades, hasFought, isNew } from './blades.ts';
 import { TablePhones } from './tableLog.ts';
 import { ThrowLog } from './throwLog.ts';
 import { best, bestLine } from './best.ts';
-import { bindKeyboard } from '../core/keyboard.ts';
+import { bindKeyboard, KEYBOARD_NAME } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX, tabSecret } from '../core/net.ts';
 import type { About } from '../core/online/messages.ts';
@@ -46,7 +46,7 @@ const DEMO = params.has('demo');
 const MAX_DT = 0.05;
 const PING_MS = 1000;
 const DEMO_RESTART_MS = 4000;
-const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, 'Keys: Space'], [`${KEYBOARD_PREFIX}2`, 'Keys: Enter']];
+const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, `${KEYBOARD_NAME}Space`], [`${KEYBOARD_PREFIX}2`, `${KEYBOARD_NAME}Enter`]];
 
 /** The game on screen: the lobby's pick, or in demo mode `?demo=badminton` (anything else is tennis). */
 let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) : null) ?? GAMES[0]!;

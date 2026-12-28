@@ -6,6 +6,7 @@ import { createRng } from '../../../core/rng.ts';
 import type { ShellView } from '../match.ts';
 import type { ShellKind } from '../rules.ts';
 import type { CharmId } from '../score.ts';
+import { clack, soundOf, Undertone } from '../sound.ts';
 import { Air } from './air.ts';
 import { TableCamera } from './camera.ts';
 import { Gun, GUN } from './gun.ts';
@@ -79,8 +80,12 @@ export class ShellScene implements OwnScene {
   private stop = 0;
   private slow = 1;
   private readonly rng = createRng(21);
+  private readonly under = new Undertone();
+  /** What was heard since it was asked last. */
+  private heard: SoundCue[] = [];
 
   constructor() {
+    this.loose.onClack = (hard) => { this.heard.push(clack(hard)); };
     const [me, him] = this.sitters;
     me.root.position.z = SEAT;
     him.root.position.z = -SEAT;
@@ -98,6 +103,7 @@ export class ShellScene implements OwnScene {
     const v = view as ShellView;
     const calm = reducedMotion();
     const dt = this.dt = this.passed(v, passed);
+    this.heard.push(...this.under.hear(v, dt === 0 ? 0 : passed));
     if (dt === 0) return;
     this.t += dt;
     const [me, him] = this.sitters;
@@ -329,7 +335,13 @@ export class ShellScene implements OwnScene {
     this.air.puff(at, 2, 0.05, 0.35);
   }
 
-  sound(): SoundCue | null { return null; }
+  sound(e: GameEvent): SoundCue | null { return soundOf(e); }
+
+  noises(): readonly SoundCue[] {
+    const { heard } = this;
+    this.heard = [];
+    return heard;
+  }
 
   cut(): void {
     this.loose.clear();
@@ -341,6 +353,8 @@ export class ShellScene implements OwnScene {
     this.hold.reset();
     this.loading.reset();
     this.sawing.reset();
+    this.under.reset();
+    this.heard = [];
     for (const s of this.sitters) s.reset();
     for (const id of [...this.things.keys()]) this.forget(id);
     this.lit = this.last = this.plan = this.sawsAt = null;

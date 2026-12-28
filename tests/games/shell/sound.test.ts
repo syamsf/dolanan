@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import type { Desk } from '../../../src/core/audio.ts';
+import type { GameEvent, SoundCue } from '../../../src/core/game.ts';
+import { TIMES } from '../../../src/games/shell/match.ts';
+import { clack, soundOf, Undertone } from '../../../src/games/shell/sound.ts';
+import { choose, make, phase, run, see, turnOf, until } from './play.ts';
+
+interface Heard { noises: number[][]; tones: number[][]; hums: number[] }
+function listen(cues: readonly (SoundCue | null)[]): Heard {
+  const h: Heard = { noises: [], tones: [], hums: [] };
+  const desk: Desk = { noise: (...a) => void h.noises.push(a.map(Number)), tone: (...a) => void h.tones.push(a.slice(0, 5).map(Number)), hum: (x) => void h.hums.push(x) };
+  for (const c of cues) if (c && typeof c === 'object' && 'own' in c) c.own(desk);
+  return h;
+}
+const fx = (name: string, data: object): GameEvent => ({ type: 'fx', name, data });
+
+describe('what happens', () => {
+  it('is heard, all of it', () => {
+    const m = make({ a: 'ai', seed: 2 });
+    const all = run(m, 180, 60).filter((e) => e.type === 'fx');
+    const names = new Set(all.map((e) => (e.type === 'fx' ? e.name : '')));
+    expect([...names].sort()).toEqual(['heart', 'in', 'lamp', 'open', 'pick', 'sawn', 'shot', 'shut', 'step', 'stroke', 'total']);
+    for (const e of [...all, fx('back', { by: 0 })]) {
+      const h = listen([soundOf(e)]);
+      expect(h.noises.length + h.tones.length, JSON.stringify(e)).toBeGreaterThan(0);
+      for (const x of [...h.noises, ...h.tones].flat()) expect(Number.isFinite(x), JSON.stringify(e)).toBe(true);
+      // A sound that ends at 0 Hz or lasts no time is an error in a browser.
+      for (const [from, to, sec] of h.tones) expect(Math.min(from!, to!, sec!)).toBeGreaterThan(0);
+    }
+    expect(soundOf({ type: 'buzz', slot: 0, kind: 'tick' })).toBeNull();
+    expect(soundOf(fx('something new', {}))).toBeNull();
+  });
+
+  it('a count climbs, step by step, and ends the highest', () => {
+    const first = (e: GameEvent): number => listen([soundOf(e)]).tones[0]![0]!;
+    const steps = [1, 2, 3, 4, 5, 6].map((n) => first(fx('step', { n, charm: 'kendang' })));
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1]!);
+    for (const n of [0, 1, 3, 6]) expect(first(fx('total', { total: 300, size: 0.5, n }))).toBeGreaterThan(n ? steps[n - 1]! : 0);
+  });
+
+  it('a live shell is far louder than a blank, and a sawn barrel louder still', () => {
+    const loud = (kind: string, heavy = false): number => Math.max(...listen([soundOf(fx('shot', { by: 0, at: 2, kind, heavy }))]).noises.map((n) => n[2]!));
+    expect(loud('live')).toBeGreaterThan(2 * loud('blank'));
+    expect(loud('live', true)).toBeGreaterThan(loud('live'));
+  });
+
+  it('sawing climbs', () => {
+    const at = (k: number): number => listen([soundOf(fx('stroke', { by: 0, job: 'saw', k, speed: 5 }))]).noises[0]![1]!;
+    expect(at(0.9)).toBeGreaterThan(at(0.1) * 1.5);
+  });
+
+  it('a harder clack is louder, up to a point', () => {
+    const loud = (hard: number): number => listen([clack(hard)]).tones[0]![3]!;
+    expect(loud(2)).toBeGreaterThan(loud(1));
+    expect(loud(90)).toBeLessThan(0.2);
+  });
+});
+
+describe('under it all', () => {
+  /** From now until `of`: every sound with the phase it came in. */
+  function follow(m: ReturnType<typeof make>, sec: number, u = new Undertone()): { name: string; t: number; h: Heard }[] {
+    const all: { name: string; t: number; h: Heard }[] = [];
+    for (let i = 0; i < sec * 60; i++) {
+      m.step(1 / 60);
+      const v = see(m);
+      all.push({ name: v.phase.name, t: v.phase.t, h: listen(u.hear(v, 1 / 60)) });
+    }
+    return all;
+  }
+
+  it('the hum stops shortly before the shot, and comes back after it', () => {
+    const m = make({ load: [['blank', 'live', 'live']] });
+    until(m, turnOf(0));
+    const u = new Undertone();
+    follow(m, 0.5, u);
+    choose(m, 'at:0');
+    const hums = follow(m, 5, u).flatMap((x) => x.h.hums.map((level) => ({ ...x, level })));
+    expect(hums.map((x) => x.level)).toEqual([0, 1]);
+    expect(hums[0]!.name).toBe('aim');
+    expect(hums[0]!.t).toBeCloseTo(TIMES.aim - 0.4, 1);
+    expect(['count', 'pump']).toContain(hums[1]!.name);
+  });
+
+  it('is silent while the match is paused', () => {
+    const m = make();
+    const u = new Undertone();
+    follow(m, 1, u);
+    expect(listen(u.hear(see(m), 0)).hums).toEqual([0]);
+    for (let i = 0; i < 300; i++) expect(u.hear(see(m), 0)).toEqual([]);
+    m.step(1 / 60);
+    expect(listen(u.hear(see(m), 1 / 60)).hums).toEqual([1]);
+  });
+
+  it('a gamelan beats, quicker with each lamp that is out', () => {
+    const beats = (lost: number): number => {
+      const v = see(make());
+      const seats = v.seats.map((s, i) => ({ ...s, lamps: s.max - (i ? Math.ceil(lost / 2) : Math.floor(lost / 2)) }));
+      const u = new Undertone();
+      let n = 0;
+      for (let i = 0; i < 60 * 60; i++) n += listen(u.hear({ ...v, seats, phase: { name: 'turn', t: 1 + i / 60, sec: 0 } }, 1 / 60)).tones.length > 0 ? 1 : 0;
+      return n;
+    };
+    const all = [0, 1, 2, 3, 4].map(beats);
+    expect(all[0]).toBeGreaterThan(15);
+    for (let i = 1; i < all.length; i++) expect(all[i]).toBeGreaterThan(all[i - 1]!);
+    expect(all[4]).toBeLessThan(90);
+  });
+
+  it('the cup rattles while it is shaken', () => {
+    const m = make();
+    until(m, phase('gather'));
+    const heard = follow(m, 4);
+    expect(heard.filter((x) => x.name === 'shake' && x.h.noises.length > 0).length).toBeGreaterThan(7);
+  });
+
+  it('starts anew after a cut', () => {
+    const [m, u] = [make(), new Undertone()];
+    follow(m, 1, u);
+    u.reset();
+    expect(listen(u.hear(see(m), 1 / 60)).hums).toEqual([1]);
+  });
+});

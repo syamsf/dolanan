@@ -1,6 +1,6 @@
 import { Box3, Group, Mesh, PerspectiveCamera, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CameraPose, GameEvent } from '../../../src/core/game.ts';
+import type { CameraPose, GameEvent, SoundCue } from '../../../src/core/game.ts';
 import { createRng } from '../../../src/core/rng.ts';
 import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
 import { GUN } from '../../../src/games/shell/render/gun.ts';
@@ -340,6 +340,48 @@ describe('what happens on the table', () => {
     expect(see(m).t - t).toBeGreaterThan(0.05);
     film(scene, m, wait(0.3));
     expect(Math.abs(at() - z)).toBeGreaterThan(0.05);
+  });
+});
+
+describe('what is heard without an event', () => {
+  const play = (all: readonly SoundCue[]): { hums: number[]; loud: number } => {
+    const h = { hums: [] as number[], loud: 0 };
+    for (const c of all) if (typeof c === 'object' && 'own' in c) c.own({ hum: (x) => void h.hums.push(x), noise: () => void h.loud++, tone: () => void h.loud++ });
+    return h;
+  };
+
+  it('the shells clatter on the table, and each sound is told once', () => {
+    const [scene, m] = [new ShellScene(), make()];
+    film(scene, m, wait(0.2));
+    scene.noises();
+    film(scene, m, wait(1));
+    expect(play(scene.noises()).loud).toBeGreaterThan(8);
+    expect(scene.noises()).toEqual([]);
+  });
+
+  it('a hum, that begins again in the next match and stops when this one is paused', () => {
+    const [scene, m] = [new ShellScene(), make()];
+    film(scene, m, wait(0.5));
+    expect(play(scene.noises()).hums).toEqual([1]);
+    m.setPaused(true);
+    film(scene, m, wait(0.5));
+    expect(play(scene.noises()).hums).toEqual([0]);
+    scene.cut();
+    film(scene, make(), wait(0.1));
+    expect(play(scene.noises()).hums).toEqual([1]);
+  });
+
+  it('nothing of the match before', () => {
+    const [scene, m] = [new ShellScene(), make()];
+    film(scene, m, wait(1));
+    scene.cut();
+    expect(scene.noises()).toEqual([]);
+    film(scene, make(), wait(0.1));
+    expect(play(scene.noises()).hums, 'it was turned off with the match before').toEqual([1]);
+  });
+
+  it('every event has its sound', () => {
+    expect(new ShellScene().sound({ type: 'fx', name: 'heart', data: { at: 0 } })).not.toBeNull();
   });
 });
 

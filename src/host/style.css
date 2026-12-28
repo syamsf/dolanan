@@ -260,3 +260,57 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .online .others { margin-top: 0; }
 .link { width: 100%; box-sizing: border-box; padding: 8px 12px; font-family: ui-monospace, monospace; font-size: 0.8rem; color: inherit; background: var(--mist); border: 0; border-radius: 10px; }
 .lobby .line { font-size: 1.35rem; font-weight: 700; }
+
+/* Last Shell: a night at a table. Everything is measured in hundredths of the picture. */
+.shell-board { --u: min(1vw, 1.78vh); --night: #120d2e; --cream: #fbf3e4; --cloth: #ffcf7a; --live: #ff5a48; --blank: #5f9bff; position: fixed; inset: 0; color: var(--cream); font-size: clamp(13px, calc(1.6 * var(--u)), 60px); font-weight: 700; line-height: 1.25; }
+.shell-pot, .shell-who, .shell-load, .shell-esc, .shell-lang { background: rgba(18, 13, 46, 0.84); border-radius: 0.7em; }
+.shell-pot { position: absolute; top: calc(2 * var(--u)); left: calc(2 * var(--u)); display: flex; align-items: baseline; gap: 0.6em; padding: 0.35em 0.9em 0.45em; }
+.shell-pot-sum { display: inline-block; font-size: 1.75em; line-height: 1.1; font-weight: 900; color: var(--cloth); font-variant-numeric: tabular-nums; }
+.shell-side { position: absolute; top: calc(2 * var(--u)); right: calc(2 * var(--u)); display: grid; justify-items: end; gap: 0.4em; }
+.shell-who { display: flex; align-items: center; gap: 0.7em; padding: 0.3em 0.8em 0.4em; }
+.shell-lamps { display: flex; gap: 0.28em; }
+.shell-lamps i { width: 0.8em; height: 1.1em; border-radius: 50% 50% 46% 46% / 68% 68% 34% 34%; box-shadow: inset 0 0 0 0.13em #8478bd; }
+.shell-lamps .lit { background: #ffb340; box-shadow: none; }
+.shell-load { display: flex; align-items: center; gap: 0.7em; padding: 0.4em 0.8em 0.5em; }
+.shell-shapes { display: flex; gap: 0.25em; }
+/* A live one has a ring round it, so that nobody needs the colours. */
+.shell-shapes i { width: 0.62em; height: 1.35em; border-radius: 0.14em; background: linear-gradient(var(--blank) 72%, #d9a441 72%); }
+.shell-shapes .live { background: linear-gradient(var(--live) 14%, #ffe08a 14% 26%, var(--live) 26% 72%, #d9a441 72%); }
+.shell-call { position: absolute; inset: 22% 0 auto; text-align: center; font-size: calc(9 * var(--u)); font-weight: 900; line-height: 1; text-shadow: 0 0.04em 0 var(--night), 0 0 0.4em var(--night); animation: shell-call 0.19s ease-out; }
+.shell-call.small { font-size: calc(6 * var(--u)); }
+.shell-call.good { color: var(--cloth); }
+.shell-call.bad { color: var(--live); }
+@keyframes shell-call { from { opacity: 0; transform: scale(1.35); } }
+.shell-count { position: absolute; inset: 28% 0 auto; display: grid; justify-items: center; gap: var(--u); text-shadow: 0 0.05em 0 var(--night), 0 0 0.35em var(--night); }
+.shell-chip { padding: 0.15em 0.8em 0.22em; border-radius: 0.35em; background: #8a2f2a; box-shadow: inset 0 0 0 0.1em #ffcf6a; font-size: calc(3 * var(--u)); font-weight: 900; text-shadow: none; }
+.shell-chip-adds { margin-left: 0.4em; color: #ffe08a; }
+.shell-sum { display: flex; align-items: center; gap: calc(1.6 * var(--u)); font-size: calc(9 * var(--u)); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.shell-sum b { display: inline-block; font-weight: 900; }
+.shell-times { font-size: 0.55em; }
+.shell-pts { color: #9cc4ff; }
+.shell-mul { color: #ff8a70; }
+.shell-total { color: var(--cloth); font-size: calc(7 * var(--u) * var(--s, 1)); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; animation: shell-total 0.35s cubic-bezier(0.2, 1.7, 0.4, 1); }
+@keyframes shell-total { from { transform: scale(0.5); } }
+.shell-count.flies { transform: translate(-40vw, -24vh) scale(0.2); opacity: 0.4; transition: transform 0.28s ease-in, opacity 0.28s; }
+.jump-0 { animation: jump-0 0.26s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.jump-1 { animation: jump-1 0.26s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes jump-0 { from { transform: scale(1.4) rotate(-3deg); } }
+@keyframes jump-1 { from { transform: scale(1.4) rotate(-3deg); } }
+.shell-note { position: absolute; left: calc(2 * var(--u)); bottom: calc(1.6 * var(--u)); max-width: 32vw; padding: 0.4em 1em 0.5em; border-radius: 0.9em; background: rgba(18, 13, 46, 0.88); font-size: 1.2em; text-wrap: pretty; }
+.shell-focus { position: absolute; right: calc(2 * var(--u)); top: 34%; display: grid; justify-items: center; gap: 0.2em; max-width: 23vw; padding: 0.5em 1.1em 0.7em; border-radius: 0.9em; background: var(--cloth); color: #2a1238; text-align: center; text-wrap: balance; }
+.shell-what { font-size: 1.5em; line-height: 1.15; font-weight: 900; }
+.shell-how { font-size: 0.9em; }
+.shell-bar { width: 100%; min-width: 10em; height: 0.55em; margin-top: 0.25em; border-radius: 1em; overflow: hidden; background: rgba(42, 18, 56, 0.25); }
+.shell-bar::before { content: ''; display: block; height: 100%; background: #c9382b; transform: scaleX(var(--k, 0)); transform-origin: left; }
+.shell-corner { position: absolute; right: calc(2 * var(--u)); bottom: calc(1.6 * var(--u)); display: grid; justify-items: end; gap: 0.4em; font-size: 0.85em; }
+.shell-esc { padding: 0.2em 0.7em 0.3em; opacity: 0.8; }
+.shell-lang { display: flex; padding: 0.25em; border: 0; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
+.shell-lang span { padding: 0.15em 0.6em 0.2em; border-radius: 0.5em; }
+.shell-lang .on { background: var(--cloth); color: #2a1238; }
+/* Only the screen the game runs on has a lobby to go back to. */
+.friend .shell-esc { display: none; }
+.own-board:has(.shell-board) .chips { top: 6em; }
+@media (prefers-reduced-motion: reduce) {
+  .shell-call, .shell-total, .jump-0, .jump-1 { animation: none; }
+  .shell-count.flies { transform: none; transition: none; }
+}

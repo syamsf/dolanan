@@ -462,7 +462,7 @@ export class ShellMatch implements GameMatch {
       while (this.counted < done) this.fx('step', { n: this.counted + 1, charm: c.steps[this.counted++]!.charm });
       if (total !== null && this.counted === done) {
         this.counted++; // so that it is told once
-        this.fx('total', { total, size: Math.min(1, Math.max(0, Math.log10(total / 40) / 1.8)) });
+        this.fx('total', { total, n: done, size: Math.min(1, Math.max(0, Math.log10(total / 40) / 1.8)) });
       }
       if (this.t < this.phase.sec - 1e-9) return;
     }

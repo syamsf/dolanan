@@ -1,6 +1,9 @@
 import type { ShotType } from '../shared/protocol.ts';
 import type { PlayerInput } from './game.ts';
 
+/** What a player at the keyboard is called begins with this, and goes on with their key. */
+export const KEYBOARD_NAME = 'Keys: ';
+
 const POWER = 0.7;
 /** Left and right, for stepping aside and for turning. */
 const AIM_KEYS = { move: ['ArrowLeft', 'ArrowRight'], turn: ['KeyA', 'KeyD'] } as const;

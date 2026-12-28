@@ -1,3 +1,4 @@
+import type { Desk } from './audio.ts';
 import type { BallKind, Blade, HitKind, SwordKind, TableKind, TableState } from '../shared/protocol.ts';
 import type { Lane } from './aim.ts';
 import type { View } from './follow.ts';
@@ -235,8 +236,8 @@ export interface GameMatch {
   dispose?(): void;
 }
 
-/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits, `rustle`: ... a hedge, `pop`: ... a balloon. `foam`: a soft sword on a player, `clack`: on another one; `whoosh`: it swings, so fast (0..1). `crash`: a ball into pins, so hard (0..1); `tense`: will it fall?; `fanfare`: something great, from 1 to 3. */
-export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'rustle' | 'pop' | 'foam' | 'clack' | 'splash' | 'tense' | 'bump' | 'lights' | { pins: number } | { whoosh: number } | { crash: number } | { fanfare: number };
+/** `pins`: how many fell at once. `stopRoll`: the ball is not rolling any more. `creak`: a string tightens; `loose`: an arrow goes; `thud`: it hits, `rustle`: ... a hedge, `pop`: ... a balloon. `foam`: a soft sword on a player, `clack`: on another one; `whoosh`: it swings, so fast (0..1). `crash`: a ball into pins, so hard (0..1); `tense`: will it fall?; `fanfare`: something great, from 1 to 3. `own`: a sport makes it itself. */
+export type SoundCue = 'bounce' | 'net' | 'cheer' | 'roll' | 'stopRoll' | 'gutter' | 'creak' | 'loose' | 'thud' | 'rustle' | 'pop' | 'foam' | 'clack' | 'splash' | 'tense' | 'bump' | 'lights' | { pins: number } | { whoosh: number } | { crash: number } | { fanfare: number } | { own: (d: Desk) => void };
 
 /** The colour far away, and how far off things start and finish fading into it, m. `light`: what comes from it from all round, for a scene that wants that. */
 export interface Sky { background: string; fogNear: number; fogFar: number; light?: SkyLight }

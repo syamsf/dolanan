@@ -53,6 +53,8 @@ export const WORDS = {
   do_saw_touch: ['Slide back and forth', 'Geser bolak-balik'],
   do_pump_touch: ['Slide down, then up', 'Geser ke bawah, lalu ke atas'],
   do_saw_keys: ['Hold or tap Space', 'Tahan atau ketuk Spasi'],
+  key_use: ['Space: pick it up', 'Spasi: ambil'],
+  key_shoot: ['Hold Space: shoot', 'Tahan Spasi: tembak'],
   sawn_already: ['Sawn off already', 'Larasnya sudah terpotong'],
   // The gun on the phone
   atHim: ['Dalang', 'Dalang'],
@@ -61,6 +63,8 @@ export const WORDS = {
   goOn: ['a blank: go on', 'hampa: lanjut'],
   touchOnly: ['Touch only', 'Sentuhan saja'],
   keys: ['Arrows choose, Space does, Backspace puts back', 'Panah untuk memilih, Spasi untuk memakai, Backspace untuk menaruh lagi'],
+  esc: ['Esc: lobby', 'Esc: lobi'],
+  toLang: ['Ganti ke bahasa Indonesia', 'Change to English'],
 } as const satisfies Words;
 export type Key = keyof typeof WORDS;
 

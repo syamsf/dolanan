@@ -18,6 +18,7 @@ import { JoinCode } from './joinCode.ts';
 /** One more screen for a match that runs on another computer: it shows what it is sent, from its own people's side. */
 
 const params = new URLSearchParams(location.search);
+document.body.classList.add('friend');
 const MAX_DT = 0.05;
 /** How often the host is told what has arrived here, ms. */
 const GOT_MS = 200;

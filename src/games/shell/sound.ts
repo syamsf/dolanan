@@ -1,0 +1,152 @@
+import type { Desk } from '../../core/audio.ts';
+import type { GameEvent, SoundCue } from '../../core/game.ts';
+import { pushes, TIMES, type ShellView } from './match.ts';
+import type { Job } from './moves.ts';
+import type { ShellKind } from './rules.ts';
+
+const own = (play: (d: Desk) => void): SoundCue => ({ own: play });
+
+/** Five notes to the octave, near a slendro, from this one up, Hz. */
+const SCALE = [1, 1.149, 1.32, 1.516, 1.741] as const;
+const LOWEST = 294;
+/** Note `n` of the scale, struck like a bronze key. */
+function note(d: Desk, n: number, loud = 0.22, late = 0, long = 1.1): void {
+  const f = LOWEST * SCALE[((n % 5) + 5) % 5]! * 2 ** Math.floor(n / 5);
+  d.tone(f, f * 0.998, long, loud, late);
+  d.tone(f * 2.76, f * 2.75, long * 0.35, loud * 0.35, late);
+  d.tone(f * 5.4, f * 5.4, long * 0.12, loud * 0.2, late);
+}
+function gong(d: Desk, loud: number): void {
+  for (const [m, k] of [[1, 1], [1.51, 0.5], [2.02, 0.55], [2.74, 0.25]] as const) d.tone(78 * m, 76 * m, 3.4, loud * k);
+}
+function bang(d: Desk, heavy: boolean): void {
+  d.noise(1.4, 210, heavy ? 2.6 : 2, 0.4, 0, 70);
+  d.noise(0.16, 2800, 1, 0.5);
+  d.tone(130, 28, 0.8, 1.1);
+  d.noise(2.2, 500, 0.12, 0.3, 0.2, 180); // it rolls away
+  d.tone(3300, 3250, 2.4, 0.018, 0.1); // ears ring
+}
+function click(d: Desk): void {
+  d.noise(0.05, 3400, 0.9, 3);
+  d.tone(950, 480, 0.05, 0.16);
+}
+function slide(d: Desk, open: boolean): void {
+  d.noise(0.1, open ? 1300 : 900, 0.9, 1.8);
+  d.noise(0.05, open ? 2600 : 1900, 0.5, 3, 0.06);
+}
+function heart(d: Desk): void {
+  d.tone(62, 40, 0.16, 0.7);
+  d.tone(56, 38, 0.18, 0.5, 0.22);
+}
+/** A shell against the table, a cup or another one, at `hard` m/s. */
+function knock(d: Desk, hard: number): void {
+  const loud = Math.min(0.16, hard * 0.045);
+  d.tone(2300 + Math.random() * 900, 2000, 0.06, loud);
+  d.noise(0.03, 1800, loud * 1.4, 2);
+}
+export const clack = (hard: number): SoundCue => own((d) => knock(d, hard));
+
+/** From so large a sum on a gong is struck for it. */
+const GREAT = 0.45;
+
+interface Data { by: number; n: number; kind: ShellKind; heavy: boolean; job: Job; k: number; speed: number; size: number }
+const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
+  // Each shell goes in with a click, a little higher than the one before.
+  in: (d, { n }) => {
+    click(d);
+    d.tone(300 + (n - 1) * 45, 240, 0.07, 0.2);
+  },
+  heart,
+  shot: (d, { kind, heavy }) => (kind === 'live' ? bang(d, heavy) : click(d)),
+  // A flame that is blown out.
+  lamp: (d) => d.noise(0.35, 2600, 0.16, 0.9, 0.35, 700),
+  pick: (d) => d.noise(0.08, 1200, 0.25, 1.5),
+  back: (d) => {
+    d.noise(0.08, 800, 0.25, 1.5);
+    knock(d, 2);
+  },
+  // It climbs as the cut gets deeper.
+  stroke: (d, { job, k, speed }) => (job === 'saw' ? d.noise(0.13, 900 + 1500 * k, Math.min(0.55, 0.18 + speed * 0.04), 3.5, 0, 1300 + 2100 * k) : d.noise(0.12, 700, 0.35, 1.5)),
+  sawn: (d) => {
+    d.noise(0.1, 2400, 0.6, 2.5);
+    d.tone(1750, 1100, 0.22, 0.12);
+    d.tone(3100, 3060, 0.6, 0.04, 0.03);
+  },
+  open: (d) => slide(d, true),
+  shut: (d) => slide(d, false),
+  step: (d, { n }) => note(d, n + 1, 0.2 + n * 0.02),
+  total: (d, { n, size }) => {
+    note(d, n + 3, 0.3);
+    note(d, n + 5, 0.25, 0.05);
+    if (size > GREAT) gong(d, 0.2 + size * 0.35);
+  },
+};
+
+export function soundOf(e: GameEvent): SoundCue | null {
+  const play = e.type === 'fx' && Object.hasOwn(SOUNDS, e.name) ? SOUNDS[e.name]! : null;
+  return play && e.type === 'fx' ? own((d) => play(d, e.data as Data)) : null;
+}
+
+/** Everything is silent so long before the shot, s. */
+const HUSH = 0.4;
+/** Two shells against the cup, so often while it is shaken, s; and when it is put down, s into `put`. */
+const RATTLE = 0.137;
+const PUT = 0.42;
+/** Low notes, one after the other. The time between them, s, and how much of it is left with each lamp that is out. */
+const PULSE = { notes: [-10, -7, -10, -8], sec: 2.4, less: 0.84, loud: 0.09 } as const;
+/** The sum flies off to the others so long before the end of a count, s. */
+export const FLIES = 0.28;
+
+/** What is to be heard without an event: a hum, a slow gamelan, and what the hands do between two shots. */
+export class Undertone {
+  private level: number | null = null;
+  private due = 0;
+  private beat = 0;
+  private was: { name: string; t: number } | null = null;
+
+  reset(): void {
+    this.level = this.was = null;
+    this.due = this.beat = 0;
+  }
+
+  /** `dt`: since the last time, s; 0 while the match is paused. */
+  hear(v: ShellView, dt: number): SoundCue[] {
+    const all: SoundCue[] = [];
+    const { name, t, sec } = v.phase;
+    const level = dt === 0 || name === 'shot' || (name === 'aim' && t >= TIMES.aim - HUSH) ? 0 : 1;
+    if (level !== this.level) {
+      this.level = level;
+      all.push(own((d) => d.hum(level)));
+    }
+    if (dt === 0) return all;
+
+    this.due -= dt;
+    if (level === 1 && this.due <= 0) {
+      const out = v.seats.reduce((n, s) => n + s.max - s.lamps, 0);
+      this.due = PULSE.sec * PULSE.less ** out;
+      const n = PULSE.notes[this.beat++ % PULSE.notes.length]!;
+      all.push(own((d) => note(d, n, PULSE.loud, 0, 1.8)));
+    }
+
+    const before = this.was?.name === name && this.was.t <= t ? this.was.t : -1;
+    const now = (at: number): boolean => before < at && t >= at;
+    if (this.was?.name === 'count' && name !== 'count') all.push(own((d) => note(d, 7, 0.15))); // the points have got it
+    this.was = { name, t };
+    if (name === 'shake' && Math.floor(t / RATTLE) > Math.floor(before / RATTLE)) all.push(clack(2 + Math.random()), clack(2 + Math.random()));
+    if (name === 'put' && now(PUT)) all.push(clack(3));
+    if (name === 'fill') {
+      const last = pushes(v.told.live + v.told.blank).at(-1);
+      if (last && now(last.from + last.sec)) all.push(own((d) => slide(d, false)));
+    }
+    if (name === 'aim' && now(0)) all.push(own((d) => d.noise(0.5, 400, 0.25, 0.8, 0, 700))); // the gun swings round
+    if (name === 'count') {
+      if (now(0)) all.push(own((d) => note(d, 0)));
+      if (now(sec - FLIES)) all.push(own((d) => d.tone(500, 1200, 0.25, 0.08)));
+    }
+    if (name === 'over' && now(0) && v.say.key !== 'again') all.push(own((d) => {
+      gong(d, 0.5);
+      if (v.say.key === 'winRound') [0, 2, 4, 5, 7].forEach((n, i) => note(d, n, 0.2, i * 0.1));
+    }));
+    return all;
+  }
+}

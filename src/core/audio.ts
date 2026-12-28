@@ -19,12 +19,26 @@ const PINS = { apart: 0.034, gain: 0.5, wood: [720, 1150] } as const;
 /** Something great: the notes of a chord one after the other, Hz, and the last ones together. */
 const FANFARE = { notes: [523, 659, 784, 1047, 1319], apart: 0.09, gain: 0.16 } as const;
 
+/** What a sport makes its own sounds with. All in s, Hz, and 0..1 for how loud (more for a bang: what is too loud is pressed down). */
+export interface Desk {
+  /** A rush of air round `freq`, the narrower the larger `q`, that ends at `to`. `late`: it begins so much later. */
+  noise(sec: number, freq: number, loud: number, q?: number, late?: number, to?: number): void;
+  tone(from: number, to: number, sec: number, loud: number, late?: number, wave?: OscillatorType): void;
+  /** A low hum that goes on until it is 0. */
+  hum(level: number): void;
+}
+const HUM = { hz: 58, dull: 150, gain: 0.03, sec: 0.05 } as const;
+/** As good as silent: a level that falls evenly to the ear never gets to 0. */
+const SILENT = 0.0008;
+
 /** Synthesized sound effects. Every method is a no-op until unlock() runs in a user gesture. */
 export class Sfx {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private rolling: GainNode | null = null;
+  private own: AudioNode | null = null;
+  private humming: { osc: OscillatorNode; gain: GainNode } | null = null;
   private crowd: { src: AudioBufferSourceNode; gain: GainNode; rally: number } | null = null;
 
   unlock(): void {
@@ -69,7 +83,71 @@ export class Sfx {
     else if ('pins' in c) this.pins(c.pins);
     else if ('crash' in c) this.crash(c.crash);
     else if ('fanfare' in c) this.fanfare(c.fanfare);
+    else if ('own' in c) c.own(this.desk);
     else this.whoosh(c.whoosh);
+  }
+
+  private readonly desk: Desk = {
+    noise: (sec, freq, loud, q = 0.7, late = 0, to = freq) => {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      const t = ctx.currentTime + late;
+      const g = this.dying(t, sec, loud);
+      const f = this.filter({ type: 'bandpass', freq, q }, g);
+      f.frequency.setValueAtTime(freq, t);
+      f.frequency.exponentialRampToValueAtTime(to, t + sec);
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      src.connect(f);
+      src.start(t, Math.random());
+      src.stop(t + sec);
+    },
+    tone: (from, to, sec, loud, late = 0, wave = 'sine') => {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      const t = ctx.currentTime + late;
+      const osc = ctx.createOscillator();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(from, t);
+      osc.frequency.exponentialRampToValueAtTime(to, t + sec);
+      osc.connect(this.dying(t, sec, loud));
+      osc.start(t);
+      osc.stop(t + sec);
+    },
+    hum: (level) => {
+      const ctx = this.ctx;
+      if (!ctx || (level <= 0 && !this.humming)) return;
+      if (!this.humming) {
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        gain.connect(this.press);
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = HUM.hz;
+        osc.connect(this.filter({ type: 'lowpass', freq: HUM.dull }, gain));
+        osc.start();
+        this.humming = { osc, gain };
+      }
+      this.humming.gain.gain.setTargetAtTime(level * HUM.gain, ctx.currentTime, HUM.sec);
+    },
+  };
+
+  /** Where the sounds of a sport's own go: a bang is pressed down rather than torn. */
+  private get press(): AudioNode {
+    if (!this.own) {
+      this.own = this.ctx!.createDynamicsCompressor();
+      this.own.connect(this.out!);
+    }
+    return this.own;
+  }
+
+  private dying(t: number, sec: number, loud: number): GainNode {
+    const g = this.ctx!.createGain();
+    g.gain.setValueAtTime(Math.max(SILENT, loud), t);
+    g.gain.exponentialRampToValueAtTime(SILENT, t + sec);
+    g.connect(this.press);
+    return g;
   }
 
   roll(): void {
@@ -274,8 +352,11 @@ export class Sfx {
     c.rally = rally;
   }
 
+  /** All that goes on by itself: the crowd, a rolling ball, a hum. */
   stopCrowd(): void {
     this.stopRoll();
+    this.humming?.osc.stop();
+    this.humming = null;
     this.crowd?.src.stop();
     this.crowd = null;
   }
