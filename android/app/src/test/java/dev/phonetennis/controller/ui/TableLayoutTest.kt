@@ -2,6 +2,7 @@ package dev.phonetennis.controller.ui
 
 import java.io.File
 import dev.phonetennis.controller.protocol.Dare
+import dev.phonetennis.controller.protocol.Item
 import dev.phonetennis.controller.protocol.Known
 import dev.phonetennis.controller.protocol.Move
 import dev.phonetennis.controller.protocol.Say
@@ -26,9 +27,30 @@ class TableLayoutTest {
             assertTrue("$at: a trigger is ${l.triggerWide} x ${l.triggerHigh}", l.triggerHigh >= 96f && l.triggerWide >= 96f)
             assertTrue("$at: ${l.high} high", l.high <= h + 0.01f)
             assertTrue(at, l.inARow * l.thingWide + (l.inARow - 1) * l.gap + 2 * l.edge <= w + 0.01f)
-            val triggers = if (l.aside) l.triggerHigh else 2 * l.triggerHigh + l.gap
+            val triggers = if (l.triggersInARow == 2) l.triggerHigh else 2 * l.triggerHigh + l.gap
             assertTrue("$at: the triggers are in their place", triggers <= l.foot + 0.01f)
             assertTrue("$at: room to say what a thing does", l.foot >= 150f)
+        }
+    }
+
+    @Test fun `with three and four, up to twelve things and all triggers are whole on the screen, large enough for a finger`() {
+        for ((w, h) in screens) for (n in 0..12) for (aims in 2..4) {
+            val at = "$n things and $aims triggers on $w x $h"
+            val l = tableLayout(n, w, h, players = 4, aims = aims)
+            if (n > 0) assertTrue("$at: a thing is ${l.thingWide} x ${l.thingHigh}", l.thingWide >= 48f && l.thingHigh >= 48f)
+            assertTrue("$at: a trigger is ${l.triggerWide} x ${l.triggerHigh}", l.triggerHigh >= 84f && l.triggerWide >= 96f)
+            assertTrue("$at: ${l.high} high", l.high <= h + 0.01f)
+            val rows = (aims + l.triggersInARow - 1) / l.triggersInARow
+            assertTrue("$at: the triggers are in their place", rows * l.triggerHigh + (rows - 1) * l.gap <= l.foot + 0.01f)
+            assertTrue("$at: beside each other", l.triggersInARow * l.triggerWide + (l.triggersInARow - 1) * l.gap + 2 * l.edge <= w + 0.01f)
+            assertTrue("$at: room to say what a thing does", l.foot - openHigh(l.gap, false) >= 48f)
+        }
+    }
+
+    @Test fun `for two nothing is different`() {
+        for ((w, h) in screens) for (n in 0..20) {
+            val (a, b) = tableLayout(n, w, h) to tableLayout(n, w, h, players = 2, aims = 2)
+            assertEquals(listOf(a.foot, a.triggerWide, a.triggerHigh, a.high), listOf(b.foot, b.triggerWide, b.triggerHigh, b.high))
         }
     }
 
@@ -59,7 +81,7 @@ class TableLayoutTest {
 
     @Test fun `every thing the laptop knows has an icon`() {
         val kinds = words.filter { "${it}_" in words && it != "lampGood" && it != "bargain" && it !in SHELLS }
-        assertEquals(21 + 15 + 3, kinds.size)
+        assertEquals(22 + 15 + 3, kinds.size)
         val icon = { kind: String -> ICONS[kind] ?: CHARM_ICONS[kind] }
         for (kind in kinds) assertTrue(kind, icon(kind) != null)
         assertEquals(kinds.size, kinds.map { icon(it) }.distinct().size)
@@ -67,7 +89,7 @@ class TableLayoutTest {
 
     @Test fun `every movement has a picture`() {
         val parts = words.filter { it.startsWith("do_") && !it.endsWith("_touch") }.map { it.drop(3) }
-        assertEquals(23, parts.size)
+        assertEquals(24, parts.size)
         val clips = parseGuide(File("src/main/res/raw/guide.json").readText()).clips
         for (part in parts) assertTrue(part, part in JOBS && part in clips)
     }
@@ -78,8 +100,8 @@ class TableLayoutTest {
         assertTrue(byFinger(saw.copy(touch = true), touchOnly = false, canAim = true))
         assertTrue(byFinger(saw, touchOnly = true, canAim = true))
         assertTrue(byFinger(saw, touchOnly = false, canAim = false))
-        assertTrue(byFinger(saw.copy(job = "bell"), touchOnly = false, canAim = true))
-        for (job in listOf("matches", "driver", "bag", "carbon", "chalk")) assertTrue(job, liesAcross(job))
+        assertTrue(byFinger(saw.copy(job = "gong"), touchOnly = false, canAim = true))
+        for (job in listOf("matches", "driver", "bag", "carbon", "chalk", "bell")) assertTrue(job, liesAcross(job))
         for (job in listOf("flame", "saw", "shaker", "spare", "oil", "dice", "chili", "mirror")) assertTrue(job, !liesAcross(job))
     }
 
@@ -139,6 +161,31 @@ class TableLayoutTest {
         assertEquals(listOf("live", "Yourself"), friend.aims.map { targetOf(friend, it, false) })
         assertEquals("live\u2019s turn.", tell("f_turn", mapOf("name" to JsonPrimitive("live")), false))
         assertEquals("Giliran 007.", tell("f_turn", mapOf("name" to JsonPrimitive("007")), true))
+    }
+
+    @Test fun `of several everyone has their own name, whoever is out`() {
+        val t = table(null, what = "choose").copy(names = listOf("Ann", "saw", "Dedi"), who = listOf(0, 2, 3), aims = listOf(2, 3, 1), lamps = List(4) { listOf(1, 2) })
+        assertEquals(listOf("You", "Ann", "saw", "Dedi"), (0..3).map { lampsOf(t, it, false) })
+        assertEquals(listOf("saw", "Dedi", "Yourself"), t.aims.map { targetOf(t, it, false) })
+        val whom = t.copy(`do` = "whom", aims = listOf(0, 3))
+        assertEquals("nobody of these is oneself", listOf("Ann", "Dedi"), whom.aims.map { nameOf(whom, it, true) })
+    }
+
+    @Test fun `what may be taken lies under the name of whoever has it`() {
+        val t = table(null, what = "take").copy(names = listOf("Ann", "Budi", "Cici"), who = listOf(0, 1, 3), others = listOf(Item(1, "tea", of = 2), Item(2, "saw", of = 0), Item(3, "bell", of = 2)))
+        assertEquals(listOf(0 to "Ann", 2 to "Cici"), owners(t))
+        assertEquals(listOf(1, 3), thingsOf(t, 2).map { it.id })
+        assertEquals("the first of them, until one is picked", listOf(2), thingsOf(t, null).map { it.id })
+        assertEquals("they have none any more", listOf(2), thingsOf(t, 1).map { it.id })
+        val two = t.copy(names = listOf("Ann"), who = emptyList(), others = listOf(Item(1, "tea")))
+        assertEquals(emptyList<Pair<Int, String>>() to 1, owners(two) to thingsOf(two, null).size)
+    }
+
+    @Test fun `whoever is out is told so, and what happens meanwhile`() {
+        val t = table(null).copy(names = listOf("Ann", "Budi"), who = listOf(0, 1), lamps = listOf(listOf(0, 4), listOf(1, 4), listOf(2, 4)), out = true)
+        assertEquals("You are out until the next round.", outOf(t, false))
+        assertEquals("Babak ini untuk yang lain.", outOf(t.copy(lamps = listOf(listOf(0, 0), listOf(1, 4), listOf(2, 4))), true))
+        assertNull(outOf(t.copy(out = false), false))
     }
 
     private fun table(job: String?, vararg known: Known, what: String = if (job == null) "watch" else "move") =

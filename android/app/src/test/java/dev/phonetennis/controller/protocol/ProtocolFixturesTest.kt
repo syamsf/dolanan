@@ -163,6 +163,17 @@ class ProtocolFixturesTest {
         val friend = state("state of a table, against a friend").table!!
         assertEquals(listOf("Budi"), friend.names)
         assertEquals(emptyList<String>(), state("state of a table, dare").table!!.names)
+        assertEquals("only with more than one of them", emptyList<Int>() to false, friend.who to friend.out)
+    }
+
+    @Test
+    fun threeOthersAreRead() {
+        val four = state("state of a table, four, choose").table!!
+        assertEquals(listOf(0, 2, 3) to listOf(0, 2, 1), four.who to four.aims)
+        val whom = state("state of a table, whom").table!!
+        assertEquals(Triple("whom", "cuffs", listOf(0, 2)), Triple(whom.`do`, whom.about, whom.aims))
+        assertEquals(listOf(0, 1), state("state of a table, what to take of whom").table!!.others.map { it.of })
+        assertEquals(true, state("state of a table, out").table!!.out)
     }
 
     @Test

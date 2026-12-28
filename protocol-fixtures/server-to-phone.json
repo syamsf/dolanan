@@ -1017,6 +1017,251 @@
       }
     },
     {
+      "name": "state of a table, four, choose",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 1,
+        "team": null,
+        "score": "3 \u2013 2 \u2013 4 \u2013 0",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "choose",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              0,
+              4
+            ]
+          ],
+          "names": [
+            "Ann",
+            "Cici",
+            "Dedi"
+          ],
+          "who": [
+            0,
+            2,
+            3
+          ],
+          "items": [
+            {
+              "id": 7,
+              "kind": "bell"
+            }
+          ],
+          "aims": [
+            0,
+            2,
+            1
+          ],
+          "full": [
+            1,
+            12
+          ],
+          "say": {
+            "key": "yourTurn"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, whom",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 1,
+        "team": null,
+        "score": "3 \u2013 2 \u2013 4 \u2013 0",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "whom",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              0,
+              4
+            ]
+          ],
+          "names": [
+            "Ann",
+            "Cici",
+            "Dedi"
+          ],
+          "who": [
+            0,
+            2,
+            3
+          ],
+          "items": [
+            {
+              "id": 7,
+              "kind": "cuffs"
+            }
+          ],
+          "aims": [
+            0,
+            2
+          ],
+          "about": "cuffs",
+          "say": {
+            "key": "whom"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, what to take of whom",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 1,
+        "team": null,
+        "score": "3 \u2013 2 \u2013 4 \u2013 0",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "take",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              0,
+              4
+            ]
+          ],
+          "names": [
+            "Ann",
+            "Cici",
+            "Dedi"
+          ],
+          "who": [
+            0,
+            2,
+            3
+          ],
+          "items": [
+            {
+              "id": 7,
+              "kind": "glove"
+            }
+          ],
+          "aims": [],
+          "others": [
+            {
+              "id": 3,
+              "kind": "tea",
+              "of": 0
+            },
+            {
+              "id": 9,
+              "kind": "bell",
+              "of": 1
+            }
+          ],
+          "left": 10,
+          "say": {
+            "key": "choose"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, out",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 1,
+        "team": null,
+        "score": "3 \u2013 2 \u2013 4 \u2013 0",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "watch",
+          "lamps": [
+            [
+              0,
+              4
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              0,
+              4
+            ]
+          ],
+          "names": [
+            "Ann",
+            "Cici",
+            "Dedi"
+          ],
+          "who": [
+            0,
+            2,
+            3
+          ],
+          "out": true,
+          "items": [],
+          "aims": [],
+          "say": {
+            "key": "f_aim",
+            "parts": {
+              "name": "Ann",
+              "name2": "Cici"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "state of a table, bargain",
       "from": "host",
       "json": {

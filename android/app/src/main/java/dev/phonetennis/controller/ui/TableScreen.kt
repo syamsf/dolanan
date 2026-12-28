@@ -89,13 +89,14 @@ internal val ICONS = mapOf(
     "carbon" to "M4 7h12v13H4zM8 7V4h12v13h-4M7 11h6M7 14h6",
     "chili" to "M8 8h8v13H8zM9 4h6l1 4H8zM11 6h.01M13 6h.01M8 13h8",
     "doll" to "M12 3a4 4 0 1 1-.1 0M8 12h8l1 6H7zM8 13l-4 3M16 13l4 3M10 18v3M14 18v3M11 7h.01M13 7h.01",
+    "bell" to "M12 4v2M7 16q1-1.500 1-5a4 4 0 0 1 8 0q0 3.500 1 5zM10.500 18.500a1.500 1.500 0 0 0 3 0",
     "chalk" to "M4 17L15 6l3 3L7 20zM4 17l-1 4 4-1M13 20h8",
 )
 internal const val UNKNOWN = "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"
 /** The movements it has a picture of. */
 internal val JOBS = setOf(
     "saw", "pump", "magnifier", "tea", "matches", "flame", "cuffs", "coin", "card", "glove", "remedy",
-    "mirror", "cracker", "driver", "shaker", "spare", "oil", "dice", "bag", "carbon", "chili", "doll", "chalk",
+    "mirror", "cracker", "driver", "shaker", "spare", "oil", "dice", "bag", "carbon", "chili", "doll", "chalk", "bell",
 )
 private const val TELL_MS = 2500L
 /** So many seconds are not many any more. */
@@ -113,12 +114,14 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
     val move = table.move.takeIf { table.`do` == "move" }
     val choosing = move == null && (table.`do` == "choose" || table.`do` == "take" || table.`do` == "thing")
     val kinds = table.`do` == "kind"
+    val whom = table.`do` == "whom"
+    var whose by remember(table.`do`) { mutableStateOf<Int?>(null) }
     val stall = table.stall.takeIf { table.`do` == "stall" }
     val ask = table.ask.takeIf { table.`do` == "ask" }
     val dare = table.dare.takeIf { table.`do` == "dare" }
     val bargain = table.bargain.takeIf { table.`do` == "bargain" }
     val tale = table.tale.takeIf { table.`do` == "tale" }
-    val watching = move == null && !choosing && !kinds && stall == null && ask == null && dare == null && bargain == null && tale == null
+    val watching = move == null && !choosing && !kinds && !whom && stall == null && ask == null && dare == null && bargain == null && tale == null
     val say = when {
         leaving -> word("leaveAsk")
         state.screen == "paused" -> word("paused")
@@ -136,9 +139,9 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
 
     val back = if (move != null) Cloth else if (watching) Deep else Lit
     BoxWithConstraints(Modifier.fillMaxSize().background(back)) {
-        val things = if (table.`do` == "take" || table.`do` == "thing") table.others else table.items
+        val things = if (table.`do` == "take" || table.`do` == "thing") thingsOf(table, whose) else table.items
         val (wide, high) = maxWidth.value to maxHeight.value
-        val l = tableLayout(things.size, wide, high)
+        val l = tableLayout(things.size, wide, high, table.lamps.size, table.aims.size)
         Column(
             Modifier.fillMaxSize()
                 .then(if (watching) Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { choose("skip") } else Modifier)
@@ -147,8 +150,11 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
             verticalArrangement = Arrangement.spacedBy(l.gap.dp),
         ) {
             val ink = if (move != null) OnCloth else Cream
-            if (stall == null && ask == null && bargain == null && tale == null) Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                table.lamps.forEachIndexed { i, (lit, of) -> Lamps(lampsOf(table, i, indonesian), lit, of, ink) }
+            if (stall == null && ask == null && bargain == null && tale == null) table.lamps.withIndex().chunked(2).forEach { two ->
+                Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    for ((i, lamps) in two) Lamps(lampsOf(table, i, indonesian), lamps[0], lamps[1], ink)
+                    if (two.size == 1) Box(Modifier.weight(1f)) // the third of three
+                }
             }
             // Not while the phone is moved about: a palm is all over the screen, and others may see it.
             if (move == null && stall == null && ask == null && bargain == null && tale == null) Seen(table, indonesian, ::word)
@@ -167,13 +173,15 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
                 tale != null -> Told(if (leaving || state.screen == "paused") say ?: "" else word(tale.key), ::word, ::choose)
                 dare != null -> Dared(dare, if (leaving || state.screen == "paused") say else null, ::word, ::choose)
                 bargain != null -> Offered(bargain, say, ::word, ::choose)
+                whom -> Whom(table, say, ::word, { nameOf(table, it, indonesian) }, ::choose)
                 kinds -> LiveOrBlank(table.about, say, ::word, ::choose)
                 watching -> {
+                    outOf(table, indonesian)?.takeIf { !leaving && state.screen != "paused" }?.let { Fitted(it, MaterialTheme.typography.headlineMedium, Cloth, Modifier.fillMaxWidth().height(80.dp)) }
                     Fitted(say ?: word("watch"), MaterialTheme.typography.headlineMedium, Faint, Modifier.weight(1f).fillMaxWidth())
                     waits(table, indonesian)?.let { Fitted(it, MaterialTheme.typography.titleMedium, Cloth, Modifier.fillMaxWidth().height(48.dp)) }
                 }
                 // A dare and an echo stand in place of "your turn", which the things and the triggers say too.
-                else -> Choosing(table, things, l, if (leaving || state.screen == "paused" || table.say?.key != "yourTurn") say else stillGoes(table, indonesian) ?: say, ::word, { targetOf(table, it, indonesian) }, ::choose)
+                else -> Choosing(table, things, l, if (leaving || state.screen == "paused" || table.say?.key != "yourTurn") say else stillGoes(table, indonesian) ?: say, ::word, { targetOf(table, it, indonesian) }, owners(table), things.firstOrNull()?.of, { whose = it }, ::choose)
             }
             if (move == null) Row(Modifier.fillMaxWidth().height(TableLayout.SWITCHES.dp), Arrangement.spacedBy(6.dp)) {
                 Small(word("touchOnly"), touchOnly, Modifier.weight(1f)) { vm.setTouchOnly(!touchOnly) }
@@ -267,12 +275,18 @@ internal fun Shell(kind: String?, name: String?, modifier: Modifier, letter: Str
 
 /** One's things, and the gun; or what the glove may take; or which of one's own goes into the bag. And once one of them is picked, what it does. */
 @Composable
-private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: String?, word: (String) -> String, target: (Int) -> String, choose: (String) -> Unit) {
+private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: String?, word: (String) -> String, target: (Int) -> String, owners: List<Pair<Int, String>>, whose: Int?, look: (Int) -> Unit, choose: (String) -> Unit) {
     val burn = table.`do` == "thing"
     val take = table.`do` == "take" || burn // it is not one's own turn at the gun: one of these, or back
     var picked by remember(table.`do`) { mutableStateOf<Int?>(null) }
     val open = things.find { it.id == picked }
-    Fitted(say ?: "", MaterialTheme.typography.titleLarge, Cloth, Modifier.fillMaxWidth().height(l.say.dp))
+    // Of several others: under whose name one looks.
+    if (take && owners.isNotEmpty()) Row(Modifier.fillMaxWidth().height(l.say.dp), Arrangement.spacedBy(l.gap.dp)) {
+        for ((i, name) in owners) Wide(name, if (i == whose) Cloth else Raised, if (i == whose) OnCloth else Cream) {
+            picked = null
+            look(i)
+        }
+    } else Fitted(say ?: "", MaterialTheme.typography.titleLarge, Cloth, Modifier.fillMaxWidth().height(l.say.dp))
     for (row in things.chunked(l.inARow)) Row(Modifier.fillMaxWidth().height(l.thingHigh.dp), Arrangement.spacedBy(l.gap.dp)) {
         for (item in row) Thing(item, word(item.kind), l.named, item.id == picked, Modifier.width(l.thingWide.dp).fillMaxHeight()) {
             picked = item.id
@@ -301,20 +315,37 @@ private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: Stri
     }
     if (take) {
         Column(Modifier.fillMaxWidth().height(l.foot.dp), Arrangement.spacedBy(l.gap.dp)) {
+            if (owners.isNotEmpty()) Fitted(say ?: "", MaterialTheme.typography.titleLarge, Cream, Modifier.fillMaxWidth().height(28.dp))
             Fitted("${table.left ?: ""}", MaterialTheme.typography.displayLarge, Cloth, Modifier.fillMaxWidth().weight(1f))
             Row(Modifier.fillMaxWidth().height(60.dp)) { Wide(word("putBack"), Raised, Cream) { choose("back") } }
         }
         return
     }
     val self = table.aims.lastOrNull()
-    val triggers = @Composable {
-        for (slot in table.aims) Trigger(
+    val one = @Composable { slot: Int, wide: Float ->
+        Trigger(
             target(slot), if (slot == self) "${word("hold")}\n${word("goOn")}" else if (breaks(table.dare, "other")) "${word("hold")}\n${word("dareCosts")}" else word("hold"),
-            if (slot == self) AtSelf else AtOther, slot, Modifier.size(l.triggerWide.dp, l.triggerHigh.dp),
+            if (slot == self) AtSelf else AtOther, slot, Modifier.size(wide.dp, l.triggerHigh.dp),
         ) { choose("at:$slot") }
     }
-    val room = Modifier.fillMaxWidth().height(l.foot.dp)
-    if (l.aside) Row(room, Arrangement.spacedBy(l.gap.dp)) { triggers() } else Column(room, Arrangement.spacedBy(l.gap.dp)) { triggers() }
+    Column(Modifier.fillMaxWidth().height(l.foot.dp), Arrangement.spacedBy(l.gap.dp)) {
+        for (row in table.aims.chunked(l.triggersInARow)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(l.gap.dp)) {
+            // Of three the last one, oneself, has a row of its own.
+            for (slot in row) one(slot, if (row.size < l.triggersInARow) 2 * l.triggerWide + l.gap else l.triggerWide)
+        }
+    }
+}
+
+/** Whom something is for: one button for each. */
+@Composable
+private fun ColumnScope.Whom(table: Table, say: String?, word: (String) -> String, name: (Int) -> String, choose: (String) -> Unit) {
+    table.about?.let { Fitted(word(it), MaterialTheme.typography.headlineMedium, Cloth, Modifier.fillMaxWidth().height(40.dp)) }
+    Fitted(say ?: word("whom"), MaterialTheme.typography.headlineSmall, Cream, Modifier.fillMaxWidth().height(44.dp))
+    for (slot in table.aims) Fitted(
+        name(slot), MaterialTheme.typography.displayMedium, Color.White,
+        Modifier.weight(1f).fillMaxWidth().clip(Round).background(AtOther).clickable { choose("at:$slot") }.padding(16.dp),
+    )
+    Row(Modifier.fillMaxWidth().height(60.dp)) { Wide(word("putBack"), Raised, Cream) { choose("back") } }
 }
 
 /** What something costs, in red. */

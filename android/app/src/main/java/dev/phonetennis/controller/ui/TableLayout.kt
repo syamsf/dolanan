@@ -2,6 +2,7 @@ package dev.phonetennis.controller.ui
 
 import androidx.compose.ui.graphics.Color
 import dev.phonetennis.controller.protocol.Dare
+import dev.phonetennis.controller.protocol.Item
 import dev.phonetennis.controller.protocol.Known
 import dev.phonetennis.controller.protocol.Move
 import dev.phonetennis.controller.protocol.Table
@@ -12,11 +13,13 @@ class TableLayout(
     val inARow: Int, val rows: Int, val named: Boolean, val thingWide: Float, val thingHigh: Float,
     /** For both triggers, or for what a picked thing does. */
     val foot: Float,
-    /** The triggers lie beside each other, not above each other. */
-    val aside: Boolean, val triggerWide: Float, val triggerHigh: Float,
+    /** So many triggers lie beside each other: two where there is no room for all of them above each other. */
+    val triggersInARow: Int, val triggerWide: Float, val triggerHigh: Float,
+    /** Two for lamps of three or four players, and one for the shells seen; else one for each. */
+    private val lines: Int,
 ) {
     private val things: Float get() = if (rows == 0) 0f else rows * thingHigh + (rows - 1) * gap
-    val high: Float get() = 2 * edge + LINE * 2 + say + things + foot + SWITCHES + gap * (if (rows == 0) 4 else 5)
+    val high: Float get() = 2 * edge + LINE * lines + say + things + foot + SWITCHES + gap * (lines + if (rows == 0) 2 else 3)
 
     companion object {
         const val LINE = 26f
@@ -31,22 +34,26 @@ private const val LEAST_TRIGGER = 96f
 /** The things leave so much for the triggers if they can. */
 private const val FOOT = 2 * 104f
 
-fun tableLayout(count: Int, wide: Float, high: Float): TableLayout {
+/** [players]: at the table; [aims]: how many triggers there are. */
+fun tableLayout(count: Int, wide: Float, high: Float, players: Int = 2, aims: Int = 2): TableLayout {
     val small = high < 700
     val edge = if (small) 12f else 20f
     val gap = if (small) 6f else 10f
-    val say = if (small) 44f else 64f
+    val lines = if (players > 2) 3 else 2
+    val say = if (!small) 64f else if (players > 2) 48f else 44f // large enough for a finger: names stand there too
     val named = count <= NAMED
     val inARow = if (named) 4 else 5
     val rows = (count + inARow - 1) / inARow
     val inside = wide - 2 * edge
-    val free = high - 2 * edge - 2 * TableLayout.LINE - say - TableLayout.SWITCHES - gap * (if (rows == 0) 4 else 5)
+    val free = high - 2 * edge - lines * TableLayout.LINE - say - TableLayout.SWITCHES - gap * (lines + if (rows == 0) 2 else 3)
     val thing = if (rows == 0) 0f else ((free - FOOT - (rows - 1) * gap) / rows).coerceIn(LEAST_THING, if (named) 92f else 68f)
     val foot = free - rows * thing - maxOf(0, rows - 1) * gap
-    val aside = (foot - gap) / 2 < LEAST_TRIGGER
+    val above = maxOf(2, aims)
+    val inRow = if ((foot - (above - 1) * gap) / above < LEAST_TRIGGER) 2 else 1
+    val rowsOf = (above + inRow - 1) / inRow
     return TableLayout(
         edge, gap, say, inARow, rows, named, (inside - (inARow - 1) * gap) / inARow, thing, foot,
-        aside, if (aside) (inside - gap) / 2 else inside, if (aside) foot else (foot - gap) / 2,
+        inRow, (inside - (inRow - 1) * gap) / inRow, (foot - (rowsOf - 1) * gap) / rowsOf, lines,
     )
 }
 
@@ -103,7 +110,7 @@ fun byFinger(move: Move, touchOnly: Boolean, canAim: Boolean): Boolean = move.to
 
 /** These go to the side; all else goes up and down. */
 fun liesAcross(job: String): Boolean = job in ACROSS
-private val ACROSS = setOf("matches", "driver", "bag", "carbon", "chalk")
+private val ACROSS = setOf("matches", "driver", "bag", "carbon", "chalk", "bell")
 
 /** The kinds of the shells from the chamber to the last one seen; null: not seen. */
 fun shellRow(known: List<Known>): List<String?> = (1..(known.maxOfOrNull { it.place } ?: 0)).map { at -> known.find { it.place == at }?.kind }
@@ -139,7 +146,22 @@ fun breaks(dare: Dare?, act: String): Boolean = dare?.taken == true && when (dar
 /** Whose lamps those are: one's own first. */
 fun lampsOf(table: Table, i: Int, indonesian: Boolean): String = if (i == 0) tell("you", emptyMap(), indonesian)!! else table.names.getOrNull(i - 1) ?: tell("dalang", emptyMap(), indonesian)!!
 /** Who is shot at in that slot: oneself last. */
-fun targetOf(table: Table, slot: Int, indonesian: Boolean): String = if (slot == table.aims.lastOrNull()) tell("atMe", emptyMap(), indonesian)!! else table.names.getOrNull(table.aims.indexOf(slot)) ?: tell("atHim", emptyMap(), indonesian)!!
+fun targetOf(table: Table, slot: Int, indonesian: Boolean): String = if (slot == table.aims.lastOrNull()) tell("atMe", emptyMap(), indonesian)!! else nameOf(table, slot, indonesian)
+
+/** What whoever plays that slot is called. */
+fun nameOf(table: Table, slot: Int, indonesian: Boolean): String = table.names.getOrNull((table.who.ifEmpty { table.aims }).indexOf(slot)) ?: tell("atHim", emptyMap(), indonesian)!!
+
+/** With several others: those who have something that may be taken, by their place among the names, and what they are called. */
+fun owners(table: Table): List<Pair<Int, String>> = table.others.mapNotNull { it.of }.distinct().sorted().map { it to (table.names.getOrNull(it) ?: "") }
+/** What may be taken from [whose], or from the first of them who has anything. */
+fun thingsOf(table: Table, whose: Int?): List<Item> {
+    val all = owners(table).map { it.first }
+    val of = whose.takeIf { it in all } ?: all.firstOrNull() ?: return table.others
+    return table.others.filter { it.of == of }
+}
+
+/** That one is out until the next round, or that this one is between the others. Null: one is in it. */
+fun outOf(table: Table, indonesian: Boolean): String? = if (!table.out) null else tell(if (table.lamps.firstOrNull()?.getOrNull(1) == 0) "youWatch" else "youOut", emptyMap(), indonesian)
 
 /** What still goes in this turn: a dare that was taken, and an echo. Null: nothing. */
 fun stillGoes(table: Table, indonesian: Boolean): String? = listOfNotNull(

@@ -161,7 +161,7 @@ describe('the state of a table', () => {
   });
   const stall = { points: 430, fresh: 100, goods: [{ id: 3, kind: 'charm', what: 'kendang', price: 300, sold: false, no: 'no_points' }, { id: 5, kind: 'lamp', what: 'lamp', price: 150, sold: true }], own: [{ what: 'gong', sell: 150 }, { what: 'sumur', sell: 0, kept: true }] };
   it('is passed on at the stall, at the end of a night, and with a clock', () => {
-    for (const more of [{ do: 'kind', about: 'chalk' }, { do: 'thing', about: 'bag', others: [{ id: 7, kind: 'tea' }] }, { lies: { trap: 'mirror', doll: true } }, { lies: {} }, { blind: true }, { do: 'stall', stall }, { do: 'ask', ask: { night: 2, points: 1800 } }, { clock: 7 }, { do: 'dare', dare: { which: 'self' } }, { dare: { which: 'bare', taken: true }, echo: true }, { do: 'bargain', bargain: { what: 'gerhana' } }, { do: 'ask', ask: { night: 7, points: 1, next: 'dawn' } }, { do: 'tale', tale: { key: 's1' } }, { do: 'tale', tale: { key: 's4', last: true } }]) expect(state({ ...good, ...more })).toMatchObject({ table: { ...good, ...more } });
+    for (const more of [{ do: 'kind', about: 'chalk' }, { do: 'thing', about: 'bag', others: [{ id: 7, kind: 'tea' }] }, { lies: { trap: 'mirror', doll: true } }, { lies: {} }, { blind: true }, { do: 'stall', stall }, { do: 'ask', ask: { night: 2, points: 1800 } }, { clock: 7 }, { do: 'dare', dare: { which: 'self' } }, { dare: { which: 'bare', taken: true }, echo: true }, { do: 'bargain', bargain: { what: 'gerhana' } }, { do: 'ask', ask: { night: 7, points: 1, next: 'dawn' } }, { do: 'tale', tale: { key: 's1' } }, { do: 'tale', tale: { key: 's4', last: true } }, { do: 'whom', about: 'cuffs', who: [0, 2, 3], names: ['Ann', 'Budi', 'Cici'] }, { do: 'take', others: Array.from({ length: 36 }, (_, id) => ({ id, kind: 'tea', of: id % 3 })), left: 3 }, { out: true, who: [0, 2] }]) expect(state({ ...good, ...more })).toMatchObject({ table: { ...good, ...more } });
   });
   it.each([
     ['something else to do', { ...good, do: 'dance' }],
@@ -193,6 +193,10 @@ describe('the state of a table', () => {
     ['a night that goes on to nothing one can name', { ...good, ask: { night: 1, points: 1, next: 8 } }],
     ['an echo that is not simply there', { ...good, echo: 1 }],
     ['a charm that is kept a little', { ...good, stall: { ...stall, own: [{ what: 'gong', sell: 1, kept: false }] } }],
+    ['more others than there are seats', { ...good, who: [0, 1, 2, 3, 4] }],
+    ['a thing of nobody', { ...good, others: [{ id: 1, kind: 'tea', of: 'Ann' }] }],
+    ['somebody who is a little out', { ...good, out: false }],
+    ['more to take than three can have', { ...good, others: Array.from({ length: 37 }, (_, id) => ({ id, kind: 'tea' })) }],
     ['nothing in it', null],
   ])('is dropped with %s, and the state stays', (_, table) => {
     const s = state(table);
