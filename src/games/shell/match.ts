@@ -49,6 +49,10 @@ export interface ShellView {
   sawn: boolean;
   /** What the player looks at: 'item:<id>', 'at:<slot>', or 'take:<id>' with the glove. */
   focus: string | null;
+  /** Why the thing they look at cannot be used now. */
+  no: Key | null;
+  /** A person plays the first seat. */
+  human: boolean;
   /** How far the trigger is, by key, 0..1. */
   trigger: number;
   /** Someone chooses what to take with the glove `id`, for so long still, s. */
@@ -352,7 +356,9 @@ export class ShellMatch implements GameMatch {
   }
   private reachFor(id: number): void {
     const { by, id: glove } = this.taking!;
-    if (this.takes(by).some((x) => x.id === id)) this.begin(by, 'glove', glove, id);
+    if (!this.takes(by).some((x) => x.id === id)) return;
+    this.say = this.tell(this.either(by, 'hisTurn', 'yourTurn'));
+    this.begin(by, 'glove', glove, id);
   }
   private choosing(): void {
     const w = this.taking!;
@@ -829,6 +835,18 @@ export class ShellMatch implements GameMatch {
     return { by, job, part, id, take, k, along, speed, force, touch };
   }
 
+  /** Why what the player looks at cannot be used. */
+  private get whyNot(): Key | null {
+    const thing = this.focus?.startsWith('item') ? this.things(this.up).find((x) => `item:${x.id}` === this.focus) : undefined;
+    return thing ? whyNot(this.table, this.up, thing.kind, this.mind(this.up).ids) : null;
+  }
+
+  /** What is said when it is over. */
+  private get ending(): GameView['ending'] {
+    const lost = this.isDalang(this.winner!);
+    return { title: this.tell(lost ? 'loseMatch' : 'winMatch'), lines: [lost ? this.tell('lostPoints') : this.tell('keptPoints', { n: this.points })] };
+  }
+
   private seen(slot: number): ShellView['known'] {
     return [...this.mind(slot).mind.seen].map(([at, kind]) => ({ place: at + 1, kind })).sort((a, b) => a.place - b.place);
   }
@@ -876,7 +894,7 @@ export class ShellMatch implements GameMatch {
       seats: seats.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i })) })), dealt: this.dealt,
       shown: this.shown, told: { ...told }, inGun: this.inGun, spent: spent.length,
       known: this.single ? this.seen(player) : [], rest: this.easy ? { live: told.live - out, blank: told.blank - (gone.length - out) } : null,
-      aim: this.aim, sawn: this.short, focus: this.focus, trigger: this.trigger === null ? 0 : Math.min(1, this.trigger / TIMES.trigger),
+      aim: this.aim, sawn: this.short, focus: this.focus, no: this.whyNot, human: this.humans.has(player), trigger: this.trigger === null ? 0 : Math.min(1, this.trigger / TIMES.trigger),
       taking: this.taking && { by: this.taking.by, id: this.taking.id, left: Math.max(0, TIMES.choose - this.taking.t) },
       move: this.moveView(), used: this.used,
       points: this.points, charms: this.charms, count: name === 'count' ? this.count : null, mood: this.mood, say: this.say, call: this.call,
@@ -892,6 +910,7 @@ export class ShellMatch implements GameMatch {
       hudScore: { games: null, points: [String(seats[0]!.lamps), String(seats[1]!.lamps)], serving: teamOf(this.up) },
       resultLabel: String(this.points),
       winner: name === 'over' ? teamOf(this.winner!) : null,
+      ...(name === 'over' ? { ending: this.ending } : {}),
       ball: null, contact: null, landing: null, threat: null,
       phones: new Map([...this.humans].map((s) => [s, this.phoneOf(s)])),
       scene,

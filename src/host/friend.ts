@@ -6,7 +6,7 @@ import { ScreenNet, tabSecret } from '../core/net.ts';
 import type { About, ToScreen } from '../core/online/messages.ts';
 import { Playback } from '../core/online/playback.ts';
 import { loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
-import { friendView, messageView, resultsView, titleView } from '../core/ui.ts';
+import { endingView, friendView, messageView, resultsView, titleView } from '../core/ui.ts';
 import type { GuideStep } from '../core/guide/clips.ts';
 import { GAMES } from '../games/index.ts';
 import type { ServerToScreen } from '../shared/protocol.ts';
@@ -196,7 +196,7 @@ function results(a: About): void {
   if (panel === 'results') return;
   panel = 'results';
   display.over();
-  show(resultsView(a.title, a.result, null, game.colors).root);
+  show((game.words && a.ending ? endingView(game.words, a.ending, null) : resultsView(a.title, a.result, null, game.colors)).root);
 }
 
 const NOTHING = { view: null, events: [], stalled: true } as const;

@@ -1,20 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Difficulty } from '../../../src/core/game.ts';
 import type { Lang } from '../../../src/core/lang.ts';
 import { number, tell } from '../../../src/core/lang.ts';
 import { createShellBoard } from '../../../src/games/shell/board.ts';
 import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
-import { countAt } from '../../../src/games/shell/score.ts';
+import type { Kept } from '../../../src/games/shell/first.ts';
+import { FULL, ITEMS, type ItemKind, type ShellKind } from '../../../src/games/shell/rules.ts';
+import { countAt, countRound, countSec } from '../../../src/games/shell/score.ts';
 import { WORDS } from '../../../src/games/shell/words.ts';
 import { page, type Box } from './page.ts';
-import { choose, key, make, phase, run, see, turnOf, until } from './play.ts';
+import { byItself, type Part } from '../../../src/games/shell/moves.ts';
+import { choose, key, make, phase, run, see, turnOf, until, whole } from './play.ts';
 
 beforeEach(page);
 afterEach(() => vi.unstubAllGlobals());
 
 const PHONE = new Map([[0, 'Someone'], [2, 'Computer']]);
 const KEYS = new Map([[0, 'Keys: Space'], [2, 'Computer']]);
-function start(lang: Lang = 'en', keep: (l: Lang) => void = () => {}) {
-  const board = createShellBoard({ lang, keep });
+const ALL = JSON.stringify({ met: ITEMS, used: ITEMS });
+/** `seen`: what the browser keeps of the first times. By default nothing is new. */
+function start(lang: Lang = 'en', keep: (l: Lang) => void = () => {}, seen: Kept = { get: () => ALL, set: () => {} }) {
+  let now = lang;
+  const board = createShellBoard({ lang: () => now, keep: (l) => { now = l; keep(l); }, seen });
   const root = board.root as unknown as Box;
   return { root, show: (v: ShellView, names = PHONE): void => board.update(v, names), read: (cls: string) => root.read(`shell-${cls}`), other: () => root.all('shell-lang')[0]!.click(), button: root.all('shell-lang')[0]! };
 }
@@ -208,5 +215,219 @@ describe('the other language', () => {
     const [en, id] = [start('en'), start('id')];
     for (const b of [en, id]) b.show(v);
     expect([en.read('pot'), id.read('pot')]).toEqual([`Points${number(1250, 'en')}`, `Poin${number(1250, 'id')}`]);
+  });
+});
+
+describe('a whole match', () => {
+  it('says which round it is', () => {
+    const [b, m] = [start(), whole({ round: 2 })];
+    b.show(see(m));
+    expect(b.read('round')).toBe('Round 2');
+    b.other();
+    expect(b.read('round')).toBe('Babak 2');
+  });
+
+  it('counts what is left, but only on Easy', () => {
+    const load = [['blank', 'live', 'blank', 'live', 'live']] as ShellKind[][];
+    const left = (level: Difficulty): (string | null)[] => {
+      const [b, m] = [start(), whole({ level, round: 1, load })];
+      until(m, turnOf(0));
+      b.show(see(m));
+      const first = b.read('rest');
+      choose(m, 'at:0');
+      until(m, phase('pump'));
+      until(m, turnOf(0));
+      b.show(see(m));
+      return [first, b.read('rest')];
+    };
+    expect(left('easy')).toEqual(['Left: 3 live, 2 blank', 'Left: 3 live, 1 blank']);
+    expect(left('normal')).toEqual([null, null]);
+  });
+
+  it('shows the shells the player has seen in their places, with letters and not only colours, and none of those they have not', () => {
+    const [b, v] = [start(), see(make())];
+    b.show({ ...v, known: [] });
+    expect(b.read('known')).toBeNull();
+    b.show({ ...v, known: [{ place: 2, kind: 'live' }, { place: 4, kind: 'blank' }] });
+    const row = (): string[] => b.root.all('shell-known')[0]!.children.map((x) => `${x.className}:${x.textContent}`);
+    expect(row()).toEqual([':1', 'live:L', ':3', 'blank:B']);
+    b.other();
+    expect(row()).toEqual([':1', 'live:T', ':3', 'blank:H']);
+  });
+
+  it('says why a thing cannot be used, and nothing about picking it up', () => {
+    const [b, m] = [start(), whole({ round: 2, load: [['live', 'blank', 'blank']], things: [[['saw', 'saw'], []]] })];
+    until(m, turnOf(0));
+    key(m, 'right');
+    key(m, 'act');
+    until(m, (v) => v.move !== null);
+    key(m, 'act');
+    until(m, turnOf(0));
+    key(m, 'right');
+    b.show(see(m), KEYS);
+    expect([b.read('what'), b.read('does'), b.read('how')]).toEqual(['Saw', 'Sawn off already', null]);
+  });
+
+  it('gives the glove its choice, and says how many seconds are left', () => {
+    const [b, m] = [start(), whole({ round: 2, load: [['live', 'blank', 'blank']], things: [[['glove'], ['saw', 'tea']]] })];
+    until(m, turnOf(0));
+    key(m, 'right');
+    key(m, 'act');
+    b.show(see(m), KEYS);
+    expect([b.read('what'), b.read('secs')]).toEqual(['What do you take?', '10']);
+    run(m, 3.5);
+    key(m, 'right');
+    b.show(see(m), KEYS);
+    expect([b.read('what'), b.read('does'), b.read('how'), b.read('secs')]).toEqual(['Saw', WORDS.saw_[0], 'Space: pick it up', '7']);
+    b.show(see(m), PHONE);
+    expect(b.read('how')).toBeNull();
+    key(m, 'back');
+    b.show(see(m), KEYS);
+    expect(b.read('secs')).toBeNull();
+  });
+
+  it('calls out a full side, and says how many did not fit', () => {
+    const many = Array.from({ length: FULL - 1 }, (): ItemKind => 'saw');
+    const m = whole({ round: 2, load: [['blank']], things: [[many, []]] });
+    const b = start();
+    until(m, phase('deal'));
+    const v = see(m);
+    b.show({ ...v, call: { key: 'fullCall', parts: { n: FULL } }, say: { key: 'fullSome', parts: { n: 1, x: 3 } } });
+    expect(b.read('call')).toBe('Your side is full: 20');
+    expect(b.root.all('shell-call')[0]!.classList.contains('small')).toBe(true);
+    expect(b.read('note')).toBe('1 new, 3 did not fit. Use something first.');
+  });
+
+  it('counts a round step by step, what it takes away with a minus, and no multiplier', () => {
+    const [b, v] = [start(), see(make())];
+    const c = countRound({ won: false, pot: 1000, teas: 2, matches: 1 });
+    const seen: string[] = [];
+    for (let t = 0; t < countSec(c); t += 0.02) {
+      b.show({ ...v, points: 1000, count: c, phase: { name: 'count', t, sec: countSec(c) } });
+      const now = `${b.read('chip')} | ${b.read('sum')} | ${b.read('total')}`;
+      if (now !== seen.at(-1)) seen.push(now);
+    }
+    expect(seen).toEqual(['Points | 1,000 | null', 'Round lost\u221260 | 940 | null', 'Iced tea\u221214 | 926 | null', 'Matches\u22123 | 923 | null', 'null | null | 923']);
+  });
+});
+
+describe('the first time', () => {
+  /** A browser that keeps things; `blocked`: that throws when it is touched. */
+  const browser = (blocked = false): Kept & { is: string | null } => ({
+    is: null,
+    get() { if (blocked) throw new Error('no storage'); return this.is; },
+    set(s) { if (blocked) throw new Error('no storage'); this.is = s; },
+  });
+  const dealt = (kinds: ItemKind[], more: ItemKind[] = []): ShellMatch => whole({ round: 2, load: [['blank']], things: [[kinds, ['tea']], [more, []]] });
+  const lines = (b: ReturnType<typeof start>): string[] => b.root.all('shell-first').flatMap((x) => (x.hidden ? [] : x.children.map((c) => c.textContent)));
+
+  it('each new kind of the player gets a line with its name and what it does, until the turn begins, and only once', () => {
+    const kept = browser();
+    const [b, m] = [start('en', undefined, kept), dealt(['saw', 'coin', 'saw'], ['coin', 'card'])];
+    b.show(see(m));
+    expect(lines(b)).toEqual([]);
+    until(m, phase('deal'));
+    for (const name of ['deal', 'drop', 'shake', 'fill'] as const) {
+      until(m, phase(name));
+      b.show(see(m));
+      expect(lines(b), name).toEqual([`Saw${WORDS.saw_[0]}`, `Coin${WORDS.coin_[0]}`]);
+    }
+    until(m, turnOf(0));
+    b.show(see(m));
+    expect(lines(b)).toEqual([]);
+    choose(m, 'at:0');
+    until(m, phase('deal'));
+    b.show(see(m));
+    expect(lines(b), 'the coin is known by now').toEqual([`Fortune card${WORDS.card_[0]}`]);
+    const [again, other] = [start('id', undefined, kept), dealt(['saw', 'coin', 'tea'])];
+    until(other, phase('deal'));
+    again.show(see(other));
+    expect(lines(again)).toEqual([`Es teh${WORDS.tea_[1]}`]);
+  });
+
+  it('waits while something is called out over it', () => {
+    const [b, m] = [start('en', undefined, browser()), dealt(['saw'])];
+    until(m, phase('deal'));
+    b.show({ ...see(m), call: { key: 'fullCall', parts: { n: FULL } } });
+    expect(lines(b)).toEqual([]);
+    b.show(see(m));
+    expect(lines(b).length).toBe(1);
+  });
+
+  it('never more than four together; the others wait for the next load', () => {
+    const [b, m] = [start('en', undefined, browser()), dealt(['saw', 'coin', 'tea', 'card', 'matches', 'cuffs'])];
+    until(m, phase('deal'));
+    b.show(see(m));
+    expect(lines(b).length).toBe(4);
+    until(m, turnOf(0));
+    b.show(see(m));
+    choose(m, 'at:0');
+    until(m, phase('drop'));
+    b.show(see(m));
+    expect(lines(b).map((x) => x.slice(0, 4))).toEqual(['Matc', 'Cuff']);
+  });
+
+  it('shows how the phone is to be moved while a kind is used for the first time, the flame after the match too', () => {
+    const kept = browser();
+    const [b, m] = [start('en', undefined, kept), dealt(['matches', 'matches'])];
+    const clip = (): string | null => { const x = b.root.all('shell-clip')[0]!; return x.hidden ? null : x.attributes['data-clip']!; };
+    const strike = (): Set<string | null> => {
+      choose(m, `item:${see(m).seats[0]!.items[0]!.id}`);
+      choose(m, 'use');
+      const all = new Set<string | null>();
+      let [part, t]: [Part | null, number] = [null, 0];
+      while (see(m).move) {
+        const now = see(m).move!.part;
+        if (now !== part) [part, t] = [now, 0];
+        m.input(0, { kind: 'reach', along: byItself(now, Math.max(0, (t += 1 / 60) - 0.6)) });
+        m.step(1 / 60);
+        b.show(see(m));
+        if (see(m).move) all.add(clip());
+      }
+      return all;
+    };
+    until(m, turnOf(0));
+    b.show(see(m));
+    expect(clip()).toBeNull();
+    expect([...strike()]).toEqual(['matches', 'flame']);
+    expect(clip()).toBeNull();
+    expect([...strike()]).toEqual([null]);
+  });
+
+  it('no picture of a phone for someone at the keyboard', () => {
+    const [b, m] = [start('en', undefined, browser()), dealt(['coin'])];
+    until(m, turnOf(0));
+    choose(m, `item:${see(m).seats[0]!.items[0]!.id}`);
+    choose(m, 'use');
+    b.show(see(m), KEYS);
+    expect(b.root.all('shell-clip')[0]!.hidden).toBe(true);
+  });
+
+  it('where nothing can be kept, it is told in each match, and nothing breaks', () => {
+    const b = start('en', undefined, browser(true));
+    for (const n of [1, 2]) {
+      const m = dealt(['saw']);
+      b.show(see(m));
+      until(m, phase('deal'));
+      b.show(see(m));
+      expect(lines(b).length, `match ${n}`).toBe(1);
+      until(m, turnOf(0));
+      b.show(see(m));
+    }
+    for (const is of ['{', '[]', '{"met":3}', 'null']) {
+      const [x, m] = [start('en', undefined, { get: () => is, set: () => {} }), dealt(['saw'])];
+      until(m, phase('deal'));
+      x.show(see(m));
+      expect(lines(x).length, is).toBe(1);
+    }
+  });
+
+  it('is not used up by a match of the computer against itself', () => {
+    const kept = browser();
+    const [b, m] = [start('en', undefined, kept), whole({ a: 'ai', round: 2, things: [[['saw'], []]] })];
+    until(m, phase('deal'));
+    b.show(see(m));
+    expect(lines(b)).toEqual([]);
+    expect(kept.is).toBeNull();
   });
 });

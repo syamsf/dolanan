@@ -1,3 +1,4 @@
+import { PointLight, SpotLight } from 'three';
 import { Box3, InstancedMesh, Mesh, Vector3, type BufferGeometry, type Material, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { disposeTree } from '../../../src/core/render/dispose.ts';
@@ -202,6 +203,42 @@ describe('the room', () => {
     run(3);
     light(r).forEach((v, i) => expect(Math.abs(v - before[i]!)).toBeLessThan(2));
     r.root.traverse((o) => expect([...o.position.toArray(), o.rotation.x, o.rotation.z].every(Number.isFinite)).toBe(true));
+  });
+
+  /** The lights that stand on the table, before the one who looks and before the other one, and how far the hanging lamp shines to that side. */
+  const sides = (r: Room): [number, number] => {
+    const at: [number, number] = [0, 0];
+    r.root.traverse((o) => { if (o instanceof PointLight && Math.abs(o.position.z) > 0.2 && Math.abs(o.position.z) < 0.5) at[o.position.z > 0 ? 0 : 1] = o.intensity; });
+    return at;
+  };
+  it('with both in the dark hardly anything is left of the lamp above', () => {
+    const r = new Room();
+    const run = (): number => { for (let i = 0; i < 180; i++) r.update(1 / 60, false); let at = 0; r.root.traverse((o) => { if (o instanceof SpotLight) at = o.intensity; }); return at; };
+    const before = run();
+    r.dark = [true, true];
+    expect(run()).toBeLessThan(before * 0.45);
+    r.dark = [false, false];
+    expect(run()).toBeGreaterThan(before * 0.9);
+  });
+  it.each([0, 1] as const)('in the dark side %i has no light any more, and the other one keeps its own', (w) => {
+    const r = new Room();
+    const run = (sec: number): void => { for (let i = 0; i < sec * 60; i++) r.update(1 / 60, false); };
+    const other = w ? 0 : 1;
+    r.lit = [2, 2];
+    run(2);
+    const before = sides(r);
+    r.lit = w ? [2, 0] : [0, 2];
+    r.dark = w ? [false, true] : [true, false];
+    run(3);
+    const [now, target] = [sides(r), (r.root.children.find((o) => o.name === 'target'))!];
+    expect(now[w]).toBeLessThan(0.01);
+    expect(now[other]).toBeCloseTo(before[other], 2);
+    expect(target.position.z * (w ? 1 : -1), 'the lamp above leans away from it').toBeGreaterThan(0.2);
+    r.dark = [false, false];
+    r.lit = [3, 3];
+    run(3);
+    expect(Math.min(...sides(r))).toBeGreaterThan(0.2);
+    expect(Math.abs(target.position.z + 0.1)).toBeLessThan(0.05);
   });
 });
 

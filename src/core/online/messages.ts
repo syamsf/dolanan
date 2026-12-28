@@ -29,6 +29,7 @@ export interface About {
   /** On the results. */
   title: string;
   result: string | readonly Standing[];
+  ending?: GameView['ending'];
 }
 
 /** From the laptop to another screen, through the relay. */

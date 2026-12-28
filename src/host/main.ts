@@ -34,7 +34,7 @@ import { StrikeRecorder } from '../core/strikeRecorder.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
-import { calibrationView, DIFFICULTY_NAME, lobbyView, messageView, MODE_NAME, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
+import { calibrationView, DIFFICULTY_NAME, endingView, lobbyView, messageView, MODE_NAME, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
 import { attract, Display, show } from './display.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
@@ -339,7 +339,9 @@ function showResults(): void {
   screen = 'results';
   display.over();
   const standings = session.standings();
-  resultsUi = resultsView(session.title(), standings.length > 0 ? standings : session.view.resultLabel, DEMO ? null : showLobby, game.colors);
+  const again = DEMO ? null : showLobby;
+  const { ending } = session.view;
+  resultsUi = game.words && ending ? endingView(game.words, ending, again) : resultsView(session.title(), standings.length > 0 ? standings : session.view.resultLabel, again, game.colors);
   show(resultsUi.root);
   bestText = playsAlone() ? keepBest(session.view.progress) : '';
   showSaved();
@@ -519,6 +521,7 @@ function about(id: string): About {
     waiting: wait,
     title: screen === 'results' ? session.title() : '',
     result: standings.length > 0 ? standings : session.view.resultLabel,
+    ...(screen === 'results' && session.view.ending ? { ending: session.view.ending } : {}),
   };
 }
 

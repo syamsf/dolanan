@@ -24,8 +24,12 @@ export function tell(words: Words, { key, parts = {} }: Say, lang: Lang): string
 export const firstLang = (kept: string | null, browser: string): Lang =>
   kept === 'en' || kept === 'id' ? kept : /^id\b/i.test(browser) ? 'id' : 'en';
 
+/** What was picked on this page: it holds, whether it can be kept or not. */
+let picked: Lang | null = null;
+
 /** The language of this screen. Just touching localStorage can throw. */
 export function loadLang(): Lang {
+  if (picked) return picked;
   let kept: string | null = null;
   try {
     kept = localStorage.getItem(LANG_KEY);
@@ -36,6 +40,7 @@ export function loadLang(): Lang {
 }
 
 export function saveLang(l: Lang): void {
+  picked = l;
   try {
     localStorage.setItem(LANG_KEY, l);
   } catch {

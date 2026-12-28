@@ -101,10 +101,10 @@ describe('under it all', () => {
       for (let i = 0; i < 60 * 60; i++) n += listen(u.hear({ ...v, seats, phase: { name: 'turn', t: 1 + i / 60, sec: 0 } }, 1 / 60)).tones.length > 0 ? 1 : 0;
       return n;
     };
-    const all = [0, 1, 2, 3, 4].map(beats);
+    const all = [0, 1, 2, 3, 4, 5, 6].map(beats);
     expect(all[0]).toBeGreaterThan(15);
     for (let i = 1; i < all.length; i++) expect(all[i]).toBeGreaterThan(all[i - 1]!);
-    expect(all[4]).toBeLessThan(90);
+    expect(all[6]).toBeLessThan(90);
   });
 
   it('the cup rattles while it is shaken', () => {

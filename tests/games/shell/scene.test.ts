@@ -1,7 +1,8 @@
-import { Group, Vector3, type Object3D } from 'three';
+import { Group, PointLight, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SoundCue } from '../../../src/core/game.ts';
 import type { ShellView } from '../../../src/games/shell/match.ts';
+import { byItself } from '../../../src/games/shell/moves.ts';
 import { GUN } from '../../../src/games/shell/render/gun.ts';
 import { planOf } from '../../../src/games/shell/render/plan.ts';
 import { Rack } from '../../../src/games/shell/render/rack.ts';
@@ -327,5 +328,77 @@ describe('from one match to the next', () => {
   it('is taken as the mockup was', () => {
     const scene = new ShellScene();
     expect(scene.film).toEqual({ tone: 'aces', exposure: 1.2, near: 0.03 });
+  });
+});
+
+describe('the lamps and the shadows of a whole match', () => {
+  /** How many flames burn on the table before each. */
+  const flames = (scene: ShellScene): [number, number] => {
+    const at: [number, number] = [0, 0];
+    scene.root.traverse((o) => {
+      if (o.name !== 'flame' || !o.visible) return;
+      const p = place(o);
+      if (p.y > TOP && p.y < TOP + 0.2) at[p.z > 0 ? 0 : 1]++;
+    });
+    return at;
+  };
+  /** The lights on the table before each. */
+  const lights = (scene: ShellScene): [number, number] => {
+    const at: [number, number] = [0, 0];
+    scene.root.traverse((o) => { if (o instanceof PointLight && Math.abs(o.position.z) > 0.2 && Math.abs(o.position.z) < 0.5) at[o.position.z > 0 ? 0 : 1] = o.intensity; });
+    return at;
+  };
+
+  it('in the dark all lamps of that side are out and its light is gone, and the other side keeps both', () => {
+    const [scene, m] = [new ShellScene(), whole({ special: true, lamps: 2, load: [['live', 'live', 'live', 'blank']], things: [[[], []]] })];
+    film(scene, m, turnOf(0));
+    expect(flames(scene)).toEqual([2, 2]);
+    for (let i = 0; i < 9 && !see(m).seats[0]!.dark; i++) {
+      choose(m, 'at:0');
+      film(scene, m, phase('pump'));
+      film(scene, m, turnOf(0));
+    }
+    film(scene, m, wait(2));
+    expect(see(m).seats.map((s) => s.dark)).toEqual([true, false]);
+    expect(flames(scene)[0]).toBe(0);
+    expect(flames(scene)[1]).toBe(see(m).seats[1]!.lamps);
+    expect(lights(scene)[0]).toBeLessThan(0.01);
+    expect(lights(scene)[1]).toBeGreaterThan(0.1);
+  });
+
+  it('a lamp that is lit again has a flame', () => {
+    const [scene, m] = [new ShellScene(), whole({ round: 2, lamps: 3, load: [['live', 'blank', 'blank', 'live']], things: [[['matches'], []]] })];
+    film(scene, m, turnOf(0));
+    choose(m, 'at:0');
+    film(scene, m, phase('pump'));
+    film(scene, m, turnOf(0));
+    film(scene, m, wait(0.1));
+    const before = flames(scene)[0];
+    expect(before).toBe(see(m).seats[0]!.lamps);
+    expect(before).toBeLessThan(3);
+    choose(m, `item:${see(m).seats[0]!.items[0]!.id}`);
+    choose(m, 'use');
+    let [part, t] = ['', 0];
+    film(scene, m, (v) => v.used?.kind === 'matches', (v) => {
+      if (!v.move) return;
+      if (part !== v.move.part) [part, t] = [v.move.part, 0];
+      m.input(0, { kind: 'reach', along: byItself(v.move.part, Math.max(0, (t += 1 / 60) - 0.6)) });
+    });
+    film(scene, m, wait(1.5)); // the match itself burns no more
+    expect(flames(scene)[0]).toBe(before + 1);
+  });
+
+  it('the shadows dance when a round is won, and not before', () => {
+    const [scene, m] = [new ShellScene(), whole({ round: 2, lamps: 1, load: [['live', 'live', 'blank']], things: [[[], []]] })];
+    /** How far the shadows lean, at most, before the round is won or after it. */
+    const lean = (won: boolean, of: (v: ShellView) => boolean): number => {
+      let most = 0;
+      film(scene, m, of, () => phase('won')(see(m)) === won && scene.root.traverse((o) => { if (o.name === 'shadow') most = Math.max(most, Math.abs(o.rotation.z)); }));
+      return most;
+    };
+    expect(lean(false, turnOf(0))).toBeLessThan(0.06);
+    choose(m, 'at:2');
+    expect(lean(false, phase('won'))).toBeLessThan(0.06);
+    expect(lean(true, wait(1.5))).toBeGreaterThan(0.12);
   });
 });

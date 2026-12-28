@@ -199,6 +199,7 @@ describe('the glove', () => {
     expect(see(m).move).toBeNull();
     choose(m, `take:${p.others![0]!.id}`);
     expect(see(m).move).toMatchObject({ job: 'glove', take: p.others![0]!.id });
+    expect(see(m).say.key, 'they have chosen').toBe('yourTurn');
     const hand = HANDS.phone!();
     const told = until(m, (v) => !v.move && !v.taking, 20, () => hand(m));
     expect(fx(told, 'take')).toMatchObject([{ by: 0, id: p.others![0]!.id }]);

@@ -6,6 +6,7 @@ import { blendShell } from './blend.ts';
 import { TableHand } from './hands.ts';
 import { ShellMatch } from './match.ts';
 import { createShellScene } from './render/scene.ts';
+import { WORDS } from './words.ts';
 
 /** Everything but the scene. */
 export const shellRules: GameRules = {
@@ -23,6 +24,7 @@ export const shellRules: GameRules = {
     { clip: 'saw', text: 'To saw, hold it like the handle of a saw, its top end to the front, and move it forward and back.' },
     { clip: 'pump', text: 'After a shot, pull it back once and push it forward again: the empty shell flies out.' },
   ],
+  words: WORDS,
   createMatch: (c) => new ShellMatch(c),
   blend: blendShell as SceneBlend,
 };

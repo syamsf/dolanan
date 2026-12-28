@@ -3,6 +3,7 @@ import type { BallKind, Blade, HitKind, SwordKind, TableKind, TableState } from 
 import type { Lane } from './aim.ts';
 import type { View } from './follow.ts';
 import type { Object3D } from 'three';
+import type { Say, Words } from './lang.ts';
 import type { Calibration } from './calibration.ts';
 import type { GuideStep } from './guide/clips.ts';
 import type { MatchLog } from './matchlog.ts';
@@ -148,6 +149,8 @@ export interface GameView {
   resultLabel: string;
   /** What the results screen says of the winner, where it is not just who that is. */
   title?: string;
+  /** What the results screen says in a game with `words`, instead of all that: each screen puts it into its own language. */
+  ending?: { title: Say; lines: Say[] };
   /** How far a single player got, for their best so far. */
   progress?: { done: number; of: number };
   winner: 0 | 1 | null;
@@ -315,6 +318,8 @@ export interface Game {
   /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `solo`: only for one player; `length`: it always has this one. */
   special?: { title: string; off: string; on: string; solo?: true; length?: number };
   serve: 'toss' | 'swing';
+  /** All it says, in both languages, for GameView.ending. Among them `again` and `toLang`, for the buttons below it. */
+  words?: Words;
   createMatch(cfg: GameConfig): GameMatch;
   createScene(): GameScene;
   /** GameView.scene between two moments, for a screen that is sent only some of them. */

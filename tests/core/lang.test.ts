@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { firstLang, number, tell, type Words } from '../../src/core/lang.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { firstLang, loadLang, number, saveLang, tell, type Words } from '../../src/core/lang.ts';
 
 const WORDS: Words = {
   points: ['{n} points', '{n} poin'], saw: ['Saw', 'Gergaji'], takes: ['He takes the {i}, the {i}.', 'Dia mengambil {i}, {i}.'], plain: ['Yes', 'Ya'],
@@ -30,4 +30,13 @@ it('writes numbers the way of the language', () => {
 
 it('begins with what was kept, else the language of the browser, else English', () => {
   expect([firstLang(null, 'id-ID'), firstLang('en', 'id'), firstLang('xx', 'fr'), firstLang('id', 'en-GB'), firstLang(null, 'id'), firstLang(null, '')]).toEqual(['id', 'en', 'en', 'id', 'id', 'en']);
+});
+
+it('a language that was picked holds until the page is closed, also where nothing can be kept', () => {
+  vi.stubGlobal('navigator', { language: 'en-GB' });
+  vi.stubGlobal('localStorage', { getItem: () => { throw new Error('no storage'); }, setItem: () => { throw new Error('no storage'); } });
+  expect(loadLang()).toBe('en');
+  saveLang('id');
+  expect(loadLang()).toBe('id');
+  vi.unstubAllGlobals();
 });

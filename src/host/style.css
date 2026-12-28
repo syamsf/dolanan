@@ -263,15 +263,24 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 
 /* Last Shell: a night at a table. Everything is measured in hundredths of the picture. */
 .shell-board { --u: min(1vw, 1.78vh); --night: #120d2e; --cream: #fbf3e4; --cloth: #ffcf7a; --live: #ff5a48; --blank: #5f9bff; position: fixed; inset: 0; color: var(--cream); font-size: clamp(13px, calc(1.6 * var(--u)), 60px); font-weight: 700; line-height: 1.25; }
-.shell-pot, .shell-who, .shell-load, .shell-esc, .shell-lang { background: rgba(18, 13, 46, 0.84); border-radius: 0.7em; }
-.shell-pot { position: absolute; top: calc(2 * var(--u)); left: calc(2 * var(--u)); display: flex; align-items: baseline; gap: 0.6em; padding: 0.35em 0.9em 0.45em; }
+.shell-round, .shell-pot, .shell-who, .shell-load, .shell-first, .shell-esc, .shell-lang { background: rgba(18, 13, 46, 0.84); border-radius: 0.7em; }
+.shell-match { position: absolute; top: calc(2 * var(--u)); left: calc(2 * var(--u)); display: flex; align-items: center; gap: 0.5em; }
+.shell-round { padding: 0.5em 0.9em 0.6em; }
+.shell-pot { display: flex; align-items: baseline; gap: 0.6em; padding: 0.35em 0.9em 0.45em; }
 .shell-pot-sum { display: inline-block; font-size: 1.75em; line-height: 1.1; font-weight: 900; color: var(--cloth); font-variant-numeric: tabular-nums; }
 .shell-side { position: absolute; top: calc(2 * var(--u)); right: calc(2 * var(--u)); display: grid; justify-items: end; gap: 0.4em; }
 .shell-who { display: flex; align-items: center; gap: 0.7em; padding: 0.3em 0.8em 0.4em; }
 .shell-lamps { display: flex; gap: 0.28em; }
 .shell-lamps i { width: 0.8em; height: 1.1em; border-radius: 50% 50% 46% 46% / 68% 68% 34% 34%; box-shadow: inset 0 0 0 0.13em #8478bd; }
 .shell-lamps .lit { background: #ffb340; box-shadow: none; }
-.shell-load { display: flex; align-items: center; gap: 0.7em; padding: 0.4em 0.8em 0.5em; }
+.shell-load { display: grid; justify-items: end; gap: 0.35em; padding: 0.4em 0.8em 0.5em; }
+.shell-row { display: flex; align-items: center; gap: 0.7em; }
+.shell-rest { color: var(--cloth); }
+/* What the player has seen, in its place: from the left, the chamber first. */
+.shell-known { display: flex; gap: 0.25em; }
+.shell-known i { display: grid; place-items: center; width: 1.3em; height: 1.75em; border-radius: 0.2em; box-shadow: inset 0 0 0 0.1em #8478bd; color: #b6acdf; font-style: normal; line-height: 1; }
+.shell-known .live, .shell-known .blank { box-shadow: none; color: #fff; font-weight: 900; background: linear-gradient(#2c5fc4 78%, #d9a441 78%); }
+.shell-known .live { background: linear-gradient(#c9382b 78%, #d9a441 78%); }
 .shell-shapes { display: flex; gap: 0.25em; }
 /* A live one has a ring round it, so that nobody needs the colours. */
 .shell-shapes i { width: 0.62em; height: 1.35em; border-radius: 0.14em; background: linear-gradient(var(--blank) 72%, #d9a441 72%); }
@@ -296,21 +305,29 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .jump-1 { animation: jump-1 0.26s cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes jump-0 { from { transform: scale(1.4) rotate(-3deg); } }
 @keyframes jump-1 { from { transform: scale(1.4) rotate(-3deg); } }
-.shell-note { position: absolute; left: calc(2 * var(--u)); bottom: calc(1.6 * var(--u)); max-width: 32vw; padding: 0.4em 1em 0.5em; border-radius: 0.9em; background: rgba(18, 13, 46, 0.88); font-size: 1.2em; text-wrap: pretty; }
-.shell-focus { position: absolute; right: calc(2 * var(--u)); top: 34%; display: grid; justify-items: center; gap: 0.2em; max-width: 23vw; padding: 0.5em 1.1em 0.7em; border-radius: 0.9em; background: var(--cloth); color: #2a1238; text-align: center; text-wrap: balance; }
+.shell-below { position: absolute; left: calc(2 * var(--u)); bottom: calc(1.6 * var(--u)); display: grid; justify-items: start; gap: 0.6em; max-width: 32vw; }
+/* Beside the cloth, not over the things it is about; the chips of the players are above it. */
+.shell-first { position: absolute; left: calc(2 * var(--u)); top: 17%; max-width: 30vw; display: grid; gap: 0.5em; padding: 0.6em 1em 0.7em; animation: shell-call 0.19s ease-out; }
+.shell-first b { display: block; color: var(--cloth); font-weight: 900; }
+.shell-clip { width: 13em; aspect-ratio: 220 / 170; border-radius: 0.9em; background: #fff; }
+.shell-note { padding: 0.4em 1em 0.5em; border-radius: 0.9em; background: rgba(18, 13, 46, 0.88); font-size: 1.2em; text-wrap: pretty; }
+.shell-focus { position: absolute; right: calc(2 * var(--u)); top: 36%; display: grid; justify-items: center; gap: 0.2em; max-width: 23vw; padding: 0.5em 1.1em 0.7em; border-radius: 0.9em; background: var(--cloth); color: #2a1238; text-align: center; text-wrap: balance; }
+.shell-secs { font-size: 2.2em; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
 .shell-what { font-size: 1.5em; line-height: 1.15; font-weight: 900; }
 .shell-how { font-size: 0.9em; }
 .shell-bar { width: 100%; min-width: 10em; height: 0.55em; margin-top: 0.25em; border-radius: 1em; overflow: hidden; background: rgba(42, 18, 56, 0.25); }
 .shell-bar::before { content: ''; display: block; height: 100%; background: #c9382b; transform: scaleX(var(--k, 0)); transform-origin: left; }
 .shell-corner { position: absolute; right: calc(2 * var(--u)); bottom: calc(1.6 * var(--u)); display: grid; justify-items: end; gap: 0.4em; font-size: 0.85em; }
 .shell-esc { padding: 0.2em 0.7em 0.3em; opacity: 0.8; }
-.shell-lang { display: flex; padding: 0.25em; border: 0; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
-.shell-lang span { padding: 0.15em 0.6em 0.2em; border-radius: 0.5em; }
+.shell-lang, .lang { display: flex; padding: 0.25em; border: 0; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
+.shell-lang span, .lang span { padding: 0.15em 0.6em 0.2em; border-radius: 0.5em; }
 .shell-lang .on { background: var(--cloth); color: #2a1238; }
+.lang { background: var(--mist); border-radius: 0.7em; font-weight: 700; }
+.lang .on { background: var(--ink); color: #fff; }
 /* Only the screen the game runs on has a lobby to go back to. */
 .friend .shell-esc { display: none; }
 .own-board:has(.shell-board) .chips { top: 6em; }
 @media (prefers-reduced-motion: reduce) {
-  .shell-call, .shell-total, .jump-0, .jump-1 { animation: none; }
+  .shell-call, .shell-first, .shell-total, .jump-0, .jump-1 { animation: none; }
   .shell-count.flies { transform: none; transition: none; }
 }

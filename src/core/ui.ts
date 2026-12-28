@@ -6,7 +6,8 @@ import type { Difficulty } from './types.ts';
 import { isBehind, summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
 import type { Mode } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
-import type { GameBoard, HudScore } from './game.ts';
+import type { GameBoard, GameView, HudScore } from './game.ts';
+import { loadLang, saveLang, tell, type Lang, type Words } from './lang.ts';
 import type { Standing } from './session.ts';
 import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
@@ -672,4 +673,44 @@ export function resultsView(
   if (onAgain) kids.push(button('Play again', onAgain, 'btn primary big'));
   kids.push(note);
   return { root: el('div', 'panel title results', '', kids), note: (text) => { note.textContent = text; } };
+}
+
+/** The button between the two languages. It does not hold on to the keys, else the next Space would press it again. */
+export function langButton(cls: string, onOther: () => void): { root: HTMLElement; show(lang: Lang, label: string): void } {
+  const root = el('button', cls, '', [el('span', '', 'ID'), el('span', '', 'EN')]);
+  root.tabIndex = -1;
+  root.addEventListener('click', () => {
+    root.blur();
+    onOther();
+  });
+  return {
+    root,
+    show(lang, label) {
+      root.setAttribute('aria-label', label);
+      [...root.children].forEach((n, i) => n.classList.toggle('on', (i === 0) === (lang === 'id')));
+    },
+  };
+}
+
+/** The end of a game that has words of its own, in the language of this screen. */
+export function endingView(
+  words: Words, ending: NonNullable<GameView['ending']>, onAgain: (() => void) | null, { lang = loadLang, keep = saveLang }: { lang?: () => Lang; keep?: (l: Lang) => void } = {},
+): ReturnType<typeof resultsView> {
+  const title = el('h1');
+  const lines = ending.lines.map(() => el('p', 'big'));
+  const again = onAgain && button('', onAgain, 'btn primary big');
+  const note = el('p', 'note');
+  const other = langButton('lang', () => {
+    keep(lang() === 'en' ? 'id' : 'en');
+    draw();
+  });
+  function draw(): void {
+    const now = lang();
+    title.textContent = tell(words, ending.title, now);
+    lines.forEach((n, i) => { n.textContent = tell(words, ending.lines[i]!, now); });
+    if (again) again.textContent = tell(words, { key: 'again' }, now);
+    other.show(now, tell(words, { key: 'toLang' }, now));
+  }
+  draw();
+  return { root: el('div', 'panel title results', '', [title, ...lines, ...(again ? [again] : []), note, other.root]), note: (text) => { note.textContent = text; } };
 }

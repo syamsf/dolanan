@@ -146,6 +146,11 @@ const cloth = (): Mesh<PlaneGeometry, MeshBasicMaterial> => {
 };
 
 const FULL = { spot: 30, sky: 0.7, back: 8, cloth: 0.88 } as const;
+/** The hanging lamp shines there, along the table, and so far away from a side in the dark, m. */
+const MIDDLE = -0.1;
+const AWAY = 1.05;
+/** So much of it is left when both are in the dark. */
+const BOTH = 0.3;
 const WARM = '#ffb765';
 
 /** The room: floor, table and stools, the cloth with its shadows behind the one across, the hanging lamp, and all the light. It is built to be seen from the first seat; for another one all of it is turned. */
@@ -155,6 +160,8 @@ export class Room {
   readonly stand = new Group();
   /** How many lamps burn before the one who looks, and before the other one. */
   lit: readonly [number, number] = [0, 0];
+  /** Their last lamp went out for good: that side has no light any more. */
+  dark: readonly [boolean, boolean] = [false, false];
   /** The shadows dance for so long, s. */
   dance = 0;
   private readonly spot = new SpotLight('#ffc98a', FULL.spot, 8, 0.86, 0.7, 1.7);
@@ -172,6 +179,8 @@ export class Room {
   /** It goes dark after a bang, and the shadows hide: from 1 down to 0. */
   private dim = 0;
   private duck = 0;
+  /** How much of the hanging lamp there is. */
+  private above = 1;
 
   constructor() {
     const { root, spot, lamp, stand } = this;
@@ -198,6 +207,7 @@ export class Room {
     root.add(solid(new BoxGeometry(7.9, 0.2, 0.16), WOOD, [0, 3.22, -2.95]), solid(new BoxGeometry(7.9, 0.24, 0.3), WOOD, [0, 0.1, -2.95]));
     for (const [draw, x, y, h, turned] of [[HILL, 0, 1.6, 1.9, 1], [PUPPET, -2.25, 1.42, 1.75, -1], [PUPPET, 2.25, 1.42, 1.75, 1]] as const) {
       const o = shadow(draw, h * 0.67, h);
+      o.name = 'shadow';
       o.material.side = DoubleSide; // one of them is turned round
       o.position.set(x, y, CLOTH.z + 0.03);
       o.scale.x = turned;
@@ -214,7 +224,8 @@ export class Room {
     spot.shadow.mapSize.set(2048, 2048);
     spot.shadow.bias = -0.0005;
     spot.shadow.radius = 4;
-    spot.target.position.set(0, 0.6, -0.1);
+    spot.target.name = 'target';
+    spot.target.position.set(0, 0.6, MIDDLE);
     lamp.position.set(0, 3.7, 0.05);
     lamp.add(shade, light, spot);
     for (let i = 0; i < 3; i++) {
@@ -261,11 +272,15 @@ export class Room {
     this.dim = Math.max(0, this.dim - dt / 1.5);
     this.flash.intensity *= Math.exp(-dt * 16);
     const left = 1 - 0.93 * Math.sin((Math.min(1, this.dim * 1.15) * Math.PI) / 2);
-    this.spot.intensity = FULL.spot * left * (0.97 + 0.03 * Math.sin(t * 9));
+    const [mine, his] = this.dark;
+    this.above += ((mine && his ? BOTH : 1) - this.above) * (1 - Math.exp(-dt * 2));
+    this.spot.intensity = FULL.spot * left * this.above * (0.97 + 0.03 * Math.sin(t * 9));
     this.sky.intensity = FULL.sky * (0.25 + 0.75 * left);
     this.back.intensity = FULL.back * left;
     this.cloth.material.color = this.cloth.material.map ? new Color().setScalar(FULL.cloth * (0.15 + 0.85 * left)) : new Color('#a8481f');
-    this.seats.forEach((s, i) => { s.intensity += (this.lit[i]! * 0.1 + 0.05 - s.intensity) * (1 - Math.exp(-dt * 6)); });
+    this.seats.forEach((s, i) => { s.intensity += ((this.dark[i] ? 0 : this.lit[i]! * 0.1 + 0.05) - s.intensity) * (1 - Math.exp(-dt * 6)); });
+    const { position } = this.spot.target;
+    position.z += (MIDDLE + (his ? AWAY : 0) - (mine ? AWAY : 0) - position.z) * (1 - Math.exp(-dt * 2));
 
     this.duck = Math.max(0, this.duck - dt / 1.6);
     this.dance = Math.max(0, this.dance - dt);

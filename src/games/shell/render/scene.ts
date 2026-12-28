@@ -48,6 +48,9 @@ const RODS = { shell: { r: 0.025, half: 0.034 }, barrel: { r: 0.019, half: 0.081
 /** Things are dealt from so far into `deal` on, one after the other, s. */
 const DEALS = 0.3;
 
+/** The shadows dance for so long when a round is won, s. */
+const DANCE = 2.6;
+
 type Lamp = ReturnType<typeof lampBowl>;
 
 /** A shadow theatre at night, seen from the player's own seat. It draws what the match says, and decides nothing. */
@@ -166,6 +169,7 @@ export class ShellScene implements OwnScene {
     this.rack.update(this.t, dt, calm);
     this.air.update(dt);
     this.room.lit = this.burning;
+    this.room.dark = [v.seats[0]!.dark, v.seats[1]!.dark];
     this.room.update(dt, calm);
     this.last = v;
   }
@@ -359,6 +363,9 @@ export class ShellScene implements OwnScene {
       case 'shot': return this.fire(who(d.at), d.kind === 'live', d.heavy);
       case 'sawn': return this.offWithIt();
       case 'snap': return this.thump(0.12);
+      case 'won':
+        this.room.dance = DANCE;
+        return;
       case 'skip': return this.cuffs[who(d.slot)].tear();
       case 'open': return this.eject(who(d.by), d.kind, Math.min(1.6, d.speed / 6));
       case 'step': {

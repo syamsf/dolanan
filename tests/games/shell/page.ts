@@ -24,6 +24,8 @@ export class Box {
   replaceChildren(...kids: Box[]): void { this.own = ''; this.children = kids; }
   setAttribute(k: string, v: string): void { this.attributes[k] = v; }
   addEventListener(name: string, f: (e: unknown) => void): void { (this.heard[name] ??= []).push(f); }
+  /** Nothing can be drawn here. */
+  getContext(): null { return null; }
   blur(): void { this.blurred++; }
   click(): void { for (const f of this.heard.click ?? []) f({ preventDefault: () => {} }); }
 

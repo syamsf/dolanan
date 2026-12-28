@@ -11,6 +11,9 @@ export const WORDS = {
   lampsYou: ['You have {n} left.', 'Lampumu tinggal {n}.'],
   lampsHim: ['Dalang has {n} left.', 'Lampu Dalang tinggal {n}.'],
   // Loading
+  left: ['Left: {l} live, {b} blank', 'Sisa: {l} tajam, {b} hampa'],
+  liveLetter: ['L', 'T'],
+  blankLetter: ['B', 'H'],
   loaded: ['{l} live, {b} blank', '{l} tajam, {b} hampa'],
   shake: ['He shakes them, so nobody knows the order.', 'Dia mengocoknya, supaya tidak ada yang tahu urutannya.'],
   inGo: ['In they go, one by one.', 'Dimasukkan satu per satu.'],
@@ -46,6 +49,9 @@ export const WORDS = {
   loseRound: ['Dalang wins the round', 'Dalang menang babak ini'],
   winMatch: ['You win!', 'Kamu menang!'],
   loseMatch: ['You lose', 'Kamu kalah'],
+  keptPoints: ['You keep {n} points.', 'Kamu membawa pulang {n} poin.'],
+  lostPoints: ['All your points are gone.', 'Semua poinmu hilang.'],
+  again: ['Play again', 'Main lagi'],
   darkYou: ['Your last lamp is out. The next live shell ends it.', 'Lampu terakhirmu padam. Peluru tajam berikutnya mengakhiri semuanya.'],
   darkHim: ['His last lamp is out. The next live shell ends it.', 'Lampu terakhirnya padam. Peluru tajam berikutnya mengakhiri semuanya.'],
   // Points and charms

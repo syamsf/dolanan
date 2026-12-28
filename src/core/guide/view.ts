@@ -29,6 +29,21 @@ export function drawPrims(g: CanvasRenderingContext2D, prims: readonly Prim[], c
   g.globalAlpha = 1;
 }
 
+/** Draws a clip at `t`, 0..1, as large as the canvas needs it. */
+export function drawClip(canvas: HTMLCanvasElement, id: ClipId, t: number, colours = COLOURS): void {
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const k = Math.min(3, devicePixelRatio || 1) * 1.2;
+  const w = Math.round(GUIDE_SIZE.w * k);
+  if (canvas.width !== w) {
+    canvas.width = w;
+    canvas.height = Math.round(GUIDE_SIZE.h * k);
+  }
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.clearRect(0, 0, GUIDE_SIZE.w, GUIDE_SIZE.h);
+  drawPrims(g, CLIPS[id].at(t), colours);
+}
+
 /** How to hold the phone, in moving pictures. They end when they are taken off the page. */
 export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[]): void } {
   const root = document.createElement('div');
@@ -46,20 +61,6 @@ export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[
   let index = 0;
   let from = 0;
   let frame = 0;
-
-  function draw(id: ClipId, t: number): void {
-    const g = canvas.getContext('2d');
-    if (!g) return;
-    const k = Math.min(3, devicePixelRatio || 1) * 1.2;
-    const w = Math.round(GUIDE_SIZE.w * k);
-    if (canvas.width !== w) {
-      canvas.width = w;
-      canvas.height = Math.round(GUIDE_SIZE.h * k);
-    }
-    g.setTransform(k, 0, 0, k, 0, 0);
-    g.clearRect(0, 0, GUIDE_SIZE.w, GUIDE_SIZE.h);
-    drawPrims(g, CLIPS[id].at(t));
-  }
 
   let shown = false;
   let drawn = '';
@@ -79,7 +80,7 @@ export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[
     if (text.textContent !== step.text) text.textContent = step.text;
     const t = still ? CLIPS[step.clip].best : ((now - from) / CLIPS[step.clip].ms) % 1;
     const next = `${step.clip} ${t} ${devicePixelRatio}`;
-    if (next !== drawn) draw(step.clip, t);
+    if (next !== drawn) drawClip(canvas, step.clip, t);
     drawn = next;
   }
 

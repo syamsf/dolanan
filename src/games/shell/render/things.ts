@@ -70,7 +70,9 @@ export const flame = copies(() => {
   );
   const heart = drop(0.0105, 0.042, '#ffe36b', FrontSide);
   heart.position.y = 0.003;
-  return group(drop(0.019, 0.074, '#ff7a12', BackSide), heart);
+  const o = group(drop(0.019, 0.074, '#ff7a12', BackSide), heart);
+  o.name = 'flame';
+  return o;
 });
 const bowl = copies(() => group(
   solid(lathe([[0, 0], [0.027, 0], [0.024, 0.006], [0.013, 0.013], [0.013, 0.022], [0.031, 0.036], [0.034, 0.047], [0.03, 0.049], [0.024, 0.041], [0, 0.04]], 26), paint('#5a3440', 0.85)),
