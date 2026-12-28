@@ -1,6 +1,6 @@
 import { loadFont } from './font.ts';
 import { CHALLENGE, SPECIAL } from '../shared/matchData.ts';
-import type { HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
+import type { HostMsg, HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { untilFetched } from '../core/fetching.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
@@ -9,7 +9,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, screenUrl, slotCards, specialNow, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { tongue, type Say } from '../core/lang.ts';
 import { say, WORDS } from '../core/words.ts';
@@ -25,7 +25,7 @@ import { bindKeyboard, KEYBOARD_NAME } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX, tabSecret } from '../core/net.ts';
 import type { About } from '../core/online/messages.ts';
-import { near } from '../core/reach.ts';
+import { lineReach, near, type Reach } from '../core/reach.ts';
 import { SwingSense } from '../core/steer.ts';
 import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
@@ -65,7 +65,11 @@ let openNote = say('getting', { game: game.name });
 const words = tongue();
 const lobby = new Lobby();
 const clocks = new PhoneClocks();
-const net = new HostNet(onServer, () => show(messageView(words.say('noServer'))));
+const net = new HostNet(onServer, () => { if (!refused) show(messageView(words.say('noServer'))); });
+/** This page runs on the public site: every phone comes over the internet, and nothing is kept. */
+let site = false;
+/** The server does not let this page run a game. */
+let refused = false;
 
 let screen: ScreenName = 'title';
 /** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
@@ -114,6 +118,18 @@ function play(next: MatchSession): void {
   session = next;
 }
 
+/** What the owner's own link to the public site ends with, also after a reload without it. */
+function sitePass(): string | null {
+  const said = new URLSearchParams(location.hash.slice(1)).get('try');
+  if (said) sessionStorage.setItem('try', said);
+  return said ?? sessionStorage.getItem('try');
+}
+
+/** Sends what is to be stored; on the public site nothing is. */
+function keep(m: Extract<HostMsg, { type: 'saveCalibration' | 'saveAim' }>): void {
+  if (!site) net.send(m);
+}
+
 const isKeyboard = (clientId: string): boolean => clientId.startsWith(KEYBOARD_PREFIX);
 const findPlayer = (clientId: string): LobbyPlayer | undefined => lobby.players().find((p) => p.clientId === clientId);
 const slotOf = (clientId: string): number => findPlayer(clientId)?.slot ?? -1;
@@ -135,7 +151,8 @@ function showTitle(): void {
     pressed = true;
     void whenFresh(() => {
       net.connect();
-      net.send({ type: 'host', key: tabSecret('host') });
+      const pass = sitePass();
+      net.send({ type: 'host', key: tabSecret('host'), ...(pass ? { pass } : {}) });
       setInterval(pingAll, PING_MS);
       showLobby();
     });
@@ -242,6 +259,9 @@ function loadAims(): void {
   }
 }
 
+/** When the picture is seen, and how late a swing comes, does not matter for how it is played, or the sport sees to that itself. */
+const untimed = (): boolean => game.each === true || game.sword === true || game.table !== undefined;
+
 function lobbyModel(): LobbyModel {
   const way = specialNow(lobby, game.special);
   const slots = slotCards(lobby, (id) => (isKeyboard(id) ? null : clocks.rtt(id)));
@@ -255,15 +275,16 @@ function lobbyModel(): LobbyModel {
     canStart: mayStart(lobby, game, awaited()),
     each: game.each === true,
     two: game.two === true,
-    untimed: game.each === true || game.sword === true || game.table !== undefined,
+    untimed: untimed(),
     ...(game.table && lobby.mode === 'friends' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
     note: picker.note ?? (open ? null : openNote),
-    calibrate: game.calibration !== undefined,
+    calibrate: game.calibration !== undefined && !site, // it is there to be kept
     pair: game.soloPair === true,
     screenDelay,
     screenUrl: code.url && screenUrl(code.url), screens: screens.count,
     online,
+    ...(site && code.url ? { link: screenUrl(code.url) } : {}),
   };
 }
 
@@ -290,7 +311,7 @@ function startMatch(): void {
   blades.begin(swords, performance.now());
   senses.clear();
   for (const id of swords) atTable.forget(id);
-  record = startRecord(cfg);
+  record = site ? null : startRecord(cfg);
   play(new MatchSession(game, { ...cfg, ...(record?.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   beginMatch();
 }
@@ -355,7 +376,7 @@ function showResults(): void {
   if (game.sword) for (const id of phonesPlaying()) hasFought(() => localStorage, id);
   [...throws.take(), ...arrows.take(), ...blades.take()].forEach(({ phoneId, data }, i) => {
     const named = { phone: findPlayer(phoneId)?.name ?? '', ...data }; // now: they may have left by the time it is sent
-    setTimeout(() => net.send({ type: 'saveCalibration', game: id, data: named, phoneId }), i * BETWEEN_SAVES_MS);
+    setTimeout(() => keep({ type: 'saveCalibration', game: id, data: named, phoneId }), i * BETWEEN_SAVES_MS);
   });
   pushStates();
   tellScreens();
@@ -404,7 +425,7 @@ function startCalibration(): void {
   });
   const gameId = game.id;
   const phone = isKeyboard(p.clientId) ? {} : { phoneId: p.clientId };
-  const save = new CalibrationSave(run, () => net.send({ type: 'saveCalibration', game: gameId, data: run.toFile(), ...phone }), changed);
+  const save = new CalibrationSave(run, () => keep({ type: 'saveCalibration', game: gameId, data: run.toFile(), ...phone }), changed);
   cal = { run, game, ui, save, clientId: p.clientId, aimKept: false, aimNote: null };
   play(attract(game)); // a new match has no ball in play yet; it stays frozen there
   screen = 'calibrate';
@@ -426,7 +447,7 @@ function calibrationChanged(): void {
     const profile = aimToSave(cal.run.aim());
     if (profile !== undefined && !isKeyboard(cal.clientId)) {
       aims.learned(cal.game.id, cal.clientId, profile); // used from the next match on, whether or not the database keeps it
-      net.send({ type: 'saveAim', game: cal.game.id, phoneId: cal.clientId, profile });
+      keep({ type: 'saveAim', game: cal.game.id, phoneId: cal.clientId, profile });
     }
   }
   cal.save.update();
@@ -456,8 +477,13 @@ function onServer(m: ServerToHost): void {
       changed();
       break;
     case 'roomCreated':
-      code.set(m.room);
+      site = m.key !== undefined;
+      code.set(m.room, m.key);
       changed();
+      break;
+    case 'refused':
+      refused = true;
+      show(messageView(words.say('closed')));
       break;
     case 'phoneJoined':
       if (isKeyboard(m.clientId)) break; // keyboard ids are the host's own; a phone can't claim one
@@ -715,6 +741,7 @@ function pushStates(): void {
       : screen === 'measure' ? (measuring?.over ? lobbyState(slot) : measuringState(slot))
       : screen === 'calibrate' && cal ? calPhoneState(cal.run, p.slot === 0)
       : swordState(p.clientId, session.phoneState(slot));
+    if (site && state.type === 'state') delete state.ask; // nobody would keep the answer
     const json = JSON.stringify(state);
     if (sentState.get(p.clientId) === json) continue;
     sentState.set(p.clientId, json);
@@ -870,11 +897,20 @@ function chips(): Chip[] {
 /** A person plays `slot` in front of this screen. */
 const isHere = (slot: number): boolean => !DEMO && session.isHuman(slot) && sitsAt()(slot);
 
+/** How far a player at this screen is. */
+function reachHere(p: LobbyPlayer): Reach {
+  const delay = screenDelay / 1000;
+  const slow = game.sword ? 0 : clocks.slow(p.clientId);
+  if (!site || untimed() || isKeyboard(p.clientId)) return near(delay, slow);
+  const people = [0, 1, 2, 3].filter((s) => session.inMatch(s) && session.isHuman(s)); // now: the computer may have taken over from someone
+  return lineReach(delay, clocks.rtt(p.clientId), slow, personAcross(p.slot, people));
+}
+
 /** Players at another screen see the match later than those here, and are judged by what they saw. */
 function setReaches(note: boolean): void {
   for (const p of lobby.players()) {
     if (p.slot < 0) continue;
-    const reach = p.screen === undefined ? near(screenDelay / 1000, game.sword ? 0 : clocks.slow(p.clientId)) : screens.reach(p.screen, clocks.rtt(p.clientId));
+    const reach = p.screen === undefined ? reachHere(p) : screens.reach(p.screen, clocks.rtt(p.clientId));
     session.setReach(p.slot, reach);
     if (note && reach.waits) record?.recorder.seenLate(p.slot, reach.delay * 1000);
   }
@@ -904,7 +940,7 @@ function frame(t: number): void {
   aimBows(t);
   // No phone is named: it is only about how people move, and nothing of this game goes with a player into the database.
   const made = screen === 'calibrate' ? null : atTable.log.next(t);
-  if (made) net.send({ type: 'saveCalibration', game: 'shell', data: made.data });
+  if (made) keep({ type: 'saveCalibration', game: 'shell', data: made.data });
   // While calibrating or measuring, the attract match is frozen: the court is drawn, nothing moves.
   const events = screen === 'calibrate' || screen === 'measure' ? [] : session.step(dt, stepStart);
   if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out

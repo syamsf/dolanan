@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, keyboardsOf, peopleOf, slotCards, specialNow, teamNames, waysOf, viewsFor,
+  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor,
   mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
@@ -590,4 +590,8 @@ describe('isBehind', () => {
   it('is never true for a box that is not shown', () => {
     expect(isBehind({ x: 0, y: 0 }, { left: 0, right: 0, top: 0, bottom: 0 }, 10)).toBe(false);
   });
+});
+
+it('knows whether a person is on the other side', () => {
+  expect([personAcross(0, [0, 2]), personAcross(0, [0]), personAcross(0, [0, 1]), personAcross(2, [1, 2]), personAcross(3, [2, 3])]).toEqual([true, false, false, true, false]);
 });

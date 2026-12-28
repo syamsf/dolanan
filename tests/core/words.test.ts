@@ -110,6 +110,18 @@ describe('the lobby in Indonesian', () => {
     ];
     for (const m of more) expect(foreign(shown(model(tennis, lobbyOf('Ann'), m)), [tennis]), JSON.stringify(m)).toEqual([]);
   });
+  it('nor on the public site, where a link stands ready and nothing is to be typed or opened', () => {
+    const [url, link] = ['https://a.example/join?room=ABCD&key=K', 'https://a.example/?room=ABCD&key=K'];
+    for (const screens of [0, 1]) {
+      const root = shown(model(tennis, lobbyOf('Ann'), { url, link, screenUrl: link, screens }));
+      expect(foreign(root, [tennis])).toEqual([]);
+      expect(root.texts()).toContain(WORDS.farFriend[1]);
+      expect(root.texts().filter((t) => t.includes('a.example'))).toEqual([]);
+      expect(root.all('link')[0]!.value).toBe(link);
+      expect([root.button(WORDS.online[1]).hidden, root.button(WORDS.stop[1]).hidden, root.button(WORDS.copy[1]).hidden]).toEqual([true, true, false]);
+    }
+    expect(shown(model(tennis, lobbyOf('Ann'), { url, link, qr: null })).texts(), 'without a picture the address is all there is').toContain(url);
+  });
   it('would find some', () => {
     const ui = lobbyView(handlers(), new Tongue('en'));
     ui.update(model(shell, lobbyOf('Ann')));

@@ -90,6 +90,9 @@ export function peopleOf(lobby: Lobby): Required<Pick<GameConfig, 'names' | 'key
   return { names: Object.fromEntries(all.map((p) => [p.slot, p.name])), keys: all.filter((p) => p.clientId.startsWith(KEYBOARD_PREFIX)).map((p) => p.slot).sort() };
 }
 
+/** Whether one of `humans` plays against `slot`, in a sport of two teams. */
+export const personAcross = (slot: number, humans: readonly number[]): boolean => humans.some((s) => sideOf(s) !== sideOf(slot));
+
 /** The two names on the scoreboard: the player and AI in both solo modes, both players in versus, the teams in doubles. */
 export function teamNames(lobby: Lobby): [string, string] {
   if (lobby.mode === 'doubles') return [TEAM_NAME[0], TEAM_NAME[1]];

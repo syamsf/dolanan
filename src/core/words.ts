@@ -24,6 +24,8 @@ export const WORDS = {
   copied: ['Copied', 'Tersalin'],
   stop: ['Stop', 'Hentikan'],
   sendLink: ['Send this link to your friends:', 'Kirim tautan ini ke temanmu:'],
+  farFriend: ['Playing with someone elsewhere? Send them this link:', 'Main dengan teman di tempat lain? Kirim tautan ini:'],
+  closed: ['This site is not open to everyone yet.', 'Situs ini belum dibuka untuk umum.'],
   linkMaking: ['Making a link for your friends. This takes about 20 seconds\u2026', 'Membuat tautan untuk temanmu. Kira-kira 20 detik\u2026'],
   off_missing: ['This needs the program cloudflared. The README says how to get it.', 'Ini perlu program cloudflared. Cara memasangnya ada di README.'],
   off_failed: ['No link could be made. Is this computer on the internet?', 'Tautannya gagal dibuat. Apa komputer ini terhubung ke internet?'],

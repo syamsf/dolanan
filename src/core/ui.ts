@@ -161,6 +161,8 @@ export interface LobbyModel {
   screens: number;
   /** Whether friends elsewhere can join, and how. */
   online: OnlineState;
+  /** On the public site, where everyone comes over the internet: the link for a friend elsewhere. */
+  link?: string;
 }
 
 export interface LobbyHandlers {
@@ -180,8 +182,8 @@ const OFFLINE = {
   missing: 'off_missing', failed: 'off_failed', slow: 'off_slow', address: 'off_address', ended: 'off_ended', elsewhere: 'off_elsewhere', dev: 'off_dev',
 } as const satisfies Record<NonNullable<Extract<OnlineState, { state: 'off' }>['why']>, Word>;
 
-/** A way in for friends elsewhere: a button, and then the link to send them. */
-function onlineField(t: Tongue, onOnline: (on: boolean) => void): { node: HTMLElement; set(s: OnlineState): void } {
+/** A way in for friends elsewhere: a button, and then the link to send them. `ready`: it is there without any button. */
+function onlineField(t: Tongue, onOnline: (on: boolean) => void): { node: HTMLElement; set(s: OnlineState, ready?: string): void } {
   const go = button(t.say('online'), () => onOnline(true));
   const say = el('div', 'others');
   const link = el('input', 'link');
@@ -199,13 +201,13 @@ function onlineField(t: Tongue, onOnline: (on: boolean) => void): { node: HTMLEl
   const node = el('div', 'online', '', [go, say, link, el('div', 'seg', '', [copy, stop])]);
   return {
     node,
-    set(s) {
-      go.hidden = s.state !== 'off';
-      stop.hidden = s.state === 'off';
-      copy.hidden = link.hidden = s.state !== 'on';
-      const url = s.state === 'on' ? s.url : '';
+    set(s, ready) {
+      go.hidden = ready !== undefined || s.state !== 'off';
+      stop.hidden = ready !== undefined || s.state === 'off';
+      const url = ready ?? (s.state === 'on' ? s.url : '');
+      copy.hidden = link.hidden = url === '';
       if (link.value !== url) link.value = url;
-      say.textContent = s.state === 'on' ? t.say('sendLink') : s.state === 'starting' ? t.say('linkMaking') : s.why ? t.say(OFFLINE[s.why]) : '';
+      say.textContent = ready !== undefined ? t.say('farFriend') : s.state === 'on' ? t.say('sendLink') : s.state === 'starting' ? t.say('linkMaking') : s.why ? t.say(OFFLINE[s.why]) : '';
       say.hidden = say.textContent === '';
     },
   };
@@ -350,9 +352,10 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
     const names = namesOf(m.games);
     const sport = sayOf(m.sport, t.lang);
     code.textContent = m.room ?? '\u2026';
-    url.textContent = m.url ?? t.say('making');
-    others.textContent = m.screens > 0 ? (m.screens === 1 ? t.say('screenOne') : t.say({ key: 'screenSome', parts: { n: m.screens } })) : m.screenUrl ? t.say({ key: 'screenOpen', parts: { url: m.screenUrl } }) : '';
-    online.set(m.online);
+    // With the key in it the address is too long to type: the picture is enough.
+    url.textContent = m.link !== undefined && m.qr !== null ? '' : m.url ?? t.say('making');
+    others.textContent = m.screens > 0 ? (m.screens === 1 ? t.say('screenOne') : t.say({ key: 'screenSome', parts: { n: m.screens } })) : m.screenUrl && m.link === undefined ? t.say({ key: 'screenOpen', parts: { url: m.screenUrl } }) : '';
+    online.set(m.online, m.link);
 
     const key = JSON.stringify([m.slots, m.each, m.two, m.colors]);
     if (key !== cardsKey) {

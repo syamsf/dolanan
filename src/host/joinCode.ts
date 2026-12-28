@@ -11,12 +11,14 @@ export class JoinCode {
   qr: string | null = null;
 
   /** `key`: of the link this page was opened with, when it came over the internet. */
-  constructor(private readonly onChange: () => void, private readonly key: string | null = null) {
+  constructor(private readonly onChange: () => void, private key: string | null = null) {
     if (key === null) setInterval(() => void this.refresh(), LAN_CHECK_MS);
   }
 
-  set(room: string): void {
+  /** `key`: the room's own, on the public site. Phones then come by the internet, and nobody asks for the address at home. */
+  set(room: string, key?: string): void {
     this.room = room;
+    if (key !== undefined) this.key = key;
     void this.refresh();
   }
 
