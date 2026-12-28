@@ -9,10 +9,10 @@ import { countRound, countShot, START, type Count, type GoodShot } from './score
 import type { Key } from './words.ts';
 
 export type Fired = Omit<GoodShot, 'streak'>;
-/** What a round begins with, and what is called and said then; `later`: and after that. */
-export interface Begin { rules: RoundRules; more: More; call: Say; say: Say; later?: Say }
+/** What a round begins with, and what is called and said then; `later`: and after that. `first`: the seat that begins, when it is not always the player. */
+export interface Begin { rules: RoundRules; more: More; call: Say; say: Say; later?: Say; first?: number }
 
-/** What comes after what: the three rounds of the normal match, or the nights of a run. It also keeps the points. It knows no time: that is match.ts. */
+/** What comes after what: the three rounds of the normal match, the nights of a run, or the rounds of two friends. It also keeps the points. It knows no time: that is match.ts. `by`: the seat that won, 0 the player, or the first of two. */
 export interface Course {
   readonly round: Round;
   readonly points: number;
@@ -29,14 +29,14 @@ export interface Course {
   /** The player lost lamps, or would have without the umbrella. */
   hit(lost: number, saved: boolean): void;
   /** What is called when somebody has won the round, and if nothing comes after it. */
-  called(won: boolean): { key: Key; last: boolean };
+  called(by: number): { key: Key; parts?: Say['parts']; last: boolean };
   /** The round is over. Returns what is to be counted. */
-  end(won: boolean, lamps: number, things: number): Count | null;
+  end(by: number, lamps: number, things: number): Count | null;
   /** It has been counted: a shot, or the end of a round. */
   add(c: Count, of: 'shot' | 'round'): void;
   /** What comes after the round. */
-  next(won: boolean): 'round' | 'stall' | 'ask' | 'over';
-  ending(won: boolean): Pick<GameView, 'ending' | 'farewell' | 'best'>;
+  next(by: number): 'round' | 'stall' | 'ask' | 'over';
+  ending(by: number): Pick<GameView, 'ending' | 'farewell' | 'best'>;
 }
 
 const farewell = (key: 'endWin' | 'endLose' | 'endHome', n: number): Say => (key === 'endLose' ? { key } : { key, parts: { n } });
@@ -67,10 +67,12 @@ export class NormalCourse implements Course {
     if (kind === 'matches') this.cost.matches++;
   }
   hit(): void { /* nothing remembers it */ }
-  called(won: boolean): { key: Key; last: boolean } {
+  called(by: number): { key: Key; last: boolean } {
+    const won = by === 0;
     return { key: this.last ? (won ? 'winMatch' : 'loseMatch') : won ? 'winRound' : 'loseRound', last: this.last };
   }
-  end(won: boolean): Count | null {
+  end(by: number): Count | null {
+    const won = by === 0;
     if (this.charms.length > 0) return null;
     if (this.last && !won) {
       this.points = 0;
@@ -80,13 +82,64 @@ export class NormalCourse implements Course {
     return c.steps.length > 0 || this.last ? c : null;
   }
   add(c: Count, of: 'shot' | 'round'): void { this.points = of === 'shot' ? this.points + c.total : c.total; }
-  next(): 'round' | 'over' {
+  next(_by: number): 'round' | 'over' {
     if (this.last) return 'over';
     this.round++;
     return 'round';
   }
-  ending(won: boolean): Pick<GameView, 'ending' | 'farewell'> {
+  ending(by: number): Pick<GameView, 'ending' | 'farewell'> {
+    const won = by === 0;
     return { farewell: farewell(won ? 'endWin' : 'endLose', this.points), ending: { title: { key: won ? 'winMatch' : 'loseMatch' }, lines: [won ? { key: 'keptPoints', parts: { n: this.points } } : { key: 'lostPoints' }] } };
+  }
+}
+
+/** So many rounds win it. */
+const TO_WIN = 2;
+/** Two friends: first to two rounds, by the rules of the normal match. Who begins is drawn by lot, and after that whoever lost begins. Nothing is counted. */
+export class FriendsCourse implements Course {
+  round: Round = 1;
+  readonly points = 0;
+  readonly charms: readonly Charm[] = [];
+  readonly more: readonly number[] = [];
+  /** For a turn that the computer plays for somebody who is gone. */
+  readonly way: Way = LEVELS.normal;
+  readonly wins: [number, number] = [0, 0];
+  private first: number;
+
+  constructor(rng: Rng, private readonly names: readonly [string, string]) { this.first = rng() < 0.5 ? 0 : 1; }
+
+  private name(i: number): string { return this.names[i] ?? ''; }
+  /** With this round they have won it all. */
+  private last(by: number): boolean { return this.wins[by]! + 1 >= TO_WIN; }
+
+  begin(): Begin {
+    return { rules: NORMAL[this.round], more: {}, first: this.first, call: { key: 'roundCall', parts: { r: this.round } }, say: { key: 'f_begins', parts: { name: this.name(this.first) } } };
+  }
+  shot(_: Fired | null): null { return null; }
+  tipped(_: Fired): null { return null; }
+  used(): void { /* nothing costs points here */ }
+  hit(): void { /* nothing remembers it */ }
+  called(by: number): { key: Key; parts: Say['parts']; last: boolean } {
+    const last = this.last(by);
+    return { key: last ? 'f_match' : 'f_round', parts: { name: this.name(by) }, last };
+  }
+  end(_by: number, _lamps: number, _things: number): null { return null; }
+  add(): void { /* there is nothing to add */ }
+  next(by: number): 'round' | 'over' {
+    const over = this.last(by);
+    this.wins[by]!++;
+    this.first = 1 - by;
+    if (over) return 'over';
+    this.round = (this.round + 1) as Round;
+    return 'round';
+  }
+  ending(by: number): Pick<GameView, 'ending'> {
+    return { ending: { title: { key: 'f_match', parts: { name: this.name(by) } }, lines: [{ key: 'f_score', parts: { name: this.name(by), n: this.wins[by]!, name2: this.name(1 - by), m: this.wins[1 - by]! } }] } };
+  }
+  /** What the phone of either says then. */
+  farewell(i: number): Say {
+    const [n, m] = [this.wins[i]!, this.wins[1 - i]!];
+    return { key: n > m ? 'f_endWin' : 'f_endLose', parts: { n, m } };
   }
 }
 
@@ -129,13 +182,14 @@ export class RunCourse implements Course {
     if (lost > 0) missed(this.run);
     if (saved) this.saved = true;
   }
-  called(won: boolean): { key: Key; last: boolean } {
+  called(by: number): { key: Key; last: boolean } {
+    const won = by === 0;
     const boss = this.run.round >= rounds(this.run);
     return { key: won ? (boss ? 'winNight' : 'winRound') : 'loseMatch', last: boss || !won };
   }
   /** All of it is gone with one lost round. */
-  end(won: boolean, lamps: number, things: number): Count | null {
-    if (!won) {
+  end(by: number, lamps: number, things: number): Count | null {
+    if (by !== 0) {
       lose(this.run);
       return null;
     }
@@ -148,7 +202,7 @@ export class RunCourse implements Course {
     if (of === 'shot') scored(this.run, c);
     else this.night = endRound(this.run, c, { left: this.left, saved: this.saved });
   }
-  next(won: boolean): 'stall' | 'ask' | 'over' { return !won ? 'over' : this.night ? 'ask' : 'stall'; }
+  next(by: number): 'stall' | 'ask' | 'over' { return by !== 0 ? 'over' : this.night ? 'ask' : 'stall'; }
   /** To the next night. */
   goOn(): void {
     this.night = false;
@@ -156,7 +210,8 @@ export class RunCourse implements Course {
   }
   /** What is kept of it: the nights won in any case, the points only if they are taken `home`. */
   best(home: boolean): NonNullable<GameView['best']> { return [{ key: 'points', value: home ? this.run.pot : 0 }, { key: 'night', value: this.run.won }]; }
-  ending(won: boolean): Pick<GameView, 'ending' | 'farewell' | 'best'> {
+  ending(by: number): Pick<GameView, 'ending' | 'farewell' | 'best'> {
+    const won = by === 0;
     const { pot, won: nights } = this.run;
     return {
       farewell: farewell(won ? 'endHome' : 'endLose', pot),

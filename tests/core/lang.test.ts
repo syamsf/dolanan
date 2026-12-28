@@ -20,6 +20,7 @@ describe('a sentence', () => {
   });
   it('never takes a player\u2019s name for a word', () => {
     expect(tell({ ...WORDS, waits: ['Waiting for {name}', 'Menunggu {name}'] }, { key: 'waits', parts: { name: 'saw' } }, 'id')).toBe('Menunggu saw');
+    expect(tell({ ...WORDS, two: ['{name}, {name2}', '{name}, {name2}'] }, { key: 'two', parts: { name: 'live', name2: 'saw' } }, 'id')).toBe('live, saw');
   });
   it('has to be there', () => {
     expect(() => tell(WORDS, { key: 'nope' }, 'en')).toThrow(/nope/);

@@ -9,18 +9,18 @@ describe('the normal match', () => {
   it('is three rounds, and the third one decides', () => {
     const c = new NormalCourse('normal', 1, []);
     expect(c.begin().rules).toBe(NORMAL[1]);
-    expect(c.called(true)).toEqual({ key: 'winRound', last: false });
-    expect(c.next()).toBe('round');
-    expect(c.next()).toBe('round');
+    expect(c.called(0)).toEqual({ key: 'winRound', last: false });
+    expect(c.next(0)).toBe('round');
+    expect(c.next(0)).toBe('round');
     expect(c.round).toBe(3);
-    expect(c.called(false)).toEqual({ key: 'loseMatch', last: true });
-    expect(c.next()).toBe('over');
+    expect(c.called(1)).toEqual({ key: 'loseMatch', last: true });
+    expect(c.next(0)).toBe('over');
   });
   it('counts no shot, and has nothing to do with a record', () => {
     const c = new NormalCourse('normal', 1, []);
     expect(c.shot(FIRED)).toBeNull();
     expect(c.tipped()).toBeNull();
-    expect(c.ending(true)).not.toHaveProperty('best');
+    expect(c.ending(0)).not.toHaveProperty('best');
   });
 });
 
@@ -29,19 +29,19 @@ describe('a run', () => {
   it('goes to the stall after a round, asks after a night, and is over with a round lost', () => {
     const c = at();
     c.begin();
-    c.add(c.end(true, 2, 0)!, 'round');
-    expect(c.next(true)).toBe('stall');
+    c.add(c.end(0, 2, 0)!, 'round');
+    expect(c.next(0)).toBe('stall');
     c.run.round = 3;
     c.begin();
-    c.add(c.end(true, 1, 0)!, 'round');
-    expect(c.next(true)).toBe('ask');
+    c.add(c.end(0, 1, 0)!, 'round');
+    expect(c.next(0)).toBe('ask');
     expect(c.run.won).toBe(1);
     c.goOn();
     expect(c.run).toMatchObject({ night: 2, round: 1 });
-    expect(c.end(false, 0, 3)).toBeNull();
-    expect(c.next(false)).toBe('over');
+    expect(c.end(1, 0, 3)).toBeNull();
+    expect(c.next(1)).toBe('over');
     expect(c.points).toBe(0);
-    expect(c.ending(false).best).toEqual([{ key: 'points', value: 0 }, { key: 'night', value: 1 }]);
+    expect(c.ending(1).best).toEqual([{ key: 'points', value: 0 }, { key: 'night', value: 1 }]);
   });
   it('counts what went well, and forgets how many in a row at a lamp lost', () => {
     const c = at();

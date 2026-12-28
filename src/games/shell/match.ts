@@ -1428,6 +1428,8 @@ export class ShellMatch implements GameMatch {
 
   /** The player won, not Dalang. */
   private get won(): boolean { return !this.isDalang(this.winner!); }
+  /** The seat that won. */
+  private get wonBy(): number { return this.table.seats.findIndex((s) => s.slot === this.winner); }
 
   private wonRound(): void {
     const { slot } = this.table.seats.find(alive)!;
@@ -1436,22 +1438,22 @@ export class ShellMatch implements GameMatch {
     this.winner = slot;
     this.dare = null;
     this.mood = this.won ? 'hurt' : 'glad';
-    const { key, last } = this.course.called(this.won);
-    this.call = this.say = this.tell(key);
-    this.fx('won', { by: this.table.seats.findIndex((s) => s.slot === slot), slot, last });
+    const { key, parts, last } = this.course.called(this.wonBy);
+    this.call = this.say = this.tell(key, parts);
+    this.fx('won', { by: this.wonBy, slot, last });
     this.go('won', TIMES.won);
   }
 
   private afterRound(): void {
     this.call = null;
     const { lamps, items } = this.table.seats[0]!;
-    const c = this.course.end(this.won, lamps, items.length);
+    const c = this.course.end(this.wonBy, lamps, items.length);
     if (c) this.toCount(c, 'round');
     else this.nextRound();
   }
 
   private nextRound(): void {
-    const next = this.course.next(this.won);
+    const next = this.course.next(this.wonBy);
     if (next === 'over') return this.run ? this.recounts('lost', () => this.finish()) : this.finish();
     this.beaten = next === 'ask';
     if (next === 'ask') return this.recounts(isDawn(this.run!.run) ? 'after' : 'freed', () => this.ask());
@@ -1476,7 +1478,7 @@ export class ShellMatch implements GameMatch {
   }
   private finish(): void {
     this.focus = null;
-    this.call = this.course.ending(this.won).ending!.title;
+    this.call = this.course.ending(this.wonBy).ending!.title;
     this.go('over');
     this.events.push({ type: 'match', team: teamOf(this.winner!) });
   }
@@ -1652,7 +1654,7 @@ export class ShellMatch implements GameMatch {
       hudScore: { games: null, points: [String(seats[0]!.lamps), String(seats[1]!.lamps)], serving: teamOf(this.up) },
       resultLabel: String(this.course.points),
       winner: name === 'over' ? teamOf(this.winner!) : null,
-      ...(name === 'over' ? this.course.ending(this.won) : this.run ? { best: this.run.best(false) } : {}),
+      ...(name === 'over' ? this.course.ending(this.wonBy) : this.run ? { best: this.run.best(false) } : {}),
       ball: null, contact: null, landing: null, threat: null,
       phones: new Map([...this.humans].map((s) => [s, this.phoneOf(s)])),
       scene,

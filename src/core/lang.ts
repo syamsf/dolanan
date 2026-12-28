@@ -1,7 +1,7 @@
 import { WORDS, type Word } from './words.ts';
 
 export type Lang = 'en' | 'id';
-/** A sentence and its parts, in no language yet. A part that is a key of the words is put in as that word; one called `name` never is: somebody may be called Solo. */
+/** A sentence and its parts, in no language yet. A part that is a key of the words is put in as that word; one called `name` or `name2` never is: somebody may be called Solo. */
 export interface Say { key: string; parts?: Readonly<Record<string, string | number>> }
 export type Words = Readonly<Record<string, readonly [en: string, id: string]>>;
 
@@ -18,7 +18,7 @@ export function tell(words: Words, { key, parts = {} }: Say, lang: Lang): string
   if (text === null) throw new Error(`no words for "${key}"`);
   return text.replace(/\{(\w+)\}/g, (hole, name: string) => {
     const part = parts[name];
-    return part === undefined ? hole : typeof part === 'number' ? number(part, lang) : (name === 'name' ? null : word(part)) ?? part;
+    return part === undefined ? hole : typeof part === 'number' ? number(part, lang) : (name === 'name' || name === 'name2' ? null : word(part)) ?? part;
   });
 }
 
