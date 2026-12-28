@@ -7,7 +7,7 @@ export const WORDS = {
   start: ['Start', 'Mulai'],
   app: ['Download the app', 'Unduh aplikasinya'],
   appFor: ['For Android phones', 'Untuk ponsel Android'],
-  toLang: ['Change to Indonesian', 'Ganti ke bahasa Inggris'],
+  toLang: ['Ganti ke bahasa Indonesia', 'Change to English'],
   // Joining
   scan: ['Scan to join', 'Pindai untuk ikut'],
   scanHere: ['Scan with your phone', 'Pindai dengan ponselmu'],
