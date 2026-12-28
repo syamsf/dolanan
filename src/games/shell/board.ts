@@ -111,7 +111,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     draw();
   });
   const corner = part('corner', [esc, other.root]);
-  const root = part('board', [part('match', [round, pot, odds]), mask, clock, side, firsts, part('below', [waits, clip, note]), call, count, focus, options, own, corner]);
+  const root = part('board', [part('match', [round, pot, odds]), mask, waits, clock, side, firsts, part('below', [clip, note]), call, count, focus, options, own, corner]);
   let lang = chosen();
   const first = new FirstTimes(seen);
 
@@ -207,9 +207,9 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       news = fresh;
       firsts.replaceChildren(...first.lines.map((k) => el('div', '', '', [el('b', '', t(k)!), el('span', '', t(`${k}_`)!)])));
     }
-    write(waits, [v.mine?.trap ? t({ key: 'underCloth', parts: { i: v.mine.trap } }) : null, v.human && v.seats[0]!.doll ? t('dollThere') : null].filter(Boolean).join(' ') || null);
-    if (stall) waits.hidden = true;
+    write(waits, [v.mine?.trap ? t({ key: 'underCloth', parts: { i: v.mine.trap } }) : null, v.human && v.seats[0]!.doll ? t('dollThere') : null].filter((x) => x !== null).join('\n') || null);
     firsts.hidden = first.lines.length === 0 || v.call !== null;
+    waits.hidden ||= stall !== null || !firsts.hidden; // they stand in the same place
 
     write(call, v.count || v.phase.name === 'over' ? null : t(v.call));
     const mood = moodOf(v, me);

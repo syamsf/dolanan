@@ -323,7 +323,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-first { position: absolute; left: calc(2 * var(--u)); top: 17%; max-width: 30vw; display: grid; gap: 0.5em; padding: 0.6em 1em 0.7em; animation: shell-call 0.19s ease-out; }
 .shell-first b { display: block; color: var(--cloth); font-weight: 900; }
 .shell-clip { width: 13em; aspect-ratio: 220 / 170; border-radius: 0.9em; background: #fff; }
-.shell-waits { padding: 0.25em 0.9em 0.35em; border-radius: 0.7em; background: #7a2230; box-shadow: inset 0 0 0 0.1em var(--cloth); }
+.shell-waits { position: absolute; top: calc(2 * var(--u) + 3.4em); left: calc(2 * var(--u)); max-width: 30vw; white-space: pre-line; padding: 0.3em 0.9em 0.4em; border-radius: 0.7em; background: #7a2230; box-shadow: inset 0 0 0 0.1em var(--cloth); }
 .shell-note { padding: 0.4em 1em 0.5em; border-radius: 0.9em; background: rgba(18, 13, 46, 0.88); font-size: 1.2em; text-wrap: pretty; }
 .shell-focus { position: absolute; right: calc(2 * var(--u)); top: 36%; display: grid; justify-items: center; gap: 0.2em; max-width: 23vw; padding: 0.5em 1.1em 0.7em; border-radius: 0.9em; background: var(--cloth); color: #2a1238; text-align: center; text-wrap: balance; }
 .shell-secs { font-size: 2.2em; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -332,6 +332,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-bar { width: 100%; min-width: 10em; height: 0.55em; margin-top: 0.25em; border-radius: 1em; overflow: hidden; background: rgba(42, 18, 56, 0.25); }
 .shell-bar::before { content: ''; display: block; height: 100%; background: #c9382b; transform: scaleX(var(--k, 0)); transform-origin: left; }
 .shell-mask:not([hidden]) ~ .shell-first { top: 27%; }
+.shell-mask:not([hidden]) ~ .shell-waits { top: calc(2 * var(--u) + 7.2em); }
 .shell-menu { display: grid; gap: 0.3em; width: 100%; margin-top: 0.3em; }
 .shell-menu span { padding: 0.15em 0.6em 0.25em; border-radius: 0.5em; background: rgba(42, 18, 56, 0.14); }
 .shell-menu .on { background: #c9382b; color: #fff; }

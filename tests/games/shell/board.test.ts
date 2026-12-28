@@ -666,7 +666,7 @@ describe('the twelve things of a run', () => {
     const v = see(m);
     b.show({ ...v, chalk: { by: 2, kind: 'live' } });
     expect(b.read('written')).toBe('Chalk: LIVE');
-    expect(b.read('waits')).toBe('Under your cloth: Wing mirror. Your doll waits.');
+    expect(b.read('waits')).toBe('Under your cloth: Wing mirror.\nYour doll waits.');
     for (const s of b.root.texts()) expect(s).not.toMatch(/firecracker/i);
     b.show({ ...v, mine: null, seats: v.seats.map((s) => ({ ...s, doll: false })) });
     expect([b.read('written'), b.read('waits')]).toEqual([null, null]);
