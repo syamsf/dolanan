@@ -145,7 +145,8 @@ In Last Shell:
 | Esc, twice within 3 seconds | Back to the lobby |
 
 At the stall in the Challenge the arrows go through what is for sale, your charms and the two buttons, Tab jumps from one group
-to the next, and Space does it: on one of your own charms it opens move and sell, and Backspace closes that again.
+to the next, and Space does it: on one of your own charms it opens move and sell, and Backspace closes that again. When Dalang asks
+you something, the arrows choose the answer and Space gives it.
 
 A key that is held while you leave the window does not shoot.
 
@@ -289,7 +290,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 
 ### Last Shell
 
-You need app 1.11 or later, and 1.13 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
+You need app 1.11 or later, and 1.14 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
   knows the order. Remember what has been shot; on Easy the screen counts what is left.
@@ -335,11 +336,39 @@ One long run: nights of three rounds each, and every night Dalang plays a little
   it is worth. A round won brings 200, and 100 more for each of your lamps that still burns. On Easy the screen shows the multiplier before you shoot.
 - **Lamps and things** differ from round to round: 2 to 4 lamps, and 1 to 5 things with each load, the same number for you both. What you have
   not used stays with you.
-- **The stall** opens between rounds. Buy charms, a thing or an extra lamp for the next round, or ask for other things. What you spend you cannot take home.
+- **The stall** opens between rounds. Buy charms, a thing or an extra lamp for the next round, a shell of your own, or ask for other things. What you spend you cannot take home.
 - **Charms** hang on the rail at your left, five at most, and work from left to right. At the stall you can move them, or sell one for half its price.
 - **In the third round Dalang wears a mask,** and with it comes a rule. You see at the start of the night which one it will be.
 - **Nobody plays for you here.** If your phone drops out, the table waits until it is back.
 - **Your best** on each level, points and nights, is kept in this browser, for each phone.
+
+**Shells that are different.** From the second round of the first night on, one live shell of each load is gold, and the screen says so. Up to three shells
+of your own you can buy at the stall. They stay with you: one of them, by chance, goes into every load on top of the others. Dalang sees it too, but neither of you
+knows where it is.
+
+| Shell | Counts as | What it does |
+| --- | --- | --- |
+| Gold | live | Puts out two lamps. At Dalang a good shot counts three times |
+| Salt | live | Takes a thing instead of a lamp. Whoever was not hit gets it |
+| Honey | blank | Lights a lamp of whoever it hits |
+| Echo | blank | The next shell that is fired counts twice, whoever fires it |
+
+The coin makes any of them an ordinary one.
+
+**Dares.** From the second load of a round on, Dalang sometimes dares you before your turn. A no costs nothing.
+
+- **Your first shot goes at yourself:** if it is blank, it counts three times.
+- **No things until the gun is empty:** every good shot counts twice.
+- **If you back out,** he takes one of your things first. The phone and the screen say so before you do it.
+
+**A bad bargain.** After a round you won he may hold out a black charm. It is strong and costs no points, but you play every round of the run
+with one lamp less. It cannot be sold, and he offers no other.
+
+| Black charm | What it does |
+| --- | --- |
+| Gerhana (eclipse) | Multiplies every good shot by three |
+| Sumur (well) | Three things more at the start of every round |
+| Lintah (leech) | A live shot at Dalang lights one of your lamps |
 
 Besides the nine things of the match there are twelve more:
 
