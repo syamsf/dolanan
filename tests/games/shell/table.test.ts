@@ -6,7 +6,7 @@ import type { ItemKind, Look, Seat, Table } from '../../../src/games/shell/rules
 import { PHONE_KEYS, WORDS, type Key } from '../../../src/games/shell/words.ts';
 import type { TableState } from '../../../src/shared/protocol.ts';
 import { seenFrom } from '../../../src/games/shell/views.ts';
-import { all, does, phoneOf, played, table, two } from './pair.ts';
+import { all, anyThings, does, phoneOf, played, table, two } from './pair.ts';
 import { fx, see, until } from './play.ts';
 
 const [L, B]: Look[] = ['live', 'blank'];
@@ -366,6 +366,147 @@ describe('phones that drop out', () => {
     }
     expect(phases.size).toBeGreaterThan(5);
   }, 120_000);
+});
+
+describe('the later things at a table of friends', () => {
+  /** `up` has these, and everybody else a tea; somebody else's seats given by how far they are from `up`. */
+  const with_ = (n: 2 | 3 | 4, mine: ItemKind[], o: { others?: ItemKind[]; seats?: Partial<Seat>[]; load?: Look[]; seed?: number } = {}): { m: ShellMatch; up: number; at: (far: number) => number } => {
+    for (let seed = o.seed ?? 1; ; seed++) {
+      const m = table(n, { seed, round: 3, lamps: 4, load: [o.load ?? [B, L, B, L, B, L]], things: [[mine, ...Array.from({ length: n - 1 }, () => o.others ?? ['tea'] as ItemKind[])]], ...(o.seats ? { seats: o.seats } : {}) });
+      on(m);
+      if (see(m).up === 0) return { m, up: 0, at: (far) => far % n };
+    }
+  };
+  const NAMES = ['Ann', 'Budi', 'Cici', 'Dedi'];
+  const saying = (m: ShellMatch, key: string, sec = 20): Record<string, unknown> => { on(m, (v) => v.say.key === key, sec); return see(m).say.parts ?? {}; };
+
+  it('a trap: all see a cloth, only its owner what is under it', () => {
+    for (const kind of ['mirror', 'cracker'] as const) {
+      const { m } = with_(3, [kind]);
+      uses(m, 0, kind);
+      expect(see(m).move).toMatchObject({ job: 'mirror', secret: true, id: null });
+      expect(saying(m, 'f_trap')).toEqual({ name: 'Ann' });
+      on(m);
+      expect(see(m).seats.map((s) => s.cloth)).toEqual([true, false, false]);
+      expect(phoneOf(m, 0).lies).toEqual({ trap: kind });
+      const rest = JSON.stringify([m.view.scene, phoneOf(m, 1), phoneOf(m, 2)]);
+      expect(rest).not.toMatch(/"trap"|cracker/);
+    }
+  });
+  it('a firecracker goes off under what the next one picks up, and both are named', () => {
+    const { m } = with_(3, ['cracker'], { others: ['saw', 'saw'] });
+    uses(m, 0, 'cracker');
+    on(m);
+    shoots(m, 1);
+    expect(see(m).up).toBe(1);
+    uses(m, 1, 'saw');
+    const heard = on(m, (v) => v.say.key === 'f_boom', 10);
+    expect(see(m).say.parts).toEqual({ name: 'Budi', name2: 'Ann', i: 'saw' });
+    expect(fx(heard, 'burst')).toMatchObject([{ by: 1, slot: 0, kind: 'saw' }]);
+    on(m);
+    expect([see(m).up, see(m).sawn, seatOf(m, 1).items.length]).toEqual([1, false, 1]);
+  });
+  it('a mirror strikes whoever fired, also from two seats away', () => {
+    const { m } = with_(4, ['mirror'], { load: [B, B, L, B] });
+    uses(m, 0, 'mirror');
+    on(m);
+    shoots(m, 1);
+    shoots(m, 3);
+    const { up } = see(m);
+    expect(up).toBe(2);
+    does(m, up, 'at:0');
+    expect(saying(m, 'f_mirror')).toEqual({ name: 'Cici', name2: 'Ann' });
+    on(m);
+    expect(see(m).seats.map((s) => s.lamps)).toEqual([3, 4, 3, 4]);
+  });
+  it('chili asks whom; their phone knows nothing, and the numbers leave the screen for the phones of the others', () => {
+    const { m } = with_(3, ['chili', 'magnifier']);
+    uses(m, 0, 'magnifier');
+    on(m);
+    uses(m, 0, 'chili');
+    expect(phoneOf(m, 0)).toMatchObject({ do: 'whom', about: 'chili', aims: [1, 2] });
+    does(m, 0, 'at:2');
+    expect(see(m).move).toMatchObject({ job: 'chili', at: 2 });
+    expect(saying(m, 'f_chili')).toEqual({ name: 'Cici' });
+    on(m);
+    expect([0, 1, 2].map((s) => [phoneOf(m, s).blind ?? false, phoneOf(m, s).told ?? null])).toEqual([[false, [3, 3]], [false, [3, 3]], [true, null]]);
+    expect(phoneOf(m, 0).known).toHaveLength(1);
+    expect(see(m).told).toEqual({ all: 6 });
+    expect(JSON.stringify([see(m).shown, see(m).told, see(m).say])).not.toMatch(/live|blank/);
+  });
+  it('a doll copies for its owner, by name', () => {
+    const { m } = with_(3, ['matches'], { seats: [{ lamps: 2 }, { lamps: 2, doll: true }, { lamps: 2 }] });
+    uses(m, 0, 'matches');
+    expect(saying(m, 'f_doll')).toEqual({ name: 'Budi', i: 'matches' });
+    on(m);
+    expect(see(m).seats.map((s) => [s.lamps, s.doll])).toEqual([[3, false], [3, false], [2, false]]);
+  });
+  it('oil, dice, spare, chalk, bag and doll say who, and never what they saw', () => {
+    for (const [kind, key, more] of [['oil', 'f_oil', {}], ['spare', 'f_spare', {}], ['chalk', 'f_chalkSet', { k: 'c_live' }], ['bag', 'f_bag', {}], ['doll', 'f_dollSet', {}]] as [ItemKind, string, object][]) {
+      const { m } = with_(3, [kind, 'tea']);
+      uses(m, 0, kind);
+      if (phoneOf(m, 0).do === 'kind') does(m, 0, 'live');
+      if (phoneOf(m, 0).do === 'thing') does(m, 0, `gives:${phoneOf(m, 0).others![0]!.id}`);
+      expect(saying(m, key), kind).toEqual({ name: 'Ann', ...more });
+      on(m);
+      const rest = JSON.stringify([m.view.scene, phoneOf(m, 1), phoneOf(m, 2)]);
+      expect(rest, kind).not.toMatch(/"place"/);
+      if (kind === 'spare') expect(see(m).more).toEqual(['hidden']);
+      if (kind === 'oil') expect(phoneOf(m, 0).known).toHaveLength(6);
+    }
+  });
+  it('the dice: only the one who sees it reads which it is', () => {
+    const got = new Set<string>();
+    for (let seed = 1; seed < 40 && got.size < 2; seed++) {
+      const { m } = with_(3, ['dice'], { load: [L, B, B], seed });
+      uses(m, 0, 'dice');
+      on(m, (v) => v.say.key.startsWith('f_dice'), 20);
+      const { say, call } = see(m);
+      const n = Number(call!.parts!.n);
+      got.add(say.key);
+      expect(say).toEqual({ key: n <= 3 ? 'f_dice' : 'f_diceNone', parts: { name: n <= 3 ? 'Ann' : 'Budi', n } });
+      on(m);
+      expect([0, 1, 2].map((s) => phoneOf(m, s).known?.length ?? 0)).toEqual(n <= 3 ? [1, 0, 0] : [0, 1, 0]);
+    }
+    expect(got.size).toBe(2);
+  });
+  it('whoever goes out leaves no trap, no doll and no chalk behind', () => {
+    const { m } = with_(3, ['tea'], { load: [L, B, B, B], seats: [{}, { lamps: 1, trap: 'cracker', doll: true }, {}] });
+    inside(m).rules = { ...inside(m).rules, dark: false };
+    inside(m).chalk = { by: 1, kind: 'live' };
+    does(m, 0, 'at:1');
+    m.step(1 / 120);
+    on(m);
+    expect(seatOf(m, 1)).toMatchObject({ lamps: 0, cloth: false, doll: false });
+    expect(see(m).chalk).toBeNull();
+  });
+  it.each([2, 3, 4] as const)('matches of %i by chance with all things: everything adds up, and nobody hears a secret', (n) => {
+    const did = new Set<string>();
+    for (let seed = 1; seed <= 8; seed++) {
+      const m = table(n, { seed, round: 2, deals: anyThings(seed) });
+      const step = all(m, seed, 60);
+      let i = 0;
+      const heard = played(m, () => {
+        step();
+        if (i++ % 25) return;
+        const { phones, scene } = m.view;
+        const v = scene as ShellView;
+        const secrets = JSON.stringify(v);
+        expect(secrets).not.toMatch(/"trap"/);
+        for (const s of v.seats) { expect(s.items.length).toBeLessThanOrEqual(n > 2 ? 12 : 20); expect(s.lamps).toBeLessThanOrEqual(s.max); expect(s.lamps).toBeGreaterThanOrEqual(0); }
+        for (const [slot, p] of phones!) {
+          if (seatOf(m, slot).blind) expect(p).not.toHaveProperty('known');
+          expect(WORDS[p.say!.key as Key], p.say!.key).toBeDefined();
+          expect(PHONE_KEYS, p.say!.key).toContain(p.say!.key);
+        }
+        for (const lang of [0, 1] as const) if (v.say.key !== 'shake') expect(WORDS[v.say.key as Key][lang], v.say.key).not.toMatch(/dalang|\bhe\b|\bhis\b|\bhim\b|\bdia\b/i);
+      }, 60, 7200);
+      for (const e of fx(heard, 'use')) did.add(String(e.kind));
+      for (const k of ['burst', 'mirror', 'doll'] as const) if (fx(heard, k).length) did.add(`${k}!`);
+    }
+    expect(did.size).toBeGreaterThan(20);
+    for (const k of ['burst!', 'mirror!', 'doll!']) expect([...did]).toContain(k);
+  }, 90_000);
 });
 
 it('is seen from the own place by whoever is alone in front of a screen, the others as they sit round the table', () => {

@@ -538,7 +538,7 @@ describe('the twelve of a run', () => {
   });
   it('chili: the other one knows nothing until the next load', () => {
     const t = run21({ mine: ['chili'], shells: shells(L, B) });
-    expect(first(t)).toEqual({ kind: 'chili' });
+    expect(first(t)).toEqual({ kind: 'chili', at: 2 });
     expect(t.seats.map((s) => s.blind)).toEqual([false, true]);
     loadGun(t, createRng(1));
     expect(t.seats.map((s) => s.blind)).toEqual([false, false]);

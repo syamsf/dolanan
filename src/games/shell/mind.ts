@@ -269,7 +269,7 @@ export function learns(used: Used, by: number, minds: ReadonlyMap<number, Memory
     case 'driver': for (const m of minds.values()) m.moves(); return;
     case 'shaker': for (const m of minds.values()) m.mixes(); return;
     case 'spare': for (const [s, m] of minds) m.adds(s === by ? used.shell.kind : null); return;
-    case 'chili': for (const [s, m] of minds) if (s !== by) m.blinds(); return;
+    case 'chili': minds.get(used.at)?.blinds(); return;
     default:
   }
 }

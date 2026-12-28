@@ -7,6 +7,21 @@ import kotlinx.serialization.json.longOrNull
 
 /** What the laptop sends as keys, in English and Indonesian: the same as protocol-fixtures/table-words.json, which a test sees to. */
 private val WORDS: Map<String, Pair<String, String>> = mapOf(
+    "f_boom" to ("{name2}\u2019s firecracker: {i} is gone." to "Petasan {name2} meledak: {i} hilang."),
+    "f_mirror" to ("{name2}\u2019s mirror throws it back at {name}." to "Spion {name2} memantulkannya ke {name}."),
+    "f_doll" to ("{name}\u2019s doll does the same: {i}." to "Boneka {name} ikut: {i}."),
+    "f_trap" to ("{name} hides something under the cloth." to "{name} menyembunyikan sesuatu di bawah kain."),
+    "f_dollSet" to ("{name}\u2019s doll waits." to "Boneka {name} menunggu."),
+    "f_chili" to ("{name} knows nothing until the next load." to "{name} tidak tahu apa-apa sampai isian berikutnya."),
+    "f_blind" to ("{name}\u2019s eyes burn, and see nothing." to "Mata {name} pedas, tidak bisa melihat apa-apa."),
+    "f_oil" to ("{name} sees all the shells. Nobody else does." to "{name} melihat semua peluru. Yang lain tidak."),
+    "f_dice" to ("A {n}. Only {name} sees that shell." to "Angka {n}. Hanya {name} yang melihat peluru itu."),
+    "f_diceNone" to ("A {n}, but there is no such shell. {name} sees the one in the chamber." to "Angka {n}, tetapi tidak ada peluru di situ. {name} melihat yang di kamar."),
+    "f_spare" to ("{name} adds a shell. Nobody else knows which." to "{name} menambah satu peluru. Yang lain tidak tahu jenisnya."),
+    "f_chalkSet" to ("{name} writes on the gun: {k}." to "{name} menulis di senapan: {k}."),
+    "f_bag" to ("{name} gets two things out of the bag." to "{name} mendapat dua barang dari kresek."),
+    "driven" to ("That shell comes last now." to "Peluru itu sekarang paling belakang."),
+    "shaken" to ("Nobody knows anything any more." to "Sekarang tidak ada yang tahu apa-apa."),
     "f_darkOne" to ("{name}\u2019s last lamp is out. One more hit, and {name} is out." to "Lampu terakhir {name} padam. Kena sekali lagi, {name} keluar."),
     "f_skipAll" to ("The others are cuffed: {name} goes again." to "Yang lain diborgol: {name} main lagi."),
     "f_still" to ("{name}, are you still there?" to "{name}, kamu masih di sana?"),

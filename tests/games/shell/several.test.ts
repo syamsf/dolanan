@@ -7,6 +7,7 @@ import {
   alive, asks, beginner, cuffable, deal, eject, FULL, ITEMS, left, loadGun, newTable, nextUp, NINE, NORMAL, others, shoot, startRound, take, takeable, TEN, use, whyNot,
   type ItemKind, type Seat, type Shell, type ShellKind, type Table,
 } from '../../../src/games/shell/rules.ts';
+import { burst, crackerOf, doll } from '../../../src/games/shell/tricks.ts';
 
 const NONE: ReadonlySet<number> = new Set();
 const ids = (() => { let n = 100; return () => ++n; })();
@@ -231,4 +232,78 @@ describe('who wins', () => {
       for (const w of won) expect(Math.abs(w / N - 1 / n), won.join(' ')).toBeLessThan(0.05);
     }
   }, 60_000);
+});
+
+describe('the later things among several', () => {
+  const by3 = (seats: Setup['seats'], load?: ShellKind[]): Table => table({ n: 3, seats, ...(load ? { load } : {}) });
+  it('chili asks whom, and burns only their eyes', () => {
+    const t = by3([{ items: ['chili', 'chili', 'chili'] }]);
+    expect(asks('chili', null, true)).toBe('whom');
+    expect(asks('chili', null)).toBeNull();
+    const [a, b, c] = t.seats[0]!.items.map((x) => x.id);
+    expect(use(t, 0, a!, NONE, createRng(1))).toBeNull();
+    expect(use(t, 0, a!, NONE, createRng(1), { at: 2 })).toMatchObject({ kind: 'chili', at: 2 });
+    expect(t.seats.map((s) => s.blind)).toEqual([false, false, true]);
+    expect(use(t, 0, b!, NONE, createRng(1), { at: 2 }), 'they burn already').toBeNull();
+    expect(use(t, 0, b!, NONE, createRng(1)), 'only one is left whom it could be for').toMatchObject({ at: 1 });
+    expect(whyNot(t, 0, 'chili', NONE)).toBe('no_chili');
+    expect(use(t, 0, c!, NONE, createRng(1), { at: 1 })).toBeNull();
+  });
+  it('only whoever has it in their eyes forgets', () => {
+    const minds = new Map([0, 1, 2].map((s) => [s, new Memory(1, createRng(s))]));
+    const [shell] = shells('live');
+    for (const m of minds.values()) { m.newLoad({ live: 1, blank: 1 }); m.sees(1, shell!); }
+    learns({ kind: 'chili', at: 2 }, 0, minds);
+    expect([0, 1, 2].map((s) => minds.get(s)!.mind.blind)).toEqual([false, false, true]);
+  });
+  it.each<[string, Setup['seats'], number | null]>([
+    ['the one whose turn comes next', [{}, { trap: 'cracker' }, { trap: 'cracker' }], 1], ['the only one who has one', [{}, { trap: 'mirror' }, { trap: 'cracker' }], 2],
+    ['not that of somebody who is out', [{}, { trap: 'cracker', ...OUT }, {}], null], ['not their own', [{ trap: 'cracker' }, {}, {}], null],
+  ])('a firecracker goes off: %s', (_, seats, whose) => {
+    const t = by3(seats!.map((s, i) => (i ? s : { ...s, items: ['saw'] as ItemKind[] })));
+    expect(crackerOf(t, 0)?.slot ?? null).toBe(whose);
+    const { id } = t.seats[0]!.items[0]!;
+    expect(burst(t, 0, id)).toEqual(whose === null ? null : { id, kind: 'saw' });
+    if (whose !== null) expect(t.seats[whose]!.trap).toBeNull();
+    expect(t.seats[0]!.items).toHaveLength(whose === null ? 1 : 0);
+  });
+  it('a doll does it for its owner; of two the one whose turn comes next, if it can', () => {
+    const seen = (): ReadonlySet<number> => NONE;
+    const t = by3([{}, { doll: true, lamps: 4 }, { doll: true, lamps: 1 }]);
+    for (const s of t.seats) s.max = 4;
+    expect(doll(t, { kind: 'matches' }, 0, createRng(1), seen), 'the first has all lamps lit').toMatchObject({ owner: 2, did: { kind: 'matches', lit: 1 } });
+    expect(t.seats.map((s) => s.doll)).toEqual([false, true, false]);
+    expect(doll(t, { kind: 'cuffs', at: 2 }, 0, createRng(1), seen), 'and strikes whoever used it').toMatchObject({ owner: 1, did: { kind: 'cuffs', at: 0 } });
+    expect(t.seats[0]!.tied).toBe('tied');
+    expect(doll(t, { kind: 'magnifier' } as never, 0, createRng(1), seen)).toBeNull();
+    const out = by3([{}, { doll: true, ...OUT }, {}]);
+    expect(doll(out, { kind: 'bag' } as never, 0, createRng(1), seen)).toBeNull();
+  });
+  it('the dice show the next one what is in the chamber, where there is no such shell', () => {
+    for (const way of [1, -1] as const) for (let seed = 1; seed < 30; seed++) {
+      const t = table({ n: 3, way, load: ['live'], seats: [{ items: ['dice'] }] });
+      const got = use(t, 0, t.seats[0]!.items[0]!.id, NONE, createRng(seed));
+      if (got?.kind !== 'dice') throw new Error('no dice');
+      expect(got.by).toBe(got.n === 1 ? 0 : way === 1 ? 1 : 2);
+    }
+  });
+  it('the computer that stands in for somebody uses all of them, and only as it may', () => {
+    const rng = createRng(5);
+    const used = new Set<string>();
+    for (let i = 0; i < 3000; i++) {
+      const kinds = [...ITEMS, 'bell'] as ItemKind[];
+      const t = table({ n: i % 2 ? 3 : 4, load: Array.from({ length: 1 + Math.floor(rng() * 7) }, () => (rng() < 0.5 ? 'live' : 'blank')), seats: Array.from({ length: 4 - (i % 2) }, () => ({ lamps: 1 + Math.floor(rng() * 4), max: 4, items: Array.from({ length: 5 }, () => kinds[Math.floor(rng() * 22)]!) })) });
+      const m = new Memory(1, createRng(i));
+      const live = t.shells.filter((s) => s.kind === 'live').length;
+      m.newLoad({ live, blank: t.shells.length - live });
+      t.last = 'chili';
+      const { act } = decide(sightOf(t, 0, m), LEVELS.normal, rng);
+      if (act.do !== 'use') continue;
+      const thing = act.take === undefined ? t.seats[0]!.items.find((x) => x.id === act.id)! : take(t, 0, act.id, act.take, m.ids)!;
+      const did = use(t, 0, thing.id, m.ids, rng, act.answer ?? {});
+      expect(did, JSON.stringify([thing, act])).not.toBeNull();
+      used.add(did!.kind);
+    }
+    expect(used.size).toBeGreaterThan(15);
+  });
 });

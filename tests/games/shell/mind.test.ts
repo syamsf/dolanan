@@ -180,7 +180,7 @@ describe('what the twelve do to a memory', () => {
   it('chili: they know nothing until the next load, whatever they look at', () => {
     const minds = both();
     learns({ kind: 'magnifier', shell: row[0]! }, 2, minds);
-    learns({ kind: 'chili' }, 0, minds);
+    learns({ kind: 'chili', at: 2 }, 0, minds);
     const his = minds.get(2)!;
     expect([chance(his.mind), his.mind.seen.size, his.ids.size, chance(minds.get(0)!.mind)]).toEqual([0.5, 0, 0, 0.5]);
     learns({ kind: 'oil', shells: row }, 2, minds);

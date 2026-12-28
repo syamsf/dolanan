@@ -9,9 +9,9 @@ import { decide, doubt, DOUBTS, LEVELS, sightOf, type Act, type Mood } from './d
 import { chance, isFog, learns, Memory, settled, type Load } from './mind.ts';
 import type { Job, Part, What } from './moves.ts';
 import { breaks, kept, offers, type Dare } from './dares.ts';
-import { burst, copies, leeches, mirrors, readsChalk, returns, thirsty } from './tricks.ts';
+import { burst, crackerOf, doll, leeches, mirrors, readsChalk, returns, thirsty } from './tricks.ts';
 import {
-  alive, asks, beginner, COUNTS, countsAs, cuffable, deal, eject, foeOf, left, loadGun, lookOf, newTable, nextUp, ruled, shoot, shuffle, sortOf, startRound, steal, take, takeable, takes, use, whyNot, windy,
+  alive, asks, beginner, COUNTS, countsAs, deal, eject, foeOf, left, loadGun, lookOf, newTable, nextUp, ruled, shoot, shuffle, sortOf, startRound, steal, take, takeable, takes, targets, use, whyNot, windy,
   loadedAs, type Answer, type Copied, type ItemKind, type Look, type MaskId, type Round, type Seat, type ShellKind, type Shot, type Special, type Table, type Told, type TrapKind, type Used,
 } from './rules.ts';
 import { HOOKS, type Charm, type CharmId } from './charms.ts';
@@ -341,18 +341,20 @@ export class ShellMatch implements GameMatch {
     const [name, name2] = [this.name(slot), this.name(at)];
     return this.tell(named, { ...parts, name, ...(WORDS[named][0].includes('{name2}') ? { name2 } : {}) });
   }
+  /** A sentence about one of the friends, or two of them. */
+  private by(key: Key, slot: number, parts?: Say['parts'], other?: number): Say { return this.tell(key, { ...parts, name: this.name(slot), ...(other === undefined ? {} : { name2: this.name(other) }) }); }
   /** The others first, themselves last. */
   private aims(slot: number): number[] {
     const there = this.table.seats.filter(alive).map((s) => s.slot);
     return [...there.filter((s) => s !== slot), slot];
   }
-  /** Whom handcuffs of theirs could be for now. */
-  private cuffs(slot: number): number[] {
-    const may = cuffable(this.table, slot).map((s) => s.slot);
+  /** Whom that thing of theirs could be for now, by the order of the seats. */
+  private for(slot: number, kind: ItemKind): number[] {
+    const may = targets(this.table, slot, kind === 'carbon' ? this.table.last ?? kind : kind).map((s) => s.slot);
     return this.aims(slot).filter((s) => may.includes(s));
   }
   /** What a thing asks them. */
-  private asksOf(slot: number, kind: ItemKind): ReturnType<typeof asks> { return asks(kind, this.table.last, this.cuffs(slot).length > 1); }
+  private asksOf(slot: number, kind: ItemKind): ReturnType<typeof asks> { return asks(kind, this.table.last, this.for(slot, kind).length > 1); }
   /** What a glove of theirs may take. */
   private takes(slot: number): Seat['items'] { return takeable(this.table, slot, this.mind(slot).ids); }
   /** A person plays them, and is there. */
@@ -577,7 +579,7 @@ export class ShellMatch implements GameMatch {
   /** All that may be answered. */
   private get answers(): string[] {
     const a = this.asking!;
-    if (a.what === 'whom') return this.cuffs(a.by).map((s) => `at:${s}`);
+    if (a.what === 'whom') return this.for(a.by, a.kind).map((s) => `at:${s}`);
     return a.what === 'kind' ? ['live', 'blank'] : this.things(a.by).filter((x) => x.id !== a.id).map((x) => `gives:${x.id}`);
   }
   private replies(what: string): void {
@@ -613,7 +615,7 @@ export class ShellMatch implements GameMatch {
     this.used = null;
     this.call = null;
     const secret = this.secret(by, job);
-    if ((this.isDalang(by) || this.friends) && !(bound && this.several)) this.say = secret ? this.tell('hisTrap') : this.of(by, 'hisUse', { i: job });
+    if ((this.isDalang(by) || this.friends) && !(bound && this.several)) this.say = secret ? this.friends ? this.by('f_trap', by) : this.tell('hisTrap') : this.of(by, 'hisUse', { i: job });
     if (!bound) this.fx('pick', secret ? { by, id: null, kind: 'mirror' } : { by, id, kind: job });
   }
 
@@ -629,8 +631,8 @@ export class ShellMatch implements GameMatch {
     this.lull = { left: TIMES.backed, then };
   }
 
-  /** What Dalang puts under his cloth is told to nobody. */
-  private secret(by: number, job: Job): boolean { return this.isDalang(by) && (job === 'mirror' || job === 'cracker'); }
+  /** What Dalang puts under his cloth is told to nobody, and what a friend does to the others neither: their own phone says it. */
+  private secret(by: number, job: Job): boolean { return (this.isDalang(by) || this.friends !== null) && (job === 'mirror' || job === 'cracker'); }
 
   private putBack(work: Work): void {
     if (!work.back) return;
@@ -918,6 +920,8 @@ export class ShellMatch implements GameMatch {
     this.go('drop', TIMES.drop);
   }
 
+  /** One of the friends in front of the screen has chili in their eyes: it does not say any more what is in the gun. */
+  private get burnt(): boolean { return this.friends !== null && this.table.seats.some((s) => s.blind && alive(s)); }
   /** What everyone may know of the load. */
   private get told(): Load {
     const { rules, told } = this.table;
@@ -1123,6 +1127,9 @@ export class ShellMatch implements GameMatch {
   private falls(slot: number): void {
     if (!this.several || alive(this.seat(slot)) || this.out.includes(slot)) return;
     this.out.push(slot);
+    // What waited for them waits no more.
+    Object.assign(this.seat(slot), { trap: null, doll: false });
+    if (this.table.chalk?.by === slot) this.table.chalk = null;
     if (!this.ended) this.fx('out', { slot });
   }
   private hit(slot: number, lost: number, saved: boolean): void {
@@ -1171,7 +1178,7 @@ export class ShellMatch implements GameMatch {
     const { by, at } = this.aim!;
     if (!mirrors(this.table, this.shot!, by, at)) return this.pump();
     this.call = null;
-    this.say = this.tell(this.isDalang(at) ? 'mirrorHis' : 'mirrorYours');
+    this.say = this.friends ? this.by('f_mirror', by, undefined, at) : this.tell(this.isDalang(at) ? 'mirrorHis' : 'mirrorYours');
     this.fx('mirror', { slot: at, at: by });
     this.go('mirror', TIMES.mirror);
   }
@@ -1265,14 +1272,15 @@ export class ShellMatch implements GameMatch {
   }
   /** The other one's firecracker goes off under what was picked up. */
   private bursts({ by, id }: Work): boolean {
+    const owner = crackerOf(this.table, by)?.slot;
     const gone = burst(this.table, by, id!);
-    if (!gone) return false;
+    if (!gone || owner === undefined) return false;
     this.work = null;
     this.call = this.tell('boom');
     // A trap of his that burns has shown what it was.
-    this.say = this.tell(this.either(by, 'boomHim', 'boomYou'), { i: gone.kind });
-    this.fx('burst', { by, id: gone.id, kind: gone.kind, slot: this.aims(by)[0] });
-    this.acts(this.aims(by)[0]!, 'burst', { target: by });
+    this.say = this.friends ? this.by('f_boom', by, { i: gone.kind }, owner) : this.tell(this.either(by, 'boomHim', 'boomYou'), { i: gone.kind });
+    this.fx('burst', { by, id: gone.id, kind: gone.kind, slot: owner });
+    this.acts(owner, 'burst', { target: by });
     for (const s of this.humans) this.buzz(s, 'bang');
     this.mood = this.isDalang(by) ? 'hurt' : 'glad';
     this.lull = { left: TIMES.burst, then: () => this.goesOn() };
@@ -1334,11 +1342,11 @@ export class ShellMatch implements GameMatch {
     w.stays((LONGER[w.move.job as ItemKind]?.after ?? 0) + (done.kind === 'shaker' && !done.copy ? pushes(table.shells.length).at(-1)!.from + pushes(table.shells.length).at(-1)!.sec : 0));
     switch (done.kind) {
       case 'magnifier':
-        this.say = this.of(by, his ? 'hisLook' : this.seat(by).blind ? 'chiliYou' : 'used_magnifier');
+        this.say = this.friends && this.seat(by).blind ? this.by('f_blind', by) : this.of(by, his ? 'hisLook' : this.seat(by).blind ? 'chiliYou' : 'used_magnifier');
         break;
       case 'card':
         if (!this.friends) this.used.place = done.place; // which one it was is their secret
-        this.say = his || !this.seat(by).blind ? this.of(by, his ? 'hisCard' : 'used_card', this.friends ? undefined : { n: done.place }) : this.tell('chiliYou');
+        this.say = his || !this.seat(by).blind ? this.of(by, his ? 'hisCard' : 'used_card', this.friends ? undefined : { n: done.place }) : this.friends ? this.by('f_blind', by) : this.tell('chiliYou');
         break;
       case 'matches':
         this.used.lamps = done.lit;
@@ -1379,7 +1387,7 @@ export class ShellMatch implements GameMatch {
         break;
       default: this.twelve(done, by);
     }
-    if (done.copy) this.call = this.tell('copied', { i: kind });
+    if (done.copy && !(secret && this.friends)) this.call = this.tell('copied', { i: kind });
     this.notes(done, by, w.alone ? 'alone' : done.copy ? 'carbon' : w.touch ? 'touch' : null, w.age);
     this.fx('use', { ...this.used, force: w.move.force, alone: w.alone });
   }
@@ -1387,7 +1395,7 @@ export class ShellMatch implements GameMatch {
   /** ... of a thing that was used. `how`: null as its user always does. */
   private notes(done: Used, slot: number, how: ActFacts['how'] | null, took: number | null): void {
     const lamps = done.kind === 'matches' ? done.lit : done.kind === 'remedy' ? done.lamps : done.kind === 'oil' && how !== 'doll' ? -1 : 0;
-    this.acts(slot, done.kind, { target: done.kind === 'cuffs' ? done.at : done.kind === 'chili' ? foeOf(this.table, slot).slot : null, lost: Math.max(0, -lamps), lit: Math.max(0, lamps), took, ...(how ? { how } : {}) });
+    this.acts(slot, done.kind, { target: done.kind === 'cuffs' || done.kind === 'chili' ? done.at : null, lost: Math.max(0, -lamps), lit: Math.max(0, lamps), took, ...(how ? { how } : {}) });
   }
 
   /** The player had that in their hand, whatever it did: he goes for what they use most. */
@@ -1397,12 +1405,13 @@ export class ShellMatch implements GameMatch {
   private twelve(done: Used, by: number): void {
     const his = this.isDalang(by);
     const { blind } = this.seat(by);
+    const { friends } = this;
     switch (done.kind) {
       case 'mirror': case 'cracker':
-        this.say = this.tell(his ? 'hisTrap' : 'trapSet');
+        this.say = friends ? this.by('f_trap', by) : this.tell(his ? 'hisTrap' : 'trapSet');
         break;
       case 'doll':
-        if (!his) this.say = this.tell('dollSet');
+        if (!his) this.say = friends ? this.by('f_dollSet', by) : this.tell('dollSet');
         break;
       case 'driver':
         this.say = this.tell('driven');
@@ -1412,12 +1421,12 @@ export class ShellMatch implements GameMatch {
         if (!done.copy) this.inGun = 0;
         break;
       case 'spare':
-        this.say = this.tell(his ? 'spareHis' : 'spareYours');
+        this.say = friends ? this.by('f_spare', by) : this.tell(his ? 'spareHis' : 'spareYours');
         this.inGun++;
         this.fx('in', { n: this.inGun });
         break;
       case 'oil':
-        this.say = this.tell(his ? 'oilHis' : blind ? 'chiliYou' : 'oilYours');
+        this.say = friends ? this.by(blind ? 'f_blind' : 'f_oil', by) : this.tell(his ? 'oilHis' : blind ? 'chiliYou' : 'oilYours');
         this.lamps(by);
         break;
       case 'dice': {
@@ -1428,34 +1437,36 @@ export class ShellMatch implements GameMatch {
         this.used!.n = n;
         this.call = this.tell('diceCall', { n });
         // Which one it is only its owner is told: on this screen when they play alone.
-        this.say = mine && this.seat(done.by).blind ? this.tell('chiliYou') : there ? (his ? this.tell('diceHis', { n }) : this.tell('diceYou', { n: place, k })) : his ? this.tell('diceHisNone', { n, k }) : this.tell('diceNone', { n });
+        if (friends) this.say = this.by(this.seat(done.by).blind ? 'f_blind' : there ? 'f_dice' : 'f_diceNone', done.by, this.seat(done.by).blind ? undefined : { n });
+        else this.say = mine && this.seat(done.by).blind ? this.tell('chiliYou') : there ? (his ? this.tell('diceHis', { n }) : this.tell('diceYou', { n: place, k })) : his ? this.tell('diceHisNone', { n, k }) : this.tell('diceNone', { n });
         this.mood = mine ? 'calm' : there ? 'think' : 'glad';
         break;
       }
       case 'bag':
         this.fx('deal', { n: done.got.length });
-        if (!his) this.say = this.tell('bagOut');
+        if (!his) this.say = friends ? this.by('f_bag', by) : this.tell('bagOut');
         break;
       case 'chili':
-        this.say = this.tell(his ? 'chiliYouNow' : 'chiliHim');
-        this.buzz(this.aims(by)[0]!, 'bang');
+        this.say = friends ? this.by('f_chili', done.at) : this.tell(his ? 'chiliYouNow' : 'chiliHim');
+        this.buzz(done.at, 'bang');
         this.mood = his ? 'glad' : 'hurt';
         break;
       case 'chalk':
-        this.say = this.tell(!his ? 'chalkSet' : done.says === 'live' ? 'chalkHisLive' : 'chalkHisBlank');
+        this.say = friends ? this.by('f_chalkSet', by, { k: `c_${done.says}` }) : this.tell(!his ? 'chalkSet' : done.says === 'live' ? 'chalkHisLive' : 'chalkHisBlank');
     }
   }
 
   /** The other one's doll does the same. True: it does. */
   private dolls(by: number): boolean {
-    const owner = this.aims(by)[0]!;
-    const too = this.done && copies(this.table, this.done, by, this.rngs.luck, this.mind(owner).ids);
+    const got = this.done && doll(this.table, this.done, by, this.rngs.luck, (slot) => this.mind(slot).ids);
     this.done = null;
-    if (!too) return false;
+    if (!got) return false;
+    const { owner, did: too } = got;
     learns(too, owner, this.minds);
     const { kind } = too;
-    this.say = this.tell(this.either(owner, 'dollHis', 'dollYours'), { i: kind });
-    this.fx('doll', { slot: owner, kind });
+    const hidden = this.friends !== null && (kind === 'mirror' || kind === 'cracker');
+    this.say = this.friends ? hidden ? this.by('f_trap', owner) : this.by('f_doll', owner, { i: kind }) : this.tell(this.either(owner, 'dollHis', 'dollYours'), { i: kind });
+    this.fx('doll', { slot: owner, kind: hidden ? 'mirror' : kind });
     this.notes(too, owner, 'doll', null);
     if (too.kind === 'matches') this.lamps(owner);
     if (too.kind === 'bag') this.fx('deal', { n: too.got.length });
@@ -1682,10 +1693,10 @@ export class ShellMatch implements GameMatch {
     if (!this.work) return null;
     const { by, id, take, touch, age, over, move: { job, part, k, along, speed, force } } = this.work;
     const secret = this.secret(by, job);
-    const as = job === 'carbon' ? this.table.last : null;
+    const as = job === 'carbon' ? (this.friends && this.table.last === 'cracker' ? 'mirror' : this.table.last) : null; // among friends nobody says which trap was laid last
     const real = as ?? job;
     const says = !this.given.kind || (real !== 'chalk' && real !== 'spare') ? null : real === 'spare' && !(this.single && !this.isDalang(by)) ? 'hidden' : this.given.kind;
-    const at = real === 'cuffs' ? this.given.at ?? cuffable(this.table, by)[0]?.slot ?? foeOf(this.table, by).slot : null;
+    const at = real === 'cuffs' || real === 'chili' ? this.given.at ?? targets(this.table, by, real)[0]?.slot ?? foeOf(this.table, by).slot : null;
     return { by, job: secret ? 'mirror' : job, part: secret ? 'mirror' : part, secret, at, id: secret ? null : id, take, k, along, speed, force, touch, age, over, says, as: this.work.got ? as : null }; // before that a trap of his may go off, and `as` would name it
   }
 
@@ -1748,14 +1759,14 @@ export class ShellMatch implements GameMatch {
         const no = whyNot(this.table, slot, kind, ids);
         return { id, kind, ...(no ? { no } : {}) };
       }),
-      aims: free ? this.aims(slot) : asking?.what === 'whom' ? this.cuffs(slot) : [],
+      aims: free ? this.aims(slot) : asking?.what === 'whom' ? this.for(slot, asking.kind) : [],
       ...(work ? { move: { job: work.move.part, k: Math.floor(work.move.k * 20 + 1e-9) / 20, touch: work.touch, back: work.id !== null && !work.bound } } : {}),
       ...(taking ? { others: this.takes(slot).map(({ id, kind }) => ({ id, kind, ...(this.several ? { of: others.findIndex((s) => s.slot === this.ownerOf(id)) } : {}) })), left: Math.max(0, Math.ceil(TIMES.choose - taking.t - 1e-9)) } : {}),
       ...(asking ? { about: asking.kind } : {}),
       ...(asking?.what === 'thing' ? { others: own.items.filter((x) => x.id !== asking.id).map(({ id, kind }) => ({ id, kind })) } : {}),
       ...(known.length > 0 && !out ? { known } : {}),
       ...(own.trap || own.doll ? { lies: { ...(own.trap ? { trap: own.trap } : {}), ...(own.doll ? { doll: true as const } : {}) } } : {}),
-      ...(own.blind ? { blind: true as const } : {}),
+      ...(own.blind ? { blind: true as const } : this.burnt ? { told: [this.table.told.live, this.table.told.blank] as [number, number] } : {}),
       ...(visit ? { stall: visit.phone } : {}),
       ...(home ? { ask: home } : {}),
       ...(tale ? { tale: { key: tale.keys[tale.at]!, ...(tale.at === tale.keys.length - 1 ? { last: true as const } : {}) } } : {}),
@@ -1770,7 +1781,8 @@ export class ShellMatch implements GameMatch {
 
   get view(): GameView {
     const { seats, spent } = this.table;
-    const { told, run, away } = this;
+    const { run, away, burnt } = this;
+    const told: Load = burnt ? { all: this.table.told.live + this.table.told.blank } : this.told;
     const { name, sec } = this.phase;
     const nowhere = v3(0, 0, 0);
     const lamps = seats.map((s) => s.lamps).join(' \u2013 ');
@@ -1785,7 +1797,7 @@ export class ShellMatch implements GameMatch {
       masks: run && { ids: this.beaten ? [] : [...run.masks], on: this.masked && !this.beaten }, load: this.load, up: this.up,
       seats: seats.map(({ trap, ...s }) => ({ ...s, cloth: trap !== null, items: s.items.map((i) => ({ ...i })) })), dealt: this.dealt,
       mine: own ? { trap: seats[0]!.trap } : null, chalk: this.table.chalk, more: spares,
-      shown: this.shown, told, inGun: this.inGun, spent: spent.length,
+      shown: burnt ? this.shown.map(() => 'hidden') : this.shown, told, inGun: this.inGun, spent: spent.length,
       known: this.single ? this.seen(player) : [], rest: this.easy && !this.friends && !isFog(told) ? this.mind(player).rest : null,
       aim: this.aim, fired: this.shot && (this.shot.sort ?? this.shot.kind), sawn: this.short, echo: this.table.echo, dare: this.dareView, bargain: this.bargain && { id: this.bargain.id, taken: this.bargain.taken }, own: run?.run.own ?? [], focus: this.focus, no: this.whyNot, human: this.humans.has(player), trigger: this.trigger === null ? 0 : Math.min(1, this.trigger / TIMES.trigger),
       taking: this.taking && { by: this.taking.by, id: this.taking.id, left: Math.max(0, TIMES.choose - this.taking.t) },

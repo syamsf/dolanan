@@ -318,7 +318,8 @@ describe('secrets', () => {
     choose(m, 'at:2');
     const all: string[] = [];
     const says = new Set<string>();
-    until(m, (v) => v.phase.name === 'shot' && v.aim?.by === 2, 90, (e) => {
+    until(m, (v) => v.phase.name === 'shot' && v.aim?.by === 2, 90, (told_) => {
+      const e = told_.filter((x) => x.type !== 'act'); // for the record in the database only
       const v = see(m);
       if (v.up !== 2 && v.phase.name !== 'turn') return;
       all.push(pack([{ ...v, seats: v.seats.map((s) => ({ ...s, items: s.items.length })), dealt: null }, [...m.view.phones!], e]));

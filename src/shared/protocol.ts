@@ -51,6 +51,8 @@ export interface TableState {
   about?: string;
   /** What waits there for them: under their cloth, and a doll. */
   lies?: { trap?: string; doll?: true };
+  /** Live and blank ones of this load, once the screen does not say so any more because somebody there must not know. */
+  told?: [live: number, blank: number];
   /** They have chili in their eyes, and know nothing. */
   blind?: true;
   /** A night is won: go home with so many points, or on; `next`: to another night, the dawn, or his seat. */
@@ -311,7 +313,7 @@ const parts = (v: unknown): boolean => v === undefined || (obj(v) && Object.valu
 /** All of it or nothing: a phone cannot show half a table. */
 function isTable(v: unknown): v is TableState {
   if (!obj(v) || !TABLE_DOES.includes(v.do)) return false;
-  const { lamps, items, aims, who, out, move, others, left, known, full, clock, stall, ask, about, lies, blind, dare, bargain, tale, echo, say } = v;
+  const { lamps, items, aims, who, out, move, others, left, known, full, clock, stall, ask, about, lies, blind, told, dare, bargain, tale, echo, say } = v;
   return list(lamps, MAX_SEATS, (x) => nums(x) && x.length === 2)
     && list(items, MAX_ITEMS, (x) => obj(x) && num(x.id) && str(x.kind) && (x.no === undefined || str(x.no)))
     && list(aims, MAX_SEATS, num)
@@ -329,6 +331,7 @@ function isTable(v: unknown): v is TableState {
     && (about === undefined || str(about))
     && (lies === undefined || (obj(lies) && (lies.trap === undefined || str(lies.trap)) && (lies.doll === undefined || lies.doll === true)))
     && (blind === undefined || blind === true)
+    && (told === undefined || (nums(told) && told.length === 2))
     && (dare === undefined || (obj(dare) && str(dare.which) && (dare.taken === undefined || dare.taken === true)))
     && (bargain === undefined || (obj(bargain) && str(bargain.what)))
     && (echo === undefined || echo === true)

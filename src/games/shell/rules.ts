@@ -171,6 +171,11 @@ export const foeOf = (t: Table, slot: number): Seat => others(t, slot)[0] ?? aft
 /** Whom one may put handcuffs on now. */
 export const cuffable = (t: Table, slot: number): Seat[] => others(t, slot).filter((s) => s.tied === null);
 
+/** Whose eyes one may throw chili into now. */
+const chiliable = (t: Table, slot: number): Seat[] => others(t, slot).filter((s) => !s.blind);
+/** Whom that thing could be for now, if it is for somebody. */
+export const targets = (t: Table, slot: number, kind: ItemKind): Seat[] => (kind === 'cuffs' ? cuffable(t, slot) : kind === 'chili' ? chiliable(t, slot) : []);
+
 /** Why a thing cannot be used now; each is a key of the words. */
 export type No = 'no_bell' | 'sawn_already' | 'no_tied' | 'no_freed' | 'no_last' | 'no_known' | 'no_dark' | 'no_steal' | 'no_wind' | 'no_quiet' | 'no_trap' | 'no_doll' | 'no_tube' | 'no_oil' | 'no_other' | 'no_chili' | 'no_chalk' | 'no_copy';
 /** `seen`: the ids of the shells that player has seen. */
@@ -189,7 +194,7 @@ export function whyNot(t: Table, slot: number, kind: ItemKind, seen: ReadonlySet
     case 'spare': return t.shells.length >= HOLDS ? 'no_tube' : null;
     case 'oil': return me.lamps < 2 ? 'no_oil' : null;
     case 'bag': return me.items.length < 2 ? 'no_other' : null;
-    case 'chili': return foeOf(t, slot).blind ? 'no_chili' : null;
+    case 'chili': return chiliable(t, slot).length > 0 ? null : 'no_chili';
     case 'doll': return me.doll ? 'no_doll' : null;
     case 'chalk': return t.chalk ? 'no_chalk' : null;
     case 'carbon': return t.last === null ? 'no_copy' : whyNot(t, slot, t.last, seen);
@@ -197,10 +202,10 @@ export function whyNot(t: Table, slot: number, kind: ItemKind, seen: ReadonlySet
   }
 }
 
-/** What a thing has to be told before it is used: live or blank, which of one's own things goes, or which of the other one's comes. Carbon asks what the thing it copies asks. `several`: there is more than one whom handcuffs could be for. */
+/** What a thing has to be told before it is used: live or blank, which of one's own things goes, or which of the other one's comes. Carbon asks what the thing it copies asks. `several`: there is more than one whom handcuffs or chili could be for. */
 export function asks(kind: ItemKind, last: Table['last'], several = false): 'kind' | 'thing' | 'theirs' | 'whom' | null {
   if (kind === 'carbon') return last && asks(last, null, several);
-  if (kind === 'cuffs' && several) return 'whom';
+  if ((kind === 'cuffs' || kind === 'chili') && several) return 'whom';
   return kind === 'spare' || kind === 'chalk' ? 'kind' : kind === 'bag' ? 'thing' : kind === 'glove' ? 'theirs' : null;
 }
 /** `gives`: the thing that goes into the bag; `at`: whom it is for. */
@@ -230,14 +235,14 @@ type Did =
   | { kind: 'card'; shell: Shell; place: number }
   | { kind: 'matches'; lit: number }
   | { kind: 'remedy'; lamps: number; out: boolean; saved: boolean }
-  | { kind: 'cuffs'; at: number }
+  | { kind: 'cuffs' | 'chili'; at: number }
   | { kind: 'bell'; way: 1 | -1 }
   | { kind: 'spare'; shell: Shell; place: number }
   | { kind: 'oil'; shells: readonly Shell[] }
   | { kind: 'dice'; n: number; shell: Shell; place: number; by: number }
   | { kind: 'bag'; gone: Thing | null; got: Thing[] }
   | { kind: 'chalk'; says: ShellKind }
-  | { kind: 'tea' | 'saw' | 'coin' | 'mirror' | 'cracker' | 'driver' | 'shaker' | 'chili' | 'doll' };
+  | { kind: 'tea' | 'saw' | 'coin' | 'mirror' | 'cracker' | 'driver' | 'shaker' | 'doll' };
 
 /** Uses it up. Null, and nothing done, when it is not theirs or cannot be used now. Nor without the answer it asks for. The shell that iced tea tips out comes with eject(); a glove is used with take(). `known`: the shells that either side has seen, so that they keep their places. */
 export function use(t: Table, slot: number, id: number, seen: ReadonlySet<number>, rng: Rng, answer: Answer = {}, known: ReadonlySet<number> = seen): Used | null {
@@ -248,9 +253,9 @@ export function use(t: Table, slot: number, id: number, seen: ReadonlySet<number
   const kind = own === 'carbon' ? t.last! : own;
   const asked = asks(kind, null);
   const gone = me.items.find((x) => x.id === answer.gives && x.id !== id);
-  const cuffs = kind === 'cuffs' ? cuffable(t, slot) : [];
-  const for_ = answer.at === undefined && cuffs.length === 1 ? cuffs[0]!.slot : answer.at;
-  if (kind === 'cuffs' && !cuffs.some((s) => s.slot === for_)) return null;
+  const may = targets(t, slot, kind);
+  const for_ = answer.at === undefined && may.length === 1 ? may[0]!.slot : answer.at;
+  if ((kind === 'cuffs' || kind === 'chili') && !may.some((s) => s.slot === for_)) return null;
   if (kind === 'glove' || (asked === 'kind' && !answer.kind) || (asked === 'thing' && !gone)) return null;
   me.items.splice(at, 1);
   t.used++;
@@ -321,9 +326,11 @@ export function act(t: Table, me: Seat, kind: Exclude<Copied, 'glove'>, seen: Re
       me.items.splice(me.items.indexOf(gone), 1);
       return { kind, gone, got: gets(t, me, rng, 2, ['bag']).got };
     }
-    case 'chili':
-      foeOf(t, slot).blind = true;
-      return { kind };
+    case 'chili': {
+      const foe = answer.at === undefined ? foeOf(t, slot) : seatOf(t, answer.at);
+      foe.blind = true;
+      return { kind, at: foe.slot };
+    }
     case 'doll':
       me.doll = true;
       return { kind };

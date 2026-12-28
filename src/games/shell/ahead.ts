@@ -131,7 +131,10 @@ export function ahead(s: Sight, even: Act): Act {
   const { what } = best(d, DEEP);
   if (what === 'other' || what === 'self') return Math.abs(shoot(d, false, DEEP) - shoot(d, true, DEEP)) < 1e-9 ? even : { do: 'shoot', at: what === 'self' ? mine.slot : other.slot };
   const thing = s.can.find((x) => x.kind === what)!;
-  const whom = (kind: ItemKind): { answer?: { at: number } } => (kind === 'cuffs' && s.cuffs !== null ? { answer: { at: s.cuffs } } : {});
+  const whom = (kind: ItemKind): { answer?: { at: number } } => {
+    const at = kind === 'cuffs' ? s.cuffs : kind === 'chili' ? s.chili : null;
+    return at === null ? {} : { answer: { at } };
+  };
   if (what !== 'glove') return { do: 'use', id: thing.id, ...whom(what) };
   const worths = [...new Set(d.takes)].map((k) => ({ k, w: using({ ...d, things: [...d.things.filter((x, i) => i !== d.things.indexOf('glove')), k], takes: d.takes.filter((x) => x !== k) }, k, DEEP) }));
   const { k } = worths.reduce((a, b) => (b.w > a.w ? b : a));

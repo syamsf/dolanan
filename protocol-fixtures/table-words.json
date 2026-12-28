@@ -300,5 +300,20 @@
   "turned": ["Whatever it was, it is the other one now.", "Apa pun tadi, sekarang kebalikannya."],
   "wasted": ["Too late. The glove has dried out.", "Terlambat. Sarungnya sudah kering."],
   "loaded": ["{l} live, {b} blank", "{l} tajam, {b} hampa"],
-  "shake": ["He shakes them, so nobody knows the order.", "Dia mengocoknya, supaya tidak ada yang tahu urutannya."]
+  "shake": ["He shakes them, so nobody knows the order.", "Dia mengocoknya, supaya tidak ada yang tahu urutannya."],
+  "f_boom": ["{name2}’s firecracker: {i} is gone.", "Petasan {name2} meledak: {i} hilang."],
+  "f_mirror": ["{name2}’s mirror throws it back at {name}.", "Spion {name2} memantulkannya ke {name}."],
+  "f_doll": ["{name}’s doll does the same: {i}.", "Boneka {name} ikut: {i}."],
+  "f_trap": ["{name} hides something under the cloth.", "{name} menyembunyikan sesuatu di bawah kain."],
+  "f_dollSet": ["{name}’s doll waits.", "Boneka {name} menunggu."],
+  "f_chili": ["{name} knows nothing until the next load.", "{name} tidak tahu apa-apa sampai isian berikutnya."],
+  "f_blind": ["{name}’s eyes burn, and see nothing.", "Mata {name} pedas, tidak bisa melihat apa-apa."],
+  "f_oil": ["{name} sees all the shells. Nobody else does.", "{name} melihat semua peluru. Yang lain tidak."],
+  "f_dice": ["A {n}. Only {name} sees that shell.", "Angka {n}. Hanya {name} yang melihat peluru itu."],
+  "f_diceNone": ["A {n}, but there is no such shell. {name} sees the one in the chamber.", "Angka {n}, tetapi tidak ada peluru di situ. {name} melihat yang di kamar."],
+  "f_spare": ["{name} adds a shell. Nobody else knows which.", "{name} menambah satu peluru. Yang lain tidak tahu jenisnya."],
+  "f_chalkSet": ["{name} writes on the gun: {k}.", "{name} menulis di senapan: {k}."],
+  "f_bag": ["{name} gets two things out of the bag.", "{name} mendapat dua barang dari kresek."],
+  "driven": ["That shell comes last now.", "Peluru itu sekarang paling belakang."],
+  "shaken": ["Nobody knows anything any more.", "Sekarang tidak ada yang tahu apa-apa."]
 }
