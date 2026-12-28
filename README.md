@@ -5,7 +5,7 @@ swing your phone and the player on screen swings. In bowling you swing
 your arm and the ball goes. In archery your finger pulls the string and the phone
 is the bow. Up to four people can play, and the AI fills any empty spot (in bowling and archery you play either against the computer or against each other).
 In the sword duel, one against one, the phone is your sword. In Last Shell you sit at a table with a gun that may be loaded,
-and saw, shoot and pump with the phone.
+and use the things before you, shoot and pump with the phone.
 
 ## Requirements
 
@@ -29,6 +29,8 @@ browser on the laptop. It is plain http, so there is no certificate warning.
 
 Press Start on the title screen to reach the lobby:
 
+- **ID or EN.** The title, the lobby and Last Shell are in Indonesian or English, at first in the language of your browser. Every
+  screen and every phone has its own switch. The other five games are in English, apart from their names.
 - **QR code and room code.** Players join by scanning the code (see Phones below).
 - **How to hold your phone.** Small moving pictures for the chosen game, on a window at least 1180 pixels wide.
 - **Game.** Tennis, Badminton, Bowling, Archery, Sword duel or Last Shell. The court behind the lobby changes with your pick.
@@ -36,13 +38,14 @@ Press Start on the title screen to reach the lobby:
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
   Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling and archery have
   Solo and Friends: two to four people, everyone for themselves. The sword duel has Solo and Versus.
-  Last Shell is for one player for now, and has no levels and no length: Esc ends it.
+  Last Shell is for one player for now.
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
 - **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
-- **Play** (sword duel, Solo only). One duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
+- **Play.** Sword duel, Solo only: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
+  Last Shell: three rounds, or only the last one.
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
@@ -134,11 +137,12 @@ In Last Shell:
 
 | Key | Action |
 | --- | --- |
-| Arrows or Tab | Go from the saw to the gun, and choose whom to aim at |
-| Space | Pick up the saw. On the gun: hold it to shoot |
-| Space, held or tapped | Saw, and pump the gun |
-| Backspace | Put the saw back |
-| Esc | Back to the lobby |
+| Left and right arrows | Choose one of your things, or whom to aim at |
+| Tab | From your things to the gun, and back |
+| Space | Pick up a thing. On the gun: hold it to shoot |
+| Space, held or tapped | Do what the thing in your hand asks for, and pump the gun |
+| Backspace | Put the thing back |
+| Esc, twice within 3 seconds | Back to the lobby |
 
 A key that is held while you leave the window does not shoot.
 
@@ -282,19 +286,39 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 
 ### Last Shell
 
-You need app 1.10 or later. This is a first version: one turn against Dalang, again and again, with one item.
+You need app 1.11 or later. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
-  knows the order. Remember what has been shot.
-- **Lamps are lives.** You have three each. A live shell puts one out.
+  knows the order. Remember what has been shot; on Easy the screen counts what is left.
+- **Lamps are lives.** You both have two in the first round and four after that. A live shell puts one out.
 - **Shoot at Dalang or at yourself.** Hold the button for a moment; a short touch does nothing. A blank at yourself keeps
   your turn, and anything else ends it.
-- **The saw** makes the next live shot take one lamp more. Pick it up, hold the phone tight and saw to and fro. **Put it back** returns it unused.
 - **After a shot, pump:** pull the phone back, then push it forward.
+- **Three rounds.** The first has only the gun. In the second you both get two things with each load, in the third four. **The third one
+  decides** who wins the match. Whoever loses their last lamp there sits in the dark: no lamp lights any more, and the next live shell ends it.
+- **Points.** You begin with 1,000. Losing the first or second round costs 60, each iced tea 7 and each box of matches 3. If you win the match you keep the
+  rest, else nothing.
+- **At most 20 things** fit on your side of the table. What comes on top of that is lost, so use them.
+
+| Thing | From round | What it does | With the phone |
+| --- | --- | --- | --- |
+| Magnifier | 2 | Shows you the shell in the chamber | Lift it to your eye and hold it |
+| Iced tea | 2 | Tips that shell out, without a shot | Lift it and drink |
+| Matches | 2 | Light one of your lamps again | One quick stroke sideways, then lower the flame gently |
+| Saw | 2 | The next live shot takes one lamp more | Saw to and fro |
+| Cuffs | 2 | Dalang misses his next turn | Snap it down, twice |
+| Coin | 3 | Turns the shell in the chamber: live becomes blank, blank becomes live | Flick it up |
+| Fortune card | 3 | Tells you what one later shell is | Turn the phone over, and back |
+| Sticky glove | 3 | Takes one of Dalang's things, which you use at once | Reach out, then snatch it back |
+| Old remedy | 3 | Two lamps more, or one less: nobody knows which | Shake it four times |
+
+- **Pick a thing up first,** by a tap on the phone; only then does its movement count. **Put it back** returns it unused. A grey thing cannot be
+  used now, and a tap on it says why.
+- **What you have seen is yours.** Your phone keeps the shells you know about.
 - **No movement ever shoots.** Only the button does.
 - **Rather not move, or no room?** Turn on **Touch only** on the phone and slide a finger instead. If a movement
   does not get on, that is offered by itself.
-- **Points** come for a blank at yourself and a live shell at Dalang. Three charms on the table make them more.
+- **Three levels.** On Easy Dalang forgets a lot; on Hard he remembers every shell and thinks ahead.
 - **English or Indonesian:** the switch is on the big screen, and the phone has one of its own.
 - **If your phone drops out** the game waits 10 seconds, then the computer plays for you until the phone is back.
 
@@ -363,7 +387,7 @@ what the phone measured, and the pins before and after. In archery it is every a
 it landed, and how steady the hand was. In the sword duel it is every swing and stab: its line, the guard it met, what came of it and
 how far it pushed, stored after each round. Demo matches are not stored. For now the full motion of a finished game's
 throws, arrows or sword moves is kept too, in the database and in `calibration/`, to fit how a swing becomes a ball and how a hand
-becomes an aim. Last Shell stores no matches yet, only the movements of sawing and pumping, without a name. If the database is off, the match plays as normal
+becomes an aim. Last Shell stores no matches yet, only the movements you make with the things and the gun, without a name. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
 Players are told apart by the random ID the phone app makes for itself, not by name, so two phones both
