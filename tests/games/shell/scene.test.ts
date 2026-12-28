@@ -277,14 +277,15 @@ describe('before a match', () => {
     const scene = new ShellScene();
     const looks = new Set(all(scene).map(look));
     const late = new Set<string>();
-    const m = night({ seed: 5, lamps: 1, load: [['live', 'live', 'live', 'live']], things: [[[], []]], run: { pot: 9000 } });
+    const m = night({ seed: 5, lamps: 1, load: [['honey', 'echo', 'gold', 'live']], things: [[[], []]], tempt: 'gerhana', dares: ['bare'], run: { pot: 9000, mask: 'wind', own: ['salt', 'honey', 'echo'] } });
     const been = new Set<string>();
-    for (let i = 0; i < 20 * 150 && see(m).night! < 2; i++) {
+    for (let i = 0; i < 20 * 260 && see(m).night! < 2; i++) {
       const v = see(m);
       been.add(v.phase.name);
       if (i % 20 === 0) {
-        if (turnOf(0)(v)) choose(m, 'at:2');
+        if (turnOf(0)(v)) choose(m, v.spent < 2 ? 'at:0' : 'at:2');
         if (v.phase.name === 'ask') choose(m, 'on');
+        if (v.phase.name === 'dare' || v.phase.name === 'bargain') choose(m, 'yes');
         const good = v.stall?.goods.find((g) => !g.sold && !g.no);
         if (v.stall && v.phase.t > 3 && !good) choose(m, 'leave');
         if (good) choose(m, `good:${good.id}`);
@@ -294,7 +295,14 @@ describe('before a match', () => {
       for (const o of all(scene)) if (!looks.has(look(o))) late.add(look(o));
     }
     expect(see(m).night).toBe(2);
-    expect([...been]).toEqual(expect.arrayContaining(['stall', 'mask', 'ask']));
+    const salt = night({ load: [['salt', 'live', 'blank']], things: [[['tea'], ['tea']]] });
+    for (let i = 0; i < 20 * 30; i++) {
+      if (i % 20 === 0 && turnOf(0)(see(salt))) choose(salt, 'at:2');
+      frame(scene, salt, 20);
+      if (see(salt).fired) been.add(see(salt).fired!);
+      for (const o of all(scene)) if (!looks.has(look(o))) late.add(look(o));
+    }
+    expect([...been]).toEqual(expect.arrayContaining(['stall', 'mask', 'ask', 'dare', 'bargain', 'salt']));
     expect([...late]).toEqual([]);
   }, 30_000);
 

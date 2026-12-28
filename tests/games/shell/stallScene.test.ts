@@ -47,11 +47,11 @@ describe('the night cart', () => {
   });
   it('has a shape for each ware, and no two stand in each other', () => {
     const stall = new Stall();
-    const wares: Ware[] = [...ITEMS.map((what): Ware => ({ kind: 'item', what })), { kind: 'lamp', what: 'lamp' }];
+    const wares: Ware[] = [...ITEMS.map((what): Ware => ({ kind: 'item', what })), ...(['salt', 'honey', 'echo'] as const).map((what): Ware => ({ kind: 'shell', what }))];
     wares.forEach((ware, i) => {
       const goods: Good[] = [
         ...(['kendang', 'gong', 'cermin'] as const).map((what, k): Good => ({ id: 100 * i + k, ware: { kind: 'charm', what }, price: 100, sold: false })),
-        { id: 100 * i + 3, ware: ware.kind === 'lamp' ? { kind: 'item', what: 'saw' } : ware, price: 100, sold: false }, { id: 100 * i + 4, ware: { kind: 'lamp', what: 'lamp' }, price: 300, sold: false },
+        { id: 100 * i + 3, ware: ware.kind === 'shell' ? { kind: 'item', what: 'saw' } : ware, price: 100, sold: false }, { id: 100 * i + 4, ware: { kind: 'lamp', what: 'lamp' }, price: 300, sold: false }, { id: 100 * i + 5, ware: ware.kind === 'shell' ? ware : { kind: 'shell', what: 'honey' }, price: 100, sold: false },
       ];
       stall.reset();
       for (let t = 0; t < 180; t++) stall.update({ goods, focus: null }, 1 / 60, true, 'en');
@@ -63,9 +63,11 @@ describe('the night cart', () => {
         return b;
       });
       for (const b of boxes) expect(b.isEmpty()).toBe(false);
-      const [item, lamp] = [boxes[3]!, boxes[4]!];
+      const [item, lamp, own] = [boxes[3]!, boxes[4]!, boxes[5]!];
       expect(item.min.y, 'on the counter, not in it').toBeGreaterThan(0.92);
-      expect(item.intersectsBox(lamp), JSON.stringify(ware)).toBe(false);
+      for (const [a, b] of [[item, lamp], [item, own], [own, lamp]] as const) expect(a.intersectsBox(b), JSON.stringify(ware)).toBe(false);
+      const tags = goods.slice(3).map((g) => new Box3().setFromObject(goodOf(stall, g.id).getObjectByName('tag')!, true).applyMatrix4(stall.root.matrixWorld.clone().invert())).sort((a, b) => a.min.x - b.min.x);
+      for (const n of [0, 1]) expect(tags[n]!.max.x, 'the cards beside each other').toBeLessThan(tags[n + 1]!.min.x + 0.001);
     });
   });
   it('what is looked at comes nearer, and goes back', () => {

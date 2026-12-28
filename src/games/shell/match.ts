@@ -66,6 +66,8 @@ export interface ShellView {
   /** What is left by the count, on Easy. */
   rest: Told | null;
   aim: { by: number; at: number } | null;
+  /** What was fired, until the pump is done. */
+  fired: Look | null;
   /** The barrel is short. */
   sawn: boolean;
   /** The next shell that is fired counts twice. */
@@ -1528,7 +1530,7 @@ export class ShellMatch implements GameMatch {
       mine: own ? { trap: seats[0]!.trap } : null, chalk: this.table.chalk, more: spares,
       shown: this.shown, told, inGun: this.inGun, spent: spent.length,
       known: this.single ? this.seen(player) : [], rest: this.easy && !isFog(told) ? this.mind(player).rest : null,
-      aim: this.aim, sawn: this.short, echo: this.table.echo, dare: this.dareView, bargain: this.bargain && { id: this.bargain.id, taken: this.bargain.taken }, own: run?.run.own ?? [], focus: this.focus, no: this.whyNot, human: this.humans.has(player), trigger: this.trigger === null ? 0 : Math.min(1, this.trigger / TIMES.trigger),
+      aim: this.aim, fired: this.shot && (this.shot.sort ?? this.shot.kind), sawn: this.short, echo: this.table.echo, dare: this.dareView, bargain: this.bargain && { id: this.bargain.id, taken: this.bargain.taken }, own: run?.run.own ?? [], focus: this.focus, no: this.whyNot, human: this.humans.has(player), trigger: this.trigger === null ? 0 : Math.min(1, this.trigger / TIMES.trigger),
       taking: this.taking && { by: this.taking.by, id: this.taking.id, left: Math.max(0, TIMES.choose - this.taking.t) },
       asking: this.asking && { by: this.asking.by, id: this.asking.id, what: this.asking.what, kind: this.asking.kind },
       move: this.moveView(), used: this.used,

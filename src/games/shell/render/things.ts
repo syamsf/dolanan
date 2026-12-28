@@ -3,7 +3,7 @@ import {
   TorusGeometry, Vector2, type BufferGeometry, type CanvasTexture, type Material, type Object3D, type Side,
 } from 'three';
 import { canvasTexture, EXACT, surface } from '../../../core/render/kit.ts';
-import type { ShellKind } from '../rules.ts';
+import type { Look } from '../rules.ts';
 
 type At = readonly [number, number, number];
 
@@ -12,6 +12,9 @@ export const WOOD = paint('#6b3a22', 0.55);
 export const STEEL = paint('#5d6780', 0.32, 0.7);
 export const BRASS = paint('#d9a441', 0.3, 0.8);
 const [RED, BLUE, INK] = [paint('#d8352a', 0.5), paint('#2f6fd6', 0.5), paint('#150c1c', 0.5)];
+const [GOLD, WHITE] = [paint('#ffc83a', 0.18, 0.85), paint('#f4f2ff', 0.7)];
+const lit = (color: string, glows: string, roughness: number): MeshStandardMaterial => new MeshStandardMaterial({ color, emissive: glows, roughness });
+const [AMBER, VIOLET] = [lit('#ffab1a', '#7a3c00', 0.2), lit('#a45bff', '#3b0f7a', 0.35)];
 
 /** A part of a thing: it throws a shadow and takes one. */
 export function solid(shape: BufferGeometry, m: Material | Material[], [x, y, z]: At = [0, 0, 0], [rx, ry, rz]: At = [0, 0, 0]): Mesh {
@@ -49,17 +52,27 @@ export function glow(color: string, size: number, opacity: number): Sprite {
 const SHELL = { tube: 0.019, base: 0.0215 } as const;
 /** How long and how thick a shell is that lies on the table: they are drawn larger there. */
 export const SHELL_SIZE = 1.25;
-const shells: Record<ShellKind | 'dark', () => Group> = {
+/** A ring around it, or several, at these heights. */
+const rings = (m: Material, thick: number, ...ys: number[]): Mesh[] => { const shape = new CylinderGeometry(0.0199, 0.0199, thick, 18); return ys.map((y) => solid(shape, m, [0, y, 0])); };
+/** The ones besides live and blank can be told by their shape too: gold has two red rings, salt two blue ones, honey a round top, echo three white hoops. */
+const shells: Record<Look | 'dark', () => Group> = {
   live: copies(() => shellOf(RED).add(solid(new CylinderGeometry(0.0197, 0.0197, 0.01, 18), BRASS, [0, 0.026, 0]))),
   blank: copies(() => shellOf(BLUE)),
   dark: copies(() => shellOf(INK)),
+  gold: copies(() => shellOf(GOLD).add(...rings(RED, 0.006, 0.01, 0.026))),
+  salt: copies(() => shellOf(WHITE).add(...rings(BLUE, 0.005, 0, 0.03))),
+  honey: copies(() => shellOf(AMBER, 0.051).add(solid(new SphereGeometry(SHELL.tube, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), AMBER, [0, 0.028, 0]))),
+  echo: copies(() => {
+    const hoop = new TorusGeometry(0.0195, 0.0022, 6, 20);
+    return shellOf(VIOLET).add(...[-0.008, 0.01, 0.028].map((y) => solid(hoop, WHITE, [0, y, 0], [Math.PI / 2, 0, 0])));
+  }),
 };
-const shellOf = (tube: Material): Group => group(
-  solid(new CylinderGeometry(SHELL.tube, SHELL.tube, 0.07, 18), tube, [0, 0.012, 0]),
+const shellOf = (tube: Material, long = 0.07): Group => group(
+  solid(new CylinderGeometry(SHELL.tube, SHELL.tube, long, 18), tube, [0, long / 2 - 0.023, 0]),
   solid(new CylinderGeometry(0.0205, SHELL.base, 0.024, 18), BRASS, [0, -0.035, 0]),
 );
 /** Along y, its middle at the origin. A live one is red with a second ring of brass; in the dark nobody can tell. */
-export const shell = (kind: ShellKind | 'dark'): Group => shells[kind]();
+export const shell = (kind: Look | 'dark'): Group => shells[kind]();
 
 /** An orange drop with a yellow heart, so that it can be told from its glow. Its foot is the origin. */
 export const flame = copies(() => {

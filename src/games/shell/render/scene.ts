@@ -1,10 +1,10 @@
-import { Group, Vector3, type Quaternion } from 'three';
+import { AdditiveBlending, Group, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type Quaternion } from 'three';
 import type { CameraPose, GameEvent, OwnScene, Sky, SoundCue } from '../../../core/game.ts';
 import { reducedMotion } from '../../../core/motion.ts';
 import { clamp, smooth } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
 import { TIMES, type ShellView } from '../match.ts';
-import { countsAs, MASKS, type ItemKind, type ShellKind } from '../rules.ts';
+import { MASKS, type ItemKind, type Look, type ShellKind, type Sort, type Special } from '../rules.ts';
 import { BLACK, CHARMS, type CharmId } from '../charms.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
 import { WORDS } from '../words.ts';
@@ -22,6 +22,7 @@ import { lid } from './items12.ts';
 import { MAKE } from './made.ts';
 import { lampPlace, lie, Places } from './lying.ts';
 import { mask, SKULL } from './masks.ts';
+import { Offer } from './offer.ts';
 import { planOf, type Plan } from './plan.ts';
 import { Rack } from './rack.ts';
 import { Room } from './room.ts';
@@ -35,7 +36,7 @@ import { shutBy } from './uses/cuffing.ts';
 import { MOUTH } from './uses/opening.ts';
 import { Sawing } from './uses/sawing.ts';
 import type { DrawnMove, Use } from './uses/use.ts';
-import { barrelEnd, blangkon, lampBowl, shell, SHELL_SIZE } from './things.ts';
+import { barrelEnd, blangkon, glow, lampBowl, shell, SHELL_SIZE } from './things.ts';
 
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 /** The night around the theatre. It has no light of its own. */
@@ -71,6 +72,15 @@ const HIDDEN = [-0.24, TOP, -0.36] as const;
 /** The shadows dance for so long when a round is won, s. */
 const DANCE = 2.6;
 
+/** The ring of an echo: how wide it is at first and in the end, m, and for how long it is seen, s. */
+const RING = { from: 0.05, to: 0.55, sec: 0.95 } as const;
+const ring = (): Mesh => {
+  const o = new Mesh(new TorusGeometry(1, 0.035, 8, 48), new MeshBasicMaterial({ color: '#b98aff', transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false }));
+  o.name = 'ring';
+  return o;
+};
+const [WHITE, HONEY] = ['#f4f2ff', '#ffb52e'] as const;
+
 /** Something is on its way into a bag. */
 const goesIn = ({ o }: Thing): boolean => o.name.startsWith('goes in');
 
@@ -93,6 +103,12 @@ export class ShellScene implements OwnScene {
   private readonly rack = new Rack();
   readonly traps = new Traps();
   readonly stall = new Stall();
+  /** What he holds out for a lamp. */
+  private readonly offer = new Offer();
+  /** The echo: a ring that goes out from the gun, and its gleam until the next shot. */
+  private readonly ring = ring();
+  private readonly gleam = glow('#a45bff', 0.5, 0);
+  private rung = Infinity;
   /** What Dalang has before his face. */
   readonly face = new Group();
   private readonly lens = new TableCamera();
@@ -140,9 +156,13 @@ export class ShellScene implements OwnScene {
     him.wear(hat);
     him.wear(this.face);
     this.samples.visible = false;
-    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), lid(), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...[...CHARMS, ...BLACK].map(charmTag), ...MASKS.map(mask), this.stall.samples);
+    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark', 'gold', 'salt', 'honey', 'echo'] as const).map((kind) => shell(kind)), ring(), glow('#a45bff', 0.5, 0), lid(), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...[...CHARMS, ...BLACK].map(charmTag), ...MASKS.map(mask), this.stall.samples);
     this.table.add(this.traps.root);
-    this.root.add(this.samples, this.room.root, this.stall.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table, ...this.cuffs.map((c) => c.root));
+    this.ring.visible = this.gleam.visible = false;
+    this.gleam.name = 'gleam';
+    this.gleam.position.set(0, 0.02, -0.18);
+    this.gun.root.add(this.gleam);
+    this.root.add(this.samples, this.room.root, this.stall.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.offer.root, this.ring, this.table, ...this.cuffs.map((c) => c.root));
   }
 
   /** How many lamps burn before the one who looks, and before the other one. */
@@ -186,6 +206,8 @@ export class ShellScene implements OwnScene {
     this.gun.update(dt);
 
     for (const w of [0, 1] as const) this.pose(w, v, p);
+    const holds = this.offer.before(v, dt);
+    if (holds) him.goal.R = holds;
     this.loading.before(v, p, this.sitters, this.loose, this.gun.root, this.hold, inHand?.thing.home ?? null, dt);
     if (saws) this.sawing.before(saws.by, this.sitters[saws.by], saws.move, saws.saw?.o ?? null, this.gun, this.hold, dt);
     const drawn: DrawnMove | null = move && inHand?.use ? {
@@ -217,6 +239,9 @@ export class ShellScene implements OwnScene {
     }
     for (const { who, no, bowl } of this.lamps) bowl.set(no < this.lit![who], this.t + no * 2 + who);
     this.rack.update(this.t, dt, calm);
+    this.offer.after(him, this.rack, v.bargain, this.t, calm);
+    this.rack.without(this.offer.flying);
+    this.echoes(v, dt, calm);
     this.air.update(dt);
     this.room.lit = this.burning;
     this.room.dark = [v.seats[0]!.dark, v.seats[1]!.dark];
@@ -225,8 +250,24 @@ export class ShellScene implements OwnScene {
     this.heard.push(...this.stall.noises().map(clack));
     const there = v.phase.name !== 'stall' || v.phase.t < THERE;
     for (const o of [me.root, him.root, this.gun.root, this.room.stand, this.loose.root, this.loading.root, this.table]) o.visible = there;
+    this.offer.root.visible &&= there;
     for (const o of [this.rack.root, ...this.cuffs.map((c) => c.root)]) o.visible &&= there;
     this.last = v;
+  }
+
+  /** The ring grows and is gone; the gun gleams as long as the echo waits. */
+  private echoes({ echo }: ShellView, dt: number, calm: boolean): void {
+    const { ring: o, gleam } = this;
+    this.rung += dt;
+    const k = this.rung / RING.sec;
+    o.visible = k < 1;
+    if (o.visible) {
+      o.scale.setScalar(calm ? RING.to * 0.4 : RING.from + (RING.to - RING.from) * (1 - (1 - k) ** 2));
+      (o.material as MeshBasicMaterial).opacity = 0.8 * (1 - k);
+    }
+    const m = gleam.material;
+    m.opacity += ((echo ? 0.42 + (calm ? 0 : 0.12 * Math.sin(this.t * 4)) : 0) - m.opacity) * Math.min(1, dt * 14);
+    gleam.visible = m.opacity > 0.02;
   }
 
   /** The mask of the night is on the cloth until he puts it on. */
@@ -284,10 +325,11 @@ export class ShellScene implements OwnScene {
         bowl.o.scale.setScalar(1.1);
         bowl.o.position.copy(lampPlace(w, no));
         this.lamps.push({ who: w, no, bowl });
+        bowl.o.name = `lamp ${w} ${no}`;
         this.table.add(bowl.o);
       }
       for (let no = seat.lamps; no < (this.lit?.[w] ?? 0); no++) this.air.puff(lampPlace(w, no).add(v3(0, 0.09, 0)), 4, 0.05, 0.3, '#b9a9c4');
-      this.sitters[w].out = seat.lamps === 0 && !seat.dark && v.aim?.by !== seat.slot; // whoever shot themselves still pumps
+      this.sitters[w].out = seat.lamps === 0 && !seat.dark && v.aim?.by !== seat.slot && v.phase.name !== 'bargain'; // whoever shot themselves still pumps, and he sits up to hold something out
     });
     this.lit = [v.seats[0]!.lamps, v.seats[1]!.lamps];
     const there = new Set(v.seats.flatMap((s) => s.items.map((x) => x.id)));
@@ -307,7 +349,8 @@ export class ShellScene implements OwnScene {
     const lays = v.move && (v.move.part === 'mirror' || v.move.part === 'cracker' || v.move.part === 'doll') ? (v.move.by === v.seats[0]!.slot ? 0 : 1) : null;
     this.traps.update(v.seats, lays, this.air, this.dt);
     this.rack.hang(v.charms.map((c) => c.id));
-    this.rack.root.visible = v.charms.length > 0;
+    this.rack.stand(v.own);
+    this.rack.root.visible = v.charms.length + v.own.length > 0;
   }
 
   private put(id: number, kind: ItemKind, by: Who, at: Vector3, size: number, fromBag = false): void {
@@ -378,7 +421,7 @@ export class ShellScene implements OwnScene {
   }
 
   private shellAt(kind: ShellView['shown'][number], at: Vector3, v: Vector3, spin: number): void {
-    const o = shell(kind === 'hidden' ? 'dark' : countsAs(kind));
+    const o = shell(kind === 'hidden' ? 'dark' : kind);
     o.name = 'shell';
     o.userData.kind = kind;
     o.scale.setScalar(SHELL_SIZE);
@@ -469,14 +512,32 @@ export class ShellScene implements OwnScene {
 
   onEvent(e: GameEvent): void {
     if (e.type !== 'fx') return;
-    const d = (e.data ?? {}) as { by: number; at: number; kind: ShellKind; heavy: boolean; speed: number; n: number; charm: CharmId; size: number; slot: number; id: number };
+    const d = (e.data ?? {}) as { by: number; at: number; kind: ShellKind; heavy: boolean; speed: number; n: number; charm: CharmId; size: number; slot: number; id: number; sort: Sort | null; lit: number };
     const who = (slot: number): Who => (slot === (this.last?.seats[0]?.slot ?? 0) ? 0 : 1);
     this.stall.onEvent(e.name);
     switch (e.name) {
       case 'in':
         this.loading.jolt = 1;
         return this.thump(0.07);
-      case 'shot': return this.fire(who(d.at), d.kind === 'live', d.heavy);
+      case 'shot':
+        if (d.sort && d.sort !== 'gold') return this.special(d.sort, who(d.at));
+        this.fire(who(d.at), d.kind === 'live', d.heavy);
+        if (d.sort === 'gold') this.air.sparks(this.onGun(this.gun.muzzle), 26, 1.9, '#ffc83a');
+        return;
+      case 'honeyed': {
+        const w = who(d.slot);
+        for (let n = 0; n < d.lit; n++) this.air.sparks(lampPlace(w, this.last!.seats[w]!.lamps - 1 - n).add(v3(0, 0.07, 0)), 12, 0.7, '#ffd36a');
+        return;
+      }
+      case 'leech': case 'well': {
+        const at = this.rack.hop(e.name === 'leech' ? 'lintah' : 'sumur');
+        if (at) this.air.sparks(at, 7, 0.5, '#ffd76a');
+        if (e.name === 'leech') this.air.sparks(lampPlace(0, this.last!.seats[0]!.lamps - 1).add(v3(0, 0.07, 0)), 12, 0.7, '#ffd36a');
+        return;
+      }
+      case 'bargain':
+        if ((d as unknown as { taken: boolean }).taken) this.thump(0.2);
+        return;
       case 'sawn': return this.offWithIt();
       case 'mirror': return this.traps.spring(who(d.slot), 'mirror');
       case 'flash': return this.bang(who(d.at), false, this.traps.risen(who(d.slot)));
@@ -490,7 +551,7 @@ export class ShellScene implements OwnScene {
         this.room.dance = DANCE;
         return;
       case 'skip': return this.cuffs[who(d.slot)].tear();
-      case 'open': return this.eject(who(d.by), d.kind, Math.min(1.6, d.speed / 6));
+      case 'open': return this.eject(who(d.by), d.sort ?? d.kind, Math.min(1.6, d.speed / 6));
       case 'step': {
         const at = this.rack.hop(d.charm);
         if (at) this.air.sparks(at, 7, 0.5, '#ffd76a');
@@ -515,6 +576,30 @@ export class ShellScene implements OwnScene {
     this.air.sparks(muzzle, 16, 1.5);
     this.hold.recoil = heavy ? 1.5 : 1;
     this.bang(at, heavy, muzzle);
+  }
+
+  /** A shell of the player's own does something else than put a lamp out. */
+  private special(sort: Special, at: Who): void {
+    const muzzle = this.onGun(this.gun.muzzle);
+    const chest = world(at, v3(0, 1.02, at ? -0.3 : -0.42)); // not before the player's own eyes
+    if (sort === 'salt') {
+      this.air.puff(muzzle, 14, 0.12, 0.6, WHITE, v3(0, 0, -1.5).applyQuaternion(this.gun.root.quaternion));
+      this.air.puff(chest, 14, 0.12, 0.7, WHITE);
+      this.air.sparks(chest, 18, 1.4, '#ffffff');
+      this.hold.recoil = 1;
+      this.sitters[at].hit();
+      return this.thump(0.5);
+    }
+    this.hold.recoil = 0.12;
+    if (sort === 'honey') {
+      this.air.puff(muzzle, 4, 0.06, 0.4, HONEY);
+      this.air.puff(chest, 10, 0.1, 0.55, HONEY);
+      return this.air.sparks(chest, 20, 0.9, '#ffd36a');
+    }
+    this.air.puff(muzzle, 6, 0.1, 0.45, '#a45bff');
+    this.ring.position.copy(muzzle);
+    this.ring.quaternion.copy(this.gun.root.quaternion);
+    this.rung = 0;
   }
 
   /** `at` is hit, by a shot from there. */
@@ -560,7 +645,7 @@ export class ShellScene implements OwnScene {
   }
 
   /** `hard`: how fast the slide came back. */
-  private eject(by: Who, kind: ShellKind, hard: number): void {
+  private eject(by: Who, kind: Look, hard: number): void {
     const at = this.onGun(v3(0.02, 0.03, 0.02));
     const way = turned(by, v3(0.3 + 0.3 * this.rng(), 0, -0.1 - 0.25 * this.rng())).setY(1.3 + 0.4 * this.rng());
     this.shellAt(kind, at, way.multiplyScalar(1.92 * (0.75 + hard * 0.35)), 9);
@@ -581,6 +666,9 @@ export class ShellScene implements OwnScene {
     this.room.reset();
     this.stall.reset();
     this.rack.reset();
+    this.offer.reset();
+    this.rung = Infinity;
+    this.gleam.material.opacity = 0;
     this.traps.reset();
     this.lens.cut();
     this.gun.reset();

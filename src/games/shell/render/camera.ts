@@ -40,6 +40,7 @@ const LOOKS: Record<Shot, Look> = {
   hisWrite: { at: [0.12, 1.55, -0.02], look: [0.08, 0.98, -0.5], fov: 40 },
   hisMix: { at: [0.06, 1.36, 0.36], look: [0.02, 1.02, -0.56], fov: 46 },
   hisAdd: { at: [0.03, 1.36, 0.36], look: [0, 1.03, -0.56], fov: 44 },
+  offer: { at: [0.03, 1.4, 0.42], look: [0, 1.18, -0.6], fov: 44 },
   // What is laid, rubbed, squeezed, rolled, torn and thrown.
   lay: { at: [0, 1.48, 0.89], look: [0, 0.88, 0.43], fov: 50 },
   rubs: { at: [0, 1.48, 0.87], look: [0, 0.78, 0.43], fov: 46 },

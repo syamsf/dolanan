@@ -3,21 +3,27 @@ import { createRng } from '../../../core/rng.ts';
 import type { CharmId } from '../charms.ts';
 import { TOP } from './sitter.ts';
 import { charmTag } from './charms.ts';
-import { solid, WOOD } from './things.ts';
+import type { Special } from '../rules.ts';
+import { shell, SHELL_SIZE, solid, WOOD } from './things.ts';
 
 interface Tag { id: CharmId; o: Group; swing: number; speed: number; hop: number }
 const APART = 0.075;
+/** Everything here is drawn so much larger. */
+const SIZE = 1.35;
+/** Shells of one's own stand before its foot. */
+const OWN = { apart: 0.07, z: 0.075 } as const;
 
-/** The rail at the player's left that their charms hang from. */
+/** The rail at the player's left that their charms hang from; the shells of their own stand at its foot. */
 export class Rack {
   readonly root = new Group();
   private tags: Tag[] = [];
+  private own: Group[] = [];
   private readonly rng = createRng(9);
 
   constructor() {
     this.root.position.set(-0.5, TOP, 0.3);
     this.root.rotation.y = 0.62;
-    this.root.scale.setScalar(1.35);
+    this.root.scale.setScalar(SIZE);
     this.root.add(...[-0.19, 0.19].map((x) => solid(new CylinderGeometry(0.006, 0.01, 0.2, 10), WOOD, [x, 0.1, 0])), solid(new CylinderGeometry(0.006, 0.006, 0.42, 10), WOOD, [0, 0.2, 0], [0, 0, Math.PI / 2]));
   }
 
@@ -32,6 +38,30 @@ export class Rack {
       return t;
     });
   }
+
+  stand(own: readonly Special[]): void {
+    if (own.join() === this.own.map((o) => o.userData.kind as string).join()) return;
+    for (const o of this.own) o.removeFromParent();
+    this.own = own.map((kind, i) => {
+      const o = shell(kind);
+      o.name = `own shell ${i}`;
+      o.userData.kind = kind;
+      o.scale.setScalar(SHELL_SIZE / SIZE);
+      o.position.set((i - (own.length - 1) / 2) * OWN.apart, (0.047 * SHELL_SIZE) / SIZE, OWN.z);
+      this.root.add(o);
+      return o;
+    });
+  }
+
+  /** Where a charm hangs, or would if it came as the next one, in the room. */
+  next(id: CharmId): Vector3 {
+    const at = this.tags.findIndex((x) => x.id === id);
+    const n = at < 0 ? this.tags.length + 1 : this.tags.length;
+    this.root.updateWorldMatrix(true, false);
+    return this.root.localToWorld(new Vector3(((at < 0 ? n - 1 : at) - (n - 1) / 2) * APART, 0.195, 0.006));
+  }
+  /** This one is not there yet. */
+  without(id: CharmId | null): void { for (const t of this.tags) t.o.visible = t.id !== id; }
 
   /** This one counts; the mirror together with the one it copies. Returns where it is, if it hangs there. */
   hop(id: CharmId): Vector3 | null {

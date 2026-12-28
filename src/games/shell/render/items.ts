@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture, surface } from '../../../core/render/kit.ts';
-import type { ItemKind, ShellKind } from '../rules.ts';
+import type { ItemKind, Look } from '../rules.ts';
 import { BRASS, copies, group, lathe, paint, solid, WOOD } from './things.ts';
 
 /** Several parts as one, so that they are drawn at once. */
@@ -79,7 +79,8 @@ const cardBack = (): MeshStandardMaterial => surface(canvasTexture(200, 300, (c)
   }
 }), '#6b2c3b', 0.7);
 /** What a card tells: which shell, counted from the chamber, and what that is. A live one is red with a second ring of brass. */
-export const cardFace = (kind: ShellKind, place: number): MeshStandardMaterial => surface(canvasTexture(200, 300, (c) => {
+const TUBE: Record<Look, string> = { live: '#c01d18', blank: '#1f55b8', gold: '#e8ab1c', salt: '#ffffff', honey: '#f09000', echo: '#7d38d8' };
+export const cardFace = (kind: Look, place: number): MeshStandardMaterial => surface(canvasTexture(200, 300, (c) => {
   c.translate(200, 300); // its upper edge is at the hand that turned it over
   c.rotate(Math.PI);
   c.fillStyle = '#f3e7c6';
@@ -91,11 +92,23 @@ export const cardFace = (kind: ShellKind, place: number): MeshStandardMaterial =
   c.font = '800 104px Figtree, system-ui, sans-serif';
   c.textAlign = 'center';
   c.fillText(String(place), 100, 112);
-  c.fillStyle = kind === 'live' ? '#c01d18' : '#1f55b8';
-  c.fillRect(72, 140, 56, 92);
+  c.fillStyle = TUBE[kind];
+  if (kind === 'honey') {
+    c.beginPath();
+    c.arc(100, 168, 28, Math.PI, 0);
+    c.fill();
+    c.fillRect(72, 167, 56, 65);
+  } else c.fillRect(72, 140, 56, 92);
+  if (kind === 'salt') c.strokeRect(72, 140, 56, 92);
   c.fillStyle = '#d9a441';
   c.fillRect(66, 228, 68, 36);
   if (kind === 'live') c.fillRect(69, 158, 62, 14);
+  const rings = kind === 'gold' ? ['#c01d18', 158, 186] as const : kind === 'salt' ? ['#1f55b8', 158, 186] as const : kind === 'echo' ? ['#ffffff', 154, 176, 198] as const : null;
+  if (rings) {
+    const [color, ...ys] = rings;
+    c.fillStyle = color;
+    for (const y of ys) c.fillRect(69, y, 62, 9);
+  }
 }), '#f3e7c6', 0.8);
 
 const LIGHT_WOOD = paint('#c79a62');

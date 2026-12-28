@@ -129,8 +129,9 @@ class OnSale {
         o = this.lamp.o;
         o.scale.setScalar(2.1);
       } else if (ware.kind === 'shell') {
-        o = shell('live');
+        o = shell(ware.what);
         o.scale.setScalar(1.7);
+        o.position.y = 0.047 * 1.7;
       } else {
         o = MAKE[ware.what]();
         o.scale.setScalar(1.7);

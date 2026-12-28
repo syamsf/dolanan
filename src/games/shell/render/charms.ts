@@ -1,6 +1,6 @@
 import { BoxGeometry, CylinderGeometry, DoubleSide, type CanvasTexture, type Group } from 'three';
 import { canvasTexture, surface } from '../../../core/render/kit.ts';
-import { BLACK, CHARMS, type CharmId } from '../charms.ts';
+import { BLACK, CHARMS, isBlack, type CharmId } from '../charms.ts';
 import { BRASS, copies, group, solid } from './things.ts';
 
 /** Drawn on a small leather figure, 100 x 100. */
@@ -25,9 +25,9 @@ export const DRAWN: Record<CharmId, string> = {
   cermin: 'M50 10a23 25 0 1 1-.1 0M50 60v28M42 88h16M40 34l12-12M42 46l20-20',
 };
 const leather = (id: CharmId): CanvasTexture | null => canvasTexture(256, 300, (g) => {
-  g.fillStyle = '#c8442f';
+  g.fillStyle = isBlack(id) ? '#1d1428' : '#c8442f';
   g.fillRect(0, 0, 256, 300);
-  g.strokeStyle = '#ffcf6a';
+  g.strokeStyle = isBlack(id) ? '#c58bff' : '#ffcf6a';
   g.lineWidth = 9;
   g.strokeRect(14, 14, 228, 272);
   g.setLineDash([3, 14]);
@@ -46,7 +46,7 @@ const maps = new Map<CharmId, CanvasTexture | null>();
 function tag(id: CharmId, glows: number, color: string): Group {
   if (!maps.has(id)) maps.set(id, leather(id));
   const map = maps.get(id)!;
-  const m = surface(map, '#c8442f', 0.6);
+  const m = surface(map, isBlack(id) ? '#1d1428' : '#c8442f', 0.6);
   m.side = DoubleSide;
   if (map) {
     m.color.set(color);

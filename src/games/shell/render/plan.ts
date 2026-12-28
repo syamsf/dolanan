@@ -8,7 +8,7 @@ import { emptied } from './uses/mixing.ts';
 
 export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied' | 'stall' | 'rack' | 'cloth' | 'mask'
   | 'drive' | 'pour' | 'write' | 'empty' | 'mix' | 'refill' | 'add' | 'hisDrive' | 'hisPour' | 'hisWrite' | 'hisMix' | 'hisAdd'
-  | 'lay' | 'rubs' | 'hug' | 'near' | 'tear' | 'fling' | 'hisLay' | 'hisRubs' | 'hisHug' | 'hisNear';
+  | 'offer' | 'lay' | 'rubs' | 'hug' | 'near' | 'tear' | 'fling' | 'hisLay' | 'hisRubs' | 'hisHug' | 'hisNear';
 /** What everyone does now, as the picture has it. */
 export interface Plan {
   /** Whose turn it is: the gun on its stand turns to them. */
@@ -65,6 +65,11 @@ function working(v: ShellView, { part, k, age, over }: NonNullable<ShellView['mo
 /** From so far into the pointing on the camera looks into the muzzle, s: until then it shows who is pointing. */
 const INTO = 0.85;
 
+/** The camera goes along with a black charm that was taken so soon, s. */
+const TAKEN = 0.3;
+/** Salt and honey do something on the table: the camera looks there so long after the shot, s. */
+const DOES = 0.45;
+
 /** That is shown for so long when a round of a run begins, s. */
 const RAIL = 1.5;
 
@@ -104,6 +109,9 @@ function plainly(v: ShellView): Plan {
     }
     case 'aim': case 'shot': case 'count': case 'pump': break;
     case 'stall': return plan({ shot: 'stall' });
+    case 'dare': return plan({ shot: 'him' });
+    // What he holds out; and once it is taken, where it hangs from now on.
+    case 'bargain': return plan({ shot: v.bargain?.taken && t >= TAKEN ? 'rack' : 'offer' });
     // The mask of the night, or the charms as they hang now.
     case 'round': return plan(v.night === null || t >= RAIL ? {} : v.round === 1 ? { shot: 'cloth' } : v.charms.length > 0 ? { shot: 'rack' } : {});
     case 'mask': return plan({ shot: 'mask' });
@@ -115,6 +123,7 @@ function plainly(v: ShellView): Plan {
   // Whoever is hit by their own shot lets go of the gun.
   if (name === 'mirror') return t < RISES ? plan({ held: { by, how: 'ready' }, shot: by ? 'him' : 'over' }) : plan();
   if (name === 'count') return by === at ? plan() : plan({ held: { by, how: 'ready' }, shot: by ? 'seat' : 'over' });
+  if (name === 'shot' && t >= DOES && (v.fired === 'salt' || v.fired === 'honey')) return by === at ? plan({ self: by }) : plan({ held: { by, how: 'aimed' } });
   const into = at === 0 && (name === 'shot' || t >= INTO);
   const shot: Shot = into ? 'self' : by === at ? 'seat' : by ? 'him' : 'over';
   return by === at ? plan({ self: by, shot }) : plan({ held: { by, how: 'aimed' }, shot });
