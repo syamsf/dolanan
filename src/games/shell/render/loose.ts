@@ -41,7 +41,7 @@ class Rod {
   }
 
   /** Returns how hard it hit the table or the floor, m/s; 0 when it did not. */
-  step(): number {
+  step(edge: number): number {
     if (this.still > STILL.sec) return 0;
     let [moved, hard] = [0, 0];
     this.ends.forEach((p, i) => {
@@ -50,7 +50,7 @@ class Rod {
       q.copy(p);
       p.addScaledVector(v, 0.999);
       p.y -= GRAVITY * H * H;
-      const floor = (Math.hypot(p.x, p.z) < EDGE && q.y > TOP - 0.03 ? TOP : 0) + this.r;
+      const floor = (Math.hypot(p.x, p.z) < edge && q.y > TOP - 0.03 ? TOP : 0) + this.r;
       if (p.y < floor) {
         const fall = (q.y - p.y) / H;
         p.y = floor;
@@ -96,6 +96,8 @@ function closest([p, p2]: Rod['ends'], [q, q2]: Rod['ends']): [number, number] {
 /** Shells and whatever else falls on the table. */
 export class Loose {
   readonly root = new Group();
+  /** How large the table is, m. */
+  edge = EDGE;
   onClack: (hard: number) => void = () => {};
   private rods: Rod[] = [];
   private to: () => Vector3 = () => new Vector3();
@@ -136,7 +138,7 @@ export class Loose {
     this.owed = Math.min(MOST_BEHIND, this.owed + dt);
     for (; this.owed >= H; this.owed -= H) {
       for (const r of this.rods) {
-        const hard = r.pull ? 0 : r.step();
+        const hard = r.pull ? 0 : r.step(this.edge);
         if (hard > 0) this.onClack(hard);
       }
       this.apart();

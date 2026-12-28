@@ -5,7 +5,7 @@ import type { Air } from './air.ts';
 import { drape } from './items12.ts';
 import { DOLL, waits } from './lying.ts';
 import { MAKE } from './made.ts';
-import { turned, world, type Player } from './seats.ts';
+import { angleOf, turned, world, type Player } from './seats.ts';
 import { TOP } from './sitter.ts';
 
 /** Where a trap is put under its cloth, and where a doll was squeezed, how large it was then: seen from the seat of whoever has it. */
@@ -25,7 +25,7 @@ const HOPS = { n: 3, high: 0.09, sec: 1.1 } as const;
 /** The cloth flies off, s. */
 const OFF = 0.5;
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
-const facing = (w: Player, more = 0): number => (w ? Math.PI : 0) + more;
+const facing = (w: Player, more = 0): number => angleOf(w) + more;
 const ASKEW = 0.15;
 
 type What = 'cloth' | 'doll';

@@ -2,7 +2,8 @@ import { Vector3 } from 'three';
 import type { CameraPose } from '../../../core/game.ts';
 import { clamp, ease, mix } from '../../../core/render/ease.ts';
 import type { Shot } from './plan.ts';
-import { SEAT, TOP } from './sitter.ts';
+import { localOf, type Who } from './seats.ts';
+import { SEAT, TOP, type Sitter } from './sitter.ts';
 
 type At = readonly [number, number, number];
 export interface Pose { at: At; look: At; fov: number }
@@ -76,8 +77,11 @@ export class TableCamera {
   private trauma = 0;
   private knocked = 0;
 
-  /** It is behind the player's own seat, so their body is in the picture. */
-  get behind(): boolean { return !this.fresh && this.at.z > SEAT + 0.14; }
+  /** At the larger table the own seat is so much further out, m. */
+  out = 0;
+
+  /** It is behind the player's own seat, wherever they face, so their body is in the picture. */
+  behind(a: Sitter, w: Who): boolean { return !this.fresh && localOf(a, w, this.at).z > 0.14; }
 
   cut(): void {
     this.fresh = true;
@@ -92,7 +96,8 @@ export class TableCamera {
   update(shot: Shot, k: number, calm: boolean, dt: number, own?: Pose): CameraPose {
     const { near, ...far }: Look = own ?? LOOKS[shot];
     const { at, look, fov } = { ...far, ...near };
-    const to = (a: At, b: At): Vector3 => new Vector3(...a).lerp(new Vector3(...b), k);
+    const out = own ? 0 : this.out;
+    const to = (a: At, b: At): Vector3 => new Vector3(...a).lerp(new Vector3(...b), k).add(new Vector3(0, 0, out));
     const by = (rate: number): number => (this.fresh ? 1 : ease(shot === 'reach' ? 9 : rate, dt));
     this.at.lerp(to(far.at, at), by(5));
     this.look.lerp(to(far.look, look), by(6));

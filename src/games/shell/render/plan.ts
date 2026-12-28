@@ -3,7 +3,7 @@ import type { Pose } from './camera.ts';
 import { clamp } from '../../../core/render/ease.ts';
 import type { Part } from '../moves.ts';
 import { inAll } from './loading.ts';
-import type { Player, Who } from './seats.ts';
+import { isFirst, type Player, type Who } from './seats.ts';
 import { emptied } from './uses/mixing.ts';
 
 export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied' | 'stall' | 'rack' | 'cloth' | 'mask'
@@ -52,14 +52,15 @@ const AT_GUN: Partial<Record<Part, { stays: number; shots: readonly [Shot, Shot]
 const JAR_DOWN = 0.4;
 /** Somebody works on the gun. */
 function working(v: ShellView, { part, k, age, over }: NonNullable<ShellView['move']>, by: Player): Partial<Plan> | null {
-  if (part === 'spare') return { held: { by, how: 'loading' }, shot: by ? 'hisAdd' : 'add', near: k };
+  const front = isFirst(by);
+  if (part === 'spare') return { held: { by, how: 'loading' }, shot: front ? 'add' : 'hisAdd', near: k };
   if (part === 'shaker') {
-    if (k >= 1) return { held: over < JAR_DOWN ? null : { by, how: 'loading' }, shot: by ? 'hisMix' : 'refill' };
+    if (k >= 1) return { held: over < JAR_DOWN ? null : { by, how: 'loading' }, shot: front ? 'refill' : 'hisMix' };
     const under = age < emptied(inAll(v));
-    return { held: under ? { by, how: 'emptied' } : null, shot: by ? 'hisMix' : under ? 'empty' : 'mix' };
+    return { held: under ? { by, how: 'emptied' } : null, shot: !front ? 'hisMix' : under ? 'empty' : 'mix' };
   }
   const at = AT_GUN[part];
-  return at ? (over < at.stays ? { held: { by, how: 'working' }, shot: at.shots[by], near: k } : {}) : null;
+  return at ? (over < at.stays ? { held: { by, how: 'working' }, shot: at.shots[front ? 0 : 1], near: k } : {}) : null;
 }
 
 /** From so far into the pointing on the camera looks into the muzzle, s: until then it shows who is pointing. */
@@ -88,13 +89,13 @@ const allIn = (v: ShellView): number => {
   return last ? last.from + last.sec : 0;
 };
 
-/** `him`: where Dalang sits, who loads. */
-export function planOf(v: ShellView, him: Who = 1): Plan {
-  const p = plainly(v, him);
+/** `him`: where Dalang sits, who loads; `players`: where everyone else does. */
+export function planOf(v: ShellView, him: Who = 1, players: readonly Who[] = [0, 1]): Plan {
+  const p = plainly(v, him, players);
   return p.shot === 'seat' && v.seats[0]!.tied === 'tied' ? { ...p, shot: 'tied' } : p; // the own hands are to be seen
 }
-function plainly(v: ShellView, him: Who): Plan {
-  const who = (slot: number): Player => (slot === v.seats[0]!.slot ? 0 : 1);
+function plainly(v: ShellView, him: Who, players: readonly Who[]): Plan {
+  const who = (slot: number): Player => players[v.seats.findIndex((s) => s.slot === slot)]!;
   const up = who(v.up);
   const plan = (of: Partial<Plan> = {}): Plan => ({ up, held: null, self: null, cup: null, shot: 'seat', near: 0, ...of });
   const { name, t } = v.phase;
@@ -107,14 +108,15 @@ function plainly(v: ShellView, him: Who): Plan {
     case 'turn': {
       if (!v.move) return plan();
       const by = who(v.move.by);
+      const front = isFirst(by);
       const { part } = v.move;
-      if (part === 'pump') return plan({ held: { by, how: 'ready' }, shot: by ? 'seat' : 'over' }); // after the tea
+      if (part === 'pump') return plan({ held: { by, how: 'ready' }, shot: front ? 'over' : 'seat' }); // after the tea
       const works = working(v, v.move, by);
       if (works) return plan(works);
       const hands = IN_HAND[part];
-      if (hands && by === 0 && v.move.age < REACHES) return plan();
-      if (hands) return plan(v.move.over < hands.stays || (by === 0 && part === 'dice') ? { shot: hands.shots[by] } : {});
-      const shot = by === 0 ? SHOTS[part] : part === 'saw' ? 'hisSaw' : undefined;
+      if (hands && front && v.move.age < REACHES) return plan();
+      if (hands) return plan(v.move.over < hands.stays || (front && part === 'dice') ? { shot: hands.shots[front ? 0 : 1] } : {});
+      const shot = front ? SHOTS[part] : part === 'saw' ? 'hisSaw' : undefined;
       return plan({ ...(part === 'saw' ? { held: { by, how: 'sawing' } } : {}), ...(shot ? { shot, near: nearOf(v.move) } : {}) });
     }
     case 'aim': case 'shot': case 'count': case 'pump': break;
@@ -130,13 +132,14 @@ function plainly(v: ShellView, him: Who): Plan {
   }
   if (!v.aim) return plan();
   const [by, at] = [who(v.aim.by), who(v.aim.at)];
-  if (name === 'pump') return plan({ held: { by, how: 'ready' }, shot: by ? 'seat' : 'over' });
+  const front = isFirst(by);
+  if (name === 'pump') return plan({ held: { by, how: 'ready' }, shot: front ? 'over' : 'seat' });
   // Whoever is hit by their own shot lets go of the gun.
-  if (name === 'mirror') return t < RISES ? plan({ held: { by, how: 'ready' }, shot: by ? 'him' : 'over' }) : plan();
-  if (name === 'count') return by === at ? plan() : plan({ held: { by, how: 'ready' }, shot: by ? 'seat' : 'over' });
+  if (name === 'mirror') return t < RISES ? plan({ held: { by, how: 'ready' }, shot: front ? 'over' : 'him' }) : plan();
+  if (name === 'count') return by === at ? plan() : plan({ held: { by, how: 'ready' }, shot: front ? 'over' : 'seat' });
   if (name === 'shot' && t >= DOES && (v.fired === 'salt' || v.fired === 'honey')) return by === at ? plan({ self: by }) : plan({ held: { by, how: 'aimed' } });
-  const into = at === 0 && (name === 'shot' || t >= INTO);
-  const shot: Shot = into ? 'self' : by === at ? 'seat' : by ? 'him' : 'over';
+  const into = isFirst(at) && (name === 'shot' || t >= INTO);
+  const shot: Shot = into ? 'self' : by === at ? 'seat' : front ? 'over' : 'him';
   return by === at ? plan({ self: by, shot }) : plan({ held: { by, how: 'aimed' }, shot });
 }
 

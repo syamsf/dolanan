@@ -6,7 +6,7 @@ import type { Air } from '../air.ts';
 import { ICONS } from '../icons.ts';
 import type { Thing } from '../loose.ts';
 import { MAKE } from '../made.ts';
-import { local, world, type Player } from '../seats.ts';
+import { angleOf, local, world, type Player } from '../seats.ts';
 import { TOP, type Hand, type Sitter } from '../sitter.ts';
 import { InHand, over, REACH, v3, type DrawnMove } from './use.ts';
 
@@ -91,7 +91,7 @@ export class Rubbing extends InHand {
     this.as ??= m.as;
     const at = this.paper(local(w, thing.home.clone()));
     o.position.copy(world(w, at.clone().add(v3(0, 0.002, 0))));
-    o.rotation.set(0, w ? Math.PI : 0, 0);
+    o.rotation.set(0, angleOf(w), 0);
     o.scale.setScalar(this.size + (thing.o.userData.lay - this.size) * (1 - this.slid));
     if (this.slid >= 1) this.rub(at, m);
     this.rise(w, at, air);
@@ -159,7 +159,7 @@ export class Rubbing extends InHand {
     const o = real ? copy.real : copy.blue;
     o.position.copy(world(w, at.add(v3(0, 0.01 + RISES.high * k, 0))));
     o.scale.set(RISES.size * left, RISES.size * left * Math.max(0.02, k), RISES.size * left);
-    o.rotation.set(0, (w ? Math.PI : 0) + 0.6 * k, 0);
+    o.rotation.set(0, angleOf(w) + 0.6 * k, 0);
     if (k > 0 && k < 0.3) air.sparks(o.position, 1, 0.3, '#8fa4ff', 0.4);
     if (real && this.over - this.step <= RISES.real) air.sparks(o.position, 8, 0.5, '#8fa4ff', 0.5);
   }

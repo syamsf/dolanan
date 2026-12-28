@@ -24,7 +24,7 @@ const swapped = (v: ShellView, w: Player): ShellView => {
   const [a, b] = v.seats as [ShellView['seats'][0], ShellView['seats'][0]];
   return {
     ...v, up: other(v.up), seats: [{ ...b, slot: 0 }, { ...a, slot: 2 }], dealt: v.dealt.map((d) => ({ ...d, slot: other(d.slot) })),
-    aim: v.aim && { by: other(v.aim.by), at: other(v.aim.at) }, move: v.move && { ...v.move, by: other(v.move.by), says: v.move.job === 'spare' ? 'hidden' : v.move.says, ...(v.move.job === 'mirror' || v.move.job === 'cracker' ? { job: 'mirror' as const, part: 'mirror' as const, secret: true, id: null } : {}) }, mine: null, chalk: v.chalk && { ...v.chalk, by: other(v.chalk.by) }, used: v.used && { ...v.used, by: other(v.used.by) },
+    aim: v.aim && { by: other(v.aim.by), at: other(v.aim.at) }, move: v.move && { ...v.move, by: other(v.move.by), at: v.move.at === null ? null : other(v.move.at), says: v.move.job === 'spare' ? 'hidden' : v.move.says, ...(v.move.job === 'mirror' || v.move.job === 'cracker' ? { job: 'mirror' as const, part: 'mirror' as const, secret: true, id: null } : {}) }, mine: null, chalk: v.chalk && { ...v.chalk, by: other(v.chalk.by) }, used: v.used && { ...v.used, by: other(v.used.by) },
   };
 };
 export interface Film { scene: ShellScene; m: ShellMatch; id: number; w: Player; thing(): Object3D | undefined; go(sec: number, along?: (t: number) => number, each?: () => void): void }

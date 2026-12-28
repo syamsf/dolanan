@@ -6,7 +6,7 @@ import type { Air } from '../air.ts';
 import type { Gun } from '../gun.ts';
 import type { HeldGun, Lie } from '../held.ts';
 import type { Thing } from '../loose.ts';
-import { local, palmFor, turned, world, type Player } from '../seats.ts';
+import { angleOf, isFirst, local, palmFor, seen, world, type Player } from '../seats.ts';
 import type { Curl, Hand, Sitter } from '../sitter.ts';
 import { grasp, wrap } from '../things.ts';
 import type { Traps } from '../traps.ts';
@@ -150,7 +150,7 @@ export abstract class InHand implements Use {
 interface Laid { at: Vector3; yaw: number; roll: number }
 const UP = new Vector3(0, 1, 0);
 export const laid = (w: Player, { at, yaw, roll }: Laid): Lie => ({
-  at: world(w, at), q: new Quaternion().setFromAxisAngle(UP, (w ? Math.PI : 0) + yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), roll)),
+  at: world(w, at), q: new Quaternion().setFromAxisAngle(UP, angleOf(w) + yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), roll)),
 });
 
 /** The tool goes to the gun once that has come so far, 0..1. */
@@ -170,7 +170,7 @@ export abstract class AtGun extends InHand {
 
   protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     a.still = true;
-    a.lean = w ? -0.05 : -0.12;
+    a.lean = isFirst(w) ? -0.12 : -0.05;
     const k = this.near(m);
     if (k <= 0) return this.waits(w, a, m);
     const works = this.works(w, a, m);
@@ -180,4 +180,4 @@ export abstract class AtGun extends InHand {
 
 /** A place on the gun and a way, seen from the seat. */
 export const onGun = (w: Player, { gun: { root } }: DrawnMove, at: Vector3): Vector3 => local(w, at.applyQuaternion(root.quaternion).add(root.position));
-export const alongGun = (w: Player, { gun: { root } }: DrawnMove, way: Vector3): Vector3 => turned(w, way.applyQuaternion(root.quaternion)).normalize();
+export const alongGun = (w: Player, { gun: { root } }: DrawnMove, way: Vector3): Vector3 => seen(w, way.applyQuaternion(root.quaternion)).normalize();

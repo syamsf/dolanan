@@ -6,7 +6,7 @@ import { GUN } from './gun.ts';
 import type { HeldGun, Lie } from './held.ts';
 import { Thing, type Loose } from './loose.ts';
 import type { Plan } from './plan.ts';
-import { ANGLE, local, palmFor, putInHand, turned, world, type Who } from './seats.ts';
+import { angleOf, local, palmFor, putInHand, turned, world, type Seats, type Who } from './seats.ts';
 import { rest, TOP, type Hand, type Sitter } from './sitter.ts';
 import { cup, grasp, group, shell, SHELL_SIZE } from './things.ts';
 import { JAR } from './uses/mixing.ts';
@@ -36,6 +36,7 @@ export class Loading {
   /** Dalang's seat. */
   him: Who = 1;
   private home: Vector3 = HOMES.across;
+  private all: ReadonlySet<Who> = new Set([0, 1]);
   /** The shell on its way into the gun. */
   readonly ball = group(...KINDS.map((kind) => shell(kind)));
   readonly root = group(this.cup.o, this.ball);
@@ -47,14 +48,18 @@ export class Loading {
   /** Who loads, and how far their own shell is, 0..1. */
   private who: Who = 1;
   private own = 0;
+  /** The muzzle is turned so far to the front, rad: at the larger table somebody sits close to his right. */
+  private aside = 0;
 
   constructor() { this.ball.visible = false; }
 
   /** Whose hand the shell is in now. */
   get carried(): Who | null { return this.toHand && this.ball.visible ? this.who : null; }
 
-  /** Dalang sits there now. */
-  seat(him: Who): void {
+  /** Who sits there, and where Dalang does. */
+  seat({ dalang: him, players }: Seats): void {
+    this.all = new Set([...players, him]);
+    this.aside = players.length > 2 ? 0.45 : 0;
     this.him = this.who = him;
     this.home = him === 1 ? HOMES.across : HOMES.between;
     this.cup.home.copy(world(him, this.home));
@@ -70,8 +75,7 @@ export class Loading {
   /** Belly up in the right hand, its muzzle up to the right; `way`: along the barrel, `belly`: up out of it. */
   private open(): Lie & { way: Vector3; belly: Vector3 } {
     const up = 0.36 + this.jolt * 0.05;
-    const way = v3(Math.cos(up), Math.sin(up), -0.12).normalize();
-    const belly = v3(-Math.sin(up), Math.cos(up), -0.42);
+    const [way, belly] = [v3(Math.cos(up), Math.sin(up), -0.12).normalize(), v3(-Math.sin(up), Math.cos(up), -0.42)].map((v) => v.applyAxisAngle(UP, this.aside)) as [Vector3, Vector3];
     belly.addScaledVector(way, -belly.dot(way)).normalize();
     const [y, z] = [belly.clone().negate(), way.clone().negate()];
     return { at: v3(0.035 + this.jolt * 0.012, 1.02, -0.44), q: new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(y.clone().cross(z), y, z)), way, belly };
@@ -80,14 +84,14 @@ export class Loading {
   /** Where the gun lies while it is loaded, in the room. */
   lie(w: Who): Lie {
     const { at, q } = this.open();
-    return { at: world(w, at), q: new Quaternion().setFromAxisAngle(UP, ANGLE[w]).multiply(q) };
+    return { at: world(w, at), q: new Quaternion().setFromAxisAngle(UP, angleOf(w)).multiply(q) };
   }
 
   /** Before the figures move: what their hands are to do. `lay`: where the thing in somebody's hand lay. */
   before(v: ShellView, p: Plan, sitters: (w: Who) => Sitter, loose: Loose, gun: Object3D, hold: HeldGun, lay: Vector3 | null, dt: number): void {
     const him = sitters(this.him);
     this.ball.visible = this.toHand = false;
-    for (const w of [0, 1, this.him] as const) sitters(w).wing = false;
+    for (const w of this.all) sitters(w).wing = false;
     this.jolt *= Math.exp(-dt * 14);
     const { t } = v.phase;
     const taken = (p.cup === 'catch' && t >= CUP.taken) || p.cup === 'shake' || (p.cup === 'put' && t <= CUP.down);

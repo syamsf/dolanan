@@ -4,7 +4,7 @@ import type { ShellView } from '../../match.ts';
 import type { Air } from '../air.ts';
 import { GUN, type Gun } from '../gun.ts';
 import type { HeldGun, Lie } from '../held.ts';
-import { heldIn, local, palmFor, turned, world, type Player } from '../seats.ts';
+import { angleOf, heldIn, local, palmFor, seen, turned, world, type Player } from '../seats.ts';
 import { TOP, type Sitter } from '../sitter.ts';
 import { grasp } from '../things.ts';
 
@@ -44,7 +44,7 @@ export class Sawing {
     const shiver = Math.min(1, m.speed / 9) * Math.sin(this.t * 74);
     return {
       at: world(w, v3(-0.2, TOP + 0.215 + shiver * 0.0012 - m.k * 0.004, -0.3)),
-      q: new Quaternion().setFromEuler(new Euler(-0.02 + shiver * 0.004, (w ? Math.PI : 0) + YAW, shiver * 0.01, 'YXZ')),
+      q: new Quaternion().setFromEuler(new Euler(-0.02 + shiver * 0.004, angleOf(w) + YAW, shiver * 0.01, 'YXZ')),
     };
   }
 
@@ -82,10 +82,10 @@ export class Sawing {
     const to = this.place(w, hand * STROKE);
     const handle = HANDLE.at.clone().multiplyScalar(to.size).applyQuaternion(to.q).add(to.at);
     a.goal.R = {
-      at: local(w, palmFor(a, 'R', handle, HANDLE.r)), thumb: turned(w, v3(0, 0, -1).applyQuaternion(to.q)), fingers: turned(w, v3(-1, 0, 0).applyQuaternion(to.q)),
+      at: local(w, palmFor(a, 'R', handle, HANDLE.r)), thumb: seen(w, v3(0, 0, -1).applyQuaternion(to.q)), fingers: seen(w, v3(-1, 0, 0).applyQuaternion(to.q)),
       grip: this.t < FETCH.from ? 0.1 : grasp(HANDLE.r).grip, rate: this.there < 1 ? 26 : 60,
     };
-    a.goal.L = { at: local(w, palmFor(a, 'L', onGun(v3(0, 0.005, GUN.slide(0))), 0.04)), thumb: turned(w, v3(0, 0, -1).applyQuaternion(lie.q)), grip: 0.06, rate: hold.k === 1 ? Infinity : 13 };
+    a.goal.L = { at: local(w, palmFor(a, 'L', onGun(v3(0, 0.005, GUN.slide(0))), 0.04)), thumb: seen(w, v3(0, 0, -1).applyQuaternion(lie.q)), grip: 0.06, rate: hold.k === 1 ? Infinity : 13 };
     a.under = true;
     a.lean = 0.08;
   }

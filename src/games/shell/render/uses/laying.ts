@@ -3,7 +3,7 @@ import { clamp, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import { drape } from '../items12.ts';
 import type { Thing } from '../loose.ts';
-import { local, world, type Player } from '../seats.ts';
+import { angleOf, local, world, type Player } from '../seats.ts';
 import { TOP, type Curl, type Hand, type Sitter } from '../sitter.ts';
 import { wrap } from '../things.ts';
 import { NEAR } from '../traps.ts';
@@ -80,7 +80,7 @@ export class Laying extends InHand {
     const lies = Laying.lets(m);
     if (lies === 0) return;
     o.position.lerp(world(w, NEAR), lies);
-    o.quaternion.slerp(new Quaternion().setFromAxisAngle(v3(0, 1, 0), (w ? Math.PI : 0) + (glass ? (-s * Math.PI) / 2 : 0)), lies);
+    o.quaternion.slerp(new Quaternion().setFromAxisAngle(v3(0, 1, 0), angleOf(w) + (glass ? (-s * Math.PI) / 2 : 0)), lies);
     o.scale.setScalar(BIG + (LAID - BIG) * lies);
   }
 

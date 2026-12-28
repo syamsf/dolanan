@@ -3,7 +3,7 @@ import { clamp, mix, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import { cardFace } from '../items.ts';
 import type { Thing } from '../loose.ts';
-import type { Player } from '../seats.ts';
+import { isFirst, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { InHand, v3, type DrawnMove } from './use.ts';
 
@@ -25,7 +25,7 @@ export class Turning extends InHand {
     const turn = over * Math.PI;
     const at = v3(0.11, 1.06 + Math.sin(turn) * 0.03, -0.45);
     a.look = at.clone().add(v3(0, 0.03, -0.1));
-    if (w === 0) a.look = null;
+    if (isFirst(w)) a.look = null;
     return { at, thumb: v3(-Math.cos(turn), Math.sin(turn), 0), fingers: v3(-0.12, 0.2 + 0.45 * over, -1).normalize(), grip: 0.12, rate: 26 };
   }
 

@@ -2,7 +2,7 @@ import type { Object3D } from 'three';
 import { clamp } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { turned, type Player } from '../seats.ts';
+import { angleOf, turned, type Player } from '../seats.ts';
 import { TOP, type Hand, type Sitter } from '../sitter.ts';
 import { InHand, v3, type DrawnMove } from './use.ts';
 
@@ -22,7 +22,7 @@ export class Tossing extends InHand {
 
   protected hold(w: Player, a: Sitter, o: Object3D): void {
     o.position.copy(a.palm('R').at).add(turned(w, v3(-0.03, 0.036, -0.054)));
-    o.rotation.set(0, w ? Math.PI : 0, 0);
+    o.rotation.set(0, angleOf(w), 0);
   }
 
   override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {

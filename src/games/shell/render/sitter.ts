@@ -148,6 +148,9 @@ export class Sitter {
   rub = 0;
   /** How much of a gun's kick there is now, 0..1. */
   recoil = 0;
+  /** So far they have turned on their stool to one side, rad, and pushed it back, m: see seats.ts. */
+  turn = 0;
+  pushed = 0;
 
   private readonly person: Person;
   private readonly mover: Mover;
@@ -224,7 +227,7 @@ export class Sitter {
   /** As if they had just sat down: nothing is left of what they did before. */
   reset(): void {
     this.back = this.speed = this.slump = this.recoil = this.lean = this.rub = 0;
-    this.across = 0;
+    this.across = this.turn = this.pushed = 0;
     this.gloved = false;
     this.out = this.drum = this.brace = this.under = this.wing = this.still = this.cuffed = false;
     this.look = null;

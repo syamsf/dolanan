@@ -1,13 +1,15 @@
 import {
-  BoxGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, SphereGeometry, SpotLight, TorusGeometry, Vector2, type Vector3,
+  BoxGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, SphereGeometry, SpotLight, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { canvasTexture } from '../../../core/render/kit.ts';
 import { EDGE } from './loose.ts';
 import type { MaskId } from '../rules.ts';
 import { mask } from './masks.ts';
-import { ANGLE, type Who } from './seats.ts';
-import { SEAT, TOP } from './sitter.ts';
+import { angleOf, farOf, nth, turned, type Seats, type Who } from './seats.ts';
+import { TOP } from './sitter.ts';
 import { BRASS, glow, lathe, paint, solid, WOOD } from './things.ts';
+
+const stoolOf = (): Group => new Group().add(solid(new CylinderGeometry(0.2, 0.17, 0.05, 28), WOOD, [0, 0.44, 0]), solid(new CylinderGeometry(0.05, 0.12, 0.42, 16), WOOD, [0, 0.21, 0]));
 
 export type Draw = (g: CanvasRenderingContext2D) => void;
 
@@ -172,14 +174,17 @@ export class Room {
   private readonly behind = new Group();
   /** What he sits on when he is not across from the player. */
   private readonly stool = new Group();
+  /** What the others sit on: two of them always, and two more at the larger table. */
+  private readonly stools = Array.from({ length: 4 }, () => stoolOf());
+  private readonly table: Mesh;
   /** Between two friends nothing leans to one of them. */
   private between = false;
   /** The stand of the gun in the middle of the table. */
   readonly stand = new Group();
-  /** How many lamps burn before the one who looks, and before the other one. */
-  lit: readonly [number, number] = [0, 0];
+  /** How many lamps burn before each. */
+  lit: readonly number[] = [0, 0];
   /** Their last lamp went out for good: that side has no light any more. */
-  dark: readonly [boolean, boolean] = [false, false];
+  dark: readonly boolean[] = [false, false];
   /** The shadows dance for so long, s. */
   dance = 0;
   /** The masks of the night on the cloth, before he wears them. */
@@ -216,13 +221,11 @@ export class Room {
     floor.castShadow = false;
     root.add(
       floor,
-      solid(new CylinderGeometry(EDGE, EDGE - 0.03, 0.05, 72), [paint('#0d0607', 0.75), tableTop(), WOOD], [0, TOP - 0.025, 0]),
+      this.table = solid(new CylinderGeometry(EDGE, EDGE - 0.03, 0.05, 72), [paint('#0d0607', 0.75), tableTop(), WOOD], [0, TOP - 0.025, 0]),
       solid(new CylinderGeometry(0.1, 0.32, TOP - 0.05, 24), WOOD, [0, (TOP - 0.05) / 2, 0]),
-      ...[-1, 1].flatMap((s) => [
-        solid(new CylinderGeometry(0.2, 0.17, 0.05, 28), WOOD, [0, 0.44, s * (SEAT + 0.03)]),
-        solid(new CylinderGeometry(0.05, 0.12, 0.42, 16), WOOD, [0, 0.21, s * (SEAT + 0.03)]),
-      ]),
+      ...this.stools,
     );
+    this.stools.forEach((o, i) => { o.name = `seat ${i}`; });
     stand.add(
       solid(new CylinderGeometry(0.075, 0.09, 0.02, 32), BRASS, [0, 0.01, 0]), solid(new CylinderGeometry(0.012, 0.016, 0.09, 14), BRASS, [0, 0.06, 0]),
       solid(new TorusGeometry(0.03, 0.006, 10, 22, Math.PI), BRASS, [0, 0.128, 0], [0, 0, Math.PI]),
@@ -236,7 +239,7 @@ export class Room {
     behind.add(this.cloth, this.morning, this.stool);
     this.stool.name = 'stool';
     this.stool.visible = false;
-    this.stool.add(solid(new CylinderGeometry(0.2, 0.17, 0.05, 28), WOOD, [0, 0.44, -SEAT - 0.03]), solid(new CylinderGeometry(0.05, 0.12, 0.42, 16), WOOD, [0, 0.21, -SEAT - 0.03]));
+    this.stool.add(stoolOf());
     this.morning.position.z += 0.008;
     this.morning.material.transparent = true;
     this.morning.name = 'morning';
@@ -281,21 +284,42 @@ export class Room {
     root.add(lamp, spot.target, this.sky, this.flash, ...this.seats);
   }
 
-  /** Dalang sits there, before the cloth. */
-  seat(him: Who): void {
-    this.behind.rotation.y = ANGLE[him] - Math.PI;
+  /** Who sits where; Dalang before the cloth. */
+  seat({ players, dalang: him, table }: Seats): void {
+    this.behind.rotation.y = angleOf(him) - Math.PI;
     this.stool.visible = this.between = him !== 1;
+    this.stool.position.z = -farOf(him) - 0.03;
+    this.table.scale.set(table, 1, table);
+    this.stools.forEach((o, i) => {
+      const w = players[i];
+      o.visible = w !== undefined;
+      if (w !== undefined) o.position.copy(turned(w, new Vector3(0, 0, farOf(w) + 0.03)));
+    });
+    const [a, b] = this.seats;
+    this.several = players.length > 2 ? players : null;
+    a.position.set(0.37, TOP + 0.36, 0.3);
+    b.position.set(-0.3, TOP + 0.36, -0.36);
+    if (!this.several) return;
+    // One light for those at each side of him.
+    const half = (of: readonly Who[]): Vector3 => of.reduce((sum, w) => sum.add(turned(w, new Vector3(0, 0, 0.5 / of.length))), new Vector3(0, TOP + 0.4, 0));
+    a.position.copy(half(players.slice(0, 1)));
+    b.position.copy(half(players.slice(-1)));
   }
+  /** Three or four play. */
+  private several: readonly Who[] | null = null;
 
-  /** A live shell, out of a gun whose muzzle is at `muzzle`, into the one who looks (0) or the other one (1). */
-  bang(at: 0 | 1, heavy: boolean, muzzle: Vector3, calm: boolean): void {
+  /** Whoever sits there has pushed their stool to `at`. */
+  pushed(w: Who, at: Vector3): void { this.stools[nth(w)]?.position.set(at.x, 0, at.z); }
+
+  /** A live shell, out of a gun whose muzzle is at `muzzle`, into whoever sits at `at`. */
+  bang(at: Who, heavy: boolean, muzzle: Vector3, calm: boolean): void {
     this.flash.color.set('#fff0c8');
     this.flash.position.copy(muzzle);
     this.flash.intensity = calm ? 0 : 40;
     this.dim = this.duck = 1;
     if (calm) return;
     const hard = heavy ? 1.4 : 1;
-    this.swinging.add(new Vector2(Math.sin(this.t * 7), at ? -2.2 : 2.2).multiplyScalar(hard));
+    this.swinging.add((this.several ? new Vector2(Math.sin(angleOf(at)), Math.cos(angleOf(at))).multiplyScalar(2.2) : new Vector2(Math.sin(this.t * 7), at ? -2.2 : 2.2)).multiplyScalar(hard));
   }
 
   /** Nothing is left of a match before. */
@@ -341,7 +365,7 @@ export class Room {
     this.dim = Math.max(0, this.dim - dt / 1.5);
     this.flash.intensity *= Math.exp(-dt * 16);
     const left = 1 - 0.93 * Math.sin((Math.min(1, this.dim * 1.15) * Math.PI) / 2);
-    const [mine, his] = this.dark;
+    const [mine, his] = this.several ? [false, false] : this.dark;
     this.above += ((mine && his ? BOTH : 1) - this.above) * (1 - Math.exp(-dt * 2));
     this.dawn = Math.abs(this.sun - this.dawn) < 0.002 ? this.sun : this.dawn + (this.sun - this.dawn) * (1 - Math.exp(-dt * RISES));
     const { dawn } = this;
@@ -353,7 +377,10 @@ export class Room {
     this.morning.material.color.setScalar(0.15 + 0.85 * left);
     this.back.intensity = FULL.back * left;
     this.cloth.material.color = this.cloth.material.map ? new Color().setScalar(FULL.cloth * (0.15 + 0.85 * left)) : new Color('#a8481f');
-    this.seats.forEach((s, i) => { s.intensity += ((this.dark[i] ? 0 : this.lit[i]! * 0.1 + 0.05) - s.intensity) * (1 - Math.exp(-dt * 6)); });
+    this.seats.forEach((s, side) => {
+      const i = this.several && side ? this.several.length - 1 : side;
+      s.intensity += ((this.dark[i] ? 0 : this.lit[i]! * 0.1 + 0.05) - s.intensity) * (1 - Math.exp(-dt * 6));
+    });
     const { position } = this.spot.target;
     position.z += ((this.between ? 0 : MIDDLE) + (his ? AWAY : 0) - (mine ? AWAY : 0) - position.z) * (1 - Math.exp(-dt * 2));
 

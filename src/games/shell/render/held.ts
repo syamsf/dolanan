@@ -3,7 +3,7 @@ import { clamp, ease, smooth } from '../../../core/render/ease.ts';
 import type { Side } from '../../../core/render/person/bones.ts';
 import { GUN, type Gun } from './gun.ts';
 import type { Plan } from './plan.ts';
-import { ANGLE, local, palmFor, turned, world, type Who } from './seats.ts';
+import { angleOf, isFirst, localOf, palmFor, seenOf, turned, worldOf, type Who } from './seats.ts';
 import { TOP, type Hand, type Sitter } from './sitter.ts';
 import { grasp } from './things.ts';
 
@@ -20,12 +20,21 @@ const STAND = { y: TOP + 0.165, z: 0.12 } as const;
 const TILT = 0.2;
 /** To be sawn or worked on it turns right round: so far out over the table, m, that its stock does not go through whoever takes it. */
 const OUT = { shoulder: 0, loading: 0, emptied: 0, sawing: 0.16, working: 0.26 } as const;
+/** At the larger table Dalang's neighbours sit close by: out of his hands it goes over the table first. */
+const PAST = 0.24;
 /** On its way it goes so far up, m, and higher when it is laid before someone. */
 const BOW = { usual: 0.05, working: 0.1 } as const;
 /** What it is held for: against the shoulder; belly up; over a glass; under the saw; its side up, to be worked on. */
 type For = keyof typeof OUT;
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 const turn = (x: number, y: number, z: number): Quaternion => new Quaternion().setFromEuler(new Euler(x, y, z, 'YXZ'));
+
+/** How the stand is turned for whoever's turn it is, or with the muzzle towards them; at the larger table the shorter way round from `yaw`. */
+function turnedTo(w: Who, self: boolean, yaw: number): number {
+  if (w < 2) return self ? (w ? 0 : Math.PI) : w ? -Math.PI / 2 : Math.PI / 2;
+  const to = angleOf(w) + (self ? Math.PI : Math.PI / 2);
+  return yaw + Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw));
+}
 
 /** Where the gun is: on its stand, in somebody's hands, or between the two. */
 export class HeldGun {
@@ -58,14 +67,14 @@ export class HeldGun {
 
   /** Against the shoulder, wherever that is now: it turns about its butt, and so never goes through whoever holds it. */
   private shouldered(w: Who, a: Sitter, aimed: boolean): Lie {
-    const base = ANGLE[w];
-    const q = aimed ? turn(w ? 0.2 : 0.09, base + 0.07, 0) : turn(0.34, base + 0.16, -0.12);
-    return { at: world(w, a.shoulder()).sub(GUN.butt.clone().applyQuaternion(q)), q };
+    const base = angleOf(w) + a.turn;
+    const q = aimed ? turn(isFirst(w) ? 0.09 : 0.2, base + 0.07, 0) : turn(0.34, base + 0.16, -0.12);
+    return { at: worldOf(a, w, a.shoulder()).sub(GUN.butt.clone().applyQuaternion(q)), q };
   }
 
   /** `lie`: where it is to be in the hands, when it is not held against the shoulder. */
   update(p: Plan, sitters: (w: Who) => Sitter, lie: Lie | null, dt: number): void {
-    const want = p.self !== null ? (p.self ? 0 : Math.PI) : p.up ? -Math.PI / 2 : Math.PI / 2;
+    const want = turnedTo(p.self ?? p.up, p.self !== null, this.yaw);
     for (let left = dt; left > 1e-6; left -= STEP) {
       const h = Math.min(STEP, left);
       this.turning += ((want - this.yaw) * TURN.pull - this.turning * TURN.brake) * h;
@@ -95,7 +104,7 @@ export class HeldGun {
     root.position.lerpVectors(there, this.lie.at, s);
     const bow = Math.sin(s * Math.PI);
     root.position.y += bow * (this.use === 'working' ? BOW.working : BOW.usual);
-    root.position.add(turned(this.by ?? 0, v3(0, 0, -OUT[this.use] * bow)));
+    root.position.add(turned(this.by ?? 0, v3(0, 0, -(this.use === 'loading' && (this.by ?? 0) > 3 ? PAST : OUT[this.use]) * bow)));
     root.quaternion.copy(onStand).slerp(this.lie.q, s);
     this.recoil *= Math.exp(-dt * 6);
     root.position.add(v3(0, this.recoil * 0.03, this.recoil * 0.03).applyQuaternion(root.quaternion));
@@ -109,9 +118,9 @@ export class HeldGun {
     const right = S === 'R';
     const r = right ? 0.0185 : 0.029;
     const at = (right ? GUN.grip.clone() : v3(0, -0.02, GUN.slide(back))).applyQuaternion(root.quaternion).add(root.position);
-    const way = (v: Vector3): Vector3 => turned(w, v.applyQuaternion(root.quaternion));
+    const way = (v: Vector3): Vector3 => seenOf(a, w, v.applyQuaternion(root.quaternion));
     return {
-      at: local(w, palmFor(a, S, at, r)), thumb: way(right ? GUN.up.clone() : v3(0, 0, -1)), grip: grasp(r).grip, rate: this.k === 1 ? Infinity : this.k > 0.05 ? 70 : 13, // once they have it they never lose it, however it jumps
+      at: localOf(a, w, palmFor(a, S, at, r)), thumb: way(right ? GUN.up.clone() : v3(0, 0, -1)), grip: grasp(r).grip, rate: this.k === 1 ? Infinity : this.k > 0.05 ? 70 : 13, // once they have it they never lose it, however it jumps
       ...(right ? { fingers: way(v3(-0.25, -0.1, -1)) } : {}),
     };
   }

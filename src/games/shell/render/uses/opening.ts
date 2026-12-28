@@ -2,7 +2,7 @@ import type { Object3D } from 'three';
 import { clamp } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { palmFor, local, turned, world, type Player } from '../seats.ts';
+import { angleOf, palmFor, local, turned, world, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { InHand, v3, type DrawnMove } from './use.ts';
 
@@ -37,7 +37,7 @@ export class Opening extends InHand {
     const hangs = r.at.clone().add(turned(w, v3(-0.045, 0, -0.02)));
     const gap = both < 1 ? 0.09 : r.at.distanceTo(l.at);
     o.scale.set(clamp(gap / 0.05, 1.5, 3.3), 2.1 - 0.25 * m.k, 1.9 + 0.9 * m.k);
-    o.rotation.set(0, w ? Math.PI : 0, 0);
+    o.rotation.set(0, angleOf(w), 0);
     o.position.copy(hangs.lerp(middle, both)).add(v3(0, -RIM * o.scale.y, 0)).addScaledVector(r.out.clone().add(l.out), 0.012 * both);
   }
 

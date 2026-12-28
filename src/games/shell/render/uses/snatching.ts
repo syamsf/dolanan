@@ -2,7 +2,7 @@ import type { Object3D, Vector3 } from 'three';
 import { clamp, mix, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { local, type Player } from '../seats.ts';
+import { angleOf, isFirst, local, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { InHand, REACH, v3, type DrawnMove } from './use.ts';
 
@@ -11,8 +11,8 @@ const BIG = 1.3;
 const ON = REACH + 0.16;
 /** The movement takes hold when the hand is so far out; over there it is by then. */
 const THERE = 0.55;
-/** From its place into the glove, s. */
-const STICKS = 0.12;
+/** From its place into the glove, s: at least, and for each m, where the arm does not go all the way. */
+const STICKS = { least: 0.12, far: 0.38, high: 0.22 } as const;
 const HERE = v3(0.12, 1, -0.42);
 
 /** The sticky glove goes on, the arm goes across the table, and what it touches comes back with it. */
@@ -38,8 +38,8 @@ export class Snatching extends InHand {
     const at = HERE.clone().lerp(there, k);
     at.y += Math.sin(k * Math.PI) * 0.1; // over the gun
     a.across = k;
-    a.still = w === 0; // no further than the camera goes along
-    a.lean = w === 0 ? 0.1 * k : 0;
+    a.still = isFirst(w); // no further than the camera goes along
+    a.lean = isFirst(w) ? 0.1 * k : 0;
     a.look = k > 0.1 ? there : null;
     return { at, thumb: v3(-1, 0.1, -0.15).normalize(), fingers: v3(-0.05, mix(0.05, -0.35, k), -1).normalize(), grip: this.stuck === null ? 0.12 : 0.42, rate: 30 };
   }
@@ -47,7 +47,7 @@ export class Snatching extends InHand {
   protected hold(w: Player, a: Sitter, o: Object3D): void {
     const p = a.palm('R');
     o.position.copy(p.at).addScaledVector(p.out, 0.01);
-    o.rotation.set(0, w ? Math.PI : 0, 0);
+    o.rotation.set(0, angleOf(w), 0);
   }
 
   override goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
@@ -74,7 +74,10 @@ export class Snatching extends InHand {
     const p = a.palm('R');
     // Upright as it stood, under the fingers.
     const at = p.at.clone().addScaledVector(p.fingers, 0.03).addScaledVector(p.out, 0.02).add(v3(0, -0.045, 0));
-    taken.o.position.lerpVectors(this.from.at, at, smooth(this.stuck / STICKS));
+    const far = this.from.at.distanceTo(at);
+    const k = clamp(this.stuck / Math.max(STICKS.least, far * STICKS.far), 0, 1);
+    taken.o.position.lerpVectors(this.from.at, at, smooth(k));
+    taken.o.position.y += Math.sin(k * Math.PI) * STICKS.high * Math.max(0, far - 0.2);
   }
 
   leave({ o }: Thing, used: boolean): void {

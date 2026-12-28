@@ -6,7 +6,7 @@ import type { Air } from '../air.ts';
 import type { Lie } from '../held.ts';
 import { lid } from '../items12.ts';
 import type { Thing } from '../loose.ts';
-import { local, turned, world, type Player } from '../seats.ts';
+import { isFirst, local, seen, turned, world, type Player } from '../seats.ts';
 import { TOP, type Hand, type Sitter } from '../sitter.ts';
 import { group, shell } from '../things.ts';
 import { between, InHand, laid, onGun, over, putRound, round, v3, type DrawnMove } from './use.ts';
@@ -76,7 +76,7 @@ export class Mixing extends InHand {
 
   protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     a.still = true;
-    a.lean = w ? -0.05 : -0.12;
+    a.lean = isFirst(w) ? -0.12 : -0.05;
     const up = v3(0, 1, 0);
     if (m.k >= 1) return about(w, a, 'R', JAR.clone().add(v3(0, GLASS.y * BIG, 0)), up, GLASS.r, 15, v3(-0.85, 0, -0.5));
     const beat = clamp(m.along, -1.2, 1.2);
@@ -86,7 +86,7 @@ export class Mixing extends InHand {
     if (shake >= 1) return shaking;
     // Under the opening of the gun, where that is now.
     const gate = onGun(w, m, v3(0, -0.034, 0.02));
-    const way = turned(w, v3(0, -1, 0).applyQuaternion(m.gun.root.quaternion)).setY(0);
+    const way = seen(w, v3(0, -1, 0).applyQuaternion(m.gun.root.quaternion)).setY(0);
     const under = v3(gate.x, gate.y - 0.05 - GLASS.high * BIG * 0.55, gate.z).addScaledVector(way, 0.05);
     const hand = about(w, a, 'R', v3(0.16, 1, -0.42).lerp(under, shake > 0 ? 1 : smooth(m.hold.k * 2 - 0.8)), up, GLASS.r, 16, v3(-0.75, 0, -0.65), v3(0.25, -1, 0.2));
     return shake > 0 ? { ...between(hand, shaking, shake), rate: 40 } : hand;
