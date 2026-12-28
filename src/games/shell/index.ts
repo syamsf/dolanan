@@ -17,7 +17,8 @@ export const shellRules: GameRules = {
   table: { hand: () => new TableHand() },
   quiet: true,
   trial: true,
-  keys: 'arrows choose, hold Space to use it or to shoot, tap it to saw and to pump, Backspace puts back',
+  special: { title: 'Play', off: 'Three rounds', on: 'Last round only', solo: true },
+  keys: 'arrows choose, Tab goes to the gun and back, Space uses a thing, hold it to shoot, Backspace puts back',
   guide: [
     { clip: 'saw', text: 'To saw, hold it like the handle of a saw, its top end to the front, and move it forward and back.' },
     { clip: 'pump', text: 'After a shot, pull it back once and push it forward again: the empty shell flies out.' },

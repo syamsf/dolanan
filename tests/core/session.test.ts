@@ -301,7 +301,7 @@ describe('a game at a table', () => {
   it('shows each phone what the match has for it, and nothing on the bench', () => {
     const s = sit();
     expect(s.phoneState(0).table).toEqual(s.view.phones!.get(0));
-    expect(s.phoneState(0)).toMatchObject({ prompt: null, table: { do: 'watch', lamps: [[3, 3], [3, 3]] } });
+    expect(s.phoneState(0)).toMatchObject({ prompt: null, table: { do: 'watch', lamps: [[2, 2], [2, 2]] } });
     expect(s.phoneState(null).table).toBeUndefined();
     expect(solo().phoneState(0).table).toBeUndefined();
     run(s, 0, 14);

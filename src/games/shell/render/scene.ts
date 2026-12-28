@@ -70,6 +70,8 @@ export class ShellScene implements OwnScene {
   /** How many lamps burn before each. */
   private lit: [number, number] | null = null;
   private load = 0;
+  /** How many empty shells lie there. */
+  private spent = 0;
   private sawsAt: number | null = null;
   private plan: Plan | null = null;
   private last: ShellView | null = null;
@@ -158,11 +160,10 @@ export class ShellScene implements OwnScene {
 
   /** What lies on the table: the shells of a new load, the things of each, and their lamps. */
   private layOut(v: ShellView): void {
-    if (v.load !== this.load) {
-      this.load = v.load;
-      this.loose.clear();
-      if (v.phase.name === 'drop') this.drop(v.shown);
-    }
+    if (v.load !== this.load || v.spent < this.spent) this.loose.clear(); // a new round begins without a load
+    if (v.load !== this.load && v.phase.name === 'drop') this.drop(v.shown);
+    this.load = v.load;
+    this.spent = v.spent;
     v.seats.forEach((seat, i) => {
       const w = i as Who;
       seat.items.forEach(({ id }, n) => {
@@ -358,7 +359,7 @@ export class ShellScene implements OwnScene {
     for (const s of this.sitters) s.reset();
     for (const id of [...this.things.keys()]) this.forget(id);
     this.lit = this.last = this.plan = this.sawsAt = null;
-    this.load = this.stood = this.stop = 0;
+    this.load = this.spent = this.stood = this.stop = 0;
     this.slow = 1;
   }
 }

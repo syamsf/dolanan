@@ -2,7 +2,7 @@ import type { Desk } from '../../core/audio.ts';
 import type { GameEvent, SoundCue } from '../../core/game.ts';
 import { pushes, TIMES, type ShellView } from './match.ts';
 import type { Job } from './moves.ts';
-import type { ShellKind } from './rules.ts';
+import type { ItemKind, ShellKind } from './rules.ts';
 
 const own = (play: (d: Desk) => void): SoundCue => ({ own: play });
 
@@ -46,15 +46,48 @@ function knock(d: Desk, hard: number): void {
 }
 export const clack = (hard: number): SoundCue => own((d) => knock(d, hard));
 
+/** The ratchet of handcuffs, and then the lock. */
+function cuff(d: Desk): void {
+  for (let i = 0; i < 5; i++) {
+    d.noise(0.022, 3200 + i * 260, 0.6, 5, i * 0.026);
+    d.tone(2100 + i * 130, 1900, 0.03, 0.05, i * 0.026);
+  }
+  d.noise(0.07, 2200, 0.9, 3, 0.15);
+  d.tone(1500, 700, 0.09, 0.16, 0.15);
+  d.tone(3900, 3860, 0.5, 0.03, 0.15);
+}
+/** A lamp takes fire. */
+const flare = (d: Desk, late = 0): void => d.noise(0.4, 900, 0.3, 0.8, late, 2400);
+/** What each thing sounds like when it does what it does. */
+const USED: Partial<Record<ShellKind | ItemKind, (d: Desk, e: Data) => void>> = {
+  magnifier: (d) => note(d, 6, 0.1),
+  card: (d) => [3, 6].forEach((n, i) => note(d, n, 0.1, i * 0.12)),
+  coin: (d) => {
+    d.tone(2500, 2400, 0.5, 0.06);
+    d.tone(5200, 5150, 0.35, 0.025);
+  },
+  cuffs: cuff,
+  matches: (d, { lamps }) => (lamps > 0 ? flare(d) : d.noise(0.2, 2600, 0.12, 0.9, 0, 900)),
+  remedy: (d, { lamps }) => {
+    if (lamps < 0) return note(d, -6, 0.2);
+    for (let i = 0; i < lamps; i++) flare(d, i * 0.18);
+    note(d, 5, 0.12);
+  },
+  tea: (d) => d.tone(1900, 1850, 0.25, 0.06), // the glass is put down
+};
+
 /** From so large a sum on a gong is struck for it. */
 const GREAT = 0.45;
 
-interface Data { by: number; n: number; kind: ShellKind; heavy: boolean; job: Job; k: number; speed: number; size: number }
+interface Data { by: number; n: number; kind: ShellKind | ItemKind; heavy: boolean; job: Job; k: number; speed: number; size: number; lamps: number; slot: number; last: boolean }
 const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
   // Each shell goes in with a click, a little higher than the one before.
   in: (d, { n }) => {
     click(d);
     d.tone(300 + (n - 1) * 45, 240, 0.07, 0.2);
+  },
+  deal: (d, { n }) => {
+    for (let i = 0; i < n; i++) d.noise(0.09, 700 + i * 90, 0.3, 1.4, 0.3 + i * 0.25);
   },
   heart,
   shot: (d, { kind, heavy }) => (kind === 'live' ? bang(d, heavy) : click(d)),
@@ -67,6 +100,25 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
   },
   // It climbs as the cut gets deeper.
   stroke: (d, { job, k, speed }) => (job === 'saw' ? d.noise(0.13, 900 + 1500 * k, Math.min(0.55, 0.18 + speed * 0.04), 3.5, 0, 1300 + 2100 * k) : d.noise(0.12, 700, 0.35, 1.5)),
+  light: (d) => {
+    d.noise(0.12, 3200, 0.5, 1.2);
+    d.noise(0.5, 1200, 0.25, 0.7, 0.05, 2600);
+  },
+  blown: (d) => d.noise(0.3, 2600, 0.16, 0.9, 0, 700),
+  snap: (d) => d.noise(0.06, 2400, 0.5, 2.5),
+  turned: (d) => d.noise(0.12, 2000, 0.2, 1.2, 0, 3200),
+  take: (d) => d.noise(0.16, 700, 0.5, 1.2, 0, 1600),
+  use: (d, e) => USED[e.kind]?.(d, e) ?? d.noise(0.05, 900, 0.15, 1.5),
+  wasted: (d) => d.noise(0.4, 500, 0.25, 0.9, 0, 200),
+  skip: (d) => d.noise(0.12, 2600, 0.3, 4),
+  dark: (d) => {
+    d.tone(90, 45, 2.6, 0.4);
+    d.noise(1.8, 300, 0.2, 0.6, 0, 90);
+  },
+  won: (d, { by, last }) => {
+    gong(d, last ? 0.6 : 0.45);
+    if (by === 0) (last ? [0, 2, 4, 5, 7, 9, 10] : [0, 2, 4, 5, 7]).forEach((n, i) => note(d, n, 0.2, i * 0.1));
+  },
   sawn: (d) => {
     d.noise(0.1, 2400, 0.6, 2.5);
     d.tone(1750, 1100, 0.22, 0.12);
@@ -143,10 +195,6 @@ export class Undertone {
       if (now(0)) all.push(own((d) => note(d, 0)));
       if (now(sec - FLIES)) all.push(own((d) => d.tone(500, 1200, 0.25, 0.08)));
     }
-    if (name === 'over' && now(0) && v.say.key !== 'again') all.push(own((d) => {
-      gong(d, 0.5);
-      if (v.say.key === 'winRound') [0, 2, 4, 5, 7].forEach((n, i) => note(d, n, 0.2, i * 0.1));
-    }));
     return all;
   }
 }

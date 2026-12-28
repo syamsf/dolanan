@@ -101,11 +101,12 @@ export interface BladeInput { kind: 'blade'; way: Vec3; spin: Vec3; speed: numbe
 
 /** What a game at a table is played with. */
 export type TableInput =
-  /** Something on the phone was chosen: 'item:<id>', 'at:<slot>', 'use', 'back', 'touch', 'skip' (a count). */
+  /** Something on the phone was chosen: 'item:<id>', 'at:<slot>', 'take:<id>', 'use', 'back', 'touch', 'skip' (a count). */
   | { kind: 'choose'; what: string }
   /** Where the hand is, -1 back to 1 forward. */
   | { kind: 'reach'; along: number }
-  | { kind: 'key'; key: 'left' | 'right' | 'act' | 'back'; down: boolean };
+  /** `tab`: from the things to the gun, and back. */
+  | { kind: 'key'; key: 'left' | 'right' | 'act' | 'back' | 'tab'; down: boolean };
 
 /** A sport ignores what it has no use for. */
 export type PlayerInput = CourtInput | LaneInput | BowInput | SwordInput | TableInput;

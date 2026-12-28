@@ -1,15 +1,60 @@
 import { expect } from 'vitest';
-import type { GameConfig, GameEvent, TableInput } from '../../../src/core/game.ts';
+import type { Difficulty, GameConfig, GameEvent, TableInput } from '../../../src/core/game.ts';
 import { ShellMatch, type PhaseName, type ShellView } from '../../../src/games/shell/match.ts';
-import type { ShellKind } from '../../../src/games/shell/rules.ts';
+import { createRng } from '../../../src/core/rng.ts';
+import { byItself } from '../../../src/games/shell/moves.ts';
+import { shuffle, type ItemKind, type Round, type ShellKind } from '../../../src/games/shell/rules.ts';
+import { CHARMS } from '../../../src/games/shell/score.ts';
 import type { TableState } from '../../../src/shared/protocol.ts';
 
 type Who = 'human' | 'ai';
-/** `load`: each load in turn, the last one for all that follow. */
+/** Each one in turn, the last one for all that follow. */
+const turns = <T>(all: readonly T[]): (() => T) => { let i = 0; return () => all[Math.min(i++, all.length - 1)]!; };
+const config = (o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean }): GameConfig =>
+  ({ mode: 'singles', length: 1, controllers: { 0: o.a ?? 'human', 2: 'ai' }, difficulty: o.level ?? 'normal', seed: o.seed ?? 1, ...(o.special ? { special: true } : {}) });
+/** For looking at one turn: three lamps each, five shells, a saw for the player at each load, nothing for Dalang, and charms that count each shot. `load`: each load in turn, the last one for all that follow. */
 export function make(o: { a?: Who; seed?: number; load?: ShellKind[][] } = {}): ShellMatch {
-  const cfg: GameConfig = { mode: 'singles', length: 1, controllers: { 0: o.a ?? 'human', 2: 'ai' }, difficulty: 'normal', seed: o.seed ?? 1 };
-  const loads = o.load ? [...o.load] : null;
-  return new ShellMatch(cfg, loads ? { load: () => [...(loads.length > 1 ? loads.shift()! : loads[0]!)] } : undefined);
+  const five = createRng((o.seed ?? 1) + 77);
+  const load = o.load ? turns(o.load) : () => shuffle<ShellKind>(['live', 'blank', 'live', 'blank', five() < 0.5 ? 'live' : 'blank'], five);
+  return new ShellMatch(config(o), { load: () => [...load()], things: ([me]) => [me!.items.length > 0 ? [] : ['saw'], []], charms: CHARMS, round: 2, lamps: 3 });
+}
+/** A match as it is played, or with some of it given: each load in turn, and what both are dealt with it. */
+export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: ShellKind[][]; things?: [ItemKind[], ItemKind[]][] } = {}): ShellMatch {
+  const [load, things] = [o.load && turns(o.load), o.things && turns([...o.things, [[], []] as [ItemKind[], ItemKind[]]])];
+  return new ShellMatch(config(o), {
+    ...(load ? { load: () => [...load()] } : {}), ...(things ? { things: () => things() } : {}),
+    ...(o.round ? { round: o.round } : {}), ...(o.lamps ? { lamps: o.lamps } : {}),
+  });
+}
+/** Somebody plays slot 0 by the phone: uses what may be used, thinks for `think` s before each act, and shoots by the count. To be called before each step of 1/`fps` s with what the last one told. */
+export function player(m: ShellMatch, think = 3, fps = 120): (heard: readonly GameEvent[]) => void {
+  let [gone, load, wait, t] = [{ live: 0, blank: 0 }, 0, 0, 0];
+  let part: string | null = null;
+  return (heard) => {
+    const v = see(m);
+    if (v.load !== load) [load, gone] = [v.load, { live: 0, blank: 0 }];
+    for (const e of fx(heard, 'open')) gone[e.kind as ShellKind]++;
+    if (v.move?.by === 0) {
+      if (part !== v.move.part) [part, t] = [v.move.part, 0];
+      m.input(0, { kind: 'reach', along: byItself(v.move.part, Math.max(0, (t += 1 / fps) - 0.6)) });
+      return;
+    }
+    part = null;
+    const p = phone(m);
+    if (p.do === 'watch') { wait = 0; return; }
+    if ((wait += 1 / fps) < think) return;
+    wait = 0;
+    if (p.do === 'take') return choose(m, `take:${p.others![0]!.id}`);
+    const dull = new Set(['card', ...(p.lamps[0]![0] === p.lamps[0]![1] ? ['matches', 'remedy'] : []), ...(p.known ? ['magnifier', 'tea'] : ['coin'])]);
+    const thing = p.items.find((x) => !x.no && !dull.has(x.kind));
+    if (thing) {
+      choose(m, `item:${thing.id}`);
+      return choose(m, 'use');
+    }
+    const live = v.told.live - gone.live;
+    const seen = p.known?.find((x) => x.place === 1)?.kind;
+    choose(m, seen === 'live' || (!seen && live / (live + v.told.blank - gone.blank) >= 0.5) ? 'at:2' : 'at:0');
+  };
 }
 
 export const see = (m: ShellMatch): ShellView => m.view.scene as ShellView;

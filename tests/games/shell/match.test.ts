@@ -20,7 +20,7 @@ const mine = (load: ShellKind[], seed = 1): ReturnType<typeof make> => {
 describe('loading', () => {
   it('shows what goes in, then puts it in one by one', () => {
     const m = make({ seed: 5 });
-    m.step(1 / 120);
+    until(m, phase('drop'));
     const { shown, told, load } = see(m);
     expect(load).toBe(1);
     expect(shown).toHaveLength(5);
@@ -106,7 +106,7 @@ describe('the saw', () => {
     const m = mine([L, B, L, B, B]);
     const id = see(m).seats[0]!.items[0]!.id;
     const all = sawing(m);
-    expect(fx(all, 'pick')).toEqual([{ by: 0, id }]);
+    expect(fx(all, 'pick')).toEqual([{ by: 0, id, kind: 'saw' }]);
     expect(fx(all, 'sawn')).toEqual([{ by: 0 }]);
     expect(fx(all, 'stroke')).toHaveLength(7); // one for each time the hand went
     expect(fx(all, 'stroke')[0]).toMatchObject({ by: 0, job: 'saw' });
@@ -137,7 +137,7 @@ describe('the saw', () => {
     expect(see(m).move!.k).toBeGreaterThan(0.2);
     choose(m, 'back');
     const all = run(m, 1);
-    expect(fx(all, 'back')).toEqual([{ by: 0 }]);
+    expect(fx(all, 'back')).toEqual([{ by: 0, kind: 'saw' }]);
     expect(see(m)).toMatchObject({ sawn: false, move: null, seats: [{ items }, {}] });
     expect(phone(m).do).toBe('choose');
     expect(fx(sawing(m), 'sawn')).toHaveLength(1);
@@ -374,45 +374,24 @@ describe('it goes on', () => {
     until(m, turnOf(0));
     choose(m, 'at:2');
     until(m, turnOf(2));
-    until(m, phase('over'));
-    expect(see(m).inGun).toBe(0);
+    until(m, (v) => v.load === 2);
     const { points, seats } = see(m);
-    run(m, 3);
-    expect(see(m)).toMatchObject({ load: 2, phase: { name: 'drop' }, up: 0, spent: 0, points });
-    expect(see(m).seats.map((s) => s.lamps)).toEqual(seats.map((s) => s.lamps));
+    expect(seats.some((s) => s.lamps < s.max)).toBe(true);
+    expect(see(m)).toMatchObject({ phase: { name: 'drop' }, round: 2, inGun: 0, up: 0, spent: 0, points });
     until(m, turnOf(0));
+    expect(see(m).seats.map((s) => s.lamps)).toEqual(seats.map((s) => s.lamps));
   });
-  it('with all lamps lit after the last one went out', () => {
-    const m = make({ load: [[L, L, L, B, B]] });
-    let last = 0;
-    for (let i = 0; i < 40 && !(phase('over')(see(m)) && see(m).seats.some((s) => s.lamps === 0)); i++) {
-      until(m, (v) => turnOf(0)(v) || v.phase.name === 'over');
-      if (phase('over')(see(m))) { if (see(m).seats.some((s) => s.lamps === 0)) break; run(m, 3); continue; }
-      expect(see(m).points).toBeGreaterThanOrEqual(last);
-      last = see(m).points;
-      choose(m, 'at:2');
-      run(m, 0.1);
+  it('to the end, and by itself behind the lobby', () => {
+    for (let seed = 1; seed < 6; seed++) {
+      const m = make({ a: 'ai', seed });
+      let points = 0;
+      until(m, phase('over'), 900, () => {
+        expect(see(m).points).toBeGreaterThanOrEqual(points);
+        points = see(m).points;
+      });
+      expect(m.view.winner).not.toBeNull();
+      expect(run(m, 5)).toEqual([]);
     }
-    expect(see(m).say.key).toMatch(/winRound|loseRun|again/);
-    run(m, 3);
-    expect(see(m).seats.map((s) => s.lamps)).toEqual([3, 3]);
-    expect(see(m).points).toBeGreaterThanOrEqual(last);
-  });
-  it('for as long as somebody plays, and by itself behind the lobby', () => {
-    const m = make({ a: 'ai', seed: 9 });
-    const loads = new Set<number>();
-    const kinds = new Set<string>();
-    let points = 0;
-    for (let i = 0; i < 600 * 30; i++) {
-      for (const e of m.step(1 / 30)) if (e.type === 'fx') kinds.add(e.name);
-      const v = see(m);
-      loads.add(v.load);
-      expect(m.view.winner).toBeNull();
-      expect(v.points).toBeGreaterThanOrEqual(points);
-      points = v.points;
-    }
-    expect(loads.size).toBeGreaterThan(8);
-    expect([...kinds].sort()).toEqual(['heart', 'in', 'lamp', 'open', 'pick', 'sawn', 'shot', 'shut', 'step', 'stroke', 'total']);
   }, 30_000);
   it('standing still while it is paused', () => {
     const m = mine([L, B, L, B, B]);
@@ -513,7 +492,7 @@ describe('what it promises', () => {
 
 describe('another screen', () => {
   const v = (o: Partial<ShellView> = {}): ShellView => ({ ...see(mine([L, B, L, B, B])), ...o });
-  const move = (k: number, along: number) => ({ by: 0, job: 'saw' as const, id: 1, k, along, speed: 1, touch: false });
+  const move = (k: number, along: number) => ({ by: 0, job: 'saw' as const, part: 'saw' as const, id: 1, take: null, force: 0, k, along, speed: 1, touch: false });
   it('sees what lies between two moments', () => {
     const a = v({ t: 1, phase: { name: 'turn', t: 1, sec: 0 }, move: move(0.2, -1), trigger: 0 });
     const b = { ...a, t: 2, phase: { name: 'turn' as const, t: 2, sec: 0 }, move: move(0.4, 1), trigger: 0.5, points: 100 };

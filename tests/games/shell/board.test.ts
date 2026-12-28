@@ -77,6 +77,9 @@ describe('what can be read', () => {
   it('shows the lamps of both, and what is in the gun, with shapes and not only colours', () => {
     const [b, m] = [start(), make({ load: [['live', 'blank', 'live', 'blank', 'blank']] })];
     b.show(see(m));
+    expect(b.read('told'), 'not before they lie there').toBeNull();
+    until(m, phase('drop'));
+    b.show(see(m));
     const lamps = (): number[][] => b.root.all('shell-lamps').map((r) => [r.children.filter((i) => i.classList.contains('lit')).length, r.children.length]);
     expect(lamps()).toEqual([[3, 3], [3, 3]]);
     expect(b.root.all('shell-name').map((n) => n.textContent)).toEqual(['You', 'Dalang']);

@@ -133,13 +133,19 @@ function right(scene: ShellScene, v: ShellView, c: CameraPose, n: number, held: 
 }
 
 describe('minutes of play', () => {
-  it.each([[1, 60, 2], [2, 60, 2], [3, 60, 2], [7, 60, 2], [6, 25, 2]])('are right in every picture: seed %i, %i a second', (seed, fps, minutes) => {
-    const [scene, m] = [new ShellScene(), make({ seed })];
-    const act = anyhow(m, seed);
+  it.each([[1, 60, 2], [2, 60, 3], [3, 60, 2], [7, 60, 2], [6, 25, 2]])('are right in every picture: seed %i, %i a second', (seed, fps, minutes) => {
+    const scene = new ShellScene();
+    let m = make({ seed });
+    let act = anyhow(m, seed);
     const held: Record<string, number> = {};
     const heard: GameEvent[] = [];
     scene.cut();
     for (let n = 0; n < minutes * 60 * fps; n++) {
+      if (see(m).phase.name === 'over' && see(m).phase.t > 1) { // and another one
+        m = make({ seed: seed + n });
+        act = anyhow(m, seed + n);
+        scene.cut();
+      }
       act();
       const c = frame(scene, m, fps, heard);
       right(scene, see(m), c, n, held);
@@ -352,6 +358,7 @@ describe('what is heard without an event', () => {
 
   it('the shells clatter on the table, and each sound is told once', () => {
     const [scene, m] = [new ShellScene(), make()];
+    film(scene, m, phase('drop'));
     film(scene, m, wait(0.2));
     scene.noises();
     film(scene, m, wait(1));
@@ -409,8 +416,7 @@ describe('from one match to the next', () => {
     const [fresh, other] = [new ShellScene(), make({ seed: 3 })];
     const d = frame(fresh, other);
     expect(scene.air.count).toBe(0);
-    expect(shells(scene)).toHaveLength(see(m).shown.length);
-    expect(scene.loose.count).toBe(see(m).shown.length);
+    expect(scene.loose.count).toBe(0);
     expect(scene.gun.sawn).toBe(false);
     expect(scene.gun.cut).toBe(0);
     expect(scene.hold.k).toBe(0);

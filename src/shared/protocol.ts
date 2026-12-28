@@ -20,7 +20,8 @@ export type SwordTurn = 'fight' | 'watch';
 
 /** What a phone shows in a game at a table. Sentences are keys, not words: the phone has its own language. */
 export interface TableState {
-  do: 'choose' | 'move' | 'watch';
+  /** `take`: one of the others' things, for a glove. */
+  do: 'choose' | 'move' | 'watch' | 'take';
   /** For each player, their own first. */
   lamps: [lit: number, of: number][];
   /** `no`: the key of why it cannot be used now. */
@@ -29,6 +30,13 @@ export interface TableState {
   aims: number[];
   /** `k`: how far it is, 0..1; `touch`: a finger may do it; `back`: the thing may be put back. */
   move?: { job: string; k: number; touch: boolean; back: boolean };
+  /** To take from, and the whole seconds left for it. */
+  others?: { id: number; kind: string }[];
+  left?: number;
+  /** The shells this player has seen, by place from 1, the chamber. */
+  known?: { place: number; kind: string }[];
+  /** How many things they have, and how many there may be. */
+  full?: [n: number, of: number];
   say?: { key: string; parts?: Record<string, string | number> };
 }
 
@@ -202,7 +210,9 @@ const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins',
 const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
 const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
 const SWORD_TURNS: readonly unknown[] = ['fight', 'watch'];
-const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch'];
+const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch', 'take'];
+/** As many shells as a gun holds. */
+const MAX_SHELLS = 9;
 /** Things on a phone at a table, and players there. */
 const MAX_ITEMS = 20;
 const MAX_SEATS = 4;
@@ -271,11 +281,15 @@ const parts = (v: unknown): boolean => v === undefined || (obj(v) && Object.valu
 /** All of it or nothing: a phone cannot show half a table. */
 function isTable(v: unknown): v is TableState {
   if (!obj(v) || !TABLE_DOES.includes(v.do)) return false;
-  const { lamps, items, aims, move, say } = v;
+  const { lamps, items, aims, move, others, left, known, full, say } = v;
   return list(lamps, MAX_SEATS, (x) => nums(x) && x.length === 2)
     && list(items, MAX_ITEMS, (x) => obj(x) && num(x.id) && str(x.kind) && (x.no === undefined || str(x.no)))
     && list(aims, MAX_SEATS, num)
     && (move === undefined || (obj(move) && str(move.job) && part(move.k) && typeof move.touch === 'boolean' && typeof move.back === 'boolean'))
+    && (others === undefined || list(others, MAX_ITEMS, (x) => obj(x) && num(x.id) && str(x.kind)))
+    && (left === undefined || num(left))
+    && (known === undefined || list(known, MAX_SHELLS, (x) => obj(x) && num(x.place) && str(x.kind)))
+    && (full === undefined || (nums(full) && full.length === 2))
     && (say === undefined || (obj(say) && str(say.key) && parts(say.parts)));
 }
 

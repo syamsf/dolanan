@@ -16,9 +16,9 @@ const SWORD_STRENGTH = 0.55;
 /** Keyboard slot for each swing key: Space plays for keyboard player 0, Enter for keyboard player 2. */
 const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 };
 
-/** At a table, for the first player only. With so few things on it the change between them and the gun is one to the right. */
+/** At a table, for the first player only. */
 const TABLE_KEYS: Record<string, Extract<PlayerInput, { kind: 'key' }>['key']> = {
-  ArrowLeft: 'left', ArrowUp: 'left', ArrowRight: 'right', ArrowDown: 'right', Tab: 'right', Space: 'act', Enter: 'act', NumpadEnter: 'act', Backspace: 'back',
+  ArrowLeft: 'left', ArrowUp: 'left', ArrowRight: 'right', ArrowDown: 'right', Tab: 'tab', Space: 'act', Enter: 'act', NumpadEnter: 'act', Backspace: 'back',
 };
 
 /**

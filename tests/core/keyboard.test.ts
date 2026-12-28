@@ -162,7 +162,7 @@ describe('a table from the keyboard', () => {
   });
   const said = (k: string, down: boolean): [number, PlayerInput] => [0, { kind: 'key', key: k, down } as PlayerInput];
 
-  it.each([['ArrowLeft', 'left'], ['ArrowUp', 'left'], ['ArrowRight', 'right'], ['ArrowDown', 'right'], ['Tab', 'right'], ['Space', 'act'], ['Enter', 'act'], ['Backspace', 'back']])('%s is %s, down once and up, and nothing else', (code, k) => {
+  it.each([['ArrowLeft', 'left'], ['ArrowUp', 'left'], ['ArrowRight', 'right'], ['ArrowDown', 'right'], ['Tab', 'tab'], ['Space', 'act'], ['Enter', 'act'], ['Backspace', 'back']])('%s is %s, down once and up, and nothing else', (code, k) => {
     key('keydown', code);
     key('keydown', code, true);
     key('keyup', code);

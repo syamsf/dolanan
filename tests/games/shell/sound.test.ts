@@ -3,7 +3,7 @@ import type { Desk } from '../../../src/core/audio.ts';
 import type { GameEvent, SoundCue } from '../../../src/core/game.ts';
 import { TIMES } from '../../../src/games/shell/match.ts';
 import { clack, soundOf, Undertone } from '../../../src/games/shell/sound.ts';
-import { choose, make, phase, run, see, turnOf, until } from './play.ts';
+import { choose, make, phase, run, see, turnOf, until, whole } from './play.ts';
 
 interface Heard { noises: number[][]; tones: number[][]; hums: number[] }
 function listen(cues: readonly (SoundCue | null)[]): Heard {
@@ -16,10 +16,11 @@ const fx = (name: string, data: object): GameEvent => ({ type: 'fx', name, data 
 
 describe('what happens', () => {
   it('is heard, all of it', () => {
-    const m = make({ a: 'ai', seed: 2 });
-    const all = run(m, 180, 60).filter((e) => e.type === 'fx');
+    const all: GameEvent[] = [];
+    for (let seed = 1; seed < 7; seed++) all.push(...run(whole({ a: 'ai', seed, special: true }), 240, 60).filter((e) => e.type === 'fx'));
+    all.push(...run(make({ a: 'ai', seed: 2 }), 90, 60).filter((e) => e.type === 'fx'), fx('blown', { by: 0 }), fx('wasted', { by: 0 }));
     const names = new Set(all.map((e) => (e.type === 'fx' ? e.name : '')));
-    expect([...names].sort()).toEqual(['heart', 'in', 'lamp', 'open', 'pick', 'sawn', 'shot', 'shut', 'step', 'stroke', 'total']);
+    expect([...names].sort()).toEqual(['blown', 'dark', 'deal', 'heart', 'in', 'lamp', 'light', 'open', 'pick', 'sawn', 'shot', 'shut', 'skip', 'snap', 'step', 'stroke', 'take', 'total', 'turned', 'use', 'wasted', 'won']);
     for (const e of [...all, fx('back', { by: 0 })]) {
       const h = listen([soundOf(e)]);
       expect(h.noises.length + h.tones.length, JSON.stringify(e)).toBeGreaterThan(0);

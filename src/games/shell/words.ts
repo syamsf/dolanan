@@ -1,4 +1,6 @@
 import type { Words } from '../../core/lang.ts';
+import { JOBS } from './moves.ts';
+import { ITEMS } from './rules.ts';
 
 /** Every sentence twice: English, Indonesian. A key that ends in _ says what the thing does. */
 export const WORDS = {
@@ -12,13 +14,22 @@ export const WORDS = {
   loaded: ['{l} live, {b} blank', '{l} tajam, {b} hampa'],
   shake: ['He shakes them, so nobody knows the order.', 'Dia mengocoknya, supaya tidak ada yang tahu urutannya.'],
   inGo: ['In they go, one by one.', 'Dimasukkan satu per satu.'],
-  again: ['A new load', 'Isian baru'],
+  deal: ['New items: {n}', 'Barang baru: {n}'],
+  fullCall: ['Your side is full: {n}', 'Mejamu penuh: {n}'],
+  fullSome: ['{n} new, {x} did not fit. Use something first.', '{n} barang baru, {x} tidak muat. Pakai dulu barangmu.'],
+  fullNone: ['Nothing more fits. Use something first.', 'Tidak ada yang muat lagi. Pakai dulu barangmu.'],
+  // Rounds
+  roundCall: ['Round {r}', 'Babak {r}'],
+  lastRound: ['This round decides.', 'Babak ini yang menentukan.'],
   // Turns
   yourTurn: ['Your turn. Use items, then shoot.', 'Giliranmu. Pakai barang, lalu tembak.'],
   hisTurn: ['Dalang’s turn.', 'Giliran Dalang.'],
   hisDoubt: ['He takes his time. He is not sure.', 'Dia berpikir lama. Dia tidak yakin.'],
   hisSure: ['He does not hesitate at all.', 'Dia tidak ragu sama sekali.'],
   turn: ['Your turn', 'Giliranmu'],
+  heSkips: ['Dalang is cuffed: you go again.', 'Dalang diborgol: kamu main lagi.'],
+  youSkip: ['You are cuffed: Dalang goes again.', 'Kamu diborgol: Dalang main lagi.'],
+  still: ['Are you still there?', 'Kamu masih di sana?'],
   watch: ['Watch the table', 'Lihat meja'],
   // Shots
   aimYou: ['You aim at Dalang.', 'Kamu membidik Dalang.'],
@@ -32,9 +43,16 @@ export const WORDS = {
   nothing: ['Nothing happens. The turn passes.', 'Tidak terjadi apa-apa. Giliran pindah.'],
   pumpNow: ['Pump the gun.', 'Kokang senapannya.'],
   winRound: ['You win the round', 'Kamu menang babak ini'],
-  loseRun: ['You lose', 'Kamu kalah'],
+  loseRound: ['Dalang wins the round', 'Dalang menang babak ini'],
+  winMatch: ['You win!', 'Kamu menang!'],
+  loseMatch: ['You lose', 'Kamu kalah'],
+  darkYou: ['Your last lamp is out. The next live shell ends it.', 'Lampu terakhirmu padam. Peluru tajam berikutnya mengakhiri semuanya.'],
+  darkHim: ['His last lamp is out. The next live shell ends it.', 'Lampu terakhirnya padam. Peluru tajam berikutnya mengakhiri semuanya.'],
   // Points and charms
   shotBase: ['Shot', 'Tembakan'],
+  lostRound: ['Round lost', 'Kalah satu babak'],
+  teas: ['Iced tea', 'Es teh'],
+  matchesUsed: ['Matches', 'Korek api'],
   kendang: ['Kendang', 'Kendang'],
   kendang_: ['A drum. Blank at yourself: multiplier +2', 'Hampa ke diri sendiri: pengali +2'],
   kentongan: ['Kentongan', 'Kentongan'],
@@ -61,6 +79,23 @@ export const WORDS = {
   saw: ['Saw', 'Gergaji'],
   saw_: ['The next live shot takes one lamp more.', 'Tembakan tajam berikutnya memadamkan satu lampu lebih banyak.'],
   sawn: ['Sawn off.', 'Laras terpotong.'],
+  hisUse: ['Dalang takes: {i}.', 'Dalang mengambil: {i}.'],
+  used_magnifier: ['You know what is in the chamber.', 'Kamu tahu isi kamar senapan.'],
+  hisLook: ['Dalang looks at the shell. “Interesting.”', 'Dalang melihat pelurunya. “Menarik.”'],
+  used_card: ['You know what shell number {n} is.', 'Kamu tahu isi peluru nomor {n}.'],
+  hisCard: ['Dalang reads his card and says nothing.', 'Dalang membaca kartunya dan diam saja.'],
+  lit: ['One of your lamps burns again.', 'Satu lampumu menyala lagi.'],
+  hisLit: ['One of his lamps burns again.', 'Satu lampunya menyala lagi.'],
+  litNone: ['All lamps were lit already.', 'Semua lampu sudah menyala.'],
+  healed: ['It helped. Your lamps burn again.', 'Manjur. Lampumu menyala lagi.'],
+  hisHealed: ['It helped. His lamps burn again.', 'Manjur. Lampunya menyala lagi.'],
+  poison: ['It had gone off. One of your lamps goes out.', 'Jamunya basi. Satu lampumu padam.'],
+  hisPoison: ['It had gone off. One of his lamps goes out.', 'Jamunya basi. Satu lampunya padam.'],
+  cuffedHim: ['He misses his next turn.', 'Dia kehilangan giliran berikutnya.'],
+  cuffedYou: ['You miss your next turn.', 'Kamu kehilangan giliran berikutnya.'],
+  turned: ['Whatever it was, it is the other one now.', 'Apa pun tadi, sekarang kebalikannya.'],
+  choose: ['What do you take?', 'Ambil yang mana?'],
+  wasted: ['Too late. The glove has dried out.', 'Terlambat. Sarungnya sudah kering.'],
   do_magnifier: ['Lift the phone to your eye and hold it', 'Angkat ponsel ke matamu dan tahan'],
   do_tea: ['Lift the phone and drink', 'Angkat ponsel lalu minum'],
   do_matches: ['Strike it: one quick stroke sideways', 'Gesek cepat ke samping'],
@@ -90,6 +125,12 @@ export const WORDS = {
   key_use: ['Space: pick it up', 'Spasi: ambil'],
   key_shoot: ['Hold Space: shoot', 'Tahan Spasi: tembak'],
   sawn_already: ['Sawn off already', 'Larasnya sudah terpotong'],
+  no_tied: ['He is cuffed already', 'Dia sudah diborgol'],
+  no_freed: ['He has just missed a turn', 'Dia baru saja kehilangan giliran'],
+  no_last: ['Only one shell is left', 'Pelurunya tinggal satu'],
+  no_known: ['You know all of them already', 'Kamu sudah tahu semuanya'],
+  no_dark: ['No lamp lights any more', 'Lampu tidak bisa menyala lagi'],
+  no_steal: ['He has nothing you could use now', 'Tidak ada barangnya yang bisa kamu pakai sekarang'],
   // The gun on the phone
   atHim: ['Dalang', 'Dalang'],
   atMe: ['Yourself', 'Diri sendiri'],
@@ -102,9 +143,12 @@ export const WORDS = {
 } as const satisfies Words;
 export type Key = keyof typeof WORDS;
 
+const PARTS = [...JOBS, 'flame'] as const;
 /** Those a phone may be sent: the app has them too (protocol-fixtures/table-words.json). */
 export const PHONE_KEYS: readonly Key[] = [
-  'yourTurn', 'hisTurn', 'watch', 'do_saw', 'do_pump', 'do_saw_touch', 'do_pump_touch', 'saw', 'saw_', 'sawn_already',
+  'yourTurn', 'hisTurn', 'watch', 'still', 'choose', 'deal', 'fullCall', 'fullSome', 'fullNone',
+  ...PARTS.flatMap((p) => [`do_${p}`, `do_${p}_touch`] as const), ...ITEMS.flatMap((k) => [k, `${k}_`] as const),
+  'sawn_already', 'no_tied', 'no_freed', 'no_last', 'no_known', 'no_dark', 'no_steal',
   'putBack', 'use', 'cancel', 'atHim', 'atMe', 'hold', 'goOn', 'dalang', 'you', 'touchOnly',
   'inGo',
 ];

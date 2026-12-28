@@ -3,7 +3,7 @@ import type { ShellView } from './match.ts';
 
 /** Times and the hand run on between two moments; everything else is as in `a`. */
 export function blendShell(a: ShellView, b: ShellView, k: number): ShellView {
-  if (a.phase.name !== b.phase.name || a.load !== b.load || a.move?.job !== b.move?.job || a.move?.by !== b.move?.by || b.phase.t < a.phase.t) return a;
+  if (a.phase.name !== b.phase.name || a.load !== b.load || a.move?.job !== b.move?.job || a.move?.by !== b.move?.by || a.move?.part !== b.move?.part || a.move?.id !== b.move?.id || b.phase.t < a.phase.t) return a;
   return {
     ...a,
     t: mix(a.t, b.t, k),

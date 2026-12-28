@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CHARMS, countAt, countSec, countShot } from '../../../src/games/shell/score.ts';
+import { CHARMS, countAt, countRound, countSec, countShot } from '../../../src/games/shell/score.ts';
 
 it('counts from left to right', () => {
   expect(countShot({ at: 'self', good: 0.4, spent: 2 }, CHARMS)).toEqual({ base: 50, mul: 3, steps: [{ charm: 'kendang', mul: 2 }, { charm: 'kelereng', add: 20 }], total: 350 });
@@ -25,4 +25,10 @@ it('gets quicker with each step', () => {
   for (let t = 0; t < 2.5; t += 0.001) if (countAt(long, t).done > when.length) when.push(t);
   const gaps = when.map((t, i) => t - (when[i - 1] ?? 0));
   for (let i = 1; i < gaps.length; i++) expect(gaps[i]!).toBeLessThanOrEqual(gaps[i - 1]! + 0.002);
+});
+it('takes from the points what a round cost, step by step, and nothing for a clean one', () => {
+  const c = countRound({ won: false, pot: 1000, teas: 2, matches: 1 });
+  expect(c).toEqual({ base: 1000, mul: 1, steps: [{ charm: 'lostRound', add: -60 }, { charm: 'teas', add: -14 }, { charm: 'matchesUsed', add: -3 }], total: 923 });
+  expect(countAt(c, countSec(c))).toEqual({ points: 923, mul: 1, done: 3, total: 923 });
+  expect(countRound({ won: true, pot: 940, teas: 0, matches: 0 })).toMatchObject({ steps: [], total: 940 });
 });

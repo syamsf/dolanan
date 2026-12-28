@@ -1,6 +1,8 @@
 export type CharmId = 'kendang' | 'kentongan' | 'kelereng';
 export const CHARMS: readonly CharmId[] = ['kendang', 'kentongan', 'kelereng'];
-export interface Step { charm: CharmId; add?: number; mul?: number }
+/** What takes points away at the end of a round. */
+export type CostId = 'lostRound' | 'teas' | 'matchesUsed';
+export interface Step { charm: CharmId | CostId; add?: number; mul?: number }
 export interface Count { base: number; mul: number; steps: Step[]; total: number }
 export interface GoodShot {
   at: 'self' | 'other';
@@ -10,6 +12,9 @@ export interface GoodShot {
   spent: number;
 }
 
+/** What a match begins with. */
+export const START = 1000;
+const COST: Record<CostId, number> = { lostRound: 60, teas: 7, matchesUsed: 3 };
 const BASE = 50;
 /** When the first step is shown, s; each next one so much sooner, but never closer than `least`. */
 const FIRST = 0.35;
@@ -41,6 +46,13 @@ export function countShot(s: GoodShot, charms: readonly CharmId[]): Count {
   const c: Count = { base: BASE, mul: Math.ceil(1 / s.good - 1e-9), steps, total: 0 };
   const { points, mul } = upTo(c, steps.length);
   return { ...c, total: points * mul };
+}
+
+/** What is left of the points after a round, which is worth nothing in itself. */
+export function countRound(o: { won: boolean; pot: number; teas: number; matches: number }): Count {
+  const cost = (charm: CostId, n: number): Step[] => (n > 0 ? [{ charm, add: -COST[charm] * n }] : []);
+  const c: Count = { base: o.pot, mul: 1, steps: [...cost('lostRound', o.won ? 0 : 1), ...cost('teas', o.teas), ...cost('matchesUsed', o.matches)], total: 0 };
+  return { ...c, total: upTo(c, c.steps.length).points };
 }
 
 /** When each step is shown, when the numbers meet, and when it is over, s. */

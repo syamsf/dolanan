@@ -16,7 +16,7 @@ function doingOf(v: ShellView, keys: boolean): Doing | null {
   const { move, focus } = v;
   if (move) {
     if (move.by !== me.slot) return null;
-    const what: Key = keys && move.job === 'pump' ? 'pumpNow' : `do_${move.job}${move.touch && !keys ? '_touch' : ''}`;
+    const what: Key = keys && move.job === 'pump' ? 'pumpNow' : `do_${move.part}${move.touch && !keys ? '_touch' : ''}`;
     return { what, does: null, how: keys ? 'do_saw_keys' : null, k: move.k };
   }
   if (v.phase.name !== 'turn' || v.up !== me.slot) return null;
@@ -32,7 +32,7 @@ function moodOf(v: ShellView, me: number): 'good' | 'bad' | '' {
   const key = v.call?.key;
   if (key === 'live') return v.aim?.at === me ? 'bad' : 'good';
   if (key === 'blank') return (v.aim?.by === me) === (v.aim?.at === me) ? 'good' : '';
-  return key === 'winRound' ? 'good' : key === 'loseRun' ? 'bad' : '';
+  return key === 'winRound' || key === 'winMatch' ? 'good' : key === 'loseRound' || key === 'loseMatch' ? 'bad' : '';
 }
 
 /**
@@ -96,12 +96,14 @@ export function createShellBoard({ lang = loadLang(), keep = saveLang }: { lang?
       shapes.replaceChildren(...(['live', 'blank'] as const).flatMap((kind) => Array.from({ length: v.told[kind] }, () => el('i', kind))));
     }
     whose.forEach(({ name }, i) => write(name, t(i ? 'dalang' : 'you')));
-    write(told, t({ key: 'loaded', parts: { l: v.told.live, b: v.told.blank } }));
+    const lie = v.told.live + v.told.blank > 0 && v.phase.name !== 'round' && v.phase.name !== 'deal';
+    shapes.hidden = !lie;
+    write(told, lie ? t({ key: 'loaded', parts: { l: v.told.live, b: v.told.blank } }) : null);
 
-    write(call, v.phase.name === 'shot' || v.phase.name === 'over' ? t(v.call) : null);
+    write(call, v.count ? null : t(v.call));
     const mood = moodOf(v, me);
     for (const m of ['good', 'bad']) call.classList.toggle(m, m === mood);
-    call.classList.toggle('small', v.phase.name === 'over');
+    call.classList.toggle('small', v.call?.key !== 'live' && v.call?.key !== 'blank');
 
     const c = v.count;
     count.hidden = c === null;

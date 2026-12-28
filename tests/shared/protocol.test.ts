@@ -155,6 +155,10 @@ describe('the state of a table', () => {
   it('is passed on', () => {
     expect(state(good)).toMatchObject({ table: good });
   });
+  it('is passed on with a choice of what to take, what was seen and how much there is', () => {
+    const take = { ...good, do: 'take', others: [{ id: 7, kind: 'tea' }], left: 10, known: [{ place: 2, kind: 'live' }], full: [14, 20], move: { job: 'flame', k: 0.3, touch: false, back: true } };
+    expect(state(take)).toMatchObject({ table: take });
+  });
   it.each([
     ['something else to do', { ...good, do: 'dance' }],
     ['too many items', { ...good, items: Array.from({ length: 21 }, (_, id) => ({ id, kind: 'saw' })) }],
@@ -164,6 +168,11 @@ describe('the state of a table', () => {
     ['a lamp that is no number', { ...good, lamps: [['3', 3]] }],
     ['a movement without its job', { ...good, move: { k: 0.5, touch: false, back: true } }],
     ['a sentence without its key', { ...good, say: { parts: {} } }],
+    ['a thing to take without a kind', { ...good, others: [{ id: 1 }] }],
+    ['more shells seen than a gun holds', { ...good, known: Array.from({ length: 10 }, (_, place) => ({ place, kind: 'live' })) }],
+    ['a shell seen nowhere', { ...good, known: [{ kind: 'live' }] }],
+    ['seconds that are no number', { ...good, left: '10' }],
+    ['half of how much there is', { ...good, full: [14] }],
     ['nothing in it', null],
   ])('is dropped with %s, and the state stays', (_, table) => {
     const s = state(table);
