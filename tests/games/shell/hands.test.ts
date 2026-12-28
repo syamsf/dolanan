@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import { TableHand, type Blade } from '../../../src/games/shell/hands.ts';
 import { JOBS, Move, type Job } from '../../../src/games/shell/moves.ts';
+import { Work } from '../../../src/games/shell/work.ts';
 import moves from './hand-moves.json' with { type: 'json' };
+import uses from './hand-uses.json' with { type: 'json' };
 import { DEG, ease, messages, SEC, sway, tilting, turned } from './readings.ts';
 
 /** Moves the hand by these messages, as the match does, 100 times a second. */
@@ -210,6 +212,31 @@ describe('real hands', () => {
   it.each(real('pump', true))('do neither while they keep still (%i)', (_, { all }) => {
     expect(play('pump', all).opened).toBe(0);
     expect(play('saw', all).move.k).toBe(0);
+  });
+});
+
+/** Real ones again, each until the game took it for done: when, how the phone is turned (thousandths), and what it felt, as it sent it. */
+const USED = uses.map(({ job, step, moves: rows }) => ({ job: job as Job, all: rows.map(([t, w, x, y, z, ...g]): Blade => ({ t: SEC + t!, q: [w! / 1000, x! / 1000, y! / 1000, z! / 1000], step, g })) }));
+describe('real hands use things', () => {
+  /** As in the match: the thing is taken up first, and the hand goes no faster than one can see. */
+  const done = (job: Job, all: readonly Blade[]): boolean => {
+    const [hand, work] = [new TableHand(), new Work(0, job, 1)];
+    let next = 0;
+    for (let t = SEC; t < all.at(-1)!.t + 500; t += SEC / 120) {
+      while (next < all.length && all[next]!.t <= t) {
+        const x = hand.feed(all[next++]!, work.move.part);
+        if (x !== null) work.reach(x);
+      }
+      work.step(1 / 120, true);
+    }
+    return work.move.done;
+  };
+  it('of every kind but the saw', () => {
+    expect(new Set(USED.map((u) => u.job))).toEqual(new Set(JOBS.filter((j) => j !== 'saw' && j !== 'pump')));
+  });
+  it('at least 9 times in 10 as they meant to', () => {
+    const missed = USED.filter(({ job, all }) => !done(job, all)).map((u) => u.job);
+    expect(missed.length / USED.length, missed.join()).toBeLessThanOrEqual(0.1);
   });
 });
 
