@@ -146,7 +146,7 @@ In Last Shell:
 
 At the stall in the Challenge the arrows go through what is for sale, your charms and the two buttons, Tab jumps from one group
 to the next, and Space does it: on one of your own charms it opens move and sell, and Backspace closes that again. When Dalang asks
-you something, the arrows choose the answer and Space gives it.
+you something, the arrows choose the answer and Space gives it. In the story Space goes on and Backspace skips it.
 
 A key that is held while you leave the window does not shoot.
 
@@ -290,7 +290,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 
 ### Last Shell
 
-You need app 1.11 or later, and 1.14 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
+You need app 1.11 or later, and 1.15 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
   knows the order. Remember what has been shot; on Easy the screen counts what is left.
@@ -328,7 +328,22 @@ You need app 1.11 or later, and 1.14 for the Challenge. You sit at a table acros
 
 #### The Challenge
 
-One long run: nights of three rounds each, and every night Dalang plays a little better.
+Last night you sat down at Dalang's table and lost, and this morning you had no shadow. It hangs on his cloth now, in pieces, and you have come
+to get it back. One long run: nights of three rounds each, and every night Dalang plays a little better.
+
+| Night | What it brings |
+| --- | --- |
+| 1 | A piece of your shadow for each round you win |
+| 2 | One mask, one rule, as in every night before the sixth |
+| 3 to 5 | Dalang goes for the thing you used most: one of his at each load is that. It stands beside his name |
+| 6 and 7 | Two masks at once, and both rules hold |
+| Dawn | One last round with four lamps each and no mask. He remembers everything. It doubles your points too |
+
+After the dawn you go home, or take his seat and play on: always with two masks, and without an end.
+
+The story is told on the cloth, a few lines at a time. The button on the phone or Space goes on, "Skip the story" or Backspace leaves all of it out for this run.
+The opening is told until you have heard or skipped it once in this browser.
+
 
 - **One lost round ends it,** and all your points are gone. After each night you win you choose: take your points home, or go on. Win the
   next night too, and all you then have is doubled.
@@ -338,7 +353,7 @@ One long run: nights of three rounds each, and every night Dalang plays a little
   not used stays with you.
 - **The stall** opens between rounds. Buy charms, a thing or an extra lamp for the next round, a shell of your own, or ask for other things. What you spend you cannot take home.
 - **Charms** hang on the rail at your left, five at most, and work from left to right. At the stall you can move them, or sell one for half its price.
-- **In the third round Dalang wears a mask,** and with it comes a rule. You see at the start of the night which one it will be.
+- **In the third round Dalang wears a mask,** and with it comes a rule. You see at the start of the night which one it will be, and who was behind it once it is beaten.
 - **Nobody plays for you here.** If your phone drops out, the table waits until it is back.
 - **Your best** on each level, points and nights, is kept in this browser, for each phone.
 
