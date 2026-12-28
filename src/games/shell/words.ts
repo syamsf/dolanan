@@ -358,6 +358,13 @@ export const WORDS = {
   do_pump_touch: ['Slide down, then up', 'Geser ke bawah, lalu ke atas'],
   do_saw_keys: ['Hold or tap Space', 'Tahan atau ketuk Spasi'],
   key_use: ['Space: pick it up', 'Spasi: ambil'],
+  // Two at one keyboard: the one at the right has the arrows and Enter
+  do_saw_keys_r: ['Hold or tap Enter', 'Tahan atau ketuk Enter'],
+  key_use_r: ['Enter: pick it up', 'Enter: ambil'],
+  key_this_r: ['Enter: this one', 'Enter: yang ini'],
+  key_shoot_r: ['Hold Enter: shoot', 'Tahan Enter: tembak'],
+  keys_r: ['Left and right choose, Enter does, Backspace puts back', 'Kiri dan kanan untuk memilih, Enter untuk memakai, Backspace untuk menaruh lagi'],
+  keys_l: ['A and D choose, Space does, Q puts back', 'A dan D untuk memilih, Spasi untuk memakai, Q untuk menaruh lagi'],
   key_this: ['Space: this one', 'Spasi: yang ini'],
   key_shoot: ['Hold Space: shoot', 'Tahan Spasi: tembak'],
   sawn_already: ['Sawn off already', 'Larasnya sudah terpotong'],

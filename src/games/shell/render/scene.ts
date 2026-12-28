@@ -27,6 +27,7 @@ import { lampPlace, lie, Places } from './lying.ts';
 import { mask, SKULL } from './masks.ts';
 import { Offer } from './offer.ts';
 import type { Mood } from '../dealer.ts';
+import { byOne, seenFrom } from '../views.ts';
 import { besideOf, planOf, sideOf, type Plan } from './plan.ts';
 import { Rack } from './rack.ts';
 import { Room } from './room.ts';
@@ -205,9 +206,8 @@ export class ShellScene implements OwnScene {
 
   from(view: View): void { this.seen = view; }
   /** Who sits where: against Dalang, or two friends, from the side or from the seat of one of them. */
-  private seat(friends: boolean): void {
-    const solo = this.seen.camera === 'solo';
-    const [loader, eyes]: [Who, boolean] = !friends ? [1, true] : [solo && this.seen.side === 1 ? 3 : 2, solo];
+  private seat(friends: boolean, eyes: boolean): void {
+    const loader = !friends ? 1 : eyes && this.seen.side === 1 ? 3 : 2;
     if (loader === this.loader && eyes === this.eyes) return;
     Object.assign(this, { loader, eyes });
     this.sitters = [this.me, friends ? this.friend : this.dalang];
@@ -219,13 +219,6 @@ export class ShellScene implements OwnScene {
     this.room.seat(loader);
     this.lens.cut();
   }
-  /** Seen from slot 2 they are the first one. */
-  private mirrored(v: ShellView): ShellView {
-    if (!v.friends || !(this.seen.camera === 'solo' && this.seen.side === 1)) return v;
-    const back = <T>([a, b]: readonly [T, T]): [T, T] => [b, a];
-    return { ...v, seats: [...v.seats].reverse(), friends: { names: back(v.friends.names), wins: back(v.friends.wins) } };
-  }
-
   /** How many lamps burn before the one who looks, and before the other one. */
   get burning(): [number, number] { return this.lit ?? [0, 0]; }
 
@@ -236,8 +229,8 @@ export class ShellScene implements OwnScene {
   get wick(): Vector3 | null { return this.inHand?.wick ?? null; }
 
   update(view: unknown, passed: number): void {
-    const v = this.mirrored(view as ShellView);
-    this.seat(v.friends !== null);
+    const v = seenFrom(view as ShellView, this.seen);
+    this.seat(v.friends !== null, byOne(v, this.seen));
     const calm = reducedMotion();
     const dt = this.dt = this.passed(v, passed);
     this.heard.push(...this.under.hear(v, dt === 0 ? 0 : passed));
