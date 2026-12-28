@@ -115,7 +115,9 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
     val kinds = table.`do` == "kind"
     val stall = table.stall.takeIf { table.`do` == "stall" }
     val ask = table.ask.takeIf { table.`do` == "ask" }
-    val watching = move == null && !choosing && !kinds && stall == null && ask == null
+    val dare = table.dare.takeIf { table.`do` == "dare" }
+    val bargain = table.bargain.takeIf { table.`do` == "bargain" }
+    val watching = move == null && !choosing && !kinds && stall == null && ask == null && dare == null && bargain == null
     val say = when {
         leaving -> word("leaveAsk")
         state.screen == "paused" -> word("paused")
@@ -144,11 +146,11 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
             verticalArrangement = Arrangement.spacedBy(l.gap.dp),
         ) {
             val ink = if (move != null) OnCloth else Cream
-            if (stall == null && ask == null) Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (stall == null && ask == null && bargain == null) Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 table.lamps.forEachIndexed { i, (lit, of) -> Lamps(word(if (i == 0) "you" else "dalang"), lit, of, ink) }
             }
             // Not while the phone is moved about: a palm is all over the screen, and others may see it.
-            if (move == null && stall == null && ask == null) Seen(table, indonesian, ::word)
+            if (move == null && stall == null && ask == null && bargain == null) Seen(table, indonesian, ::word)
             when {
                 move != null -> {
                     val touch = byFinger(move, touchOnly, vm.canAim)
@@ -159,14 +161,17 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
                     val what = if (leaving || state.screen == "paused") say else tell("do_${move.job}${if (touch) "_touch" else ""}", emptyMap(), indonesian) ?: say
                     Moving(move, what, touch, left, vm.strip)
                 }
-                stall != null -> AtStall(stall, stallLayout(stall.own.size, wide, high), say, numbered(indonesian), ::choose)
+                stall != null -> AtStall(stall, stallLayout(stall.goods.size, stall.own.size, wide, high), say, numbered(indonesian), ::choose)
                 ask != null -> HomeOrOn(ask, say, numbered(indonesian), ::choose)
+                dare != null -> Dared(dare, ::word, ::choose)
+                bargain != null -> Offered(bargain, say, ::word, ::choose)
                 kinds -> LiveOrBlank(table.about, say, ::word, ::choose)
                 watching -> {
                     Fitted(say ?: word("watch"), MaterialTheme.typography.headlineMedium, Faint, Modifier.weight(1f).fillMaxWidth())
                     waits(table, indonesian)?.let { Fitted(it, MaterialTheme.typography.titleMedium, Cloth, Modifier.fillMaxWidth().height(48.dp)) }
                 }
-                else -> Choosing(table, things, l, say, ::word, ::choose)
+                // A dare and an echo stand in place of "your turn", which the things and the triggers say too.
+                else -> Choosing(table, things, l, if (leaving || state.screen == "paused" || table.say?.key != "yourTurn") say else stillGoes(table, indonesian) ?: say, ::word, ::choose)
             }
             if (move == null) Row(Modifier.fillMaxWidth().height(TableLayout.SWITCHES.dp), Arrangement.spacedBy(6.dp)) {
                 Small(word("touchOnly"), touchOnly, Modifier.weight(1f)) { vm.setTouchOnly(!touchOnly) }
@@ -202,7 +207,7 @@ private fun Seen(table: Table, indonesian: Boolean, word: (String) -> String) {
     Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         // Chili in the eyes: nothing is known any more.
         if (table.blind) Fitted("? ? ?", MaterialTheme.typography.titleLarge, Warn, Modifier.width(72.dp).fillMaxHeight(), Alignment.CenterStart)
-        else for (kind in shellRow(table.known)) Shell(kind, kind?.let { word("k_$it") }, Modifier.size(18.dp, TableLayout.LINE.dp))
+        else for (kind in shellRow(table.known)) Shell(kind, kind?.let { word("k_$it") }, Modifier.size(18.dp, TableLayout.LINE.dp), kind?.let { word("k_${shellLook(it).countsAs}").take(1) })
         Box(Modifier.weight(1f))
         table.lies?.trap?.let { Waiting(it, tell("underCloth", mapOf("i" to JsonPrimitive(it)), indonesian) ?: it, Wine) }
         if (table.lies?.doll == true) Waiting("doll", word("dollThere"), Raised)
@@ -234,11 +239,11 @@ private fun ColumnScope.LiveOrBlank(about: String?, say: String?, word: (String)
     Row(Modifier.fillMaxWidth().height(60.dp)) { Wide(word("putBack"), Raised, Cream) { choose("back") } }
 }
 
-internal fun shellColor(kind: String): Color = if (kind == "live") AtOther else AtSelf
+internal fun shellColor(kind: String): Color = shellLook(kind).body
 
-/** Red for a live one, blue for a blank, with the first letter of its [name] for those who see no difference; only its outline when it is not known. */
+/** Red for a live one, blue for a blank, and the others by their rings and tops too; with the [letter] of what it counts as, for those who see no difference; only its outline when it is not known. */
 @Composable
-internal fun Shell(kind: String?, name: String?, modifier: Modifier) {
+internal fun Shell(kind: String?, name: String?, modifier: Modifier, letter: String? = null) {
     Box(modifier.semantics { name?.let { contentDescription = it } }, Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val foot = size.height * 0.2f
@@ -248,10 +253,13 @@ internal fun Shell(kind: String?, name: String?, modifier: Modifier) {
                 drawRoundRect(Faint.copy(alpha = 0.6f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), r, Stroke(w))
                 return@Canvas
             }
-            drawRoundRect(shellColor(kind), size = Size(size.width, size.height - foot / 2), cornerRadius = r)
+            val look = shellLook(kind)
+            drawRoundRect(look.body, size = Size(size.width, size.height - foot / 2), cornerRadius = if (look.round) CornerRadius(size.width / 2) else r)
+            if (look.round) drawRect(look.body, Offset(0f, size.height * 0.5f), Size(size.width, size.height * 0.4f))
+            for (at in look.rings) drawRect(look.ring, Offset(0f, size.height * at), Size(size.width, size.height * 0.055f))
             drawRoundRect(Flame, Offset(0f, size.height - foot), Size(size.width, foot), CornerRadius(size.width * 0.08f))
         }
-        name?.let { Fitted(it.take(1), MaterialTheme.typography.labelLarge, Color.White, Modifier.matchParentSize().padding(bottom = 5.dp)) }
+        letter?.let { Fitted(it, MaterialTheme.typography.labelLarge, kind?.let { k -> shellLook(k).ink } ?: Color.White, Modifier.matchParentSize().padding(bottom = 5.dp)) }
     }
 }
 
@@ -276,6 +284,7 @@ private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: Stri
                 if (take) table.left?.let { Fitted("$it", MaterialTheme.typography.headlineMedium, Warn, Modifier.width(48.dp).fillMaxHeight()) } // it still runs
             }
             Fitted(word(open.no ?: "${open.kind}_"), MaterialTheme.typography.headlineSmall, Cream, Modifier.fillMaxWidth().weight(1f))
+            if (!take && open.no == null && breaks(table.dare, "use")) Costs(word("dareCosts"), 48)
             Row(Modifier.fillMaxWidth().height(60.dp), Arrangement.spacedBy(l.gap.dp)) {
                 Wide(word("cancel"), Raised, Cream) {
                     picked = null
@@ -296,13 +305,17 @@ private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: Stri
     val self = table.aims.lastOrNull()
     val triggers = @Composable {
         for (slot in table.aims) Trigger(
-            word(if (slot == self) "atMe" else "atHim"), if (slot == self) "${word("hold")}\n${word("goOn")}" else word("hold"),
+            word(if (slot == self) "atMe" else "atHim"), if (slot == self) "${word("hold")}\n${word("goOn")}" else if (breaks(table.dare, "other")) "${word("hold")}\n${word("dareCosts")}" else word("hold"),
             if (slot == self) AtSelf else AtOther, slot, Modifier.size(l.triggerWide.dp, l.triggerHigh.dp),
         ) { choose("at:$slot") }
     }
     val room = Modifier.fillMaxWidth().height(l.foot.dp)
     if (l.aside) Row(room, Arrangement.spacedBy(l.gap.dp)) { triggers() } else Column(room, Arrangement.spacedBy(l.gap.dp)) { triggers() }
 }
+
+/** What something costs, in red. */
+@Composable
+internal fun Costs(text: String, high: Int) = Fitted(text, MaterialTheme.typography.titleMedium, Color.White, Modifier.fillMaxWidth().height(high.dp).clip(RoundedCornerShape(12.dp)).background(Wine).padding(horizontal = 10.dp, vertical = 3.dp))
 
 @Composable
 private fun Thing(item: Item, name: String, named: Boolean, open: Boolean, modifier: Modifier, onClick: () -> Unit) {

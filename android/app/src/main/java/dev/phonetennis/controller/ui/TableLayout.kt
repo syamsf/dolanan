@@ -1,5 +1,7 @@
 package dev.phonetennis.controller.ui
 
+import androidx.compose.ui.graphics.Color
+import dev.phonetennis.controller.protocol.Dare
 import dev.phonetennis.controller.protocol.Known
 import dev.phonetennis.controller.protocol.Move
 import dev.phonetennis.controller.protocol.Table
@@ -50,11 +52,11 @@ fun tableLayout(count: Int, wide: Float, high: Float): TableLayout {
 
 /** The stall, in dp, from the top: points, what the seller says, what is for sale, one's own charms, what the picked one does with its button, other things and back to the table, the switches. */
 class StallLayout(
-    val edge: Float, val gap: Float, val say: Float, val goodWide: Float, val goodHigh: Float, val ownHigh: Float, val foot: Float,
+    val edge: Float, val gap: Float, val say: Float, val inARow: Int, val rows: Int, val goodWide: Float, val goodHigh: Float, val ownWide: Float, val ownHigh: Float, val foot: Float,
     /** Between the button that buys and the one that leaves. */
     val apart: Float,
 ) {
-    val high: Float get() = 2 * edge + POINTS + say + goodHigh + (if (ownHigh > 0) LABEL + ownHigh + 2 * gap else 0f) + foot + apart + BUTTON + TableLayout.SWITCHES + gap * 4
+    val high: Float get() = 2 * edge + POINTS + say + rows * goodHigh + (rows - 1) * gap + (if (ownHigh > 0) LABEL + ownHigh + 2 * gap else 0f) + foot + apart + BUTTON + TableLayout.SWITCHES + gap * 4
 
     companion object {
         const val POINTS = 40f
@@ -64,16 +66,20 @@ class StallLayout(
     }
 }
 
-fun stallLayout(own: Int, wide: Float, high: Float): StallLayout {
+/** Up to five wares lie in one row, more of them in two: then each is wide and low, its price beside its picture. */
+fun stallLayout(goods: Int, own: Int, wide: Float, high: Float): StallLayout {
     val small = high < 700
     val edge = if (small) 12f else 20f
     val gap = if (small) 6f else 10f
     val say = if (small) 40f else 64f
-    val good = if (small) 78f else 104f
-    val charm = if (own == 0) 0f else if (small) 54f else 72f
+    val rows = if (goods > 5) 2 else 1
+    val inARow = if (rows == 2) (goods + 1) / 2 else 5
+    val good = if (rows == 2) (if (small) 50f else 68f) else if (small) 78f else 104f
+    val charm = if (own == 0) 0f else if (small) 50f else 72f
     val apart = 2 * gap + 2 // the gaps of the column, and a little more
-    val rest = StallLayout(edge, gap, say, (wide - 2 * edge - 4 * gap) / 5, good, charm, 0f, apart)
-    return StallLayout(edge, gap, say, rest.goodWide, good, charm, high - rest.high, apart)
+    fun each(n: Int): Float = (wide - 2 * edge - (n - 1) * gap) / n
+    fun with(foot: Float) = StallLayout(edge, gap, say, inARow, rows, each(inARow), good, each(5), charm, foot, apart)
+    return with(high - with(0f).high)
 }
 
 /** The movement is made on the screen, and not with the phone. */
@@ -86,10 +92,44 @@ private val ACROSS = setOf("matches", "driver", "bag", "carbon", "chalk")
 /** The kinds of the shells from the chamber to the last one seen; null: not seen. */
 fun shellRow(known: List<Known>): List<String?> = (1..(known.maxOfOrNull { it.place } ?: 0)).map { at -> known.find { it.place == at }?.kind }
 
+/** Shells that are the player's own. */
+val SHELLS = setOf("salt", "honey", "echo")
+
+/** How a shell is drawn: [rings] of this colour at so much of its height, and whether its top is round. [countsAs]: live or blank. */
+data class ShellLook(val countsAs: String, val body: Color, val ink: Color, val rings: List<Float> = emptyList(), val ring: Color = Color.Unspecified, val round: Boolean = false)
+
+private val Red = Color(0xFFC9382B)
+private val Blue = Color(0xFF2F5FC4)
+private val Dark = Color(0xFF2A1238)
+private val BLANK = ShellLook("blank", Blue, Color.White)
+private val LOOKS = mapOf(
+    "live" to ShellLook("live", Red, Color.White, listOf(0.14f), Color(0xFFFFE08A)),
+    "blank" to BLANK,
+    "gold" to ShellLook("live", Color(0xFFFFC83A), Dark, listOf(0.1f, 0.66f), Red),
+    "salt" to ShellLook("live", Color(0xFFF4F2FF), Dark, listOf(0.06f, 0.7f), Blue),
+    "honey" to ShellLook("blank", Color(0xFFFFAB1A), Dark, round = true),
+    "echo" to ShellLook("blank", Color(0xFF8A3FE8), Color.White, listOf(0.04f, 0.13f, 0.68f), Color.White),
+)
+/** One that this app does not know yet looks like a blank. */
+fun shellLook(kind: String): ShellLook = LOOKS[kind] ?: BLANK
+
+/** Whether that would be backing out of the dare. [act]: other or self, a shot at them, or use. */
+fun breaks(dare: Dare?, act: String): Boolean = dare?.taken == true && when (dare.which) {
+    "self" -> act == "other"
+    "bare" -> act == "use"
+    else -> false
+}
+
+/** What still goes in this turn: a dare that was taken, and an echo. Null: nothing. */
+fun stillGoes(table: Table, indonesian: Boolean): String? = listOfNotNull(
+    table.dare?.takeIf { it.taken }?.let { tell("dareNow_${it.which}", emptyMap(), indonesian) },
+    if (table.echo) tell("echoOn", emptyMap(), indonesian) else null,
+).joinToString(" ").ifEmpty { null }
+
 /** What was just learnt, and by what. */
 data class Told(val job: String, val shell: Known)
 
-/** Notices which shell a card, a magnifier or a die told of, to show it large, once. */
+/** Notices which shell a card, a magnifier or a die told of, or a copy of one by carbon, to show it large, once. */
 class Eye {
     private var job: String? = null
     /** What is in the hand and has not told anything yet. */
@@ -104,12 +144,17 @@ class Eye {
         }
         job = now
         val by = asked ?: return null
-        val shell = table.known.firstOrNull { it !in before }
+        val new = table.known.filter { it !in before }
+        if (by == "carbon" && new.size > 1) { // that was oil: the row says it
+            asked = null
+            return null
+        }
+        val shell = new.firstOrNull()
         if (shell != null || table.`do` == "choose") asked = null // told, or put back
         return shell?.let { Told(by, it) }
     }
 
     private companion object {
-        val TELL = setOf("card", "magnifier", "dice")
+        val TELL = setOf("card", "magnifier", "dice", "carbon")
     }
 }

@@ -422,7 +422,7 @@ export const PHONE_KEYS: readonly Key[] = [
   'sawn_already', 'no_tied', 'no_freed', 'no_last', 'no_known', 'no_dark', 'no_steal',
   'no_wind', 'no_quiet', 'no_trap', 'no_doll', 'no_tube', 'no_oil', 'no_other', 'no_chili', 'no_chalk', 'no_copy', 'which', 'burnWhich', 'underCloth', 'dollThere', 'chiliYou', 'c_live', 'c_blank', 'no_points', 'no_hook', 'no_room',
   ...([...CHARMS, ...BLACK, 'salt', 'honey', 'echo'] as const).flatMap((k) => [k, `${k}_`] as const), 'no_pouch', 'gold', 'echoOn',
-  'dare', 'dare_self', 'dare_bare', 'dareCosts', 'dareOn', 'accept', 'refuse', 'bargain', 'bargain_', 'bargainYes', 'bargainNo', 'bargainSay', 'bargainDone', 'bargainLeft', 'lampGood', 'lampGood_', 'itemNext', 'yourCharms', 'pot',
+  'dare', 'dare_self', 'dare_bare', 'dareCosts', 'dareOn', 'dareNow_self', 'dareNow_bare', 'kept', 'accept', 'refuse', 'bargain', 'bargain_', 'bargainYes', 'bargainNo', 'bargainSay', 'bargainDone', 'bargainLeft', 'lampGood', 'lampGood_', 'itemNext', 'yourCharms', 'pot',
   'stallFirst', 'stallHi1', 'stallHi2', 'stallGift', 'bought1', 'bought2', 'bought3', 'freshened', 'soldBack', 'orderNote',
   'buy', 'takeIt', 'sell', 'toLeft', 'toRight', 'free', 'sold', 'fresh', 'leave', 'askHome', 'goHome', 'goOnNight', 'winNight', 'stallHint', 'endWin', 'endLose', 'endHome',
   'putBack', 'use', 'cancel', 'atHim', 'atMe', 'hold', 'goOn', 'dalang', 'you', 'touchOnly',

@@ -1,8 +1,10 @@
 package dev.phonetennis.controller.ui
 
 import java.io.File
+import dev.phonetennis.controller.protocol.Dare
 import dev.phonetennis.controller.protocol.Known
 import dev.phonetennis.controller.protocol.Move
+import dev.phonetennis.controller.protocol.Say
 import dev.phonetennis.controller.protocol.Table
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -37,12 +39,14 @@ class TableLayoutTest {
     }
 
     @Test fun `the stall is whole on the screen, with room for a finger on everything`() {
-        for ((w, h) in screens) for (goods in 2..5) for (own in 0..5) {
+        for ((w, h) in screens) for (goods in 2..6) for (own in 0..5) {
             val at = "$goods for sale and $own charms on $w x $h"
-            val l = stallLayout(own, w, h)
+            val l = stallLayout(goods, own, w, h)
+            assertTrue("$at: all of them are there", l.inARow * l.rows >= goods)
             assertTrue("$at: a good is ${l.goodWide} x ${l.goodHigh}", l.goodWide >= 48f && l.goodHigh >= 48f)
             if (own > 0) assertTrue("$at: a charm is ${l.ownHigh} high", l.ownHigh >= 48f)
-            assertTrue("$at: 5 beside each other", 5 * l.goodWide + 4 * l.gap + 2 * l.edge <= w + 0.01f)
+            assertTrue("$at: ${l.inARow} beside each other", l.inARow * l.goodWide + (l.inARow - 1) * l.gap + 2 * l.edge <= w + 0.01f)
+            assertTrue("$at: 5 charms beside each other", l.ownWide >= 48f && 5 * l.ownWide + 4 * l.gap + 2 * l.edge <= w + 0.01f)
             assertTrue("$at: ${l.high} high", l.high <= h + 0.01f)
             assertTrue("$at: room for what a thing does and its button: ${l.foot}", l.foot >= 140f)
             assertTrue("$at: Buy and Back to the table are apart", l.apart >= 12f)
@@ -53,8 +57,8 @@ class TableLayoutTest {
     private val words = Json.parseToJsonElement(File(System.getProperty("fixtures"), "table-words.json").readText()).jsonObject.keys
 
     @Test fun `every thing the laptop knows has an icon`() {
-        val kinds = words.filter { "${it}_" in words && it != "lampGood" }
-        assertEquals(21 + 15, kinds.size)
+        val kinds = words.filter { "${it}_" in words && it != "lampGood" && it != "bargain" && it !in SHELLS }
+        assertEquals(21 + 15 + 3, kinds.size)
         val icon = { kind: String -> ICONS[kind] ?: CHARM_ICONS[kind] }
         for (kind in kinds) assertTrue(kind, icon(kind) != null)
         assertEquals(kinds.size, kinds.map { icon(it) }.distinct().size)
@@ -83,6 +87,30 @@ class TableLayoutTest {
         assertEquals(listOf(null, "live", null, "blank"), shellRow(listOf(Known(4, "blank"), Known(2, "live"))))
     }
 
+    @Test fun `every shell is told by its shape, not only by its colour`() {
+        val all = listOf("live", "blank") + SHELLS + "gold"
+        assertEquals(6, all.map { shellLook(it) }.distinct().size)
+        assertEquals(6, all.map { shellLook(it).let { l -> l.rings to l.round } }.distinct().size)
+        assertEquals(listOf("live", "live", "live", "blank", "blank", "blank"), listOf("live", "gold", "salt", "blank", "honey", "echo").map { shellLook(it).countsAs })
+        assertEquals("one this app does not know", "blank", shellLook("pepper").countsAs)
+    }
+
+    @Test fun `what would break the dare`() {
+        val self = Dare("self", taken = true)
+        val bare = Dare("bare", taken = true)
+        assertEquals(listOf(true, false, false), listOf(breaks(self, "other"), breaks(self, "self"), breaks(self, "use")))
+        assertEquals(listOf(false, false, true), listOf(breaks(bare, "other"), breaks(bare, "self"), breaks(bare, "use")))
+        for (d in listOf(null, Dare("self"), Dare("dance", taken = true))) for (act in listOf("other", "self", "use")) assertTrue("$d $act", !breaks(d, act))
+    }
+
+    @Test fun `the line above the things says what still goes, a dare and an echo`() {
+        val t = table(null, what = "choose").copy(say = Say("yourTurn"))
+        assertNull(stillGoes(t, false))
+        assertEquals("Dare: no items", stillGoes(t.copy(dare = Dare("bare", taken = true)), false))
+        assertEquals("Tantangan: tembak diri sendiri dulu Peluru berikutnya berlaku dua kali.", stillGoes(t.copy(dare = Dare("self", taken = true), echo = true), true))
+        assertNull("it is only asked", stillGoes(t.copy(dare = Dare("bare")), false))
+    }
+
     private fun table(job: String?, vararg known: Known, what: String = if (job == null) "watch" else "move") =
         Table(what, emptyList(), emptyList(), emptyList(), job?.let { Move(it, 0.0, touch = false, back = true) }, known = known.toList())
 
@@ -103,6 +131,16 @@ class TableLayoutTest {
         val eye = Eye()
         assertNull(eye.sees(table("dice")))
         assertEquals(Told("dice", Known(3, "live")), eye.sees(table("dice", Known(3, "live"))))
+    }
+
+    @Test fun `what a copy by carbon told is shown too, but not all that a copied oil shows`() {
+        val eye = Eye()
+        assertNull(eye.sees(table("carbon")))
+        assertEquals(Told("carbon", Known(2, "gold")), eye.sees(table("carbon", Known(2, "gold"))))
+        assertNull(eye.sees(table(null)))
+        assertNull(eye.sees(table("carbon")))
+        assertNull(eye.sees(table("carbon", Known(1, "live"), Known(2, "blank"), Known(3, "blank"))))
+        assertNull(eye.sees(table("carbon", Known(1, "live"), Known(2, "blank"), Known(3, "blank"))))
     }
 
     @Test fun `nothing is shown of a card that was put back, nor of a shell that moves up a place`() {

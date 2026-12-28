@@ -178,17 +178,17 @@ data class Move(val job: String, val k: Double, val touch: Boolean, val back: Bo
 @Serializable
 data class Say(val key: String, val parts: Map<String, JsonPrimitive> = emptyMap())
 
-/** A shell this player has seen: its place from 1, the chamber, and live or blank. */
+/** A shell this player has seen: its place from 1, the chamber, and live, blank, gold, salt, honey or echo. */
 @Serializable
 data class Known(val place: Int, val kind: String)
 
-/** For sale: [kind] is charm, item or lamp, and [what] it is. [price] 0: a gift. [no]: the key of why it cannot be bought now. */
+/** For sale: [kind] is charm, item, shell or lamp, and [what] it is. [price] 0: a gift. [no]: the key of why it cannot be bought now. */
 @Serializable
 data class Good(val id: Int, val kind: String, val what: String, val price: Long, val sold: Boolean, val no: String? = null)
 
-/** A charm of one's own, and what it would bring. */
+/** A charm of one's own, and what it would bring. [kept]: it cannot be sold. */
 @Serializable
-data class Own(val what: String, val sell: Long)
+data class Own(val what: String, val sell: Long, val kept: Boolean = false)
 
 /** At the stall (points grow beyond what an Int holds in a very long run): one's [points], what is for sale, what other things cost ([fresh]), and one's own charms from left to right. */
 @Serializable
@@ -198,14 +198,22 @@ data class Stall(val points: Long, val fresh: Long, val goods: List<Good>, val o
 @Serializable
 data class Ask(val night: Int, val points: Long)
 
+/** What one is dared to, self or bare, and whether one has [taken] it. */
+@Serializable
+data class Dare(val which: String, val taken: Boolean = false)
+
+/** The black charm that is offered, for a lamp in every round. */
+@Serializable
+data class Bargain(val what: String)
+
 /** What waits for one: the kind of [trap] under one's own cloth, and a [doll]. */
 @Serializable
 data class Lies(val trap: String? = null, val doll: Boolean = false)
 
 /**
- * What the phone shows in a game at a table: [do] is choose, take, move, watch, stall, ask, kind (live or blank?) or thing (which of [others] goes?); the last two are asked [about] a thing. [clock]: seconds until the gun goes off at oneself. [lamps]: lit and all, of each player, one's own first. [aims]: the
+ * What the phone shows in a game at a table: [do] is choose, take, move, watch, stall, ask, dare, bargain, kind (live or blank?) or thing (which of [others] goes?); the last two are asked [about] a thing. [clock]: seconds until the gun goes off at oneself. [lamps]: lit and all, of each player, one's own first. [aims]: the
  * slots that may be shot at, oneself last. [others]: what a glove may take, and for how many more seconds, [left]. [full]: how many things one has, and may have.
- * [blind]: chili in the eyes: one knows nothing about the shells.
+ * [blind]: chili in the eyes: one knows nothing about the shells. [dare]: asked now, or taken and still to be kept. [echo]: the next shell that is fired counts twice.
  */
 @Serializable
 data class Table(
@@ -213,6 +221,7 @@ data class Table(
     val others: List<Item> = emptyList(), val left: Int? = null, val known: List<Known> = emptyList(), val full: List<Int>? = null,
     val clock: Int? = null, val stall: Stall? = null, val ask: Ask? = null,
     val about: String? = null, val lies: Lies? = null, val blind: Boolean = false,
+    val dare: Dare? = null, val bargain: Bargain? = null, val echo: Boolean = false,
 )
 
 // server/host -> phone

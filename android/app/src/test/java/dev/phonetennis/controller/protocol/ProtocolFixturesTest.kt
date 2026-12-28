@@ -147,13 +147,26 @@ class ProtocolFixturesTest {
     }
 
     @Test
+    fun aDareABargainAndAnEchoAreRead() {
+        val asked = state("state of a table, dare").table!!
+        assertEquals("dare" to Dare("self"), asked.`do` to asked.dare)
+        val taken = state("state of a table, dare taken, after an echo, gold and salt seen").table!!
+        assertEquals(Dare("bare", taken = true) to true, taken.dare to taken.echo)
+        assertEquals(listOf(Known(1, "gold"), Known(3, "salt")), taken.known)
+        assertEquals("bargain" to Bargain("gerhana"), state("state of a table, bargain").table!!.let { it.`do` to it.bargain })
+        assertNull(asked.bargain)
+        assertEquals(false, asked.echo)
+    }
+
+    @Test
     fun aStallAQuestionAndAClockAreRead() {
         val stall = state("state of a table, stall").table!!.stall!!
         assertEquals(43_000_000_000, stall.points) // more than an Int holds
         assertEquals(100L, stall.fresh)
         assertEquals(Good(3, "charm", "kendang", 250, sold = false), stall.goods[0])
         assertEquals("no_points", stall.goods[2].no)
-        assertEquals(listOf(Own("gong", 150), Own("cermin", 175)), stall.own)
+        assertEquals(listOf(Own("gong", 150), Own("cermin", 175), Own("sumur", 0, kept = true)), stall.own)
+        assertEquals(Good(8, "shell", "salt", 100, sold = false), stall.goods[4])
         assertEquals(Ask(2, 1800), state("state of a table, ask").table!!.ask)
         val clock = state("state of a table, clock").table!!
         assertEquals(7, clock.clock)

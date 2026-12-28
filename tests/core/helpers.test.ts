@@ -297,15 +297,15 @@ describe('an app too old to throw with', () => {
     expect(read(mayStart(lobby('c1', '1.8'), { two: true, sword: true }, null))).toEqual({ ok: true });
     expect(read(mayStart(lobby('kb-0'), { two: true, sword: true }, null))).toEqual({ ok: true });
   });
-  it('needs 1.13 for a run, and 1.11 is enough for the rest of that sport', () => {
+  it('needs 1.14 for a run, and 1.11 is enough for the rest of that sport', () => {
     const game = { table: {}, special: { title: 'Play', off: 'Three rounds', on: 'Last round only', more: 'Challenge', solo: true } } as never;
     const l = lobby('c1', '1.11');
     expect(mayStart(l, game, null)).toEqual({ ok: true });
     l.special = true;
     expect(mayStart(l, game, null)).toEqual({ ok: true });
     l.special = 'more';
-    expect(read(mayStart(l, game, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.13 or later) for this one' });
-    const m = lobby('c1', '1.13');
+    expect(read(mayStart(l, game, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.14 or later) for this one' });
+    const m = lobby('c1', '1.14');
     m.special = 'more';
     expect(mayStart(m, game, null)).toEqual({ ok: true });
   });

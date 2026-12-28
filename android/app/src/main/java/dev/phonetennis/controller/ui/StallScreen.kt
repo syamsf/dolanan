@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -36,12 +37,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.phonetennis.controller.protocol.Ask
+import dev.phonetennis.controller.protocol.Bargain
+import dev.phonetennis.controller.protocol.Dare
 import dev.phonetennis.controller.protocol.Good
 import dev.phonetennis.controller.protocol.Stall
 import kotlinx.serialization.json.JsonPrimitive
 
 /** The leather a charm is cut from. */
 private val Leather = Color(0xFFA8362A)
+/** Those that nobody sells, and what is drawn on them. */
+private val Black = Color(0xFF120B1C)
+private val Violet = Color(0xFFC58BFF)
+private val BLACK = setOf("gerhana", "sumur", "lintah")
 
 /** Drawn on a square of 100: the same as on the laptop (src/games/shell/render/charms.ts). */
 internal val CHARM_ICONS = mapOf(
@@ -59,6 +66,9 @@ internal val CHARM_ICONS = mapOf(
     "payung" to "M12 50q38-62 76 0zM50 14v64q0 10 10 8M32 50q18-30 36 0",
     "korek" to "M46 86V44h8v42zM50 12q16 18 0 32-16-14 0-32",
     "sisa" to "M28 16h44l-7 68H35zM33 66q8-6 17 0t16 0M58 56l14-48",
+    "gerhana" to "M50 18a32 32 0 1 1-.1 0M60 24a26 26 0 1 0 0 52M50 4v6M50 90v6M4 50h6M90 50h6",
+    "sumur" to "M26 46h48v38H26zM20 46h60M30 46V20M70 46V20M22 20h56M50 20v18M44 38h12v8M26 60h48M26 72h48M42 46v14M58 60v12",
+    "lintah" to "M24 76q-10-20 8-26t24-14 24-16M32 84q-2-16 12-20t26-16 14-26M72 16l12-4 6 10M36 62l8 8M48 52l8 8M60 40l8 8",
     "cermin" to "M50 10a23 25 0 1 1-.1 0M50 60v28M42 88h16M40 34l12-12M42 46l20-20",
 )
 private const val LAMP = "M5 15h14q-1 5-7 5t-7-5M12 15v-2M12 12q-4-3 0-9 4 6 0 9"
@@ -81,16 +91,16 @@ internal fun ColumnScope.AtStall(stall: Stall, l: StallLayout, say: String?, wor
         Fitted(word("number", stall.points), MaterialTheme.typography.headlineLarge, Cloth, Modifier.weight(2f).fillMaxHeight(), Alignment.CenterEnd)
     }
     Fitted(say ?: "", MaterialTheme.typography.titleLarge, Cloth, Modifier.fillMaxWidth().height(l.say.dp))
-    Row(Modifier.fillMaxWidth().height(l.goodHigh.dp), Arrangement.spacedBy(l.gap.dp, Alignment.CenterHorizontally)) {
-        for (g in stall.goods) {
+    for (row in stall.goods.chunked(l.inARow)) Row(Modifier.fillMaxWidth().height(l.goodHigh.dp), Arrangement.spacedBy(l.gap.dp, Alignment.CenterHorizontally)) {
+        for (g in row) {
             val name = nameOf(g)
             val price = if (g.sold) word("sold", null) else if (g.price == 0L) word("free", null) else word("number", g.price)
-            Ware(iconOf(g), word(name, null), price, picked == "good:${g.id}", g.sold || g.no != null, g.kind == "charm", Modifier.width(l.goodWide.dp).fillMaxHeight()) { pick("good:${g.id}") }
+            Ware(iconOf(g), word(name, null), price, picked == "good:${g.id}", g.sold || g.no != null, if (g.kind == "charm") Leather else Raised, l.rows > 1, Modifier.width(l.goodWide.dp).fillMaxHeight()) { pick("good:${g.id}") }
         }
     }
     if (stall.own.isNotEmpty()) Fitted(word("yourCharms", null), MaterialTheme.typography.titleSmall, Faint, Modifier.fillMaxWidth().height(StallLayout.LABEL.dp))
     if (stall.own.isNotEmpty()) Row(Modifier.fillMaxWidth().height(l.ownHigh.dp), Arrangement.spacedBy(l.gap.dp, Alignment.CenterHorizontally)) {
-        stall.own.forEachIndexed { i, own -> Ware(iconOf(own.what), "${word("yourCharms", null)}: ${word(own.what, null)}", null, picked == "own:$i", false, true, Modifier.width(l.goodWide.dp).fillMaxHeight()) { pick("own:$i") } }
+        stall.own.forEachIndexed { i, own -> Ware(iconOf(own.what), "${word("yourCharms", null)}: ${word(own.what, null)}", null, picked == "own:$i", false, if (own.what in BLACK) Black else Leather, false, Modifier.width(l.ownWide.dp).fillMaxHeight()) { pick("own:$i") } }
     }
     val good = stall.goods.find { "good:${it.id}" == picked }
     val at = picked?.takeIf { it.startsWith("own:") }?.drop(4)?.toIntOrNull()
@@ -108,7 +118,8 @@ internal fun ColumnScope.AtStall(stall: Stall, l: StallLayout, say: String?, wor
                 Buttons {
                     Big("\u2190", if (at > 0) Raised else Deep, Cream, word("toLeft", null), 0.6f) { if (at > 0) { choose("left"); picked = "own:${at - 1}" } }
                     Big("\u2192", if (at < stall.own.size - 1) Raised else Deep, Cream, word("toRight", null), 0.6f) { if (at < stall.own.size - 1) { choose("right"); picked = "own:${at + 1}" } }
-                    Big(word("sell", own.sell), Leather, Color.White) { choose("sell"); picked = null }
+                    if (own.kept) Fitted(word("kept", null), MaterialTheme.typography.titleMedium, Faint, Modifier.weight(1f).fillMaxHeight())
+                    else Big(word("sell", own.sell), Leather, Color.White) { choose("sell"); picked = null }
                 }
             }
             else -> Fitted(word(if (stall.own.size > 1) "orderNote" else "stallHint", null), MaterialTheme.typography.titleMedium, Faint, Modifier.fillMaxWidth().weight(1f))
@@ -131,6 +142,35 @@ internal fun ColumnScope.HomeOrOn(ask: Ask, say: String?, word: Words, choose: (
     Row(Modifier.fillMaxWidth().height(104.dp)) { Big(word("goOnNight", null), Leather, Color.White) { choose("on") } }
 }
 
+/** He dares one: what it is, what it brings and costs, and yes or no, both as large as can be. */
+@Composable
+internal fun ColumnScope.Dared(dare: Dare, word: (String) -> String, choose: (String) -> Unit) {
+    Fitted(word("dare"), MaterialTheme.typography.displaySmall, Cloth, Modifier.fillMaxWidth().height(56.dp))
+    Fitted(word("dare_${dare.which}"), MaterialTheme.typography.headlineSmall, Cream, Modifier.fillMaxWidth().weight(1f))
+    Row(Modifier.fillMaxWidth().height(96.dp)) { Big(word("accept"), Leather, Color.White) { choose("yes") } }
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.fillMaxWidth().height(96.dp)) { Big(word("refuse"), Raised, Cream) { choose("no") } }
+}
+
+/** He holds out a black charm: what it does, what it costs, and yes or no. */
+@Composable
+internal fun ColumnScope.Offered(bargain: Bargain, say: String?, word: (String) -> String, choose: (String) -> Unit) {
+    val path = remember(bargain.what) { PathParser().parsePathString(iconOf(bargain.what).path).toPath() }
+    Fitted(word("bargain"), MaterialTheme.typography.headlineMedium, Cloth, Modifier.fillMaxWidth().height(36.dp))
+    Fitted(say ?: "", MaterialTheme.typography.titleMedium, Faint, Modifier.fillMaxWidth().height(44.dp))
+    Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Canvas(Modifier.size(92.dp, 112.dp).clip(RoundedCornerShape(10.dp)).background(Black).padding(12.dp)) {
+            val k = size.width / iconOf(bargain.what).square
+            scale(k, k, Offset(0f, 0f)) { drawPath(path, Violet, style = Stroke(6f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        }
+        Column(Modifier.weight(1f)) { Told(word(bargain.what), word("${bargain.what}_")) }
+    }
+    Costs(word("bargain_"), 76)
+    Row(Modifier.fillMaxWidth().height(80.dp)) { Big(word("bargainYes"), Leather, Color.White) { choose("yes") } }
+    Spacer(Modifier.height(4.dp))
+    Row(Modifier.fillMaxWidth().height(80.dp)) { Big(word("bargainNo"), Raised, Cream) { choose("no") } }
+}
+
 private fun nameOf(g: Good): String = if (g.kind == "lamp") "lampGood" else g.what
 /** Why it cannot be had, if it cannot. */
 private fun why(g: Good, stall: Stall, word: Words): String? = when {
@@ -138,25 +178,32 @@ private fun why(g: Good, stall: Stall, word: Words): String? = when {
     g.no == null -> null
     else -> word(g.no, g.price - stall.points)
 }
-private class Icon(val path: String, val square: Float)
+/** [shell]: that one is drawn as what it is. */
+private class Icon(val path: String, val square: Float, val shell: String? = null)
 private fun iconOf(what: String): Icon = CHARM_ICONS[what]?.let { Icon(it, 100f) } ?: Icon(ICONS[what] ?: UNKNOWN, 24f)
-private fun iconOf(g: Good): Icon = if (g.kind == "lamp") Icon(LAMP, 24f) else iconOf(g.what)
+private fun iconOf(g: Good): Icon = if (g.kind == "lamp") Icon(LAMP, 24f) else if (g.kind == "shell") Icon(UNKNOWN, 24f, g.what) else iconOf(g.what)
 
 @Composable
-private fun Ware(icon: Icon, name: String, price: String?, open: Boolean, faded: Boolean, charm: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Ware(icon: Icon, name: String, price: String?, open: Boolean, faded: Boolean, back: Color, low: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val path = remember(icon.path) { PathParser().parsePathString(icon.path).toPath() }
     val strong = if (faded && !open) 0.45f else 1f
-    Column(
-        modifier.clip(RoundedCornerShape(12.dp)).background((if (open) Cloth else if (charm) Leather else Raised).copy(alpha = if (faded && !open) 0.6f else 1f)).clickable(onClick = onClick)
-            .semantics { contentDescription = name }.padding(4.dp),
-        Arrangement.Center, Alignment.CenterHorizontally,
-    ) {
-        val ink = (if (open) OnCloth else Cloth).copy(alpha = strong)
-        Canvas(Modifier.size(38.dp)) {
+    val box = modifier.clip(RoundedCornerShape(12.dp)).background((if (open) Cloth else back).copy(alpha = if (faded && !open) 0.6f else 1f)).clickable(onClick = onClick)
+        .semantics { contentDescription = name }.padding(4.dp)
+    val picture = @Composable {
+        val ink = (if (open) OnCloth else if (back == Black) Violet else Cloth).copy(alpha = strong)
+        if (icon.shell != null) Shell(icon.shell, null, Modifier.size(38.dp).padding(horizontal = 9.dp).alpha(strong))
+        else Canvas(Modifier.size(38.dp)) {
             val k = size.width / icon.square
             scale(k, k, Offset.Zero) { drawPath(path, ink, style = Stroke(1.8f * icon.square / 24f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
         }
-        price?.let { Fitted(it, MaterialTheme.typography.titleMedium, (if (open) OnCloth else Cream).copy(alpha = strong), Modifier.weight(1f).fillMaxWidth()) }
+    }
+    val cost = (if (open) OnCloth else Cream).copy(alpha = strong)
+    if (low) Row(box, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        picture()
+        price?.let { Fitted(it, MaterialTheme.typography.titleMedium, cost, Modifier.weight(1f).fillMaxHeight()) }
+    } else Column(box, Arrangement.Center, Alignment.CenterHorizontally) {
+        picture()
+        price?.let { Fitted(it, MaterialTheme.typography.titleMedium, cost, Modifier.weight(1f).fillMaxWidth()) }
     }
 }
 

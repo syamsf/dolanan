@@ -363,7 +363,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-dares .shell-call { inset: 56% 0 auto; font-size: calc(5 * var(--u)); }
 .shell-dares .shell-options { inset: 69% 0 auto; }
 .shell-dares .shell-below { max-width: 25vw; }
-.shell-bargains .shell-call { inset: 13% 0 auto; }
+.shell-bargains .shell-call { inset: 14.5% 0 auto; }
 .shell-bargains .shell-first { top: 27%; }
 .shell-options span { padding: 0.6em 1.2em 0.75em; border-radius: 0.6em; background: rgba(18, 13, 46, 0.88); font-size: calc(2.6 * var(--u)); font-weight: 900; }
 .shell-options .on { background: var(--cloth); color: #2a1238; }
