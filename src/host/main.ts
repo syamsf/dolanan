@@ -1,5 +1,5 @@
 import { loadFont } from './font.ts';
-import { SPECIAL } from '../shared/matchData.ts';
+import { CHALLENGE, SPECIAL } from '../shared/matchData.ts';
 import type { HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { untilFetched } from '../core/fetching.ts';
@@ -29,6 +29,7 @@ import { near } from '../core/reach.ts';
 import { SwingSense } from '../core/steer.ts';
 import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
+import { ActRecorder } from '../core/actRecorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { MatchSession, type PhoneState } from '../core/session.ts';
 import { StrikeRecorder } from '../core/strikeRecorder.ts';
@@ -71,7 +72,7 @@ let screen: ScreenName = 'title';
 let session = attract(game);
 let live = false;
 /** The record of the match a player is in, or of the last one until the next begins. */
-let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder | StrikeRecorder; saver: MatchSaver } | null = null;
+let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder | StrikeRecorder | ActRecorder; saver: MatchSaver } | null = null;
 /** Each match's saver, by match: one can still be saving when the next match begins. */
 const savers = new Map<string, MatchSaver>();
 const throws = new ThrowLog('throws');
@@ -289,7 +290,7 @@ function startMatch(): void {
   blades.begin(swords, performance.now());
   senses.clear();
   for (const id of swords) atTable.forget(id);
-  record = game.table ? null : startRecord(cfg);
+  record = startRecord(cfg);
   play(new MatchSession(game, { ...cfg, ...(record?.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   beginMatch();
 }
@@ -309,10 +310,10 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
   const apart = { ...(cfg.gentle ? { gentle: true } : {}), ...(cfg.special ? { special: true } : {}) };
   const rules = Object.keys(apart).length > 0 ? { ...(game.tuning?.(difficulty, cfg.special) as object), ...apart } : game.tuning?.(difficulty) ?? null;
   const match: RecordedMatch = {
-    game: game.id, mode: `${game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode}${cfg.special ? SPECIAL : ''}`, length, difficulty, seed, rules,
+    game: game.id, mode: `${game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode}${cfg.special ? SPECIAL : cfg.challenge ? CHALLENGE : ''}`, length, difficulty, seed, rules,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
-  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new StrikeRecorder(match) : new MatchRecorder(match);
+  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new StrikeRecorder(match) : game.table ? new ActRecorder(match) : new MatchRecorder(match);
   const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };
@@ -794,7 +795,14 @@ function onEvents(events: GameEvent[]): void {
       case 'strike':
         strikeSeen(e.strike);
         break;
-      case 'point':
+      case 'act':
+        if (record?.recorder instanceof ActRecorder) record.recorder.acted(e.act);
+        break;
+      case 'run':
+        if (record?.recorder instanceof ActRecorder) record.recorder.ran(e.run);
+        record?.saver.save();
+        break;
+      case 'point': case 'round':
         saveStrikes();
         break;
       case 'match':
@@ -822,9 +830,9 @@ function strikeSeen(s: StrikeFacts): void {
   }
 }
 
-/** The strikes of the round that is over. */
+/** The strikes, or the shots and things, of the round that is over. */
 function saveStrikes(): void {
-  if (record?.recorder instanceof StrikeRecorder) for (const r of record.recorder.take()) record.saver.save(r);
+  if (record?.recorder instanceof StrikeRecorder || record?.recorder instanceof ActRecorder) for (const r of record.recorder.take()) record.saver.save(r);
 }
 
 /** Whose sword the fight waits for, and what for. */

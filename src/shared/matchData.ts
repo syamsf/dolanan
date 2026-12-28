@@ -11,6 +11,8 @@ export type Row<C extends Columns> = { -readonly [K in keyof C]: Value<C[K]> };
 
 /** After the mode of a match played the sport's other way (Game.special), so that reports keep it apart. */
 export const SPECIAL = '-special';
+/** ... and of one played its third way, a run. */
+export const CHALLENGE = '-challenge';
 
 export const MATCH = {
   /** finished, or cut off (the page was closed) */
@@ -107,17 +109,35 @@ export const STRIKE = {
   full_sword: 'bool?', timely: 'bool?',
 } as const satisfies Columns;
 
-export type MatchHead = Row<typeof MATCH> & { players: Row<typeof PLAYER>[] };
+/** One row per shot and per thing used at a table, in the order in which they happened; only once a round is over does it leave the page. */
+export const ACT = {
+  no: 'int', slot: 'int', by_ai: 'bool', /** from 1 */ round: 'int', load: 'int', /** match time, s */ at_s: 'num', /** of a run, from 1 */ night: 'int?',
+  /** shot, or the thing; mirrored, leech and burst: what a trap or a charm did for `slot` */ what: 'word', /** the slot it was for */ target: 'int?',
+  // of a shot: what it was, and what was special about it; the chance that it would go well, by all that player could know; and whether they had seen the shell
+  live: 'bool?', sort: 'word?', good_pct: 'num?', seen: 'bool?',
+  /** lamps, of the target or, without one, of whoever did it */ lost: 'int', lit: 'int', /** shells in the gun before it */ left_in: 'int', points: 'int?',
+  /** phone, touch, keys, alone (by itself) or doll; carbon: with a copy */ how: 'word', /** from picking it up to the end of the movement */ took_s: 'num?',
+} as const satisfies Columns;
+
+/** One row per player of a run, or of a match among friends with a stall: how it stands, written again after each round. */
+export const RUN = {
+  slot: 'int', /** nights won */ nights: 'int?', /** there now, or when it was lost */ points: 'int', /** taken home, lost, or null: not over */ kept: 'bool?',
+  charms: 'json', masks: 'json?', /** by shots */ earned: 'int', spent: 'int', bought: 'json',
+} as const satisfies Columns;
+
+export type MatchHead = Row<typeof MATCH> & { players: Row<typeof PLAYER>[]; runs?: Row<typeof RUN>[] };
 export type PointRow = Row<typeof POINT>;
 export type ShotRow = Row<typeof SHOT>;
 export type ThrowRow = Row<typeof THROW>;
 export type ArrowRow = Row<typeof ARROW>;
 export type StrikeRow = Row<typeof STRIKE>;
+export type ActRow = Row<typeof ACT>;
+export type RunRow = Row<typeof RUN>;
 export interface PointRecord { point: PointRow; shots: ShotRow[] }
-/** What a match is stored by: by the point, the throw, the arrow or a round's strikes, of which there is at least one. */
-export type MatchRecord = PointRecord | { throw: ThrowRow } | { arrow: ArrowRow } | { strikes: StrikeRow[] };
+/** What a match is stored by: by the point, the throw, the arrow, a round's strikes or a round's shots and things, of which there is at least one. */
+export type MatchRecord = PointRecord | { throw: ThrowRow } | { arrow: ArrowRow } | { strikes: StrikeRow[] } | { acts: ActRow[] };
 /** Its number in the match, from 1, or that of the first one in it; null for none. */
-export const recordNo = (r: MatchRecord | undefined): number | null => (r === undefined ? null : ('throw' in r ? r.throw : 'arrow' in r ? r.arrow : 'strikes' in r ? r.strikes[0]! : r.point).no);
+export const recordNo = (r: MatchRecord | undefined): number | null => (r === undefined ? null : ('throw' in r ? r.throw : 'arrow' in r ? r.arrow : 'strikes' in r ? r.strikes[0]! : 'acts' in r ? r.acts[0]! : r.point).no);
 
 /** `id` is made by the host, `age` is how long ago the match began, s. Sending the same record again is harmless. */
 export interface SaveMatch { id: string; age: number; head: MatchHead; record?: MatchRecord }
@@ -170,7 +190,9 @@ export function parseSaveMatch(m: Record<string, unknown>): SaveMatch | null {
   const head = row(MATCH, m.head);
   const players = rows(PLAYER, m.head.players, 4);
   if (!head || !players) return null;
-  const full = { ...head, players };
+  const runs = m.head.runs === undefined ? undefined : rows(RUN, m.head.runs, 4);
+  if (runs === null) return null;
+  const full = { ...head, players, ...(runs ? { runs } : {}) };
   if (m.record === undefined) return { id: m.id, age, head: full };
   if (!isObj(m.record)) return null;
   const numbered = (r: { no: number } | null): boolean => r !== null && r.no >= 1 && r.no <= LIMITS.points;
@@ -185,6 +207,10 @@ export function parseSaveMatch(m: Record<string, unknown>): SaveMatch | null {
   if (m.record.strikes !== undefined) {
     const strikes = rows(STRIKE, m.record.strikes, LIMITS.strikes);
     return strikes && strikes.length > 0 && strikes.every((s) => s.no >= 1 && s.no <= LIMITS.allStrikes) ? { id: m.id, age, head: full, record: { strikes } } : null;
+  }
+  if (m.record.acts !== undefined) {
+    const acts = rows(ACT, m.record.acts, LIMITS.strikes);
+    return acts && acts.length > 0 && acts.every((s) => s.no >= 1 && s.no <= LIMITS.allStrikes) ? { id: m.id, age, head: full, record: { acts } } : null;
   }
   const point = row(POINT, m.record.point);
   const shots = rows(SHOT, m.record.shots, LIMITS.shots);

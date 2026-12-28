@@ -180,7 +180,7 @@ export class MatchSession {
         type: 'state', screen: 'results', slot: mine, team, score: this.phoneScore(mine),
         prompt: null, banner: this.title(),
         debug: false,
-        ...(alone && !this.game.table ? { ask: true } : {}), // a table keeps no match that the answer could be put to
+        ...(alone ? { ask: true } : {}),
         ...(this.game.table && farewell ? { table: { do: 'watch' as const, lamps: [], items: [], aims: [], say: farewell } } : {}),
       };
     }

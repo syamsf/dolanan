@@ -307,6 +307,10 @@ describe('a game at a table', () => {
     run(s, 0, 14);
     expect(s.phoneState(0).table).toMatchObject({ do: 'choose', aims: [2, 0] });
   });
+  it('asks how it felt after a match against the computer, beside what the table says', () => {
+    const s = new MatchSession({ ...shellRules, createMatch: (c) => { const m = shellRules.createMatch(c); return { ...m, get view() { return { ...m.view, winner: 1 as const }; }, step: () => [], input: () => {}, setPaused: () => {}, setController: () => {} }; } }, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 3 }, { 0: 'Ann' });
+    expect(s.phoneState(0)).toMatchObject({ screen: 'results', ask: true });
+  });
   it('shows nothing of it while it waits for someone, nor once the computer plays for them', () => {
     const s = sit();
     s.left(0);

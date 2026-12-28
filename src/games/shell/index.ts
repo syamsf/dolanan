@@ -2,6 +2,7 @@ import type { Game, GameRules } from '../../core/game.ts';
 import type { SceneBlend } from '../../core/online/blend.ts';
 import { loadPeople } from '../../core/render/person/people.ts';
 import { createShellBoard } from './board.ts';
+import { LEVELS } from './dealer.ts';
 import { heard, hears } from './first.ts';
 import { blendShell } from './blend.ts';
 import { TableHand } from './hands.ts';
@@ -35,6 +36,7 @@ export const shellRules: GameRules = {
       'Setelah menembak, tarik sekali ke belakang lalu dorong lagi ke depan: selongsongnya terlempar keluar.',
     ],
   },
+  tuning: (d) => ({ ai: LEVELS[d] }),
   words: WORDS,
   createMatch: (c) => new ShellMatch(c, { story: heard() ? 'heard' : 'all', heard: hears }),
   blend: blendShell as SceneBlend,

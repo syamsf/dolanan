@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS, parseSaveMatch, recordNo } from '../../src/shared/matchData.ts';
 import { parseHostMsg } from '../../src/shared/protocol.ts';
-import { head, record, save, shot, strike, thrown } from './matchData.ts';
+import { act, head, record, runRow, save, shot, strike, thrown } from './matchData.ts';
 
 const parse = (m: object): unknown => parseSaveMatch(JSON.parse(JSON.stringify(m)) as Record<string, unknown>);
 
@@ -32,6 +32,15 @@ describe('parseSaveMatch', () => {
     for (const bad of [{ no: 0 }, { no: LIMITS.points + 1 }, { points: 1.5 }, { kite: 'no' }, { yaw_deg: null }]) {
       expect(parse({ ...m, record: { arrow: { ...shot(), ...bad } } }), JSON.stringify(bad)).toBeNull();
     }
+  });
+
+  it('takes the shots and things of a round at a table, and what became of a run', () => {
+    const m = { id: save().id, age: 20, head: { ...head(), runs: [runRow(), runRow({ slot: 2, nights: null, kept: null, masks: null })] }, record: { acts: [act(7), act(8, { what: 'tea', target: null, live: null })] } };
+    expect(parse(m)).toEqual(m);
+    expect(recordNo(m.record)).toBe(7);
+    for (const acts of [[], [act(0)], [act(LIMITS.allStrikes + 1)], [act(1), { ...act(2), what: 'a b' }], [act(1), { ...act(2), lost: null }], Array.from({ length: LIMITS.strikes + 1 }, (_, i) => act(i + 1))]) expect(parse({ ...m, record: { acts } })).toBeNull();
+    for (const runs of [{}, [{ ...runRow(), points: 'many' }], Array.from({ length: 5 }, () => runRow())]) expect(parse({ ...m, head: { ...m.head, runs } })).toBeNull();
+    expect(parse({ ...m, head: head() }), 'none is fine').toEqual({ ...m, head: head() });
   });
 
   it('takes the strikes of a round in place of a point, all of them or none', () => {

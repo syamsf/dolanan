@@ -224,6 +224,14 @@ export interface StrikeFacts {
   came: 'hit' | 'counter' | 'glance' | 'blocked' | 'clash'; push: number; edge: number; wild: boolean; full: boolean; timely: boolean; ageSec: number;
 }
 
+/** A shot at a table, or a thing that was used, and what came of it: for the record only, for it says what somebody knew. Columns ACT in src/shared/matchData.ts. */
+export interface ActFacts {
+  slot: number; ai: boolean; round: number; load: number; night: number | null; what: string; target: number | null; live: boolean | null; sort: string | null;
+  good: number | null; seen: boolean | null; lost: number; lit: number; left: number; points: number | null; how: 'phone' | 'touch' | 'keys' | 'alone' | 'doll' | 'carbon'; took: number | null;
+}
+/** How somebody's run stands. Columns RUN there. */
+export interface RunFacts { slot: number; nights: number | null; points: number; kept: boolean | null; charms: readonly string[]; masks: readonly string[] | null; earned: number; spent: number; bought: readonly string[] }
+
 export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
@@ -238,6 +246,10 @@ export type GameEvent =
   | { type: 'arrow'; arrow: ArrowFacts }
   /** The same in a sport with a sword. */
   | { type: 'strike'; strike: StrikeFacts }
+  /** The same at a table; `round`: one is over, and what was told of it may be stored. */
+  | { type: 'act'; act: ActFacts }
+  | { type: 'run'; run: RunFacts }
+  | { type: 'round' }
   /** What a player feels in their phone, apart from hits. */
   | { type: 'buzz'; slot: number; kind: BallKind | SwordKind | TableKind; quality?: 'perfect' | 'good' | 'weak' }
   | { type: 'fx'; name: string; pos?: Vec3; data?: unknown };

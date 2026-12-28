@@ -8,7 +8,7 @@ import { openTestDb } from './testDb.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import { play } from '../games/play.ts';
-import { MATCH_ID, head, record, save, shot, strike, thrown } from '../shared/matchData.ts';
+import { MATCH_ID, act, head, record, runRow, save, shot, strike, thrown } from '../shared/matchData.ts';
 import { PLAIN, playArchery, seedOf } from '../games/archery/play.ts';
 import { playBowling } from '../games/bowling/play.ts';
 import { RIVALS } from '../../src/games/sword/challenge.ts';
@@ -59,7 +59,7 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     await store.ready();
     const db = (await pool.query<{ db: string }>('SELECT current_database() AS db')).rows[0]!.db;
     expect(db).toBe('game_test'); // never wipe the real game database
-    await pool.query('TRUNCATE players, aim_profiles, calibration_runs, matches, match_players, points, shots, throws, arrows, strikes RESTART IDENTITY CASCADE');
+    await pool.query('TRUNCATE players, aim_profiles, calibration_runs, matches, match_players, points, shots, throws, arrows, strikes, shells, shell_runs RESTART IDENTITY CASCADE');
   });
 
   it('keeps a player\u2019s aim per game, replaces it, and drops it', async () => {
@@ -361,6 +361,30 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect(await all('SELECT 1 FROM points UNION ALL SELECT 1 FROM arrows')).toEqual([]);
     expect(await forgetPhone(pool, 'c1')).toMatchObject({ matches: 1 });
     expect(await all('SELECT 1 FROM strikes')).toEqual([]);
+  });
+
+  it('stores shots and things a round at a time, and what became of a run, each once, and lets them go with their match', async () => {
+    const h = head({ game: 'shell', mode: 'solo-challenge' });
+    const seen = new Map([['c1', { name: 'Sam' }]]);
+    const one = [act(1), act(2, { what: 'tea', target: null, live: null, good_pct: null, seen: null, lost: 0, points: null, how: 'touch', took_s: 3.2 })];
+    const two = [act(3, { round: 3, slot: 2, by_ai: true, target: 0, sort: 'gold', lost: 2, night: 1, points: 150 })];
+    await store.saveMatch({ id: id(1), age: 20, head: { ...h, runs: [runRow({ kept: null, nights: 0 })] }, record: { acts: one } }, seen, null);
+    await store.saveMatch({ id: id(1), age: 21, head: { ...h, runs: [runRow({ kept: null, nights: 1 })] }, record: { acts: one } }, seen, null);
+    await store.saveMatch({ id: id(1), age: 22, head: { ...h, runs: [runRow()] }, record: { acts: two } }, seen, null);
+    expect(await all('SELECT * FROM shells ORDER BY no')).toEqual([...one, ...two].map((r) => ({ match_id: id(1), ...r })));
+    expect(await all('SELECT * FROM shell_runs')).toEqual([{ match_id: id(1), ...runRow() }]);
+    expect(await forgetPhone(pool, 'c1')).toMatchObject({ matches: 1 });
+    expect(await all('SELECT match_id FROM shells UNION ALL SELECT match_id FROM shell_runs')).toEqual([]);
+  });
+
+  it('takes a database from before Last Shell was stored along, and leaves it fit for the game from before', async () => {
+    await pool.query('DROP TABLE shells, shell_runs');
+    const store = pgStore(pool);
+    await store.ready();
+    await store.saveMatch(save({ record: { acts: [act()] } }), new Map(), null);
+    expect(await all('SELECT count(*)::int AS n FROM shells')).toEqual([{ n: 1 }]);
+    await pool.query('DROP VIEW player_shots; DROP VIEW player_matches');
+    await pgStore(pool).ready();
   });
 
   it('takes a database from before the sword along, and leaves it fit for the game from before', async () => {
