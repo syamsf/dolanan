@@ -8,10 +8,17 @@ import { reducedMotion } from '../../core/motion.ts';
 import { el, langButton } from '../../core/ui.ts';
 import { FirstTimes, type Kept } from './first.ts';
 import type { ShellView } from './match.ts';
+import type { OwnDoes } from './visit.ts';
 import type { Told } from './rules.ts';
 import { countAt } from './score.ts';
 import { FLIES } from './sound.ts';
 import { WORDS, type Key } from './words.ts';
+
+/** From so many seconds on it gets late. */
+const LATE = 5;
+/** Numbers with more digits than this are drawn smaller, together. */
+const ROOM = 9;
+const MENU: Record<OwnDoes, Key> = { left: 'toLeft', right: 'toRight', sell: 'sell' };
 
 /** What the player is busy with: `k`: how far it is, 0..1, where that says something. */
 interface Doing { what: Key | null; does: Key | null; how: Key | null; k: number | null; /** So long is left to choose, s. */ left?: number }
@@ -38,12 +45,28 @@ function doingOf(v: ShellView, keys: boolean): Doing | null {
   return keys ? { what: null, does: 'keys', how: null, k: null } : null;
 }
 
+/** What is looked at at the stall, what it does, and what can be done about it. */
+function shopping({ stall, focus, charms, points }: ShellView, keys: boolean, t: (s: Say | Key) => string | null): Record<'what' | 'does' | 'how', string | null> {
+  const [is, no] = focus?.split(':') ?? [];
+  const space = (w: Say | Key): string => (keys ? t({ key: 'space', parts: { w: t(w)! } })! : t(w)!);
+  if (is === 'fresh') return { what: t('fresh'), does: null, how: points < stall!.fresh ? t({ key: 'no_points', parts: { n: stall!.fresh - points } }) : space({ key: 'buy', parts: { p: stall!.fresh } }) };
+  if (is === 'leave') return { what: t('leave'), does: null, how: keys ? t({ key: 'space', parts: { w: t('leave')! } }) : null };
+  const own = is === 'own' ? charms[Number(no)] : undefined;
+  if (own) return { what: t(own.id), does: t(`${own.id}_`), how: null };
+  const good = stall!.goods.find((g) => is === 'good' && g.id === Number(no));
+  if (!good) return { what: null, does: t('stallHint'), how: keys ? t('keys') : null };
+  const { ware, price } = good;
+  const [name, text]: [Key, Key] = ware.kind === 'lamp' ? ['lampGood', 'lampGood_'] : [ware.what, `${ware.what}_`];
+  const why = good.no === 'no_points' ? t({ key: 'no_points', parts: { n: price - points } }) : good.no ? t(good.no) : null;
+  return { what: t(name), does: ware.kind === 'item' ? `${t(text)} ${t('itemNext')}` : t(text), how: good.sold ? t('sold') : why ?? space(price === 0 ? 'takeIt' : { key: 'buy', parts: { p: price } }) };
+}
+
 /** Good, bad or neither for the player, whose slot is `me`. */
 function moodOf(v: ShellView, me: number): 'good' | 'bad' | '' {
   const key = v.call?.key;
   if (key === 'live') return v.aim?.at === me ? 'bad' : 'good';
   if (key === 'blank') return (v.aim?.by === me) === (v.aim?.at === me) ? 'good' : '';
-  return key === 'winRound' || key === 'winMatch' ? 'good' : key === 'loseRound' || key === 'loseMatch' ? 'bad' : '';
+  return key === 'winRound' || key === 'winMatch' || key === 'winNight' ? 'good' : key === 'loseRound' || key === 'loseMatch' ? 'bad' : '';
 }
 
 /**
@@ -54,6 +77,10 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
   const part = (name: string, kids: Node[] = [], tag: 'div' | 'b' | 'span' = 'div'): HTMLElement => el(tag, `shell-${name}`, '', kids);
   const [round, potName, potSum] = [part('round'), part('pot-name', [], 'span'), part('pot-sum', [], 'b')];
   const pot = part('pot', [potName, potSum]);
+  const odds = part('odds');
+  const [maskName, maskRule] = [part('mask-name', [], 'b'), part('mask-rule', [], 'span')];
+  const [mask, clock] = [part('mask', [maskName, maskRule]), part('clock')];
+  const [own, options, menu] = [part('own'), part('options'), part('menu')];
   const whose = [0, 1].map(() => ({ name: part('name', [], 'span'), lamps: part('lamps', [], 'span'), dark: part('dark', [], 'span') }));
   const [shapes, told] = [part('shapes', [], 'span'), part('told', [], 'span')];
   const [rest, known] = [part('rest'), part('known')];
@@ -69,7 +96,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
   const count = part('count', [chip, sum, total]);
   const [secs, clip, what, does, how, bar] = [part('secs'), el('canvas', 'shell-clip'), part('what'), part('does'), part('how'), part('bar')];
   clip.setAttribute('aria-hidden', 'true');
-  const focus = part('focus', [secs, what, does, how, bar]);
+  const focus = part('focus', [secs, what, does, how, menu, bar]);
   const firsts = part('first');
   const note = part('note');
   const esc = part('esc', [], 'span');
@@ -78,7 +105,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     draw();
   });
   const corner = part('corner', [esc, other.root]);
-  const root = part('board', [part('match', [round, pot]), side, firsts, part('below', [clip, note]), call, count, focus, corner]);
+  const root = part('board', [part('match', [round, pot, odds]), mask, clock, side, firsts, part('below', [clip, note]), call, count, focus, options, own, corner]);
   let lang = chosen();
   const first = new FirstTimes(seen);
 
@@ -98,6 +125,15 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     jumps.set(n, { at, no });
     for (const k of [0, 1]) n.classList.toggle(`jump-${k}`, no > 0 && no % 2 === k);
   };
+  /** Texts beside each other, the chosen one marked. Without any it is not there. */
+  const rowsOf = new Map<HTMLElement, string>();
+  const chips = (n: HTMLElement, all: readonly { text: string; more?: string; on?: boolean }[]): void => {
+    n.hidden = all.length === 0;
+    const now = JSON.stringify(all);
+    if (rowsOf.get(n) === now) return;
+    rowsOf.set(n, now);
+    n.replaceChildren(...all.map(({ text, more, on }) => el('span', on ? 'on' : '', text, more === undefined ? [] : [el('b', '', more)])));
+  };
   let icons = '';
   let rows = '';
   let news = '';
@@ -110,10 +146,23 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     const t = (say: Say | Key | null): string | null => (say === null ? null : tell(WORDS, typeof say === 'string' ? { key: say } : say, lang));
     const me = v.seats[0]!.slot;
 
-    write(round, t({ key: 'roundCall', parts: { r: v.round } }));
+    write(round, t(v.night === null ? { key: 'roundCall', parts: { r: v.round } } : { key: 'nightCall', parts: { n: v.night, r: v.round } }));
     write(potName, t('pot'));
     write(potSum, number(v.points, lang));
     jump(potSum, String(v.points));
+    const { stall } = v;
+    chips(odds, v.odds ? ([['atHim', v.odds.other], ['atMe', v.odds.self]] as const).map(([k, x]) => ({ text: `${t(k)!} ${x === null ? '\u2013' : `\u00d7${number(x, lang)}`}` })) : []);
+    const holds = v.mask?.on === true;
+    mask.hidden = !v.mask || !(holds || stall || (v.phase.name === 'round' && v.round === 1));
+    if (v.mask) {
+      write(maskName, t(holds ? v.mask.id : { key: 'soon', parts: { m: v.mask.id } }));
+      write(maskRule, t(`${v.mask.id}_`));
+    }
+    const late = v.clock === null ? null : Math.ceil(v.clock);
+    write(clock, late === null ? null : String(late));
+    clock.classList.toggle('late', late !== null && late <= LATE);
+    root.classList.toggle('shell-stall', stall !== null);
+    side.hidden = stall !== null || v.ask !== null;
     const next = JSON.stringify([v.seats.map((s) => [s.lamps, s.max]), v.told]);
     if (next !== icons) {
       icons = next;
@@ -164,9 +213,9 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       chip.hidden = sum.hidden = !open;
       const shot = v.aim !== null; // else it is what is left after a round: there is nothing to multiply
       const adds = step?.add ?? step?.mul ?? 0;
-      times.hidden = !shot;
+      times.hidden = !shot && now.mul === 1;
       write(chipName, t(step?.charm ?? (shot ? 'shotBase' : 'pot')));
-      write(chipAdds, step ? `${adds < 0 ? '\u2212' : '+'}${number(Math.abs(adds), lang)}` : null);
+      write(chipAdds, step ? step.times ? `\u00d7${number(step.times, lang)}` : `${adds < 0 ? '\u2212' : '+'}${number(Math.abs(adds), lang)}` : null);
       write(pts, number(now.points, lang));
       write(mul, number(now.mul, lang));
       write(total, open ? null : number(c.total, lang));
@@ -174,11 +223,29 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       jump(pts, String(now.points));
       jump(mul, String(now.mul));
       total.style.setProperty('--s', (1 + Math.min(1, Math.max(0, Math.log10(c.total / 40) / 1.8))).toFixed(2));
+      const digits = Math.max(number(now.points, lang).length + (times.hidden ? 0 : number(now.mul, lang).length), number(c.total, lang).length);
+      count.style.setProperty('--fit', Math.min(1, ROOM / digits).toFixed(2));
       count.classList.toggle('flies', !open && v.phase.t >= v.phase.sec - FLIES);
     } else for (const n of [chip, pts, mul]) jumps.delete(n); // the next one begins still
 
     const d = doingOf(v, keys);
-    focus.hidden = d === null;
+    focus.hidden = d === null && !stall;
+    if (stall) {
+      const s = shopping(v, keys, t);
+      write(secs, null);
+      write(what, s.what);
+      write(does, s.does);
+      write(how, s.how);
+      bar.hidden = true;
+    }
+    const mine = stall && v.focus?.startsWith('own:') ? Number(v.focus.slice(4)) : null;
+    chips(menu, stall?.menu && mine !== null ? (Object.keys(MENU) as OwnDoes[]).map((k) => ({ text: t({ key: MENU[k], parts: { p: stall.sells[mine]! } })!, on: k === stall.menu })) : []);
+    if (!keys) menu.hidden = true; // the phone has its own buttons
+    chips(own, !stall ? [] : [
+      ...v.charms.map(({ id }, i) => ({ text: t(id)!, on: i === mine })),
+      ...(keys ? [{ text: t('fresh')!, more: number(stall.fresh, lang), on: v.focus === 'fresh' }, { text: t('leave')!, on: v.focus === 'leave' }] : []),
+    ]);
+    chips(options, v.ask ? [{ text: t({ key: 'goHome', parts: { n: v.ask.points } })!, on: v.focus === 'home' }, { text: t('goOnNight')!, on: v.focus === 'on' }] : []);
     if (d) {
       write(secs, d.left === undefined ? null : String(d.left));
       write(what, t(d.what));

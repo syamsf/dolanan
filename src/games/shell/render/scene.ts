@@ -1,10 +1,10 @@
 import { Group, Vector3 } from 'three';
 import type { CameraPose, GameEvent, OwnScene, Sky, SoundCue } from '../../../core/game.ts';
 import { reducedMotion } from '../../../core/motion.ts';
-import { clamp } from '../../../core/render/ease.ts';
+import { clamp, smooth } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
 import { TIMES, type ShellView } from '../match.ts';
-import type { ItemKind, ShellKind } from '../rules.ts';
+import { MASKS, type ItemKind, type ShellKind } from '../rules.ts';
 import { CHARMS, type CharmId } from '../charms.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
 import { tongue } from '../../../core/lang.ts';
@@ -18,6 +18,7 @@ import { Loading } from './loading.ts';
 import { Loose, Thing } from './loose.ts';
 import { LYING, MAKE } from './items.ts';
 import { lampPlace, lie, Places } from './lying.ts';
+import { mask, SKULL } from './masks.ts';
 import { planOf, type Plan } from './plan.ts';
 import { Rack } from './rack.ts';
 import { Room } from './room.ts';
@@ -51,6 +52,8 @@ const RODS = { shell: { r: 0.025, half: 0.034 }, barrel: { r: 0.019, half: 0.081
 /** Things are dealt from so far into `deal` on, one after the other, s. */
 const DEALS = 0.3;
 
+/** He takes the mask before his face from so far into `mask` on, for so long, s. */
+const PUTS_ON = { from: 0.45, sec: 0.75 } as const;
 /** The camera is at the stall after so long, s: from then on the table is not drawn. */
 const THERE = 0.9;
 /** The shadows dance for so long when a round is won, s. */
@@ -74,6 +77,8 @@ export class ShellScene implements OwnScene {
   private readonly room = new Room();
   private readonly rack = new Rack();
   readonly stall = new Stall();
+  /** What Dalang has before his face. */
+  readonly face = new Group();
   private readonly lens = new TableCamera();
   private readonly table = new Group();
   private things = new Map<number, { thing: Thing; by: Who }>();
@@ -113,8 +118,9 @@ export class ShellScene implements OwnScene {
     const hat = blangkon();
     hat.position.y = 0.175;
     him.wear(hat);
+    him.wear(this.face);
     this.samples.visible = false;
-    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...CHARMS.map(charmTag), this.stall.samples);
+    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...CHARMS.map(charmTag), ...MASKS.map(mask), this.stall.samples);
     this.root.add(this.samples, this.room.root, this.stall.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table, ...this.cuffs.map((c) => c.root));
   }
 
@@ -138,6 +144,8 @@ export class ShellScene implements OwnScene {
     const p = this.plan = planOf(v);
     this.takeUp(v);
     this.layOut(v);
+
+    this.masks(v, calm);
 
     const { move } = v;
     const { inHand } = this;
@@ -185,12 +193,27 @@ export class ShellScene implements OwnScene {
     this.room.lit = this.burning;
     this.room.dark = [v.seats[0]!.dark, v.seats[1]!.dark];
     this.room.update(dt, calm);
-    this.stall.update(v.stall && { goods: v.stall.goods, focus: v.focus }, dt, calm, tongue().lang, this.stall.lit > 0 || v.stall ? this.room.flash : undefined);
+    this.stall.update(v.stall && { goods: v.stall.goods, focus: v.focus, mask: v.mask?.id ?? null }, dt, calm, tongue().lang, this.stall.lit > 0 || v.stall ? this.room.flash : undefined);
     this.heard.push(...this.stall.noises().map(clack));
     const there = v.phase.name !== 'stall' || v.phase.t < THERE;
     for (const o of [me.root, him.root, this.gun.root, this.room.stand, this.loose.root, this.loading.root, this.table]) o.visible = there;
     for (const o of [this.rack.root, ...this.cuffs.map((c) => c.root)]) o.visible &&= there;
     this.last = v;
+  }
+
+  /** The mask of the night is on the cloth until he puts it on. */
+  private masks({ mask: m, phase }: ShellView, calm: boolean): void {
+    const { face } = this;
+    const id = m?.on ? m.id : null;
+    if (id !== (face.userData.id ?? null)) {
+      face.userData.id = id;
+      face.clear();
+      if (id) face.add(mask(id));
+    }
+    const k = phase.name !== 'mask' ? 1 : calm ? Number(phase.t > PUTS_ON.from) : clamp((phase.t - PUTS_ON.from) / PUTS_ON.sec, 0, 1);
+    face.visible = id !== null && k > 0;
+    face.position.set(0, SKULL.y - 0.14 * (1 - smooth(k)), SKULL.z - 0.3 * (1 - smooth(k)));
+    this.room.mask = m && (!m.on || k === 0) ? m.id : null;
   }
 
   /** How much time goes by in the picture: none while the match is paused, and next to none at a bang. */
@@ -343,6 +366,10 @@ export class ShellScene implements OwnScene {
       for (const [S, s] of [['R', 1], ['L', -1]] as const) a.goal[S] = {
         at: v3(s * (0.07 + 0.02 * tug * Math.abs(Math.sin(this.t * 17))), TOP + 0.17 + 0.03 * tug * Math.max(0, Math.sin(this.t * 8.5)), -0.42), thumb: v3(-s * 0.25, 1, 0), fingers: v3(-s * 0.15, 0, -1), grip: 0.75,
       };
+    }
+    if (w && v.phase.name === 'mask' && v.phase.t < PUTS_ON.from + PUTS_ON.sec) {
+      const k = clamp(v.phase.t / PUTS_ON.from - 0.2, 0, 1);
+      for (const [S, s] of [['R', 1], ['L', -1]] as const) a.goal[S] = { at: v3(s * 0.19, 1.08 + 0.14 * k, -0.46 + 0.16 * k), thumb: v3(-s * 0.4, 0.2, 1), fingers: v3(-s * 0.2, 1, 0.1), grip: 0.35 };
     }
     a.under = false;
     a.across = 0;

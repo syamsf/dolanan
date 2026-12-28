@@ -1,23 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Difficulty } from '../../../src/core/game.ts';
+import type { Difficulty, GameEvent } from '../../../src/core/game.ts';
 import type { Lang } from '../../../src/core/lang.ts';
 import { number, tell } from '../../../src/core/lang.ts';
 import { createShellBoard } from '../../../src/games/shell/board.ts';
 import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
-import type { Kept } from '../../../src/games/shell/first.ts';
+import { TOLD, type Kept } from '../../../src/games/shell/first.ts';
+import type { Charm, CharmId } from '../../../src/games/shell/charms.ts';
 import { FULL, ITEMS, type ItemKind, type ShellKind } from '../../../src/games/shell/rules.ts';
 import { countAt, countRound, countSec } from '../../../src/games/shell/score.ts';
 import { WORDS } from '../../../src/games/shell/words.ts';
 import { page, type Box } from './page.ts';
 import { byItself, type Part } from '../../../src/games/shell/moves.ts';
-import { choose, key, make, phase, run, see, turnOf, until, whole } from './play.ts';
+import { choose, key, make, night, phase, player, run, see, turnOf, until, whole } from './play.ts';
 
 beforeEach(page);
 afterEach(() => vi.unstubAllGlobals());
 
 const PHONE = new Map([[0, 'Someone'], [2, 'Computer']]);
 const KEYS = new Map([[0, 'Keys: Space'], [2, 'Computer']]);
-const ALL = JSON.stringify({ met: ITEMS, used: ITEMS });
+const ALL = JSON.stringify({ met: ITEMS, used: ITEMS, told: TOLD });
 /** `seen`: what the browser keeps of the first times. By default nothing is new. */
 function start(lang: Lang = 'en', keep: (l: Lang) => void = () => {}, seen: Kept = { get: () => ALL, set: () => {} }) {
   let now = lang;
@@ -440,5 +441,176 @@ describe('the first time', () => {
     b.show(see(m));
     expect(lines(b)).toEqual([]);
     expect(kept.is).toBeNull();
+  });
+});
+
+describe('a run', () => {
+  const hung = (...ids: CharmId[]): Charm[] => ids.map((id) => ({ id, grown: 0 }));
+  const quick = (o: Parameters<typeof night>[0] = {}): ShellMatch => night({ lamps: 1, load: [['live', 'blank']], things: [[[], []]], ...o });
+  const shoot = (m: ShellMatch, at = 'at:2'): void => { until(m, turnOf(0)); choose(m, at); };
+  const toStall = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick(o); shoot(m); until(m, phase('stall')); return m; };
+
+  it.each([['en', 'Night 2, round 3', 'Wind', 'No lamp can be lit again.'], ['id', 'Malam 2, babak 3', 'Angin', 'Lampu tidak bisa dinyalakan lagi.']] as const)('says which night it is, and the rule of the mask for as long as it holds, in %s', (lang, where, name, rule) => {
+    const [b, m] = [start(lang), night({ run: { night: 2, round: 3, mask: 'wind', pot: 1250 } })];
+    b.show(see(m));
+    expect(b.read('round')).toBe(where);
+    until(m, phase('mask'));
+    for (const of of [phase('mask'), phase('deal'), phase('fill'), turnOf(0)]) {
+      until(m, of);
+      b.show(see(m));
+      expect(b.read('mask')).toBe(`${name}${rule}`);
+    }
+    b.show(see(whole()));
+    expect(b.read('mask')).toBeNull();
+    expect(b.read('round')).toBe(lang === 'en' ? 'Round 1' : 'Babak 1');
+  });
+  it('tells of the mask to come at the start of the night and at the stall, and not in between', () => {
+    const [b, m] = [start(), toStall({ run: { mask: 'fog' } })];
+    b.show(see(m));
+    expect(b.read('mask')).toBe(`In round 3: Fog${WORDS.fog_[0]}`);
+    choose(m, 'leave');
+    until(m, turnOf(0));
+    b.show(see(m));
+    expect(b.read('mask')).toBeNull();
+  });
+  it('shows the clock of haste, and that it gets late', () => {
+    const [b, m] = [start(), night({ run: { round: 3, mask: 'haste' }, lamps: 3, load: [['blank', 'live', 'blank']], things: [[[], []]] })];
+    until(m, phase('fill'));
+    b.show(see(m));
+    expect(b.read('clock')).toBeNull();
+    until(m, turnOf(0));
+    b.show(see(m));
+    expect(b.read('clock')).toBe('20');
+    expect(b.root.all('shell-clock')[0]!.classList.contains('late')).toBe(false);
+    until(m, (v) => (v.clock ?? 99) < 4.5);
+    b.show(see(m));
+    expect(b.read('clock')).toBe('5');
+    expect(b.root.all('shell-clock')[0]!.classList.contains('late')).toBe(true);
+  });
+  it('has grey shells in fog, and says only how many', () => {
+    const [b, m] = [start(), night({ run: { round: 3, mask: 'fog' } })];
+    until(m, phase('drop'));
+    b.show(see(m));
+    const kinds = b.root.all('shell-shapes')[0]!.children.map((x) => x.className);
+    expect(new Set(kinds)).toEqual(new Set(['hidden']));
+    expect(kinds).toHaveLength(see(m).shown.length);
+    expect(b.read('told')).toBe(`${kinds.length} in fog`);
+  });
+  it('on Easy says what a shot would be multiplied by, and never else', () => {
+    for (const level of ['easy', 'normal'] as const) {
+      const [b, m] = [start(), night({ level, lamps: 3, load: [['live', 'blank', 'blank']], things: [[[], []]] })];
+      until(m, turnOf(0));
+      b.show(see(m));
+      expect(b.read('odds')).toBe(level === 'easy' ? 'Dalang \u00d73Yourself \u00d72' : null);
+    }
+  });
+
+  it('at the stall says what the chosen thing does, what it costs, and why it cannot be had', () => {
+    const [b, m] = [start(), toStall({ run: { pot: 0, night: 5 } })];
+    b.show(see(m), KEYS);
+    expect(b.read('side'), 'the lamps say nothing now').toBeNull();
+    expect(b.read('does')).toBe(WORDS.stallHint[0]);
+    const v = see(m);
+    const good = v.stall!.goods.find((g) => g.ware.kind === 'charm' && g.no)!;
+    choose(m, `good:${good.id}`);
+    b.show(see(m), KEYS);
+    expect(b.read('what')).toBe(WORDS[good.ware.what as CharmId][0]);
+    expect(b.read('does')).toBe(WORDS[`${good.ware.what as CharmId}_`][0]);
+    expect(b.read('how')).toMatch(/^You need [\d,]+ more\.$/);
+    const [rich, n] = [start('id'), toStall({ run: { pot: 5000 } })];
+    const lamp = see(n).stall!.goods.find((g) => g.ware.kind === 'lamp')!;
+    choose(n, `good:${lamp.id}`);
+    rich.show(see(n), KEYS);
+    expect([rich.read('what'), rich.read('does'), rich.read('how')]).toEqual([WORDS.lampGood[1], WORDS.lampGood_[1], `Spasi: ${tell(WORDS, { key: 'buy', parts: { p: lamp.price } }, 'id')}`]);
+    choose(n, 'buy');
+    rich.show(see(n), KEYS);
+    expect(rich.read('how')).toBe('Laku');
+  });
+  it('shows the own charms in their order, and at the keyboard what can be done with them', () => {
+    const [b, m] = [start(), toStall({ run: { pot: 5000, charms: hung('kendang', 'gong') } })];
+    b.show(see(m), KEYS);
+    const own = (): string[] => b.root.all('shell-own')[0]!.children.map((c) => `${c.classList.contains('on') ? '>' : ''}${c.textContent}`);
+    expect(own()).toEqual(['Kendang', 'Gong', `Other things${see(m).stall!.fresh}`, 'Back to the table']);
+    key(m, 'tab');
+    while (!see(m).focus!.startsWith('own')) key(m, 'tab');
+    b.show(see(m), KEYS);
+    expect(own()[0]).toBe('>Kendang');
+    expect(b.read('what')).toBe('Kendang');
+    key(m, 'act');
+    b.show(see(m), KEYS);
+    expect(b.root.all('shell-menu')[0]!.children.map((c) => `${c.classList.contains('on') ? '>' : ''}${c.textContent}`)).toEqual(['>Move left', 'Move right', expect.stringMatching(/^Sell for \d+$/)]);
+    b.show(see(m), PHONE);
+    expect(own(), 'the phone has those').toEqual(['>Kendang', 'Gong']);
+    expect(b.read('menu')).toBeNull();
+    choose(m, 'leave');
+    b.show(see(m), KEYS);
+    expect(b.read('own')).toBeNull();
+  });
+  it('asks after a night: home with so many points, or on', () => {
+    const m = quick({ run: { round: 3, mask: 'thunder', pot: 1000 } });
+    shoot(m);
+    until(m, phase('ask'));
+    const b = start();
+    b.show(see(m), KEYS);
+    const options = (): string[] => b.root.all('shell-options')[0]!.children.map((c) => `${c.classList.contains('on') ? '>' : ''}${c.textContent}`);
+    const home = `Take ${number(see(m).ask!.points, 'en')} home`;
+    expect(options()).toEqual([home, 'On, for double']);
+    key(m, 'right');
+    b.show(see(m), KEYS);
+    expect(options().some((x) => x.startsWith('>'))).toBe(true);
+    choose(m, 'home');
+    b.show(see(m), KEYS);
+    expect(b.read('options')).toBeNull();
+  });
+  it('makes large numbers smaller, so that a count of five charms fits', () => {
+    const m = night({ lamps: 3, load: [['live', 'blank', 'blank']], things: [[[], []]], run: { pot: 12_345_678, charms: hung('kentongan', 'kelereng', 'angklung', 'payon', 'cermin') } });
+    shoot(m);
+    until(m, phase('count'));
+    const b = start();
+    const v = see(m);
+    b.show(v);
+    const fit = (): number => Number(b.root.all('shell-count')[0]!.css['--fit']);
+    expect(fit()).toBe(1);
+    b.show({ ...v, count: { ...v.count!, base: 12_345_678, mul: 1234, total: 12_345_678 * 1234 } });
+    expect(fit()).toBeLessThan(0.7);
+  });
+  it('explains points, the multiplier and the first charm, one line each and once', () => {
+    let is: string | null = null;
+    const kept: Kept = { get: () => is, set: (s) => { is = s; } };
+    const lines = (b: ReturnType<typeof start>): string[] => b.root.all('shell-first').flatMap((x) => (x.hidden ? [] : x.children.map((c) => c.children[0]!.textContent)));
+    const [b, m] = [start('en', undefined, kept), night({ lamps: 3, load: [['live', 'blank']], things: [[[], []]] })];
+    until(m, phase('drop'));
+    b.show(see(m));
+    expect(lines(b)).toEqual(['Points']);
+    shoot(m);
+    until(m, phase('count'), 30, () => b.show(see(m)));
+    until(m, turnOf(2), 30, () => b.show(see(m)));
+    until(m, phase('drop'), 60, () => b.show(see(m)));
+    b.show(see(m));
+    expect(lines(b)).toEqual(['Multiplier']);
+    const next = night({ run: { charms: hung('gong') }, things: [[[], []]] });
+    const again = start('id', undefined, kept);
+    until(next, phase('drop'));
+    again.show(see(next));
+    expect(lines(again)).toEqual(['Jimatmu']);
+    const last = night({ run: { charms: hung('gong') }, things: [[[], []]] });
+    const third = start('en', undefined, kept);
+    until(last, phase('drop'));
+    third.show(see(last));
+    expect(lines(third)).toEqual([]);
+  });
+  it('says everything there is to say, in both languages, over a whole run', () => {
+    for (const lang of ['en', 'id'] as const) {
+      const m = night({ seed: 4, level: 'easy', lamps: 2, run: { round: 2, pot: 3000 } });
+      const b = start(lang);
+      const act = player(m, 0.5, 30);
+      let heard: GameEvent[] = [];
+      for (let i = 0; i < 30 * 400 && see(m).phase.name !== 'over'; i++) {
+        act(heard);
+        heard = m.step(1 / 30);
+        b.show(see(m), i % 2 ? KEYS : PHONE);
+      }
+      for (const t of b.root.texts()) expect(t).not.toMatch(/[{}]|undefined|NaN/);
+    }
   });
 });

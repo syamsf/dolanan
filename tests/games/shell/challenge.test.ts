@@ -461,3 +461,9 @@ describe('a run of nights', () => {
     expect(phase('turn')(see(m))).toBe(true);
   });
 });
+it('calls out that the stall is open, and then leaves the goods to be seen', () => {
+  const m = toStall();
+  expect(see(m).call).toEqual({ key: 'stallCall' });
+  run(m, TIMES.round + 0.1);
+  expect(see(m)).toMatchObject({ phase: { name: 'stall' }, call: null });
+});

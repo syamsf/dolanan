@@ -3,6 +3,8 @@ import {
 } from 'three';
 import { canvasTexture } from '../../../core/render/kit.ts';
 import { EDGE } from './loose.ts';
+import type { MaskId } from '../rules.ts';
+import { mask } from './masks.ts';
 import { SEAT, TOP } from './sitter.ts';
 import { BRASS, glow, lathe, paint, solid, WOOD } from './things.ts';
 
@@ -145,6 +147,8 @@ const cloth = (): Mesh<PlaneGeometry, MeshBasicMaterial> => {
   return o;
 };
 
+/** How large the mask on the cloth is, and where. */
+const MASK = { size: 3.1, y: 1.72, z: CLOTH.z - 0.42 } as const;
 const FULL = { spot: 30, sky: 0.7, back: 8, cloth: 0.88 } as const;
 /** The hanging lamp shines there, along the table, and so far away from a side in the dark, m. */
 const MIDDLE = -0.1;
@@ -164,6 +168,9 @@ export class Room {
   dark: readonly [boolean, boolean] = [false, false];
   /** The shadows dance for so long, s. */
   dance = 0;
+  /** The mask of the night on the cloth, before he wears it. */
+  mask: MaskId | null = null;
+  private readonly announced = new Group();
   private readonly spot = new SpotLight('#ffc98a', FULL.spot, 8, 0.86, 0.7, 1.7);
   private readonly sky = new HemisphereLight('#8a90ff', '#331433', FULL.sky);
   private readonly back = new PointLight('#ff9a4a', FULL.back, 6, 1.5);
@@ -235,6 +242,8 @@ export class Room {
       chain.castShadow = false;
       lamp.add(chain);
     }
+    this.announced.position.set(0, MASK.y, MASK.z);
+    root.add(this.announced);
     this.back.position.set(0, 1.9, -2.1);
     this.seats[0].position.set(0.37, TOP + 0.36, 0.3);
     this.seats[1].position.set(-0.3, TOP + 0.36, -0.36);
@@ -257,6 +266,24 @@ export class Room {
     this.dim = this.duck = this.dance = this.flash.intensity = 0;
     this.swing.set(0.03, 0.02);
     this.swinging.set(0, 0);
+  }
+
+  private announce(dt: number, calm: boolean): void {
+    const { announced: a, mask: id } = this;
+    if (id !== (a.userData.id ?? null)) {
+      a.userData.id = id;
+      a.clear();
+      if (id) {
+        const o = mask(id);
+        o.rotation.y = Math.PI;
+        o.traverse((x) => { x.castShadow = false; });
+        a.add(o);
+      }
+      a.scale.setScalar(0.01);
+    }
+    this.shadows[0]!.o.visible = id === null;
+    a.scale.setScalar(a.scale.x + (MASK.size - a.scale.x) * (calm ? 1 : 1 - Math.exp(-dt * 5)));
+    a.rotation.z = calm ? 0 : Math.sin(this.t * 1.4) * 0.07;
   }
 
   /** `calm`: the player asked their system for less motion. */
@@ -284,6 +311,7 @@ export class Room {
     const { position } = this.spot.target;
     position.z += (MIDDLE + (his ? AWAY : 0) - (mine ? AWAY : 0) - position.z) * (1 - Math.exp(-dt * 2));
 
+    this.announce(dt, calm);
     this.duck = Math.max(0, this.duck - dt / 1.6);
     this.dance = Math.max(0, this.dance - dt);
     this.shadows.forEach(({ o, x, y }, i) => {

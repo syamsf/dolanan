@@ -6,16 +6,17 @@ import { number } from '../../../core/lang.ts';
 import { clamp } from '../../../core/render/ease.ts';
 import { canvasTexture, FONT, surface } from '../../../core/render/kit.ts';
 import { createRng, type Rng } from '../../../core/rng.ts';
-import type { ItemKind } from '../rules.ts';
+import type { ItemKind, MaskId } from '../rules.ts';
 import type { Good } from '../stall.ts';
 import { WORDS } from '../words.ts';
 import { charmForSale } from './charms.ts';
 import { alike, clear, dyed, MAKE } from './items.ts';
+import { mask } from './masks.ts';
 import { shadow, type Draw } from './room.ts';
 import { BRASS, glow, group, lampBowl, lathe, paint, solid, WOOD } from './things.ts';
 
 /** What is for sale and what is looked at, as the match says it. */
-export interface Shown { goods: readonly Good[]; focus: string | null }
+export interface Shown { goods: readonly Good[]; focus: string | null; /** Of the night. */ mask?: MaskId | null }
 
 /** The height of the counter, and of the bar that charms hang from, m. */
 const [TOP, BAR] = [0.93, 1.76];
@@ -380,6 +381,8 @@ export class Stall {
   readonly samples = new Group();
   private goods: OnSale[] = [];
   private readonly inside = new Group();
+  /** The mask of the night hangs there too, so that one can buy for it. */
+  private readonly face = new Group();
   private readonly cloth = lit();
   private readonly seller = new Group();
   private readonly head = shadow(HEAD, 0.5, 0.75, 0.97);
@@ -444,7 +447,10 @@ export class Stall {
       new Mesh(new CylinderGeometry(0.036, 0.036, 0.08, 18), new MeshBasicMaterial({ color: '#ffe2a4', toneMapped: false })), this.shine,
     );
     lantern.position.set(-0.13, 1.86, 0.2);
-    root.add(seller, this.inside, this.blind, this.roll, lantern, ...food(), ...this.steam);
+    this.face.position.set(-0.76, 1.46, 0.12);
+    this.face.rotation.y = 0.12;
+    this.face.scale.setScalar(0.62);
+    root.add(seller, this.face, this.inside, this.blind, this.roll, lantern, ...food(), ...this.steam);
     this.samples.add(charmForSale('kendang'), priceTag('', false), stand(0.5), stand(0.95), solid(string, cord), under(0.1));
     root.traverse((o) => { o.castShadow = false; });
   }
@@ -455,8 +461,8 @@ export class Stall {
     const x = g?.root.position.x ?? 0;
     const to = (at: Vector3): Vector3 => at.applyAxisAngle(new Vector3(0, 1, 0), PLACE.turn).add(PLACE.at);
     return g
-      ? { at: to(new Vector3(0.03 + x * 0.22, 1.5, 1.5)), look: to(new Vector3(0.02 + (x - 0.02) * 0.3, g.good.ware.kind === 'charm' ? 1.33 : 1.2, 0)), fov: 47 }
-      : { at: to(new Vector3(0.03, 1.5, 1.66)), look: to(new Vector3(0.02, 1.3, 0)), fov: 52 };
+      ? { at: to(new Vector3(0.17 + x * 0.22, 1.5, 1.5)), look: to(new Vector3(0.17 + (x - 0.02) * 0.3, g.good.ware.kind === 'charm' ? 1.24 : 1.2, 0)), fov: 47 }
+      : { at: to(new Vector3(0.15, 1.5, 1.66)), look: to(new Vector3(0.15, 1.28, 0)), fov: 52 };
   }
 
   /** Something happened there. */
@@ -519,7 +525,13 @@ export class Stall {
   }
 
   /** What is there now: new things come, others go, and one of them is looked at. */
-  private stock({ goods, focus }: Shown, lang: Lang): void {
+  private stock({ goods, focus, mask: id = null }: Shown, lang: Lang): void {
+    if (this.face.userData.id !== id) {
+      this.face.userData.id = id;
+      this.face.clear();
+      if (id) this.face.add(mask(id).rotateY(Math.PI));
+      this.face.traverse((o) => { o.castShadow = false; });
+    }
     const fresh = !this.open;
     if (fresh) {
       for (const g of this.goods) g.root.removeFromParent();

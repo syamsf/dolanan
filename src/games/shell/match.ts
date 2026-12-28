@@ -484,6 +484,7 @@ export class ShellMatch implements GameMatch {
         if (over) this.afterRound();
         return;
       case 'stall':
+        if (this.passed(TIMES.round)) this.call = null; // the goods are behind it
         if (this.humans.size === 0 && this.passed(DEMO)) this.leave();
         return;
       case 'ask':

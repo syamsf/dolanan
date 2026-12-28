@@ -4,7 +4,7 @@ import { clamp } from '../../../core/render/ease.ts';
 import type { Part } from '../moves.ts';
 import type { Who } from './seats.ts';
 
-export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied' | 'stall' | 'rack';
+export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied' | 'stall' | 'rack' | 'cloth' | 'mask';
 /** What everyone does now, as the picture has it. */
 export interface Plan {
   /** Whose turn it is: the gun on its stand turns to them. */
@@ -36,7 +36,7 @@ function nearOf({ part, along, k }: NonNullable<ShellView['move']>): number {
 /** From so far into the pointing on the camera looks into the muzzle, s: until then it shows who is pointing. */
 const INTO = 0.85;
 
-/** The rail is shown for so long when a round begins, s. */
+/** That is shown for so long when a round of a run begins, s. */
 const RAIL = 1.5;
 
 /** When the last shell is in, s into `fill`. */
@@ -70,9 +70,10 @@ function plainly(v: ShellView): Plan {
     }
     case 'aim': case 'shot': case 'count': case 'pump': break;
     case 'stall': return plan({ shot: 'stall' });
-    // The charms, as they hang now.
-    case 'round': return plan(v.night !== null && v.round > 1 && v.charms.length > 0 && t < RAIL ? { shot: 'rack' } : {});
-    case 'mask': case 'steal': case 'ask': case 'over': return plan();
+    // The mask of the night, or the charms as they hang now.
+    case 'round': return plan(v.night === null || t >= RAIL ? {} : v.round === 1 ? { shot: 'cloth' } : v.charms.length > 0 ? { shot: 'rack' } : {});
+    case 'mask': return plan({ shot: 'mask' });
+    case 'steal': case 'ask': case 'over': return plan();
   }
   if (!v.aim) return plan();
   const [by, at] = [who(v.aim.by), who(v.aim.at)];

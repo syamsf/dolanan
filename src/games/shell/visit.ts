@@ -6,8 +6,8 @@ import { buy, cannot, change, freshPrice, move, openStall, sell, sellPrice, type
 
 export type OwnDoes = 'left' | 'right' | 'sell';
 const OWN: readonly OwnDoes[] = ['left', 'right', 'sell'];
-/** `fresh`: what other things cost; `menu`: what is about to be done, by key, with the charm that is looked at. */
-export interface StallView { goods: (Good & { no: NotSold | null })[]; fresh: number; bought: Run['bought']; menu: OwnDoes | null }
+/** `sells`: what each own charm would bring; `fresh`: what other things cost; `menu`: what is about to be done, by key, with the charm that is looked at. */
+export interface StallView { goods: (Good & { no: NotSold | null })[]; fresh: number; bought: Run['bought']; menu: OwnDoes | null; sells: number[] }
 
 const GREETS = ['stallHi1', 'stallHi2'] as const;
 const THANKS = ['bought1', 'bought2', 'bought3'] as const;
@@ -128,14 +128,14 @@ export class Visit {
 
   get view(): StallView {
     const { run, mine, menu } = this;
-    return { goods: this.goods.map((g) => ({ ...g, no: g.sold ? null : cannot(run, g.id, mine) })), fresh: freshPrice(run), bought: { ...run.bought }, menu };
+    return { goods: this.goods.map((g) => ({ ...g, no: g.sold ? null : cannot(run, g.id, mine) })), fresh: freshPrice(run), bought: { ...run.bought }, menu, sells: run.charms.map(({ id }) => sellPrice(run, id)) };
   }
   get phone(): NonNullable<TableState['stall']> {
-    const { goods, fresh } = this.view;
+    const { goods, fresh, sells } = this.view;
     return {
       points: this.run.pot, fresh,
       goods: goods.map(({ id, ware, price, sold, no }) => ({ id, kind: ware.kind, what: ware.what, price, sold, ...(no ? { no } : {}) })),
-      own: this.run.charms.map(({ id }) => ({ what: id, sell: sellPrice(this.run, id) })),
+      own: this.run.charms.map(({ id }, i) => ({ what: id, sell: sells[i]! })),
     };
   }
 }

@@ -29,6 +29,8 @@ const LOOKS: Record<Shot, Look> = {
   reach: { ...SEATED, near: { at: [0, 1.5, SEAT - 0.3], look: [0, 0.82, -0.32], fov: 60 } }, // the body goes along
   tied: { ...SEATED, look: [0, 0.88, 0.1], fov: 62 },
   stall: SEATED, // where that is, the stall says
+  cloth: { at: [-0.42, 1.68, -0.72], look: [-0.05, 1.7, -3], fov: 42 },
+  mask: { at: [0.05, 1.42, 0.2], look: [0, 1.24, -0.95], fov: 44 },
   rack: { at: [-0.18, 1.34, 0.86], look: [-0.47, TOP + 0.16, 0.26], fov: 50 },
 };
 /** Thrown back by a shot for so long, s. */
