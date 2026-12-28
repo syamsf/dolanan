@@ -296,6 +296,22 @@ describe('before a match', () => {
       for (const o of all(scene)) if (!looks.has(look(o))) late.add(look(o));
     }
     expect(see(m).night).toBe(2);
+    // The whole story, two masks, the dawn and his seat.
+    for (const o of [{ story: 'all' as const, run: { round: 1 as const, masks: ['wind' as const] } }, { story: 'heard' as const, run: { night: 7, round: 3 as const, masks: ['wind' as const, 'thunder' as const] } }]) {
+      const told = night({ lamps: 1, load: [['live', 'blank']], things: [[[], []]], ...o });
+      for (let i = 0; i < 20 * 200 && see(told).phase.name !== 'over' && see(told).night! < 10; i++) {
+        const v = see(told);
+        if (i % 20 === 0) {
+          if (turnOf(0)(v)) choose(told, 'at:2');
+          if (v.tale) { been.add(v.tale.moment); choose(told, v.phase.t > 2 ? 'next' : ''); }
+          if (v.stall && v.phase.t > 1) choose(told, 'leave');
+          if (v.ask && v.phase.t > 1) choose(told, v.seat || v.night! < 7 ? 'home' : 'on');
+        }
+        frame(scene, told, 20);
+        for (const x of all(scene)) if (!looks.has(look(x))) late.add(look(x));
+      }
+      scene.cut();
+    }
     const salt = night({ load: [['salt', 'live', 'blank']], things: [[['tea'], ['tea']]] });
     for (let i = 0; i < 20 * 30; i++) {
       if (i % 20 === 0 && turnOf(0)(see(salt))) choose(salt, 'at:2');
@@ -303,7 +319,7 @@ describe('before a match', () => {
       if (see(salt).fired) been.add(see(salt).fired!);
       for (const o of all(scene)) if (!looks.has(look(o))) late.add(look(o));
     }
-    expect([...been]).toEqual(expect.arrayContaining(['stall', 'mask', 'ask', 'dare', 'bargain', 'salt']));
+    expect([...been]).toEqual(expect.arrayContaining(['stall', 'mask', 'ask', 'dare', 'bargain', 'salt', 'start', 'back', 'freed', 'home', 'dawn', 'after', 'seat']));
     expect([...late]).toEqual([]);
   }, 30_000);
 

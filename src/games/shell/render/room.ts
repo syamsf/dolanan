@@ -17,7 +17,7 @@ export function shadow(draw: Draw, w: number, h: number, dark = 0.86): Mesh<Plan
     g.lineCap = g.lineJoin = 'round';
     draw(g);
   });
-  return new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map, transparent: true, fog: false, opacity: map ? dark : 0 }));
+  return new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, opacity: map ? dark : 0 }));
 }
 /** The mountain leaf that opens and closes a shadow play. */
 const HILL: Draw = (g) => {
@@ -47,7 +47,7 @@ const HILL: Draw = (g) => {
     g.fill();
   }
 };
-const PUPPET: Draw = (g) => {
+export const PUPPET: Draw = (g) => {
   g.beginPath(); // the head, with its high hair
   g.moveTo(236, 180);
   g.lineTo(120, 214);
@@ -132,10 +132,14 @@ const tableTop = (): MeshPhysicalMaterial => {
   return new MeshPhysicalMaterial({ roughness: 0.7, specularIntensity: 0.22, ...(map ? { map } : { color: '#160b0c' }) });
 };
 const CLOTH = { w: 7.4, h: 3.1, y: 1.62, z: -3 } as const;
-const cloth = (): Mesh<PlaneGeometry, MeshBasicMaterial> => {
+type Lit = readonly (readonly [number, string])[];
+const NIGHT_CLOTH: Lit = [[0, '#ffe9ad'], [0.35, '#f4b257'], [0.75, '#a8481f'], [1, '#3b1430']];
+/** When the sun comes up behind it. */
+const MORNING_CLOTH: Lit = [[0, '#fffaf0'], [0.35, '#ffd9c6'], [0.75, '#a9bfe6'], [1, '#5f7ab8']];
+const cloth = (colors: Lit): Mesh<PlaneGeometry, MeshBasicMaterial> => {
   const map = canvasTexture(1024, 460, (g) => {
     const r = g.createRadialGradient(512, 210, 20, 512, 230, 560);
-    for (const [at, color] of [[0, '#ffe9ad'], [0.35, '#f4b257'], [0.75, '#a8481f'], [1, '#3b1430']] as const) r.addColorStop(at, color);
+    for (const [at, color] of colors) r.addColorStop(at, color);
     g.fillStyle = r;
     g.fillRect(0, 0, 1024, 460);
     g.fillStyle = 'rgba(80,20,30,.55)';
@@ -148,7 +152,7 @@ const cloth = (): Mesh<PlaneGeometry, MeshBasicMaterial> => {
 };
 
 /** How large the mask on the cloth is, and where. */
-const MASK = { size: 3.1, y: 1.72, z: CLOTH.z - 0.42 } as const;
+const MASK = { size: 3.1, two: 2.2, apart: 0.8, y: 1.72, z: CLOTH.z - 0.42 } as const;
 const FULL = { spot: 30, sky: 0.7, back: 8, cloth: 0.88 } as const;
 /** The hanging lamp shines there, along the table, and so far away from a side in the dark, m. */
 const MIDDLE = -0.1;
@@ -156,6 +160,9 @@ const AWAY = 1.05;
 /** So much of it is left when both are in the dark. */
 const BOTH = 0.3;
 const WARM = '#ffb765';
+/** The light of the morning comes so fast, each second, and in this colour. */
+const RISES = 0.9;
+const MORNING = new Color('#ffe0cd');
 
 /** The room: floor, table and stools, the cloth with its shadows behind the one across, the hanging lamp, and all the light. It is built to be seen from the first seat; for another one all of it is turned. */
 export class Room {
@@ -168,8 +175,14 @@ export class Room {
   dark: readonly [boolean, boolean] = [false, false];
   /** The shadows dance for so long, s. */
   dance = 0;
-  /** The mask of the night on the cloth, before he wears it. */
-  mask: MaskId | null = null;
+  /** The masks of the night on the cloth, before he wears them. */
+  masks: readonly MaskId[] = [];
+  /** How far the sun should be up, 0..1, and how far it is. */
+  sun = 0;
+  dawn = 0;
+  /** The mountain leaf stands in the middle of the cloth. */
+  hill = true;
+  private readonly morning = cloth(MORNING_CLOTH);
   private readonly announced = new Group();
   private readonly spot = new SpotLight('#ffc98a', FULL.spot, 8, 0.86, 0.7, 1.7);
   private readonly sky = new HemisphereLight('#8a90ff', '#331433', FULL.sky);
@@ -181,7 +194,7 @@ export class Room {
   /** The lamp is a pendulum: how far it hangs to the side and to the front, and how fast that changes. */
   private readonly swing = new Vector2(0.03, 0.02);
   private readonly swinging = new Vector2();
-  private readonly cloth = cloth();
+  private readonly cloth = cloth(NIGHT_CLOTH);
   private readonly shadows: { o: Mesh; x: number; y: number }[] = [];
   private t = 0;
   /** It goes dark after a bang, and the shadows hide: from 1 down to 0. */
@@ -210,7 +223,12 @@ export class Room {
     stand.position.y = TOP;
 
     // The frame of the cloth, and what moves behind it.
-    root.add(stand, this.cloth);
+    root.add(stand, this.cloth, this.morning);
+    this.morning.position.z += 0.008;
+    this.morning.material.transparent = true;
+    this.morning.name = 'morning';
+    this.morning.renderOrder = -1; // before the shadows on it
+    this.morning.visible = false;
     for (const x of [-3.8, 3.8]) root.add(solid(new CylinderGeometry(0.09, 0.11, 3.5, 16), WOOD, [x, 1.75, -2.95]), solid(new SphereGeometry(0.15, 18, 14), BRASS, [x, 3.5, -2.95]));
     root.add(solid(new BoxGeometry(7.9, 0.2, 0.16), WOOD, [0, 3.22, -2.95]), solid(new BoxGeometry(7.9, 0.24, 0.3), WOOD, [0, 0.1, -2.95]));
     for (const [draw, x, y, h, turned] of [[HILL, 0, 1.6, 1.9, 1], [PUPPET, -2.25, 1.42, 1.75, -1], [PUPPET, 2.25, 1.42, 1.75, 1]] as const) {
@@ -263,26 +281,29 @@ export class Room {
 
   /** Nothing is left of a match before. */
   reset(): void {
-    this.dim = this.duck = this.dance = this.flash.intensity = 0;
+    this.dim = this.duck = this.dance = this.flash.intensity = this.sun = this.dawn = 0;
     this.swing.set(0.03, 0.02);
     this.swinging.set(0, 0);
   }
 
   private announce(dt: number, calm: boolean): void {
-    const { announced: a, mask: id } = this;
-    if (id !== (a.userData.id ?? null)) {
-      a.userData.id = id;
+    const { announced: a, masks } = this;
+    const now = masks.join();
+    if (now !== (a.userData.now ?? '')) {
+      a.userData.now = now;
       a.clear();
-      if (id) {
+      masks.forEach((id, i) => {
         const o = mask(id);
         o.rotation.y = Math.PI;
+        if (masks.length > 1) o.position.x = ((i * 2 - 1) * MASK.apart) / MASK.two;
         o.traverse((x) => { x.castShadow = false; });
         a.add(o);
-      }
+      });
       a.scale.setScalar(0.01);
     }
-    this.shadows[0]!.o.visible = id === null;
-    a.scale.setScalar(a.scale.x + (MASK.size - a.scale.x) * (calm ? 1 : 1 - Math.exp(-dt * 5)));
+    this.shadows[0]!.o.visible = masks.length === 0 && this.hill;
+    const size = masks.length > 1 ? MASK.two : MASK.size;
+    a.scale.setScalar(a.scale.x + (size - a.scale.x) * (calm ? 1 : 1 - Math.exp(-dt * 5)));
     a.rotation.z = calm ? 0 : Math.sin(this.t * 1.4) * 0.07;
   }
 
@@ -303,8 +324,14 @@ export class Room {
     const left = 1 - 0.93 * Math.sin((Math.min(1, this.dim * 1.15) * Math.PI) / 2);
     const [mine, his] = this.dark;
     this.above += ((mine && his ? BOTH : 1) - this.above) * (1 - Math.exp(-dt * 2));
-    this.spot.intensity = FULL.spot * left * this.above * (0.97 + 0.03 * Math.sin(t * 9));
-    this.sky.intensity = FULL.sky * (0.25 + 0.75 * left);
+    this.dawn = Math.abs(this.sun - this.dawn) < 0.002 ? this.sun : this.dawn + (this.sun - this.dawn) * (1 - Math.exp(-dt * RISES));
+    const { dawn } = this;
+    this.spot.intensity = FULL.spot * (1 - 0.45 * dawn) * left * this.above * (0.97 + 0.03 * Math.sin(t * 9));
+    this.sky.intensity = (FULL.sky + 2.2 * dawn) * (0.25 + 0.75 * left);
+    this.sky.color.set('#8a90ff').lerp(MORNING, dawn);
+    this.morning.visible = dawn > 0;
+    this.morning.material.opacity = this.morning.material.map ? dawn : 0;
+    this.morning.material.color.setScalar(0.15 + 0.85 * left);
     this.back.intensity = FULL.back * left;
     this.cloth.material.color = this.cloth.material.map ? new Color().setScalar(FULL.cloth * (0.15 + 0.85 * left)) : new Color('#a8481f');
     this.seats.forEach((s, i) => { s.intensity += ((this.dark[i] ? 0 : this.lit[i]! * 0.1 + 0.05) - s.intensity) * (1 - Math.exp(-dt * 6)); });

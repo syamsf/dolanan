@@ -186,6 +186,18 @@ export class Sitter {
   /** The own chest too, for a look from further back. */
   set body(on: boolean) { for (const { mesh, arms, all } of this.faces) mesh.geometry.index = on ? all : arms; }
 
+  /** The colour of what they wear. */
+  get dye(): string { return `#${this.person.dye.getHexString()}`; }
+  set dye(color: string) { this.person.dye.set(color); }
+
+  private throwing: boolean | null = null;
+  /** They throw a shadow. */
+  set throws(on: boolean) {
+    if (on === this.throwing) return;
+    this.throwing = on;
+    this.person.group.traverse((o) => { if (o instanceof Mesh && o.geometry.getAttribute('skinIndex')) o.castShadow = on; });
+  }
+
   hit(): void { this.speed = HIT.speed; }
 
   /** As if they had just sat down: nothing is left of what they did before. */

@@ -17,7 +17,7 @@ import { shadow, type Draw } from './room.ts';
 import { BRASS, glow, group, lampBowl, lathe, paint, shell, solid, WOOD } from './things.ts';
 
 /** What is for sale and what is looked at, as the match says it. */
-export interface Shown { goods: readonly Good[]; focus: string | null; /** Of the night. */ mask?: MaskId | null }
+export interface Shown { goods: readonly Good[]; focus: string | null; /** Of the night. */ masks?: readonly MaskId[] }
 
 /** The height of the counter, and of the bar that charms hang from, m. */
 const [TOP, BAR] = [0.93, 1.76];
@@ -540,11 +540,16 @@ export class Stall {
   }
 
   /** What is there now: new things come, others go, and one of them is looked at. */
-  private stock({ goods, focus, mask: id = null }: Shown, lang: Lang): void {
-    if (this.face.userData.id !== id) {
-      this.face.userData.id = id;
+  private stock({ goods, focus, masks = [] }: Shown, lang: Lang): void {
+    const now = masks.join();
+    if (this.face.userData.now !== now) {
+      this.face.userData.now = now;
       this.face.clear();
-      if (id) this.face.add(mask(id).rotateY(Math.PI));
+      masks.forEach((id, i) => {
+        const o = mask(id).rotateY(Math.PI);
+        o.position.y = 0.5 * i;
+        this.face.add(o);
+      });
       this.face.traverse((o) => { o.castShadow = false; });
     }
     const fresh = !this.open;

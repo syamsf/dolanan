@@ -7,7 +7,7 @@ import { emptied } from './uses/mixing.ts';
 
 export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied' | 'stall' | 'rack' | 'cloth' | 'mask'
   | 'drive' | 'pour' | 'write' | 'empty' | 'mix' | 'refill' | 'add' | 'hisDrive' | 'hisPour' | 'hisWrite' | 'hisMix' | 'hisAdd'
-  | 'offer' | 'lay' | 'rubs' | 'hug' | 'near' | 'tear' | 'fling' | 'hisLay' | 'hisRubs' | 'hisHug' | 'hisNear';
+  | 'offer' | 'tale' | 'hands' | 'lay' | 'rubs' | 'hug' | 'near' | 'tear' | 'fling' | 'hisLay' | 'hisRubs' | 'hisHug' | 'hisNear';
 /** What everyone does now, as the picture has it. */
 export interface Plan {
   /** Whose turn it is: the gun on its stand turns to them. */
@@ -69,6 +69,15 @@ const TAKEN = 0.3;
 /** Salt and honey do something on the table: the camera looks there so long after the shot, s. */
 const DOES = 0.45;
 
+/** The last piece has come to the table, s. */
+const FLOWN = 1;
+/** What the camera shows of the story: the cloth, but for what is told of him, of the table and of the player's own hands. */
+function tellsOf({ moment, keys, at }: NonNullable<ShellView['tale']>, t: number): Shot {
+  if (keys[at] === 'back3') return t < FLOWN ? 'tale' : 'hands';
+  if (moment === 'dawn') return (['tale', 'hands', 'him'] as const)[at] ?? 'him';
+  return moment === 'stay' || moment === 'after' || moment === 'seat' ? 'him' : 'tale';
+}
+
 /** That is shown for so long when a round of a run begins, s. */
 const RAIL = 1.5;
 
@@ -109,6 +118,7 @@ function plainly(v: ShellView): Plan {
     case 'aim': case 'shot': case 'count': case 'pump': break;
     case 'stall': return plan({ shot: 'stall' });
     case 'dare': return plan({ shot: 'him' });
+    case 'tale': return plan({ shot: v.tale ? tellsOf(v.tale, t) : 'seat' });
     // What he holds out; and once it is taken, where it hangs from now on.
     case 'bargain': return plan({ shot: v.bargain?.taken && t >= TAKEN ? 'rack' : 'offer' });
     // The mask of the night, or the charms as they hang now.
