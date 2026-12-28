@@ -77,7 +77,9 @@ export class ShellScene implements OwnScene {
   private load = 0;
   /** How many empty shells lie there. */
   private spent = 0;
-  private readonly uses = new Map<ItemKind, Use>();
+  private readonly uses = new Map(Object.entries(USES).map(([kind, make]): [string, Use] => [kind, make()]));
+  /** One of everything that only comes during a match, never seen: so it is drawn once before, and the first thing dealt does not make the picture stop. */
+  private readonly samples = new Group();
   /** What is in somebody's hand, and the lamp they mean to light. */
   private inHand: { id: number; by: Who; thing: Thing; use: Use | null; wick: Vector3 } | null = null;
   private readonly cuffs = [new Cuffs(), new Cuffs()] as const;
@@ -104,7 +106,9 @@ export class ShellScene implements OwnScene {
     const hat = blangkon();
     hat.position.y = 0.175;
     him.wear(hat);
-    this.root.add(this.room.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table, ...this.cuffs.map((c) => c.root));
+    this.samples.visible = false;
+    this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark'] as const).map((kind) => shell(kind)), ...[...this.uses.values()].flatMap((u) => u.props ?? []));
+    this.root.add(this.samples, this.room.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table, ...this.cuffs.map((c) => c.root));
   }
 
   /** How many lamps burn before the one who looks, and before the other one. */
@@ -269,8 +273,7 @@ export class ShellScene implements OwnScene {
     const by: Who = move.by === seats[0]!.slot ? 0 : 1;
     now.thing.state = 'held';
     const kind = move.job as ItemKind;
-    let use = this.uses.get(kind) ?? null;
-    if (!use && kind !== 'saw') this.uses.set(kind, use = USES[kind]());
+    const use = this.uses.get(kind) ?? null; // the saw needs the gun too, and is drawn by itself
     use?.reset();
     if (use?.props) this.root.add(use.props);
     const { lamps, max } = seats[by]!;

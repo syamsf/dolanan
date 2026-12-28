@@ -1,4 +1,4 @@
-import { Group, PointLight, Vector3, type Object3D } from 'three';
+import { Group, PointLight, Vector3, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SoundCue } from '../../../src/core/game.ts';
 import type { ShellView } from '../../../src/games/shell/match.ts';
@@ -8,7 +8,7 @@ import { planOf } from '../../../src/games/shell/render/plan.ts';
 import { Rack } from '../../../src/games/shell/render/rack.ts';
 import { ShellScene } from '../../../src/games/shell/render/scene.ts';
 import { TOP } from '../../../src/games/shell/render/sitter.ts';
-import type { ItemKind } from '../../../src/games/shell/rules.ts';
+import { ITEMS, type ItemKind, type ShellKind } from '../../../src/games/shell/rules.ts';
 import { anyhow, film, frame, place, sees, shells, v3, wait } from './film.ts';
 import { choose, make, phase, see, turnOf, whole } from './play.ts';
 
@@ -234,6 +234,50 @@ describe('what happens on the table', () => {
     expect(see(m).t - t).toBeGreaterThan(0.05);
     film(scene, m, wait(0.3));
     expect(Math.abs(at() - z)).toBeGreaterThan(0.05);
+  });
+});
+
+describe('before a match', () => {
+  /** What the graphics card has to get ready for it. */
+  const look = (o: Mesh): string => {
+    const m = o.material as MeshStandardMaterial;
+    return JSON.stringify([m.type, m.transparent, m.side, m.vertexColors, !!m.map, m.flatShading ?? null, 'isInstancedMesh' in o, Object.keys(o.geometry.attributes).sort()]);
+  };
+  const all = (scene: ShellScene): Mesh[] => {
+    const l: Mesh[] = [];
+    scene.root.traverse((o) => { if ((o as Mesh).isMesh || 'isSprite' in o) l.push(o as Mesh); });
+    return l;
+  };
+
+  it('everything is there already, hidden: the first thing dealt must not make the picture stop', () => {
+    const scene = new ShellScene();
+    const looks = new Set(all(scene).map(look));
+    const shapes = new Set(all(scene).map((o) => o.geometry));
+    const late = new Set<string>();
+    const load: ShellKind[] = ['blank', 'live', 'blank', 'live', 'blank', 'live', 'blank', 'live'];
+    for (const mine of [[...ITEMS], [...ITEMS].reverse()]) {
+      const m = whole({ a: 'ai', level: 'easy', round: 2, lamps: 4, seed: 6, load: [load], things: [[mine, [...ITEMS]]] });
+      const dealt = new Set<string>();
+      for (let i = 0; i < 90 * 20; i++) {
+        frame(scene, m, 20);
+        for (const o of all(scene)) if (!looks.has(look(o))) late.add(look(o));
+        if (i % 40 === 0) scene.root.traverse((g) => {
+          if (!g.name.startsWith('item ')) return;
+          dealt.add(g.userData.kind as string);
+          g.traverse((o) => { if ((o as Mesh).isMesh && !shapes.has((o as Mesh).geometry)) late.add(`the shape of ${g.userData.kind}`); });
+        });
+      }
+      expect(dealt.size).toBe(ITEMS.length);
+      scene.cut();
+    }
+    expect([...late]).toEqual([]);
+  }, 30_000);
+
+  it('and none of it is seen', () => {
+    const scene = new ShellScene();
+    const seen: string[] = [];
+    scene.root.traverseVisible((o) => { if (o.userData.kind) seen.push(String(o.userData.kind)); });
+    expect(seen).toEqual([]);
   });
 });
 
