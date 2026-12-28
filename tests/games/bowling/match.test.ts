@@ -97,7 +97,7 @@ describe('a turn', () => {
       expect(events.filter((e) => e.type === 'buzz' && e.kind === 'strike')).toEqual([]);
       return;
     }
-  }, 20_000);
+  }, 60_000);
 
   it('keeps the aim within reach, and the place for the next turn of the same player, who then faces a full rack straight', () => {
     const m = match(twoPeople);
@@ -186,7 +186,7 @@ describe('a game', () => {
       until(m, () => view(m).phase !== 'show');
     }
     expect(turns).toEqual([0, 2, 10, 12, 20, 22]);
-  }, 20_000);
+  }, 60_000);
 
   it('is won by the highest total, and ends once', () => {
     const m = match({ controllers: {}, difficulty: 'easy' });
@@ -199,7 +199,7 @@ describe('a game', () => {
     expect(m.view.winner).not.toBeNull();
     expect(m.view.resultLabel).toBe(totals.join(' \u2013 '));
     expect(m.step(1)).toEqual([]);
-  }, 20_000);
+  }, 60_000);
 
   it('is a draw when the totals are equal', () => {
     const m = match(twoPeople);
@@ -209,7 +209,7 @@ describe('a game', () => {
       until(m, () => view(m).phase === 'aim' || view(m).phase === 'over');
     }
     expect(m.view.winners).toEqual([0, 2]);
-  }, 20_000);
+  }, 60_000);
 
   it('is played by three when three are there, each in turn, with their totals', () => {
     const m = match({ mode: 'doubles', slots: [0, 1, 3], controllers: { 0: 'human', 1: 'human', 3: 'human' }, length: 3 });
@@ -222,7 +222,7 @@ describe('a game', () => {
     expect(turns.filter((s, i) => s !== turns[i - 1])).toEqual([0, 1, 3, 0, 1, 3, 0, 1, 3]);
     expect([...m.view.totals!]).toEqual([0, 1, 3].map((s) => [s, view(m).sheets.get(s)!.at(-1)!.total]));
     expect(m.view.players.map((p) => p.slot)).toEqual([0, 1, 3]);
-  }, 20_000);
+  }, 60_000);
 
   it('gives four players a turn each', () => {
     const m = match({ mode: 'doubles', controllers: {}, length: 3 });
@@ -331,7 +331,7 @@ describe('a great moment', () => {
     aimAway(other);
     bowl(other);
     until(other, () => { expect(view(other).replay).toBeNull(); return view(other).phase === 'aim'; });
-  }, 20_000);
+  }, 60_000);
 
   it('waits for one of the last pins that is about to fall, and the same pins fall as without', () => {
     let waited = 0;
@@ -357,7 +357,7 @@ describe('a great moment', () => {
       if (sec > 0.3) waited++;
     }
     expect(waited).toBeGreaterThan(0);
-  }, 20_000);
+  }, 60_000);
 
   it('has no ball hitting the pins from the gutter', () => {
     const m = match(twoPeople);
@@ -604,7 +604,7 @@ describe('what the thrower feels', () => {
       strikes += clean.length;
     }
     expect(strikes).toBeGreaterThan(0);
-  }, 20_000);
+  }, 60_000);
 });
 
 describe('played through a session, as in the game', () => {

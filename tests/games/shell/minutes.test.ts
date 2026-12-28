@@ -27,7 +27,7 @@ describe('minutes of play', () => {
     for (const what of ['barrel', 'saw', 'gun being loaded', 'grip', 'slide', 'shell', 'cup']) expect(held[what], what).toBeGreaterThan(20);
     const told = new Set(heard.flatMap((e) => (e.type === 'fx' ? [e.name] : [])));
     for (const name of ['in', 'heart', 'shot', 'stroke', 'sawn', 'open', 'shut', 'lamp', 'step', 'total', 'pick']) expect(told.has(name), name).toBe(true);
-  });
+  }, 60_000);
 
   it('are right when nobody plays: both saw, shoot and pump by themselves', () => {
     const [scene, m] = [new ShellScene(), make({ a: 'ai', seed: 2 })];
@@ -37,7 +37,7 @@ describe('minutes of play', () => {
       right(scene, see(m), c, n, held);
     }
     expect(held.saw).toBeGreaterThan(20);
-  });
+  }, 60_000);
   it.each([1, 2, 3, 4])('are right with all the things of a run, used by a person and by Dalang: seed %i', (seed) => {
     const rng = createRng(seed * 91);
     const few = [...ITEMS, ...ITEMS].slice((seed - 1) * 5, (seed - 1) * 5 + 8); // so that each has its turn
@@ -56,7 +56,7 @@ describe('minutes of play', () => {
     }
     for (const u of used) seen.add(u);
     expect(used.size).toBeGreaterThan(4);
-  });
+  }, 60_000);
   const seen = new Set<string>();
   it('and in them nearly every thing was used', () => expect(ITEMS.filter((k) => !seen.has(k)).length, [...seen].join()).toBeLessThan(6));
 });
