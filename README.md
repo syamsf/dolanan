@@ -43,8 +43,9 @@ Press Start on the title screen to reach the lobby:
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
 - **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
-- **Play.** Solo only. Sword duel: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
-  Last Shell: three rounds, only the last one, or the Challenge: night after night (see "The Challenge" under Last Shell below).
+- **Play.** Sword duel, Solo only: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
+  Last Shell, Solo: three rounds, only the last one, or the Challenge: night after night (see "The Challenge" under Last Shell below).
+  Last Shell, Friends: three rounds, or with the stall (see "With the stall" there).
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
@@ -146,7 +147,7 @@ In Last Shell:
 Two at one keyboard each have a side of it: A and D, W, Space and Q at the left; the arrows, Enter and Backspace at the right. W, up and down
 do what Tab does.
 
-At the stall in the Challenge the arrows go through what is for sale, your charms and the two buttons, Tab jumps from one group
+At the stall the arrows go through what is for sale, your charms and the two buttons, Tab jumps from one group
 to the next, and Space does it: on one of your own charms it opens move and sell, and Backspace closes that again. When Dalang asks
 you something, the arrows choose the answer and Space gives it. In the story Space goes on and Backspace skips it.
 
@@ -292,7 +293,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 
 ### Last Shell
 
-You need app 1.11 or later, 1.16 for the Challenge, 1.17 for two players, and 1.18 for three or four. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
+You need app 1.11 or later, 1.16 for the Challenge, 1.17 for two players, 1.18 for three or four, and 1.19 for friends with the stall. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
   knows the order. Remember what has been shot; on Easy the screen counts what is left.
@@ -349,12 +350,26 @@ With **three or four**:
 
 Always:
 
-- **No points.** The screen shows the rounds each has won.
+- **No points,** unless you play with the stall. The screen shows the rounds each has won.
 - **What you have seen is on your phone only.** The screen says that you looked, never what it was, so you can bluff. A player without a phone has nothing
   but the screen to look at, so there everybody sees it.
 - **At one screen** you all see the whole table. **On two screens** (see "A second screen" and "Playing online") each sees it from their own seat.
 - **Two at one keyboard:** the left one has A and D, W, Space and Q, the right one the arrows, Enter and Backspace.
 - **If a phone drops out,** the game waits 10 seconds, then the computer plays for them until they are back. If all are gone, it stands still.
+
+**With the stall** (choose it under **Play** in the lobby):
+
+- **All 22 things,** the twelve of the Challenge too, already in the first round. You begin with two lamps, then four; at each load you get two, three and then four things.
+  What you have not used stays with you.
+- **Points for daring shots,** as in the Challenge, and 200 for a round won, 150 for one that is lost. They do not decide the match, they are for spending. Only your own phone
+  shows how many you have.
+- **The stall opens after each round,** for everyone at once, for 45 seconds. Your phone shows what is for sale to you: four things, and two charms that stay until the end of the match: the basket
+  (one thing more at each load) and the lighter (matches light two lamps).
+  What you buy lies before you when the next round begins. Press **Ready** when you are done; the lanterns on the screen show who is, and once all are, it goes on.
+- **At a keyboard** you choose at the screen, one after the other, so there the others can see it.
+- **Traps lie under a cloth.** The others see that something is there, not what. A firecracker goes off under the first of them who picks something up, a doll does the same as
+  whoever uses something next, and a mirror strikes whoever fired. Chili asks whom it is for; until the next load the screen then only says how many shells there are, and the
+  phones of those who may know say how many are live.
 
 #### The Challenge
 
@@ -528,7 +543,8 @@ what the phone measured, and the pins before and after. In archery it is every a
 it landed, and how steady the hand was. In the sword duel it is every swing and stab: its line, the guard it met, what came of it and
 how far it pushed, stored after each round. Demo matches are not stored. For now the full motion of a finished game's
 throws, arrows or sword moves is kept too, in the database and in `calibration/`, to fit how a swing becomes a ball and how a hand
-becomes an aim. Last Shell stores no matches yet, only the movements you make with the things and the gun, without a name. If the database is off, the match plays as normal
+becomes an aim. In Last Shell it is every shot and every thing used: who, at whom, what the shell was, how likely that was by all they
+could know, and how the hand did it, stored after each round, so that the order of the shells is never kept before they are out; and, where there is a stall, the points, what was bought and how far a run got. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
 Players are told apart by the random ID the phone app makes for itself, not by name, so two phones both
@@ -537,10 +553,10 @@ Uninstalling the app makes a new ID. The newest 5,000 matches are kept.
 
 | Command | What it does |
 | --- | --- |
-| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level; in bowling averages, strikes, spares and the spread of the throws; in archery averages, tens, misses and which way the arrows go at each distance; in the sword duel rounds, what became of the swings and stabs, and how many cuts were stopped |
+| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level; in bowling averages, strikes, spares and the spread of the throws; in archery averages, tens, misses and which way the arrows go at each distance; in the sword duel rounds, what became of the swings and stabs, and how many cuts were stopped; in Last Shell rounds and runs, how good the shots were, and what was used |
 | `npm run data:forget` | Lists the phones with stored data |
 | `npm run data:forget -- <ID>` | Shows what is stored for one phone; add `--yes` to delete it all |
-| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot, the `throws` table one for each ball in bowling, the `arrows` table one for each arrow, the `strikes` table one for each swing of a sword |
+| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot, the `throws` table one for each ball in bowling, the `arrows` table one for each arrow, the `strikes` table one for each swing of a sword, the `shells` table one for each shot and thing in Last Shell, and `shell_runs` one for each player with a stall |
 
 After a match against the AI, the phone asks if it was too easy, about right or too hard.
 
