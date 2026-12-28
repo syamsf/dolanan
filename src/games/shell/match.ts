@@ -5,9 +5,10 @@ import { teamOf } from '../../core/tally.ts';
 import { v3 } from '../../core/vec.ts';
 import type { TableKind, TableState } from '../../shared/protocol.ts';
 import { odds, doubt, DOUBTS, type Mood } from './dealer.ts';
-import { byItself, Move, type Job, type What } from './moves.ts';
+import type { Job, What } from './moves.ts';
 import { eject, loadGun, newTable, shoot, shuffle, use, type Seat, type ShellKind, type Shot, type Table } from './rules.ts';
 import { CHARMS, countAt, countSec, countShot, type CharmId, type Count } from './score.ts';
+import { PUMP_ALONE, STUCK, Work } from './work.ts';
 import type { Key } from './words.ts';
 
 /** The shells lie on the table; Dalang takes them in his cup, shakes it, puts it down and loads; someone's turn; the gun is pointed; it is fired; points; the pump; and before a new load. */
@@ -51,7 +52,7 @@ export interface ShellView {
 /** All in s. `shell`: how long the first one takes to push in, how much less each next one, and the least. `pumpAlone`, `stuck`: without progress for so long, the pump works by itself, and a finger may do it. */
 export const TIMES = {
   drop: 4, gather: 1.65, shake: 1.65, put: 0.5, take: 0.76, shell: [0.74, 0.06, 0.46], turnGun: 0.42,
-  aim: 2.37, live: 1.4, blank: 0.8, pumpAlone: 3, stuck: 4, trigger: 0.6, over: 2.5,
+  aim: 2.37, live: 1.4, blank: 0.8, pumpAlone: PUMP_ALONE, stuck: STUCK, trigger: 0.6, over: 2.5,
 } as const;
 /** The heart beats at these moments while the gun is pointed, s. */
 export const HEARTS = [0.85, 1.47] as const;
@@ -72,46 +73,14 @@ export const IN = 0.62;
 /** For now there are only these two, whatever `cfg` says. */
 const SLOTS = [0, 2] as const;
 const STEP = 1 / 120;
-/** The hand takes hold of a thing first, and puts it away afterwards, s; the computer takes a little longer. */
-const READY: Partial<Record<Job, number>> = { pump: 0.42 };
-const AFTER: Partial<Record<Job, number>> = { pump: 0.26 };
-const SLOWER = 0.25;
-/** The computer's hand is so much slower. */
-const CALM = 0.85;
-/** A movement that got so much further made progress. */
-const PROGRESS = 0.08;
-/** With keys: held for longer than this it goes on by itself, s, and so fast the hand goes at most, reaches a second. */
-const HELD = 0.2;
-const QUICK = 20;
 /** Dalang shows how sure he is after so long, s. */
 const SHOWS = 0.7;
 /** The lamps are told so long after a bang, s. */
 const TELLS = 0.3;
 const LOOKS_SLY = 0.85;
 
-interface Work {
-  by: number;
-  id: number | null;
-  move: Move;
-  /** How long ago it began, and how long it is without progress, s. */
-  t: number;
-  still: number;
-  mark: number;
-  touch: boolean;
-  /** Where the player's hand is. */
-  hand: number;
-  /** For how long it goes on by itself, s; null when it does not. */
-  auto: number | null;
-  /** By key: where the last tap sends the hand, and how long the key is held. */
-  goal: number | null;
-  held: number | null;
-  /** Until the hand is free again, once it is done, s. */
-  left: number;
-}
 interface Think { t: number; sec: number; self: boolean }
 export interface OwnShells { /** for tests */ load?: () => ShellKind[] }
-
-const clamp = (v: number, most: number): number => Math.min(most, Math.max(-most, v));
 
 /** One turn after another against Dalang, in slot 2, without an end. All timing and every rule is here; the order of the shells never leaves it. */
 export class ShellMatch implements GameMatch {
@@ -190,13 +159,13 @@ export class ShellMatch implements GameMatch {
       this.think = null;
     }
     // Whoever has it now goes on from where it is.
-    if (this.work?.by === slot) Object.assign(this.work, { hand: this.work.move.along, auto: null, goal: null, held: null, still: 0 });
+    if (this.work?.by === slot) this.work.handOver();
   }
 
   input(slot: number, i: PlayerInput): void {
     if (this.paused || !this.humans.has(slot)) return;
     if (i.kind === 'choose') this.choose(slot, i.what);
-    else if (i.kind === 'reach') this.reach(slot, i.along);
+    else if (i.kind === 'reach') this.workOf(slot)?.reach(i.along);
     else if (i.kind === 'key') this.key(slot, i.key, i.down);
   }
 
@@ -221,13 +190,6 @@ export class ShellMatch implements GameMatch {
     else if (is === 'back') this.focus = null;
   }
 
-  private reach(slot: number, along: number): void {
-    const work = this.workOf(slot);
-    if (!work || !Number.isFinite(along)) return;
-    work.hand = clamp(along, 1.25);
-    work.goal = null;
-  }
-
   private key(slot: number, key: 'left' | 'right' | 'act' | 'back', down: boolean): void {
     if (!down) {
       if (key === 'act') this.letGo(slot);
@@ -240,10 +202,7 @@ export class ShellMatch implements GameMatch {
     const work = this.workOf(slot);
     if (work) {
       if (key === 'back') this.putBack(work);
-      if (key !== 'act' || work.held !== null) return;
-      work.held = 0;
-      if (work.move.job === 'pump') work.auto ??= 0;
-      else work.goal = work.goal === 1 ? -1 : 1;
+      if (key === 'act') work.press();
       return;
     }
     if (!this.free(slot)) return;
@@ -265,11 +224,7 @@ export class ShellMatch implements GameMatch {
 
   private letGo(slot: number): void {
     if (this.up === slot) this.trigger = null;
-    const work = this.workOf(slot);
-    if (!work || work.held === null) return;
-    // After a tap the hand still goes to its end; after holding it stays where it is.
-    if (work.held > HELD) Object.assign(work, { hand: work.move.along, goal: null });
-    work.held = null;
+    this.workOf(slot)?.letGo();
   }
 
   private use(slot: number): void {
@@ -286,11 +241,11 @@ export class ShellMatch implements GameMatch {
   private begin(by: number, job: Job, id: number | null): void {
     this.focus = null;
     this.trigger = null;
-    this.work = { by, id, move: new Move(job), t: 0, still: 0, mark: 0, touch: false, hand: 0, auto: null, goal: null, held: null, left: AFTER[job] ?? 0.5 };
+    this.work = new Work(by, job, id);
   }
 
   private putBack(work: Work): void {
-    if (work.move.job !== 'saw') return;
+    if (!work.back) return;
     this.work = null;
     this.fx('back', { by: work.by });
   }
@@ -495,37 +450,11 @@ export class ShellMatch implements GameMatch {
 
   private working(): void {
     const w = this.work!;
-    const { move } = w;
-    if (move.done) {
-      w.left -= STEP;
-      if (w.left > 1e-9) return;
+    const did = w.step(STEP, this.humans.has(w.by));
+    if (did === 'free') {
       this.work = null;
-      if (move.job === 'pump') this.pumped();
-      return;
-    }
-    const human = this.humans.has(w.by);
-    w.t += STEP;
-    w.still += STEP;
-    if (w.t < (READY[move.job] ?? 0.45) + (human ? 0 : SLOWER)) return;
-    const did = move.to(this.handOf(w, human), STEP);
-    if (move.k > w.mark + PROGRESS) {
-      w.mark = move.k;
-      w.still = 0;
-    }
-    if (w.still >= TIMES.stuck) w.touch = true;
-    if (did) this.did(w, did);
-  }
-
-  /** Where the hand is now: as the phone or the keys say, or by itself. */
-  private handOf(w: Work, human: boolean): number {
-    const { move } = w;
-    if (!human || (move.job === 'pump' && w.still >= TIMES.pumpAlone)) w.auto ??= 0;
-    if (w.held !== null) w.held += STEP;
-    let to = w.goal ?? w.hand;
-    if (w.auto !== null) to = byItself(move.job, (w.auto += STEP * (human ? 1 : CALM)));
-    else if (w.held !== null && w.held > HELD) to = byItself(move.job, w.held - HELD);
-    else if (w.goal === null) return w.hand;
-    return move.along + clamp(to - move.along, QUICK * STEP);
+      if (w.move.job === 'pump') this.pumped();
+    } else if (did) this.did(w, did);
   }
 
   private did(w: Work, what: What): void {
@@ -541,7 +470,7 @@ export class ShellMatch implements GameMatch {
       this.buzz(by, 'tick');
     }
     if (what !== 'done') return;
-    if (job === 'pump') return this.fx('shut', { by, alone: w.auto !== null });
+    if (job === 'pump') return this.fx('shut', { by, alone: w.alone });
     use(this.table, by, w.id!, new Set(), this.rngs.toss);
     this.short = true;
     this.say = this.tell('sawn');
@@ -586,7 +515,7 @@ export class ShellMatch implements GameMatch {
       lamps: [own, ...seats.filter((s) => s !== own)].map((s) => [s.lamps, s.max]),
       items: own.items.map(({ id, kind }) => ({ id, kind, ...(sawn ? { no: 'sawn_already' } : {}) })),
       aims: free ? this.aims(slot) : [],
-      ...(work ? { move: { job: work.move.job, k: Math.floor(work.move.k * 20 + 1e-9) / 20, touch: work.touch, back: work.move.job === 'saw' } } : {}),
+      ...(work ? { move: { job: work.move.job, k: Math.floor(work.move.k * 20 + 1e-9) / 20, touch: work.touch, back: work.id !== null } } : {}),
       say: this.tell(say),
     };
   }
