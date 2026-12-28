@@ -142,6 +142,38 @@ describe.each(SEATS.map((w) => [NAMES[w], w] as const))('%s', (_, w) => {
     expect(top).toBe(n);
   });
 
+  it('the die lies still in a hand that is still, and flies on the way it was thrown: never back, never into the table', () => {
+    const f = begin('dice', w);
+    use(f);
+    f.go(0.7);
+    const hand = f.scene.sitters[w];
+    const seen = (): Vector3 => hand.root.getObjectByName('handR')!.worldToLocal(place(f.thing()!, v3(0, 0.016, 0)));
+    const first = seen();
+    let trembles = 0;
+    f.go(0.5, () => 0, () => { trembles = Math.max(trembles, seen().distanceTo(first)); });
+    expect(trembles).toBeLessThan(0.002);
+    const path: Vector3[] = [];
+    let [low, n] = [9, 0];
+    through(f, () => {
+      const { move } = see(f.m);
+      if (!move || move.over < 0.13) return;
+      const o = f.thing()!.children[0] as Mesh;
+      path.push(place(o));
+      const at = o.geometry.getAttribute('position') as BufferAttribute;
+      for (let i = 0; i < at.count; i++) low = Math.min(low, o.localToWorld(new Vector3().fromBufferAttribute(at, i)).y);
+      n++;
+    });
+    expect(n).toBeGreaterThan(60);
+    expect(low, 'on the table, not in it').toBeGreaterThan(TOP - 0.0005);
+    const way = path.at(-1)!.clone().sub(path[0]!).setY(0);
+    expect(way.length(), 'it goes somewhere').toBeGreaterThan(0.12);
+    way.normalize();
+    for (let i = 1; i < path.length; i++) expect(path[i]!.clone().sub(path[i - 1]!).dot(way), `${i}`).toBeGreaterThan(-1e-6);
+    // The hand went that way too.
+    const local = way.clone().multiplyScalar(w ? -1 : 1);
+    expect(local.x).toBeLessThan(-0.5);
+  });
+
   it('what is given goes into the bag, and what is new comes out of it', () => {
     const f = begin('bag', w, extra);
     const given = see(f.m).seats[0]!.items[1]!.id;
