@@ -1,4 +1,5 @@
 import { Group, Object3D, Quaternion, Vector3 } from 'three';
+import { smooth } from '../../../core/render/ease.ts';
 import { createRng, type Rng } from '../../../core/rng.ts';
 import { TOP } from './sitter.ts';
 
@@ -117,11 +118,12 @@ export class Loose {
     for (const r of this.rods) if (!r.pull) r.push(new Vector3((this.rng() - 0.5) * 1.1, 1.5 + this.rng() * 1.5, (this.rng() - 0.5) * 1.1), 6, this.rng);
   }
 
-  /** All of it goes to `to`, one after the other. Returns how long that takes, s. */
+  /** All shells go to `to`, one after the other. Returns how long that takes, s. */
   pull(to: () => Vector3): number {
     this.to = to;
-    this.rods.forEach((r, i) => { r.pull = { from: r.o.position.clone(), late: i * PULL.apart, t: 0 }; });
-    return this.rods.length > 0 ? (this.rods.length - 1) * PULL.apart + PULL.sec : 0;
+    const all = this.rods.filter((r) => r.o.name !== 'cuffs');
+    all.forEach((r, i) => { r.pull = { from: r.o.position.clone(), late: i * PULL.apart, t: 0 }; });
+    return all.length > 0 ? (all.length - 1) * PULL.apart + PULL.sec : 0;
   }
 
   clear(): void {
@@ -183,15 +185,25 @@ export class Loose {
   }
 }
 
+/** Let go, it has turned back to how it lies after so long, s. */
+const LET_GO = 0.25;
+/** A tossed coin: in the air for so long and so much longer for each m it goes up, s; how fast it turns, rad/s; and how long it lies there. */
+const FLIGHT = { sec: 0.5, more: 0.9, spin: 26, lies: 0.25 } as const;
+
 /** Something with a place of its own on the table: it falls there, hops when the table jumps, and comes back. `home`: where that is, and `yaw` how it lies. */
 export class Thing {
-  state: 'home' | 'held' | 'gone' = 'home';
+  state: 'home' | 'held' | 'flies' | 'gone' = 'home';
+  /** How hard it came down on the table just now, m/s. */
+  struck = 0;
   /** The player looks at it: it floats a little. */
   up = false;
   private readonly v = new Vector3();
   private readonly turn = new Vector3();
   private readonly spin = new Vector3();
   private age = 0;
+  /** How it was held when it was let go, and how much of that is left, 0..1. */
+  private was: { q: Quaternion; k: number } | null = null;
+  private way: { from: Vector3; to: Vector3; high: number; sec: number } | null = null;
 
   constructor(readonly o: Object3D, readonly home: Vector3, private readonly yaw: number, private size: number, private readonly rng: Rng) {
     o.scale.setScalar(size);
@@ -217,6 +229,20 @@ export class Thing {
     this.spin.set(this.any(1), this.any(1), this.any(1)).multiplyScalar(v * 5);
   }
 
+  /** Out of a hand: it goes back to its place. */
+  letGo(): void {
+    this.state = 'home';
+    this.was = { q: this.o.quaternion.clone(), k: 1 };
+    for (const v of [this.v, this.turn, this.spin]) v.set(0, 0, 0);
+  }
+
+  /** Tossed up from where it is, `high` m, and down on the table at `to`. A little later it is `held` again: whoever tossed it is done with it. */
+  flip(to: Vector3, high: number): void {
+    this.state = 'flies';
+    this.age = 0;
+    this.way = { from: this.o.position.clone(), to: to.clone(), high, sec: FLIGHT.sec + high * FLIGHT.more };
+  }
+
   /** Used up: away with it. */
   toss(way: Vector3): void {
     this.state = 'gone';
@@ -237,8 +263,9 @@ export class Thing {
   /** False once it is gone for good. */
   update(dt: number): boolean {
     if (this.state === 'held') return true;
-    for (let left = Math.min(dt, MOST_BEHIND); left > 1e-6; left -= H) this.step(Math.min(H, left));
+    if (this.state !== 'flies') for (let left = Math.min(dt, MOST_BEHIND); left > 1e-6; left -= H) this.step(Math.min(H, left));
     this.age += dt;
+    if (this.state === 'flies') return this.fly(this.way!, dt);
     const { position: p, rotation, scale } = this.o;
     if (this.state === 'gone') {
       rotation.x += this.spin.x * dt;
@@ -247,7 +274,21 @@ export class Thing {
     }
     scale.setScalar(scale.x + (this.size * (this.up ? 1.25 : 1) - scale.x) * Math.min(1, dt * 9));
     rotation.set(this.turn.x, this.yaw + this.turn.y, this.turn.z + (this.up ? Math.sin(this.age * 5) * 0.12 : 0));
+    if (this.was) {
+      this.was.k -= dt / LET_GO;
+      if (this.was.k > 0) this.o.quaternion.slerp(this.was.q, smooth(this.was.k));
+      else this.was = null;
+    }
     if (p.y < this.home.y) p.y = this.home.y;
+    return true;
+  }
+
+  private fly({ from, to, high, sec }: NonNullable<Thing['way']>, dt: number): true {
+    const k = Math.min(1, this.age / sec);
+    this.o.position.lerpVectors(from, to, k).y += Math.sin(k * Math.PI) * high;
+    this.o.rotation.set(k * Math.round((sec * FLIGHT.spin) / (2 * Math.PI)) * 2 * Math.PI, this.yaw, 0);
+    if (this.age >= sec && this.age - dt < sec) this.struck = 1.2;
+    if (this.age > sec + FLIGHT.lies) this.state = 'held';
     return true;
   }
 

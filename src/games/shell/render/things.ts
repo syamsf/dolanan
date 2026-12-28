@@ -63,7 +63,7 @@ const shellOf = (tube: Material): Group => group(
 export const shell = (kind: ShellKind | 'dark'): Group => shells[kind]();
 
 /** An orange drop with a yellow heart, so that it can be told from its glow. Its foot is the origin. */
-const flame = copies(() => {
+export const flame = copies(() => {
   const drop = (r: number, h: number, color: string, side: Side): Mesh => new Mesh(
     lathe([[0, 0], [0.62, 0.1], [1, 0.3], [0.86, 0.52], [0.45, 0.78], [0.12, 0.96], [0, 1]].map(([x, y]) => [x! * r, y! * h]), 18),
     new MeshBasicMaterial({ color, side, ...EXACT }),
@@ -100,6 +100,15 @@ export function lampBowl(): { o: Group; set(lit: boolean, t: number): void } {
     },
   };
 }
+
+/** A long match, and how far it is from its middle to its head. */
+export const MATCH = { r: 0.0035, half: 0.075 } as const;
+/** Along y, its head up, its middle at the origin. */
+export const match = copies(() => {
+  const o = group(solid(new CylinderGeometry(0.0034, 0.0034, 0.15, 7), paint('#ecd2a0')), solid(new SphereGeometry(0.007, 10, 8), RED, [0, MATCH.half, 0]));
+  o.name = 'match';
+  return o;
+});
 
 /** What Dalang shakes the shells in. */
 export const cup = copies(() => group(

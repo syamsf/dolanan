@@ -1,7 +1,9 @@
 import { pushes, type ShellView } from '../match.ts';
+import { clamp } from '../../../core/render/ease.ts';
+import type { Part } from '../moves.ts';
 import type { Who } from './seats.ts';
 
-export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw';
+export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'tied';
 /** What everyone does now, as the picture has it. */
 export interface Plan {
   /** Whose turn it is: the gun on its stand turns to them. */
@@ -13,7 +15,13 @@ export interface Plan {
   /** What Dalang does with his cup. */
   cup: 'catch' | 'shake' | 'put' | null;
   shot: Shot;
+  /** How far the movement is that the camera shows, 0..1. */
+  near: number;
 }
+
+/** What the camera shows while the player uses something. */
+const SHOTS: Partial<Record<Part, Shot>> = { saw: 'saw', magnifier: 'look', tea: 'drink', matches: 'strike', flame: 'light', cuffs: 'cuff' };
+const nearOf = ({ part, along, k }: NonNullable<ShellView['move']>): number => (part === 'magnifier' ? clamp(along, 0, 1) : part === 'tea' ? (clamp(along, 0, 1) + k) / 2 : k);
 
 /** From so far into the pointing on the camera looks into the muzzle, s: until then it shows who is pointing. */
 const INTO = 0.85;
@@ -25,9 +33,13 @@ const loaded = (v: ShellView): number => {
 };
 
 export function planOf(v: ShellView): Plan {
+  const p = plainly(v);
+  return p.shot === 'seat' && v.seats[0]!.tied === 'tied' ? { ...p, shot: 'tied' } : p; // the own hands are to be seen
+}
+function plainly(v: ShellView): Plan {
   const who = (slot: number): Who => (slot === v.seats[0]!.slot ? 0 : 1);
   const up = who(v.up);
-  const plan = (of: Partial<Plan> = {}): Plan => ({ up, held: null, self: null, cup: null, shot: 'seat', ...of });
+  const plan = (of: Partial<Plan> = {}): Plan => ({ up, held: null, self: null, cup: null, shot: 'seat', near: 0, ...of });
   const { name, t } = v.phase;
   switch (name) {
     case 'drop': return plan({ shot: 'lean' });
@@ -36,9 +48,12 @@ export function planOf(v: ShellView): Plan {
     case 'put': return plan({ cup: 'put', shot: 'load' });
     case 'fill': return t < loaded(v) ? plan({ held: { by: 1, how: 'loading' }, shot: 'load' }) : plan();
     case 'turn': {
-      if (v.move?.job !== 'saw') return plan();
+      if (!v.move) return plan();
       const by = who(v.move.by);
-      return plan({ held: { by, how: 'sawing' }, shot: by ? 'hisSaw' : 'saw' });
+      const { part } = v.move;
+      if (part === 'pump') return plan({ held: { by, how: 'ready' }, shot: by ? 'seat' : 'over' }); // after the tea
+      const shot = by === 0 ? SHOTS[part] : part === 'saw' ? 'hisSaw' : undefined;
+      return plan({ ...(part === 'saw' ? { held: { by, how: 'sawing' } } : {}), ...(shot ? { shot, near: nearOf(v.move) } : {}) });
     }
     case 'aim': case 'shot': case 'count': case 'pump': break;
     case 'over': return plan();

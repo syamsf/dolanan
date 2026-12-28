@@ -4,20 +4,29 @@ import { clamp, ease, mix } from '../../../core/render/ease.ts';
 import type { Shot } from './plan.ts';
 import { SEAT } from './sitter.ts';
 
-interface Look { at: readonly [number, number, number]; look: readonly [number, number, number]; fov: number }
+type At = readonly [number, number, number];
+interface Pose { at: At; look: At; fov: number }
+/** `near`: what of it is different once the movement is as far as it goes. */
+interface Look extends Pose { near?: Partial<Pose> }
+const SEATED: Pose = { at: [0, 1.53, SEAT + 0.12], look: [0, 0.98, -0.2], fov: 65 };
 const LOOKS: Record<Shot, Look> = {
-  seat: { at: [0, 1.53, SEAT + 0.12], look: [0, 0.98, -0.2], fov: 65 },
+  seat: SEATED,
   // Your own trigger hand is in the picture.
   over: { at: [-0.1, 1.74, SEAT + 0.22], look: [0.07, 1.04, 0], fov: 52 },
   lean: { at: [0, 1.42, SEAT - 0.02], look: [0, 0.86, 0.02], fov: 58 },
   load: { at: [0.03, 1.33, 0.42], look: [0, 1.08, -0.62], fov: 45 },
   him: { at: [0.05, 1.42, 0.62], look: [0, 1.24, -0.95], fov: 44 },
   self: { at: [0, 1.4, SEAT + 0.08], look: [0, 0.95, -0.1], fov: 54 },
-  saw: { at: [-0.03, 1.4, SEAT - 0.12], look: [0.05, 0.93, 0.3], fov: 47 },
-  hisSaw: { at: [0.22, 1.36, 0.14], look: [-0.03, 1.02, -0.52], fov: 46 },
+  saw: { at: [-0.03, 1.4, SEAT - 0.12], look: [0.05, 0.93, 0.3], fov: 47, near: { fov: 38 } },
+  hisSaw: { at: [0.22, 1.36, 0.14], look: [-0.03, 1.02, -0.52], fov: 46, near: { fov: 40 } },
+  // The own things, from the own seat.
+  look: { ...SEATED, near: { at: [0.132, 1.237, 0.41], look: [0.132, 0.917, 0], fov: 44 } },
+  drink: { ...SEATED, near: { look: [0, 1.31, -0.2] } },
+  strike: { at: [0.03, 1.5, SEAT + 0.06], look: [0, 0.92, 0.2], fov: 56 },
+  light: { at: [0.03, 1.5, SEAT + 0.06], look: [0.2, 0.86, 0.3], fov: 50 },
+  cuff: { ...SEATED, look: [0, 1, -0.45], fov: 58, near: { look: [0, 0.98, -0.45], fov: 34 } },
+  tied: { ...SEATED, look: [0, 0.88, 0.1], fov: 62 },
 };
-/** So much closer it comes while a barrel is sawn, degrees. */
-const CLOSER: Partial<Record<Shot, number>> = { saw: 9, hisSaw: 6 };
 /** Thrown back by a shot for so long, s. */
 const KNOCKED = 1.7;
 
@@ -44,13 +53,15 @@ export class TableCamera {
   /** The player is hit. */
   knock(): void { this.knocked = 1; }
 
-  /** `k`: how far the barrel is sawn. `calm`: nothing shakes and nobody is thrown back. */
+  /** `k`: how far the movement is that it shows, 0..1. `calm`: nothing shakes and nobody is thrown back. */
   update(shot: Shot, k: number, calm: boolean, dt: number): CameraPose {
-    const { at, look, fov } = LOOKS[shot];
+    const { near, ...far } = LOOKS[shot];
+    const { at, look, fov } = { ...far, ...near };
+    const to = (a: At, b: At): Vector3 => new Vector3(...a).lerp(new Vector3(...b), k);
     const by = (rate: number): number => (this.fresh ? 1 : ease(rate, dt));
-    this.at.lerp(new Vector3(...at), by(5));
-    this.look.lerp(new Vector3(...look), by(6));
-    this.fov = mix(this.fov, fov - (CLOSER[shot] ?? 0) * k, by(5));
+    this.at.lerp(to(far.at, at), by(5));
+    this.look.lerp(to(far.look, look), by(6));
+    this.fov = mix(this.fov, mix(far.fov, fov, k), by(5));
     this.fresh = false;
     this.t += dt;
     this.trauma = Math.max(0, this.trauma - dt * 1.25);

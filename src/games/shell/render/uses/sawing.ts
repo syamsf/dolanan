@@ -1,12 +1,12 @@
 import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
-import { clamp, mix, smooth } from '../../../core/render/ease.ts';
-import type { ShellView } from '../match.ts';
-import type { Air } from './air.ts';
-import { GUN, type Gun } from './gun.ts';
-import type { HeldGun, Lie } from './held.ts';
-import { heldIn, local, palmFor, turned, world, type Who } from './seats.ts';
-import { TOP, type Sitter } from './sitter.ts';
-import { grasp } from './things.ts';
+import { clamp, mix, smooth } from '../../../../core/render/ease.ts';
+import type { ShellView } from '../../match.ts';
+import type { Air } from '../air.ts';
+import { GUN, type Gun } from '../gun.ts';
+import type { HeldGun, Lie } from '../held.ts';
+import { heldIn, local, palmFor, turned, world, type Who } from '../seats.ts';
+import { TOP, type Sitter } from '../sitter.ts';
+import { grasp } from '../things.ts';
 
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 /** The gun points away and to the right, so that the strokes go the way the player's hand goes. */

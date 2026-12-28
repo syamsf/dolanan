@@ -12,7 +12,7 @@ import {
   type ItemKind, type Round, type Seat, type ShellKind, type Shot, type Table, type Told,
 } from './rules.ts';
 import { countAt, countRound, countSec, countShot, START, type CharmId, type Count } from './score.ts';
-import { PUMP_ALONE, STUCK, Work } from './work.ts';
+import { FROM_STAND, PUMP_ALONE, STUCK, Work } from './work.ts';
 import type { Key } from './words.ts';
 
 /**
@@ -744,7 +744,11 @@ export class ShellMatch implements GameMatch {
       const thing = this.things(w.by).find((x) => x.id === w.take)!;
       return this.begin(w.by, thing.kind, thing.id, null, true);
     }
-    if (job === 'tea') return this.begin(w.by, 'pump', null);
+    if (job === 'tea') {
+      this.begin(w.by, 'pump', null);
+      this.work!.later(FROM_STAND);
+      return;
+    }
     if (!this.table.seats.every(alive)) return this.wonRound();
     this.idle = 0;
   }

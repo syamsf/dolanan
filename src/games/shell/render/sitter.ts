@@ -98,6 +98,8 @@ export class Sitter {
   wing = false;
   /** Sits up straight, however far the hands go. */
   still = false;
+  /** Their hands are tied together: they fly up as one. */
+  cuffed = false;
   /** How much of a gun's kick there is now, 0..1. */
   recoil = 0;
 
@@ -141,7 +143,7 @@ export class Sitter {
   /** As if they had just sat down: nothing is left of what they did before. */
   reset(): void {
     this.back = this.speed = this.slump = this.recoil = this.lean = 0;
-    this.out = this.drum = this.brace = this.under = this.wing = this.still = false;
+    this.out = this.drum = this.brace = this.under = this.wing = this.still = this.cuffed = false;
     this.look = null;
     this.mood = 'calm';
     Object.assign(this.pose, STAND);
@@ -161,6 +163,13 @@ export class Sitter {
 
   /** Where a gun rests against the right shoulder, seen from the seat. */
   shoulder(): Vector3 { return this.root.worldToLocal(this.person.group.localToWorld(this.mover.onChest(0.128, 1.345, -0.118))); }
+
+  /** A wrist as it is now, and the way the forearm runs to it, in the world. */
+  wrist(S: Side): { at: Vector3; way: Vector3 } {
+    const { group, bones } = this.person;
+    const at = group.localToWorld(this.mover.wrist[S].clone());
+    return { at, way: at.clone().sub(group.localToWorld(bones[`elbow${S}`].position.clone())).normalize() };
+  }
 
   /** The hollow of a hand as it is now, in the world: where it is, the thumb's side, the way the fingers point, and out of the palm. */
   palm(S: Side): { at: Vector3; up: Vector3; fingers: Vector3; out: Vector3 } {
@@ -222,6 +231,7 @@ export class Sitter {
   /** What a hand does: what it was told, unless its owner has lost their mind over something. */
   private wanted(S: Side, hurt: number, t: number): Hand {
     const s = signOf(S);
+    if (hurt > THROWN && this.cuffed) return { at: v3(s * 0.09, 1.2, -0.36), thumb: v3(0, 1, 0.2), grip: 0.2, rate: 22 };
     if (hurt > THROWN) return { at: v3(s * 0.46, 1.32, -0.28), thumb: v3(-s * 0.3, 1, 0.2), grip: 0, rate: 22 };
     if (this.out) return { ...rest(S), at: v3(s * 0.36, TOP + 0.014, -0.5) };
     const goal = this.goal[S];

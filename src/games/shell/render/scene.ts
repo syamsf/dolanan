@@ -8,6 +8,7 @@ import type { ItemKind, ShellKind } from '../rules.ts';
 import type { CharmId } from '../score.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
 import { Air } from './air.ts';
+import { Cuffs } from './cuffs.ts';
 import { TableCamera } from './camera.ts';
 import { Gun, GUN } from './gun.ts';
 import { HeldGun } from './held.ts';
@@ -18,9 +19,12 @@ import { lampPlace, lie, Places } from './lying.ts';
 import { planOf, type Plan } from './plan.ts';
 import { Rack } from './rack.ts';
 import { Room } from './room.ts';
-import { Sawing } from './sawing.ts';
 import { turned, type Who } from './seats.ts';
 import { rest, SEAT, Sitter, TOP } from './sitter.ts';
+import { USES } from './uses/all.ts';
+import { shutBy } from './uses/cuffing.ts';
+import { Sawing } from './uses/sawing.ts';
+import type { DrawnMove, Use } from './uses/use.ts';
 import { barrelEnd, blangkon, lampBowl, shell, SHELL_SIZE } from './things.ts';
 
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
@@ -40,7 +44,7 @@ const WAITS = 7;
 const NEAR = 0.6;
 /** How large a thing on the table is drawn. */
 const SIZE = 1.15;
-const RODS = { shell: { r: 0.025, half: 0.034 }, barrel: { r: 0.019, half: 0.081 } } as const;
+const RODS = { shell: { r: 0.025, half: 0.034 }, barrel: { r: 0.019, half: 0.081 }, cuffs: { r: 0.012, half: 0.05 } } as const;
 /** Things are dealt from so far into `deal` on, one after the other, s. */
 const DEALS = 0.3;
 
@@ -70,7 +74,10 @@ export class ShellScene implements OwnScene {
   private load = 0;
   /** How many empty shells lie there. */
   private spent = 0;
-  private sawsAt: number | null = null;
+  private readonly uses = new Map<ItemKind, Use>();
+  /** What is in somebody's hand, and the lamp they mean to light. */
+  private inHand: { id: number; by: Who; thing: Thing; use: Use | null; wick: Vector3 } | null = null;
+  private readonly cuffs = [new Cuffs(), new Cuffs()] as const;
   private plan: Plan | null = null;
   private last: ShellView | null = null;
   private t = 0;
@@ -85,6 +92,7 @@ export class ShellScene implements OwnScene {
   private heard: SoundCue[] = [];
 
   constructor() {
+    this.cuffs.forEach((c, i) => { c.root.name = `cuffs ${i}`; });
     this.loose.onClack = (hard) => { this.heard.push(clack(hard)); };
     const [me, him] = this.sitters;
     me.root.position.z = SEAT;
@@ -93,11 +101,14 @@ export class ShellScene implements OwnScene {
     const hat = blangkon();
     hat.position.y = 0.175;
     him.wear(hat);
-    this.root.add(this.room.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table);
+    this.root.add(this.room.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table, ...this.cuffs.map((c) => c.root));
   }
 
   /** How many lamps burn before the one who looks, and before the other one. */
   get burning(): [number, number] { return this.lit ?? [0, 0]; }
+
+  /** The lamp somebody means to light now. */
+  get wick(): Vector3 | null { return this.inHand?.wick ?? null; }
 
   update(view: unknown, passed: number): void {
     const v = view as ShellView;
@@ -108,17 +119,18 @@ export class ShellScene implements OwnScene {
     this.t += dt;
     const [me, him] = this.sitters;
     const p = this.plan = planOf(v);
+    this.takeUp(v);
     this.layOut(v);
 
     const { move } = v;
+    const { inHand } = this;
     this.gun.sawn = v.sawn;
     this.gun.back = move?.job === 'pump' ? clamp(-move.along * 1.1, 0, 1) : 0;
-    const saws = p.held?.how === 'sawing' && move ? { by: p.held.by, move, saw: this.things.get(move.id ?? -1)?.thing ?? null } : null;
+    const saws = p.held?.how === 'sawing' && move ? { by: p.held.by, move, saw: inHand?.thing ?? null } : null;
     if (saws === null) {
       this.sawing.reset();
       this.gun.cut = 0;
     }
-    this.takeSaw(move?.job === 'saw' ? move.id : null);
     this.hold.update(p, this.sitters, saws ? this.sawing.lie(saws.by, saws.move) : p.held?.how === 'loading' ? this.loading.lie : null, dt);
     this.room.stand.rotation.y = this.hold.stand;
     this.gun.update(dt);
@@ -126,6 +138,8 @@ export class ShellScene implements OwnScene {
     for (const w of [0, 1] as const) this.pose(w, v, p);
     this.loading.before(v, p, him, this.loose, this.gun.root, this.hold, dt);
     if (saws) this.sawing.before(saws.by, this.sitters[saws.by], saws.move, saws.saw?.o ?? null, this.gun, this.hold, dt);
+    const drawn: DrawnMove | null = move && inHand?.use ? { ...move, wick: inHand.wick, port: this.onGun(v3(0, 0.012, 0.012)) } : null;
+    if (drawn) inHand!.use!.goals(inHand!.by, this.sitters[inHand!.by], inHand!.thing, drawn, dt);
     me.update(this.t, dt);
     him.update(this.t + 2.1, dt);
     // What is held comes after the hands: otherwise it would slip through the fingers.
@@ -135,8 +149,15 @@ export class ShellScene implements OwnScene {
       if (this.sawing.dust(saws.by, saws.move, this.air, dt)) this.lens.shake(0.08);
     }
 
+    if (drawn) inHand!.use!.follow(inHand!.by, this.sitters[inHand!.by], inHand!.thing, drawn, this.air);
+    this.tie(v, dt);
+
     this.loose.update(dt);
-    for (const [id, { thing }] of this.things) if (!thing.update(dt)) this.forget(id);
+    for (const [id, { thing }] of this.things) {
+      if (!thing.update(dt)) this.forget(id);
+      if (thing.struck > 0) this.heard.push(clack(thing.struck));
+      thing.struck = 0;
+    }
     for (const { who, no, bowl } of this.lamps) bowl.set(no < this.lit![who], this.t + no * 2 + who);
     this.rack.update(this.t, dt, calm);
     this.air.update(dt);
@@ -183,12 +204,16 @@ export class ShellScene implements OwnScene {
         this.table.add(bowl.o);
       }
       for (let no = seat.lamps; no < (this.lit?.[w] ?? 0); no++) this.air.puff(lampPlace(w, no).add(v3(0, 0.09, 0)), 4, 0.05, 0.3, '#b9a9c4');
-      this.sitters[w].out = seat.lamps === 0 && v.aim?.by !== seat.slot; // whoever shot themselves still pumps
+      this.sitters[w].out = seat.lamps === 0 && !seat.dark && v.aim?.by !== seat.slot; // whoever shot themselves still pumps
     });
     this.lit = [v.seats[0]!.lamps, v.seats[1]!.lamps];
     const there = new Set(v.seats.flatMap((s) => s.items.map((x) => x.id)));
     for (const [id, { thing, by }] of this.things) {
-      if (there.has(id) || v.move?.id === id || thing.state === 'gone') continue;
+      if (there.has(id) || v.move?.id === id || thing.state === 'gone' || thing.state === 'flies') continue;
+      if (!thing.o.visible) { // it is on somebody's wrists
+        this.forget(id);
+        continue;
+      }
       thing.toss(turned(by, v3(0.5 + 0.5 * this.rng(), 0, 1.6)).setY(2.1)); // used up: over the shoulder with it
     }
     this.rack.hang(v.charms);
@@ -210,12 +235,40 @@ export class ShellScene implements OwnScene {
     this.things.delete(id);
   }
 
-  private takeSaw(id: number | null): void {
-    if (id === this.sawsAt) return;
-    const [was, now] = [this.things.get(this.sawsAt ?? -1)?.thing, this.things.get(id ?? -1)?.thing];
-    if (was?.state === 'held') was.state = 'home';
-    if (now) now.state = 'held';
-    this.sawsAt = id;
+  /** Somebody takes a thing into their hand, or lets go of it. */
+  private takeUp({ move, seats }: ShellView): void {
+    const was = this.inHand;
+    if ((move?.id ?? null) === (was?.id ?? null)) return;
+    if (was) {
+      const { thing, use, id } = was;
+      const left = seats.some((s) => s.items.some((x) => x.id === id));
+      const rod = use?.leave?.(thing, !left) ?? null;
+      if (rod) this.loose.add(rod.o, rod.o.position.clone(), v3(0, 0, 0), 2, rod.r, rod.half);
+      if (thing.state === 'held' && left) thing.letGo();
+      use?.props?.removeFromParent();
+    }
+    this.inHand = null;
+    const now = move?.id === undefined || move.id === null ? undefined : this.things.get(move.id);
+    if (!move || !now) return;
+    const by: Who = move.by === seats[0]!.slot ? 0 : 1;
+    now.thing.state = 'held';
+    const kind = move.job as ItemKind;
+    let use = this.uses.get(kind) ?? null;
+    if (!use && (use = USES[kind]?.() ?? null)) this.uses.set(kind, use);
+    use?.reset();
+    if (use?.props) this.root.add(use.props);
+    const { lamps, max } = seats[by]!;
+    this.inHand = { id: move.id!, by, thing: now.thing, use, wick: lampPlace(by, Math.min(lamps, max - 1)).add(v3(0, 0.07, 0)) };
+  }
+
+  /** Handcuffs: on their way to somebody's wrists, on them, or falling off. */
+  private tie(v: ShellView, dt: number): void {
+    this.cuffs.forEach((c, i) => {
+      const seat = v.seats[i]!;
+      const coming = v.move?.job === 'cuffs' && v.move.by !== seat.slot ? shutBy(v.move.k) : 0;
+      const off = c.update(this.sitters[i as Who], this.sitters[i as Who].out ? 0 : seat.tied === 'tied' ? 2 : coming, this.sitters[(1 - i) as Who].palm('R').at, dt);
+      if (off) this.loose.add(off, off.position.clone(), turned(i as Who, v3(-0.1, 1, -0.7)), 7, RODS.cuffs.r, RODS.cuffs.half);
+    });
   }
 
   private drop(kinds: readonly ShellKind[]): void {
@@ -248,6 +301,14 @@ export class ShellScene implements OwnScene {
     if (mine) a.goal = { R: hold.hand(w, a, 'R'), L: hold.hand(w, a, 'L') };
     // The muzzle is towards them: their hands are spread on the table.
     if (p.self === w) for (const [S, s] of [['R', 1], ['L', -1]] as const) a.goal[S] = { at: v3(s * 0.4, TOP + 0.02, -0.34), thumb: v3(-s, 0.1, -0.2), fingers: v3(-s * 0.2, -0.4, -1), grip: 0.55 };
+    // Tied, or about to be: the hands are together over the table.
+    a.cuffed = !a.out && (v.seats[w]!.tied === 'tied' || this.cuffs[w].tug > 0);
+    if (a.cuffed || (v.move?.job === 'cuffs' && v.move.by !== v.seats[w]!.slot)) {
+      const { tug } = this.cuffs[w];
+      for (const [S, s] of [['R', 1], ['L', -1]] as const) a.goal[S] = {
+        at: v3(s * (0.07 + 0.02 * tug * Math.abs(Math.sin(this.t * 17))), TOP + 0.17 + 0.03 * tug * Math.max(0, Math.sin(this.t * 8.5)), -0.42), thumb: v3(-s * 0.25, 1, 0), fingers: v3(-s * 0.15, 0, -1), grip: 0.75,
+      };
+    }
     a.under = false;
     a.brace = mine !== null && (mine.how === 'aimed' || mine.how === 'ready');
     a.recoil = a.brace ? hold.recoil : 0;
@@ -263,11 +324,10 @@ export class ShellScene implements OwnScene {
     }
   }
 
-  camera(view: unknown): CameraPose {
-    const { move } = view as ShellView;
-    const shot = this.plan?.shot ?? 'seat';
+  camera(_view: unknown): CameraPose {
+    const { shot, near } = this.plan ?? { shot: 'seat', near: 0 };
     // Not before the gun has come.
-    return this.lens.update(shot === 'saw' && this.hold.k < NEAR ? 'seat' : shot, move?.job === 'saw' ? move.k : 0, reducedMotion(), this.dt);
+    return this.lens.update(shot === 'saw' && this.hold.k < NEAR ? 'seat' : shot, near, reducedMotion(), this.dt);
   }
 
   // --- what happens ---------------------------------------------------------
@@ -280,7 +340,7 @@ export class ShellScene implements OwnScene {
 
   onEvent(e: GameEvent): void {
     if (e.type !== 'fx') return;
-    const d = (e.data ?? {}) as { by: number; at: number; kind: ShellKind; heavy: boolean; speed: number; n: number; charm: CharmId; size: number };
+    const d = (e.data ?? {}) as { by: number; at: number; kind: ShellKind; heavy: boolean; speed: number; n: number; charm: CharmId; size: number; slot: number };
     const who = (slot: number): Who => (slot === (this.last?.seats[0]?.slot ?? 0) ? 0 : 1);
     switch (e.name) {
       case 'in':
@@ -288,6 +348,8 @@ export class ShellScene implements OwnScene {
         return this.thump(0.07);
       case 'shot': return this.fire(who(d.at), d.kind === 'live', d.heavy);
       case 'sawn': return this.offWithIt();
+      case 'snap': return this.thump(0.12);
+      case 'skip': return this.cuffs[who(d.slot)].tear();
       case 'open': return this.eject(who(d.by), d.kind, Math.min(1.6, d.speed / 6));
       case 'step': {
         const at = this.rack.hop(d.charm);
@@ -360,12 +422,15 @@ export class ShellScene implements OwnScene {
     this.hold.reset();
     this.loading.reset();
     this.sawing.reset();
+    this.inHand?.use?.props?.removeFromParent();
+    for (const u of this.uses.values()) u.reset();
+    for (const c of this.cuffs) c.reset();
     this.under.reset();
     this.heard = [];
     for (const s of this.sitters) s.reset();
     for (const id of [...this.things.keys()]) this.forget(id);
     for (const p of this.places) p.clear();
-    this.lit = this.last = this.plan = this.sawsAt = null;
+    this.lit = this.last = this.plan = this.inHand = null;
     this.load = this.spent = this.stood = this.stop = 0;
     this.slow = 1;
   }

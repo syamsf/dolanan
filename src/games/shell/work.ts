@@ -11,6 +11,8 @@ const PROGRESS = 0.08;
 /** Without progress for so long a finger may do it, and the pump works by itself, s. */
 export const STUCK = 4;
 export const PUMP_ALONE = 3;
+/** To be pumped without a shot the gun has to come from its stand first, s. */
+export const FROM_STAND = 0.3;
 /** With keys: held for longer than this it goes on by itself, s, and so fast the hand goes at most, reaches a second. */
 const HELD = 0.2;
 const QUICK = 20;
@@ -48,6 +50,12 @@ export class Work {
   get alone(): boolean { return this.auto !== null; }
   /** It may still be put back, unused. */
   get back(): boolean { return this.id !== null && !this.bound && !this.move.done; }
+
+  /** It takes so much longer until the hand has hold of it, s. */
+  later(sec: number): this {
+    this.t -= sec;
+    return this;
+  }
 
   /** Another one has it now, and goes on from where it is. */
   handOver(): void {
