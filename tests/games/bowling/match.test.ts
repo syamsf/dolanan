@@ -646,7 +646,7 @@ describe('played through a session, as in the game', () => {
 });
 
 describe('a bowler at another screen', () => {
-  const far = { delay: 0.25, transit: 0.3, waits: true };
+  const far = { delay: 0.25, transit: 0.3, waits: true, stands: true };
   /** Steps aside and turns for 1 s as they see it, and lets go: the word of it comes 0.3 s after what they saw. */
   function stop(said: boolean, sec = 1): { x: number; angle: number } {
     const m = match(twoPeople);

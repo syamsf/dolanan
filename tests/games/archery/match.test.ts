@@ -487,7 +487,7 @@ describe('an archer at another screen', () => {
     const seen = view(m).wind;
     run(m, late + age, 1 / 120);
     const v = view(m);
-    if (said) m.setReach(v.slot, { delay: late, transit: 0.3, waits: true });
+    if (said) m.setReach(v.slot, { delay: late, transit: 0.3, waits: true, stands: true });
     const aim = rightAim(v.spec, seen, v.clock - late - age);
     m.input(v.slot, { kind: 'loose', pull: 1, yaw: aim.yaw, pitch: aim.pitch, phone: { hold: 'upright', shake: 0, jerk: 0, sec: 2, ageSec: age } });
     let last = view(m);
@@ -507,7 +507,7 @@ describe('an archer at another screen', () => {
     while (view(m).target < 3) { loose(m, 20); toAim(m); }
     until(m, () => Math.abs(view(m).coming) > Math.abs(view(m).wind) + 1.5, 1 / 120);
     const { wind, slot } = view(m);
-    m.setReach(slot, { delay: 0.3, transit: 0.3, waits: true });
+    m.setReach(slot, { delay: 0.3, transit: 0.3, waits: true, stands: true });
     run(m, 0.5, 1 / 120);
     expect(Math.abs(view(m).wind - wind)).toBeGreaterThan(1);
     m.input(slot, { kind: 'loose', pull: 1, yaw: 0, pitch: 4, phone: { hold: 'upright', shake: 0, jerk: 0, sec: 2, ageSec: 0.2 } });
@@ -701,7 +701,7 @@ it('shoots what a player at another screen saw, on a swing and among balloons', 
     const { slot } = view(m);
     const aim = bestShot(view(m));
     run(m, 0.6, 1 / 120);
-    m.setReach(slot, { delay: 0.4, transit: 0.3, waits: true });
+    m.setReach(slot, { delay: 0.4, transit: 0.3, waits: true, stands: true });
     m.input(slot, { kind: 'loose', ...aim, phone: { hold: 'upright', shake: 0, jerk: 0, sec: 2, ageSec: 0.2 } });
     let last = view(m);
     until(m, () => { if (view(m).phase === 'fly') last = view(m); return view(m).phase === 'show'; }, 1 / 120);

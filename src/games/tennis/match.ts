@@ -396,12 +396,12 @@ export class Match {
     return this.t + this.stood;
   }
 
-  /** The ball is at a player of another screen, or a toss of theirs at its top, and their swing may still be on its way. */
+  /** The ball is at a player whose swing may still be on its way, or a toss of theirs at its top (Reach.stands). */
   private standsStill(): boolean {
     const o = this.owner;
     const toss = this.phase === 'toss' && !this.serveStruck;
     const slot = toss ? this.server.slot : this.phase === 'rally' ? o?.slot : undefined;
-    if (slot === undefined || this.isAi(slot) || !this.reachOf(slot).waits) return false;
+    if (slot === undefined || this.isAi(slot) || !this.reachOf(slot).stands) return false;
     const r = this.reachOf(slot);
     if (toss) return this.t >= this.apexTime && this.clock < (this.pendingServe?.until ?? this.apexTime + SERVE.window + r.transit + r.delay);
     if (this.t < o!.contactTime) return false;
@@ -735,8 +735,8 @@ export class Match {
       return;
     }
     this.serveStruck = true;
-    // One that was held, or comes from another screen, leaves now: back-dated, it would take that wait out of the receiver's time.
-    this.launch(s, res, held || (!this.isAi(s.slot) && this.reachOf(s.slot).waits) ? this.t : at, ev, true, at - this.apexTime, 'serve');
+    // One that was held, or that the match has stood still for, leaves now: back-dated, it would take that wait out of the receiver's time.
+    this.launch(s, res, held || (!this.isAi(s.slot) && this.reachOf(s.slot).stands) ? this.t : at, ev, true, at - this.apexTime, 'serve');
   }
 
   private fault(ev: MatchEvent[]): void {
@@ -979,13 +979,13 @@ export class Match {
   /**
    * The ball is down at `t`, but on a late screen a human still sees it in play: a swing in time may be on its way.
    * With no delay the point ends at once, as a swing in time has always arrived by then; and so it does for a player
-   * at another screen, whose swing the match has stood still for.
+   * whose swing the match has stood still for.
    */
   private canStillHit(t: number): boolean {
     const o = this.owner;
     if (!o || this.isAi(o.slot)) return false;
-    const { delay, waits } = this.reachOf(o.slot);
-    return delay > 0 && !waits && o.contactTime <= t && t <= o.contactTime + HIT.window + delay
+    const { delay, stands } = this.reachOf(o.slot);
+    return delay > 0 && !stands && o.contactTime <= t && t <= o.contactTime + HIT.window + delay
       && (this.pendingHuman !== null || !this.attempted.has(o.slot));
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent, GameMatch, GameRules } from '../../src/core/game.ts';
-import { farReach, near, type Reach } from '../../src/core/reach.ts';
+import { farReach, lineReach, near, type Reach } from '../../src/core/reach.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 
@@ -69,12 +69,30 @@ const far = (delay: number, age: number, off = 0): Person => ({ reach: { ...farR
 
 describe('how far a player is', () => {
   it('is never more than half a second late, and allows 0.15 to 0.3 s for the way', () => {
-    expect(farReach(130, 20)).toEqual({ delay: 0.13, transit: 0.15, waits: true });
-    expect(farReach(900, 900)).toEqual({ delay: 0.5, transit: 0.3, waits: true });
+    expect(farReach(130, 20)).toEqual({ delay: 0.13, transit: 0.15, waits: true, stands: true });
+    expect(farReach(900, 900)).toEqual({ delay: 0.5, transit: 0.3, waits: true, stands: true });
     expect(farReach(-5, null).delay).toBe(0);
     expect(farReach(100, 120).transit).toBeCloseTo(0.2);
   });
+  it('gives a phone that comes by the internet a quarter of a second at once, and 0.3 at most', () => {
+    expect(lineReach(0.02, null, 0, false)).toEqual({ delay: 0.02, transit: 0.25, waits: false, stands: false });
+    expect(lineReach(0, 60, 0.1, true)).toEqual({ delay: 0, transit: 0.25, waits: false, stands: true });
+    expect(lineReach(0, 200, 0, true).transit).toBeCloseTo(0.28);
+    expect(lineReach(0, 60, 0.27, true).transit).toBeCloseTo(0.27);
+    expect(lineReach(0, 900, 0.9, true).transit).toBe(0.3);
+  });
 });
+
+/** How long each of the first two balls gives the one at home until their next contact, as it leaves the racket of `p`. */
+function timesLeft(game: GameRules, p: Person): number[] {
+  const all = new Map<string, number>();
+  rally(game, { 0: p, 2: athome() }, 5, {
+    each: ({ view: { contact: c } }) => {
+      if (c?.slot === 2 && !all.has(`${c.pos.x} ${c.pos.z}`)) all.set(`${c.pos.x} ${c.pos.z}`, c.inSec);
+    },
+  });
+  return [...all.values()].slice(0, 2);
+}
 
 describe.each([badmintonRules, tennisRules])('a player at another screen ($id)', (game) => {
   it.each([0.1, 0.3, 0.5])('gets for a swing timed on what they saw, %f s late, what it gets at the laptop', (delay) => {
@@ -89,20 +107,10 @@ describe.each([badmintonRules, tennisRules])('a player at another screen ($id)',
   });
 
   it('leaves the other player the time they have at home', () => {
-    /** How long until their next contact, as each ball leaves the other one's racket. */
-    const times = (p: Person): number[] => {
-      const all = new Map<string, number>();
-      rally(game, { 0: p, 2: athome() }, 5, {
-        each: ({ view: { contact: c } }) => {
-          if (c?.slot === 2 && !all.has(`${c.pos.x} ${c.pos.z}`)) all.set(`${c.pos.x} ${c.pos.z}`, c.inSec);
-        },
-      });
-      return [...all.values()].slice(0, 2);
-    };
-    const home = times({ ...athome(), age: 0 });
+    const home = timesLeft(game, { ...athome(), age: 0 });
     expect(home.length).toBe(2);
     for (const [delay, age] of [[0.1, 0.05], [0.3, 0.25], [0.5, 0.29]] as const) {
-      times(far(delay, age)).forEach((t, i) => expect(Math.abs(t - home[i]!)).toBeLessThan(0.02));
+      timesLeft(game, far(delay, age)).forEach((t, i) => expect(Math.abs(t - home[i]!)).toBeLessThan(0.02));
     }
   });
 
@@ -155,5 +163,41 @@ describe.each([badmintonRules, tennisRules])('a player at another screen ($id)',
     const said = rally(game, { 0: { ...athome(), reach: near(0) }, 2: { ...athome(0.03), reach: near(0) } }, 6);
     expect(said.hits).toEqual(plain.hits);
     expect(Math.max(...plain.stood)).toBeLessThan(0.02);
+  });
+});
+
+describe.each([badmintonRules, tennisRules])('a phone that comes by the internet, at the first screen ($id)', (game) => {
+  const online = (person: boolean, off = 0, delay = 0): Person => ({ reach: lineReach(delay, 60, 0, person), age: 0.24, off: () => off });
+  const lags = (events: GameEvent[]): number => events.filter((e) => e.type === 'swingMissed' && e.why === 'lag').length;
+
+  it.each([true, false])('a swing 0.24 s on its way counts from the first ball, and as much as at home (a person across: %s)', (person) => {
+    for (const off of [-0.2, -0.05, 0, 0.05, 0.2]) {
+      const home = rally(game, { 0: athome(), 2: athome(off) }, 2);
+      const there = rally(game, { 0: athome(), 2: online(person, off) }, 2);
+      expect(there.hits.map((h) => [h.slot, h.quality]), `off ${off}`).toEqual(home.hits.map((h) => [h.slot, h.quality]));
+      expect(lags(there.events)).toBe(0);
+    }
+    const both = rally(game, { 0: online(person), 2: online(person) }, 6);
+    expect(both.hits.length).toBe(6);
+    expect(lags(both.events)).toBe(0);
+  });
+
+  it('counts with a late picture as well', () => {
+    const { hits, events } = rally(game, { 0: online(true, 0, 0.1), 2: online(true, 0, 0.1) }, 4);
+    expect(hits.length).toBe(4);
+    expect(lags(events)).toBe(0);
+  });
+
+  it('against a person leaves them the time they have at home', () => {
+    const home = timesLeft(game, { ...athome(), age: 0 });
+    expect(home.length).toBe(2);
+    timesLeft(game, online(true)).forEach((t, i) => expect(Math.abs(t - home[i]!)).toBeLessThan(0.02));
+  });
+
+  it('against the computer the match never stands still', () => {
+    const { stood, hits } = rally(game, { 0: online(false), 2: online(false) }, 6);
+    expect(hits.length).toBe(6);
+    expect(Math.max(...stood)).toBeLessThan(0.02);
+    expect(Math.max(...rally(game, { 0: online(true), 2: online(true) }, 6).stood)).toBeGreaterThan(0.2);
   });
 });

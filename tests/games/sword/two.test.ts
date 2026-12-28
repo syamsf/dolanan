@@ -139,7 +139,7 @@ it('the computer\u2019s cut is judged by the way it came, however late the news 
   for (let seed = 1; seed <= 60; seed++) {
     const rng = createRng(seed);
     const m = new SwordMatch({ mode: 'singles', length: 3, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'easy', seed });
-    m.setReach(0, { delay: 0.45, transit: 0.3, waits: true });
+    m.setReach(0, { delay: 0.45, transit: 0.3, waits: true, stands: true });
     const ways: { t: number; cover: number }[] = [];
     for (let k = 0; k < 120 * 20; k++) {
       // Waves the sword about: then the computer cuts again and again.
@@ -181,7 +181,7 @@ describe('someone who sees the match late', () => {
     for (let seed = 1; seed <= 12; seed++) {
       for (const [who, delay, age] of [['near', 0.02, 0.03], ['far', 0.3, 0.2]] as const) {
         const m = new SwordMatch({ mode: 'singles', length: 2, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'hard', seed });
-        m.setReach(0, { delay, transit: 0.3, waits: true });
+        m.setReach(0, { delay, transit: 0.3, waits: true, stands: true });
         const seen: SwordView[] = [];
         const post: { made: number; line: number }[] = [];
         for (let k = 0; k < 120 * 12; k++) {

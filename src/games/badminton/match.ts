@@ -396,10 +396,10 @@ export class BadmintonMatch implements GameMatch {
     return this.t + this.stood;
   }
 
-  /** The shuttle is at a player of another screen, and their swing may still be on its way. */
+  /** The shuttle is at a player whose swing may still be on its way (Reach.stands). */
   private standsStill(): boolean {
     const o = this.owner;
-    if (this.phase !== 'rally' || !o || this.t < o.contactTime || this.isAi(o.slot) || !this.reachOf(o.slot).waits) return false;
+    if (this.phase !== 'rally' || !o || this.t < o.contactTime || this.isAi(o.slot) || !this.reachOf(o.slot).stands) return false;
     if (this.pendingHuman) return this.clock < this.strikeTime(this.pendingHuman, o);
     return !this.attempted.has(o.slot) && this.clock < o.contactTime + BHIT.window + this.lagOf(o.slot);
   }
@@ -703,8 +703,8 @@ export class BadmintonMatch implements GameMatch {
   }
 
   private serve(p: BPlayer, shot: BShot, depth: number, swungAt: number, ev: GameEvent[], steer = 0): void {
-    // From another screen it leaves now: back-dated, it would take its delay out of the receiver's time.
-    const at = !this.isAi(p.slot) && this.reachOf(p.slot).waits ? this.t : swungAt;
+    // Where the match stands still for their swings it leaves now: back-dated, it would take its delay out of the receiver's time.
+    const at = !this.isAi(p.slot) && this.reachOf(p.slot).stands ? this.t : swungAt;
     const receiving = other(p.team);
     const halfWidth = this.mode === 'singles' ? BCOURT.singlesHalfWidth : BCOURT.doublesHalfWidth;
     const [d0, d1] = ZONE[shot];
@@ -913,9 +913,9 @@ export class BadmintonMatch implements GameMatch {
       } else {
         const o = this.owner;
         const lastChance = o ? o.contactTime + BHIT.window : 0; // of the shuttle as they see it
-        const { delay, waits } = this.reachOf(o?.slot ?? 0);
-        // The match has already stood still for a player at another screen.
-        const canStillHit = o && !this.isAi(o.slot) && !(waits && o.contactTime <= t) && t <= lastChance + delay
+        const { delay, stands } = this.reachOf(o?.slot ?? 0);
+        // The match may have stood still for them already.
+        const canStillHit = o && !this.isAi(o.slot) && !(stands && o.contactTime <= t) && t <= lastChance + delay
           && (this.pendingHuman || !this.attempted.has(o.slot));
         if (canStillHit) this.landed = { at: t, until: Math.min(t, lastChance) + this.lagOf(o.slot), pos: e.pos };
         else this.ruleLanding(e.pos, ev, t);
