@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, type Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3, type Object3D } from 'three';
 import { armRest, BONES, palmRest, SIDES, signOf, type BoneName, type Side } from '../../../core/render/person/bones.ts';
 import { alive, STAND, type Channels, type Part } from '../../../core/render/person/channels.ts';
 import { clamp } from '../../../core/render/person/clay.ts';
@@ -159,8 +159,8 @@ export class Sitter {
   private slump = 0;
   private glove: SkinnedMesh | null = null;
   private wants = false;
-  /** What is drawn of each part: the arms only, the chest too, or all of it. */
-  private faces: { mesh: Mesh; arms: BufferAttribute; chest: BufferAttribute; all: BufferAttribute }[] = [];
+  /** What is drawn of each part: the arms only, the chest too, or all of it; and with what: arms that one looks into from both sides, a whole figure not, as that costs far more. */
+  private faces: { mesh: Mesh; arms: BufferAttribute; chest: BufferAttribute; all: BufferAttribute; inner: Material; outer: Material }[] = [];
   /** Seen by the one it is, from the eyes. */
   private inside = false;
 
@@ -183,9 +183,14 @@ export class Sitter {
     g.setIndex([...arms, ...chest]);
     const more = g.index!;
     g.setIndex(arms);
-    this.faces.push({ mesh, arms: g.index!, chest: more, all });
+    const outer = mesh.material as Material;
+    const inner = outer.clone();
+    // A copy leaves out how it is painted.
+    inner.onBeforeCompile = outer.onBeforeCompile;
+    inner.customProgramCacheKey = outer.customProgramCacheKey;
+    inner.side = DoubleSide;
+    this.faces.push({ mesh, arms: g.index!, chest: more, all, inner, outer });
     mesh.geometry = g;
-    (mesh.material as MeshStandardMaterial).side = DoubleSide;
   }
 
   /** From the eyes, or seen by others, with a head. Only for one that may be both. */
@@ -193,7 +198,10 @@ export class Sitter {
   set own(on: boolean) {
     this.inside = on;
     this.throws = !on;
-    for (const { mesh, arms, all } of this.faces) mesh.geometry.index = on ? arms : all;
+    for (const { mesh, arms, all, inner, outer } of this.faces) {
+      mesh.geometry.index = on ? arms : all;
+      mesh.material = on ? inner : outer;
+    }
   }
 
   /** The own chest too, for a look from further back. */

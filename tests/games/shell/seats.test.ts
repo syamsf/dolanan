@@ -1,4 +1,4 @@
-import { Mesh, type Object3D, Vector3 } from 'three';
+import { DoubleSide, FrontSide, type Material, Mesh, type Object3D, SkinnedMesh, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { loadPeople } from '../../../src/core/render/person/people.ts';
@@ -180,6 +180,22 @@ it('the next match against Dalang is as it always was', () => {
   });
   expect(pair[0]![1]).toEqual(pair[1]![1]);
   expect(pair[0]![0].fov).toBeCloseTo(pair[1]![0].fov, 3);
+});
+it('only arms that are looked into from inside are drawn from both sides: a whole figure costs twice as much so', () => {
+  const skin = (s: { root: Object3D }): Material[] => { const all: Material[] = []; s.root.traverse((o) => { if (o instanceof SkinnedMesh) all.push(o.material as Material); }); return all; };
+  const scene = from(EYES[0]);
+  const m = two();
+  frame(scene, m);
+  const inside = skin(scene.sitters[0]);
+  expect(inside.map((x) => x.side)).toEqual([DoubleSide]);
+  scene.from(TV);
+  frame(scene, m);
+  const outside = skin(scene.sitters[0]);
+  expect([...outside, ...skin(scene.sitters[1])].map((x) => x.side)).toEqual([FrontSide, FrontSide]);
+  expect(String(outside[0]!.onBeforeCompile), 'the same paint').toBe(String(inside[0]!.onBeforeCompile));
+  scene.from(EYES[0]);
+  frame(scene, m);
+  expect(skin(scene.sitters[0]), 'and nothing is made anew').toEqual(inside);
 });
 it('no more than 450 things are drawn', () => {
   const [scene, m] = [from(TV), two({ round: 3, things: [[many(20), many(20)]] })];
