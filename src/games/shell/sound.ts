@@ -251,6 +251,11 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
     d.tone(90, 45, 2.6, 0.4);
     d.noise(1.8, 300, 0.2, 0.6, 0, 90);
   },
+  // Somebody is out of the round, and the others go on.
+  out: (d) => {
+    d.tone(330, 82, 0.9, 0.16, 0.25);
+    d.tone(90, 45, 2.2, 0.3, 0.3);
+  },
   won: (d, { dalang, last }) => {
     gong(d, last ? 0.6 : 0.45);
     if (!dalang) (last ? [0, 2, 4, 5, 7, 9, 10] : [0, 2, 4, 5, 7]).forEach((n, i) => note(d, n, 0.2, i * 0.1));

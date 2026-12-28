@@ -25,7 +25,7 @@ const ROOM = 9;
 const MENU: Record<OwnDoes, Key> = { left: 'toLeft', right: 'toRight', sell: 'sell' };
 
 /** What the player is busy with: `k`: how far it is, 0..1, where that says something; `costs`: it would break the dare. */
-interface Doing { costs?: boolean; what: Key | null; does: Key | null; how: Key | null; k: number | null; /** So long is left to choose, s. */ left?: number }
+interface Doing { costs?: boolean; what: Key | null; does: Key | null; how: Key | null; k: number | null; /** So long is left to choose, s. */ left?: number; /** Whom that is about, or whose thing it is. */ of?: number }
 
 /** Of `me`. `keys`: whoever plays does so at the keyboard; a phone shows its own choices. */
 function doingOf(v: ShellView, keys: boolean, me: ShellView['seats'][number]): Doing | null {
@@ -40,14 +40,16 @@ function doingOf(v: ShellView, keys: boolean, me: ShellView['seats'][number]): D
   if (v.taking) {
     const his = v.seats.flatMap((s) => s.items).find((x) => is === 'take' && x.id === Number(no));
     const left = Math.ceil(v.taking.left);
-    return his ? { what: his.kind, does: `${his.kind}_`, how: keys ? 'key_use' : null, k: null, left } : { what: 'choose', does: keys ? 'keys' : null, how: null, k: null, left };
+    const of = v.seats.length > 2 ? v.seats.find((s) => s.items.some((x) => x === his))?.slot : undefined;
+    return his ? { of, what: his.kind, does: `${his.kind}_`, how: keys ? 'key_use' : null, k: null, left } : { what: 'choose', does: keys ? 'keys' : null, how: null, k: null, left };
   }
+  if (v.asking?.what === 'whom') return is === 'at' ? { what: 'atHim', of: Number(no), does: null, how: keys ? 'key_this' : null, k: null } : { what: 'whom', does: keys ? 'keys' : null, how: null, k: null };
   if (v.asking) { // live or blank, or which of their own goes
     const one = me.items.find((x) => is === 'gives' && x.id === Number(no));
     return { what: one ? one.kind : v.asking.what === 'kind' ? 'which' : 'burnWhich', does: one ? 'burnWhich' : keys && !v.focus ? 'keys' : null, how: keys && v.focus ? 'key_this' : null, k: null };
   }
   const dare = v.dare?.taken ? v.dare.which : null;
-  if (is === 'at') return { costs: dare !== null && breaks(dare, { do: 'shoot', self: Number(no) === me.slot }), what: Number(no) === me.slot ? 'atMe' : 'atHim', does: Number(no) === me.slot ? 'goOn' : null, how: keys ? 'key_shoot' : null, k: v.trigger };
+  if (is === 'at') return { costs: dare !== null && breaks(dare, { do: 'shoot', self: Number(no) === me.slot }), of: Number(no), what: Number(no) === me.slot ? 'atMe' : 'atHim', does: Number(no) === me.slot ? 'goOn' : null, how: keys ? 'key_shoot' : null, k: v.trigger };
   const item = me.items.find((x) => is === 'item' && x.id === Number(no));
   if (item) return { costs: dare !== null && !v.no && breaks(dare, { do: 'use' }), what: item.kind, does: v.no ?? `${item.kind}_`, how: keys && !v.no ? 'key_use' : null, k: null };
   return keys ? { what: null, does: 'keys', how: null, k: null } : null;
@@ -73,6 +75,7 @@ function shopping({ stall, focus, charms, points }: ShellView, keys: boolean, t:
 function moodOf(v: ShellView, me: number): 'good' | 'bad' | '' {
   const key = v.call?.key;
   if (v.friends && (key === 'f_round' || key === 'f_match')) return v.call!.parts!.name === v.friends.names[0] ? 'good' : 'bad';
+  if (v.seats.length > 2 && v.aim && v.aim.by !== me && v.aim.at !== me) return '';
   if (key === 'live' || key === 'gold' || key === 'salt') return v.aim?.at === me ? 'bad' : 'good';
   if (key === 'honey') return v.aim?.at === me ? 'good' : 'bad';
   if (key === 'blank' || key === 'echo') return (v.aim?.by === me) === (v.aim?.at === me) ? 'good' : '';
@@ -92,13 +95,17 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
   const rules = [0, 1].map(() => ({ name: part('mask-name', [], 'b'), rule: part('mask-rule', [], 'span') }));
   const [mask, clock, dared] = [part('mask', rules.map(({ name, rule }) => el('div', '', '', [name, rule]))), part('clock'), part('dared')];
   const [own, pouch, options, menu] = [part('own'), part('pouch'), part('options'), part('menu')];
-  const whose = [0, 1].map(() => ({ name: part('name', [], 'span'), lamps: part('lamps', [], 'span'), wins: part('wins', [], 'span'), dark: part('dark', [], 'span'), wants: part('wants', [], 'span') }));
+  const whose = [0, 1, 2, 3].map(() => ({ name: part('name', [], 'span'), lamps: part('lamps', [], 'span'), wins: part('wins', [], 'span'), dark: part('dark', [], 'span'), wants: part('wants', [], 'span') }));
   const [shapes, told] = [part('shapes', [], 'span'), part('told', [], 'span')];
   const [rest, known] = [part('rest'), part('known')];
   const [written, echo] = [part('written'), part('echo')];
   const load = part('load', [part('row', [shapes, told]), rest, known, written, echo]);
   const who = whose.map(({ name, lamps, wins, dark, wants }) => part('who', [wants, name, wins, dark, lamps]));
-  const side = part('side', [...who, load]);
+  /** Which way round the turns go. */
+  const way = part('way');
+  way.setAttribute('role', 'img');
+  const side = part('side', [...who.slice(0, 2), way, load]);
+  let sat = 2;
   const call = part('call');
   const [chipName, chipAdds] = [part('chip-name', [], 'span'), part('chip-adds', [], 'b')];
   const chip = part('chip', [chipName, chipAdds]);
@@ -174,6 +181,19 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     root.classList.toggle('shell-two', two);
     root.classList.toggle('shell-left', two && actor === v.seats[0]);
     pot.hidden = friends !== null;
+    const several = v.seats.length > 2;
+    root.classList.toggle('shell-several', several);
+    if (v.seats.length !== sat) {
+      sat = v.seats.length;
+      side.replaceChildren(...who.slice(0, sat), way, load);
+      icons = '';
+    }
+    const on = v.way === 1;
+    write(way, several ? two ? (on ? '\u2192' : '\u2190') : on ? '\u2193' : '\u2191' : null);
+    if (several) {
+      way.setAttribute('aria-label', t('turnsGo')!);
+      jump(way, String(v.way));
+    }
 
     write(round, t(v.night === null ? { key: 'roundCall', parts: { r: v.round } } : v.night === DAWN ? 'dawnCall' : { key: 'nightCall', parts: { n: v.night, r: v.round } }));
     write(potName, t('pot'));
@@ -205,16 +225,19 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     const next = JSON.stringify([v.seats.map((s) => [s.lamps, s.max]), v.told, v.more, gold, special]);
     if (next !== icons) {
       icons = next;
-      whose.forEach(({ lamps }, i) => lamps.replaceChildren(...Array.from({ length: v.seats[i]!.max }, (_, n) => el('i', n < v.seats[i]!.lamps ? 'lit' : ''))));
+      whose.slice(0, sat).forEach(({ lamps }, i) => lamps.replaceChildren(...Array.from({ length: v.seats[i]!.max }, (_, n) => el('i', n < v.seats[i]!.lamps ? 'lit' : ''))));
       shapes.replaceChildren(...(isFog(v.told) ? Array<'hidden'>(v.told.all).fill('hidden') : [...Array<string>((v.told as Told).live - gold).fill('live'), ...Array<string>(gold).fill('gold'), ...Array<string>((v.told as Told).blank).fill('blank')]).map((kind) => el('i', kind)), ...(special ? [el('i', special)] : []), ...v.more.map((kind) => el('i', `${kind} more`)));
     }
-    whose.forEach(({ name, wins, dark, wants }, i) => {
+    whose.slice(0, sat).forEach(({ name, wins, dark, wants }, i) => {
       wins.hidden = friends === null;
-      if (friends) wins.replaceChildren(...[0, 1].map((n) => el('i', n < friends.wins[i]! ? 'lit' : '')));
+      if (friends) wins.replaceChildren(...(several ? [0, 1, 2] : [0, 1]).map((n) => el('i', n < friends.wins[i]! ? 'lit' : '')));
       who[i]!.classList.toggle('up', friends !== null && v.phase.name !== 'round' && v.phase.name !== 'over' && v.seats[i]!.slot === v.up);
       write(wants, i === 1 && v.wants ? t({ key: 'wantsNow', parts: { i: v.wants } }) : null);
       write(name, friends && (two || i) ? friends.names[i]! : t(i ? 'dalang' : 'you'));
-      write(dark, v.seats[i]!.dark ? t('inDark') : null);
+      const { slot, max, dark: last } = v.seats[i]!;
+      const gone = friends !== null && several && (friends.out.includes(slot) || max === 0);
+      who[i]!.classList.toggle('out', gone);
+      write(dark, gone ? t(max === 0 ? 'watchesNow' : 'outNow') : last ? t('inDark') : null);
     });
     const lie = loaded(v.told) > 0 && !['round', 'mask', 'deal', 'steal'].includes(v.phase.name);
     shapes.hidden = !lie || blind;
@@ -240,7 +263,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     const typed = (slot: number): boolean => names.get(slot)?.startsWith(KEYBOARD_NAME) === true;
     const keys = typed(actor.slot);
     /** At a keyboard for two each has keys of their own. */
-    const ours = friends && v.seats.every((s) => typed(s.slot)) ? (names.get(actor.slot) === `${KEYBOARD_NAME}Enter` ? '_r' : '_l') : '';
+    const ours = friends && v.seats.filter((s) => typed(s.slot)).length > 1 ? (names.get(actor.slot) === `${KEYBOARD_NAME}Enter` ? '_r' : '_l') : '';
     const byKey = (k: Key | null): Key | null => (k === 'keys' && ours ? `keys${ours}` : ours === '_r' && (k === 'key_use' || k === 'key_this' || k === 'key_shoot' || k === 'do_saw_keys') ? `${k}_r` : k);
     first.update(!friends ? v : { ...v, human: true, seats: [{ ...actor, items: two ? v.seats.flatMap((s) => s.items) : actor.items }, v.seats[1]!] }, !keys);
     const fresh = JSON.stringify([first.lines, lang]);
@@ -316,7 +339,8 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     chips(options, yesNo && !offered ? yesNo.map((k, i) => ({ text: t(k)!, on: v.focus === (i ? 'no' : 'yes') })) : v.ask ? [{ text: t({ key: 'goHome', parts: { n: v.ask.points } })!, on: v.focus === 'home' }, { text: t(v.ask.next === 'seat' ? 'takeSeat' : v.ask.next === 'dawn' ? 'goDawn' : 'goOnNight')!, on: v.focus === 'on' }] : []);
     if (d) {
       write(secs, d.left === undefined ? null : String(d.left));
-      write(what, friends && d.what === 'atHim' ? friends.names[v.seats.findIndex((s) => s !== actor)]! : t(d.what));
+      const whom = friends && d.of !== undefined ? friends.names[v.seats.findIndex((s) => s.slot === d.of)]! : null;
+      write(what, whom && d.what === 'atHim' ? whom : whom && d.what && v.taking ? `${whom}: ${t(d.what)!}` : t(d.what));
       write(does, t(byKey(d.does)));
       write(how, t(byKey(d.how)));
       bar.hidden = d.k === null;

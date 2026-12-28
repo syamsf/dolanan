@@ -11,7 +11,7 @@ import { FULL, ITEMS, type ItemKind, type ShellKind } from '../../../src/games/s
 import { countAt, countRound, countSec } from '../../../src/games/shell/score.ts';
 import { WORDS } from '../../../src/games/shell/words.ts';
 import { page, type Box } from './page.ts';
-import { both, does, two } from './pair.ts';
+import { all, both, does, table, two } from './pair.ts';
 import { byItself, type Part } from '../../../src/games/shell/moves.ts';
 import { choose, key, make, night, phase, player, run, see, turnOf, until, whole } from './play.ts';
 
@@ -1013,4 +1013,133 @@ describe('two friends', () => {
     b.show(see(m), PHONES);
     expect(lines().join()).toBe('');
   });
+});
+
+describe('three and four', () => {
+  const TV: View = { side: 0, camera: 'broadcast' };
+  const eyesOf = (slot: number): View => ({ side: slot < 2 ? 0 : 1, camera: 'solo', slot });
+  const NAMES = ['Ann', 'Budi', 'Cici', 'Dedi'];
+  const PHONES = new Map(NAMES.map((n, i) => [i, n]));
+  const board = (view: View, lang: Lang = 'en') => { const b = start(lang); b.from(view); return b; };
+  const texts = (b: ReturnType<typeof start>, cls: string): string[] => b.root.all(cls).filter((x) => !x.hidden).map((x) => x.textContent);
+  const free = (v: ShellView): boolean => v.phase.name === 'turn' && !v.move && !v.asking && !v.taking;
+  const turn = (m: ShellMatch): void => { until(m, free, 90, () => { const { move } = see(m); if (move) m.input(move.by, { kind: 'reach', along: byItself(move.part, move.age) }); }); };
+
+  it('from the side they stand in the order in which they sit; from a seat the own one first, then as the turns come', () => {
+    for (const n of [3, 4] as const) {
+      const m = table(n, { round: 2 });
+      turn(m);
+      const at = (view: View): string[] => { const b = board(view); b.show(see(m), PHONES); return texts(b, 'shell-name'); };
+      expect(at(TV)).toEqual(NAMES.slice(0, n));
+      expect(at(eyesOf(1))).toEqual(['You', ...NAMES.slice(2, n), 'Ann']);
+      const b = board(TV);
+      b.show(see(m), PHONES);
+      expect(b.root.classList.contains('shell-several')).toBe(true);
+      expect(b.root.all('shell-who').filter((x) => !x.hidden).map((x) => x.classList.contains('up'))).toEqual(NAMES.slice(0, n).map((_, i) => i === see(m).up));
+    }
+  });
+  it('an arrow says which way the turns go, and turns round with the bell', () => {
+    const m = table(3, { round: 3, things: [[['bell'], ['bell'], ['bell']]] });
+    turn(m);
+    const [tv, own] = [board(TV), board(eyesOf(0))];
+    const arrows = (): (string | null)[] => { tv.show(see(m), PHONES); own.show(see(m), PHONES); return [tv.read('way'), own.read('way')]; };
+    expect(arrows()).toEqual(['\u2192', '\u2193']);
+    const { up } = see(m);
+    does(m, up, `item:${see(m).seats[up]!.items[0]!.id}`);
+    does(m, up, 'use');
+    turn(m);
+    expect(arrows()).toEqual(['\u2190', '\u2191']);
+    const two_ = start();
+    two_.show(see(two()), PHONES);
+    expect(two_.read('way'), 'between two there is no other way round').toBeNull();
+  });
+  it('who is out is marked, by a word too, and who only watches', () => {
+    const m = table(4, { lamps: 1, load: [['live', 'blank', 'blank']] });
+    turn(m);
+    const { up } = see(m);
+    const gone = (up + 1) % 4;
+    does(m, up, `at:${gone}`);
+    m.step(1 / 120);
+    turn(m);
+    for (const [lang, word] of [['en', 'Out'], ['id', 'Keluar']] as const) {
+      const b = board(TV, lang);
+      b.show(see(m), PHONES);
+      expect(b.root.all('shell-who').map((x) => x.classList.contains('out'))).toEqual([0, 1, 2, 3].map((i) => i === gone));
+      expect(texts(b, 'shell-dark')).toEqual([word]);
+    }
+    const v = see(m);
+    const b = board(TV);
+    b.show({ ...v, seats: v.seats.map((s, i) => (i === gone ? { ...s, max: 0 } : s)) }, PHONES);
+    expect(texts(b, 'shell-dark')).toEqual(['Watches']);
+  });
+  it('rounds are counted to three', () => {
+    const m = table(3, { round: 3 });
+    turn(m);
+    const b = board(TV);
+    b.show(see(m), PHONES);
+    expect(b.root.all('shell-wins').filter((x) => !x.hidden).map((x) => [x.all('lit').length, x.children.length])).toEqual([[1, 3], [1, 3], [0, 3]]);
+  });
+  it('somebody at the keyboard is asked whom, and chooses with their own keys', () => {
+    const m = table(3, { seed: 3, round: 2, keys: [0, 1, 2], things: [[['cuffs'], ['cuffs'], ['cuffs']]] });
+    turn(m);
+    const { up } = see(m);
+    const [KEY, OTHER] = ['Keys: Enter', 'Keys: Space'];
+    const names = new Map([0, 1, 2].map((i) => [i, i === up ? KEY : i === (up + 1) % 3 ? OTHER : 'Zed']));
+    const b = board(TV);
+    does(m, up, `item:${see(m).seats[up]!.items[0]!.id}`);
+    does(m, up, 'use');
+    b.show(see(m), names);
+    expect([b.read('what'), b.read('does')]).toEqual(['Whom?', tell(WORDS, { key: 'keys_r' }, 'en')]);
+    m.input(up, { kind: 'key', key: 'right', down: true });
+    b.show(see(m), names);
+    const at = Number(see(m).focus!.split(':')[1]);
+    expect([b.read('what'), b.read('how')]).toEqual([see(m).friends!.names[at], tell(WORDS, { key: 'key_this_r' }, 'en')]);
+    m.input(up, { kind: 'key', key: 'act', down: true });
+    expect(see(m).move).toMatchObject({ job: 'cuffs', at });
+  });
+  it('the gun says at whom, and a glove whose thing it is', () => {
+    const m = table(4, { seed: 3, round: 2, keys: [0, 1, 2, 3], things: [Array.from({ length: 4 }, () => ['glove', 'tea'] as ItemKind[])] });
+    turn(m);
+    const { up } = see(m);
+    const names = new Map([[up, 'Keys: Space']]);
+    const b = board(TV);
+    for (const to of [0, 1, 2, 3].filter((s) => s !== up)) {
+      m.input(up, { kind: 'key', key: 'back', down: true });
+      for (let i = 0; i < 8 && see(m).focus !== `at:${to}`; i++) m.input(up, { kind: 'key', key: 'right', down: true });
+      b.show(see(m), names);
+      expect(b.read('what')).toBe(NAMES[to]);
+    }
+    does(m, up, `item:${see(m).seats[up]!.items[0]!.id}`);
+    does(m, up, 'use');
+    m.input(up, { kind: 'key', key: 'right', down: true });
+    b.show(see(m), names);
+    const owner = see(m).seats.findIndex((s) => s.items.some((x) => `take:${x.id}` === see(m).focus));
+    expect(b.read('what')).toBe(`${NAMES[owner]}: Iced tea`);
+  });
+  it('a shot between two others is neither good nor bad news on a screen of one\u2019s own', () => {
+    const m = table(3, { load: [['live', 'live', 'blank']] });
+    turn(m);
+    const { up } = see(m);
+    does(m, up, `at:${(up + 1) % 3}`);
+    until(m, phase('shot'));
+    const news = (slot: number): string[] => { const b = board(eyesOf(slot)); b.show(see(m), PHONES); return b.root.all('shell-call')[0]!.className.split(' ').filter((c) => c === 'good' || c === 'bad'); };
+    expect([news(up), news((up + 1) % 3), news((up + 2) % 3)]).toEqual([['good'], ['bad'], []]);
+  });
+  it.each(['en', 'id'] as const)('a whole match is told by names, in %s', (lang) => {
+    for (const view of [TV, eyesOf(2)]) {
+      const [b, m] = [board(view, lang), table(4, { seed: 6 })];
+      const step = all(m, 6, 60);
+      const heard = new Set<string>();
+      for (let i = 0; i < 60 * 3600 && m.view.winner === null; i++) {
+        step();
+        m.step(1 / 60);
+        if (i % 20) continue;
+        b.show(see(m), PHONES);
+        for (const cls of ['note', 'call', 'name', 'what', 'does', 'dark']) for (const t of texts(b, `shell-${cls}`)) heard.add(t);
+      }
+      const said = [...heard].filter((t) => t !== tell(WORDS, { key: 'shake' }, lang)).join('\n');
+      expect(said).not.toMatch(/dalang|\bhe\b|\bhis\b|\bhim\b|undefined|\{/i);
+      for (const n of NAMES) expect(said).toContain(n);
+    }
+  }, 60_000);
 });

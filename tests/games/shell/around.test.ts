@@ -7,9 +7,9 @@ import { LAMP, lampPlace, lie } from '../../../src/games/shell/render/lying.ts';
 import { local, seatsOf, towards, world } from '../../../src/games/shell/render/seats.ts';
 import { SEAT, TOP } from '../../../src/games/shell/render/sitter.ts';
 import { film, frame, right, sees, v3 } from './film.ts';
-import { all, table } from './pair.ts';
+import { all, does, table } from './pair.ts';
 import { see } from './play.ts';
-import { TV, at, eyesOf, flat, free, from, headOf, many, named, order, people, slots } from './round.ts';
+import { TV, at, begins, eyesOf, flat, free, from, headOf, many, named, order, people, slots } from './round.ts';
 
 beforeAll(people, 60_000);
 
@@ -110,6 +110,18 @@ describe('from a seat of one’s own', () => {
     const c = film(scene, m, free);
     for (const s of [...scene.sitters.slice(1), scene.sitter(scene.loader)]) expect(sees(c, headOf(s))).toBe(true);
     for (const o of named(scene, /^(lamp|item) /)) expect(sees(c, at(o)), o.name).toBe(true);
+  });
+  it('whoever is out sits up in their own eyes, and lies over the table in those of the others', () => {
+    const m = begins(4, 1, { lamps: 1, load: [['live', 'blank', 'blank']] });
+    const scenes = [eyesOf(0), eyesOf(2), TV].map(from);
+    const step = (): void => { m.step(1 / 60); for (const s of scenes) s.update(see(m), 1 / 60); };
+    while (!free(see(m))) step();
+    does(m, 1, 'at:0');
+    step();
+    while (!free(see(m))) step();
+    for (let i = 0; i < 90; i++) step();
+    expect(see(m).friends!.out).toEqual([0]);
+    expect([scenes[0]!.sitters[0]!, scenes[1]!.sitters[2]!, scenes[2]!.sitters[0]!].map((s) => s.out)).toEqual([false, true, true]);
   });
   it('everyone wears the same on every screen', () => {
     const dye = (view: View): string[] => { const [scene, m] = [from(view), table(4)]; frame(scene, m); const o = order(view, 4); return slots(4).map((s) => scene.sitters[o.indexOf(s)]!.dye); };

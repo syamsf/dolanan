@@ -452,7 +452,7 @@ export class ShellScene implements OwnScene {
         this.table.add(bowl.o);
       }
       for (let no = seat.lamps; no < (this.lit?.[i] ?? 0); no++) this.air.puff(lampPlace(w, no).add(v3(0, 0.09, 0)), 4, 0.05, 0.3, '#b9a9c4');
-      this.sitters[i]!.out = seat.max > 0 && seat.lamps === 0 && !seat.dark && v.aim?.by !== seat.slot && !sitsUp(v); // whoever shot themselves still pumps
+      this.sitters[i]!.out = seat.max > 0 && seat.lamps === 0 && !seat.dark && v.aim?.by !== seat.slot && !sitsUp(v) && !(this.eyes && this.players.length > 2 && i === 0); // whoever shot themselves still pumps; and nobody looks at their own back
     });
     this.lit = v.seats.map((s) => s.lamps);
     const there = new Set(v.seats.flatMap((s) => s.items.map((x) => x.id)));

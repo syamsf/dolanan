@@ -295,6 +295,29 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-two.shell-left .shell-clip { right: auto; left: calc(2 * var(--u)); }
 .shell-two .shell-focus { top: 26%; }
 .shell-two.shell-left .shell-focus { right: auto; left: calc(2 * var(--u)); }
+/* Three and four: their names stand over them in two lines, and the one who acts is read before the empty front of the table. */
+.shell-several .shell-way { display: grid; place-items: center; min-width: 1.6em; padding: 0 0.3em 0.12em; border-radius: 0.4em; background: rgba(18, 13, 46, 0.84); color: var(--cloth); font-size: 1.35em; line-height: 1.25; font-weight: 900; }
+.shell-several .shell-who.out { opacity: 0.62; }
+.shell-several .shell-who.out .shell-name { text-decoration: line-through; }
+.shell-several.shell-two .shell-side { display: grid; grid-template-columns: 1fr 1fr 9em 1fr 1fr; justify-items: center; }
+.shell-several.shell-two .shell-who { flex-wrap: wrap; justify-content: center; gap: 0.15em 0.6em; max-width: 13.5em; }
+.shell-several.shell-two .shell-name { max-width: 9.5em; }
+.shell-several.shell-two .shell-lamps { order: 4; min-height: 1.1em; }
+.shell-several.shell-two .shell-dark { order: 5; }
+.shell-several.shell-two .shell-wins { order: 3; }
+.shell-several.shell-two .shell-who::after { content: ''; order: 3; flex-basis: 100%; height: 0; }
+.shell-several.shell-two .shell-who:nth-child(1) { grid-column: 1; }
+.shell-several.shell-two .shell-who:nth-child(2) { grid-column: 2; order: 0; }
+.shell-several.shell-two .shell-who:nth-child(3) { grid-column: 4; }
+.shell-several.shell-two .shell-who:nth-child(4) { grid-column: 5; }
+.shell-several.shell-two .shell-side > :is(.shell-who, .shell-way) { grid-row: 1; }
+.shell-several.shell-two .shell-side:not(:has(.shell-who:nth-child(4))) .shell-who:nth-child(2) { grid-column: 4; }
+.shell-several.shell-two .shell-side:not(:has(.shell-who:nth-child(4))) .shell-who:nth-child(3) { grid-column: 5; }
+.shell-several.shell-two .shell-way { grid-column: 3; justify-self: end; }
+.shell-several.shell-two .shell-match { transform: translateX(-68%); }
+.shell-several.shell-two .shell-first { left: 12vw; right: 12vw; bottom: 16%; max-width: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1.2em; }
+.shell-several .shell-focus { top: 13%; left: calc(2 * var(--u)); right: auto; }
+.shell-several.shell-two .shell-focus, .shell-several.shell-two.shell-left .shell-focus { top: auto; bottom: 16%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 46vw; }
 .shell-lamps i { width: 0.8em; height: 1.1em; border-radius: 50% 50% 46% 46% / 68% 68% 34% 34%; box-shadow: inset 0 0 0 0.13em #8478bd; }
 .shell-lamps .lit { background: #ffb340; box-shadow: none; }
 .shell-dark { color: #ff9c86; white-space: nowrap; }

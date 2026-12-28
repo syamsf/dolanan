@@ -26,6 +26,7 @@ const browser: Kept = { get: () => localStorage.getItem(SEEN_KEY), set: (s) => l
 
 /** While these last nobody has anything to do but to read. */
 const LOADING: ReadonlySet<PhaseName> = new Set<PhaseName>(['deal', 'drop', 'gather', 'shake', 'put', 'fill']);
+const ALL: readonly ItemKind[] = [...ITEMS, 'bell'];
 /** More lines than this nobody reads before the turn begins. */
 const MOST = 4;
 
@@ -110,8 +111,8 @@ export class FirstTimes {
       // Blocked, or not ours: everything is new.
     }
     const { met, used, told } = (is ?? {}) as { met?: unknown; used?: unknown; told?: unknown };
-    this.met = those(ITEMS, met);
-    this.used = those(ITEMS, used);
+    this.met = those(ALL, met);
+    this.used = those(ALL, used);
     this.told = those(TOLD, told);
     this.lines = [];
     this.loading = this.counted = this.asked = false;

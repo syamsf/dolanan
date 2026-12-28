@@ -39,7 +39,8 @@ export function fromSeat(v: ShellView, { shot }: Plan, { players, dalang }: Seat
     case 'over': return { at: from(-0.1, 1.74, 0.22).toArray(), look: from(0.07, 1.04, -0.95).toArray(), fov: 52 };
     case 'self': {
       const by = v.aim ? who(v.aim.by) : own;
-      const to = isFirst(by) ? world(own, v3(0, 0.95, -1.05)) : world(own, v3(0, 0, 0)).lerp(world(by, v3(0, 0, 0)), 0.55).setY(0.98);
+      const to = isFirst(by) ? world(own, v3(0, 0.95, -1.05)) : world(own, v3(0, 0, 0)).lerp(world(by, v3(0, 0, 0)), 0.55);
+      if (!isFirst(by)) to.setY(1.24 - 0.12 * world(own, v3(0, 0, 0)).distanceTo(world(by, v3(0, 0, 0)))); // the closer, the more of their face
       return { at: world(own, v3(0, 1.4, 0.08)).toArray(), look: to.toArray(), fov: 54 };
     }
     case 'him': return holds(world(own, v3(0, 1.46, 0.02)), (v.aim ? [v.aim.by, v.aim.at] : [v.up]).map(who).filter((w) => !isFirst(w)).map(headOf), 0.16, [44, 70]);

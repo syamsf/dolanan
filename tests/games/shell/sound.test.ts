@@ -16,6 +16,15 @@ function listen(cues: readonly (SoundCue | null)[]): Heard {
 }
 const fx = (name: string, data: object): GameEvent => ({ type: 'fx', name, data });
 
+describe('at a table of three and four', () => {
+  it('a bell rings each time, and twice more when it is done; and who goes out is heard', () => {
+    const rings = (e: GameEvent): number => listen([soundOf(e)]).tones.filter(([from]) => from === 1480).length;
+    expect(rings(fx('stroke', { by: 0, job: 'bell', k: 0.25, speed: 3 }))).toBe(1);
+    expect(rings(fx('use', { by: 0, kind: 'bell' }))).toBe(2);
+    expect(listen([soundOf(fx('out', { slot: 1 }))]).tones.length).toBeGreaterThan(0);
+  });
+});
+
 describe('what happens', () => {
   it('is heard, all of it', () => {
     const all: GameEvent[] = [];
