@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SoundCue } from '../../../src/core/game.ts';
 import type { ShellView } from '../../../src/games/shell/match.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
-import { heard } from '../../../src/games/shell/first.ts';
+import { heard, hears } from '../../../src/games/shell/first.ts';
 import { GUN } from '../../../src/games/shell/render/gun.ts';
 import { planOf } from '../../../src/games/shell/render/plan.ts';
 import { Rack } from '../../../src/games/shell/render/rack.ts';
@@ -378,14 +378,18 @@ describe('what is heard without an event', () => {
     expect(new Set(kinds)).toEqual(new Set(['hidden']));
   });
 
+  it('at dawn there is no hum', () => {
+    const hums = (m: ReturnType<typeof night>): boolean => { const scene = new ShellScene(); film(scene, m, (v) => v.phase.name === 'turn'); return play(scene.noises()).hums.includes(1); };
+    expect([hums(night({ story: 'none', run: { night: 7, masks: ['wind', 'thunder'] } })), hums(night({ story: 'none', run: { night: 8, masks: [] } }))]).toEqual([true, false]);
+  });
   it('that the opening was heard is kept in this browser, and blocked storage breaks nothing', () => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } });
     expect(heard()).toBe(false);
-    new ShellScene().onEvent({ type: 'fx', name: 'told', data: { skipped: true } });
+    hears();
     expect(heard()).toBe(true);
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
-    expect(() => new ShellScene().onEvent({ type: 'fx', name: 'told', data: { skipped: false } })).not.toThrow();
+    expect(hears).not.toThrow();
     expect(heard()).toBe(false);
   });
   it('every event has its sound', () => {

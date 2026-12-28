@@ -235,6 +235,19 @@ describe('the count with an own shell', () => {
     m.adds(B);
     expect([chance(m.mind), m.rest]).toEqual([0, { live: 0, blank: 3 }]);
   });
+  it('a shell whose looks were known before the coin is not taken for it', () => {
+    const m = new Memory(1, createRng(1));
+    const plain = (id: number, kind: ShellKind, turned = false): Shell => ({ id, kind, turned, spare: null, sort: null });
+    m.newLoad({ all: 3 });
+    m.owns(B); // an echo
+    m.out(plain(1, B));
+    m.sees(2, plain(3, B));
+    m.out(plain(2, L));
+    m.turns();
+    m.sees(1, plain(3, L, true));
+    m.out(plain(3, L, true));
+    expect(chance(m.mind), 'only the echo is left').toBe(0);
+  });
   it('a forgetful one may think it is still in there, and nothing breaks', () => {
     for (let seed = 0; seed < 300; seed++) {
       const rng = createRng(seed);

@@ -83,7 +83,7 @@ describe('the mask of the night', () => {
     }
     expect([...on].map(([round, where]) => [round, [...where]])).toEqual([['1', ['cloth']], ['2', ['cloth']], ['3', expect.arrayContaining(['him'])]]);
     film(scene, m, wait(0.7));
-    const next = see(m).masks!.ids[0]!;
+    const next = 'wind';
     choose(m, 'on');
     film(scene, m, phase('stall'));
     film(scene, m, wait(1));

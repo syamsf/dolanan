@@ -148,7 +148,7 @@ internal fun ColumnScope.HomeOrOn(ask: Ask, say: String?, word: Words, choose: (
 internal fun ColumnScope.Told(line: String, word: (String) -> String, choose: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.End) {
         Spacer(Modifier.weight(1f))
-        Big(word("skipTale"), Raised, Faint) { choose("skip") }
+        Big(word("skipTale"), Raised, Faint) { choose("silence") }
     }
     Fitted(line, MaterialTheme.typography.headlineMedium, Cream, Modifier.fillMaxWidth().weight(1.2f).padding(horizontal = 6.dp))
     Row(Modifier.fillMaxWidth().weight(1f)) { Big(word("nextLine"), Cloth, OnCloth) { choose("next") } }

@@ -134,6 +134,22 @@ describe('those behind the masks', () => {
   });
 });
 
+describe('a mask that is beaten', () => {
+  it.each([[1, ['fingers']], [6, ['wind', 'thunder']]] as const)('is nowhere from then on until the next night: night %i', (n, masks) => {
+    for (const what of ['on', 'home'] as const) {
+      const [scene, m] = [new ShellScene(), quick({ run: { night: n, round: 3, masks: [...masks], shadow: 2 } })];
+      wins(scene, m, phase('ask'));
+      const there = new Set<string>();
+      const look = (): void => { const v = see(m); if (v.phase.t > 0.05 && !v.stall) for (const o of named(scene, /^mask /)) if (o.parent!.name !== 'fallen mask') there.add(`${v.phase.name} ${o.name}`); };
+      film(scene, m, wait(0.8), look);
+      choose(m, what);
+      film(scene, m, phase(what === 'on' ? 'stall' : 'over'), look);
+      if (what === 'home') film(scene, m, wait(1), look);
+      expect([...there]).toEqual([]);
+    }
+  });
+});
+
 describe('two masks', () => {
   const PAIRS = MASKS.flatMap((a, i) => MASKS.slice(i + 1).map((b): [MaskId, MaskId] => [a, b]));
   it('one before his face, one at the side of his head, both to be seen and neither in the other', () => {
@@ -207,6 +223,16 @@ describe('dawn', () => {
     scene.cut();
     film(scene, quick(), turnOf(0));
     expect([light(scene), named(scene, /^hat$/).length]).toEqual([0, 1]);
+  });
+  it('nobody sits in the empty chair, whoever goes home, and the sun stays up', () => {
+    const [scene, m] = [new ShellScene(), quick({ run: { night: 8, masks: [], shadow: 3 } })];
+    wins(scene, m, phase('ask'));
+    film(scene, m, wait(2.5));
+    choose(m, 'home');
+    const seen: boolean[] = [];
+    film(scene, m, phase('over'), () => { seen.push(scene.sitters[1].root.visible); });
+    film(scene, m, wait(1), () => { seen.push(scene.sitters[1].root.visible); });
+    expect([seen.length > 60, seen.some((x) => x), light(scene) > 0.9]).toEqual([true, false, true]);
   });
   it('in his seat the player has his sleeves', () => {
     const dye = (scene: ShellScene, w: 0 | 1): string => scene.sitters[w].dye;

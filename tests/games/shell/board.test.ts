@@ -851,6 +851,12 @@ describe('the story, two masks and the dawn', () => {
     choose(m, 'next');
     b.show(see(m), PHONE);
     expect([b.read('line'), b.read('far'), b.read('goes')]).toEqual([W('s2', i), '2/4', null]);
+    // Their phone is gone: it says why nothing goes on.
+    expect(b.read('stops')).toBeNull();
+    m.setController(0, 'ai');
+    b.show(see(m), PHONE);
+    expect([b.read('line'), b.read('stops')]).toEqual([W('s2', i), W('away', i)]);
+    m.setController(0, 'human');
     until(m, phase('round'), 60);
     b.show(see(m), PHONE);
     expect([b.read('line'), b.read('pot') === null, b.read('note')]).toEqual([null, false, tell(WORDS, see(m).say, lang)]);

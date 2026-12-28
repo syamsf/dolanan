@@ -117,7 +117,8 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
   });
   const corner = part('corner', [esc, other.root]);
   const [line, far, goes] = [part('line'), part('far', [], 'span'), part('goes')];
-  const tale = part('tale', [line, part('steps', [far, goes])]);
+  const stops = part('stops');
+  const tale = part('tale', [stops, line, part('steps', [far, goes])]);
   /** All that belongs to the table: the story has the screen for itself. */
   const table = part('table', [part('match', [round, pot, odds, dared]), mask, waits, clock, side, firsts, part('below', [clip, note]), call, count, focus, options, pouch, own]);
   const root = part('board', [table, tale, corner]);
@@ -313,6 +314,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       write(line, t(v.tale.keys[v.tale.at]!));
       write(far, v.tale.keys.length > 1 ? `${v.tale.at + 1}/${v.tale.keys.length}` : null);
       jump(line, `${v.tale.moment} ${v.tale.at}`);
+      write(stops, v.say.key === v.tale.keys[v.tale.at] ? null : t(v.say)); // why nothing goes on
     }
     chips(goes, v.tale && keys ? [{ text: t({ key: 'space', parts: { w: t('nextLine')! } })! }, { text: t({ key: 'backspace', parts: { w: t('skipTale')! } })! }] : []);
     corner.hidden = v.phase.name === 'over'; // the end has a button of its own

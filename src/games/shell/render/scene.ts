@@ -6,7 +6,6 @@ import { createRng } from '../../../core/rng.ts';
 import { TIMES, type ShellView } from '../match.ts';
 import { MASKS, type ItemKind, type Look, type MaskId, type ShellKind, type Sort, type Special } from '../rules.ts';
 import { BLACK, CHARMS, type CharmId } from '../charms.ts';
-import { hears } from '../first.ts';
 import { DAWN } from '../run.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
 import { WORDS } from '../words.ts';
@@ -266,7 +265,7 @@ export class ShellScene implements OwnScene {
     for (const o of [me.root, this.gun.root, this.room.stand, this.loose.root, this.loading.root, this.table]) o.visible = there;
     this.offer.root.visible &&= there;
     // After dawn his chair is empty, until somebody takes it.
-    him.root.visible = there && v.tale?.moment !== 'after' && v.ask?.next !== 'seat';
+    him.root.visible = there && !(v.beaten && v.night === DAWN && !v.seat);
     for (const o of [this.rack.root, ...this.cuffs.map((c) => c.root)]) o.visible &&= there;
     this.last = v;
   }
@@ -317,7 +316,7 @@ export class ShellScene implements OwnScene {
     him.throws = night === null;
     me.throws = night !== null && shadow === 3 && this.cloth.empty;
     const dawn = night !== null && !seat && night >= DAWN && v.stall === null;
-    this.room.sun = tale?.moment === 'after' || v.ask?.next === 'seat' || (tale?.moment === 'home' && (night ?? 0) >= DAWN) ? 1 : dawn ? 0.55 : 0;
+    this.room.sun = dawn ? (v.beaten ? 1 : 0.55) : 0;
     this.room.hill = tale?.moment !== 'freed'; // it would stand in the way of whoever runs
     this.hat.visible = !seat;
     me.dye = LOOKS[seat ? 1 : 0].dye;
@@ -576,7 +575,6 @@ export class ShellScene implements OwnScene {
         if (e.name === 'leech') this.air.sparks(lampPlace(0, this.last!.seats[0]!.lamps - 1).add(v3(0, 0.07, 0)), 12, 0.7, '#ffd36a');
         return;
       }
-      case 'told': return hears();
       case 'piece': return this.cloth.comes(d.n);
       case 'freed': return this.cloth.frees(d.id as unknown as MaskId);
       case 'bargain':

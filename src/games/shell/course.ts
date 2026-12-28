@@ -4,7 +4,7 @@ import type { Charm } from './charms.ts';
 import type { Rng } from '../../core/rng.ts';
 import { LEVELS, wayOf, type Level, type Way } from './dealer.ts';
 import { NORMAL, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
-import { endRound, goOn, isDawn, has, lose, missed, newRun, nextRound, roundCount, rounds, scored, usedBy, wentWell, type Run } from './run.ts';
+import { endRound, goOn, isDawn, has, lose, missed, newRun, nextRound, roundCount, rounds, scored, wentWell, type Run } from './run.ts';
 import { countRound, countShot, START, type Count, type GoodShot } from './score.ts';
 import type { Key } from './words.ts';
 
@@ -124,7 +124,7 @@ export class RunCourse implements Course {
     return null;
   }
   tipped(s: Fired): Count | null { return has(this.run, 'sisa') ? wentWell(this.run, s) : null; }
-  used(kind: ItemKind): void { usedBy(this.run, kind); }
+  used(): void { /* nothing costs points here */ }
   hit(lost: number, saved: boolean): void {
     if (lost > 0) missed(this.run);
     if (saved) this.saved = true;

@@ -2,6 +2,7 @@ import type { Desk } from '../../core/audio.ts';
 import type { GameEvent, SoundCue } from '../../core/game.ts';
 import { FALLS, IN, pushes, TIMES, UNDER, type ShellView } from './match.ts';
 import type { Job } from './moves.ts';
+import { DAWN } from './run.ts';
 import type { ItemKind, ShellKind, Sort } from './rules.ts';
 
 const own = (play: (d: Desk) => void): SoundCue => ({ own: play });
@@ -209,7 +210,6 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
     d.noise(0.4, 420, 0.3, 0.9, 0.15, 180);
     gong(d, 0.4);
   },
-  told: (d) => note(d, -5, 0.06, 0, 0.6),
   offers: (d) => {
     note(d, -5, 0.3, 0, 2);
     note(d, -3, 0.2, 0.3, 2);
@@ -354,7 +354,8 @@ export class Undertone {
   hear(v: ShellView, dt: number): SoundCue[] {
     const all: SoundCue[] = [];
     const { name, t, sec } = v.phase;
-    const level = dt === 0 || name === 'shot' || (name === 'aim' && t >= TIMES.aim - HUSH) ? 0 : 1;
+    const dawn = v.night === DAWN && !v.seat; // birds, and no hum
+    const level = dt === 0 || dawn || name === 'shot' || (name === 'aim' && t >= TIMES.aim - HUSH) ? 0 : 1;
     if (level !== this.level) {
       this.level = level;
       all.push(own((d) => d.hum(level)));

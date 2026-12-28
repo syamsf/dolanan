@@ -111,7 +111,7 @@ export class Memory {
     this.row.push(unknown());
   }
   private isOwn(s: Pick<Shell, 'sort' | 'turned'>): boolean { const sort = sortOf(s); return this.own !== null && sort !== null && sort !== 'gold'; }
-  /** One that was turned with the coin and looks like any other: it may have been the player's own. */
+  /** One that was turned with the coin and looks like any other: it may have been the player's own, unless they knew it before. */
   private confused({ turned }: Place, kind: ShellKind, sort: Sort | null): void {
     if (turned && sort === null && other(kind) === this.own) this.lost();
   }
@@ -125,8 +125,9 @@ export class Memory {
   sees(place: number, { id, kind, turned = false, sort = null }: Pick<Known, 'id' | 'kind'> & Partial<Known>): void {
     const at = this.row[place - 1];
     if (!at || this.blind) return;
+    const known = at.seen !== null;
     at.seen = { id, kind, turned, sort };
-    this.confused(at, kind, sortOf(at.seen));
+    if (!known) this.confused(at, kind, sortOf(at.seen));
   }
   /** The other one was shown that shell, and everybody saw them look. */
   theySee(place: number): void {
@@ -208,7 +209,7 @@ export class Memory {
         for (const a of this.added) a.behind--;
         return;
       }
-      if (chamber) this.confused(chamber, shell.kind, sort);
+      if (chamber && !chamber.seen) this.confused(chamber, shell.kind, sort);
       const loaded = chamber?.turned ? other(shell.kind) : shell.kind;
       const { told } = this;
       // Certainly none of those that were added: then it is off the numbers at once.

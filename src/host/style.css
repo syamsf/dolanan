@@ -376,6 +376,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .shell-tale { position: absolute; inset: auto 0 calc(2.6 * var(--u)); display: grid; justify-items: center; gap: calc(1 * var(--u)); text-align: center; }
 .shell-line { max-width: 78vw; padding: 0.35em 0.9em 0.5em; border-radius: 0.5em; background: rgba(18, 13, 46, 0.86); font-size: calc(2.7 * var(--u)); font-weight: 800; line-height: 1.25; text-wrap: balance; animation: shell-line 0.5s ease-out; }
 @keyframes shell-line { from { opacity: 0; } }
+.shell-stops { padding: 0.3em 0.9em 0.4em; border-radius: 0.6em; background: #7a2230; box-shadow: inset 0 0 0 0.1em var(--cloth); }
 .shell-steps { display: flex; align-items: center; gap: 1em; }
 .shell-far { padding: 0.15em 0.7em 0.25em; border-radius: 0.6em; background: rgba(18, 13, 46, 0.84); color: var(--cloth); font-variant-numeric: tabular-nums; }
 .shell-goes { display: flex; gap: 0.6em; }

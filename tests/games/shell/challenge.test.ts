@@ -59,7 +59,7 @@ describe('a night', () => {
     until(m, phase('mask'));
     expect(see(m)).toMatchObject({ masks: { ids: ['quiet'], on: true }, say: { key: 'putOn' }, call: { key: 'quiet' } });
     shoot(m, phase('ask'));
-    expect(see(m).masks).toEqual({ ids: ['quiet'], on: false });
+    expect(see(m).masks).toEqual({ ids: [], on: false });
     const first = quick();
     let seen = false;
     until(first, turnOf(0), 60, () => { seen ||= phase('mask')(see(first)); });

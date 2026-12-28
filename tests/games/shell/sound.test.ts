@@ -70,7 +70,7 @@ describe('what happens', () => {
       fx('burst', { by: 0, id: 1, kind: 'saw', slot: 2 }), fx('mirror', { slot: 2, at: 0 }), fx('flash', { slot: 2, at: 0 }), fx('chalk', { by: 0, right: false }), fx('chalk', { by: 0, right: true }),
       ...(['gold', 'salt', 'honey', 'echo'] as const).flatMap((sort) => [false, true].map((echoed) => fx('shot', { by: 0, at: 2, kind: COUNTS[sort], sort, echoed, heavy: sort === 'gold' }))),
       fx('salted', { from: 2, to: 0, ids: [] }), fx('salted', { from: 2, to: 0, ids: [3] }), fx('honeyed', { slot: 0, lit: 1 }), fx('echo', { on: true }), fx('leech', { slot: 0 }), fx('well', { n: 3 }),
-      ...[true, false].flatMap((taken) => [fx('dare', { which: 'self', taken }), fx('bargain', { id: 'sumur', taken })]), fx('dared', { which: 'bare' }), fx('tale', { moment: 'start' }), fx('line', { n: 0 }), fx('piece', { n: 2 }), fx('freed', { id: 'fog' }), fx('dawn', {}), fx('seat', {}), fx('told', { skipped: true }), fx('offers', { id: 'sumur' }), fx('backed', { id: 1, kind: 'saw', kept: true }),
+      ...[true, false].flatMap((taken) => [fx('dare', { which: 'self', taken }), fx('bargain', { id: 'sumur', taken })]), fx('dared', { which: 'bare' }), fx('tale', { moment: 'start' }), fx('line', { n: 0 }), fx('piece', { n: 2 }), fx('freed', { id: 'fog' }), fx('dawn', {}), fx('seat', {}), fx('offers', { id: 'sumur' }), fx('backed', { id: 1, kind: 'saw', kept: true }),
     ];
     const seen = new Set<string>();
     for (const e of [...all, ...made]) {

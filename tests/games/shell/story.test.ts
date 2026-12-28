@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../../src/core/game.ts';
 import { tell } from '../../../src/core/lang.ts';
-import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
+import { ShellMatch, type ShellView } from '../../../src/games/shell/match.ts';
 import type { ShellKind } from '../../../src/games/shell/rules.ts';
+import { byItself } from '../../../src/games/shell/moves.ts';
 import { newRun, type Run } from '../../../src/games/shell/run.ts';
 import { lines, standsFor, type Moment } from '../../../src/games/shell/story.ts';
 import { MASKS } from '../../../src/games/shell/rules.ts';
@@ -128,7 +129,7 @@ describe('what is told when', () => {
       (m as unknown as { run: { run: Run } }).run.run.masks = ['wind', 'thunder']; // else he may begin, and win
       if (see(m).stall) { run(m, 0.7); choose(m, 'leave'); }
       win(m, phase(r === 3 ? 'ask' : 'stall'));
-      expect([see(m).night, see(m).masks!.ids.length]).toEqual([n, 2]);
+      expect([see(m).night, see(m).beaten, see(m).masks]).toEqual([n, r === 3, { ids: r === 3 ? [] : ['wind', 'thunder'], on: false }]);
       if (r === 3) { run(m, 0.7); choose(m, 'on'); until(m, phase('stall'), 60); }
     }
     expect(Number.isSafeInteger(see(m).points)).toBe(true);
@@ -141,6 +142,22 @@ describe('what is told when', () => {
     expect(said({ run: { night: 4, round: 2, wants: 'saw', masks: ['fog'] } })).not.toContain('wants');
     const m = quick({ run: { night: 4, wants: 'saw', masks: ['fog'] } });
     expect([see(m).wants, see(quick()).wants]).toEqual(['saw', null]);
+  });
+  it('what he goes for is the thing that was in the hand: a glove is a glove, and carbon is carbon', () => {
+    for (const kind of ['glove', 'carbon'] as const) {
+      const m = night({ lamps: 4, load: [[B, L, B, L, B, L]], things: [[[kind, kind, 'coin'], ['tea', 'saw', 'magnifier']]], story: 'none' });
+      until(m, turnOf(0));
+      for (const use of kind === 'glove' ? ['glove', 'glove'] : ['coin', 'carbon', 'carbon']) {
+        until(m, (v) => v.phase.name === 'turn' && phone(m).do === 'choose', 30);
+        choose(m, `item:${see(m).seats[0]!.items.find((x) => x.kind === use)!.id}`); choose(m, 'use');
+        if (see(m).taking) choose(m, `take:${see(m).seats[1]!.items.find((x) => x.kind !== 'tea')!.id}`);
+        let [part, t]: [string | null, number] = [null, 0];
+        until(m, (v) => v.move !== null, 5);
+        until(m, (v) => v.move === null && phone(m).do === 'choose', 30, () => { const { move } = see(m); if (move?.by !== 0) return; if (part !== move.part) [part, t] = [move.part, 0]; m.input(0, { kind: 'reach', along: byItself(move.part, Math.max(0, (t += 1 / 120) - 0.7)) }); });
+      }
+      const { counts } = (m as unknown as { run: { run: Run } }).run.run;
+      expect(counts).toEqual(kind === 'glove' ? { glove: 2 } : { coin: 1, carbon: 2 });
+    }
   });
   it('nothing in the normal match', () => {
     const m = night({ story: 'none' });
@@ -172,21 +189,39 @@ describe('going on', () => {
     for (const k of ['left', 'right', 'tab'] as const) key(m, k);
     expect(saying(m)).toBe('s1');
   });
-  it('skipped, once: nothing more is told in this run, and the browser is told', () => {
+  it('silenced, once: nothing more is told in this run', () => {
     for (const how of ['tap', 'key'] as const) {
       const m = night({ story: 'all', lamps: 1, load: [[L, B]], things: [[[], []]] });
       run(m, 0.5);
-      if (how === 'tap') choose(m, 'skip'); else key(m, 'back');
-      const all = run(m, 0.02);
+      if (how === 'tap') choose(m, 'silence'); else key(m, 'back');
       expect(see(m).phase.name).toBe('round');
-      expect(fx(all, 'told')).toEqual([{ skipped: true }]);
       win(m, (v) => tale(v) || v.phase.name === 'stall');
       expect(see(m).phase.name).toBe('stall');
     }
   });
-  it('heard to its end: the browser is told', () => {
-    const m = opened();
-    expect(fx(until(m, phase('round'), 60), 'told')).toEqual([{ skipped: false }]);
+  it('a tap that was to shorten the count does not silence the story', () => {
+    const m = quick({ run: { masks: ['fingers'] } });
+    until(m, turnOf(0));
+    choose(m, 'at:2');
+    until(m, (v) => v.phase.name === 'won');
+    until(m, phase('count'), 20);
+    choose(m, 'skip');
+    run(m, 0.5);
+    expect(tale(see(m))).toBe(true);
+    choose(m, 'skip');
+    expect([saying(m), tale(see(m))]).toEqual(['back1', true]);
+  });
+  it('whoever plays it keeps that it was heard, and nobody who only watches', () => {
+    let kept = 0;
+    const cfg = { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1, challenge: true } as const;
+    const m = new ShellMatch(cfg, { story: 'all', heard: () => { kept++; } });
+    run(m, 0.5);
+    expect(kept).toBe(0);
+    choose(m, 'silence');
+    expect(kept).toBe(1);
+    const n = new ShellMatch(cfg, { story: 'all', heard: () => { kept++; } });
+    until(n, phase('round'), 60);
+    expect(kept).toBe(2);
   });
   it('a tap meant for the last line buys nothing, answers nothing and shoots nothing', () => {
     const m = quick({ run: { masks: ['fingers'], pot: 5000 } });
