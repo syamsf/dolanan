@@ -6,7 +6,6 @@ import { Work } from '../../../src/games/shell/work.ts';
 import moves from './hand-moves.json' with { type: 'json' };
 import uses from './hand-uses.json' with { type: 'json' };
 import { DEG, ease, messages, SEC, sway, tilting, turned } from './readings.ts';
-import { NINE } from '../../../src/games/shell/rules.ts';
 
 /** Moves the hand by these messages, as the match does, 100 times a second. */
 function play(job: Job, all: readonly Blade[]): { move: Move; sec: number; opened: number; along: number[]; told: string[] } {
@@ -276,8 +275,8 @@ describe('real hands use things', () => {
     }
     return work.move.done;
   };
-  it('of every kind but the saw', () => {
-    expect(new Set(USED.map((u) => u.job))).toEqual(new Set(JOBS.filter((j) => j !== 'saw' && j !== 'pump' && NINE.includes(j)))); // those of the twelve come when somebody has made them
+  it('of every kind but the saw, the doll, which is pressed, and the oil, which nobody has recorded yet', () => {
+    expect(new Set(USED.map((u) => u.job))).toEqual(new Set(JOBS.filter((j) => !['saw', 'pump', 'doll', 'oil'].includes(j))));
   });
   it('at least 9 times in 10 as they meant to', () => {
     const missed = USED.filter(({ job, all }) => !done(job, all)).map((u) => u.job);
