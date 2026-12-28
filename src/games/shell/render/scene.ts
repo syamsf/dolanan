@@ -1,0 +1,352 @@
+import { Group, Vector3 } from 'three';
+import type { CameraPose, GameEvent, OwnScene, Sky, SoundCue } from '../../../core/game.ts';
+import { reducedMotion } from '../../../core/motion.ts';
+import { clamp } from '../../../core/render/ease.ts';
+import { createRng } from '../../../core/rng.ts';
+import type { ShellView } from '../match.ts';
+import type { ShellKind } from '../rules.ts';
+import type { CharmId } from '../score.ts';
+import { Air } from './air.ts';
+import { TableCamera } from './camera.ts';
+import { Gun, GUN } from './gun.ts';
+import { HeldGun } from './held.ts';
+import { Loading } from './loading.ts';
+import { Loose, Thing } from './loose.ts';
+import { planOf, type Plan } from './plan.ts';
+import { Rack } from './rack.ts';
+import { Room } from './room.ts';
+import { Sawing } from './sawing.ts';
+import { turned, world, type Who } from './seats.ts';
+import { rest, SEAT, Sitter, TOP } from './sitter.ts';
+import { barrelEnd, blangkon, lampBowl, saw, shell, SHELL_SIZE } from './things.ts';
+
+const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
+/** The night around the theatre. It has no light of its own. */
+const NIGHT: Sky = { background: '#0d0a24', fogNear: 2.5, fogFar: 22 };
+const LOOKS = [
+  { skin: '#c98a5e', hair: '#4b2a19', eyes: '#5a341c', dye: '#ff6a2b' },
+  { skin: '#b9794c', hair: '#1c1518', eyes: '#2b1a10', dye: '#4a2470' },
+] as const;
+/** At a bang the picture stands still for so long, s, and goes on from this slow, at such a rate. The match knows nothing of it. */
+const STOP = { sec: 0.085, slow: 0.02, rate: 7 } as const;
+/** The match has not moved for so long, s: it is paused. (Pictures may come faster than its steps.) */
+const PAUSED = 0.05;
+/** The player drums on the table when they take this long, s. */
+const WAITS = 7;
+/** To saw, the camera comes closer once the gun is so far off its stand. */
+const NEAR = 0.6;
+/** How large a thing on the table is drawn. */
+const SIZE = 1.15;
+const RODS = { shell: { r: 0.025, half: 0.034 }, barrel: { r: 0.019, half: 0.081 } } as const;
+
+const lampPlace = (w: Who, n: number): Vector3 => {
+  if (!w) return v3(0.27 + n * 0.082, TOP, SEAT - 0.6 + n * 0.018);
+  const a = 0.5 + n * 0.125;
+  return v3(-Math.sin(a) * 0.665, TOP, -Math.cos(a) * 0.665);
+};
+const thingPlace = (w: Who, n: number): Vector3 => world(w, v3(((n % 4) - 1.5) * 0.115 - 0.02, TOP, -0.56));
+
+type Lamp = ReturnType<typeof lampBowl>;
+
+/** A shadow theatre at night, seen from the player's own seat. It draws what the match says, and decides nothing. */
+export class ShellScene implements OwnScene {
+  readonly root = new Group();
+  readonly sky = NIGHT;
+  readonly film = { tone: 'aces', exposure: 1.2, near: 0.03 } as const;
+  readonly sitters = [new Sitter(LOOKS[0], true), new Sitter(LOOKS[1], false)] as const;
+  readonly gun = new Gun();
+  readonly hold = new HeldGun(this.gun);
+  readonly loose = new Loose();
+  readonly loading = new Loading();
+  readonly air = new Air();
+  private readonly sawing = new Sawing();
+  private readonly room = new Room();
+  private readonly rack = new Rack();
+  private readonly lens = new TableCamera();
+  private readonly table = new Group();
+  private things = new Map<number, { thing: Thing; by: Who }>();
+  private lamps: { who: Who; no: number; bowl: Lamp }[] = [];
+  /** How many lamps burn before each. */
+  private lit: [number, number] | null = null;
+  private load = 0;
+  private sawsAt: number | null = null;
+  private plan: Plan | null = null;
+  private last: ShellView | null = null;
+  private t = 0;
+  /** How much time went by in the picture for the last one, s, and how long the match has stood still. */
+  private dt = 0;
+  private stood = 0;
+  private stop = 0;
+  private slow = 1;
+  private readonly rng = createRng(21);
+
+  constructor() {
+    const [me, him] = this.sitters;
+    me.root.position.z = SEAT;
+    him.root.position.z = -SEAT;
+    him.root.rotation.y = Math.PI;
+    const hat = blangkon();
+    hat.position.y = 0.175;
+    him.wear(hat);
+    this.root.add(this.room.root, me.root, him.root, this.gun.root, this.loose.root, this.loading.root, this.air.root, this.rack.root, this.table);
+  }
+
+  /** How many lamps burn before the one who looks, and before the other one. */
+  get burning(): [number, number] { return this.lit ?? [0, 0]; }
+
+  update(view: unknown, passed: number): void {
+    const v = view as ShellView;
+    const calm = reducedMotion();
+    const dt = this.dt = this.passed(v, passed);
+    if (dt === 0) return;
+    this.t += dt;
+    const [me, him] = this.sitters;
+    const p = this.plan = planOf(v);
+    this.layOut(v);
+
+    const { move } = v;
+    this.gun.sawn = v.sawn;
+    this.gun.back = move?.job === 'pump' ? clamp(-move.along * 1.1, 0, 1) : 0;
+    const saws = p.held?.how === 'sawing' && move ? { by: p.held.by, move, saw: this.things.get(move.id ?? -1)?.thing ?? null } : null;
+    if (saws === null) {
+      this.sawing.reset();
+      this.gun.cut = 0;
+    }
+    this.takeSaw(move?.job === 'saw' ? move.id : null);
+    this.hold.update(p, this.sitters, saws ? this.sawing.lie(saws.by, saws.move) : p.held?.how === 'loading' ? this.loading.lie : null, dt);
+    this.room.stand.rotation.y = this.hold.stand;
+    this.gun.update(dt);
+
+    for (const w of [0, 1] as const) this.pose(w, v, p);
+    this.loading.before(v, p, him, this.loose, this.gun.root, this.hold, dt);
+    if (saws) this.sawing.before(saws.by, this.sitters[saws.by], saws.move, saws.saw?.o ?? null, this.gun, this.hold, dt);
+    me.update(this.t, dt);
+    him.update(this.t + 2.1, dt);
+    // What is held comes after the hands: otherwise it would slip through the fingers.
+    this.loading.after(him, dt);
+    if (saws?.saw) {
+      this.sawing.after(saws.by, this.sitters[saws.by], saws.saw.o);
+      if (this.sawing.dust(saws.by, saws.move, this.air, dt)) this.lens.shake(0.08);
+    }
+
+    this.loose.update(dt);
+    for (const [id, { thing }] of this.things) if (!thing.update(dt)) this.forget(id);
+    for (const { who, no, bowl } of this.lamps) bowl.set(no < this.lit![who], this.t + no * 2 + who);
+    this.rack.update(this.t, dt, calm);
+    this.air.update(dt);
+    this.room.lit = this.burning;
+    this.room.update(dt, calm);
+    this.last = v;
+  }
+
+  /** How much time goes by in the picture: none while the match is paused, and next to none at a bang. */
+  private passed(v: ShellView, real: number): number {
+    this.stood = v.t === this.last?.t ? this.stood + real : 0;
+    if (this.stood > PAUSED) return 0;
+    if (this.stop > 0) {
+      this.stop -= real;
+      this.slow = STOP.slow;
+    } else this.slow += (1 - this.slow) * (1 - Math.exp(-real * STOP.rate));
+    return Math.max(1e-4, real * this.slow);
+  }
+
+  /** What lies on the table: the shells of a new load, the things of each, and their lamps. */
+  private layOut(v: ShellView): void {
+    if (v.load !== this.load) {
+      this.load = v.load;
+      this.loose.clear();
+      if (v.phase.name === 'drop') this.drop(v.shown);
+    }
+    v.seats.forEach((seat, i) => {
+      const w = i as Who;
+      seat.items.forEach(({ id }, n) => {
+        const now = this.things.get(id);
+        if (now) now.thing.up = v.focus === `item:${id}`;
+        else this.put(id, w, n);
+      });
+      for (let no = this.lamps.filter((l) => l.who === w).length; no < seat.max; no++) {
+        const bowl = lampBowl();
+        bowl.o.scale.setScalar(1.1);
+        bowl.o.position.copy(lampPlace(w, no));
+        this.lamps.push({ who: w, no, bowl });
+        this.table.add(bowl.o);
+      }
+      for (let no = seat.lamps; no < (this.lit?.[w] ?? 0); no++) this.air.puff(lampPlace(w, no).add(v3(0, 0.09, 0)), 4, 0.05, 0.3, '#b9a9c4');
+      this.sitters[w].out = seat.lamps === 0 && v.aim?.by !== seat.slot; // whoever shot themselves still pumps
+    });
+    this.lit = [v.seats[0]!.lamps, v.seats[1]!.lamps];
+    const there = new Set(v.seats.flatMap((s) => s.items.map((x) => x.id)));
+    for (const [id, { thing, by }] of this.things) {
+      if (there.has(id) || v.move?.id === id || thing.state === 'gone') continue;
+      thing.toss(turned(by, v3(0.5 + 0.5 * this.rng(), 0, 1.6)).setY(2.1)); // used up: over the shoulder with it
+    }
+    this.rack.hang(v.charms);
+  }
+
+  private put(id: number, by: Who, n: number): void {
+    const o = saw();
+    o.name = `item ${id}`;
+    const thing = new Thing(o, thingPlace(by, n), (by ? Math.PI : 0) + (((id * 7) % 5) - 2) * 0.1, SIZE, this.rng);
+    if (this.last) thing.fall(v3((this.rng() - 0.5) * 0.2, TOP + 0.55, (this.rng() - 0.5) * 0.2));
+    this.things.set(id, { thing, by });
+    this.table.add(o);
+  }
+
+  private forget(id: number): void {
+    this.things.get(id)?.thing.o.removeFromParent();
+    this.things.delete(id);
+  }
+
+  private takeSaw(id: number | null): void {
+    if (id === this.sawsAt) return;
+    const [was, now] = [this.things.get(this.sawsAt ?? -1)?.thing, this.things.get(id ?? -1)?.thing];
+    if (was?.state === 'held') was.state = 'home';
+    if (now) now.state = 'held';
+    this.sawsAt = id;
+  }
+
+  private drop(kinds: readonly ShellKind[]): void {
+    kinds.forEach((k, i) => {
+      const at = v3((i - (kinds.length - 1) / 2) * 0.075 + (this.rng() - 0.5) * 0.02, TOP + 0.3 + i * 0.05, 0.2 + (this.rng() - 0.5) * 0.06);
+      this.shellAt(k, at, v3(0, -0.9, (this.rng() - 0.5) * 0.35), 1);
+    });
+  }
+
+  private shellAt(kind: ShellKind, at: Vector3, v: Vector3, spin: number): void {
+    const o = shell(kind);
+    o.name = 'shell';
+    o.userData.kind = kind;
+    o.scale.setScalar(SHELL_SIZE);
+    o.rotation.set((this.rng() - 0.5) * 0.3, 0, (this.rng() - 0.5) * 0.3);
+    this.loose.add(o, at, v, spin, RODS.shell.r, RODS.shell.half);
+  }
+
+  /** What someone's hands do who has nothing else to do, or the gun. */
+  private pose(w: Who, v: ShellView, p: Plan): void {
+    const a = this.sitters[w];
+    const { hold } = this;
+    a.goal = { R: rest('R'), L: rest('L') };
+    a.goal.R.at.z = a.goal.L.at.z = -0.4;
+    if (w) {
+      a.goal.R.at.set(0.16, TOP + 0.014, -0.35);
+      a.goal.L.at.set(-0.2, TOP + 0.014, -0.33);
+    }
+    const mine = p.held?.by === w && (hold.by === w || hold.by === null) ? p.held : null;
+    if (mine) a.goal = { R: hold.hand(w, a, 'R'), L: hold.hand(w, a, 'L') };
+    // The muzzle is towards them: their hands are spread on the table.
+    if (p.self === w) for (const [S, s] of [['R', 1], ['L', -1]] as const) a.goal[S] = { at: v3(s * 0.4, TOP + 0.02, -0.34), thumb: v3(-s, 0.1, -0.2), fingers: v3(-s * 0.2, -0.4, -1), grip: 0.55 };
+    a.under = false;
+    a.brace = mine !== null && (mine.how === 'aimed' || mine.how === 'ready');
+    a.recoil = a.brace ? hold.recoil : 0;
+    a.lean = w && mine?.how === 'aimed' ? 0.05 : 0;
+    const waits = v.phase.name === 'turn' && p.up === w && !v.move;
+    if (w) {
+      a.mood = v.mood;
+      a.look = waits ? v3(0, TOP + 0.1, -SEAT) : null; // at the gun
+      a.drum = waits && v.mood === 'think';
+    } else {
+      a.drum = waits && v.focus === null && v.phase.t > WAITS;
+      a.body = this.lens.behind;
+    }
+  }
+
+  camera(view: unknown): CameraPose {
+    const { move } = view as ShellView;
+    const shot = this.plan?.shot ?? 'seat';
+    // Not before the gun has come.
+    return this.lens.update(shot === 'saw' && this.hold.k < NEAR ? 'seat' : shot, move?.job === 'saw' ? move.k : 0, reducedMotion(), this.dt);
+  }
+
+  // --- what happens ---------------------------------------------------------
+
+  private onGun(at: Vector3): Vector3 { return at.applyQuaternion(this.gun.root.quaternion).add(this.gun.root.position); }
+  private thump(k: number): void {
+    this.lens.shake(k);
+    for (const { thing } of this.things.values()) thing.jump(k * 1.2);
+  }
+
+  onEvent(e: GameEvent): void {
+    if (e.type !== 'fx') return;
+    const d = (e.data ?? {}) as { by: number; at: number; kind: ShellKind; heavy: boolean; speed: number; n: number; charm: CharmId; size: number };
+    const who = (slot: number): Who => (slot === (this.last?.seats[0]?.slot ?? 0) ? 0 : 1);
+    switch (e.name) {
+      case 'in':
+        this.loading.jolt = 1;
+        return this.thump(0.07);
+      case 'shot': return this.fire(who(d.at), d.kind === 'live', d.heavy);
+      case 'sawn': return this.offWithIt();
+      case 'open': return this.eject(who(d.by), d.kind, Math.min(1.6, d.speed / 6));
+      case 'step': {
+        const at = this.rack.hop(d.charm);
+        if (at) this.air.sparks(at, 7, 0.5, '#ffd76a');
+        return this.thump(0.1 + d.n * 0.05);
+      }
+      case 'total':
+        this.air.embers(Math.round(8 + d.size * 55));
+        if (d.size > 0.6) this.room.dance = 1.6;
+        return this.thump(0.2 + d.size * 0.45);
+    }
+  }
+
+  private fire(at: Who, live: boolean, heavy: boolean): void {
+    const calm = reducedMotion();
+    const muzzle = this.onGun(this.gun.muzzle);
+    if (!live) {
+      this.air.puff(muzzle, 3, 0.05, 0.3);
+      this.hold.recoil = 0.12;
+      return;
+    }
+    const way = v3(0, 0, -1.7).applyQuaternion(this.gun.root.quaternion);
+    this.air.puff(muzzle, 16, 0.2, 0.5, '#d8c9d0', way);
+    this.air.sparks(muzzle, 16, 1.5);
+    this.room.bang(at, heavy, muzzle, calm);
+    this.hold.recoil = heavy ? 1.5 : 1;
+    this.lens.shake(heavy ? 1 : 0.8);
+    if (!calm) this.stop = STOP.sec;
+    for (const { thing } of this.things.values()) thing.jump(heavy ? 1.9 : 1.4);
+    this.loading.cup.jump(1.3);
+    this.loose.kick();
+    this.rack.shake();
+    this.sitters[at].hit();
+    if (at === 0) this.lens.knock();
+  }
+
+  /** The end of the barrel falls off. */
+  private offWithIt(): void {
+    const o = barrelEnd();
+    o.name = 'barrel end';
+    o.quaternion.copy(this.gun.root.quaternion).multiply(o.quaternion.clone().setFromAxisAngle(v3(1, 0, 0), -Math.PI / 2));
+    const at = this.onGun(v3(0, 0.02, GUN.cut - 0.1));
+    this.loose.add(o, at, v3(0, 0.38, 0.23), 2, RODS.barrel.r, RODS.barrel.half);
+    this.air.sparks(at, 10, 1);
+  }
+
+  /** `hard`: how fast the slide came back. */
+  private eject(by: Who, kind: ShellKind, hard: number): void {
+    const at = this.onGun(v3(0.02, 0.03, 0.02));
+    const way = turned(by, v3(0.3 + 0.3 * this.rng(), 0, -0.1 - 0.25 * this.rng())).setY(1.3 + 0.4 * this.rng());
+    this.shellAt(kind, at, way.multiplyScalar(1.92 * (0.75 + hard * 0.35)), 9);
+    this.air.puff(at, 2, 0.05, 0.35);
+  }
+
+  sound(): SoundCue | null { return null; }
+
+  cut(): void {
+    this.loose.clear();
+    this.air.clear();
+    this.room.reset();
+    this.rack.reset();
+    this.lens.cut();
+    this.gun.reset();
+    this.hold.reset();
+    this.loading.reset();
+    this.sawing.reset();
+    for (const s of this.sitters) s.reset();
+    for (const id of [...this.things.keys()]) this.forget(id);
+    this.lit = this.last = this.plan = this.sawsAt = null;
+    this.load = this.stood = this.stop = 0;
+    this.slow = 1;
+  }
+}
+
+export const createShellScene = (): OwnScene => new ShellScene();

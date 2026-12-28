@@ -1,4 +1,4 @@
-import { Color, Fog, Light, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type Object3D } from 'three';
+import { ACESFilmicToneMapping, Color, Fog, Light, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type Object3D } from 'three';
 import type { Aids } from '../aids.ts';
 import { easePose, focusOn, FULL_VIEW, HALF_ASPECT, sideOf, turnPose, widen, type Side, type View } from '../follow.ts';
 import type { CameraPose, CorePlayerView, CourtScene, GameEvent, GameScene, GameView, OwnScene, Sky, SoundCue } from '../game.ts';
@@ -35,6 +35,10 @@ interface Again { reel: Reel; clock: number; low: Low }
 const RUN_IN = { sec: 0.9, step: 1 / 60 } as const;
 const NOTHING: readonly GameEvent[] = [];
 
+/** How close to the camera things may be, m. */
+const NEAR = 0.1;
+const SILENCE: readonly SoundCue[] = [];
+
 const isOwn = (s: GameScene): s is OwnScene => 'camera' in s;
 
 /** The game-neutral shell: renderer, cameras, player figures. One match may be seen from several sides at once, next to each other. The game supplies the world through its GameScene, and some also the figures and the camera. */
@@ -55,16 +59,17 @@ export class GameRenderer {
   /** `none`: a replay is due, but this screen has not seen enough of the point. */
   private again: Again | 'none' | null = null;
   /** The one picture of a replay. */
-  private readonly whole: Pane = { view: FULL_VIEW[0]!, camera: new PerspectiveCamera(40, 16 / 9, 0.1, 200), aids: new AidsMesh(), x: 0, w: 1, h: 1, pose: null };
+  private readonly whole: Pane = { view: FULL_VIEW[0]!, camera: new PerspectiveCamera(40, 16 / 9, NEAR, 200), aids: new AidsMesh(), x: 0, w: 1, h: 1, pose: null };
   private readonly scratch = new Vector3();
   private readonly pace = new Pace();
   private drawnAt = 0;
+  private near: number = NEAR;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.renderer.toneMapping = NeutralToneMapping;
+    this.develop(null);
     this.skyLights = new SkyLights(this.renderer);
     canvas.addEventListener('webglcontextrestored', () => { if (this.game) this.lightUp(this.game); }); // the graphics card forgot it
     this.scene.add(this.effects.group);
@@ -87,6 +92,16 @@ export class GameRenderer {
     return sharpness(window.devicePixelRatio, this.pace.steps + more, w * h);
   }
 
+  /** How the pictures of that scene are taken. */
+  private develop(scene: GameScene | null): void {
+    const film = scene && isOwn(scene) ? scene.film : undefined;
+    this.renderer.toneMapping = film ? ACESFilmicToneMapping : NeutralToneMapping;
+    this.renderer.toneMappingExposure = film?.exposure ?? 1;
+    this.near = film?.near ?? NEAR;
+    this.whole.camera.near = this.near;
+    this.whole.camera.updateProjectionMatrix();
+  }
+
   /** Swap in a game's scene: replaces the world and rebuilds the figures with its racket. Keeps the views. */
   setGame(scene: GameScene): void {
     if (this.game) {
@@ -100,6 +115,7 @@ export class GameRenderer {
     this.game = scene;
     this.scene.environmentRotation.y = 0;
     this.pace.begin();
+    this.develop(scene);
     this.scene.add(scene.root);
     this.lightUp(scene);
     this.players = [];
@@ -157,6 +173,9 @@ export class GameRenderer {
     return this.game?.sound(e) ?? null;
   }
 
+  /** What the scene has heard since it was asked last that no event tells of. */
+  noises(): readonly SoundCue[] { return (this.game && isOwn(this.game) && this.game.noises?.()) || SILENCE; }
+
   /** `shake`: whether a hard hit may move the camera. */
   onEvent(e: GameEvent, shake = true): void {
     this.tape.hear(e);
@@ -182,7 +201,7 @@ export class GameRenderer {
       this.scene.remove(p.aids.group);
       disposeTree(p.aids.group);
     }
-    this.panes = shown.map((view) => ({ view, camera: new PerspectiveCamera(50, 16 / 9, 0.1, 200), aids: new AidsMesh(), x: 0, w: 1, h: 1, pose: null }));
+    this.panes = shown.map((view) => ({ view, camera: new PerspectiveCamera(50, 16 / 9, this.near, 200), aids: new AidsMesh(), x: 0, w: 1, h: 1, pose: null }));
     for (const p of this.panes) this.scene.add(p.aids.group);
     this.resize();
     this.effects.clear();
@@ -209,6 +228,7 @@ export class GameRenderer {
     camera.fov = p.view.camera === 'half' ? widen(c.fov, camera.aspect, HALF_ASPECT) : c.fov;
     camera.updateProjectionMatrix();
     camera.lookAt(c.look.x, c.look.y, c.look.z);
+    if (c.roll) camera.rotateZ(-c.roll);
     camera.position.x += shake.x;
     camera.position.y += shake.y;
     camera.updateMatrixWorld();

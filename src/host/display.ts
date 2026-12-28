@@ -99,6 +99,8 @@ export class Display {
   draw(view: GameView, dt: number, here: ((slot: number) => boolean) | null): void {
     const again = this.renderer.render(view, dt, here ? this.views.map((v) => aidsFor(view, here, this.views.length > 1 ? v.side : 'both')) : []);
     for (const e of again) this.hear(e); // of a replay
+    const noises = this.renderer.noises(); // asked also when nobody listens: they are not kept for later
+    if (here) for (const n of noises) this.sfx.cue(n);
     this.hud.setReplay(this.renderer.replaying);
   }
 

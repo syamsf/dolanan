@@ -23,6 +23,8 @@ export class Gun {
   cut = 0;
   /** The barrel is short. */
   sawn = false;
+  /** How far the slide is towards the shooter, 0..1. */
+  back = 0;
   private readonly barrel = new Group();
   private readonly fore: Mesh;
   private readonly kerf = new Mesh(new BoxGeometry(0.0375, KERF.deep, 0.0045), paint('#050308', 1));
@@ -51,9 +53,16 @@ export class Gun {
   /** Where the shot comes out, in its own space. */
   get muzzle(): Vector3 { return new Vector3(0, 0.022, this.sawn ? GUN.muzzle + 0.2 : GUN.muzzle - 0.01); }
 
-  /** `back`: how far the slide is towards the shooter, 0..1. A barrel is short at once, and grows again slowly. */
-  update(back: number, dt: number): void {
-    this.fore.position.z = GUN.slide(back);
+  /** Whole again at once. */
+  reset(): void {
+    this.cut = this.back = 0;
+    this.sawn = false;
+    this.update(Infinity);
+  }
+
+  /** A barrel is short at once, and grows again slowly. */
+  update(dt: number): void {
+    this.fore.position.z = GUN.slide(this.back);
     this.kerf.visible = this.cut > 0.02 && !this.sawn;
     this.kerf.scale.y = Math.max(0.01, this.cut);
     this.kerf.position.set(0, KERF.top - (KERF.deep / 2) * this.cut, GUN.cut);

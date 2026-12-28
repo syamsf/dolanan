@@ -1,17 +1,19 @@
-import { PMREMGenerator, WebGLCubeRenderTarget } from 'three';
+import { ACESFilmicToneMapping, Group, NeutralToneMapping, PMREMGenerator, Vector3, WebGLCubeRenderTarget, type PerspectiveCamera } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GameScene, GameView } from '../../src/core/game.ts';
+import type { GameScene, GameView, OwnScene } from '../../src/core/game.ts';
 import { GameRenderer } from '../../src/core/render/scene.ts';
 import { ArcheryMatch } from '../../src/games/archery/match.ts';
 import { createArcheryScene } from '../../src/games/archery/render/scene.ts';
 import { tennis } from '../../src/games/tennis/index.ts';
 
 /** A graphics card that only remembers what it was asked. */
-const card = vi.hoisted(() => ({ ratio: 0, drawn: [] as { environment: unknown; turned: number }[] }));
+const card = vi.hoisted(() => ({ ratio: 0, drawn: [] as { environment: unknown; turned: number; tone: number; exposure: number; near: number; up: number[] }[] }));
 vi.mock('three', async (load) => ({
   ...(await load<typeof import('three')>()),
   WebGLRenderer: class {
     shadowMap = {};
+    toneMapping = 0;
+    toneMappingExposure = 1;
     setPixelRatio(r: number): void { card.ratio = r; }
     getPixelRatio(): number { return card.ratio; }
     setSize(): void {}
@@ -19,7 +21,9 @@ vi.mock('three', async (load) => ({
     setScissor(): void {}
     setScissorTest(): void {}
     compile(): void {}
-    render(scene: { environment: unknown; environmentRotation: { y: number } }): void { card.drawn.push({ environment: scene.environment, turned: scene.environmentRotation.y }); }
+    render(scene: { environment: unknown; environmentRotation: { y: number } }, camera: PerspectiveCamera): void {
+      card.drawn.push({ environment: scene.environment, turned: scene.environmentRotation.y, tone: this.toneMapping, exposure: this.toneMappingExposure, near: camera.near, up: camera.matrixWorld.elements.slice(4, 7) });
+    }
   },
   PMREMGenerator: class { fromScene(): unknown { return null; } dispose(): void {} },
 }));
@@ -130,5 +134,51 @@ describe('the light from the sky', () => {
     const after = light(r, own);
     expect(after).not.toBeNull();
     expect(after).not.toBe(before);
+  });
+});
+
+describe('a scene that is taken in another way', () => {
+  const dark = (roll?: number): OwnScene => {
+    const pose = { pos: { x: 0, y: 1, z: 2 }, look: { x: 0, y: 1, z: 0 }, fov: 50, ...(roll === undefined ? {} : { roll }) };
+    return {
+      root: new Group(), sky: { background: '#000000', fogNear: 1, fogFar: 9 }, film: { tone: 'aces', exposure: 1.2, near: 0.03 },
+      update: () => {}, onEvent: () => {}, sound: () => null, cut: () => {}, camera: () => pose,
+    };
+  };
+  const looks = (): object => { const { tone, exposure, near } = card.drawn.at(-1)!; return { tone, exposure, near }; };
+
+  it('has its own tone and near from the very first picture, and the next sport has the usual ones again', () => {
+    const [usual, other] = [{ tone: NeutralToneMapping, exposure: 1, near: 0.1 }, { tone: ACESFilmicToneMapping, exposure: 1.2, near: 0.03 }];
+    const r = start(createArcheryScene());
+    r.render(own, 1 / 60, []);
+    expect(looks()).toEqual(usual);
+    r.setGame(dark());
+    expect(looks(), 'when it is made ready').toEqual(other);
+    r.render(own, 1 / 60, []);
+    expect(looks()).toEqual(other);
+    r.setViews([{ side: 0, camera: 'broadcast' }]);
+    r.render(own, 1 / 60, []);
+    expect(looks()).toEqual(other);
+    r.setGame(tennis.createScene());
+    expect(looks()).toEqual(usual);
+    r.render(court, 1 / 60, []);
+    expect(looks()).toEqual(usual);
+  });
+
+  it('may lean to its right side, and stands upright without', () => {
+    const r = start(dark(0.3));
+    r.render(own, 1 / 60, []);
+    expect(new Vector3(...card.drawn.at(-1)!.up).distanceTo(new Vector3(Math.sin(0.3), Math.cos(0.3), 0))).toBeLessThan(1e-6);
+    r.setGame(dark());
+    r.render(own, 1 / 60, []);
+    expect(new Vector3(...card.drawn.at(-1)!.up).distanceTo(new Vector3(0, 1, 0))).toBeLessThan(1e-6);
+  });
+
+  it('tells what was heard since the last picture, and other scenes nothing', () => {
+    const scene = Object.assign(dark(), { noises: () => ['clack'] as const });
+    const r = start(scene);
+    expect(r.noises()).toEqual(['clack']);
+    r.setGame(tennis.createScene());
+    expect(r.noises()).toEqual([]);
   });
 });

@@ -1,8 +1,10 @@
-import type { GameRules } from '../../core/game.ts';
+import type { Game, GameRules } from '../../core/game.ts';
 import type { SceneBlend } from '../../core/online/blend.ts';
+import { loadPeople } from '../../core/render/person/people.ts';
 import { blendShell } from './blend.ts';
 import { TableHand } from './hands.ts';
 import { ShellMatch } from './match.ts';
+import { createShellScene } from './render/scene.ts';
 
 /** Everything but the scene. */
 export const shellRules: GameRules = {
@@ -21,4 +23,10 @@ export const shellRules: GameRules = {
   ],
   createMatch: (c) => new ShellMatch(c),
   blend: blendShell as SceneBlend,
+};
+
+export const shell: Game = {
+  ...shellRules,
+  load: () => loadPeople('bowler'),
+  createScene: createShellScene,
 };

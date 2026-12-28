@@ -17,7 +17,8 @@ export type Quality = 'perfect' | 'good' | 'weak';
 export type { HitKind };
 export const TEAM_NAME = ['Team A', 'Team B'] as const;
 
-export interface CameraPose { pos: Vec3; look: Vec3; fov: number }
+/** `roll`: how far it leans to its right side, rad. */
+export interface CameraPose { pos: Vec3; look: Vec3; fov: number; roll?: number }
 
 export interface GameConfig {
   mode: 'singles' | 'doubles';
@@ -290,6 +291,10 @@ export interface OwnScene extends Scenery {
   readonly skyLeft?: number;
   /** It can be seen from each side, and from both at once; without, it is always one whole picture. */
   readonly sides?: true;
+  /** How the picture is taken, where the usual way does not suit it. `near`: how close to the camera things may be, m. */
+  readonly film?: { tone: 'aces'; exposure: number; near: number };
+  /** What was heard since it was asked last that no event tells of. */
+  noises?(): readonly SoundCue[];
   /** `at`: the picture it is for, in a scene with `sides`: asked for once a frame, just before that picture is drawn. */
   camera(view: unknown, dt: number, at?: View): CameraPose;
 }

@@ -14,7 +14,7 @@ const meshes = (o: Object3D): Mesh[] => {
 };
 const gun = (): Object3D => {
   const g = new Gun();
-  g.update(0, 1);
+  g.update(1);
   return g.root;
 };
 /** Without its flame. */
@@ -94,15 +94,15 @@ describe('the gun', () => {
   };
   it('has a short barrel as soon as it is sawn, and its muzzle is where the barrel ends', () => {
     const g = new Gun();
-    g.update(0, 1 / 60);
+    g.update(1 / 60);
     expect(end(g)).toBeCloseTo(GUN.muzzle, 1);
     expect(Math.abs(end(g) - g.muzzle.z)).toBeLessThan(0.02);
     g.sawn = true;
-    g.update(0, 1 / 60);
+    g.update(1 / 60);
     expect(Math.abs(end(g) - GUN.cut)).toBeLessThan(0.02);
     expect(Math.abs(end(g) - g.muzzle.z)).toBeLessThan(0.02);
     g.sawn = false;
-    for (let i = 0; i < 90; i++) g.update(0, 1 / 60);
+    for (let i = 0; i < 90; i++) g.update(1 / 60);
     expect(Math.abs(end(g) - g.muzzle.z)).toBeLessThan(0.02);
   });
   it('shows the cut only while it is being sawn', () => {
@@ -110,7 +110,7 @@ describe('the gun', () => {
     const kerf = g.root.children[0]!;
     for (const [cut, sawn, seen] of [[0, false, false], [0.5, false, true], [1, true, false]] as const) {
       Object.assign(g, { cut, sawn });
-      g.update(0, 1 / 60);
+      g.update(1 / 60);
       expect(kerf.visible).toBe(seen);
     }
   });

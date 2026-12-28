@@ -66,6 +66,8 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .field { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; }
 .seg { display: flex; gap: 8px; }
 .seg .btn { flex: 1; white-space: nowrap; padding-inline: 10px; }
+/* Six sports are too many for one row. */
+.seg:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(3, 1fr); }
 .seg-slot { display: contents; }
 .seg.delay .btn[aria-label] { flex: 0 0 48px; }
 .delay-value { align-self: center; flex: 1; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }

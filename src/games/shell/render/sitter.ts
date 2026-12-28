@@ -138,6 +138,21 @@ export class Sitter {
 
   hit(): void { this.speed = HIT.speed; }
 
+  /** As if they had just sat down: nothing is left of what they did before. */
+  reset(): void {
+    this.back = this.speed = this.slump = this.recoil = this.lean = 0;
+    this.out = this.drum = this.brace = this.under = this.wing = this.still = false;
+    this.look = null;
+    this.mood = 'calm';
+    Object.assign(this.pose, STAND);
+    for (const S of SIDES) {
+      this.goal[S] = rest(S);
+      this.now[S] = rest(S);
+      this.bent[S] = [0.2, 0.2, 0.1, 0];
+    }
+    this.mover.reset();
+  }
+
   /** Something on the head, from then on. */
   wear(hat: Object3D): void { this.person.bones.head.add(hat); }
 
