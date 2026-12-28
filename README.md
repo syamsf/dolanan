@@ -45,7 +45,7 @@ Press Start on the title screen to reach the lobby:
   Sword duel: the first to win 2 or 3 rounds.
 - **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
 - **Play.** Sword duel, Solo only: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
-  Last Shell: three rounds, or only the last one.
+  Last Shell: three rounds, only the last one, or the Challenge: night after night (see "The Challenge" under Last Shell below).
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
@@ -143,6 +143,9 @@ In Last Shell:
 | Space, held or tapped | Do what the thing in your hand asks for, and pump the gun |
 | Backspace | Put the thing back |
 | Esc, twice within 3 seconds | Back to the lobby |
+
+At the stall in the Challenge the arrows go through what is for sale, your charms and the two buttons, Tab jumps from one group
+to the next, and Space does it: on one of your own charms it opens move and sell, and Backspace closes that again.
 
 A key that is held while you leave the window does not shoot.
 
@@ -286,7 +289,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 
 ### Last Shell
 
-You need app 1.11 or later. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
+You need app 1.11 or later, and 1.12 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
   knows the order. Remember what has been shot; on Easy the screen counts what is left.
@@ -321,6 +324,50 @@ You need app 1.11 or later. You sit at a table across from Dalang, and one gun l
 - **Three levels.** On Easy Dalang forgets a lot; on Hard he remembers every shell and thinks ahead.
 - **English or Indonesian:** the switch is on the big screen, and the phone has one of its own.
 - **If your phone drops out** the game waits 10 seconds, then the computer plays for you until the phone is back.
+
+#### The Challenge
+
+One long run: nights of three rounds each, and every night Dalang plays a little better.
+
+- **One lost round ends it,** and all your points are gone. After each night you win you choose: take your points home, or go on. Win the
+  next night too, and all you then have is doubled.
+- **Points for daring.** Only shots that go well count: a live one at Dalang, a blank at yourself. The less likely that was, the more
+  it is worth. A round won brings 200, and 100 more for each of your lamps that still burns. On Easy the screen shows the multiplier before you shoot.
+- **Lamps and things** differ from round to round: 2 to 4 lamps, and 1 to 5 things with each load, the same number for you both. What you have
+  not used stays with you.
+- **The stall** opens between rounds. Buy charms, a thing or an extra lamp for the next round, or ask for other things. What you spend you cannot take home.
+- **Charms** hang on the rail at your left, five at most, and work from left to right. At the stall you can move them, or sell one for half its price.
+- **In the third round Dalang wears a mask,** and with it comes a rule. You see at the start of the night which one it will be.
+- **Nobody plays for you here.** If your phone drops out, the table waits until it is back.
+- **Your best** on each level, points and nights, is kept in this browser, for each phone.
+
+| Mask | Rule |
+| --- | --- |
+| Long fingers | He takes one of your things at each load |
+| Fog | Nobody is told how many shells are live |
+| Wind | No lamp can be lit again |
+| Haste | 20 seconds a turn, then the gun goes off at yourself |
+| Thunder | The first live shell of each load takes one lamp more |
+| First word | He begins every load |
+| Quiet | One thing a turn |
+
+| Charm | What it does |
+| --- | --- |
+| Kendang, a drum | A blank at yourself: multiplier +2 |
+| Kentongan, a watchman's drum | A live shell at Dalang: multiplier +2 |
+| Kelereng, marbles | +10 for every spent shell on the table |
+| Kerupuk, a cracker | +25 for every thing used this turn |
+| Angklung, bamboo chimes | Multiplier +1 for each good shot in a row in this round |
+| Kunang-kunang, a firefly | On your last lamp: multiplier x2 |
+| Payon, a roof beam | The first shot of a load: multiplier x2 |
+| Gong | The shot that wins a round: multiplier x3 |
+| Celengan, a piggy bank | For each thing left at the end of a round, +5 on every shot from then on |
+| Batik | Multiplier +1 for every mask beaten since you have it |
+| Keranjang, a basket | One more thing at each load |
+| Payung, an umbrella | The first lamp you would lose each night stays lit |
+| Korek, a lighter | Matches light two lamps |
+| Sisa teh, the last sip | A live shell you tip out counts like a good shot at Dalang |
+| Cermin, a mirror | Works like the charm at its right |
 
 ## A second screen
 
