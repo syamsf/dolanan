@@ -143,7 +143,7 @@ export class Visit {
     return {
       points: this.run.pot, fresh,
       goods: goods.map(({ id, ware, price, sold, no }) => ({ id, kind: ware.kind, what: ware.what, price, sold, ...(no ? { no } : {}) })),
-      own: this.run.charms.map(({ id }, i) => ({ what: id, sell: sells[i] ?? 0 })),
+      own: this.run.charms.map(({ id }, i) => ({ what: id, sell: sells[i] ?? 0, ...(sells[i] === null ? { kept: true as const } : {}) })),
     };
   }
 }

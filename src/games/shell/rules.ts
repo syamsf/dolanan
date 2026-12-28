@@ -56,6 +56,10 @@ const other = (kind: ShellKind): ShellKind => (kind === 'live' ? 'blank' : 'live
 export const loadedAs = ({ kind, turned }: Pick<Shell, 'kind' | 'turned'>): ShellKind => (turned ? other(kind) : kind);
 /** What is special about it now: nothing while it is turned. */
 export const sortOf = ({ sort, turned }: Pick<Shell, 'sort' | 'turned'>): Sort | null => (turned ? null : sort);
+/** What a shell can be seen to be: live, blank, or what is special about it. */
+export type Look = ShellKind | Sort;
+export const lookOf = (s: Pick<Shell, 'kind' | 'sort' | 'turned'>): Look => sortOf(s) ?? s.kind;
+export const countsAs = (l: Look): ShellKind => (l === 'live' || l === 'blank' ? l : COUNTS[l]);
 export const alive = (s: Pick<Seat, 'lamps' | 'dark'>): boolean => s.lamps > 0 || s.dark;
 
 export function newTable(slots: readonly number[], rules: RoundRules = NORMAL[1]): Table {
@@ -68,7 +72,7 @@ export function newTable(slots: readonly number[], rules: RoundRules = NORMAL[1]
 export function startRound(t: Table, rules: RoundRules, more: More = {}): void {
   t.seats.forEach((s, i) => {
     const own = i === 0 ? more : {};
-    const lamps = rules.lamps + (own.lamps ?? 0);
+    const lamps = Math.max(1, rules.lamps + (own.lamps ?? 0));
     Object.assign(s, { lamps, max: lamps, items: rules.keep ? s.items : [], tied: null, dark: false, umbrella: own.umbrella ?? false, lighter: own.lighter ?? false, trap: null, doll: false, blind: false } satisfies Omit<Seat, 'slot'>);
   });
   const { items } = t.seats[0]!;

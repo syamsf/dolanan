@@ -376,6 +376,7 @@ it('a whole run with all 21 things ends, with words for everything', () => {
       if (p.do === 'thing') choose(m, `gives:${p.others!.at(-1)!.id}`);
       if (p.do === 'stall') choose(m, 'leave');
       if (p.do === 'ask') choose(m, 'on');
+      if (p.do === 'dare' || p.do === 'bargain') choose(m, seed % 3 ? 'yes' : 'no');
       if (p.do !== 'choose') continue;
       const can = p.items.filter((x) => !x.no);
       const thing = can[Math.floor(i / 7) % Math.max(1, can.length)];

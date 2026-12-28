@@ -1,3 +1,4 @@
+import { countsAs } from '../../rules.ts';
 import { Matrix4, type Material, type Mesh, type Object3D } from 'three';
 import { clamp, mix, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
@@ -44,7 +45,7 @@ export class Turning extends InHand {
     const { kind, place } = m.told;
     const name = `${kind} ${place}`;
     if (face.name === name) return;
-    if (!this.faces.has(name)) this.faces.set(name, cardFace(kind, place));
+    if (!this.faces.has(name)) this.faces.set(name, cardFace(countsAs(kind), place));
     face.material = this.faces.get(name)!;
     face.name = name;
   }

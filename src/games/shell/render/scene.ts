@@ -4,7 +4,7 @@ import { reducedMotion } from '../../../core/motion.ts';
 import { clamp, smooth } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
 import { TIMES, type ShellView } from '../match.ts';
-import { MASKS, type ItemKind, type ShellKind } from '../rules.ts';
+import { countsAs, MASKS, type ItemKind, type ShellKind } from '../rules.ts';
 import { BLACK, CHARMS, type CharmId } from '../charms.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
 import { WORDS } from '../words.ts';
@@ -378,7 +378,7 @@ export class ShellScene implements OwnScene {
   }
 
   private shellAt(kind: ShellView['shown'][number], at: Vector3, v: Vector3, spin: number): void {
-    const o = shell(kind === 'hidden' ? 'dark' : kind);
+    const o = shell(kind === 'hidden' ? 'dark' : countsAs(kind));
     o.name = 'shell';
     o.userData.kind = kind;
     o.scale.setScalar(SHELL_SIZE);

@@ -50,7 +50,7 @@ describe('a shot', () => {
     choose(m, 'at:2');
     expect(see(m)).toMatchObject({ phase: { name: 'aim' }, aim: { by: 0, at: 2 } });
     const all = until(m, phase('count'));
-    expect(fx(all, 'shot')).toEqual([{ by: 0, at: 2, kind: 'live', heavy: false }]);
+    expect(fx(all, 'shot')).toEqual([{ by: 0, at: 2, kind: 'live', sort: null, echoed: false, heavy: false }]);
     expect(fx(all, 'heart')).toHaveLength(2);
     expect(fx(all, 'lamp')).toEqual([{ slot: 2, lamps: 2 }]);
     expect(buzzes(all)).toEqual(['0 bang']);

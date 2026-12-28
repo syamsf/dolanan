@@ -3,7 +3,7 @@ import type { Desk } from '../../core/audio.ts';
 import type { GameEvent, SoundCue } from '../../core/game.ts';
 import { FALLS, IN, pushes, TIMES, UNDER, type ShellView } from './match.ts';
 import type { Job } from './moves.ts';
-import type { ItemKind, ShellKind } from './rules.ts';
+import type { ItemKind, ShellKind, Sort } from './rules.ts';
 
 const own = (play: (d: Desk) => void): SoundCue => ({ own: play });
 
@@ -150,7 +150,7 @@ function coins(d: Desk, n: number): void {
 /** From so large a sum on a gong is struck for it. */
 const GREAT = 0.45;
 
-interface Data { by: number; n: number; kind: ShellKind | ItemKind; heavy: boolean; job: Job; k: number; speed: number; size: number; lamps: number; slot: number; last: boolean; open: boolean; price: number; left: number; right: boolean }
+interface Data { by: number; n: number; kind: ShellKind | ItemKind; heavy: boolean; job: Job; k: number; speed: number; size: number; lamps: number; slot: number; last: boolean; open: boolean; price: number; left: number; right: boolean; sort: Sort | null; echoed: boolean; ids: number[]; taken: boolean }
 const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
   // Each shell goes in with a click, a little higher than the one before.
   in: (d, { n }) => {
@@ -161,7 +161,33 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
     for (let i = 0; i < n; i++) d.noise(0.09, 700 + i * 90, 0.3, 1.4, 0.3 + i * 0.25);
   },
   heart,
-  shot: (d, { kind, heavy }) => (kind === 'live' ? bang(d, heavy) : click(d)),
+  // After an echo it is heard once more.
+  shot: (d, { kind, heavy, sort, echoed }) => {
+    if (kind === 'live') bang(d, heavy);
+    else click(d);
+    if (sort === 'gold') [5, 7, 9].forEach((n, i) => note(d, n, 0.14, 0.25 + i * 0.09));
+    if (echoed) d.noise(0.9, 420, kind === 'live' ? 0.7 : 0.15, 0.5, 0.42, 120);
+  },
+  // Something goes across the table.
+  salted: (d, { ids }) => d.noise(0.3, 900, ids.length > 0 ? 0.3 : 0.08, 1, 0.5, 400),
+  honeyed: (d) => [3, 5, 7].forEach((n, i) => note(d, n, 0.2, i * 0.12)),
+  echo: (d) => { for (let i = 0; i < 4; i++) d.tone(420, 415, 0.9, 0.16 / (i + 1), i * 0.2); },
+  leech: (d) => note(d, 4, 0.2),
+  well: (d) => {
+    d.tone(520, 180, 0.35, 0.12);
+    note(d, -2, 0.2, 0.3);
+  },
+  dared: (d) => note(d, -3, 0.25),
+  dare: (d, { taken }) => (taken ? note(d, 3, 0.2) : d.noise(0.12, 900, 0.15, 1.2)),
+  backed: (d) => d.noise(0.3, 900, 0.3, 1, 0, 400),
+  offers: (d) => {
+    note(d, -5, 0.3, 0, 2);
+    note(d, -3, 0.2, 0.3, 2);
+  },
+  bargain: (d, { taken }) => {
+    d.noise(taken ? 0.6 : 0.25, taken ? 1500 : 700, taken ? 0.4 : 0.15, 0.8, 0, 300);
+    if (taken) gong(d, 0.45);
+  },
   // A flame that is blown out.
   lamp: (d) => d.noise(0.35, 2600, 0.16, 0.9, 0.35, 700),
   pick: (d) => d.noise(0.08, 1200, 0.25, 1.5),

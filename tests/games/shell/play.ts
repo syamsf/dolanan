@@ -3,8 +3,9 @@ import type { Difficulty, GameConfig, GameEvent, TableInput } from '../../../src
 import { ShellMatch, type PhaseName, type ShellView } from '../../../src/games/shell/match.ts';
 import { createRng } from '../../../src/core/rng.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
-import { shuffle, type ItemKind, type Round, type Seat, type ShellKind } from '../../../src/games/shell/rules.ts';
-import type { Charm } from '../../../src/games/shell/charms.ts';
+import type { Dare } from '../../../src/games/shell/dares.ts';
+import { countsAs, shuffle, type ItemKind, type Look, type Round, type Seat, type ShellKind } from '../../../src/games/shell/rules.ts';
+import type { Charm, CharmId } from '../../../src/games/shell/charms.ts';
 import type { Run } from '../../../src/games/shell/run.ts';
 import type { TableState } from '../../../src/shared/protocol.ts';
 
@@ -21,10 +22,13 @@ export function make(o: { a?: Who; seed?: number; load?: ShellKind[][] } = {}): 
   const load = o.load ? turns(o.load) : () => shuffle<ShellKind>(['live', 'blank', 'live', 'blank', five() < 0.5 ? 'live' : 'blank'], five);
   return new ShellMatch(config(o), { load: () => [...load()], things: ([me]) => [me!.items.length > 0 ? [] : ['saw'], []], charms: THREE, round: 2, lamps: 3 });
 }
-/** A match as it is played, or with some of it given: each load in turn, and what both are dealt with it. */
-export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: ShellKind[][]; things?: [ItemKind[], ItemKind[]][]; challenge?: boolean; run?: Partial<Run>; seats?: Partial<Seat>[] } = {}): ShellMatch {
+/** A match as it is played, or with some of it given: each load in turn, and what both are dealt with it. `dares`, `tempt`: at each load, and after each round; none where the loads are given, unless they are too. */
+export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: Look[][]; things?: [ItemKind[], ItemKind[]][]; dares?: (Dare | null)[]; tempt?: CharmId | null; challenge?: boolean; run?: Partial<Run>; seats?: Partial<Seat>[] } = {}): ShellMatch {
   const [load, things] = [o.load && turns(o.load), o.things && turns([...o.things, [[], []] as [ItemKind[], ItemKind[]]])];
+  const dares = o.dares ? turns(o.dares) : o.load ? () => null : undefined;
+  const tempt = o.tempt !== undefined || o.load ? () => o.tempt ?? null : undefined;
   return new ShellMatch(config(o), {
+    ...(dares ? { dares } : {}), ...(tempt ? { tempt } : {}),
     ...(load ? { load: () => [...load()] } : {}), ...(things ? { things: () => things() } : {}),
     ...(o.round ? { round: o.round } : {}), ...(o.lamps ? { lamps: o.lamps } : {}), ...(o.run ? { run: o.run } : {}), ...(o.seats ? { seats: o.seats } : {}),
   });
@@ -50,6 +54,7 @@ export function player(m: ShellMatch, think = 3, fps = 120): (heard: readonly Ga
     if ((wait += 1 / fps) < think) return;
     wait = 0;
     if (p.do === 'ask') return choose(m, 'on');
+    if (p.do === 'dare' || p.do === 'bargain') return choose(m, v.load % 2 ? 'yes' : 'no');
     if (p.do === 'stall') { // one thing that can be had, and on
       const g = p.stall!.goods.find((x) => !x.sold && !x.no);
       if (!g || p.stall!.goods.some((x) => x.sold)) return choose(m, 'leave');
@@ -60,12 +65,13 @@ export function player(m: ShellMatch, think = 3, fps = 120): (heard: readonly Ga
     if (p.do === 'kind') return choose(m, 'live');
     if (p.do === 'thing') return choose(m, `gives:${p.others![0]!.id}`);
     const dull = new Set(['card', ...(p.lamps[0]![0] === p.lamps[0]![1] ? ['matches', 'remedy'] : []), ...(p.known ? ['magnifier', 'tea'] : ['coin'])]);
-    const thing = p.items.find((x) => !x.no && !dull.has(x.kind));
+    const thing = p.dare?.which === 'bare' ? undefined : p.items.find((x) => !x.no && !dull.has(x.kind));
     if (thing) {
       choose(m, `item:${thing.id}`);
       return choose(m, 'use');
     }
-    const seen = p.known?.find((x) => x.place === 1)?.kind;
+    const look = p.known?.find((x) => x.place === 1)?.kind as Look | undefined;
+    const seen = look && countsAs(look);
     const told = 'all' in v.told ? { live: v.told.all / 2, blank: v.told.all / 2 } : v.told;
     const live = told.live - gone.live;
     choose(m, seen === 'live' || (!seen && live / (live + told.blank - gone.blank) >= 0.5) ? 'at:2' : 'at:0');

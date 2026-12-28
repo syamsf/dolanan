@@ -9,7 +9,7 @@ import { el, langButton } from '../../core/ui.ts';
 import { FirstTimes, type Kept } from './first.ts';
 import type { ShellView } from './match.ts';
 import type { OwnDoes } from './visit.ts';
-import type { Told } from './rules.ts';
+import { countsAs, type Told } from './rules.ts';
 import { countAt } from './score.ts';
 import { FLIES } from './sound.ts';
 import { WORDS, type Key } from './words.ts';
@@ -196,7 +196,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       const at = new Map(v.known.map((x) => [x.place, x.kind]));
       known.replaceChildren(...Array.from({ length: Math.max(0, ...at.keys()) }, (_, i) => {
         const kind = at.get(i + 1);
-        return el('i', kind ?? '', kind ? t(`${kind}Letter`)! : String(i + 1));
+        return el('i', kind ?? '', kind ? t(`${countsAs(kind)}Letter`)! : String(i + 1));
       }));
     }
 

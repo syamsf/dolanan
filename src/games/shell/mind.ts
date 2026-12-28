@@ -1,5 +1,5 @@
 import type { Rng } from '../../core/rng.ts';
-import { halves, loadedAs, sortOf, type Shell, type ShellKind, type Told, type Used } from './rules.ts';
+import { halves, loadedAs, lookOf, sortOf, type Look, type Shell, type ShellKind, type Told, type Used } from './rules.ts';
 
 /** What is told of a load; in fog only how many there are. */
 export type Load = Told | { all: number };
@@ -66,9 +66,9 @@ export function chance(m: Mind): number {
   return m.turned.has(0) ? 1 - p : p;
 }
 
-type Look = Pick<Shell, 'id' | 'kind' | 'turned' | 'sort'>;
+type Known = Pick<Shell, 'id' | 'kind' | 'turned' | 'sort'>;
 /** What one player knows of one place in the row. */
-interface Place { seen: Look | null; turned: boolean; theirs: boolean }
+interface Place { seen: Known | null; turned: boolean; theirs: boolean }
 const unknown = (): Place => ({ seen: null, turned: false, theirs: false });
 /** One that was added: its kind, if they were told, and how many places in front of it are certainly others. */
 interface Added { kind: ShellKind | null; behind: number }
@@ -96,7 +96,7 @@ export class Memory {
   }
 
   /** `place`: from 1, the chamber. */
-  sees(place: number, { id, kind, turned = false, sort = null }: Pick<Look, 'id' | 'kind'> & Partial<Look>): void {
+  sees(place: number, { id, kind, turned = false, sort = null }: Pick<Known, 'id' | 'kind'> & Partial<Known>): void {
     const at = this.row[place - 1];
     if (at && !this.blind) at.seen = { id, kind, turned, sort };
   }
@@ -199,6 +199,8 @@ export class Memory {
     const blank = told.blank + added.filter((a) => a.kind === 'blank').length - (gone.length - lives(gone));
     return { live: Math.round(live), blank: Math.round(blank) };
   }
+  /** What they have seen, by place from 1, the chamber. */
+  get looks(): { place: number; kind: Look }[] { return this.row.flatMap(({ seen }, i) => (seen ? [{ place: i + 1, kind: lookOf(seen) }] : [])); }
   /** The shells they have seen that are still in the gun. */
   get ids(): ReadonlySet<number> { return new Set(this.row.flatMap((p) => (p.seen ? [p.seen.id] : []))); }
 }

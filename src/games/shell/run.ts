@@ -53,10 +53,9 @@ export function newRun(rng: Rng): Run {
 export function nextRound(r: Run, rng: Rng): { rules: RoundRules; more: Required<More> } {
   const { things, lamp } = r.bought;
   r.bought = { things: [], lamp: false };
-  const lamps = from(LAMPS, rng);
   return {
-    rules: { lamps, given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true, gold: r.night > 1 || r.round > 1 },
-    more: { lamps: Math.max(1 - lamps, (lamp ? 1 : 0) - r.debt), first: has(r, 'sumur') ? WELL : 0, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
+    rules: { lamps: from(LAMPS, rng), given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true, gold: r.night > 1 || r.round > 1 },
+    more: { lamps: (lamp ? 1 : 0) - r.debt, first: has(r, 'sumur') ? WELL : 0, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
   };
 }
 

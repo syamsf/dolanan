@@ -159,9 +159,9 @@ describe('the state of a table', () => {
     const take = { ...good, do: 'take', others: [{ id: 7, kind: 'tea' }], left: 10, known: [{ place: 2, kind: 'live' }], full: [14, 20], move: { job: 'flame', k: 0.3, touch: false, back: true } };
     expect(state(take)).toMatchObject({ table: take });
   });
-  const stall = { points: 430, fresh: 100, goods: [{ id: 3, kind: 'charm', what: 'kendang', price: 300, sold: false, no: 'no_points' }, { id: 5, kind: 'lamp', what: 'lamp', price: 150, sold: true }], own: [{ what: 'gong', sell: 150 }] };
+  const stall = { points: 430, fresh: 100, goods: [{ id: 3, kind: 'charm', what: 'kendang', price: 300, sold: false, no: 'no_points' }, { id: 5, kind: 'lamp', what: 'lamp', price: 150, sold: true }], own: [{ what: 'gong', sell: 150 }, { what: 'sumur', sell: 0, kept: true }] };
   it('is passed on at the stall, at the end of a night, and with a clock', () => {
-    for (const more of [{ do: 'kind', about: 'chalk' }, { do: 'thing', about: 'bag', others: [{ id: 7, kind: 'tea' }] }, { lies: { trap: 'mirror', doll: true } }, { lies: {} }, { blind: true }, { do: 'stall', stall }, { do: 'ask', ask: { night: 2, points: 1800 } }, { clock: 7 }]) expect(state({ ...good, ...more })).toMatchObject({ table: { ...good, ...more } });
+    for (const more of [{ do: 'kind', about: 'chalk' }, { do: 'thing', about: 'bag', others: [{ id: 7, kind: 'tea' }] }, { lies: { trap: 'mirror', doll: true } }, { lies: {} }, { blind: true }, { do: 'stall', stall }, { do: 'ask', ask: { night: 2, points: 1800 } }, { clock: 7 }, { do: 'dare', dare: { which: 'self' } }, { dare: { which: 'bare', taken: true }, echo: true }, { do: 'bargain', bargain: { what: 'gerhana' } }]) expect(state({ ...good, ...more })).toMatchObject({ table: { ...good, ...more } });
   });
   it.each([
     ['something else to do', { ...good, do: 'dance' }],
@@ -186,6 +186,11 @@ describe('the state of a table', () => {
     ['a question about nothing one can name', { ...good, do: 'kind', about: 3 }],
     ['something under the cloth that has no name', { ...good, lies: { trap: 1 } }],
     ['eyes that are not simply blind', { ...good, blind: 'yes' }],
+    ['a dare without its name', { ...good, do: 'dare', dare: {} }],
+    ['a dare that is only half taken', { ...good, dare: { which: 'self', taken: false } }],
+    ['a bargain for nothing', { ...good, do: 'bargain', bargain: {} }],
+    ['an echo that is not simply there', { ...good, echo: 1 }],
+    ['a charm that is kept a little', { ...good, stall: { ...stall, own: [{ what: 'gong', sell: 1, kept: false }] } }],
     ['nothing in it', null],
   ])('is dropped with %s, and the state stays', (_, table) => {
     const s = state(table);
