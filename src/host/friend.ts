@@ -7,8 +7,9 @@ import type { About, ToScreen } from '../core/online/messages.ts';
 import { Playback } from '../core/online/playback.ts';
 import { loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { endingView, friendView, messageView, resultsView, titleView } from '../core/ui.ts';
-import type { GuideStep } from '../core/guide/clips.ts';
-import { GAMES } from '../games/index.ts';
+import { tongue, type Say } from '../core/lang.ts';
+import { say, type Word } from '../core/words.ts';
+import { GAME_NAMES, GAMES } from '../games/index.ts';
 import type { ServerToScreen } from '../shared/protocol.ts';
 import { attract, Display, show } from './display.ts';
 import { loadFont } from './font.ts';
@@ -22,15 +23,7 @@ document.body.classList.add('friend');
 const MAX_DT = 0.05;
 /** How often the host is told what has arrived here, ms. */
 const GOT_MS = 200;
-const ERRORS = {
-  noRoom: 'This game is not running. Ask for a new link.', full: 'There are already three other screens in this game.',
-  outdated: 'This page is not the same version as the game. Reload it.', badMessage: 'Something went wrong. Reload the page.',
-  replaced: 'This screen was opened again in another tab. Go on there, or reload this page.',
-} as const;
-const ENDS = {
-  noEntry: 'This link is not complete, or the game has ended. Ask for a new link.',
-  gone: 'The game has probably ended. Ask for a new link.',
-} as const;
+const words = tongue();
 
 let game: Game = GAMES[0]!;
 await loadFont(); // the scenes draw words with it, once, when they are built
@@ -55,7 +48,6 @@ let screenDelay = loadScreenDelay(() => localStorage);
 const key = params.get('key');
 const code = new JoinCode(lobby, key);
 
-const NO_GUIDE: readonly GuideStep[] = [];
 const lobbyUi = friendView((ms) => {
   screenDelay = screenDelayMs(ms);
   saveScreenDelay(() => localStorage, screenDelay);
@@ -70,27 +62,27 @@ const hostNow = (now: number): number | null => {
 
 const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('screen'), slow: params.get('line') === 'slow', key }, onMessage, (end) => {
   lost = true;
-  if (end) stop(ENDS[end]);
+  if (end) stop(end);
   else lobby();
 });
 
 show(titleView(() => {
   display.sfx.unlock();
-  message('Joining\u2026');
+  message(say('joining'));
   void whenFresh(() => {
     net.connect();
     setInterval(tell, GOT_MS);
   });
 }));
 
-function message(text: string): void {
+function message(what: Say): void {
   panel = 'message';
-  show(messageView(text));
+  show(messageView(words.say(what, GAME_NAMES)));
 }
 
 function lobby(): void {
   // The address with the key is too long to type: the picture is enough.
-  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], line: about?.line ?? '', guide: GAMES.find((g) => g.id === about?.game)?.guide ?? NO_GUIDE, screenDelay, lost });
+  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], sport: GAMES.find((g) => g.id === about?.game) ?? null, mode: about?.mode ?? null, screenDelay, lost });
 }
 
 function tell(): void {
@@ -124,19 +116,19 @@ function onMessage(m: ServerToScreen | ToScreen): void {
       if (at !== null) playback.events(m.at, m.events);
       break;
     case 'ended':
-      stop('The game has ended.');
+      stop('ended');
       break;
     case 'error':
-      stop(ERRORS[m.reason]);
+      stop(m.reason);
       break;
   }
 }
 
-function stop(why: string): void {
+function stop(why: Word): void {
   about = null;
   playing = null;
   display.end();
-  message(why);
+  message(say(why));
 }
 
 /** Gets a sport ready, for as long as it is the wanted one. False when it no longer is. */
@@ -144,7 +136,7 @@ async function fetched(next: Game): Promise<boolean> {
   const mine = ++fetching;
   const wanted = (): boolean => mine === fetching && about?.game === next.id;
   loading = next.id;
-  const still = await untilFetched(next, wanted, () => message(`${next.name} could not be loaded.\nTrying again\u2026`));
+  const still = await untilFetched(next, wanted, () => message(say('retrying', { game: next.name })));
   if (mine === fetching) loading = null;
   return still;
 }
@@ -221,8 +213,8 @@ function frame(t: number): void {
   const here = (slot: number): boolean => a.here.includes(slot);
   display.draw(view, dt, a.stage === 'match' ? here : null);
   display.happened(events, view, a.solo);
-  const waiting = lost ? 'Lost the connection\u2026\nTrying again' : a.waiting ?? (stalled && a.stage === 'match' ? 'Waiting for the host\u2026' : null);
-  display.around(view, { names: new Map(a.names), teams: a.teams, here, chips: a.chips, waiting });
+  const waiting = lost ? say('lost') : a.waiting ?? (stalled && a.stage === 'match' ? say('hostWaits') : null);
+  display.around(view, { names: new Map(a.names), teams: a.teams, here, chips: a.chips, waiting: waiting && words.say(waiting) });
   if (a.stage === 'results' && view.winner !== null) results(a);
 }
 

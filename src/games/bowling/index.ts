@@ -14,6 +14,7 @@ import { createBowlingScene } from './render/scene.ts';
 export const bowlingRules: GameRules = {
   id: 'bowling',
   name: 'Bowling',
+  indonesian: { name: 'Boling' },
   lengths: [{ value: 3, label: '3 frames' }, { value: 5, label: '5 frames' }, { value: 10, label: '10 frames' }],
   defaultLength: 5,
   lengthTitle: 'Frames',

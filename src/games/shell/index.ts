@@ -17,13 +17,22 @@ export const shellRules: GameRules = {
   serve: 'swing',
   table: { hand: () => new TableHand() },
   quiet: true,
-  trial: true,
+  alone: true,
   special: { title: 'Play', off: 'Three rounds', on: 'Last round only', solo: true },
   keys: 'arrows choose, Tab goes to the gun and back, Space uses a thing, hold it to shoot, Backspace puts back',
   guide: [
     { clip: 'saw', text: 'To saw, hold it like the handle of a saw, its top end to the front, and move it forward and back.' },
     { clip: 'pump', text: 'After a shot, pull it back once and push it forward again: the empty shell flies out.' },
   ],
+  indonesian: {
+    name: 'Peluru Terakhir',
+    special: { title: 'Main', off: 'Tiga babak', on: 'Babak terakhir saja' },
+    keys: 'panah untuk memilih, Tab ke senapan dan kembali, Spasi memakai barang, tahan untuk menembak, Backspace menaruh lagi',
+    guide: [
+      'Untuk menggergaji, pegang seperti gagang gergaji, ujung atasnya ke depan, lalu gerakkan maju mundur.',
+      'Setelah menembak, tarik sekali ke belakang lalu dorong lagi ke depan: selongsongnya terlempar keluar.',
+    ],
+  },
   words: WORDS,
   createMatch: (c) => new ShellMatch(c),
   blend: blendShell as SceneBlend,

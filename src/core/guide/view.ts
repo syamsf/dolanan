@@ -44,20 +44,22 @@ export function drawClip(canvas: HTMLCanvasElement, id: ClipId, t: number, colou
   drawPrims(g, CLIPS[id].at(t), colours);
 }
 
+/** `texts`: of each step, in the language of the page; `title` and `mirror` stand above and below. */
+export interface GuideWords { title: string; mirror: string; texts: readonly string[] }
+
 /** How to hold the phone, in moving pictures. They end when they are taken off the page. */
-export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[]): void } {
+export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[], words: GuideWords): void } {
   const root = document.createElement('div');
   root.className = 'guide';
   const title = document.createElement('div');
   title.className = 'field-title';
-  title.textContent = 'How to hold your phone';
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   const text = document.createElement('p');
   const left = document.createElement('small');
-  left.textContent = 'Left-handed? Mirror it.';
   root.append(title, canvas, text, left);
   let steps: readonly GuideStep[] = [];
+  let texts: readonly string[] = [];
   let index = 0;
   let from = 0;
   let frame = 0;
@@ -77,7 +79,8 @@ export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[
       from = now;
       step = steps[index]!;
     }
-    if (text.textContent !== step.text) text.textContent = step.text;
+    const say = texts[index] ?? step.text;
+    if (text.textContent !== say) text.textContent = say;
     const t = still ? CLIPS[step.clip].best : ((now - from) / CLIPS[step.clip].ms) % 1;
     const next = `${step.clip} ${t} ${devicePixelRatio}`;
     if (next !== drawn) drawClip(canvas, step.clip, t);
@@ -86,7 +89,10 @@ export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[
 
   return {
     root,
-    set(next) {
+    set(next, words) {
+      title.textContent = words.title;
+      left.textContent = words.mirror;
+      texts = words.texts;
       if (next === steps) return;
       steps = next;
       index = 0;

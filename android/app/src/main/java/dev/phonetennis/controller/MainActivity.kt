@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,11 +31,14 @@ import dev.phonetennis.controller.session.unreachableHint
 import dev.phonetennis.controller.ui.CenteredMessage
 import dev.phonetennis.controller.ui.FatalScreen
 import dev.phonetennis.controller.ui.JoinScreen
+import dev.phonetennis.controller.ui.LocalIndonesian
 import dev.phonetennis.controller.ui.MatchScreen
 import dev.phonetennis.controller.ui.ResultsScreen
 import dev.phonetennis.controller.ui.SetupScreen
 import dev.phonetennis.controller.ui.TennisTheme
 import dev.phonetennis.controller.ui.WaitingScreen
+import dev.phonetennis.controller.ui.told
+import dev.phonetennis.controller.ui.word
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -53,7 +57,10 @@ class MainActivity : ComponentActivity() {
                 wifi.release()
             }
         })
-        setContent { TennisTheme { Root() } }
+        setContent {
+            val indonesian by vm.indonesian.collectAsState()
+            TennisTheme { CompositionLocalProvider(LocalIndonesian provides indonesian) { Root() } }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -76,7 +83,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Root() {
         if (!vm.hasGyroscope) {
-            CenteredMessage("This phone has no gyroscope, so it can't be used as a racket")
+            CenteredMessage(word("noGyroscope"))
             return
         }
         val ui by vm.ui.collectAsState()
@@ -111,14 +118,14 @@ class MainActivity : ComponentActivity() {
         when {
             calibrationActive(u, recal) -> SetupScreen(vm)
             u is UiState.Join -> JoinScreen(vm, u.error)
-            u is UiState.Connecting -> CenteredMessage("Connecting…", onCancel = vm::leave)
+            u is UiState.Connecting -> CenteredMessage(word("connecting"), onCancel = vm::leave)
             u is UiState.Reconnecting ->
                 if (wasWaiting && !u.unreachable) WaitingScreen(vm, lastWaiting, connected = false, name = form.name)
-                else CenteredMessage("Reconnecting…", detail = unreachableHint(u), onCancel = vm::leave)
+                else CenteredMessage(word("reconnecting"), detail = unreachableHint(u)?.told(LocalIndonesian.current), onCancel = vm::leave)
             u is UiState.Waiting -> WaitingScreen(vm, u.state, connected = true, name = form.name)
             u is UiState.Match -> MatchScreen(vm, u.state)
             u is UiState.Results -> ResultsScreen(u.state, onFelt = { vm.session.send(PhoneMsg.Felt(it)) })
-            u is UiState.Fatal -> FatalScreen(u.text, vm::leave)
+            u is UiState.Fatal -> FatalScreen(u.said.told(LocalIndonesian.current), vm::leave)
         }
     }
 }

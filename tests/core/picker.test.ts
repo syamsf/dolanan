@@ -31,7 +31,7 @@ describe('GamePicker', () => {
     p.pick(bowling);
     expect(used).toEqual([]);
     expect(p.loading?.id).toBe('bowling');
-    expect(p.note).toBe('Getting bowling ready\u2026');
+    expect(p.note).toEqual({ key: 'getting', parts: { game: 'Bowling' } });
     expect(changes()).toBe(1);
     bowling.done();
     await settle();
@@ -58,7 +58,7 @@ describe('GamePicker', () => {
     await settle();
     expect(used).toEqual([]);
     expect(p.loading).toBeNull();
-    expect(p.note).toBe('Bowling could not be loaded. Pick it again to try once more.');
+    expect(p.note).toEqual({ key: 'notLoaded', parts: { game: 'Bowling' } });
     expect(changes()).toBe(2);
     p.pick({ ...bowling, load: async () => {} });
     await settle();

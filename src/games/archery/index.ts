@@ -13,6 +13,7 @@ import { createArcheryScene } from './render/scene.ts';
 export const archeryRules: GameRules = {
   id: 'archery',
   name: 'Archery',
+  indonesian: { name: 'Panahan' },
   lengths: [{ value: 2, label: '2 targets' }, { value: 3, label: '3 targets' }, { value: 4, label: '4 targets' }],
   defaultLength: 3,
   lengthTitle: 'Targets',

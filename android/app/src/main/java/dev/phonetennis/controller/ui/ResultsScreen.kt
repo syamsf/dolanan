@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import dev.phonetennis.controller.protocol.ToPhone
 
-private val ANSWERS = listOf("easy" to "Too easy", "right" to "About right", "hard" to "Too hard")
+private val ANSWERS = listOf("easy", "right", "hard")
 
 /** [onFelt] gets the answer to "How was that?" (easy, right or hard); another tap changes it. */
 @Composable
@@ -23,15 +23,15 @@ fun ResultsScreen(state: ToPhone.State, onFelt: (String) -> Unit) {
     Screen {
         Text(state.score, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
         if (state.ask == true) {
-            Text(if (answer == null) "How was that?" else "Thanks!", style = MaterialTheme.typography.titleLarge)
-            for ((value, label) in ANSWERS) {
+            Text(word(if (answer == null) "howWasIt" else "thanks"), style = MaterialTheme.typography.titleLarge)
+            for (value in ANSWERS) {
                 Button(
                     onClick = { answer = value; onFelt(value) },
                     colors = ButtonDefaults.buttonColors(containerColor = if (answer == value) Ball else TeamA, contentColor = Court),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(label, style = MaterialTheme.typography.titleLarge) }
+                ) { Text(word(value), style = MaterialTheme.typography.titleLarge) }
             }
         }
-        Text("Waiting for the host", style = MaterialTheme.typography.titleMedium)
+        Text(word("waiting"), style = MaterialTheme.typography.titleMedium)
     }
 }

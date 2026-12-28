@@ -1,16 +1,16 @@
-import type { GuideStep } from './guide/clips.ts';
 import { guideView } from './guide/view.ts';
 import { SCREEN_DELAY, type ScreenDelayTest } from './screenDelay.ts';
 import type { OnlineState } from '../shared/protocol.ts';
 import type { Difficulty } from './types.ts';
-import { isBehind, summaryRowText, swingReadout, type LatencyColor, type SlotCard } from './helpers.ts';
+import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
 import type { Mode } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
 import type { GameBoard, GameView, HudScore } from './game.ts';
-import { loadLang, saveLang, tell, type Lang, type Words } from './lang.ts';
+import { tongue, type Lang, type Say, type Tongue, type Words } from './lang.ts';
 import type { Standing } from './session.ts';
 import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
+import type { Word } from './words.ts';
 import { wordmarkHtml } from '../shared/logo.ts';
 
 const LABEL_MS = 900; // as long as its animation in style.css
@@ -62,28 +62,50 @@ function segmented<T>(
 const dot = (c: LatencyColor): HTMLElement => el('span', `dot dot-${c}`);
 
 /** The app, straight from this page. Not there when this computer has not built it. */
-function appLink(cls: string): HTMLElement {
-  const a = el('a', cls, 'Download the app');
+function appLink(cls: string): { node: HTMLElement; say(t: Tongue): void } {
+  const a = el('a', cls);
+  const note = el('span', 'app-note');
   a.href = '/dolanan.apk';
   a.download = 'dolanan.apk';
-  const node = el('div', 'app', '', [a, el('span', 'app-note', 'For Android phones')]);
+  const node = el('div', 'app', '', [a, note]);
   node.hidden = true;
   void fetch(a.href, { method: 'HEAD' }).then((r) => { node.hidden = !r.ok; }, () => {});
-  return node;
+  return {
+    node,
+    say(t) {
+      a.textContent = t.say('app');
+      note.textContent = t.say('appFor');
+    },
+  };
 }
 
 // ---- title ------------------------------------------------------------------
 
-export function titleView(onStart: () => void): HTMLElement {
+/** The button for the language, for a panel that `again` puts into it where it stands. */
+function switcher(t: Tongue, again: () => void): { root: HTMLElement; say(): void } {
+  const b = langButton('lang', () => {
+    t.set(t.lang === 'en' ? 'id' : 'en');
+    again();
+  });
+  return { root: b.root, say: () => b.show(t.lang, t.say('toLang')) };
+}
+
+export function titleView(onStart: () => void, t: Tongue = tongue()): HTMLElement {
   const name = el('h1', 'wordmark');
   name.ariaLabel = 'Dolanan';
   name.innerHTML = wordmarkHtml(); // our own constant, nothing from outside
-  return el('div', 'panel title', '', [
-    name,
-    el('p', 'note', 'Your phone is the gear. Up to four players on one big screen.'),
-    button('Start', onStart, 'btn primary big'),
-    appLink('btn'),
-  ]);
+  const line = el('p', 'note');
+  const start = button('', onStart, 'btn primary big');
+  const app = appLink('btn');
+  const other = switcher(t, draw);
+  function draw(): void {
+    line.textContent = t.say('tagline');
+    start.textContent = t.say('start');
+    app.say(t);
+    other.say();
+  }
+  draw();
+  return el('div', 'panel title', '', [name, line, start, app.node, other.root]);
 }
 
 export function messageView(text: string): HTMLElement {
@@ -92,27 +114,29 @@ export function messageView(text: string): HTMLElement {
 
 // ---- lobby ------------------------------------------------------------------
 
-export const DIFFICULTY_NAME: Record<Difficulty, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
-export const MODE_NAME: Record<Mode, string> = { solo: 'Solo', solo2: 'Solo 2v2', versus: 'Versus', doubles: 'Doubles', friends: 'Friends', calibrate: 'Calibrate' };
+const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
+const MODES: readonly Mode[] = ['solo', 'solo2', 'versus', 'doubles', 'friends', 'calibrate'];
 
+/** What the lobby shows. In no language yet: what is to be read in it comes as sentences, or in both. */
 export interface LobbyModel {
   room: string | null;
   url: string | null;
   qr: string | null;
   mode: Mode;
   difficulty: Difficulty;
-  games: { id: string; name: string }[];
+  games: readonly Sport[];
+  /** The one that was picked. */
   gameId: string;
-  /** How to hold the phone for it. */
-  guide: readonly GuideStep[];
+  /** The one that is there: another until the picked one has loaded. The rest is about it. */
+  sport: Sport;
   lengths: { value: number; label: string }[];
   lengthTitle?: string;
   length: number;
-  /** The other way to play it, if there is one, and whether it is chosen. */
-  special?: { title: string; off: string; on: string; chosen: boolean };
+  /** Whether the sport's other way to play it is chosen, if there is one now. */
+  special?: { chosen: boolean };
   slots: SlotCard[];
   bench: string[];
-  canStart: { ok: boolean; reason?: string };
+  canStart: { ok: boolean; reason?: Say };
   /** The selected game has calibration, so the mode picker offers Calibrate. */
   calibrate: boolean;
   /** ... and this one Solo 2v2. */
@@ -121,16 +145,14 @@ export interface LobbyModel {
   each: boolean;
   /** One against one only. */
   two: boolean;
-  /** Only its first part is there: neither the mode nor the computer's level is to be chosen. */
-  trial?: true;
+  /** For one player only: there is no mode to choose. */
+  alone?: true;
   /** When the picture is seen does not matter for how it is played. */
   untimed: boolean;
   /** Each player's colour, by slot, where they do not have their team's. */
   colors?: readonly string[];
-  /** How to play it from the keyboard. */
-  keys: string;
   /** About the sport just picked: it is loading, or could not be. */
-  note: string | null;
+  note: Say | null;
   /** The screen delay setting, ms. */
   screenDelay: number;
   /** What to open for another screen, and how many there are. */
@@ -153,32 +175,26 @@ export interface LobbyHandlers {
 }
 
 /** Why friends elsewhere cannot join, when they could or should. */
-const OFFLINE: Record<NonNullable<Extract<OnlineState, { state: 'off' }>['why']>, string> = {
-  missing: 'This needs the program cloudflared. The README says how to get it.',
-  failed: 'No link could be made. Is this computer on the internet?',
-  slow: 'The link did not answer. Try again.',
-  address: 'Your own address does not lead to the game. See "Your own address" in the README.',
-  ended: 'The link has ended. You can make a new one.',
-  elsewhere: 'Only the computer that runs the game can do this. Open the lobby there.',
-  dev: 'To play online, stop the game and start it with: npm start',
-};
+const OFFLINE = {
+  missing: 'off_missing', failed: 'off_failed', slow: 'off_slow', address: 'off_address', ended: 'off_ended', elsewhere: 'off_elsewhere', dev: 'off_dev',
+} as const satisfies Record<NonNullable<Extract<OnlineState, { state: 'off' }>['why']>, Word>;
 
 /** A way in for friends elsewhere: a button, and then the link to send them. */
-function onlineField(onOnline: (on: boolean) => void): { node: HTMLElement; set(s: OnlineState): void } {
-  const go = button('Play online', () => onOnline(true));
+function onlineField(t: Tongue, onOnline: (on: boolean) => void): { node: HTMLElement; set(s: OnlineState): void } {
+  const go = button(t.say('online'), () => onOnline(true));
   const say = el('div', 'others');
   const link = el('input', 'link');
   link.readOnly = true;
-  link.setAttribute('aria-label', 'Link for your friends');
+  link.setAttribute('aria-label', t.say('link'));
   link.addEventListener('focus', () => link.select());
-  const copy = button('Copy link', () => {
+  const copy = button(t.say('copy'), () => {
     link.select();
-    const done = (): void => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy link'; }, 1500); };
+    const done = (): void => { copy.textContent = t.say('copied'); setTimeout(() => { copy.textContent = t.say('copy'); }, 1500); };
     // The clipboard is for safe addresses only, such as localhost; the older way works on the others.
     if (navigator.clipboard) void navigator.clipboard.writeText(link.value).then(done, () => {});
     else if (document.execCommand('copy')) done();
   });
-  const stop = button('Stop', () => onOnline(false));
+  const stop = button(t.say('stop'), () => onOnline(false));
   const node = el('div', 'online', '', [go, say, link, el('div', 'seg', '', [copy, stop])]);
   return {
     node,
@@ -188,26 +204,26 @@ function onlineField(onOnline: (on: boolean) => void): { node: HTMLElement; set(
       copy.hidden = link.hidden = s.state !== 'on';
       const url = s.state === 'on' ? s.url : '';
       if (link.value !== url) link.value = url;
-      say.textContent = s.state === 'on' ? 'Send this link to your friends:' : s.state === 'starting' ? 'Making a link for your friends. This takes about 20 seconds\u2026' : s.why ? OFFLINE[s.why] : '';
+      say.textContent = s.state === 'on' ? t.say('sendLink') : s.state === 'starting' ? t.say('linkMaking') : s.why ? t.say(OFFLINE[s.why]) : '';
       say.hidden = say.textContent === '';
     },
   };
 }
 
 /** How late the screen shows the picture, with buttons to change it. */
-function delayField(onChange: (ms: number) => void, also: HTMLElement[] = []): { node: HTMLElement; set(ms: number): void } {
+function delayField(t: Tongue, onChange: (ms: number) => void, also: HTMLElement[] = []): { node: HTMLElement; set(ms: number): void } {
   let now = 0;
   const less = button('\u2212', () => onChange(now - SCREEN_DELAY.step));
   const more = button('+', () => onChange(now + SCREEN_DELAY.step));
-  less.setAttribute('aria-label', 'Less screen delay');
-  more.setAttribute('aria-label', 'More screen delay');
+  less.setAttribute('aria-label', t.say('lateLess'));
+  more.setAttribute('aria-label', t.say('lateMore'));
   const text = el('div', 'delay-value');
-  const node = el('div', 'field', '', [el('div', 'field-title', 'Screen'), el('div', 'seg delay', '', [less, text, more, ...also])]);
+  const node = el('div', 'field', '', [el('div', 'field-title', t.say('screen')), el('div', 'seg delay', '', [less, text, more, ...also])]);
   return {
     node,
     set(ms) {
       now = ms;
-      text.textContent = `${ms} ms late`;
+      text.textContent = t.say({ key: 'late', parts: { n: ms } });
       less.disabled = ms <= 0;
       more.disabled = ms >= SCREEN_DELAY.max;
     },
@@ -220,79 +236,107 @@ export interface FriendModel {
   url: string | null;
   qr: string | null;
   players: readonly { name: string; slot: number; here: boolean }[];
-  line: string;
-  guide: readonly GuideStep[];
+  /** What will be played and how; null until the host has said so. */
+  sport: Sport | null;
+  mode: Mode | null;
   screenDelay: number;
   /** The line to the host is broken for now. */
   lost: boolean;
 }
 
+/** The parts of a lobby that stay when it is put into the other language: the picture to scan, the app, the moving pictures. */
+interface Kept { qr: HTMLImageElement; app: ReturnType<typeof appLink>; guide: ReturnType<typeof guideView>; other: HTMLElement }
+
+/** What is made anew in each language, and how it follows its model. */
+interface Said<M> { nodes: Node[]; update(m: M): void }
+
+/** A lobby in the language of its screen. Another language, and `make` makes its words and buttons again, with the model it had. */
+function lobbyPanel<M extends { qr: string | null }>(t: Tongue, make: (k: Kept) => Said<M>, guided: (m: M) => Sport | null): { root: HTMLElement; update(m: M): void } {
+  const root = el('div', 'panel lobby');
+  const other = switcher(t, () => { if (last) update(last); });
+  const kept: Kept = { qr: el('img', 'qr'), app: appLink('app-link'), guide: guideView(), other: other.root };
+  let last: M | null = null;
+  let said: { by: Said<M>; in: Lang } | null = null;
+
+  function update(m: M): void {
+    last = m;
+    if (said?.in !== t.lang) { // also when it was changed elsewhere, on the board of a game
+      said = { by: make(kept), in: t.lang };
+      kept.qr.alt = t.say('qr');
+      kept.app.say(t);
+      other.say();
+      root.replaceChildren(...said.by.nodes, kept.guide.root);
+    }
+    if (m.qr && kept.qr.src !== m.qr) kept.qr.src = m.qr;
+    kept.qr.hidden = !m.qr;
+    const sport = guided(m);
+    kept.guide.set(sport?.guide ?? NO_GUIDE, { title: t.say('holdPhone'), mirror: t.say('mirror'), texts: sport ? sayOf(sport, t.lang).guide : [] });
+    said.by.update(m);
+  }
+
+  return { root, update };
+}
+const NO_GUIDE: NonNullable<Sport['guide']> = [];
+
 /** The lobby at another screen: its own code to scan, and what is about to be played. The rest is up to the host. */
-export function friendView(onScreenDelay: (ms: number) => void): { root: HTMLElement; update(m: FriendModel): void } {
-  const qr = el('img', 'qr');
-  qr.alt = 'QR code to join';
-  const code = el('div', 'room-code', '\u2026');
-  const url = el('div', 'url');
-  const players = el('div', 'slots');
-  const line = el('div', 'line');
-  const delay = delayField(onScreenDelay);
-  const guide = guideView();
-  const reason = el('div', 'reason');
-  const root = el('div', 'panel lobby', '', [
-    el('div', 'join', '', [el('div', 'field-title', 'Scan with your phone'), qr, url, el('div', 'field-title', 'Room'), code, appLink('app-link')]),
-    el('div', 'setup', '', [line, players, delay.node, reason]),
-    guide.root,
-  ]);
-  return {
-    root,
-    update(m) {
-      if (m.qr && qr.src !== m.qr) qr.src = m.qr;
-      qr.hidden = !m.qr;
-      code.textContent = m.room ?? '\u2026';
-      url.textContent = m.url ?? '';
-      line.textContent = m.line;
-      guide.set(m.guide);
-      players.replaceChildren(...m.players.filter((p) => p.slot >= 0).map((p) => {
-        const card = el('div', 'slot slot-human', '', [el('div', 'slot-team', p.here ? 'At this screen' : 'At another screen'), el('div', 'slot-name', p.name)]);
-        card.style.borderColor = TEAM_COLORS[p.slot < 2 ? 0 : 1];
-        return card;
-      }));
-      delay.set(m.screenDelay);
-      reason.textContent = m.lost ? 'Lost the connection. Trying again\u2026' : 'Waiting for the host to start\u2026';
-    },
-  };
+export function friendView(onScreenDelay: (ms: number) => void, t: Tongue = tongue()): { root: HTMLElement; update(m: FriendModel): void } {
+  return lobbyPanel<FriendModel>(t, (kept) => {
+    const code = el('div', 'room-code', '\u2026');
+    const url = el('div', 'url');
+    const players = el('div', 'slots');
+    const line = el('div', 'line');
+    const delay = delayField(t, onScreenDelay);
+    const reason = el('div', 'reason');
+    return {
+      nodes: [
+        el('div', 'join', '', [el('div', 'field-title', t.say('scanHere')), kept.qr, url, el('div', 'field-title', t.say('room')), code, kept.app.node, kept.other]),
+        el('div', 'setup', '', [line, players, delay.node, reason]),
+      ],
+      update(m) {
+        code.textContent = m.room ?? '\u2026';
+        url.textContent = m.url ?? '';
+        line.textContent = m.sport && m.mode ? `${sayOf(m.sport, t.lang).name}, ${t.say(m.mode)}` : '';
+        players.replaceChildren(...m.players.filter((p) => p.slot >= 0).map((p) => {
+          const card = el('div', 'slot slot-human', '', [el('div', 'slot-team', t.say(p.here ? 'atThis' : 'atOther')), el('div', 'slot-name', p.name)]);
+          card.style.borderColor = TEAM_COLORS[p.slot < 2 ? 0 : 1];
+          return card;
+        }));
+        delay.set(m.screenDelay);
+        reason.textContent = t.say(m.lost ? 'lost' : 'hostStarts');
+      },
+    };
+  }, (m) => m.sport);
 }
 
+export const lobbyView = (h: LobbyHandlers, t: Tongue = tongue()): { root: HTMLElement; update(m: LobbyModel): void } =>
+  lobbyPanel<LobbyModel>(t, (kept) => lobbyControls(h, t, kept), (m) => m.games.find((g) => g.id === m.gameId) ?? null);
+
 /**
- * The lobby. Its controls are built once and updated in place, so a click is never lost to a
+ * The lobby. Its controls are built once in a language and updated in place, so a click is never lost to a
  * rebuild; only the slot cards (which hold no buttons) are re-created, and only when they change.
  */
-export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: LobbyModel): void } {
-  const qr = el('img', 'qr');
-  qr.alt = 'QR code to join';
+function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel> {
   const code = el('div', 'room-code', '\u2026');
-  const url = el('div', 'url', 'Creating room\u2026');
+  const url = el('div', 'url');
   const others = el('div', 'others');
-  const online = onlineField(h.onOnline);
-  const join = el('div', 'join', '', [el('div', 'field-title', 'Scan to join'), qr, url, el('div', 'field-title', 'Room'), code, appLink('app-link'), others, online.node]);
+  const online = onlineField(t, h.onOnline);
+  const join = el('div', 'join', '', [el('div', 'field-title', t.say('scan')), kept.qr, url, el('div', 'field-title', t.say('room')), code, kept.app.node, others, online.node, kept.other]);
 
   const cards = el('div', 'slots');
   const bench = el('div', 'bench');
-  const mode = segmented<Mode>('Mode', Object.entries(MODE_NAME) as [Mode, string][], h.onMode);
-  const ai = segmented<Difficulty>('AI', Object.entries(DIFFICULTY_NAME) as [Difficulty, string][], h.onDifficulty);
+  const mode = segmented<Mode>(t.say('mode'), MODES.map((m) => [m, t.say(m)]), h.onMode);
+  const ai = segmented<Difficulty>(t.say('ai'), DIFFICULTIES.map((d) => [d, t.say(d)]), h.onDifficulty);
   const game = el('div', 'seg-slot');
   const lengthSlot = el('div', 'seg-slot');
   const specialSlot = el('div', 'seg-slot');
-  const delay = delayField(h.onScreenDelay, [button('Measure', h.onMeasure)]);
-  const start = button('Start match', h.onStart, 'btn primary big');
+  const delay = delayField(t, h.onScreenDelay, [button(t.say('measure'), h.onMeasure)]);
+  const start = button('', h.onStart, 'btn primary big');
   const reason = el('div', 'reason');
   const hint = el('div', 'hint');
   const setup = el('div', 'setup', '', [
     game, cards, bench, mode.node, ai.node, lengthSlot, specialSlot, delay.node, start, reason,
     hint,
   ]);
-  const guide = guideView();
-  const root = el('div', 'panel lobby', '', [join, setup, guide.root]);
   let cardsKey = '';
   let gameKey = '';
   let lengthKey = '';
@@ -302,11 +346,11 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
   let lengthSeg: ReturnType<typeof segmented<number>> | null = null;
 
   function update(m: LobbyModel): void {
-    if (m.qr && qr.src !== m.qr) qr.src = m.qr;
-    qr.hidden = !m.qr;
+    const names = namesOf(m.games);
+    const sport = sayOf(m.sport, t.lang);
     code.textContent = m.room ?? '\u2026';
-    url.textContent = m.url ?? 'Creating room\u2026';
-    others.textContent = m.screens > 0 ? (m.screens === 1 ? '1 other screen is connected' : `${m.screens} other screens are connected`) : m.screenUrl ? `Another screen? Open ${m.screenUrl} on it` : '';
+    url.textContent = m.url ?? t.say('making');
+    others.textContent = m.screens > 0 ? (m.screens === 1 ? t.say('screenOne') : t.say({ key: 'screenSome', parts: { n: m.screens } })) : m.screenUrl ? t.say({ key: 'screenOpen', parts: { url: m.screenUrl } }) : '';
     online.set(m.online);
 
     const key = JSON.stringify([m.slots, m.each, m.two, m.colors]);
@@ -315,43 +359,42 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
       const slots = m.each || m.two ? m.slots.filter((s) => s.kind !== 'off') : m.slots;
       cards.replaceChildren(...slots.map((s, i) => {
         const card = el('div', `slot slot-${s.kind}${s.connected ? '' : ' gone'}`, '', [
-          el('div', 'slot-team', m.each || m.two ? `Player ${i + 1}` : `${s.team === 0 ? 'A' : 'B'} \u00b7 P${s.slot + 1}`),
-          el('div', 'slot-name', s.label, s.kind === 'human' ? [dot(s.latency)] : []),
-          ...(s.kind === 'human' && !s.ready ? [el('div', 'slot-setup', 'Setting up\u2026')] : s.elsewhere ? [el('div', 'slot-setup', s.elsewhere)] : []),
+          el('div', 'slot-team', t.say(m.each || m.two ? { key: 'player', parts: { n: i + 1 } } : { key: 'seat', parts: { team: s.team === 0 ? 'A' : 'B', n: s.slot + 1 } })),
+          el('div', 'slot-name', typeof s.label === 'string' ? s.label : t.say(s.label), s.kind === 'human' ? [dot(s.latency)] : []),
+          ...(s.kind === 'human' && !s.ready ? [el('div', 'slot-setup', t.say('settingUp'))] : s.elsewhere ? [el('div', 'slot-setup', t.say(s.elsewhere))] : []),
         ]);
         card.style.borderColor = m.colors?.[s.slot] ?? TEAM_COLORS[s.team];
         return card;
       }));
     }
     // The game and length controls are rebuilt only when their options change, never per update.
-    const nextGameKey = JSON.stringify(m.games);
+    const nextGameKey = JSON.stringify(m.games.map((g) => g.id));
     if (nextGameKey !== gameKey || !gameSeg) {
       gameKey = nextGameKey;
-      gameSeg = segmented<string>('Game', m.games.map((g): [string, string] => [g.id, g.name]), h.onGame);
+      gameSeg = segmented<string>(t.say('game'), m.games.map((g): [string, string] => [g.id, sayOf(g, t.lang).name]), h.onGame);
       gameSeg.node.classList.add('sports');
       game.replaceChildren(gameSeg.node);
     }
     gameSeg.set(m.gameId);
-    guide.set(m.guide);
     const nextLengthKey = JSON.stringify([m.gameId, m.lengthTitle, m.lengths]);
     if (nextLengthKey !== lengthKey || !lengthSeg) {
       lengthKey = nextLengthKey;
-      lengthSeg = segmented<number>(m.lengthTitle ?? 'Length', m.lengths.map((l): [number, string] => [l.value, l.label]), h.onLength);
+      lengthSeg = segmented<number>(m.lengthTitle ?? t.say('length'), m.lengths.map((l): [number, string] => [l.value, l.label]), h.onLength);
       lengthSlot.replaceChildren(lengthSeg.node);
     }
     lengthSeg.set(m.length);
     lengthSlot.hidden = m.mode === 'calibrate' || m.lengths.length === 0;
-    const nextSpecialKey = m.special ? JSON.stringify([m.special.title, m.special.off, m.special.on]) : '';
+    const nextSpecialKey = m.special ? m.sport.id : '';
     if (nextSpecialKey !== specialKey) {
       specialKey = nextSpecialKey;
-      specialSeg = m.special ? segmented<boolean>(m.special.title, [[false, m.special.off], [true, m.special.on]], h.onSpecial) : null;
+      specialSeg = m.special && sport.special ? segmented<boolean>(sport.special.title, [[false, sport.special.off], [true, sport.special.on]], h.onSpecial) : null;
       specialSlot.replaceChildren(...(specialSeg ? [specialSeg.node] : []));
     }
     specialSlot.hidden = !m.special || m.mode === 'calibrate';
     if (m.special) specialSeg?.set(m.special.chosen);
-    ai.node.hidden = m.trial === true || m.mode === 'calibrate' || m.mode === 'friends'; // no AI plays there
-    mode.node.hidden = m.trial === true;
-    bench.textContent = m.bench.length ? `Bench: ${m.bench.join(', ')}` : '';
+    ai.node.hidden = m.mode === 'calibrate' || m.mode === 'friends'; // no AI plays there
+    mode.node.hidden = m.alone === true;
+    bench.textContent = m.bench.length ? t.say({ key: 'bench', parts: { name: m.bench.join(', ') } }) : '';
     mode.show('calibrate', m.calibrate);
     mode.show('solo2', m.pair);
     mode.show('versus', !m.each);
@@ -361,13 +404,14 @@ export function lobbyView(h: LobbyHandlers): { root: HTMLElement; update(m: Lobb
     ai.set(m.difficulty);
     delay.set(m.screenDelay);
     delay.node.hidden = m.mode === 'calibrate' || m.untimed; // it is about timing in a match only
-    start.textContent = m.mode === 'calibrate' ? 'Start calibration' : 'Start match';
+    start.textContent = t.say(m.mode === 'calibrate' ? 'startCalibration' : 'startMatch');
     start.disabled = !m.canStart.ok;
-    reason.textContent = m.note ?? (m.canStart.ok ? '' : (m.canStart.reason ?? ''));
-    hint.textContent = `No phone? Press K to add a keyboard player: ${m.keys}.`;
+    const why = m.note ?? (m.canStart.ok ? undefined : m.canStart.reason);
+    reason.textContent = why ? t.say(why, names) : '';
+    hint.textContent = t.say({ key: 'keyboard', parts: { keys: sport.keys ?? t.say('swingKeys') } });
   }
 
-  return { root, update };
+  return { nodes: [join, setup], update };
 }
 
 // ---- screen delay --------------------------------------------------------------
@@ -662,7 +706,7 @@ export class Hud {
  * the match just played, such as that it was not saved; empty for nothing.
  */
 export function resultsView(
-  winner: string, score: string | readonly Standing[], onAgain: (() => void) | null, colors?: readonly string[],
+  winner: string, score: string | readonly Standing[], onAgain: (() => void) | null, colors?: readonly string[], t: Tongue = tongue(),
 ): { root: HTMLElement; note: (text: string) => void } {
   const note = el('p', 'note');
   const kids: Node[] = [el('h1', '', winner), typeof score === 'string' ? el('p', 'big', score) : el('div', 'standings', '', score.map((p) => {
@@ -670,7 +714,7 @@ export function resultsView(
     row.style.borderColor = colors?.[p.slot] ?? '';
     return row;
   }))];
-  if (onAgain) kids.push(button('Play again', onAgain, 'btn primary big'));
+  if (onAgain) kids.push(button(t.say('again'), onAgain, 'btn primary big'));
   kids.push(note);
   return { root: el('div', 'panel title results', '', kids), note: (text) => { note.textContent = text; } };
 }
@@ -694,22 +738,18 @@ export function langButton(cls: string, onOther: () => void): { root: HTMLElemen
 
 /** The end of a game that has words of its own, in the language of this screen. */
 export function endingView(
-  words: Words, ending: NonNullable<GameView['ending']>, onAgain: (() => void) | null, { lang = loadLang, keep = saveLang }: { lang?: () => Lang; keep?: (l: Lang) => void } = {},
+  words: Words, ending: NonNullable<GameView['ending']>, onAgain: (() => void) | null, t: Tongue = tongue(),
 ): ReturnType<typeof resultsView> {
   const title = el('h1');
   const lines = ending.lines.map(() => el('p', 'big'));
   const again = onAgain && button('', onAgain, 'btn primary big');
   const note = el('p', 'note');
-  const other = langButton('lang', () => {
-    keep(lang() === 'en' ? 'id' : 'en');
-    draw();
-  });
+  const other = switcher(t, draw);
   function draw(): void {
-    const now = lang();
-    title.textContent = tell(words, ending.title, now);
-    lines.forEach((n, i) => { n.textContent = tell(words, ending.lines[i]!, now); });
-    if (again) again.textContent = tell(words, { key: 'again' }, now);
-    other.show(now, tell(words, { key: 'toLang' }, now));
+    title.textContent = t.say(ending.title, words);
+    lines.forEach((n, i) => { n.textContent = t.say(ending.lines[i]!, words); });
+    if (again) again.textContent = t.say('again', words);
+    other.say();
   }
   draw();
   return { root: el('div', 'panel title results', '', [title, ...lines, ...(again ? [again] : []), note, other.root]), note: (text) => { note.textContent = text; } };

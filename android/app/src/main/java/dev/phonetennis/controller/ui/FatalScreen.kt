@@ -10,6 +10,6 @@ import androidx.compose.ui.text.style.TextAlign
 fun FatalScreen(text: String, onBack: () -> Unit) {
     Screen {
         Text(text, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Button(onClick = onBack) { Text("Back to join") }
+        Button(onClick = onBack) { Text(word("back")) }
     }
 }

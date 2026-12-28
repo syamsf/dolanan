@@ -5,6 +5,7 @@ import { calloutFor, Callouts } from '../core/callouts.ts';
 import { FULL_VIEW, sideOf, type View } from '../core/follow.ts';
 import { labelLook, labelPlace, labelSide, labelText, labelX } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
+import { tongue } from '../core/lang.ts';
 import { MatchSession } from '../core/session.ts';
 import { Hud, messageView, type Chip } from '../core/ui.ts';
 
@@ -24,7 +25,7 @@ export interface Around {
 
 /** A match of computers, to look at behind the title and the lobby. */
 export const attract = (game: Game): MatchSession =>
-  new MatchSession(game, { mode: game.two || game.trial ? 'singles' : 'doubles', length: game.lengths.at(-1)?.value ?? game.defaultLength, controllers: {}, difficulty: 'hard', seed: Date.now() }, {});
+  new MatchSession(game, { mode: game.two || game.alone ? 'singles' : 'doubles', length: game.lengths.at(-1)?.value ?? game.defaultLength, controllers: {}, difficulty: 'hard', seed: Date.now() }, {});
 
 /** The panel over the picture: the title, the lobby, the results. */
 export function show(node: Node | null): void {
@@ -50,7 +51,7 @@ export class Display {
       this.renderer = new GameRenderer(canvas);
     } catch (err) {
       // A browser can refuse 3D graphics, as Chrome does once its graphics process has crashed a few times: say so, not a blank page.
-      show(messageView('This browser has turned 3D graphics off, so the game can\u2019t start. Quit the browser completely, open it again, then come back to this page.'));
+      show(messageView(tongue().say('no3d')));
       throw err;
     }
     new ResizeObserver(() => this.renderer.resize()).observe(document.getElementById('stage')!);

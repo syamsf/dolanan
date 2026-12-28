@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { Tongue, type Say } from '../../src/core/lang.ts';
 import { Lobby } from '../../src/core/lobby.ts';
+
+/** With the reason as it is read in English. */
+const read = ({ ok, reason }: { ok: boolean; reason?: Say }): { ok: boolean; reason?: string } => ({ ok, ...(reason ? { reason: new Tongue('en').say(reason) } : {}) });
 
 describe('Lobby', () => {
   it('first phone gets slot 0, second slot 2 in singles', () => {
@@ -45,7 +49,7 @@ describe('Lobby', () => {
     l.setMode('solo');
     expect(l.players().find((p) => p.clientId === 'c1')!.slot).toBe(0);
     expect(l.bench().map((p) => p.clientId)).toEqual(['c2', 'c3']);
-    expect(l.canStart()).toEqual({
+    expect(read(l.canStart())).toEqual({
       ok: false,
       reason: 'Solo is for one player — pick Versus or Doubles',
     });
@@ -63,17 +67,17 @@ describe('Lobby', () => {
 
   it('canStart reasons', () => {
     const l = new Lobby();
-    expect(l.canStart().reason).toBe('Scan the QR code to join');
+    expect(read(l.canStart()).reason).toBe('Scan the QR code to join');
     l.join('c1', 'A');
     l.setReady('c1', true);
-    expect(l.canStart()).toEqual({ ok: true });
+    expect(read(l.canStart())).toEqual({ ok: true });
     l.setMode('versus');
-    expect(l.canStart().reason).toBe('Versus needs two phones');
+    expect(read(l.canStart()).reason).toBe('Versus needs two phones');
     l.join('c2', 'B');
     l.setReady('c2', true);
     expect(l.canStart().ok).toBe(true);
     l.setMode('solo');
-    expect(l.canStart().reason).toBe('Solo is for one player — pick Versus or Doubles');
+    expect(read(l.canStart()).reason).toBe('Solo is for one player — pick Versus or Doubles');
   });
 
   it('uses a Player N fallback name when the name is empty', () => {
@@ -93,7 +97,7 @@ describe('Lobby', () => {
     expect(l.players().map((p) => p.clientId)).toEqual(['c2']);
     expect(l.players()[0].slot).toBe(0);
     l.setReady('c2', true);
-    expect(l.canStart()).toEqual({ ok: true });
+    expect(read(l.canStart())).toEqual({ ok: true });
   });
 
   it('remove of an unknown client is a no-op', () => {
@@ -132,20 +136,20 @@ describe('Lobby ready handshake', () => {
     l.join('c1', 'Ann');
     l.join('c2', 'Bo');
     l.setReady('c1', true);
-    expect(l.canStart()).toEqual({ ok: false, reason: 'Waiting for Bo to finish setup' });
+    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Waiting for Bo to finish setup' });
     l.setReady('c2', true);
-    expect(l.canStart()).toEqual({ ok: true });
+    expect(read(l.canStart())).toEqual({ ok: true });
   });
   it('existing reasons win, and a benched unready player does not block', () => {
     const l = new Lobby();
     l.setMode('versus');
     l.join('c1', 'Ann');
-    expect(l.canStart().reason).toBe('Versus needs two phones');
+    expect(read(l.canStart()).reason).toBe('Versus needs two phones');
     l.join('c2', 'Bo');
     l.join('c3', 'Cy'); // benched
     l.setReady('c1', true);
     l.setReady('c2', true);
-    expect(l.canStart()).toEqual({ ok: true });
+    expect(read(l.canStart())).toEqual({ ok: true });
   });
 
   it('setGame sets the game and length and keeps players, slots and mode', () => {
@@ -192,7 +196,7 @@ describe('Lobby calibrate mode', () => {
     l.join('c1', 'Ann');
     l.join('c2', 'Bo'); // benched, not ready
     l.setReady('c1', true);
-    expect(l.canStart()).toEqual({ ok: true });
+    expect(read(l.canStart())).toEqual({ ok: true });
   });
 
   it('calibrate cannot start when P1 is not ready', () => {
@@ -201,18 +205,18 @@ describe('Lobby calibrate mode', () => {
     l.join('c1', 'Ann');
     l.join('c2', 'Bo');
     l.setReady('c2', true);
-    expect(l.canStart()).toEqual({ ok: false, reason: 'Waiting for Ann to finish setup' });
+    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Waiting for Ann to finish setup' });
   });
 
   it('calibrate reasons when slot 0 is empty', () => {
     const l = new Lobby();
     l.setMode('calibrate');
-    expect(l.canStart()).toEqual({ ok: false, reason: 'Scan the QR code to join' });
+    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Scan the QR code to join' });
     l.join('c1', 'Ann'); // slot 0
     l.join('c2', 'Bo'); // bench
     l.setReady('c2', true);
     l.leave('c1');
-    expect(l.canStart()).toEqual({ ok: false, reason: 'Calibrate uses the phone in P1' });
+    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Calibrate uses the phone in P1' });
   });
 });
 
@@ -231,16 +235,16 @@ describe('Lobby, friends', () => {
   });
   it('is played by those who are there, and needs two', () => {
     const reason = 'Friends needs two to four phones';
-    expect(friends('a').canStart()).toEqual({ ok: false, reason });
+    expect(read(friends('a').canStart())).toEqual({ ok: false, reason });
     const l = friends('a', 'b', 'c');
-    expect(l.canStart()).toEqual({ ok: true });
+    expect(read(l.canStart())).toEqual({ ok: true });
     l.remove('b');
     expect(l.activeSlots()).toEqual([0, 2]);
-    expect(l.canStart()).toEqual({ ok: true });
+    expect(read(l.canStart())).toEqual({ ok: true });
     l.setReady('c', false);
-    expect(l.canStart()).toEqual({ ok: false, reason: 'Waiting for c to finish setup' });
+    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Waiting for c to finish setup' });
     l.leave('c');
-    expect(l.canStart()).toEqual({ ok: false, reason });
+    expect(read(l.canStart())).toEqual({ ok: false, reason });
   });
   it('has no teams to change to', () => {
     const l = friends('a', 'b');
@@ -263,7 +267,7 @@ describe('players at another screen', () => {
     const l = seated();
     expect(l.canStart().ok).toBe(true);
     l.setDark('tv', true);
-    expect(l.canStart()).toMatchObject({ ok: false, reason: expect.stringContaining('Bo\u2019s screen is gone') });
+    expect(read(l.canStart())).toMatchObject({ ok: false, reason: expect.stringContaining('Bo\u2019s screen is gone') });
     l.setDark('tv', false);
     expect(l.canStart().ok).toBe(true);
   });
@@ -280,6 +284,6 @@ describe('players at another screen', () => {
     l.setMode('calibrate');
     l.join('b', 'Bo', '1.6', 'tv');
     l.setReady('b', true);
-    expect(l.canStart()).toEqual({ ok: false, reason: 'Calibrate is for a player at this screen' });
+    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Calibrate is for a player at this screen' });
   });
 });

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Lang } from '../../../src/core/lang.ts';
-import { tell } from '../../../src/core/lang.ts';
+import { Tongue, tell } from '../../../src/core/lang.ts';
 import { endingView } from '../../../src/core/ui.ts';
 import { shellRules } from '../../../src/games/shell/index.ts';
 import { WORDS } from '../../../src/games/shell/words.ts';
@@ -30,16 +29,16 @@ it('the end is told as sentences, in no language yet: who won, and with how much
 
 it('the screen puts them into its own language, also after a switch, which is kept', () => {
   const ending = ended(2).view.ending!;
-  const kept: Lang[] = [];
+  const t = new Tongue('en');
   let again = 0;
-  const view = endingView(WORDS, ending, () => { again++; }, { lang: () => kept.at(-1) ?? 'en', keep: (l) => { kept.push(l); } });
+  const view = endingView(WORDS, ending, () => { again++; }, t);
   const root = view.root as unknown as Box;
   const text = (): string => root.textContent ?? '';
   expect(text()).toContain('You win!');
   expect(text()).toContain('1,000');
   expect(text()).toContain(WORDS.again[0]);
   root.all('lang')[0]!.click();
-  expect(kept).toEqual(['id']);
+  expect(t.lang).toBe('id');
   expect(text()).toContain('Kamu menang!');
   expect(text()).toContain('1.000');
   expect(text()).toContain(WORDS.again[1]);
@@ -51,7 +50,7 @@ it('the screen puts them into its own language, also after a switch, which is ke
 });
 
 it('another screen has no button to play again', () => {
-  const root = endingView(WORDS, ended(0).view.ending!, null, { lang: () => 'en', keep: () => {} }).root as unknown as Box;
+  const root = endingView(WORDS, ended(0).view.ending!, null, new Tongue('en')).root as unknown as Box;
   expect(root.all('btn')).toEqual([]);
   expect(root.textContent).toContain(tell(WORDS, { key: 'lostPoints' }, 'en'));
 });

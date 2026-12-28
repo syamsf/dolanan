@@ -34,6 +34,7 @@ import dev.phonetennis.controller.session.HoldButton
 import dev.phonetennis.controller.session.LEAST_PULL
 import dev.phonetennis.controller.session.PhoneSession
 import dev.phonetennis.controller.session.PromptTracker
+import dev.phonetennis.controller.session.Said
 import dev.phonetennis.controller.session.StripSender
 import dev.phonetennis.controller.session.calibrationActive
 import dev.phonetennis.controller.session.UiState
@@ -112,8 +113,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val leftHanded: StateFlow<Boolean> = _leftHanded
     @Volatile private var leftHandedNow = prefs.leftHanded
 
-    private val _localError = MutableStateFlow<String?>(null)
-    val localError: StateFlow<String?> = _localError
+    private val _localError = MutableStateFlow<Said?>(null)
+    val localError: StateFlow<Said?> = _localError
 
     private val _focusName = MutableStateFlow(0)
     /** Increments when a deep link arrived without a saved name, so the name field takes focus. */
@@ -173,33 +174,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun join() {
         val f = _form.value
-        val addr = parseAddress(f.address) ?: return fail("Enter the address like 192.168.1.5:5173")
-        val room = normalizeRoom(f.room) ?: return fail("The room code is 4 letters")
+        val addr = parseAddress(f.address) ?: return fail("badAddress")
+        val room = normalizeRoom(f.room) ?: return fail("badRoom")
         val name = f.name.trim().take(MAX_NAME_LENGTH)
-        if (name.isEmpty()) return fail("Enter your name")
+        if (name.isEmpty()) return fail("noName")
         _localError.value = null
         prefs.name = name
         if (f.key == null) prefs.lastAddress = "${addr.first}:${addr.second}" // one over the internet is new each time
         session.join(JoinTarget(addr.first, addr.second, room, f.key), name, prefs.clientId, prefs.calibration)
     }
 
-    private fun fail(text: String) { _localError.value = text }
+    private fun fail(key: String) { _localError.value = Said(key) }
 
     fun scan(context: android.content.Context) {
         Scanner.scan(
             context,
             onResult = { raw ->
                 val t = parseJoinLink(raw)
-                if (t == null) _localError.value = "That isn't a Dolanan code" else fillAndJoin(t)
+                if (t == null) fail("notOurs") else fillAndJoin(t)
             },
-            onUnavailable = { _localError.value = "Scanner isn't available on this phone — enter the address and room by hand" },
+            onUnavailable = { fail("noScanner") },
         )
     }
 
     fun handleLink(link: String?) {
         link ?: return
         val t = parseJoinLink(link)
-        if (t == null) { _localError.value = "That isn't a Dolanan code"; return }
+        if (t == null) return fail("notOurs")
         if (t.key == null) return fillAndJoin(t)
         // Any website can make such a link, to any server: it is the player who presses Join.
         session.leave()

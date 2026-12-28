@@ -3,9 +3,11 @@ import { aimText } from './aim.ts';
 import type { CalibrationRun } from './calibration.ts';
 import { FULL_VIEW, sideOf, type View } from './follow.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameRules } from './game.ts';
+import type { Lang, Say, Words } from './lang.ts';
 import type { Lobby, LobbyPlayer, Mode } from './lobby.ts';
 import { KEYBOARD_PREFIX } from './net.ts';
 import type { CalibrationModel } from './ui.ts';
+import { say } from './words.ts';
 
 const isLoopback = (h: string): boolean => h === 'localhost' || h.startsWith('127.') || h === '::1' || h === '[::1]';
 const isIpv4 = (h: string): boolean => /^\d{1,3}(\.\d{1,3}){3}$/.test(h);
@@ -78,13 +80,14 @@ export function teamNames(lobby: Lobby): [string, string] {
 export interface SlotCard {
   slot: number;
   team: 0 | 1;
-  label: string;
+  /** Their name, or what the place is. */
+  label: string | Say;
   kind: 'human' | 'ai' | 'empty' | 'off';
   connected: boolean;
   ready: boolean;
   latency: LatencyColor;
   /** They are not in front of this screen. */
-  elsewhere?: string;
+  elsewhere?: Say;
 }
 
 /** The four lobby slot cards: the player's name, AI, Empty, or off (not used in this mode). */
@@ -93,11 +96,11 @@ export function slotCards(lobby: Lobby, rttOf: (clientId: string) => number | nu
   return [0, 1, 2, 3].map((slot) => {
     const team = slot < 2 ? 0 : 1;
     const p = lobby.players().find((q) => q.slot === (lobby.mode === 'solo2' && slot === 1 ? 0 : slot)); // one phone plays both
-    if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)), ...(p.screen === undefined ? {} : { elsewhere: p.dark ? 'Screen gone' : 'At another screen' }) };
+    if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)), ...(p.screen === undefined ? {} : { elsewhere: say(p.dark ? 'screenGone' : 'atOther') }) };
     const on = lobby.mode === 'friends' || active.includes(slot);
     const ai = on && (lobby.mode === 'doubles' || (lobby.mode === 'solo' && slot === 2) || (lobby.mode === 'solo2' && slot >= 2));
     const kind = !on ? 'off' : ai ? 'ai' : 'empty';
-    return { slot, team, label: kind === 'off' ? '\u2014' : ai ? 'AI' : 'Empty', kind, connected: true, ready: true, latency: 'none' };
+    return { slot, team, label: kind === 'off' ? '\u2014' : ai ? 'AI' : say('empty'), kind, connected: true, ready: true, latency: 'none' };
   });
 }
 
@@ -128,26 +131,38 @@ function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
 }
 
 /** Whether the match may begin. `loading`: the sport that is being loaded. */
-export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'trial'>>, loading: unknown): { ok: boolean; reason?: string } {
+export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'alone'>>, loading: unknown): { ok: boolean; reason?: Say } {
   if (loading) return { ok: false };
   const may = lobby.canStart();
   const several = lobby.players().filter((p) => p.connected).length > 1;
-  if (game.trial && several) return { ok: false, reason: `${game.name} is for one player for now` };
-  const other = game.each ? 'Friends' : game.two ? 'Versus' : null;
-  if (!may.ok) return other && several && lobby.mode === 'solo' ? { ok: false, reason: `Solo is for one player \u2014 pick ${other}` } : may;
+  if (game.alone && several) return { ok: false, reason: say('alone', { game: game.name ?? '' }) };
+  const other = game.each ? 'friends' : game.two ? 'versus' : null;
+  if (!may.ok) return other && several && lobby.mode === 'solo' ? { ok: false, reason: say('soloPick', { mode: other }) } : may;
   const least = game.table ? NEEDS_APP.table : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
   const old = least && lobby.players().find((p) => p.slot >= 0 && !hasApp(p, least));
-  return old ? { ok: false, reason: `${old.name} needs the new app (${least.join('.')} or later) for this one` } : may;
+  return old ? { ok: false, reason: say('oldApp', { name: old.name, app: least.join('.') }) } : may;
 }
 
-/** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; one against one is left when only `two` can play. Calibrate and Solo 2v2 fall back to Solo in a game without them; a `trial` is always Solo. */
-export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean, each = false, two = false, trial = false): Mode {
-  if (trial) return 'solo';
+/** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; one against one is left when only `two` can play. Calibrate and Solo 2v2 fall back to Solo in a game without them; one for `alone` is always Solo. */
+export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean, each = false, two = false, alone = false): Mode {
+  if (alone) return 'solo';
   if (each) return mode === 'versus' || mode === 'doubles' || mode === 'friends' ? 'friends' : 'solo';
   if (two) return mode === 'versus' || mode === 'doubles' || mode === 'friends' ? 'versus' : 'solo';
   if (mode === 'friends') return 'doubles';
   return (mode === 'calibrate' && !hasCalibration) || (mode === 'solo2' && !hasPair) ? 'solo' : mode;
 }
+
+/** What the lobby says about a sport, by language. */
+export type Sport = Pick<Game, 'id' | 'name' | 'keys' | 'guide' | 'special' | 'indonesian'>;
+
+/** ... in this one. What it has no Indonesian for stays English. */
+export function sayOf(g: Sport, lang: Lang): { name: string; keys?: string; guide: readonly string[]; special?: { title: string; off: string; on: string } } {
+  const { name, keys, guide, special } = { ...g, guide: g.guide?.map((s) => s.text) ?? [], ...(lang === 'id' ? g.indonesian : {}) };
+  return { name, guide, ...(keys === undefined ? {} : { keys }), ...(special ? { special } : {}) };
+}
+
+/** The names of these sports as words, by the English one, for sentences with a `game` in them. */
+export const namesOf = (games: readonly Pick<Sport, 'name' | 'indonesian'>[]): Words => Object.fromEntries(games.map((g) => [g.name, [g.name, g.indonesian.name] as const]));
 
 /** What the calibration panel shows for `run` (`total`: the game's step count; `saved`: the save result text). */
 export function calibrationModel(run: CalibrationRun, total: number, game: string, saved: string | null): CalibrationModel {

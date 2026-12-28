@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,10 +54,11 @@ fun TennisTheme(content: @Composable () -> Unit) {
     }
 }
 
+/** `scrolls`: what does not fit on a small phone with large letters can still be reached. */
 @Composable
-fun Screen(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+fun Screen(scrolls: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(Court).systemBarsPadding().padding(24.dp),
+        Modifier.fillMaxSize().background(Court).systemBarsPadding().then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
         content = content,
@@ -81,7 +84,7 @@ fun CenteredMessage(text: String, detail: String? = null, onCancel: (() -> Unit)
         }
         if (onCancel != null) {
             androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp))
-            androidx.compose.material3.Button(onClick = onCancel) { Text("Back to join") }
+            androidx.compose.material3.Button(onClick = onCancel) { Text(word("back")) }
         }
     }
 }

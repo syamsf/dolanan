@@ -11,7 +11,8 @@ import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPho
 import {
   aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
-import type { GuideStep } from '../core/guide/clips.ts';
+import { tongue, type Say } from '../core/lang.ts';
+import { say, WORDS } from '../core/words.ts';
 import { GAMES } from '../games/index.ts';
 import { whenFresh } from './fresh.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
@@ -34,10 +35,11 @@ import { StrikeRecorder } from '../core/strikeRecorder.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
-import { calibrationView, DIFFICULTY_NAME, endingView, lobbyView, messageView, MODE_NAME, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
+import { calibrationView, endingView, lobbyView, messageView, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
 import { attract, Display, show } from './display.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
+import { Twice } from './twice.ts';
 
 type ScreenName = 'title' | 'lobby' | 'match' | 'results' | 'calibrate' | 'measure';
 
@@ -56,11 +58,13 @@ const { hud, sfx } = display;
 /** The court of `game` is there. Until the first one is, the title and the lobby stand before the sky. */
 let open = false;
 /** What to tell the players while it is not. */
-let openNote = `Getting ${game.name.toLowerCase()} ready\u2026`;
+let openNote = say('getting', { game: game.name });
 
+/** What this screen speaks. */
+const words = tongue();
 const lobby = new Lobby();
 const clocks = new PhoneClocks();
-const net = new HostNet(onServer, () => show(messageView('Lost the connection to the server \u2014 reload the page')));
+const net = new HostNet(onServer, () => show(messageView(words.say('noServer'))));
 
 let screen: ScreenName = 'title';
 /** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
@@ -89,7 +93,6 @@ let online: OnlineState = { state: 'off' };
 let screenDelay = loadScreenDelay(() => localStorage);
 /** The measurement on screen 'measure'. */
 let measuring: { test: ScreenDelayTest; ui: ReturnType<typeof screenDelayView>; over: boolean } | null = null;
-const NO_GUIDE: readonly GuideStep[] = [];
 let lobbyUi: ReturnType<typeof lobbyView> | null = null;
 const sentState = new Map<string, string>(); // last state JSON sent to each phone
 let pingId = 0;
@@ -205,7 +208,7 @@ function switchGame(next: Game): void {
   game = next;
   open = true;
   lobby.setGame(next.id, next.defaultLength);
-  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true, next.two === true, next.trial === true);
+  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true, next.two === true, next.alone === true);
   if (mode !== lobby.mode) lobby.setMode(mode);
   display.setGame(next);
   play(attract(game));
@@ -217,7 +220,7 @@ function switchGame(next: Game): void {
 async function openFirst(): Promise<void> {
   const first = game;
   const still = await untilFetched(first, () => !open, () => {
-    openNote = `${first.name} could not be loaded. Trying again\u2026`;
+    openNote = say('retrying', { game: first.name });
     if (screen === 'lobby') changed();
   });
   if (!still) return; // another was picked, and is there already
@@ -244,17 +247,16 @@ function lobbyModel(): LobbyModel {
   return {
     room: code.room, url: code.url, qr: code.qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
-    games: GAMES.map((g) => ({ id: g.id, name: g.name })), gameId: (picker.loading ?? game).id, guide: (picker.loading ?? game).guide ?? NO_GUIDE,
+    games: GAMES, gameId: (picker.loading ?? game).id, sport: game,
     lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
-    ...(game.special && way.offered ? { special: { ...game.special, chosen: lobby.special } } : {}),
+    ...(game.special && way.offered ? { special: { chosen: lobby.special } } : {}),
     bench: lobby.bench().map((p) => p.name),
     canStart: mayStart(lobby, game, awaited()),
     each: game.each === true,
-    two: game.two === true || game.trial === true,
+    two: game.two === true || game.alone === true,
     untimed: game.each === true || game.sword === true || game.table !== undefined,
-    ...(game.trial ? { trial: true } : {}),
+    ...(game.alone ? { alone: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
-    keys: game.keys ?? 'Space / Enter to swing',
     note: picker.note ?? (open ? null : openNote),
     calibrate: game.calibration !== undefined,
     pair: game.soloPair === true,
@@ -321,11 +323,12 @@ let bestText = '';
 
 /** On the results: say so when the match could not be stored. */
 function showSaved(): void {
-  if (screen === 'results') resultsUi?.note([bestText, record?.saver.failed ? 'This match was not saved: the game\u2019s database is not running.' : ''].filter((t) => t !== '').join('\n'));
+  if (screen === 'results') resultsUi?.note([bestText, record?.saver.failed ? words.say('notSaved') : ''].filter((t) => t !== '').join('\n'));
 }
 
 function beginMatch(): void {
   swordWait = null;
+  leaving.forget();
   live = true;
   matchNo++;
   screen = 'match';
@@ -361,7 +364,7 @@ function keepBest(got: GameView['progress']): string {
   const me = lobby.players().find((p) => p.slot === 0);
   if (!got || !me) return '';
   const { difficulty } = session.cfg;
-  return bestLine(got, best(() => localStorage, `${game.id} ${difficulty} ${me.clientId}`, got.done), DIFFICULTY_NAME[difficulty]);
+  return bestLine(got, best(() => localStorage, `${game.id} ${difficulty} ${me.clientId}`, got.done), WORDS[difficulty][0]) /* in English, as the rest of the line */;
 }
 
 function startDemo(): void {
@@ -517,7 +520,7 @@ function about(id: string): About {
     chips: live ? chips() : [],
     solo: playsAlone() && sitsAt(id)(0),
     players: lobby.players().map((p) => ({ name: p.name, slot: p.slot, here: p.screen === id })),
-    line: `${(picker.loading ?? game).name}, ${MODE_NAME[lobby.mode]}`,
+    mode: lobby.mode,
     waiting: wait,
     title: screen === 'results' ? session.title() : '',
     result: standings.length > 0 ? standings : session.view.resultLabel,
@@ -736,9 +739,15 @@ bindKeyboard(
   () => game.table !== undefined && screen === 'match',
 );
 
-/** Calibration keys, while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. Esc also ends a measurement and a trial. */
+/** Whether to leave a match is asked first, for as long as this. */
+const leaving = new Twice(3000);
+/** Calibration keys, while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. Esc also ends a measurement, and a match alone when it is pressed twice. */
 window.addEventListener('keydown', (e) => {
-  if ((screen === 'measure' || (screen === 'match' && game.trial && !DEMO)) && e.code === 'Escape') return showLobby(); // a trial has no end of its own
+  if (screen === 'measure' && e.code === 'Escape') return showLobby();
+  if (screen === 'match' && game.alone && !DEMO && e.code === 'Escape') {
+    if (!e.repeat && leaving.press(performance.now())) showLobby(); // not by a key that is only held down
+    return;
+  }
   if (screen !== 'calibrate' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyR') calibrationAct((r) => r.redo());
   else if (e.code === 'KeyS') calibrationAct((r) => r.skip());
@@ -821,10 +830,10 @@ function watchSwords(now: number): void {
   session.hold(waits !== null);
 }
 
-function waiting(): string | null {
+function waiting(): Say | null {
   const wait = session.waitingFor();
-  if (!wait && swordWait && screen === 'match') return swordWait.for === 'aim' ? `${swordWait.name}, point your sword at the other one` : `Waiting for ${swordWait.name}\u2019s phone\u2026`;
-  return wait && `Waiting for ${wait.name}\u2026\nAI takes over in ${wait.secondsLeft} s`;
+  if (!wait && swordWait && screen === 'match') return say(swordWait.for === 'aim' ? 'waitAim' : 'waitPhone', { name: swordWait.name });
+  return wait && say('waitFor', { name: wait.name, n: wait.secondsLeft });
 }
 
 /** Everyone who plays, with how good their phone's connection is. */
@@ -885,7 +894,8 @@ function frame(t: number): void {
   if (live) {
     screens.frame(t, () => session.view, events); // before what follows from them: a match's end comes last
     onEvents(events);
-    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, chips: chips(), waiting: waiting() });
+    const why = screen === 'match' && leaving.asking(t) ? say('leaveAsk') : waiting();
+    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, chips: chips(), waiting: why && words.say(why) });
     pushStates();
     if (t - toldAt >= TELL_MS) {
       toldAt = t;

@@ -1,3 +1,6 @@
+import type { Say } from './lang.ts';
+import { say } from './words.ts';
+
 interface Loadable { id: string; name: string; load?: () => Promise<void> }
 
 /** Picking a sport in the lobby: one that has to load first takes over only once it has. */
@@ -5,7 +8,7 @@ export class GamePicker<G extends Loadable> {
   /** The one being loaded. */
   loading: G | null = null;
   /** What to tell the players about it: that it is loading, or that it could not be. */
-  note: string | null = null;
+  note: Say | null = null;
 
   /** `use`: play this one from now on. `changed`: `loading` or `note` is another. */
   constructor(private readonly use: (g: G) => void, private readonly changed: () => void) {}
@@ -18,10 +21,10 @@ export class GamePicker<G extends Loadable> {
       return;
     }
     this.loading = g;
-    this.note = `Getting ${g.name.toLowerCase()} ready\u2026`;
+    this.note = say('getting', { game: g.name });
     void g.load().then(() => this.done(g, null), (err: unknown) => {
       console.error(`${g.name} could not be loaded`, err);
-      this.done(g, `${g.name} could not be loaded. Pick it again to try once more.`);
+      this.done(g, say('notLoaded', { game: g.name }));
     });
     this.changed();
   }
@@ -32,7 +35,7 @@ export class GamePicker<G extends Loadable> {
     this.changed();
   }
 
-  private done(g: G, failed: string | null): void {
+  private done(g: G, failed: Say | null): void {
     if (this.loading !== g) return; // another was picked meanwhile
     this.loading = null;
     this.note = failed;

@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, specialNow, teamNames, viewsFor,
-  mayStart, modeForGame, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
+  mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
+import { Tongue, type Say } from '../../src/core/lang.ts';
 import { Lobby } from '../../src/core/lobby.ts';
 import { shellRules } from '../../src/games/shell/index.ts';
 import { CalibrationRun, type Calibration } from '../../src/core/calibration.ts';
+
+/** With the reason as it is read in `lang`. */
+const read = ({ ok, reason }: { ok: boolean; reason?: Say }, lang: 'en' | 'id' = 'en'): { ok: boolean; reason?: string } => ({ ok, ...(reason ? { reason: new Tongue(lang).say(reason, namesOf([shellRules])) } : {}) });
 
 describe('joinUrl', () => {
   it('uses a non-loopback IPv4 page hostname as is', () => {
@@ -178,7 +182,7 @@ describe('slotCards', () => {
     l.join('c1', 'Ann');
     const cards = slotCards(l, () => 42);
     expect(cards.map((c) => [c.label, c.kind])).toEqual([
-      ['Ann', 'human'], ['\u2014', 'off'], ['Empty', 'empty'], ['\u2014', 'off'],
+      ['Ann', 'human'], ['\u2014', 'off'], [{ key: 'empty' }, 'empty'], ['\u2014', 'off'],
     ]);
     expect(cards[0]).toMatchObject({ team: 0, connected: true, latency: 'green' });
     expect(cards[2].team).toBe(1);
@@ -212,7 +216,7 @@ describe('friends', () => {
     l.setMode('friends');
     for (const id of ['a', 'b', 'c']) l.join(id, id);
     l.remove('b');
-    expect(slotCards(l, () => 1).map((c) => [c.kind, c.label])).toEqual([['human', 'a'], ['empty', 'Empty'], ['human', 'c'], ['empty', 'Empty']]);
+    expect(slotCards(l, () => 1).map((c) => [c.kind, c.label])).toEqual([['human', 'a'], ['empty', { key: 'empty' }], ['human', 'c'], ['empty', { key: 'empty' }]]);
     expect(gameConfigFrom(l, 1, 0)).toMatchObject({ mode: 'doubles', slots: [0, 2], controllers: { 0: 'human', 2: 'human' } });
     l.setMode('doubles');
     expect(gameConfigFrom(l, 1, 0)).not.toHaveProperty('slots');
@@ -236,16 +240,16 @@ describe('mayStart', () => {
     return l;
   };
   it('is as the lobby says for the usual sports', () => {
-    expect(mayStart(lobby('Ann'), {}, null)).toEqual({ ok: true });
+    expect(read(mayStart(lobby('Ann'), {}, null))).toEqual({ ok: true });
     expect(mayStart(lobby('Ann', 'Ben'), {}, null)).toEqual(lobby('Ann', 'Ben').canStart());
   });
   it('waits for a sport that is loading', () => {
     expect(mayStart(lobby('Ann'), {}, { id: 'bowling' })).toEqual({ ok: false });
   });
   it('does not send two players to a mode this sport does not have', () => {
-    expect(mayStart(lobby('Ann', 'Ben'), { each: true }, null)).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Friends' });
-    expect(mayStart(lobby(), { each: true }, null).reason).toBe('Scan the QR code to join');
-    expect(mayStart(lobby('Ann', 'Ben'), { two: true }, null)).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Versus' });
+    expect(read(mayStart(lobby('Ann', 'Ben'), { each: true }, null))).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Friends' });
+    expect(read(mayStart(lobby(), { each: true }, null)).reason).toBe('Scan the QR code to join');
+    expect(read(mayStart(lobby('Ann', 'Ben'), { two: true }, null))).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Versus' });
   });
 });
 
@@ -258,48 +262,59 @@ describe('an app too old to throw with', () => {
   };
   it('keeps a sport of throwing from starting, and says whose it is', () => {
     const old = { ok: false, reason: 'Ann needs the new app (1.4 or later) for this one' };
-    for (const app of ['1.3', '1.0', '0.9', undefined]) expect(mayStart(lobby('c1', app), { throws: true }, null), app).toEqual(old);
-    expect(mayStart(lobby('c1', '1.3'), {}, null)).toEqual({ ok: true });
+    for (const app of ['1.3', '1.0', '0.9', undefined]) expect(read(mayStart(lobby('c1', app), { throws: true }, null)), app).toEqual(old);
+    expect(read(mayStart(lobby('c1', '1.3'), {}, null))).toEqual({ ok: true });
   });
   it('is not one of 1.4 or later, nor a keyboard', () => {
-    for (const app of ['1.4', '1.4.1', '1.10', '2.0']) expect(mayStart(lobby('c1', app), { throws: true }, null), app).toEqual({ ok: true });
-    expect(mayStart(lobby('kb-0'), { throws: true }, null)).toEqual({ ok: true });
+    for (const app of ['1.4', '1.4.1', '1.10', '2.0']) expect(read(mayStart(lobby('c1', app), { throws: true }, null)), app).toEqual({ ok: true });
+    expect(read(mayStart(lobby('kb-0'), { throws: true }, null))).toEqual({ ok: true });
   });
   it('needs a newer one still for a bow', () => {
-    expect(mayStart(lobby('c1', '1.5'), { each: true, bow: true }, null)).toEqual({ ok: false, reason: 'Ann needs the new app (1.6 or later) for this one' });
-    expect(mayStart(lobby('c1', '1.6'), { each: true, bow: true }, null)).toEqual({ ok: true });
-    expect(mayStart(lobby('kb-0'), { each: true, bow: true }, null)).toEqual({ ok: true });
+    expect(read(mayStart(lobby('c1', '1.5'), { each: true, bow: true }, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.6 or later) for this one' });
+    expect(read(mayStart(lobby('c1', '1.6'), { each: true, bow: true }, null))).toEqual({ ok: true });
+    expect(read(mayStart(lobby('kb-0'), { each: true, bow: true }, null))).toEqual({ ok: true });
   });
   it('needs the newest for a sword', () => {
-    expect(mayStart(lobby('c1', '1.7'), { two: true, sword: true }, null)).toEqual({ ok: false, reason: 'Ann needs the new app (1.8 or later) for this one' });
-    expect(mayStart(lobby('c1', '1.8'), { two: true, sword: true }, null)).toEqual({ ok: true });
-    expect(mayStart(lobby('kb-0'), { two: true, sword: true }, null)).toEqual({ ok: true });
+    expect(read(mayStart(lobby('c1', '1.7'), { two: true, sword: true }, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.8 or later) for this one' });
+    expect(read(mayStart(lobby('c1', '1.8'), { two: true, sword: true }, null))).toEqual({ ok: true });
+    expect(read(mayStart(lobby('kb-0'), { two: true, sword: true }, null))).toEqual({ ok: true });
   });
   it('needs the newest for a table, and 1.11 is later than 1.9', () => {
     const table = shellRules.table;
-    for (const app of ['1.8', '1.9', '1.9.9', '1.10']) expect(mayStart(lobby('c1', app), { table }, null), app).toEqual({ ok: false, reason: 'Ann needs the new app (1.11 or later) for this one' });
-    for (const app of ['1.11', '1.11.2', '2.0']) expect(mayStart(lobby('c1', app), { table }, null), app).toEqual({ ok: true });
-    expect(mayStart(lobby('kb-0'), { table }, null)).toEqual({ ok: true });
+    for (const app of ['1.8', '1.9', '1.9.9', '1.10']) expect(read(mayStart(lobby('c1', app), { table }, null)), app).toEqual({ ok: false, reason: 'Ann needs the new app (1.11 or later) for this one' });
+    for (const app of ['1.11', '1.11.2', '2.0']) expect(read(mayStart(lobby('c1', app), { table }, null)), app).toEqual({ ok: true });
+    expect(read(mayStart(lobby('kb-0'), { table }, null))).toEqual({ ok: true });
   });
   it('is asked about again when the phone comes back with a newer one', () => {
     const l = lobby('c1', '1.3');
     l.join('c1', 'Ann', '1.4');
     l.setReady('c1', true);
-    expect(mayStart(l, { throws: true }, null)).toEqual({ ok: true });
+    expect(read(mayStart(l, { throws: true }, null))).toEqual({ ok: true });
   });
 });
 
-describe('a game of which only the first part is there', () => {
+describe('a game for one player alone', () => {
   it('is always for one player', () => {
     for (const mode of ['solo', 'solo2', 'versus', 'doubles', 'friends', 'calibrate'] as const) expect(modeForGame(mode, true, true, false, false, true), mode).toBe('solo');
   });
   it('says so to the second one', () => {
     const l = new Lobby();
     for (const n of ['Ann', 'Ben']) { l.join(n, n, '1.11'); l.setReady(n, true); }
-    expect(mayStart(l, shellRules, null)).toEqual({ ok: false, reason: 'Last Shell is for one player for now' });
+    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: false, reason: 'Last Shell is for one player for now' });
+    expect(read(mayStart(l, shellRules, null), 'id').reason).toBe('Untuk sekarang, Peluru Terakhir hanya untuk satu pemain');
     l.leave('Ben');
     l.remove('Ben');
-    expect(mayStart(l, shellRules, null)).toEqual({ ok: true });
+    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: true });
+  });
+});
+
+describe('what the lobby says of a sport', () => {
+  const sport = { id: 'x', name: 'Skittles', keys: 'Space', guide: [{ clip: 'grip' as const, text: 'Hold it.' }], special: { title: 'Lane', off: 'Normal', on: 'Mad' }, indonesian: { name: 'Boling' } };
+  it('is in the language of the screen, as far as there are words for it', () => {
+    expect(sayOf(sport, 'en')).toEqual({ name: 'Skittles', keys: 'Space', guide: ['Hold it.'], special: { title: 'Lane', off: 'Normal', on: 'Mad' } });
+    expect(sayOf(sport, 'id')).toEqual({ name: 'Boling', keys: 'Space', guide: ['Hold it.'], special: { title: 'Lane', off: 'Normal', on: 'Mad' } });
+    const all = { name: 'Boling', keys: 'Spasi', guide: ['Pegang.'], special: { title: 'Jalur', off: 'Biasa', on: 'Gila' } };
+    expect(sayOf({ ...sport, indonesian: all }, 'id')).toEqual(all);
   });
 });
 

@@ -22,7 +22,7 @@ fun calibrationActive(ui: UiState, recalibrating: Boolean): Boolean =
     ui is UiState.NeedsCalibration || (recalibrating && ui is UiState.Waiting)
 
 /** The hint under "Reconnecting…" once the laptop looks unreachable; null while still trying normally. */
-fun unreachableHint(u: UiState.Reconnecting): String? =
+fun unreachableHint(u: UiState.Reconnecting): Said? =
     if (!u.unreachable) null
-    else if (u.online) "Can't reach the game. Check this phone's internet, or ask your friend for a new link."
-    else "Can't reach the laptop at ${u.address}. Rescan the code on the laptop, and check this phone is on the same Wi-Fi."
+    else if (u.online) Said("noGame")
+    else Said("noLaptop", mapOf("address" to u.address))

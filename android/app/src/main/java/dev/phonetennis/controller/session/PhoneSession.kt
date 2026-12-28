@@ -133,7 +133,7 @@ class PhoneSession(
         try {
             socket = connector.connect(t.socketUrl, listener)
         } catch (_: IllegalArgumentException) { // an address no one can have
-            fatalLocked("That address doesn't work")
+            fatalLocked("noSuchAddress")
         }
     }
 
@@ -158,9 +158,9 @@ class PhoneSession(
         }
     }
 
-    private fun fatalLocked(text: String) {
+    private fun fatalLocked(key: String) {
         teardownLocked()
-        _ui.value = UiState.Fatal(text)
+        _ui.value = UiState.Fatal(Said(key))
     }
 
     private fun handleLocked(raw: String) {
@@ -178,13 +178,10 @@ class PhoneSession(
                 }
             }
             is ToPhone.Error -> when (m.reason) {
-                "noRoom" -> fatalLocked("Room not found — check the code on the big screen")
-                "full" -> fatalLocked("This game already has 4 players")
-                "hostLeft" -> fatalLocked("Game closed on the big screen")
-                "outdated" -> fatalLocked(
-                    if (m.v != null && m.v < PROTOCOL_VERSION) "Update the laptop game"
-                    else "Update the app — ask the host for the latest APK",
-                )
+                "noRoom" -> fatalLocked("noRoom")
+                "full" -> fatalLocked("full")
+                "hostLeft" -> fatalLocked("hostLeft")
+                "outdated" -> fatalLocked(if (m.v != null && m.v < PROTOCOL_VERSION) "oldGame" else "oldApp")
                 else -> Unit // badMessage and unknown: ignored
             }
             is ToPhone.State -> {

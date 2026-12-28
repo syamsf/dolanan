@@ -1,0 +1,208 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Game } from '../../src/core/game.ts';
+import { mayStart, modeForGame, slotCards, specialNow } from '../../src/core/helpers.ts';
+import { Tongue, type Say, type Words } from '../../src/core/lang.ts';
+import { Lobby, type Mode } from '../../src/core/lobby.ts';
+import { friendView, lobbyView, messageView, resultsView, titleView, type FriendModel, type LobbyModel } from '../../src/core/ui.ts';
+import { WORDS } from '../../src/core/words.ts';
+import { GAME_NAMES, GAMES, shell, tennis } from '../../src/games/index.ts';
+import type { OnlineState } from '../../src/shared/protocol.ts';
+import { Box, page } from '../games/shell/page.ts';
+
+const fetched = vi.fn(() => Promise.resolve({ ok: true }));
+beforeEach(() => {
+  page();
+  vi.stubGlobal('fetch', fetched);
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  fetched.mockClear();
+});
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const box = (n: unknown): Box => n as Box;
+const holes = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+
+it('every sentence is there twice, with the same parts', () => {
+  for (const [key, [en, id]] of Object.entries(WORDS)) {
+    expect(en.length * id.length, key).toBeGreaterThan(0);
+    expect([...new Set(holes(id))], key).toEqual([...new Set(holes(en))]);
+  }
+});
+
+/** What a sport says itself, in English where it has no other words. */
+function own(g: Game): string[] {
+  const { indonesian: i } = g;
+  const special = i.special ?? g.special;
+  return [i.name, g.lengthTitle ?? '', ...g.lengths.map((l) => l.label), ...(special ? [special.title, special.off, special.on] : []), ...(i.guide ?? g.guide?.map((s) => s.text) ?? [])];
+}
+const names = GAMES.map((g) => g.name);
+const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const INDONESIAN = Object.values(WORDS as Words).map(([, id]) => new RegExp(`^${id.split(/\{\w+\}/).map(escaped).join('([^]+)')}$`));
+/** Only names, numbers, addresses and signs. */
+const NO_WORDS = new Set(['Ann', 'Ben', 'Cy', 'ABCD', 'http://10.0.0.2/join?room=ABCD', '\u2014', '\u2212', '+', '\u2026', 'ID', 'EN']);
+
+/** The texts of `root` that are not in Indonesian. An English name of a sport in the middle of a sentence is one too. */
+function foreign(root: Box, sports: readonly Game[]): string[] {
+  const said = new Set([...NO_WORDS, ...GAMES.map((g) => g.indonesian.name), ...sports.flatMap(own)]);
+  return root.texts().filter((t) => !said.has(t) && (!INDONESIAN.some((r) => r.test(t)) || names.some((n) => t.includes(n))));
+}
+
+const handlers = () => ({ onMode: vi.fn(), onDifficulty: vi.fn(), onGame: vi.fn(), onLength: vi.fn(), onSpecial: vi.fn(), onScreenDelay: vi.fn(), onMeasure: vi.fn(), onStart: vi.fn(), onOnline: vi.fn() });
+
+function lobbyOf(...people: string[]): Lobby {
+  const l = new Lobby();
+  for (const n of people) { l.join(n, n, '1.11'); l.setReady(n, true); }
+  return l;
+}
+
+function model(game: Game, lobby: Lobby, more: Partial<LobbyModel> = {}): LobbyModel {
+  lobby.setGame(game.id, game.defaultLength);
+  lobby.setMode(modeForGame(lobby.mode, game.calibration !== undefined, game.soloPair === true, game.each === true, game.two === true, game.alone === true));
+  return {
+    room: 'ABCD', url: 'http://10.0.0.2/join?room=ABCD', qr: 'data:', mode: lobby.mode, difficulty: lobby.difficulty,
+    games: GAMES, gameId: game.id, sport: game, lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
+    ...(game.special && specialNow(lobby, game.special).offered ? { special: { chosen: lobby.special } } : {}),
+    slots: slotCards(lobby, () => 20), bench: lobby.bench().map((p) => p.name), canStart: mayStart(lobby, game, null),
+    calibrate: game.calibration !== undefined, pair: game.soloPair === true, each: game.each === true, two: game.two === true || game.alone === true,
+    ...(game.alone ? { alone: true } : {}), untimed: false, note: null, screenDelay: 40, screenUrl: 'http://10.0.0.2/?room=ABCD', screens: 0, online: { state: 'off' }, ...more,
+  };
+}
+
+const MODES: Mode[] = ['solo', 'solo2', 'versus', 'doubles', 'friends', 'calibrate'];
+const ONLINE: OnlineState[] = [
+  { state: 'off' }, { state: 'starting' }, { state: 'on', url: 'http://10.0.0.2/join?room=ABCD' },
+  ...(['missing', 'failed', 'slow', 'address', 'ended', 'elsewhere', 'dev'] as const).map((why): OnlineState => ({ state: 'off', why })),
+];
+
+describe('the lobby in Indonesian', () => {
+  const shown = (m: LobbyModel): Box => {
+    const ui = lobbyView(handlers(), new Tongue('id'));
+    ui.update(m);
+    return box(ui.root);
+  };
+  it('has no English in it but the sports\u2019 own words, whichever is chosen, however it is played', () => {
+    for (const g of GAMES) {
+      for (const mode of MODES) {
+        for (const people of [[], ['Ann'], ['Ann', 'Ben'], ['Ann', 'Ben', 'Cy']]) {
+          const l = lobbyOf(...people);
+          l.setMode(mode);
+          expect(foreign(shown(model(g, l)), [g]), `${g.id} ${mode} ${people.length}`).toEqual([]);
+        }
+      }
+    }
+  });
+  it('and none for whom the match waits', () => {
+    const states: ((l: Lobby) => void)[] = [
+      (l) => l.setReady('Ann', false), (l) => l.join('Ann', 'Ann', '1.11', 's1'),
+      (l) => { l.join('Ann', 'Ann', '1.11', 's1'); l.setReady('Ann', true); l.setDark('s1', true); },
+      (l) => { l.join('Ann', 'Ann', '1.0'); l.setReady('Ann', true); }, (l) => l.leave('Ann'),
+    ];
+    for (const g of GAMES) for (const [i, set] of states.entries()) {
+      const l = lobbyOf('Ann');
+      set(l);
+      expect(foreign(shown(model(g, l)), [g]), `${g.id} ${i}`).toEqual([]);
+    }
+  });
+  it('nor while a sport loads or cannot be loaded, without a room, with other screens, or for a link', () => {
+    const say = (key: string): Say => ({ key, parts: { game: 'Bowling' } });
+    const more: Partial<LobbyModel>[] = [
+      ...['getting', 'notLoaded', 'retrying'].map((k) => ({ note: say(k) })), { room: null, url: null, qr: null, screenUrl: null }, { screens: 1 }, { screens: 2 }, ...ONLINE.map((online) => ({ online })),
+    ];
+    for (const m of more) expect(foreign(shown(model(tennis, lobbyOf('Ann'), m)), [tennis]), JSON.stringify(m)).toEqual([]);
+  });
+  it('would find some', () => {
+    const ui = lobbyView(handlers(), new Tongue('en'));
+    ui.update(model(shell, lobbyOf('Ann')));
+    expect(foreign(box(ui.root), [shell])).toEqual(expect.arrayContaining(['Scan to join', 'Start match', 'Last Shell', 'Play', 'Three rounds']));
+  });
+});
+
+it('the title, the messages and the button below the results are in Indonesian too', () => {
+  const t = new Tongue('id');
+  expect(foreign(box(titleView(() => {}, t)), []).filter((x) => x !== 'Dolanan')).toEqual([]);
+  expect(foreign(box(messageView(t.say('gone'))), [])).toEqual([]);
+  expect(box(resultsView('Ann', '3 - 1', () => {}, undefined, t).root).button('Main lagi').hidden).toBe(false);
+});
+
+describe('the lobby at another screen', () => {
+  const at = (more: Partial<FriendModel> = {}): FriendModel => ({
+    room: 'ABCD', url: null, qr: 'data:', players: [{ name: 'Ann', slot: 0, here: true }, { name: 'Ben', slot: 2, here: false }], sport: shell, mode: 'solo', screenDelay: 0, lost: false, ...more,
+  });
+  it('is in its own language', () => {
+    for (const g of GAMES) for (const mode of MODES) for (const lost of [true, false]) {
+      const ui = friendView(() => {}, new Tongue('id'));
+      ui.update(at({ sport: g, mode, lost }));
+      const line = `${g.indonesian.name}, ${WORDS[mode][1]}`;
+      expect(foreign(box(ui.root), [g]).filter((x) => x !== line), g.id + mode).toEqual([]);
+      expect(box(ui.root).read('line')).toBe(line);
+    }
+  });
+  it('says nothing of a sport it does not know of yet, and changes its language where it stands', () => {
+    const t = new Tongue('en');
+    const ui = friendView(() => {}, t);
+    ui.update(at({ sport: null, mode: null }));
+    expect(box(ui.root).read('line')).toBe('');
+    ui.update(at());
+    expect(box(ui.root).read('line')).toBe('Last Shell, Solo');
+    box(ui.root).all('lang')[0]!.click();
+    expect([t.lang, box(ui.root).read('line')]).toEqual(['id', 'Peluru Terakhir, Solo']);
+    t.set('en'); // at the table, during the match
+    ui.update(at());
+    expect(foreign(box(ui.root), [shell])).toContain('Scan with your phone');
+  });
+});
+
+describe('the button for the other language', () => {
+  const pressed = (root: Box): string[] => root.all('on').filter((b) => b.tag === 'button').map((b) => b.textContent);
+  it('changes every word at once, keeps all that was chosen, and does nothing else', () => {
+    const t = new Tongue('en');
+    const h = handlers();
+    const l = lobbyOf('Ann');
+    l.difficulty = 'hard';
+    const ui = lobbyView(h, t);
+    const m = { ...model(shell, l), special: { chosen: true }, difficulty: 'hard' as const, screens: 1, online: { state: 'starting' } as const, note: { key: 'getting', parts: { game: 'Bowling' } } };
+    ui.update(m);
+    const root = box(ui.root);
+    expect(pressed(root)).toEqual(['Last Shell', 'Solo', 'Hard', 'Last round only']);
+    fetched.mockClear();
+    root.all('lang')[0]!.click();
+    expect(t.lang).toBe('id');
+    expect(pressed(root)).toEqual(['Peluru Terakhir', 'Solo', 'Sulit', 'Babak terakhir saja']);
+    expect(foreign(root, [shell])).toEqual([]);
+    expect(root.read('reason')).toBe('Menyiapkan Boling\u2026');
+    root.all('lang')[0]!.click();
+    expect(pressed(root)).toEqual(['Last Shell', 'Solo', 'Hard', 'Last round only']);
+    for (const [name, f] of Object.entries(h)) expect(f, name).not.toHaveBeenCalled();
+    expect(fetched).not.toHaveBeenCalled();
+  });
+  it('leaves buttons that work', () => {
+    const h = handlers();
+    const ui = lobbyView(h, new Tongue('en'));
+    ui.update(model(tennis, lobbyOf('Ann')));
+    box(ui.root).all('lang')[0]!.click();
+    box(ui.root).button('Bulu tangkis').click();
+    box(ui.root).button('Mulai main').click();
+    expect([h.onGame.mock.calls, h.onStart.mock.calls.length]).toEqual([[['badminton']], 1]);
+  });
+  it('is on the title as well', () => {
+    const t = new Tongue('en');
+    const start = vi.fn();
+    const root = box(titleView(start, t));
+    root.button('Start');
+    root.all('lang')[0]!.click();
+    root.button('Mulai').click();
+    expect([t.lang, start.mock.calls.length]).toEqual(['id', 1]);
+  });
+});
+
+it('a game for one player alone has levels, but no modes', () => {
+  const ui = lobbyView(handlers(), new Tongue('en'));
+  ui.update(model(shell, lobbyOf('Ann')));
+  const rows = box(ui.root).all('field').filter((f) => !f.hidden && f.children[0]!.textContent !== '').map((f) => f.children[0]!.textContent);
+  expect(rows).toContain('AI');
+  expect(rows).not.toContain('Mode');
+});
+
+it('the names of the sports are known where a sentence has one in it', () => {
+  expect(new Tongue('id').say({ key: 'retrying', parts: { game: 'Tennis' } }, GAME_NAMES)).toBe('Tenis gagal dimuat.\nMencoba lagi\u2026');
+});

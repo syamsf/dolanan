@@ -318,7 +318,7 @@ export interface Game {
   /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `solo`: only for one player; `length`: it always has this one. */
   special?: { title: string; off: string; on: string; solo?: true; length?: number };
   serve: 'toss' | 'swing';
-  /** All it says, in both languages, for GameView.ending. Among them `again` and `toLang`, for the buttons below it. */
+  /** All it says, in both languages, for GameView.ending. Among them `again`, for the button below it. */
   words?: Words;
   createMatch(cfg: GameConfig): GameMatch;
   createScene(): GameScene;
@@ -343,8 +343,8 @@ export interface Game {
   table?: { hand(): { feed(m: Blade, job: string | null): number | null } };
   /** No crowd to be heard. */
   quiet?: true;
-  /** Only its first part is there: for one player, at one level, without an end. */
-  trial?: true;
+  /** For one player only: there is no mode to choose. */
+  alone?: true;
   /** One against one only. */
   two?: true;
   /** Everyone plays for themselves, not in two teams. */
@@ -355,6 +355,8 @@ export interface Game {
   keys?: string;
   /** How to hold the phone, in moving pictures, for the lobby. */
   guide?: readonly GuideStep[];
+  /** The lobby's words about it in Indonesian; what is left out stays English. `guide`: the text of each step. */
+  indonesian: { name: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on: string } };
   /** Guided calibration for this game, if it has one. */
   calibration?: Calibration;
 }

@@ -10,12 +10,15 @@ export class Box {
   readonly style = { setProperty: (k: string, v: string): void => { this.css[k] = v; } };
   children: Box[] = [];
   blurred = 0;
+  alt = '';
+  value = '';
   private own = '';
   private readonly heard: Record<string, ((e: unknown) => void)[]> = {};
   constructor(readonly tag: string) {}
   private get classes(): string[] { return this.className.split(' ').filter(Boolean); }
   readonly classList = {
     toggle: (c: string, on: boolean): void => { this.className = [...this.classes.filter((x) => x !== c), ...(on ? [c] : [])].join(' '); },
+    add: (c: string): void => { this.className = [...new Set([...this.classes, c])].join(' '); },
     contains: (c: string): boolean => this.classes.includes(c),
   };
   get textContent(): string { return this.own + this.children.map((c) => c.textContent).join(''); }
@@ -30,6 +33,15 @@ export class Box {
   click(): void { for (const f of this.heard.click ?? []) f({ preventDefault: () => {} }); }
 
   all(cls: string): Box[] { return [...(this.classList.contains(cls) ? [this] : []), ...this.children.flatMap((c) => c.all(cls))]; }
+  /** Every text in it, also what is hidden or only read aloud. */
+  texts(): string[] { return [this.own, this.alt, this.attributes['aria-label'] ?? '', ...this.children.flatMap((c) => c.texts())].filter((t) => t !== ''); }
+  /** The button that says this. */
+  button(text: string): Box {
+    const found = this.every().find((b) => b.tag === 'button' && b.textContent === text);
+    if (!found) throw new Error(`no button says ${text}`);
+    return found;
+  }
+  private every(): Box[] { return [this, ...this.children.flatMap((c) => c.every())]; }
   /** What can be read in the one with this class; null when it is hidden. */
   read(cls: string): string | null {
     const path = this.to(cls);

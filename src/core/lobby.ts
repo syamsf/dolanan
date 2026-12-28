@@ -1,4 +1,6 @@
+import type { Say } from './lang.ts';
 import type { Difficulty } from './types.ts';
+import { say } from './words.ts';
 
 /** solo/versus map to GameConfig mode 'singles'; solo2 is one phone playing both of team 0 in a doubles match; friends is two to four people, each for themselves; calibrate runs a calibration session for the phone in slot 0, not a match. */
 export type Mode = 'solo' | 'solo2' | 'versus' | 'doubles' | 'friends' | 'calibrate';
@@ -135,26 +137,26 @@ export class Lobby {
     return this.roster.filter((p) => p.slot < 0);
   }
 
-  canStart(): { ok: boolean; reason?: string } {
+  canStart(): { ok: boolean; reason?: Say } {
     const connected = this.roster.filter((p) => p.connected);
-    if (connected.length === 0) return { ok: false, reason: 'Scan the QR code to join' };
+    if (connected.length === 0) return { ok: false, reason: say('noOne') };
     if (this.mode === 'solo' || this.mode === 'solo2') {
       const ok = connected.length === 1 && connected[0].slot === 0;
-      if (!ok) return { ok, reason: 'Solo is for one player — pick Versus or Doubles' };
+      if (!ok) return { ok, reason: say('soloEither') };
     } else if (this.mode === 'versus') {
       const ok = [0, 2].every((s) => this.holder(s)?.connected);
-      if (!ok) return { ok, reason: 'Versus needs two phones' };
+      if (!ok) return { ok, reason: say('versusTwo') };
     } else if (this.mode === 'friends') {
-      if (connected.filter((p) => p.slot >= 0).length < 2) return { ok: false, reason: 'Friends needs two to four phones' };
+      if (connected.filter((p) => p.slot >= 0).length < 2) return { ok: false, reason: say('friendsTwo') };
     } else if (this.mode === 'calibrate') {
       // Only the phone in slot 0 calibrates; anyone else may wait on the bench.
-      if (!this.holder(0)?.connected) return { ok: false, reason: 'Calibrate uses the phone in P1' };
-      if (this.holder(0)?.screen !== undefined) return { ok: false, reason: 'Calibrate is for a player at this screen' };
+      if (!this.holder(0)?.connected) return { ok: false, reason: say('calibrateP1') };
+      if (this.holder(0)?.screen !== undefined) return { ok: false, reason: say('calibrateHere') };
     }
     const waiting = connected.find((p) => p.slot >= 0 && !p.ready);
-    if (waiting) return { ok: false, reason: `Waiting for ${waiting.name} to finish setup` };
+    if (waiting) return { ok: false, reason: say('notReady', { name: waiting.name }) };
     const unseeing = connected.find((p) => p.slot >= 0 && p.dark);
-    if (unseeing) return { ok: false, reason: `${unseeing.name}\u2019s screen is gone: open it again, or let ${unseeing.name} scan the code here` };
+    if (unseeing) return { ok: false, reason: say('screenGoneOf', { name: unseeing.name }) };
     return { ok: true };
   }
 }

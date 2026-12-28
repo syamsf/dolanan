@@ -254,25 +254,25 @@ class PhoneSessionTest {
         c.sockets[0].listener.onOpen()
         c.sockets[0].listener.onMessage("""{"type":"error","reason":"full"}""")
         c.sockets[0].listener.onClosed()
-        assertEquals(UiState.Fatal("This game already has 4 players"), s.ui.value)
+        assertEquals(UiState.Fatal(Said("full")), s.ui.value)
         advanceTimeBy(60_000); runCurrent()
         assertEquals(1, c.sockets.size)
     }
 
     @Test fun otherFatalTexts() = runTest {
         val cases = mapOf(
-            """{"type":"error","reason":"noRoom"}""" to "Room not found — check the code on the big screen",
-            """{"type":"error","reason":"hostLeft"}""" to "Game closed on the big screen",
-            """{"type":"error","reason":"outdated","v":4}""" to "Update the app — ask the host for the latest APK",
-            """{"type":"error","reason":"outdated","v":1}""" to "Update the laptop game",
-            """{"type":"error","reason":"outdated"}""" to "Update the app — ask the host for the latest APK",
+            """{"type":"error","reason":"noRoom"}""" to "noRoom",
+            """{"type":"error","reason":"hostLeft"}""" to "hostLeft",
+            """{"type":"error","reason":"outdated","v":4}""" to "oldApp",
+            """{"type":"error","reason":"outdated","v":1}""" to "oldGame",
+            """{"type":"error","reason":"outdated"}""" to "oldApp",
         )
         for ((json, text) in cases) {
             val (s, c) = make()
             s.join(target, "Ann", "cid-1", cal)
             c.sockets[0].listener.onOpen()
             c.sockets[0].listener.onMessage(json)
-            assertEquals(json, UiState.Fatal(text), s.ui.value)
+            assertEquals(json, UiState.Fatal(Said(text)), s.ui.value)
         }
     }
 
@@ -282,7 +282,7 @@ class PhoneSessionTest {
         s.join(target, "Ann", "cid-1", cal)
         c.sockets[0].listener.onOpen()
         c.sockets[0].listener.onMessage("""{"type":"error","reason":"outdated","v":1}""")
-        assertEquals(UiState.Fatal("Update the laptop game"), s.ui.value)
+        assertEquals(UiState.Fatal(Said("oldGame")), s.ui.value)
     }
 
     @Test fun badMessageIgnored() = runTest {

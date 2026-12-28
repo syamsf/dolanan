@@ -116,6 +116,7 @@ export function behind(m: Match): GameMatch {
 export const tennisRules: GameRules = {
   id: 'tennis',
   name: 'Tennis',
+  indonesian: { name: 'Tenis' },
   lengths: [{ value: 1, label: '1 game' }, { value: 2, label: '3 games' }, { value: 3, label: '5 games' }],
   defaultLength: 2,
   lengthTitle: 'Games',

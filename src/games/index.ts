@@ -1,4 +1,5 @@
 import type { Game } from '../core/game.ts';
+import { namesOf } from '../core/helpers.ts';
 import { archery } from './archery/index.ts';
 import { badminton } from './badminton/index.ts';
 import { bowling } from './bowling/index.ts';
@@ -8,3 +9,5 @@ import { tennis } from './tennis/index.ts';
 
 export { archery, badminton, bowling, shell, sword, tennis };
 export const GAMES: readonly Game[] = [tennis, badminton, bowling, archery, sword, shell];
+/** What each is called, for sentences with a `game` in them. */
+export const GAME_NAMES = namesOf(GAMES);

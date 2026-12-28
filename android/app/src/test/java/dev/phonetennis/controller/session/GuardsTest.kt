@@ -37,9 +37,7 @@ class GuardsTest {
 
     @Test fun unreachableHintNamesTheAddressOnlyOnceUnreachable() {
         assertEquals(null, unreachableHint(UiState.Reconnecting("10.0.0.7:5199", unreachable = false)))
-        val hint = unreachableHint(UiState.Reconnecting("10.0.0.7:5199", unreachable = true))!!
-        assertTrue(hint.startsWith("Can't reach the laptop at 10.0.0.7:5199."))
-        assertTrue(hint.contains("Rescan the code"))
-        assertTrue(unreachableHint(UiState.Reconnecting("a.trycloudflare.com:443", unreachable = true, online = true))!!.contains("new link"))
+        assertEquals(Said("noLaptop", mapOf("address" to "10.0.0.7:5199")), unreachableHint(UiState.Reconnecting("10.0.0.7:5199", unreachable = true)))
+        assertEquals(Said("noGame"), unreachableHint(UiState.Reconnecting("a.trycloudflare.com:443", unreachable = true, online = true)))
     }
 }
