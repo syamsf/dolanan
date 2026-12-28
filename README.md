@@ -36,9 +36,8 @@ Press Start on the title screen to reach the lobby:
 - **Game.** Tennis, Badminton, Bowling, Archery, Sword duel or Last Shell. The court behind the lobby changes with your pick.
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
-  Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling and archery have
-  Solo and Friends: two to four people, everyone for themselves. The sword duel and Last Shell have
-  Solo and Versus.
+  Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling, archery and Last Shell have
+  Solo and Friends: two to four people, everyone for themselves. The sword duel has Solo and Versus.
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
@@ -293,7 +292,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 
 ### Last Shell
 
-You need app 1.11 or later, 1.16 for the Challenge, and 1.17 for two players. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
+You need app 1.11 or later, 1.16 for the Challenge, 1.17 for two players, and 1.18 for three or four. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
   knows the order. Remember what has been shot; on Easy the screen counts what is left.
@@ -329,19 +328,33 @@ You need app 1.11 or later, 1.16 for the Challenge, and 1.17 for two players. Yo
 - **English or Indonesian:** the switch is on the big screen, and the phone has one of its own.
 - **If your phone drops out** the game waits 10 seconds, then the computer plays for you until the phone is back.
 
-#### Against a friend
+#### With friends
 
-Choose **Versus** in the lobby: two people sit at the ends of the table, and Dalang between them. He does not play, he only loads the gun.
+Choose **Friends** in the lobby: two to four people, everyone for themselves. Dalang sits among you, does not play, and only loads the gun.
 
-- **First to two rounds wins.** Rounds one and two are as above; at one each the third decides, with the dark.
+With **two**:
+
+- **First to two rounds wins.** You sit at the ends of the table. Rounds one and two are as above; at one each the third decides, with the dark.
 - **Who begins** the first round is drawn by lot, and after that whoever lost the last one. An empty gun does not give the turn back: it goes on with
   whoever is next.
+
+With **three or four**:
+
+- **Three rounds, and the most rounds won wins.** If two or three of you are level, they play one more, and the others watch.
+- **A larger table.** From left to right you sit in the order in which you joined, with Dalang in the middle. The turns go round the same way; the arrow at the top shows it.
+- **Whom?** Your phone has a trigger for each of the others, and one for yourself. Handcuffs ask whom they are for, and the sticky glove takes from anyone.
+- **The bell,** from round three on, turns the order of turns round. Swing the phone to the left and right, twice.
+- **Whoever is out** watches until the next round. Their things stay where they are, and nobody can take them. Whoever was out first begins the next round.
+- **At most 12 things** fit before each. A match takes about a quarter of an hour with three, and longer with four.
+
+Always:
+
 - **No points.** The screen shows the rounds each has won.
 - **What you have seen is on your phone only.** The screen says that you looked, never what it was, so you can bluff. A player without a phone has nothing
   but the screen to look at, so there everybody sees it.
-- **At one screen** you see the whole table from the side. **On two screens** (see "A second screen" and "Playing online") each sees it from their own seat.
+- **At one screen** you all see the whole table. **On two screens** (see "A second screen" and "Playing online") each sees it from their own seat.
 - **Two at one keyboard:** the left one has A and D, W, Space and Q, the right one the arrows, Enter and Backspace.
-- **If a phone drops out,** the game waits 10 seconds, then the computer plays for them until they are back. If both are gone, it stands still.
+- **If a phone drops out,** the game waits 10 seconds, then the computer plays for them until they are back. If all are gone, it stands still.
 
 #### The Challenge
 
