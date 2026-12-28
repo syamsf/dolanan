@@ -181,18 +181,20 @@ describe('against Dalang afterwards', () => {
   });
 });
 
-it('no more than 450 things are drawn, with 12 before each of four', () => {
+it('no more than 450 calls for a picture, shadows and all, with 12 before each of four', () => {
   const [scene, m] = [from(TV), table(4, { round: 3, things: [slots(4).map(() => many(12))] })];
   film(scene, m, free);
-  const by = new Map<string, number>();
-  let n = 0;
-  const count = (o: Object3D, name: string): void => {
-    if (!o.visible) return;
-    const own = o.name || name;
-    if (o instanceof Mesh || 'isSprite' in o) { const c = o instanceof Mesh && Array.isArray(o.material) ? o.material.length : 1; n += c; by.set(own.replace(/\d+/g, '#'), (by.get(own.replace(/\d+/g, '#')) ?? 0) + c); }
-    for (const x of o.children) count(x, own);
-  };
-  count(scene.root, 'room');
-  console.log('drawn for four', n, JSON.stringify([...by].sort((a, b) => b[1] - a[1])));
-  expect(n).toBeLessThan(450);
+  let [seen, shadows] = [0, 0];
+  scene.root.traverseVisible((o) => {
+    if (!(o instanceof Mesh) && !('isSprite' in o)) return;
+    const parts = o instanceof Mesh && Array.isArray(o.material) ? o.material.length : 1;
+    seen += parts;
+    if (o.castShadow) shadows += parts;
+  });
+  console.log('for four', seen, shadows);
+  expect(seen + shadows).toBeLessThanOrEqual(430); // and some for smoke, sparks and what a hand brings along
+  // What stands inside the clay throws no shadow of its own.
+  const inside: boolean[] = [];
+  scene.root.getObjectByName('lamp 0 0')!.children.slice(1).forEach((o) => o.traverse((x) => { if (x instanceof Mesh) inside.push(x.castShadow); }));
+  expect(inside.some((x) => x)).toBe(false);
 });

@@ -86,9 +86,11 @@ export const flame = copies(() => {
   o.name = 'flame';
   return o;
 });
+/** The wick throws no shadow: it stands inside the clay, and there are up to sixteen of them. */
+const dark = (o: Mesh): Mesh => { o.castShadow = false; return o; };
 const bowl = copies(() => group(
   solid(lathe([[0, 0], [0.027, 0], [0.024, 0.006], [0.013, 0.013], [0.013, 0.022], [0.031, 0.036], [0.034, 0.047], [0.03, 0.049], [0.024, 0.041], [0, 0.04]], 26), paint('#5a3440', 0.85)),
-  solid(new CylinderGeometry(0.0022, 0.0028, 0.018, 7), paint('#0e0a12', 1), [0, 0.048, 0]),
+  dark(solid(new CylinderGeometry(0.0022, 0.0028, 0.018, 7), paint('#0e0a12', 1), [0, 0.048, 0])),
 ));
 const CLAY = { lit: ['#a85a34', '#5a1e04'], out: ['#3d3547', '#000000'] } as const;
 /** A clay lamp: one that burns and one that is out must not look alike. `t`: a time that goes on, for the flame. */
