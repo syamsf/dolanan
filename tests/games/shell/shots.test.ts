@@ -54,7 +54,7 @@ describe('six kinds of shells', () => {
     expect([...seen]).toEqual([color(shell('dark').children[0]!)]);
   });
   it.each<[Look[]]>([[['live', 'blank', 'live']], [['live', 'blank', 'salt']], [['live', 'live', 'live', 'live', 'blank', 'blank', 'blank', 'blank', 'echo']]])('each is seen going in, once, with a click while the gun is still in his hand: %j', (load) => {
-    for (const run of [{}, { round: 3, mask: 'fog' }] as const) {
+    for (const run of [{}, { round: 3, masks: ['fog'] }] as const) {
       const [scene, m] = [new ShellScene(), set({ load: [load], run })];
       let [seen, was, shut] = [0, false, Infinity];
       const clicks: number[] = [];

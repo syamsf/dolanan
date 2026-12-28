@@ -165,7 +165,7 @@ describe('a question', () => {
     expect(see(m).move).toMatchObject({ job: 'spare', says: L });
   });
   it('in Haste the clock goes on, and at nothing the thing is back and the gun goes off', () => {
-    const m = mine(['spare', 'tea'], [], [B, L, B], { run: { round: 3, mask: 'haste' } });
+    const m = mine(['spare', 'tea'], [], [B, L, B], { run: { round: 3, masks: ['haste'] } });
     pick(m, 'spare');
     run(m, 19);
     expect(see(m).asking).not.toBeNull();

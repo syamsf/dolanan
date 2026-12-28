@@ -246,7 +246,7 @@ export class ShellScene implements OwnScene {
     this.room.lit = this.burning;
     this.room.dark = [v.seats[0]!.dark, v.seats[1]!.dark];
     this.room.update(dt, calm);
-    this.stall.update(v.stall && { goods: v.stall.goods, focus: v.focus, mask: v.mask?.id ?? null }, dt, calm, tongue().lang, this.stall.lit > 0 || v.stall ? this.room.flash : undefined);
+    this.stall.update(v.stall && { goods: v.stall.goods, focus: v.focus, mask: v.masks?.ids[0] ?? null }, dt, calm, tongue().lang, this.stall.lit > 0 || v.stall ? this.room.flash : undefined);
     this.heard.push(...this.stall.noises().map(clack));
     const there = v.phase.name !== 'stall' || v.phase.t < THERE;
     for (const o of [me.root, him.root, this.gun.root, this.room.stand, this.loose.root, this.loading.root, this.table]) o.visible = there;
@@ -271,7 +271,8 @@ export class ShellScene implements OwnScene {
   }
 
   /** The mask of the night is on the cloth until he puts it on. */
-  private masks({ mask: m, phase }: ShellView, calm: boolean): void {
+  private masks({ masks: all, phase }: ShellView, calm: boolean): void {
+    const m = all?.ids[0] ? { id: all.ids[0], on: all.on } : null;
     const { face } = this;
     const id = m?.on ? m.id : null;
     if (id !== (face.userData.id ?? null)) {

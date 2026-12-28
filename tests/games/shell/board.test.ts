@@ -451,7 +451,7 @@ describe('a run', () => {
   const toStall = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick(o); shoot(m); until(m, phase('stall')); run(m, 0.7); return m; };
 
   it.each([['en', 'Night 2, round 3', 'Wind', 'No lamp can be lit again.'], ['id', 'Malam 2, babak 3', 'Angin', 'Lampu tidak bisa dinyalakan lagi.']] as const)('says which night it is, and the rule of the mask for as long as it holds, in %s', (lang, where, name, rule) => {
-    const [b, m] = [start(lang), night({ run: { night: 2, round: 3, mask: 'wind', pot: 1250 } })];
+    const [b, m] = [start(lang), night({ run: { night: 2, round: 3, masks: ['wind'], pot: 1250 } })];
     b.show(see(m));
     expect(b.read('round')).toBe(where);
     until(m, phase('mask'));
@@ -465,7 +465,7 @@ describe('a run', () => {
     expect(b.read('round')).toBe(lang === 'en' ? 'Round 1' : 'Babak 1');
   });
   it('tells of the mask to come at the start of the night and at the stall, and not in between', () => {
-    const [b, m] = [start(), toStall({ run: { mask: 'fog' } })];
+    const [b, m] = [start(), toStall({ run: { masks: ['fog'] } })];
     b.show(see(m));
     expect(b.read('mask')).toBe(`In round 3: Fog${WORDS.fog_[0]}`);
     choose(m, 'leave');
@@ -474,7 +474,7 @@ describe('a run', () => {
     expect(b.read('mask')).toBeNull();
   });
   it('shows the clock of haste, and that it gets late', () => {
-    const [b, m] = [start(), night({ run: { round: 3, mask: 'haste' }, lamps: 3, load: [['blank', 'live', 'blank']], things: [[[], []]] })];
+    const [b, m] = [start(), night({ run: { round: 3, masks: ['haste'] }, lamps: 3, load: [['blank', 'live', 'blank']], things: [[[], []]] })];
     until(m, phase('fill'));
     b.show(see(m));
     expect(b.read('clock')).toBeNull();
@@ -488,7 +488,7 @@ describe('a run', () => {
     expect(b.root.all('shell-clock')[0]!.classList.contains('late')).toBe(true);
   });
   it('has grey shells in fog, and says only how many', () => {
-    const [b, m] = [start(), night({ run: { round: 3, mask: 'fog' } })];
+    const [b, m] = [start(), night({ run: { round: 3, masks: ['fog'] } })];
     until(m, phase('drop'));
     b.show(see(m));
     const kinds = b.root.all('shell-shapes')[0]!.children.map((x) => x.className);
@@ -547,7 +547,7 @@ describe('a run', () => {
     expect(b.read('own')).toBeNull();
   });
   it('asks after a night: home with so many points, or on', () => {
-    const m = quick({ run: { round: 3, mask: 'thunder', pot: 1000 } });
+    const m = quick({ run: { round: 3, masks: ['thunder'], pot: 1000 } });
     shoot(m);
     until(m, phase('ask'));
     run(m, 0.7);
@@ -713,7 +713,7 @@ describe('gold, own shells, dares and the bargain', () => {
       b.show(see(m));
       expect([row(b), b.read('told')]).toEqual([['live', 'gold', 'blank', 'blank', 'salt'], '2 live (1 gold), 2 blank + Salt shell']);
     }
-    const [b, m] = [start('id'), own({ run: { round: 3, mask: 'fog' } })];
+    const [b, m] = [start('id'), own({ run: { round: 3, masks: ['fog'] } })];
     until(m, turnOf(0));
     b.show(see(m));
     expect(row(b)).toEqual(['hidden', 'hidden', 'hidden', 'hidden', 'salt']);

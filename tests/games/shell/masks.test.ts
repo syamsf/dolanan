@@ -41,7 +41,7 @@ describe('a mask', () => {
     expect(seen).toBeGreaterThan(300);
   });
   it('leaves his eyes and his mouth to be seen, from the seat and from near by', () => {
-    const [scene, m] = [new ShellScene(), night({ seed: 5, lamps: 2, load: [['live', 'blank', 'live']], things: [[[], []]], run: { round: 3, mask: 'fog' } })];
+    const [scene, m] = [new ShellScene(), night({ seed: 5, lamps: 2, load: [['live', 'blank', 'live']], things: [[[], []]], run: { round: 3, masks: ['fog'] } })];
     let looked = 0;
     const look = (pos: { x: number; y: number; z: number }, when: string): void => {
       scene.root.updateMatrixWorld(true);
@@ -68,7 +68,7 @@ describe('a mask', () => {
 
 describe('the mask of the night', () => {
   it('is on the cloth from the start of the night, and on him only in the third round', () => {
-    const [scene, m] = [new ShellScene(), night({ seed: 5, lamps: 1, load: [['live', 'live']], things: [[[], []]], run: { mask: 'wind' } })];
+    const [scene, m] = [new ShellScene(), night({ seed: 5, lamps: 1, load: [['live', 'live']], things: [[[], []]], run: { masks: ['wind'] } })];
     const on = new Map<string, Set<string>>();
     let t = 0;
     for (let i = 0; i < 60 * 240 && see(m).phase.name !== 'ask'; i++) {
@@ -83,13 +83,13 @@ describe('the mask of the night', () => {
     }
     expect([...on].map(([round, where]) => [round, [...where]])).toEqual([['1', ['cloth']], ['2', ['cloth']], ['3', expect.arrayContaining(['him'])]]);
     film(scene, m, wait(0.7));
-    const next = see(m).mask!.id;
+    const next = see(m).masks!.ids[0]!;
     choose(m, 'on');
     film(scene, m, phase('stall'));
     film(scene, m, wait(1));
     expect(names(scene.face)).toEqual([]);
-    expect(names(scene.stall.root)).toEqual([`mask ${see(m).mask!.id}`]);
-    expect(see(m).mask!.id).not.toBe(next);
+    expect(names(scene.stall.root)).toEqual([`mask ${see(m).masks!.ids[0]!}`]);
+    expect(see(m).masks!.ids[0]!).not.toBe(next);
   });
   it('is not there in the normal match', () => {
     const [scene, m] = [new ShellScene(), night({ seed: 5 })];
@@ -98,7 +98,7 @@ describe('the mask of the night', () => {
     let z = 0;
     scene.root.traverseVisible((o) => { if (o.name.startsWith('mask ')) ({ z } = place(o)); });
     expect(z, 'on the cloth').toBeLessThan(-2);
-    scene.update({ ...see(m), t: 0, night: null, mask: null }, 1 / 60);
+    scene.update({ ...see(m), t: 0, night: null, masks: null }, 1 / 60);
     expect(names(scene.root)).toEqual([]);
   });
 });

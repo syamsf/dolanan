@@ -298,8 +298,8 @@ describe('whose turn it is', () => {
 });
 
 /** A round as in the challenge. */
-const run = (o: Partial<RoundRules> = {}): RoundRules => ({ lamps: 3, given: 3, kinds: ITEMS, loads: [], dark: false, mask: null, keep: true, gold: false, ...o });
-const masked = (mask: MaskId): RoundRules => run({ mask });
+const run = (o: Partial<RoundRules> = {}): RoundRules => ({ lamps: 3, given: 3, kinds: ITEMS, loads: [], dark: false, masks: [], wants: null, keep: true, gold: false, ...o });
+const masked = (mask: MaskId): RoundRules => run({ masks: [mask] });
 
 describe('a round of a run', () => {
   it('keeps what lies there, and nothing else', () => {
@@ -365,7 +365,7 @@ describe('the masks', () => {
     expect(all(0)).toEqual([null]);
   });
   it('first word: he begins', () => {
-    expect([null, ...MASKS].filter((mask) => beginner(newTable([0, 2], run({ mask }))) !== 0)).toEqual(['word']);
+    expect([null, ...MASKS].filter((mask) => beginner(newTable([0, 2], run({ masks: mask ? [mask] : [] }))) !== 0)).toEqual(['word']);
   });
   it('long fingers: one of the first one\u2019s things is his, or gone when he has no room', () => {
     const t = table({ rules: masked('fingers'), mine: ['tea', 'saw'], his: ['coin'] });

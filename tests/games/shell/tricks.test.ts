@@ -8,7 +8,7 @@ import { burst, COPIES, copies, leeches, readsChalk, throwsBack } from '../../..
 const [L, B]: ShellKind[] = ['live', 'blank'] as const as never;
 let ids = 1000;
 const NONE = new Set<number>();
-const RULES: RoundRules = { lamps: 4, given: 3, kinds: ITEMS, loads: [], dark: false, mask: null, keep: true, gold: false };
+const RULES: RoundRules = { lamps: 4, given: 3, kinds: ITEMS, loads: [], dark: false, masks: [], wants: null, keep: true, gold: false };
 const shells = (...kinds: ShellKind[]): Shell[] => kinds.map((kind) => ({ id: ++ids, kind, turned: false, spare: null, sort: null }));
 function table(o: { mine?: ItemKind[]; his?: ItemKind[]; me?: Partial<Seat>; him?: Partial<Seat>; shells?: Shell[]; rules?: Partial<RoundRules>; last?: Table['last'] } = {}): Table {
   const t = newTable([0, 2], { ...RULES, ...o.rules });
@@ -22,7 +22,7 @@ function table(o: { mine?: ItemKind[]; his?: ItemKind[]; me?: Partial<Seat>; him
 
 describe('the firecracker', () => {
   it('blows up what the other one picks up, once, and that was their thing', () => {
-    const t = table({ mine: ['saw', 'tea'], him: { trap: 'cracker' }, rules: { mask: 'quiet' } });
+    const t = table({ mine: ['saw', 'tea'], him: { trap: 'cracker' }, rules: { masks: ['quiet'] } });
     const [saw, tea] = t.seats[0]!.items;
     expect(burst(t, 0, saw!.id)).toBe(saw);
     expect([t.seats[0]!.items, t.seats[1]!.trap, t.sawn, t.last]).toEqual([[tea], null, false, null]);
@@ -86,7 +86,7 @@ describe('the leech', () => {
     expect([lit({}), lit({ shell: { sort: 'salt' } }), lit({ shell: { sort: 'gold' }, echo: true }), lit({ lamps: 1 })]).toEqual([[1, 3], [1, 3], [1, 3], [1, 2]]);
   });
   it('nor in the wind', () => {
-    const t = table({ shells: shells(L!), me: { lamps: 2 }, rules: { mask: 'wind' } });
+    const t = table({ shells: shells(L!), me: { lamps: 2 }, rules: { masks: ['wind'] } });
     expect([leeches(t, shoot(t, 0, 2, createRng(1)), 0, 2), t.seats[0]!.lamps]).toEqual([0, 2]);
   });
   it('not with all of them lit, nor for a blank, nor for a shot at oneself', () => {
@@ -135,7 +135,7 @@ describe('the doll', () => {
     expect(after(kind, { me: { blind: true } }).does).toMatchObject({ kind });
   });
   it('is not kept from it by the mask of one thing a turn', () => {
-    const { does } = after('chili', { rules: { mask: 'quiet' } });
+    const { does } = after('chili', { rules: { masks: ['quiet'] } });
     expect(does).toMatchObject({ kind: 'chili' });
   });
   it('a bag at a full side: what does not fit does not come', () => {
@@ -177,7 +177,7 @@ it('always adds up, whatever is done with all 21', () => {
   for (let seed = 0; seed < 3000; seed++) {
     const rng = createRng(seed);
     const pick = <T>(of: readonly T[]): T => of[Math.floor(rng() * of.length)]!;
-    const t = newTable([0, 2], { ...RULES, lamps: 2 + (seed % 3), mask: pick([null, ...MASKS]), dark: NORMAL[2].dark });
+    const t = newTable([0, 2], { ...RULES, lamps: 2 + (seed % 3), masks: pick([[], ...MASKS.map((m) => [m])]), dark: NORMAL[2].dark });
     let [up, acts, spares] = [0, 0, 0];
     const out = (fired: boolean): void => { const x = eject(t, fired); if (readsChalk(t, x, rng)) did.add('chalk'); };
     while (t.seats.every(alive)) {

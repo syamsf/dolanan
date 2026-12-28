@@ -27,14 +27,14 @@ const uses = (m: ShellMatch, kind: ItemKind): void => {
 };
 const SETTLED = 0.7;
 const toStall = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick(o); shoot(m, phase('stall')); run(m, SETTLED); return m; };
-const toAsk = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick({ run: { round: 3, mask: 'thunder' }, ...o }); shoot(m, phase('ask')); run(m, SETTLED); return m; };
+const toAsk = (o: Parameters<typeof night>[0] = {}): ShellMatch => { const m = quick({ run: { round: 3, masks: ['thunder'] }, ...o }); shoot(m, phase('ask')); run(m, SETTLED); return m; };
 const overs = (all: readonly GameEvent[]): GameEvent[] => all.filter((e) => e.type === 'match');
 
 describe('a night', () => {
   it('begins with its mask named, and nothing in the pot', () => {
-    const m = night({ run: { mask: 'fog' } });
-    expect(see(m)).toMatchObject({ night: 1, round: 1, points: 0, charms: [], mask: { id: 'fog', on: false }, call: { key: 'nightCall', parts: { n: 1, r: 1 } }, say: { key: 'maskTonight', parts: { m: 'fog' } }, clock: null, stall: null, ask: null });
-    expect(see(whole())).toMatchObject({ night: null, mask: null });
+    const m = night({ run: { masks: ['fog'] } });
+    expect(see(m)).toMatchObject({ night: 1, round: 1, points: 0, charms: [], masks: { ids: ['fog'], on: false }, call: { key: 'nightCall', parts: { n: 1, r: 1 } }, say: { key: 'maskTonight', parts: { m: 'fog' } }, clock: null, stall: null, ask: null });
+    expect(see(whole())).toMatchObject({ night: null, masks: null });
   });
   it('counts a shot that goes well, and no other', () => {
     const m = night({ lamps: 3, load: [[L, B, B, L]], things: NOTHING });
@@ -54,19 +54,19 @@ describe('a night', () => {
     expect(phone(m)).toMatchObject({ do: 'stall', stall: { points: 400, own: [], fresh: 50 }, aims: [] });
   });
   it('puts the mask on for its last round, and takes it off', () => {
-    const m = quick({ run: { round: 3, mask: 'quiet' } });
-    expect(see(m).mask).toEqual({ id: 'quiet', on: false });
+    const m = quick({ run: { round: 3, masks: ['quiet'] } });
+    expect(see(m).masks).toEqual({ ids: ['quiet'], on: false });
     until(m, phase('mask'));
-    expect(see(m)).toMatchObject({ mask: { id: 'quiet', on: true }, say: { key: 'putOn' }, call: { key: 'quiet' } });
+    expect(see(m)).toMatchObject({ masks: { ids: ['quiet'], on: true }, say: { key: 'putOn' }, call: { key: 'quiet' } });
     shoot(m, phase('ask'));
-    expect(see(m).mask).toEqual({ id: 'quiet', on: false });
+    expect(see(m).masks).toEqual({ ids: ['quiet'], on: false });
     const first = quick();
     let seen = false;
     until(first, turnOf(0), 60, () => { seen ||= phase('mask')(see(first)); });
     expect(seen).toBe(false);
   });
   it('that is won: home, or on', () => {
-    const m = toAsk({ run: { round: 3, mask: 'thunder', pot: 1000 } });
+    const m = toAsk({ run: { round: 3, masks: ['thunder'], pot: 1000 } });
     expect(see(m)).toMatchObject({ points: 1400, ask: { night: 1, points: 1400 } });
     expect(phone(m)).toMatchObject({ do: 'ask', ask: { night: 1, points: 1400 } });
     choose(m, 'home');
@@ -85,7 +85,7 @@ describe('a night', () => {
     choose(m, 'leave');
     until(m, phase('round'));
     expect(see(m)).toMatchObject({ night: 2, round: 1, call: { key: 'nightCall', parts: { n: 2, r: 1 } } });
-    const second = toAsk({ run: { night: 2, round: 3, mask: 'wind', pot: 1000 } });
+    const second = toAsk({ run: { night: 2, round: 3, masks: ['wind'], pot: 1000 } });
     expect(see(second).points).toBe((1000 + 100 + 300) * 2);
   });
   it('that is lost takes everything', () => {
@@ -196,10 +196,10 @@ describe('the stall', () => {
 });
 
 describe('the masks', () => {
-  const boss = (mask: (typeof MASKS)[number], o: Parameters<typeof night>[0] = {}): ShellMatch => night({ things: NOTHING, lamps: 4, ...o, run: { round: 3, mask, ...o.run } });
+  const boss = (mask: (typeof MASKS)[number], o: Parameters<typeof night>[0] = {}): ShellMatch => night({ things: NOTHING, lamps: 4, ...o, run: { round: 3, masks: [mask], ...o.run } });
   it.each(MASKS)('%s: a whole round is played, with words for everything', (mask) => {
     for (const seed of [1, 2, 3]) {
-      const m = night({ seed, run: { round: 3, mask } });
+      const m = night({ seed, run: { round: 3, masks: [mask] } });
       const act = player(m, 0.5, 30);
       let heard: GameEvent[] = [];
       for (let i = 0; i < 30 * 900 && !['ask', 'over'].includes(see(m).phase.name); i++) {
@@ -350,7 +350,7 @@ describe('charms that change the rules', () => {
     expect(see(m).seats[0]!.lamps).toBe(1);
     expect(fx(all, 'lamp')).toEqual([]);
   });
-  it.each([['a sawn shot', { things: [[['saw'], []]] as [ItemKind[], ItemKind[]][] }, 'uses the saw'], ['thunder', { run: { round: 3, mask: 'thunder' } }, '']] as const)('the umbrella keeps the last lamp lit even before %s, that takes two', (_, o, saw) => {
+  it.each([['a sawn shot', { things: [[['saw'], []]] as [ItemKind[], ItemKind[]][] }, 'uses the saw'], ['thunder', { run: { round: 3, masks: ['thunder'] } }, '']] as const)('the umbrella keeps the last lamp lit even before %s, that takes two', (_, o, saw) => {
     const m = night({ lamps: 1, load: [[L, B, L]], things: NOTHING, ...o, run: { pot: 5000, charms: hung('payung'), ...('run' in o ? o.run : {}) } } as Parameters<typeof night>[0]);
     if (saw) {
       until(m, turnOf(0));
@@ -363,7 +363,7 @@ describe('charms that change the rules', () => {
     expect(see(m).seats[0]!.lamps).toBe(1);
   });
   it('the umbrella says so when one of two lamps goes out all the same', () => {
-    const m = night({ lamps: 3, load: [[L, B, L]], things: NOTHING, run: { round: 3, mask: 'thunder', charms: hung('payung') } });
+    const m = night({ lamps: 3, load: [[L, B, L]], things: NOTHING, run: { round: 3, masks: ['thunder'], charms: hung('payung') } });
     shoot(m, (v) => v.phase.name === 'shot' && v.phase.t > 0.5, 'at:0');
     expect(see(m).seats[0]!.lamps).toBe(2);
     expect(see(m).say).toEqual({ key: 'umbrellaOne', parts: { n: 2 } });
@@ -491,7 +491,7 @@ it('calls out that the stall is open, and then leaves the goods to be seen', () 
 describe('a second tap that was meant for the screen before', () => {
   const counted = (o: Parameters<typeof night>[0]): ShellMatch => { const m = quick(o); shoot(m, (v) => v.phase.name === 'count' && v.aim === null, 'at:2'); return m; };
   it('neither ends the run nor leaves the stall', () => {
-    const boss = counted({ run: { round: 3, mask: 'thunder', pot: 5000 } });
+    const boss = counted({ run: { round: 3, masks: ['thunder'], pot: 5000 } });
     choose(boss, 'skip');
     expect(see(boss).phase.name).toBe('ask');
     run(boss, 0.2);

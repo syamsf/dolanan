@@ -277,7 +277,7 @@ describe('before a match', () => {
     const scene = new ShellScene();
     const looks = new Set(all(scene).map(look));
     const late = new Set<string>();
-    const m = night({ seed: 5, lamps: 1, load: [['honey', 'echo', 'gold', 'live']], things: [[[], []]], tempt: 'gerhana', dares: ['bare'], run: { pot: 9000, mask: 'wind', own: ['salt', 'honey', 'echo'] } });
+    const m = night({ seed: 5, lamps: 1, load: [['honey', 'echo', 'gold', 'live']], things: [[[], []]], tempt: 'gerhana', dares: ['bare'], run: { pot: 9000, masks: ['wind'], own: ['salt', 'honey', 'echo'] } });
     const been = new Set<string>();
     for (let i = 0; i < 20 * 260 && see(m).night! < 2; i++) {
       const v = see(m);
@@ -353,7 +353,7 @@ describe('what is heard without an event', () => {
   });
 
   it('grey shells in fog, that tell nobody which they are', () => {
-    const [scene, m] = [new ShellScene(), night({ run: { mask: 'fog', round: 3 } })];
+    const [scene, m] = [new ShellScene(), night({ run: { masks: ['fog'], round: 3 } })];
     film(scene, m, (v) => v.phase.name === 'drop' && v.phase.t > 1);
     const kinds: unknown[] = [];
     scene.root.traverse((o) => { if (o.name === 'shell' && o.userData.kind) kinds.push(o.userData.kind); });

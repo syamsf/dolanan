@@ -34,7 +34,7 @@ describe('each shell, by either at either', () => {
   function shot(sort: Sort, by: 0 | 2, at: 0 | 2, how: 'phone' | 'keys' = 'phone', o: Setup = {}): { m: ShellMatch; all: GameEvent[]; words: string[] } {
     for (let seed = 1; seed < 80; seed++) {
       const more = by === 0 ? [B, L, B, L] : at === 0 ? [L, L, L, B] : [B, B, B, L];
-      const m = set({ seed, load: [[sort, ...more]], things: [[['tea', 'saw'], ['coin', 'chalk']]], seats: [{ lamps: 2 }, { lamps: 2 }], ...(by === 2 ? { run: { round: 3, mask: 'word' } } : {}), ...o });
+      const m = set({ seed, load: [[sort, ...more]], things: [[['tea', 'saw'], ['coin', 'chalk']]], seats: [{ lamps: 2 }, { lamps: 2 }], ...(by === 2 ? { run: { round: 3, masks: ['word'] } } : {}), ...o });
       const all: GameEvent[] = [];
       if (by === 0) {
         until(m, turnOf(0));
@@ -125,7 +125,7 @@ describe('each shell, by either at either', () => {
     expect([fx(all, 'won').length, fx(all, 'lamp').filter((e) => e.slot === 2)]).toEqual([1, [{ slot: 2, lamps: 0 }]]);
   });
   it('in the wind honey and the leech light nothing, and it says why', () => {
-    const wind = { round: 3, mask: 'wind', charms: [{ id: 'lintah', grown: 0 }] } as const;
+    const wind = { round: 3, masks: ['wind'], charms: [{ id: 'lintah', grown: 0 }] } as const;
     for (const [sort, at] of [['honey', 0], ['honey', 2], [L, 2]] as const) {
       const m = set({ load: [[sort, B, L, B]], run: { ...wind, charms: [...wind.charms] }, seats: [{ lamps: 2 }, { lamps: 3 }] });
       until(m, turnOf(0));
@@ -153,7 +153,7 @@ describe('a load', () => {
     const plain = row({});
     expect([...plain.v.shown].sort()).toEqual([B, B, 'gold', 'honey', L]);
     expect([plain.v.told, plain.words.includes('loadedGold'), plain.words.includes('ownIn')]).toEqual([{ live: 2, blank: 2 }, true, true]);
-    const fog = row({ run: { round: 3, mask: 'fog' } });
+    const fog = row({ run: { round: 3, masks: ['fog'] } });
     expect([...fog.v.shown].sort()).toEqual(['hidden', 'hidden', 'hidden', 'hidden', 'honey']);
     expect([fog.v.told, fog.words.includes('fogLoaded'), fog.words.includes('ownIn')]).toEqual([{ all: 4 }, true, true]);
     expect(fog.words.join()).not.toMatch(/gold/i);
@@ -243,7 +243,7 @@ describe('a dare', () => {
     expect(see(m).dare).toBeNull();
   });
   it('comes after his first turn when he begins the load', () => {
-    const m = set({ load: [[B, L, B, L, B, L]], things: [[['tea'], []]], run: { round: 3, mask: 'word' }, dares: ['bare'] });
+    const m = set({ load: [[B, L, B, L, B, L]], things: [[['tea'], []]], run: { round: 3, masks: ['word'] }, dares: ['bare'] });
     const ups: string[] = [];
     until(m, phase('dare'), 60, () => { const v = see(m); if (v.phase.name === 'aim' && ups.at(-1) !== `${v.aim!.by}`) ups.push(`${v.aim!.by}`); });
     expect([...new Set(ups)]).toEqual(['2']);
@@ -339,7 +339,7 @@ describe('a dare', () => {
     expect([fx(all, 'backed'), see(m).dare, kinds(m)]).toEqual([[], null, ['coin']]);
   });
   it('in Haste: the clock waits for the answer, and the shot it fires is the one that was dared', () => {
-    const m = dared('self', { run: { round: 3, mask: 'haste' } });
+    const m = dared('self', { run: { round: 3, masks: ['haste'] } });
     run(m, 40);
     answer(m, 'yes');
     expect(see(m).clock).toBeGreaterThan(TIMES.haste - 0.5);
@@ -431,7 +431,7 @@ describe('a bad bargain', () => {
     expect([b[0], b[1]]).toEqual([a[0]! - 1, a[1]]);
   });
   it('is not offered after a boss', () => {
-    const m = set({ lamps: 1, load: [[L, B]], tempt: 'gerhana', run: { round: 3, mask: 'thunder' } });
+    const m = set({ lamps: 1, load: [[L, B]], tempt: 'gerhana', run: { round: 3, masks: ['thunder'] } });
     until(m, turnOf(0));
     choose(m, 'at:2');
     until(m, phase('ask'), 40, () => { expect(see(m).phase.name).not.toBe('bargain'); });
@@ -453,7 +453,7 @@ describe('secrets', () => {
     expect(out([B, 'gold', B, 'honey', L])).toBe(out([B, L, 'honey', B, 'gold']));
   });
   it('and in fog nothing says that there is a gold one', () => {
-    const fog = { run: { round: 3, mask: 'fog' } } as const;
+    const fog = { run: { round: 3, masks: ['fog'] } } as const;
     expect(out(['gold', L, B, B], fog)).toBe(out([L, L, B, B], fog));
   });
 });

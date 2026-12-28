@@ -5,7 +5,7 @@ import type { ShellKind } from '../../../src/games/shell/rules.ts';
 
 const L: ShellKind = 'live';
 const B: ShellKind = 'blank';
-const REST = { turned: new Set<number>(), more: { live: 0, blank: 0, either: 0 }, theirs: false, salt: false, blind: false };
+const REST = { turned: new Set<number>(), more: { live: 0, blank: 0, either: 0 }, theirs: false, salt: false, own: null, ownAt: null, blind: false };
 const TURNED = new Set([0]);
 const mind = (o: Partial<Mind> & { live: number; blank: number }): Mind => {
   const { live, blank, ...over } = o;

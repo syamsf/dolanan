@@ -4,7 +4,7 @@ import type { Charm } from './charms.ts';
 import type { Rng } from '../../core/rng.ts';
 import { LEVELS, wayOf, type Level, type Way } from './dealer.ts';
 import { NORMAL, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
-import { endRound, goOn, has, missed, newRun, nextRound, roundCount, scored, wentWell, type Run } from './run.ts';
+import { endRound, goOn, has, lose, missed, newRun, nextRound, roundCount, rounds, scored, usedBy, wentWell, type Run } from './run.ts';
 import { countRound, countShot, START, type Count, type GoodShot } from './score.ts';
 import type { Key } from './words.ts';
 
@@ -96,22 +96,25 @@ export class RunCourse implements Course {
   private night = false;
   private saved = false;
 
-  constructor(private readonly level: Level, private readonly rng: Rng, own: Partial<Run> = {}) { this.run = { ...newRun(rng), ...own }; }
+  constructor(private readonly level: Level, private readonly rng: Rng, own: Partial<Run> = {}) {
+    const back = (own.night ?? 1) > 1 ? 3 : ((own.round ?? 1) - 1) as 0 | 1 | 2;
+    this.run = { ...newRun(rng), shadow: back, ...own };
+  }
 
   get round(): Round { return this.run.round; }
   get points(): number { return this.run.pot; }
   get charms(): readonly Charm[] { return this.run.charms; }
-  get mask(): MaskId { return this.run.mask; }
+  get masks(): readonly MaskId[] { return this.run.masks; }
   get way(): Way { return wayOf(this.level, this.run.night); }
   get more(): readonly number[] { return [has(this.run, 'keranjang') ? 1 : 0, wayOf(this.level, this.run.night).more]; }
 
   begin(): Begin {
-    const { round, night, mask } = this.run;
+    const { round, night, masks: [mask] } = this.run;
     this.saved = false;
     return {
       ...nextRound(this.run, this.rng),
       call: { key: 'nightCall', parts: { n: night, r: round } },
-      say: round === 1 ? { key: 'maskTonight', parts: { m: mask } } : { key: 'watch' },
+      say: round === 1 && mask ? { key: 'maskTonight', parts: { m: mask } } : { key: 'watch' },
     };
   }
   shot(s: Fired | null): Count | null {
@@ -120,19 +123,19 @@ export class RunCourse implements Course {
     return null;
   }
   tipped(s: Fired): Count | null { return has(this.run, 'sisa') ? wentWell(this.run, s) : null; }
-  used(): void { /* nothing costs points here */ }
+  used(kind: ItemKind): void { usedBy(this.run, kind); }
   hit(lost: number, saved: boolean): void {
     if (lost > 0) missed(this.run);
     if (saved) this.saved = true;
   }
   called(won: boolean): { key: Key; last: boolean } {
-    const boss = this.run.round === 3;
+    const boss = this.run.round >= rounds(this.run);
     return { key: won ? (boss ? 'winNight' : 'winRound') : 'loseMatch', last: boss || !won };
   }
   /** All of it is gone with one lost round. */
   end(won: boolean, lamps: number, things: number): Count | null {
     if (!won) {
-      this.run.pot = 0;
+      lose(this.run);
       return null;
     }
     const c = roundCount(this.run, lamps);

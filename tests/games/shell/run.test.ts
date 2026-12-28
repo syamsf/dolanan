@@ -26,8 +26,8 @@ describe('a round', () => {
   });
   it('has the mask only when it is the third', () => {
     const r = start();
-    const masks = [1, 2, 3].map(() => { const { rules } = nextRound(r, createRng(1)); endRound(r, roundCount(r, 0), { left: 0, saved: false }); return rules.mask; });
-    expect(masks).toEqual([null, null, r.mask]);
+    const masks = [1, 2, 3].map(() => { const { rules } = nextRound(r, createRng(1)); endRound(r, roundCount(r, 0), { left: 0, saved: false }); return rules.masks; });
+    expect(masks).toEqual([[], [], r.masks]);
   });
   it('has what was bought for it, and only it', () => {
     const r = start();
@@ -98,7 +98,7 @@ describe('nights', () => {
   it('have seven masks before one comes again, and never the same twice in a row', () => {
     for (let seed = 0; seed < 60; seed++) {
       const [r, rng] = [start(seed), createRng(seed + 100)];
-      const masks = Array.from({ length: 21 }, () => { const { mask } = r; night(r); goOn(r, rng); return mask; });
+      const masks = Array.from({ length: 21 }, () => { const { masks: all } = r; night(r); goOn(r, rng); return all; }).flat();
       for (const from of [0, 7, 14]) expect(new Set(masks.slice(from, from + 7)).size).toBe(7);
       masks.forEach((m, i) => { if (i > 0) expect(m).not.toBe(masks[i - 1]); });
     }

@@ -2,7 +2,7 @@ import { createRng, type Rng } from '../../../src/core/rng.ts';
 import type { CharmId } from '../../../src/games/shell/charms.ts';
 import { wayOf, type Level } from '../../../src/games/shell/dealer.ts';
 import { ITEMS, newTable, startRound, type ItemKind, type Special, type Used } from '../../../src/games/shell/rules.ts';
-import { accept, endRound, goOn, has, missed, newRun, nextOwn, nextRound, roundCount, scored, tempts, wentWell, type Run } from '../../../src/games/shell/run.ts';
+import { accept, endRound, goOn, has, missed, newRun, nextOwn, nextRound, roundCount, scored, tempts, usedBy, wentWell, type Run } from '../../../src/games/shell/run.ts';
 import { buy, cannot, change, freshPrice, openStall, type Good } from '../../../src/games/shell/stall.ts';
 import { CLEVER, playRound } from './pretend.ts';
 
@@ -56,7 +56,10 @@ export function playRun(level: Level, buys: Buys, seed: number, most = 3, of: ty
     startRound(t, o.kinds ? { ...rules, kinds: o.kinds } : rules, more);
     const { more: his, ...way } = of(level, r.night);
     const winner = playRound(t, [CLEVER, way], rng, o.only ?? ITEMS, {
-      ...(o.used ? { used: o.used } : {}),
+      used: (by, u) => {
+        if (by === 0) usedBy(r, u.kind);
+        o.used?.(by, u);
+      },
       risks: o.self ?? RISKS, first: more.first, leech: has(r, 'lintah'), own: () => nextOwn(r, rng),
       takes: (d, live) => dares === 'all' || (dares === 'wise' && d === 'self' && live <= RISKS),
       more: [has(r, 'keranjang') ? 1 : 0, his],

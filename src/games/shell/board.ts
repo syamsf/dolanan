@@ -161,11 +161,12 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     jump(potSum, String(v.points));
     const { stall } = v;
     chips(odds, v.odds ? ([['atHim', v.odds.other], ['atMe', v.odds.self]] as const).map(([k, x]) => ({ text: `${t(k)!} ${x === null ? '\u2013' : `\u00d7${number(x, lang)}`}` })) : []);
-    const holds = v.mask?.on === true;
-    mask.hidden = !v.mask || !(holds || stall || (v.phase.name === 'round' && v.round === 1));
-    if (v.mask) {
-      write(maskName, t(holds ? v.mask.id : { key: 'soon', parts: { m: v.mask.id } }));
-      write(maskRule, t(`${v.mask.id}_`));
+    const holds = v.masks?.on === true;
+    mask.hidden = !v.masks?.ids[0] || !(holds || stall || (v.phase.name === 'round' && v.round === 1));
+    if (v.masks?.ids[0]) {
+      const [id] = v.masks.ids;
+      write(maskName, t(holds ? id : { key: 'soon', parts: { m: id } }));
+      write(maskRule, t(`${id}_`));
     }
     const late = v.clock === null ? null : Math.ceil(v.clock);
     write(clock, late === null ? null : String(late));

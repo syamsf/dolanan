@@ -11,7 +11,7 @@ import type { Job, Part, What } from './moves.ts';
 import { breaks, kept, offers, type Dare } from './dares.ts';
 import { burst, copies, leeches, mirrors, readsChalk, returns } from './tricks.ts';
 import {
-  alive, asks, beginner, COUNTS, countsAs, deal, eject, FULL, loadGun, lookOf, newTable, nextUp, shoot, shuffle, sortOf, startRound, steal, take, takeable, takes, use, whyNot, windy,
+  alive, asks, beginner, COUNTS, countsAs, deal, eject, FULL, loadGun, lookOf, newTable, nextUp, ruled, shoot, shuffle, sortOf, startRound, steal, take, takeable, takes, use, whyNot, windy,
   loadedAs, type Answer, type Copied, type ItemKind, type Look, type MaskId, type Round, type Seat, type ShellKind, type Shot, type Special, type Table, type Told, type TrapKind, type Used,
 } from './rules.ts';
 import { HOOKS, type Charm, type CharmId } from './charms.ts';
@@ -39,8 +39,8 @@ export interface ShellView {
   round: Round;
   /** Of a run, from 1; null in the normal match. */
   night: number | null;
-  /** That Dalang wears this night, and whether he has it on. */
-  mask: { id: MaskId; on: boolean } | null;
+  /** Those Dalang wears this night, and whether he has them on. */
+  masks: { ids: readonly MaskId[]; on: boolean } | null;
   /** From 1, over the whole match. */
   load: number;
   /** Whose turn it is. */
@@ -586,7 +586,7 @@ export class ShellMatch implements GameMatch {
     const over = this.phase.sec > 0 && this.t >= this.phase.sec - 1e-9;
     switch (this.phase.name) {
       case 'round':
-        if (over && this.run && this.table.rules.mask) return this.putOn();
+        if (over && this.run && this.table.rules.masks.length > 0) return this.putOn();
         if (over) this.newLoad();
         return;
       case 'mask':
@@ -676,9 +676,9 @@ export class ShellMatch implements GameMatch {
   private putOn(): void {
     this.masked = true;
     this.mood = 'sly';
-    this.call = this.tell(this.run!.mask);
+    this.call = this.tell(this.run!.masks[0]!);
     this.say = this.tell('putOn');
-    this.fx('mask', { id: this.run!.mask });
+    this.fx('mask', { ids: [...this.run!.masks] });
     this.go('mask', TIMES.mask);
   }
 
@@ -716,7 +716,7 @@ export class ShellMatch implements GameMatch {
 
   /** Long fingers: he helps himself, if there is anything. */
   private reaches(): void {
-    const got = this.table.rules.mask === 'fingers' ? steal(this.table, this.rngs.luck) : null;
+    const got = ruled(this.table.rules, 'fingers') ? steal(this.table, this.rngs.luck) : null;
     if (!got) return this.lay();
     const { thing: { id, kind }, kept } = got;
     this.call = null;
@@ -744,7 +744,7 @@ export class ShellMatch implements GameMatch {
     const { told } = this;
     for (const m of this.minds.values()) {
       m.newLoad(told);
-      if (table.own) m.adds(COUNTS[table.own]);
+      if (table.own) m.owns(COUNTS[table.own]);
     }
     // From the numbers, not from the row: nothing of the order can get into it.
     const gold = isFog(told) ? 0 : table.shells.filter((s) => s.sort === 'gold').length;
@@ -762,7 +762,7 @@ export class ShellMatch implements GameMatch {
   /** What everyone may know of the load. */
   private get told(): Load {
     const { rules, told } = this.table;
-    return rules.mask === 'fog' ? { all: told.live + told.blank } : { ...told };
+    return ruled(rules, 'fog') ? { all: told.live + told.blank } : { ...told };
   }
 
   private fill(over: boolean): void {
@@ -828,7 +828,7 @@ export class ShellMatch implements GameMatch {
   }
 
   /** This turn has a clock: only a player's, he never needs so long. */
-  private get timed(): boolean { return this.table.rules.mask === 'haste' && this.phase.name === 'turn' && !this.isDalang(this.up); }
+  private get timed(): boolean { return ruled(this.table.rules, 'haste') && this.phase.name === 'turn' && !this.isDalang(this.up); }
 
   /** True: the time is up, and the gun goes off at them. */
   private ticks(): boolean {
@@ -1525,7 +1525,7 @@ export class ShellMatch implements GameMatch {
     const spares = [...this.table.shells, ...spent].filter((s) => s.spare !== null).map((s) => (own && s.spare === player ? loadedAs(s) : 'hidden')).sort();
     const scene: ShellView = {
       t: this.steps * STEP, phase: { name, t: this.t, sec }, round: this.course.round,
-      night: run && run.run.night, mask: run && { id: run.mask, on: this.masked }, load: this.load, up: this.up,
+      night: run && run.run.night, masks: run && { ids: [...run.masks], on: this.masked }, load: this.load, up: this.up,
       seats: seats.map(({ trap, ...s }) => ({ ...s, cloth: trap !== null, items: s.items.map((i) => ({ ...i })) })), dealt: this.dealt,
       mine: own ? { trap: seats[0]!.trap } : null, chalk: this.table.chalk, more: spares,
       shown: this.shown, told, inGun: this.inGun, spent: spent.length,

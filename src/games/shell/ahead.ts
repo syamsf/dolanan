@@ -1,6 +1,6 @@
 import type { Act, Sight } from './dealer.ts';
 import { unseen } from './mind.ts';
-import { takes, type ItemKind, type Seat, type ShellKind } from './rules.ts';
+import { ruled, takes, type ItemKind, type Seat, type ShellKind } from './rules.ts';
 
 /** In lamps: a thing that is kept, a third shell that is known, being in the dark, that the other one begins the next load, and a round. Fitted to win. */
 const WORTH = { thing: 0.36, known: 0.6, dark: 0.45, begins: 0.2, round: 10 };
@@ -125,7 +125,7 @@ export function ahead(s: Sight, even: Act): Act {
   const d: Dream = {
     mine: lit(mine), his: lit(other), most: mine.max, canDark: s.rules.dark, ...unseen(mind),
     left: mind.left, next: Array.from({ length: Math.max(0, ...seen.map(([at]) => at + 1)) }, (_, at) => mind.seen.get(at)), turned: mind.turned.has(0),
-    sawn: s.sawn, thunder: s.thunder, begins: s.begins, quiet: s.rules.mask === 'quiet', mute: false, tied: other.tied === 'tied', free: other.tied === null,
+    sawn: s.sawn, thunder: s.thunder, begins: s.begins, quiet: ruled(s.rules, 'quiet'), mute: false, tied: other.tied === 'tied', free: other.tied === null,
     things: s.can.map((x) => x.kind), takes: s.takes.map((x) => x.kind),
   };
   const { what } = best(d, DEEP);

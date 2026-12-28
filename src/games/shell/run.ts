@@ -6,13 +6,16 @@ import type { Stall } from './stall.ts';
 
 /**
  * One player's nights against Dalang, as plain data: match.ts plays it, tests play thousands of them.
- * `round`: that is played, or comes next. `mask`: the boss of this night. `worn`: masks that do not come again yet. `won`: nights. `streak`: shots in a row that went well.
+ * `round`: that is played, or comes next. `masks`: those of this night. `worn`: masks that do not come again yet. `won`: nights. `streak`: shots in a row that went well.
+ * `counts`: how often the player used each thing; `wants`: the one Dalang goes for in this night. `shadow`: how many of its three pieces are back; `seat`: the player has his chair.
  * `own`: shells of one’s own; `debt`: a lamp less in every round, for a black charm.
  * `umbrella`: it is still open this night. `bought`: for the next round. `made`: things for sale so far, for their ids.
  */
 export interface Run {
-  night: number; round: Round; mask: MaskId; worn: MaskId[]; won: number;
+  night: number; round: Round; masks: readonly MaskId[]; worn: MaskId[]; won: number;
   pot: number; streak: number; charms: Charm[]; umbrella: boolean;
+  counts: Partial<Record<ItemKind, number>>; wants: ItemKind | null;
+  shadow: 0 | 1 | 2 | 3; seat: boolean;
   own: Special[]; debt: 0 | 1;
   bought: { things: ItemKind[]; lamp: boolean };
   stall: Stall | null; made: number;
@@ -33,11 +36,26 @@ export const KINDS: readonly ItemKind[] = ITEMS;
 
 export const has = (r: Run, id: CharmId): boolean => r.charms.some((c) => c.id === id);
 
-/** One that was not there yet; when all were, any but the last one. */
-function nextMask(worn: MaskId[], rng: Rng): MaskId {
+/** The last night has one round, without a mask. */
+export const DAWN = 8;
+export const isDawn = (r: Pick<Run, 'night'>): boolean => r.night === DAWN;
+/** From this night on he wears two. */
+const TWO = 6;
+/** In these nights he goes for something. */
+const GOES = { from: 3, to: 5 } as const;
+export const rounds = (r: Pick<Run, 'night'>): 1 | 3 => (isDawn(r) ? 1 : 3);
+
+/** Those of a night, each different. */
+function masksOf(night: number, worn: MaskId[], rng: Rng): MaskId[] {
+  const masks: MaskId[] = [];
+  while (masks.length < (isDawn({ night }) ? 0 : night >= TWO ? 2 : 1)) masks.push(nextMask(worn, rng, masks));
+  return masks;
+}
+/** One that was not there yet; when all were, any but the last one. `not`: those of this night. */
+function nextMask(worn: MaskId[], rng: Rng, not: readonly MaskId[]): MaskId {
   const all = worn.length === MASKS.length;
   const last = worn.at(-1);
-  const free = MASKS.filter((m) => (all ? m !== last : !worn.includes(m)));
+  const free = MASKS.filter((m) => !not.includes(m) && (all ? m !== last : !worn.includes(m)));
   const mask = free[Math.floor(rng() * free.length)]!;
   if (all) worn.length = 0;
   worn.push(mask);
@@ -46,15 +64,21 @@ function nextMask(worn: MaskId[], rng: Rng): MaskId {
 
 export function newRun(rng: Rng): Run {
   const worn: MaskId[] = [];
-  return { night: 1, round: 1, mask: nextMask(worn, rng), worn, won: 0, pot: 0, streak: 0, charms: [], own: [], debt: 0, umbrella: true, bought: { things: [], lamp: false }, stall: null, made: 0 };
+  return { night: 1, round: 1, masks: masksOf(1, worn, rng), worn, won: 0, counts: {}, wants: null, shadow: 0, seat: false, pot: 0, streak: 0, charms: [], own: [], debt: 0, umbrella: true, bought: { things: [], lamp: false }, stall: null, made: 0 };
 }
+
+/** The player used that. */
+export function usedBy(r: Run, kind: ItemKind): void { r.counts[kind] = (r.counts[kind] ?? 0) + 1; }
+/** What they used most; of equal ones the first in the list. */
+const favourite = ({ counts }: Run): ItemKind | null => ITEMS.reduce<ItemKind | null>((a, b) => ((counts[b] ?? 0) > (a ? counts[a] ?? 0 : 0) ? b : a), null);
 
 /** The round that begins now. What was bought is used up with it. */
 export function nextRound(r: Run, rng: Rng): { rules: RoundRules; more: Required<More> } {
   const { things, lamp } = r.bought;
   r.bought = { things: [], lamp: false };
+  const lamps = from(LAMPS, rng);
   return {
-    rules: { lamps: from(LAMPS, rng), given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true, gold: r.night > 1 || r.round > 1 },
+    rules: { lamps: isDawn(r) ? LAMPS[1] : lamps, given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, masks: r.round === 3 ? r.masks : [], wants: r.wants, keep: true, gold: r.night > 1 || r.round > 1 },
     more: { lamps: (lamp ? 1 : 0) - r.debt, first: has(r, 'sumur') ? WELL : 0, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
   };
 }
@@ -66,7 +90,7 @@ export function scored(r: Run, c: Count): void { r.pot += c.total; }
 export function missed(r: Run): void { r.streak = 0; }
 
 /** What the round that was just won is worth, with so many lamps lit. A boss from the second night on doubles everything. */
-export const roundCount = (r: Run, lamps: number): Count => countWon({ pot: r.pot, lamps, double: r.round === 3 && r.night > 1 });
+export const roundCount = (r: Run, lamps: number): Count => countWon({ pot: r.pot, lamps, double: r.round >= rounds(r) && r.night > 1 });
 
 /** The round is won and counted. `left`: things before the player; `saved`: the umbrella had to hold. True when the night is won too. */
 export function endRound(r: Run, c: Count, o: { left: number; saved: boolean }): boolean {
@@ -75,7 +99,8 @@ export function endRound(r: Run, c: Count, o: { left: number; saved: boolean }):
   const grow = (id: CharmId, n: number): void => { for (const x of r.charms) if (x.id === id) x.grown += n; };
   grow('celengan', SAVED * o.left);
   r.streak = 0; // else Angklung hangs in four of five of the best runs
-  if (r.round < 3) {
+  if (r.night === 1) r.shadow = r.round;
+  if (r.round < rounds(r)) {
     r.round++;
     return false;
   }
@@ -97,7 +122,15 @@ export function accept(r: Run, id: CharmId): void {
   r.debt = 1;
 }
 
-/** To the next night. */
+/** A round is lost: he keeps the points, and the shadow. */
+export function lose(r: Run): void {
+  r.pot = 0;
+  r.shadow = 0;
+}
+
+/** To the next night. After dawn that is from his chair. */
 export function goOn(r: Run, rng: Rng): void {
-  Object.assign(r, { night: r.night + 1, round: 1, mask: nextMask(r.worn, rng), umbrella: true, stall: null } satisfies Partial<Run>);
+  const night = r.night + 1;
+  const goes = night >= GOES.from && night <= GOES.to;
+  Object.assign(r, { night, round: 1, masks: masksOf(night, r.worn, rng), wants: goes ? favourite(r) : null, seat: r.seat || isDawn(r), umbrella: true, stall: null } satisfies Partial<Run>);
 }

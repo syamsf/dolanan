@@ -1,5 +1,6 @@
 import type { Rng } from '../../core/rng.ts';
 import { ahead } from './ahead.ts';
+import { isDawn } from './run.ts';
 import { chance, type Memory, type Mind } from './mind.ts';
 import { asks, beginner, takeable, whyNot, type Answer, type Copied, type ItemKind, type RoundRules, type Seat, type Table, type Thing } from './rules.ts';
 
@@ -14,21 +15,22 @@ export const LEVELS: Record<Level, Way> = {
   hard: { keeps: 1, honest: 0.6, care: 1, uses: 'ahead' },
 };
 
-/** In a run: how much he remembers and how seldom he overlooks a clear thing, in the first three nights. Fitted, in this order, to how many of 4000 runs a player who counts wins with sensible charms (tests/games/shell/runs.test.ts): on Easy 71, 51 and 33 of 100 for one, two and three nights, on Normal 62, 37 and 18, on Hard 52, 23 and 9. */
+/** In a run: how much he remembers and how seldom he overlooks a clear thing, in the first three nights. Fitted, in this order, to how many of 4000 runs a player who counts wins with sensible charms (tests/games/shell/runs.test.ts): on Easy 72, 51 and 34 of 100 for one, two and three nights, on Normal 62, 37 and 17, on Hard 52, 23 and 9. */
 const NIGHTS: Record<Level, readonly (readonly [keeps: number, care: number])[]> = {
   easy: [[0.2, 0.07], [0.3, 0.1], [0.4, 0.17]],
   normal: [[0.75, 0.135], [0.8, 0.18], [0.85, 0.32]],
   hard: [[0.95, 0.26], [0.97, 0.335], [1, 0.445]],
 };
-/** After those he gains so much a night, and gets one thing more at each load every other night, up to `most`. */
-const GAINS = { keeps: 0.05, care: 0.12, most: 5 };
+/** After those he gains so much a night, and gets one thing more at each load every so many nights, up to `most`. Fitted so that on Normal 1 or 2 of 100 win all seven and see the dawn: 1.2; on Easy 5.5, on Hard 0.4. */
+const GAINS = { keeps: 0.02, care: 0.03, every: 4, most: 5 };
 
-/** Dalang in a run: sharper each night. `more`: things for him at each load besides. */
+/** Dalang in a run: sharper each night, and at dawn he forgets and overlooks nothing. `more`: things for him at each load besides. */
 export function wayOf(level: Level, night: number): Way & { more: number } {
   const nights = NIGHTS[level];
   const [keeps, care] = nights[Math.min(night, nights.length) - 1]!;
   const on = Math.max(0, night - nights.length);
-  return { keeps: Math.min(1, keeps + GAINS.keeps * on), care: Math.min(1, care + GAINS.care * on), honest: LEVELS[level].honest, uses: 'clear', more: Math.min(GAINS.most, Math.floor(on / 2)) };
+  const dawn = isDawn({ night });
+  return { keeps: dawn ? 1 : Math.min(1, keeps + GAINS.keeps * on), care: dawn ? 1 : Math.min(1, care + GAINS.care * on), honest: LEVELS[level].honest, uses: 'clear', more: Math.min(GAINS.most, Math.floor(on / GAINS.every)) };
 }
 
 /** All that is decided from: what is on the table for everyone, and what this one knows. `can`: their things that can be used now; `takes`: what a glove could take. `begins`: they have the first turn of each load. `last`: the last thing anyone used. Of the other one's trap there is only a cloth. */

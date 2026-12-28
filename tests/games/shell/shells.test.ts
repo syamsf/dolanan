@@ -9,7 +9,7 @@ import { throwsBack } from '../../../src/games/shell/tricks.ts';
 const L: ShellKind = 'live';
 const B: ShellKind = 'blank';
 const NONE = new Set<number>();
-const RULES: RoundRules = { lamps: 4, given: 0, kinds: ITEMS, loads: [], dark: false, mask: null, keep: true, gold: false };
+const RULES: RoundRules = { lamps: 4, given: 0, kinds: ITEMS, loads: [], dark: false, masks: [], wants: null, keep: true, gold: false };
 let ids = 1000;
 const LOADED: Record<Sort, ShellKind> = { gold: L, salt: L, honey: B, echo: B };
 const shell = (what: Sort | ShellKind, turned = false): Shell => {
@@ -119,7 +119,7 @@ describe('a honey shell', () => {
 
 it('in the wind honey lights nothing, at anybody', () => {
   for (const at of [0, 2]) {
-    const t = table({ shells: [shell('honey')], me: { lamps: 2 }, him: { lamps: 2 }, over: { rules: { ...RULES, mask: 'wind' }, echo: true } });
+    const t = table({ shells: [shell('honey')], me: { lamps: 2 }, him: { lamps: 2 }, over: { rules: { ...RULES, masks: ['wind'] }, echo: true } });
     expect(fire(t, 0, at)).toMatchObject({ sort: 'honey', lit: 0, again: at === 0 });
     expect(lamps(t)).toEqual([2, 2]);
   }

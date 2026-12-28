@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHARMS } from '../../../src/games/shell/charms.ts';
+import { DAWN } from '../../../src/games/shell/run.ts';
 import { wayOf, type Level } from '../../../src/games/shell/dealer.ts';
 import { playRun, type Buys, type How, type Played } from './pretendRun.ts';
 
@@ -44,8 +45,10 @@ describe('dares, black charms and own shells', () => {
   const best = (how: How): number => Math.max(...home(runs('normal', 'sensible', how)));
   const ratio = (a: How, b: How, night: number): number => home(runs('normal', 'sensible', a))[night]! / home(runs('normal', 'sensible', b))[night]!;
   it('neither every dare nor none brings the most home', () => {
-    expect(best({})).toBeGreaterThan(best({ dares: 'all' }));
-    expect(ratio({}, { dares: 'none' }, 0)).toBeGreaterThan(1);
+    // What is taken home after three nights hangs on a few lucky runs: the nights that are won say it with fewer of them.
+    const [wise, all] = [{}, { dares: 'all' } as const].map((how) => wins(runs('normal', 'sensible', how))) as [number[], number[]];
+    for (const i of [0, 1]) expect(all[i]!).toBeLessThan(wise[i]! - 0.015);
+    for (const dares of ['all', 'none'] as const) expect(ratio({}, { dares }, 0)).toBeGreaterThan(1);
   }, 30_000);
   it('a black charm is a bad bargain, but the eclipse pays for who means to go home early', () => {
     expect(best({})).toBeGreaterThan(best({ black: 'all' }));
@@ -59,8 +62,20 @@ describe('dares, black charms and own shells', () => {
   }, 30_000);
 });
 
-it.each(LEVELS)('each night is harder than the last on %s', (level) => {
+it('one or two of 100 see the dawn on Normal, more on Easy and fewer on Hard, and each night ends some runs', () => {
+  const share = (level: Level): number[] => { const all = Array.from({ length: 6000 }, (_, seed) => playRun(level, 'sensible', seed, 8).won); return [3, 4, 5, 6, 7, 8].map((n) => all.filter((w) => w >= n).length / all.length); };
+  const [easy, normal, hard] = LEVELS.map(share) as [number[], number[], number[]];
+  expect(normal[4]!).toBeGreaterThan(0.008);
+  expect(normal[4]!).toBeLessThan(0.02);
+  expect(easy[4]!).toBeGreaterThan(normal[4]! * 2);
+  expect(hard[4]!).toBeLessThan(normal[4]! * 0.7);
+  for (const s of [easy, normal, hard]) for (let i = 1; i < 5; i++) expect(s[i]!).toBeLessThan(s[i - 1]! * 0.8);
+}, 60_000);
+
+it.each(LEVELS)('each night is harder than the last on %s, and dawn the hardest', (level) => {
+  for (let n = 1; n < 30; n++) if (n !== DAWN) expect(wayOf(level, DAWN).keeps + wayOf(level, DAWN).care).toBeGreaterThanOrEqual(wayOf(level, n).keeps + wayOf(level, n).care);
   for (let n = 1; n < 20; n++) {
+    if ([n, n + 1, n + 2].includes(DAWN)) continue;
     const [a, b] = [wayOf(level, n), wayOf(level, n + 1)];
     expect(b.keeps).toBeGreaterThanOrEqual(a.keeps);
     expect(b.care).toBeGreaterThanOrEqual(a.care);

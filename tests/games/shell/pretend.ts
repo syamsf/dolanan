@@ -31,12 +31,12 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
   while (t.seats.every(alive)) {
     if (t.shells.length === 0) {
       deal(t, rng, watch && [watch.more[0]! + (t.loads === 0 ? watch.first ?? 0 : 0), watch.more[1]!]);
-      if (t.rules.mask === 'fingers') steal(t, rng);
+      if (t.rules.masks[0] === 'fingers') steal(t, rng);
       t.own = watch?.own?.() ?? null;
       loadGun(t, rng);
       for (const m of minds.values()) {
-        m.newLoad(t.rules.mask === 'fog' ? { all: t.told.live + t.told.blank } : t.told);
-        if (t.own) m.adds(COUNTS[t.own]);
+        m.newLoad(t.rules.masks[0] === 'fog' ? { all: t.told.live + t.told.blank } : t.told);
+        if (t.own) m.owns(COUNTS[t.own]);
       }
       up = beginner(t);
       shots = 0;

@@ -65,6 +65,6 @@ describe('a run', () => {
   it('gives the player one thing more with the basket, and Dalang more from night to night', () => {
     expect(at().more[0]).toBe(0);
     expect(at({ charms: [{ id: 'keranjang', grown: 0 }] }).more[0]).toBe(1);
-    expect(at({ night: 5 }).more[1]).toBeGreaterThan(at().more[1]!);
+    expect(at({ night: 7 }).more[1]).toBeGreaterThan(at().more[1]!);
   });
 });
