@@ -792,6 +792,132 @@
       }
     },
     {
+      "name": "state of a table, live or blank",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "kind",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              4,
+              4
+            ]
+          ],
+          "items": [
+            {
+              "id": 7,
+              "kind": "chalk"
+            }
+          ],
+          "aims": [],
+          "about": "chalk",
+          "say": {
+            "key": "which"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, which goes",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "thing",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              4,
+              4
+            ]
+          ],
+          "items": [
+            {
+              "id": 7,
+              "kind": "bag"
+            },
+            {
+              "id": 9,
+              "kind": "saw"
+            }
+          ],
+          "aims": [],
+          "about": "bag",
+          "others": [
+            {
+              "id": 9,
+              "kind": "saw"
+            }
+          ],
+          "say": {
+            "key": "burnWhich"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, what waits, and burning eyes",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "choose",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              4,
+              4
+            ]
+          ],
+          "items": [],
+          "aims": [
+            2,
+            0
+          ],
+          "lies": {
+            "trap": "mirror",
+            "doll": true
+          },
+          "blind": true,
+          "say": {
+            "key": "yourTurn"
+          }
+        }
+      }
+    },
+    {
       "name": "state of a table, over",
       "from": "host",
       "json": {

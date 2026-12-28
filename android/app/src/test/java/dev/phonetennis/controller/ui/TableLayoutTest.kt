@@ -54,7 +54,7 @@ class TableLayoutTest {
 
     @Test fun `every thing the laptop knows has an icon`() {
         val kinds = words.filter { "${it}_" in words && it != "lampGood" }
-        assertEquals(9 + 15, kinds.size)
+        assertEquals(21 + 15, kinds.size)
         val icon = { kind: String -> ICONS[kind] ?: CHARM_ICONS[kind] }
         for (kind in kinds) assertTrue(kind, icon(kind) != null)
         assertEquals(kinds.size, kinds.map { icon(it) }.distinct().size)
@@ -62,7 +62,7 @@ class TableLayoutTest {
 
     @Test fun `every movement has a picture`() {
         val parts = words.filter { it.startsWith("do_") && !it.endsWith("_touch") }.map { it.drop(3) }
-        assertEquals(11, parts.size)
+        assertEquals(23, parts.size)
         val clips = parseGuide(File("src/main/res/raw/guide.json").readText()).clips
         for (part in parts) assertTrue(part, part in JOBS && part in clips)
     }
@@ -74,7 +74,8 @@ class TableLayoutTest {
         assertTrue(byFinger(saw, touchOnly = true, canAim = true))
         assertTrue(byFinger(saw, touchOnly = false, canAim = false))
         assertTrue(byFinger(saw.copy(job = "bell"), touchOnly = false, canAim = true))
-        assertTrue(liesAcross("matches") && !liesAcross("flame") && !liesAcross("saw"))
+        for (job in listOf("matches", "driver", "bag", "carbon", "chalk")) assertTrue(job, liesAcross(job))
+        for (job in listOf("flame", "saw", "shaker", "spare", "oil", "dice", "chili", "mirror")) assertTrue(job, !liesAcross(job))
     }
 
     @Test fun `the shells up to the last one seen, each in its place`() {
@@ -96,6 +97,12 @@ class TableLayoutTest {
         assertNull(eye.sees(table(null, old, new)))
         assertNull(eye.sees(table("magnifier")))
         assertEquals(Told("magnifier", old), eye.sees(table(null, old)))
+    }
+
+    @Test fun `what the dice told is shown too`() {
+        val eye = Eye()
+        assertNull(eye.sees(table("dice")))
+        assertEquals(Told("dice", Known(3, "live")), eye.sees(table("dice", Known(3, "live"))))
     }
 
     @Test fun `nothing is shown of a card that was put back, nor of a shell that moves up a place`() {

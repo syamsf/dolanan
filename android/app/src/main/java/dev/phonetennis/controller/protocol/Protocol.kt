@@ -198,15 +198,21 @@ data class Stall(val points: Long, val fresh: Long, val goods: List<Good>, val o
 @Serializable
 data class Ask(val night: Int, val points: Long)
 
+/** What waits for one: the kind of [trap] under one's own cloth, and a [doll]. */
+@Serializable
+data class Lies(val trap: String? = null, val doll: Boolean = false)
+
 /**
- * What the phone shows in a game at a table: [do] is choose, take, move, watch, stall or ask. [clock]: seconds until the gun goes off at oneself. [lamps]: lit and all, of each player, one's own first. [aims]: the
+ * What the phone shows in a game at a table: [do] is choose, take, move, watch, stall, ask, kind (live or blank?) or thing (which of [others] goes?); the last two are asked [about] a thing. [clock]: seconds until the gun goes off at oneself. [lamps]: lit and all, of each player, one's own first. [aims]: the
  * slots that may be shot at, oneself last. [others]: what a glove may take, and for how many more seconds, [left]. [full]: how many things one has, and may have.
+ * [blind]: chili in the eyes: one knows nothing about the shells.
  */
 @Serializable
 data class Table(
     val `do`: String, val lamps: List<List<Int>>, val items: List<Item>, val aims: List<Int>, val move: Move? = null, val say: Say? = null,
     val others: List<Item> = emptyList(), val left: Int? = null, val known: List<Known> = emptyList(), val full: List<Int>? = null,
     val clock: Int? = null, val stall: Stall? = null, val ask: Ask? = null,
+    val about: String? = null, val lies: Lies? = null, val blind: Boolean = false,
 )
 
 // server/host -> phone

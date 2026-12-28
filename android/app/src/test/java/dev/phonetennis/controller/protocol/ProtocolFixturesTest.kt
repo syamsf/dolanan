@@ -133,6 +133,20 @@ class ProtocolFixturesTest {
     }
 
     @Test
+    fun whatAThingAsksAndWhatWaitsIsRead() {
+        val kind = state("state of a table, live or blank").table!!
+        assertEquals("kind" to "chalk", kind.`do` to kind.about)
+        assertNull(kind.lies)
+        assertEquals(false, kind.blind)
+        val thing = state("state of a table, which goes").table!!
+        assertEquals("thing" to listOf(Item(9, "saw")), thing.`do` to thing.others)
+        assertNull(thing.left)
+        val waits = state("state of a table, what waits, and burning eyes").table!!
+        assertEquals(Lies("mirror", doll = true), waits.lies)
+        assertEquals(true, waits.blind)
+    }
+
+    @Test
     fun aStallAQuestionAndAClockAreRead() {
         val stall = state("state of a table, stall").table!!.stall!!
         assertEquals(43_000_000_000, stall.points) // more than an Int holds

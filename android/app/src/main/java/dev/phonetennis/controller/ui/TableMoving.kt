@@ -51,7 +51,42 @@ internal fun ColumnScope.Moving(move: Move, says: String?, touch: Boolean, left:
         drawRoundRect(AtOther, size = Size(size.width * move.k.toFloat().coerceIn(0f, 1f), size.height), cornerRadius = r)
     }
     if (move.job in JOBS) Box(Modifier.weight(1f).fillMaxWidth().clip(Round).background(OnCloth).padding(12.dp), Alignment.Center) { GuidePicture(move.job, left) }
-    if (touch) key(move.job) { Strip(strip, liesAcross(move.job), Modifier.weight(1.8f)) }
+    if (touch) key(move.job) { if (move.job == "doll") Squeeze(strip, Modifier.weight(1.8f)) else Strip(strip, liesAcross(move.job), Modifier.weight(1.8f)) }
+}
+
+/** The strip begins in the middle, and is told of each picture. */
+@Composable
+private fun Beat(strip: StripSender, at: (Float) -> Unit) {
+    LaunchedEffect(strip) {
+        strip.middle()
+        while (true) withFrameNanos {
+            strip.tick(SystemClock.elapsedRealtimeNanos() / 1e6)
+            at(strip.at.toFloat())
+        }
+    }
+}
+
+/** The whole of it is pressed, and held: a doll that is squeezed. */
+@Composable
+private fun Squeeze(strip: StripSender, modifier: Modifier) {
+    var at by remember { mutableFloatStateOf(0f) }
+    Beat(strip) { at = it }
+    Canvas(
+        modifier.fillMaxWidth().clip(Round).background(OnCloth.copy(alpha = 0.18f)).pointerInput(strip) {
+            awaitEachGesture {
+                val c = awaitFirstDown()
+                c.consume()
+                strip.drag(1.0)
+                do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed })
+                strip.letGo()
+            }
+        },
+    ) {
+        val most = size.minDimension / 2 - 10.dp.toPx()
+        drawCircle(OnCloth.copy(alpha = 0.35f), most, style = Stroke(6.dp.toPx()))
+        drawCircle(OnCloth, most * (0.86f - 0.3f * at.coerceIn(0f, 1f)))
+        drawCircle(Cloth, 10.dp.toPx())
+    }
 }
 
 /** A finger here does what the phone should: up is forward, down is back; or, [across], to either side. */
@@ -59,13 +94,7 @@ internal fun ColumnScope.Moving(move: Move, says: String?, touch: Boolean, left:
 private fun Strip(strip: StripSender, across: Boolean, modifier: Modifier) {
     /** From -1 to 1, as the strip has it. */
     var at by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(strip) {
-        strip.middle()
-        while (true) withFrameNanos {
-            strip.tick(SystemClock.elapsedRealtimeNanos() / 1e6)
-            at = strip.at.toFloat()
-        }
-    }
+    Beat(strip) { at = it }
     fun DrawScope.place(k: Float): Offset {
         val edge = 40.dp.toPx() // as far as the knob gets
         return if (across) Offset(size.width / 2 + k * (size.width / 2 - edge), size.height / 2) else Offset(size.width / 2, size.height / 2 - k * (size.height / 2 - edge))

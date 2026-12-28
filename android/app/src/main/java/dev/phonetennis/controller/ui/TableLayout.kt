@@ -79,8 +79,9 @@ fun stallLayout(own: Int, wide: Float, high: Float): StallLayout {
 /** The movement is made on the screen, and not with the phone. */
 fun byFinger(move: Move, touchOnly: Boolean, canAim: Boolean): Boolean = move.touch || touchOnly || !canAim || move.job !in JOBS
 
-/** A match is struck to the side; all else goes up and down. */
-fun liesAcross(job: String): Boolean = job == "matches"
+/** These go to the side; all else goes up and down. */
+fun liesAcross(job: String): Boolean = job in ACROSS
+private val ACROSS = setOf("matches", "driver", "bag", "carbon", "chalk")
 
 /** The kinds of the shells from the chamber to the last one seen; null: not seen. */
 fun shellRow(known: List<Known>): List<String?> = (1..(known.maxOfOrNull { it.place } ?: 0)).map { at -> known.find { it.place == at }?.kind }
@@ -88,7 +89,7 @@ fun shellRow(known: List<Known>): List<String?> = (1..(known.maxOfOrNull { it.pl
 /** What was just learnt, and by what. */
 data class Told(val job: String, val shell: Known)
 
-/** Notices which shell a card or a magnifier told of, to show it large, once. */
+/** Notices which shell a card, a magnifier or a die told of, to show it large, once. */
 class Eye {
     private var job: String? = null
     /** What is in the hand and has not told anything yet. */
@@ -109,6 +110,6 @@ class Eye {
     }
 
     private companion object {
-        val TELL = setOf("card", "magnifier")
+        val TELL = setOf("card", "magnifier", "dice")
     }
 }

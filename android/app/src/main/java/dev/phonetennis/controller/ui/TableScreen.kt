@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +51,7 @@ import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.protocol.Table
 import dev.phonetennis.controller.protocol.ToPhone
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonPrimitive
 
 internal val Deep = Color(0xFF1D1648)
 internal val Lit = Color(0xFF33245F)
@@ -60,6 +63,8 @@ internal val Faint = Color(0xFFC3B8E4)
 private val Flame = Color(0xFFFFB340)
 internal val AtOther = Color(0xFFC9382B)
 private val AtSelf = Color(0xFF2F5FC4)
+/** Of the cloth over a trap. */
+private val Wine = Color(0xFF7A2230)
 internal val Round = RoundedCornerShape(18.dp)
 
 /** Drawn on a square of 24, and what stands for a thing this app does not know yet. */
@@ -73,10 +78,25 @@ internal val ICONS = mapOf(
     "card" to "M7 3h10v18H7zM12 7.500l2.700 4.500-2.700 4.500-2.700-4.500z",
     "glove" to "M8.500 21v-4L4 12.500l1.800-1.800 2.700 2.300V5.500h2.700V11V3.500h2.700V11V5h2.700v7V8H19v8l-2 5z",
     "remedy" to "M10 3h4v4.500l3.500 4V21h-11v-9.500l3.500-4zM6.500 14h11M10 17.500h4",
+    "mirror" to "M10 4a6.5 6.5 0 1 1-.1 0M14 16l5 5M7 9l3-2",
+    "cracker" to "M4 10h16v9H4zM8 10v9M12 10v9M16 10v9M12 10q0-4 4-4t3-3",
+    "driver" to "M14 4l6 6-5 4-5-5zM12 12l-8 8M4 20l1-3",
+    "shaker" to "M7 7h10l-1 14H8zM6 4h12v3H6zM10 11l3 2M10 16l4-2",
+    "spare" to "M8 9q0-5 4-6 4 1 4 6v8H8zM7 17h10v4H7zM19 4v6M16 7h6",
+    "oil" to "M10 3h4v4q4 2 4 6v8H6v-8q0-4 4-6zM6 14h12",
+    "dice" to "M4 4h16v16H4zM8 8h.01M16 16h.01M12 12h.01M16 8h.01M8 16h.01",
+    "bag" to "M6 9h12l2 12H4zM8 9V4q2-2 3 1v4M16 9V4q-2-2-3 1v4",
+    "carbon" to "M4 7h12v13H4zM8 7V4h12v13h-4M7 11h6M7 14h6",
+    "chili" to "M8 8h8v13H8zM9 4h6l1 4H8zM11 6h.01M13 6h.01M8 13h8",
+    "doll" to "M12 3a4 4 0 1 1-.1 0M8 12h8l1 6H7zM8 13l-4 3M16 13l4 3M10 18v3M14 18v3M11 7h.01M13 7h.01",
+    "chalk" to "M4 17L15 6l3 3L7 20zM4 17l-1 4 4-1M13 20h8",
 )
 internal const val UNKNOWN = "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"
 /** The movements it has a picture of. */
-internal val JOBS = setOf("saw", "pump", "magnifier", "tea", "matches", "flame", "cuffs", "coin", "card", "glove", "remedy")
+internal val JOBS = setOf(
+    "saw", "pump", "magnifier", "tea", "matches", "flame", "cuffs", "coin", "card", "glove", "remedy",
+    "mirror", "cracker", "driver", "shaker", "spare", "oil", "dice", "bag", "carbon", "chili", "doll", "chalk",
+)
 private const val TELL_MS = 2500L
 /** So many seconds are not many any more. */
 private const val LATE = 5
@@ -91,10 +111,11 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
     fun word(key: String): String = tell(key, emptyMap(), indonesian) ?: key
     fun choose(what: String) = vm.session.send(PhoneMsg.Choose(what))
     val move = table.move.takeIf { table.`do` == "move" }
-    val choosing = move == null && (table.`do` == "choose" || table.`do` == "take")
+    val choosing = move == null && (table.`do` == "choose" || table.`do` == "take" || table.`do` == "thing")
+    val kinds = table.`do` == "kind"
     val stall = table.stall.takeIf { table.`do` == "stall" }
     val ask = table.ask.takeIf { table.`do` == "ask" }
-    val watching = move == null && !choosing && stall == null && ask == null
+    val watching = move == null && !choosing && !kinds && stall == null && ask == null
     val say = when {
         leaving -> word("leaveAsk")
         state.screen == "paused" -> word("paused")
@@ -112,7 +133,7 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
 
     val back = if (move != null) Cloth else if (watching) Deep else Lit
     BoxWithConstraints(Modifier.fillMaxSize().background(back)) {
-        val things = if (table.`do` == "take") table.others else table.items
+        val things = if (table.`do` == "take" || table.`do` == "thing") table.others else table.items
         val (wide, high) = maxWidth.value to maxHeight.value
         val l = tableLayout(things.size, wide, high)
         Column(
@@ -127,7 +148,7 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
                 table.lamps.forEachIndexed { i, (lit, of) -> Lamps(word(if (i == 0) "you" else "dalang"), lit, of, ink) }
             }
             // Not while the phone is moved about: a palm is all over the screen, and others may see it.
-            if (move == null && stall == null && ask == null) Seen(table, ::word)
+            if (move == null && stall == null && ask == null) Seen(table, indonesian, ::word)
             when {
                 move != null -> {
                     val touch = byFinger(move, touchOnly, vm.canAim)
@@ -140,7 +161,11 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
                 }
                 stall != null -> AtStall(stall, stallLayout(stall.own.size, wide, high), say, numbered(indonesian), ::choose)
                 ask != null -> HomeOrOn(ask, say, numbered(indonesian), ::choose)
-                watching -> Fitted(say ?: word("watch"), MaterialTheme.typography.headlineMedium, Faint, Modifier.weight(1f).fillMaxWidth())
+                kinds -> LiveOrBlank(table.about, say, ::word, ::choose)
+                watching -> {
+                    Fitted(say ?: word("watch"), MaterialTheme.typography.headlineMedium, Faint, Modifier.weight(1f).fillMaxWidth())
+                    waits(table, indonesian)?.let { Fitted(it, MaterialTheme.typography.titleMedium, Cloth, Modifier.fillMaxWidth().height(48.dp)) }
+                }
                 else -> Choosing(table, things, l, say, ::word, ::choose)
             }
             if (move == null) Row(Modifier.fillMaxWidth().height(TableLayout.SWITCHES.dp), Arrangement.spacedBy(6.dp)) {
@@ -165,15 +190,48 @@ private fun RowScope.Lamps(name: String, lit: Int, of: Int, ink: Color) {
     }
 }
 
-/** The shells one has seen, each in its place from the chamber on, and how many things one has. */
+/** What waits for oneself: a trap under one's cloth, and a doll. Null: nothing. */
+internal fun waits(table: Table, indonesian: Boolean): String? = listOfNotNull(
+    table.lies?.trap?.let { tell("underCloth", mapOf("i" to JsonPrimitive(it)), indonesian) },
+    if (table.lies?.doll == true) tell("dollThere", emptyMap(), indonesian) else null,
+).joinToString(" ").ifEmpty { null }
+
+/** The shells one has seen, each in its place from the chamber on, what waits for one, and how many things one has. */
 @Composable
-private fun Seen(table: Table, word: (String) -> String) {
+private fun Seen(table: Table, indonesian: Boolean, word: (String) -> String) {
     Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        for (kind in shellRow(table.known)) Shell(kind, kind?.let { word("k_$it") }, Modifier.size(18.dp, TableLayout.LINE.dp))
+        // Chili in the eyes: nothing is known any more.
+        if (table.blind) Fitted("? ? ?", MaterialTheme.typography.titleLarge, Warn, Modifier.width(72.dp).fillMaxHeight(), Alignment.CenterStart)
+        else for (kind in shellRow(table.known)) Shell(kind, kind?.let { word("k_$it") }, Modifier.size(18.dp, TableLayout.LINE.dp))
         Box(Modifier.weight(1f))
+        table.lies?.trap?.let { Waiting(it, tell("underCloth", mapOf("i" to JsonPrimitive(it)), indonesian) ?: it, Wine) }
+        if (table.lies?.doll == true) Waiting("doll", word("dollThere"), Raised)
         table.clock?.let { Fitted("$it", MaterialTheme.typography.titleLarge, if (it <= LATE) OnCloth else Warn, Modifier.width(48.dp).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if (it <= LATE) Warn else Deep)) }
         table.full?.let { (n, of) -> Fitted("$n/$of", MaterialTheme.typography.titleMedium, if (n >= of) Warn else Faint, Modifier.width(72.dp).fillMaxHeight(), Alignment.CenterEnd) }
     }
+}
+
+/** Something of one's own that lies beside the gun: its picture on cloth. */
+@Composable
+private fun Waiting(kind: String, says: String, back: Color) {
+    val icon = remember(kind) { PathParser().parsePathString(ICONS[kind] ?: UNKNOWN).toPath() }
+    Canvas(Modifier.size(TableLayout.LINE.dp).clip(RoundedCornerShape(6.dp)).background(back).semantics { contentDescription = says }.padding(3.dp)) {
+        scale(size.width / 24f, size.width / 24f, Offset.Zero) { drawPath(icon, Cloth, style = Stroke(2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+    }
+}
+
+/** What to write on the gun, or which shell to add: live or blank. */
+@Composable
+private fun ColumnScope.LiveOrBlank(about: String?, say: String?, word: (String) -> String, choose: (String) -> Unit) {
+    about?.let { Fitted(word(it), MaterialTheme.typography.headlineMedium, Cloth, Modifier.fillMaxWidth().height(40.dp)) }
+    Fitted(say ?: word("which"), MaterialTheme.typography.headlineSmall, Cream, Modifier.fillMaxWidth().height(44.dp))
+    for (kind in listOf("live", "blank")) Row(
+        Modifier.weight(1f).fillMaxWidth().clip(Round).background(shellColor(kind)).clickable { choose(kind) }.padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        Shell(kind, null, Modifier.fillMaxHeight().aspectRatio(0.55f).clip(RoundedCornerShape(8.dp)).background(Deep).padding(6.dp))
+        Fitted(word("c_$kind"), MaterialTheme.typography.displayMedium, Color.White, Modifier.weight(1f).fillMaxHeight())
+    }
+    Row(Modifier.fillMaxWidth().height(60.dp)) { Wide(word("putBack"), Raised, Cream) { choose("back") } }
 }
 
 internal fun shellColor(kind: String): Color = if (kind == "live") AtOther else AtSelf
@@ -197,11 +255,12 @@ internal fun Shell(kind: String?, name: String?, modifier: Modifier) {
     }
 }
 
-/** One's things, and the gun, or what the glove may take; and once one of them is picked, what it does. */
+/** One's things, and the gun; or what the glove may take; or which of one's own goes into the bag. And once one of them is picked, what it does. */
 @Composable
 private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: String?, word: (String) -> String, choose: (String) -> Unit) {
-    val take = table.`do` == "take"
-    var picked by remember(take) { mutableStateOf<Int?>(null) }
+    val burn = table.`do` == "thing"
+    val take = table.`do` == "take" || burn // it is not one's own turn at the gun: one of these, or back
+    var picked by remember(table.`do`) { mutableStateOf<Int?>(null) }
     val open = things.find { it.id == picked }
     Fitted(say ?: "", MaterialTheme.typography.titleLarge, Cloth, Modifier.fillMaxWidth().height(l.say.dp))
     for (row in things.chunked(l.inARow)) Row(Modifier.fillMaxWidth().height(l.thingHigh.dp), Arrangement.spacedBy(l.gap.dp)) {
@@ -222,7 +281,7 @@ private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: Stri
                     picked = null
                     if (!take) choose("back")
                 }
-                if (open.no == null) Wide(word("use"), Cloth, OnCloth) { choose(if (take) "take:${open.id}" else "use") }
+                if (open.no == null) Wide(word(if (burn) "burn" else "use"), if (burn) AtOther else Cloth, if (burn) Color.White else OnCloth) { choose(if (burn) "gives:${open.id}" else if (take) "take:${open.id}" else "use") }
             }
         }
         return
