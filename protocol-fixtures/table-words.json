@@ -1,0 +1,23 @@
+{
+  "yourTurn": ["Your turn. Use items, then shoot.", "Giliranmu. Pakai barang, lalu tembak."],
+  "hisTurn": ["Dalang’s turn.", "Giliran Dalang."],
+  "watch": ["Watch the table", "Lihat meja"],
+  "do_saw": ["Saw back and forth", "Gergaji bolak-balik"],
+  "do_pump": ["Pull the phone back, then push", "Tarik ponsel, lalu dorong"],
+  "do_saw_touch": ["Slide back and forth", "Geser bolak-balik"],
+  "do_pump_touch": ["Slide down, then up", "Geser ke bawah, lalu ke atas"],
+  "saw": ["Saw", "Gergaji"],
+  "saw_": ["The next live shot takes one lamp more.", "Tembakan tajam berikutnya memadamkan satu lampu lebih banyak."],
+  "sawn_already": ["Sawn off already", "Larasnya sudah terpotong"],
+  "putBack": ["Put it back", "Taruh lagi"],
+  "use": ["Pick it up", "Ambil"],
+  "cancel": ["Back", "Kembali"],
+  "atHim": ["Dalang", "Dalang"],
+  "atMe": ["Yourself", "Diri sendiri"],
+  "hold": ["hold to shoot", "tahan untuk menembak"],
+  "goOn": ["a blank: go on", "hampa: lanjut"],
+  "dalang": ["Dalang", "Dalang"],
+  "you": ["You", "Kamu"],
+  "touchOnly": ["Touch only", "Sentuhan saja"],
+  "inGo": ["In they go, one by one.", "Dimasukkan satu per satu."]
+}
