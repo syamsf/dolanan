@@ -123,6 +123,22 @@ export const WORDS = {
   f_round: ['{name} wins the round', '{name} menang babak ini'],
   f_match: ['{name} wins!', '{name} menang!'],
   f_score: ['Rounds: {name} {n}, {name2} {m}', 'Babak: {name} {n}, {name2} {m}'],
+  // ... or three and four
+  f_steals: ['{name} takes this from {name2}: {i}.', '{name} mengambil ini dari {name2}: {i}.'],
+  f_rings: ['The other way round now.', 'Sekarang urutannya berbalik.'],
+  f_out: ['{name} is out until the next round.', '{name} keluar sampai babak berikutnya.'],
+  youOut: ['You are out until the next round.', 'Kamu keluar sampai babak berikutnya.'],
+  f_extra: ['A draw. One more round for those who are level.', 'Seri. Satu babak lagi untuk yang nilainya sama.'],
+  youWatch: ['This round is between the others.', 'Babak ini untuk yang lain.'],
+  f_rounds: ['{name}: {n}', '{name}: {n}'],
+  f_won: ['You win, with {n} rounds.', 'Kamu menang dengan {n} babak.'],
+  f_lost: ['{name} wins. Your rounds: {n}.', '{name} menang. Babakmu: {n}.'],
+  whom: ['Whom?', 'Siapa?'],
+  bell: ['Bell', 'Lonceng'],
+  bell_: ['The order of turns goes the other way round.', 'Urutan giliran berbalik arah.'],
+  do_bell: ['Ring it: swing the phone to and fro', 'Bunyikan: ayunkan ponsel ke kiri dan kanan'],
+  do_bell_touch: ['Slide left and right', 'Geser ke kiri dan kanan'],
+  no_bell: ['With two left it changes nothing', 'Kalau tinggal berdua, tidak ada gunanya'],
   f_endWin: ['You win, {n} rounds to {m}.', 'Kamu menang, {n} babak lawan {m}.'],
   f_endLose: ['You lose, {n} rounds to {m}.', 'Kamu kalah, {n} babak lawan {m}.'],
   // Shots
@@ -489,7 +505,7 @@ export type Key = keyof typeof WORDS;
 const PARTS = [...JOBS, 'flame'] as const;
 /** Those a phone may be sent: the app has them too (protocol-fixtures/table-words.json). */
 export const PHONE_KEYS: readonly Key[] = [
-  'yourTurn', 'hisTurn', 'f_turn', 'f_endWin', 'f_endLose', 'watch', 'still', 'choose', 'deal', 'fullCall', 'fullSome', 'fullNone',
+  'yourTurn', 'hisTurn', 'f_turn', 'f_endWin', 'f_endLose', 'f_won', 'f_lost', 'youOut', 'youWatch', 'whom', 'bell', 'bell_', 'no_bell', 'watch', 'still', 'choose', 'deal', 'fullCall', 'fullSome', 'fullNone',
   ...PARTS.flatMap((p) => [`do_${p}`, `do_${p}_touch`] as const), ...ITEMS.flatMap((k) => [k, `${k}_`] as const),
   'sawn_already', 'no_tied', 'no_freed', 'no_last', 'no_known', 'no_dark', 'no_steal',
   'no_wind', 'no_quiet', 'no_trap', 'no_doll', 'no_tube', 'no_oil', 'no_other', 'no_chili', 'no_chalk', 'no_copy', 'which', 'burnWhich', 'underCloth', 'dollThere', 'chiliYou', 'c_live', 'c_blank', 'no_points', 'no_hook', 'no_room',

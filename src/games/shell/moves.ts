@@ -2,7 +2,7 @@ import { ITEMS, type ItemKind } from './rules.ts';
 
 /** What is done with the hands: one of the things is used, or the gun is pumped. */
 export type Job = ItemKind | 'pump';
-export const JOBS = [...ITEMS, 'pump'] as const satisfies readonly Job[];
+export const JOBS = [...ITEMS, 'bell', 'pump'] as const satisfies readonly Job[];
 /** What the hand has to do now: matches are struck, and then the flame is lowered. */
 export type Part = Job | 'flame';
 /** What just happened, for sound and buzz. */
@@ -41,6 +41,8 @@ const TURN = { over: 0.8, back: 0.25 };
 const GRAB = { out: 0.55, back: 0 };
 /** So many ways, to and fro, each at least so far. */
 const SHAKE = { ways: 8, way: 0.5 };
+/** A bell rings at each end of its way: twice to and fro. */
+export const RINGS = 4;
 /** A trap lies on the table below this, for so long, s; the oil runs above this; a doll is pressed. */
 const LAY = { low: -0.45, sec: 1.05 };
 export const POUR = { tip: 0.35, sec: 1.5, gulps: 7 };
@@ -208,7 +210,8 @@ const thereAndBack = (there: number, back: number, what: What) => (): Way => {
   };
 };
 
-function remedy(): Way {
+/** To and fro, so many ways, wherever the hand turns round. */
+const toAndFro = (ways: number) => (): Way => {
   /** The hand turned round here last, and the way it went since. */
   let turn = 0;
   let end = 0;
@@ -223,13 +226,13 @@ function remedy(): Way {
       if (way !== 0 && Math.abs(at - end) < SHAKE.way) return null;
       way = Math.sign(at - (way === 0 ? turn : end));
       turn = end = at;
-      return ticks(this, this.k + 1 / SHAKE.ways, SHAKE.ways);
+      return ticks(this, this.k + 1 / ways, ways);
     },
   };
-}
+};
 
 const WAYS: Record<Job, () => Way> = {
-  saw: strokes(...FAR.saw), pump, magnifier, tea, matches, cuffs, coin, remedy,
+  saw: strokes(...FAR.saw), pump, magnifier, tea, matches, cuffs, coin, remedy: toAndFro(SHAKE.ways), bell: toAndFro(RINGS),
   card: thereAndBack(TURN.over, TURN.back, 'turned'), glove: thereAndBack(GRAB.out, GRAB.back, 'snap'),
   mirror: held(LAY.low, LAY.sec, 1, 2), cracker: held(LAY.low, LAY.sec, 1, 2), driver: strokes(...FAR.driver, true), shaker: strokes(...FAR.shaker), spare,
   oil: held(POUR.tip, POUR.sec, POUR.gulps), dice: coin, bag, carbon: strokes(...FAR.carbon), chili: coin, doll: held(SQUEEZE.by, SQUEEZE.sec, SQUEEZE.squeaks), chalk: strokes(...FAR.chalk),
@@ -294,6 +297,7 @@ export function byItself(part: Part, t: number): number {
     case 'card': return (1 - Math.cos(Math.min(1, Math.max(0, t - 0.15) / 1.7) * 2 * Math.PI)) / 2;
     case 'glove': return t < 0.72 ? bump(t, 0.12, 0.6) * 0.95 : -Math.min(0.2, (t - 0.72) * 4);
     case 'remedy': return Math.sin(t * 13) * 0.8;
+    case 'bell': return Math.sin(t * 7) * 0.85;
     case 'mirror': case 'cracker': return -Math.min(0.95, Math.max(0, t - 0.25) * 1.7);
     case 'driver': { // to the right, and back for the next turn
       const u = (t % 0.62) / 0.62;

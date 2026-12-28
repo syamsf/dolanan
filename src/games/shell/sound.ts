@@ -82,6 +82,10 @@ const USED: Partial<Record<ShellKind | ItemKind, (d: Desk, e: Data) => void>> = 
     note(d, 5, 0.12);
   },
   tea: (d) => d.tone(1900, 1850, 0.25, 0.06), // the glass is put down
+  bell: (d) => {
+    ding(d);
+    ding(d, 0.22);
+  },
   mirror: rustle,
   cracker: rustle,
   doll: (d) => squeak(d),
@@ -114,7 +118,12 @@ const USED: Partial<Record<ShellKind | ItemKind, (d: Desk, e: Data) => void>> = 
 };
 
 /** What is heard while it is done: how far it is climbs with it. */
+/** A small bell of brass, once. */
+function ding(d: Desk, late = 0): void {
+  for (const [f, sec, loud] of [[1480, 1.1, 0.16], [2960, 0.7, 0.07], [4180, 0.4, 0.05]] as const) d.tone(f, f * 0.995, sec, loud, late);
+}
 const STROKES: Partial<Record<Job, (d: Desk, e: Data) => void>> = {
+  bell: (d) => ding(d),
   saw: (d, { k, speed }) => d.noise(0.13, 900 + 1500 * k, Math.min(0.55, 0.18 + speed * 0.04), 3.5, 0, 1300 + 2100 * k),
   tea: (d, { k }) => d.tone(380 + 260 * k, 300, 0.09, 0.14), // a gulp
   // It fizzes more each time; at last the cork comes off, and down it goes.

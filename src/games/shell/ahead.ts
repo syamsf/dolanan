@@ -125,14 +125,15 @@ export function ahead(s: Sight, even: Act): Act {
   const d: Dream = {
     mine: lit(mine), his: lit(other), most: mine.max, canDark: s.rules.dark, ...unseen(mind),
     left: mind.left, next: Array.from({ length: Math.max(0, ...seen.map(([at]) => at + 1)) }, (_, at) => mind.seen.get(at)), turned: mind.turned.has(0),
-    sawn: s.sawn, thunder: s.thunder, begins: s.begins, quiet: ruled(s.rules, 'quiet'), mute: false, tied: other.tied === 'tied', free: other.tied === null,
+    sawn: s.sawn, thunder: s.thunder, begins: s.begins, quiet: ruled(s.rules, 'quiet'), mute: false, tied: other.tied === 'tied', free: s.cuffs !== null,
     things: s.can.map((x) => x.kind), takes: s.takes.map((x) => x.kind),
   };
   const { what } = best(d, DEEP);
   if (what === 'other' || what === 'self') return Math.abs(shoot(d, false, DEEP) - shoot(d, true, DEEP)) < 1e-9 ? even : { do: 'shoot', at: what === 'self' ? mine.slot : other.slot };
   const thing = s.can.find((x) => x.kind === what)!;
-  if (what !== 'glove') return { do: 'use', id: thing.id };
+  const whom = (kind: ItemKind): { answer?: { at: number } } => (kind === 'cuffs' && s.cuffs !== null ? { answer: { at: s.cuffs } } : {});
+  if (what !== 'glove') return { do: 'use', id: thing.id, ...whom(what) };
   const worths = [...new Set(d.takes)].map((k) => ({ k, w: using({ ...d, things: [...d.things.filter((x, i) => i !== d.things.indexOf('glove')), k], takes: d.takes.filter((x) => x !== k) }, k, DEEP) }));
   const { k } = worths.reduce((a, b) => (b.w > a.w ? b : a));
-  return { do: 'use', id: thing.id, take: s.takes.find((x) => x.kind === k)!.id };
+  return { do: 'use', id: thing.id, take: s.takes.find((x) => x.kind === k)!.id, ...whom(k) };
 }

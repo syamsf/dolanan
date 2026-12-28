@@ -21,7 +21,7 @@ const HELD = 0.2;
 const QUICK = 20;
 const MOST = 1.25;
 /** Made of strokes: one tap of the key is one of them. All others are done by a tap. */
-const STROKES: ReadonlySet<Job> = new Set<Job>(['saw', 'remedy', 'driver', 'shaker', 'carbon', 'chalk']);
+const STROKES: ReadonlySet<Job> = new Set<Job>(['saw', 'remedy', 'bell', 'driver', 'shaker', 'carbon', 'chalk']);
 /** No phone can feel it: always by finger. */
 const PRESSED: ReadonlySet<Job> = new Set<Job>(['doll']);
 

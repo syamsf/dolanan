@@ -3,14 +3,14 @@ import type { Say } from '../../core/lang.ts';
 import type { Charm } from './charms.ts';
 import type { Rng } from '../../core/rng.ts';
 import { LEVELS, wayOf, type Level, type Way } from './dealer.ts';
-import { NORMAL, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
+import { NORMAL, TEN, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
 import { endRound, goOn, isDawn, has, lose, missed, moreThings, newRun, nextRound, roundCount, rounds, scored, wentWell, type Run } from './run.ts';
 import { countRound, countShot, START, type Count, type GoodShot } from './score.ts';
 import type { Key } from './words.ts';
 
 export type Fired = Omit<GoodShot, 'streak'>;
-/** What a round begins with, and what is called and said then; `later`: and after that. `first`: the seat that begins, when it is not always the player. */
-export interface Begin { rules: RoundRules; more: More; call: Say; say: Say; later?: Say; first?: number }
+/** What a round begins with, and what is called and said then; `later`: and after that. `first`: the seat that begins, when it is not always the player; `seats`: those who play it, when not all do. */
+export interface Begin { rules: RoundRules; more: More; call: Say; say: Say; later?: Say; first?: number; seats?: readonly number[] }
 
 /** What comes after what: the three rounds of the normal match, the nights of a run, or the rounds of two friends. It also keeps the points. It knows no time: that is match.ts. `by`: the seat that won, 0 the player, or the first of two. */
 export interface Course {
@@ -93,9 +93,12 @@ export class NormalCourse implements Course {
   }
 }
 
-/** So many rounds win it. */
+/** So many rounds win it between two; three or four play them all. */
 const TO_WIN = 2;
-/** Two friends: first to two rounds, by the rules of the normal match. Who begins is drawn by lot, and after that whoever lost begins. Nothing is counted. */
+/**
+ * Two to four friends, each for themselves, by the rules of the normal match. Two: first to two rounds. Three or four: three rounds, and the most won
+ * wins; whoever is level then plays one more between them. Who begins is drawn by lot, and after that whoever was out first begins. Nothing is counted.
+ */
 export class FriendsCourse implements Course {
   round: Round;
   readonly points = 0;
@@ -103,23 +106,43 @@ export class FriendsCourse implements Course {
   readonly more: readonly number[] = [];
   /** For a turn that the computer plays for somebody who is gone. */
   readonly way: Way = LEVELS.normal;
-  readonly wins: [number, number];
+  readonly wins: number[];
   private first: number;
+  /** Who was out in the round before, first to last. */
+  private gone: readonly number[] = [];
+  /** Those who are level, in the round that decides between them. */
+  private level: readonly number[] | null = null;
+  /** Rounds that are over. */
+  private played: number;
 
   /** `round`: where it begins, for tests: with a round won by each in turn before it. */
-  constructor(rng: Rng, readonly names: readonly [string, string], round: Round = 1) {
-    this.first = rng() < 0.5 ? 0 : 1;
+  constructor(rng: Rng, readonly names: readonly string[], round: Round = 1) {
+    this.first = Math.floor(rng() * names.length);
     this.round = round;
-    this.wins = [round > 1 ? 1 : 0, round > 2 ? 1 : 0];
+    this.played = round - 1;
+    this.wins = names.map((_, i) => (i < round - 1 ? 1 : 0));
   }
 
+  private get two(): boolean { return this.names.length === 2; }
   private name(i: number): string { return this.names[i] ?? ''; }
+  /** Those with the most rounds, if `by` wins this one. */
+  private best(by: number): number[] {
+    const then = this.wins.map((w, i) => w + (i === by ? 1 : 0));
+    return then.flatMap((w, i) => (w === Math.max(...then) ? [i] : []));
+  }
   /** With this round they have won it all. */
-  private last(by: number): boolean { return this.wins[by]! + 1 >= TO_WIN; }
+  private last(by: number): boolean { return this.two ? this.wins[by]! + 1 >= TO_WIN : this.played >= 2 && this.best(by).length === 1; }
 
   begin(): Begin {
-    return { rules: NORMAL[this.round], more: {}, first: this.first, call: { key: 'roundCall', parts: { r: this.round } }, say: { key: 'f_begins', parts: { name: this.name(this.first) } } };
+    const { round, level } = this;
+    const rules = NORMAL[round];
+    return {
+      rules: this.two || round < 3 ? rules : { ...rules, kinds: TEN }, more: {}, first: this.first, ...(level ? { seats: level } : {}),
+      call: { key: 'roundCall', parts: { r: this.played + 1 } }, say: level ? { key: 'f_extra' } : { key: 'f_begins', parts: { name: this.name(this.first) } },
+    };
   }
+  /** Who was out in this round, first to last: to be told before next(). */
+  out(order: readonly number[]): void { this.gone = order; }
   shot(_: Fired | null): null { return null; }
   tipped(_: Fired): null { return null; }
   used(): void { /* nothing costs points here */ }
@@ -133,17 +156,28 @@ export class FriendsCourse implements Course {
   next(by: number): 'round' | 'over' {
     const over = this.last(by);
     this.wins[by]!++;
-    this.first = 1 - by;
+    this.played++;
+    const { gone } = this;
+    this.gone = [];
     if (over) return 'over';
-    this.round = (this.round + 1) as Round;
+    this.level = !this.two && this.played >= 3 ? this.wins.flatMap((w, i) => (w === Math.max(...this.wins) ? [i] : [])) : null;
+    const there = this.level ?? this.names.map((_, i) => i);
+    this.first = gone.find((i) => there.includes(i)) ?? there.find((i) => i !== by) ?? there[0]!;
+    this.round = Math.min(3, this.round + 1) as Round;
     return 'round';
   }
   ending(by: number): Pick<GameView, 'ending'> {
-    return { ending: { title: { key: 'f_match', parts: { name: this.name(by) } }, lines: [{ key: 'f_score', parts: { name: this.name(by), n: this.wins[by]!, name2: this.name(1 - by), m: this.wins[1 - by]! } }] } };
+    const title: Say = { key: 'f_match', parts: { name: this.name(by) } };
+    if (this.two) return { ending: { title, lines: [{ key: 'f_score', parts: { name: this.name(by), n: this.wins[by]!, name2: this.name(1 - by), m: this.wins[1 - by]! } }] } };
+    const order = this.names.map((_, i) => i).sort((a, b) => this.wins[b]! - this.wins[a]! || a - b);
+    return { ending: { title, lines: order.map((i) => ({ key: 'f_rounds', parts: { name: this.name(i), n: this.wins[i]! } })) } };
   }
-  /** What the phone of either says then. */
+  /** What the phone of each says then. */
   farewell(i: number): Say {
-    const [own, theirs] = [this.wins[i]!, this.wins[1 - i]!];
+    const own = this.wins[i]!;
+    const most = Math.max(...this.wins);
+    if (!this.two) return own === most ? { key: 'f_won', parts: { n: own } } : { key: 'f_lost', parts: { name: this.name(this.wins.indexOf(most)), n: own } };
+    const theirs = this.wins[1 - i]!;
     return { key: own > theirs ? 'f_endWin' : 'f_endLose', parts: { n: Math.max(own, theirs), m: Math.min(own, theirs) } }; // the winner's first: "1 rounds" nobody says
   }
 }

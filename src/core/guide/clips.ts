@@ -470,7 +470,7 @@ export const CLIPS: Record<ClipId, Clip> = {
 /** The ones the phone app shows, and how many pictures it gets of each; it fills in between them. */
 export const PHONE_CLIPS = [
   'still', 'grip', 'forehand', 'saw', 'pump', 'magnifier', 'tea', 'matches', 'flame', 'cuffs', 'coin', 'card', 'glove', 'remedy',
-  'mirror', 'cracker', 'driver', 'shaker', 'spare', 'oil', 'dice', 'bag', 'carbon', 'chili', 'doll', 'chalk',
+  'mirror', 'cracker', 'driver', 'shaker', 'spare', 'oil', 'dice', 'bag', 'carbon', 'chili', 'doll', 'chalk', 'bell',
 ] as const satisfies readonly ClipId[];
 const PER_SEC = 16;
 

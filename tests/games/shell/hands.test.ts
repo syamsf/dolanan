@@ -275,8 +275,8 @@ describe('real hands use things', () => {
     }
     return work.move.done;
   };
-  it('of every kind but the saw, the doll, which is pressed, and the oil, which nobody has recorded yet', () => {
-    expect(new Set(USED.map((u) => u.job))).toEqual(new Set(JOBS.filter((j) => !['saw', 'pump', 'doll', 'oil'].includes(j))));
+  it('of every kind but the saw, the doll, which is pressed, and the oil and the bell, which nobody has recorded yet', () => {
+    expect(new Set(USED.map((u) => u.job))).toEqual(new Set(JOBS.filter((j) => !['saw', 'pump', 'doll', 'oil', 'bell'].includes(j))));
   });
   it('at least 9 times in 10 as they meant to', () => {
     const missed = USED.filter(({ job, all }) => !done(job, all)).map((u) => u.job);

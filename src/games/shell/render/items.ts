@@ -140,6 +140,16 @@ const jamuLabel = (): MeshStandardMaterial => {
 export const LYING: Partial<Record<ItemKind, number>> = { magnifier: Math.PI / 2, glove: Math.PI / 2, mirror: Math.PI / 2 };
 
 /** Each thing of the normal match as it lies or stands on the table, its foot at the origin. What is done with it knows their parts, in this order. The other twelve: items12.ts; all of them: made.ts. */
+/** Its handle: how thick, and where the hand has it, m over the table. */
+export const BELL = { r: 0.0088, grip: 0.082 } as const;
+/** A hand bell of brass, standing on its mouth. */
+export const BELL_MADE = {
+  bell: copies(() => group(dyed([
+    solid(lathe([[0.0355, 0.004], [0.0405, 0], [0.0395, 0.006], [0.0325, 0.016], [0.0285, 0.03], [0.0245, 0.042], [0.013, 0.05], [0, 0.0515]], 26), BRASS),
+    solid(new TorusGeometry(0.0305, 0.0014, 6, 26), paint('#a8741f'), [0, 0.0235, 0], FLAT), solid(new CylinderGeometry(0.0065, 0.009, 0.008, 14), BRASS, [0, 0.054, 0]),
+    solid(new CylinderGeometry(BELL.r, 0.0068, 0.046, 14), WOOD, [0, 0.081, 0]), solid(new SphereGeometry(0.0108, 14, 10), WOOD, [0, 0.106, 0]),
+  ], 0.32, 0.55))),
+} satisfies Partial<Record<ItemKind, () => Group>>;
 export const NINE_MADE = {
   // The handle towards +z. [0] frame and handle, [1] the glass
   magnifier: copies(() => group(

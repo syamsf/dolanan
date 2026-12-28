@@ -2,7 +2,7 @@ import type { Rng } from '../../core/rng.ts';
 import { ahead } from './ahead.ts';
 import { isDawn } from './run.ts';
 import { chance, type Memory, type Mind } from './mind.ts';
-import { asks, beginner, takeable, whyNot, type Answer, type Copied, type ItemKind, type RoundRules, type Seat, type Table, type Thing } from './rules.ts';
+import { asks, beginner, cuffable, foeOf, others, takeable, whyNot, type Answer, type Copied, type ItemKind, type RoundRules, type Seat, type Table, type Thing } from './rules.ts';
 
 export type Mood = 'calm' | 'glad' | 'afraid' | 'think' | 'sure' | 'hurt' | 'sly';
 export type Level = 'easy' | 'normal' | 'hard';
@@ -33,14 +33,16 @@ export function wayOf(level: Level, night: number): Way & { more: number } {
   return { keeps: dawn ? 1 : Math.min(1, keeps + GAINS.keeps * on), care: dawn ? 1 : Math.min(1, care + GAINS.care * on), honest: LEVELS[level].honest, uses: 'clear', more: Math.min(GAINS.most, Math.floor(on / GAINS.every)) };
 }
 
-/** All that is decided from: what is on the table for everyone, and what this one knows. `can`: their things that can be used now; `takes`: what a glove could take. `begins`: they have the first turn of each load. `last`: the last thing anyone used. Of the other one's trap there is only a cloth. */
-export interface Sight { mine: Seat; other: Omit<Seat, 'trap'> & { cloth: boolean }; mind: Mind; last: Copied | null; rules: RoundRules; sawn: boolean; thunder: boolean; begins: boolean; can: readonly Thing[]; takes: readonly Thing[] }
+/** All that is decided from: what is on the table for everyone, and what this one knows. `can`: their things that can be used now; `takes`: what a glove could take, `cuffs`: whom they would cuff. `begins`: they have the first turn of each load. `last`: the last thing anyone used. Of the other one's trap there is only a cloth. `other`: of several the one they shoot at. */
+export interface Sight { mine: Seat; other: Omit<Seat, 'trap'> & { cloth: boolean }; mind: Mind; last: Copied | null; rules: RoundRules; sawn: boolean; thunder: boolean; begins: boolean; can: readonly Thing[]; takes: readonly Thing[]; cuffs: number | null }
 export type Act = { do: 'use'; id: number; take?: number; answer?: Answer } | { do: 'shoot'; at: number };
 
 export function sightOf(t: Table, slot: number, { mind, ids }: Memory): Sight {
   const mine = t.seats.find((s) => s.slot === slot)!;
-  const { trap, ...other } = t.seats.find((s) => s.slot !== slot)!;
-  return { mine, other: { ...other, cloth: trap !== null }, last: t.last, mind, rules: t.rules, sawn: t.sawn, thunder: t.thunder, begins: beginner(t) === slot, can: mine.items.filter((x) => whyNot(t, slot, x.kind, ids) === null), takes: takeable(t, slot, ids) };
+  // Of several whoever has the fewest lamps, of equals the one whose turn comes first.
+  const all = others(t, slot);
+  const { trap, ...other } = all.length > 1 ? all.reduce((a, b) => (b.lamps < a.lamps ? b : a)) : foeOf(t, slot);
+  return { mine, other: { ...other, cloth: trap !== null }, last: t.last, mind, rules: t.rules, sawn: t.sawn, thunder: t.thunder, begins: beginner(t) === slot, can: mine.items.filter((x) => whyNot(t, slot, x.kind, ids) === null), takes: takeable(t, slot, ids), cuffs: cuffable(t, slot)[0]?.slot ?? null };
 }
 
 /** How unsure someone is, 0..1, who knows this chance. */
@@ -85,6 +87,7 @@ function get(s: Sight, kind: ItemKind): Act | null {
 /** With what it has to be told: what they think the next shell is, or what they can do without best. */
 function answered(s: Sight, id: number, kind: ItemKind): Extract<Act, { do: 'use' }> {
   const asked = asks(kind, null);
+  if (kind === 'cuffs' && s.cuffs !== null) return { do: 'use', id, answer: { at: s.cuffs } };
   if (asked === 'kind') return { do: 'use', id, answer: { kind: chance(s.mind) >= 0.5 ? 'live' : 'blank' } };
   if (asked !== 'thing') return { do: 'use', id };
   const worst = s.mine.items.filter((x) => x.id !== id).reduce((a, b) => (DEAR.indexOf(b.kind) > DEAR.indexOf(a.kind) ? b : a));
@@ -99,7 +102,9 @@ function any(s: Sight, rng: Rng): Act | null {
   const takes = s.takes.filter((x) => !useless(x.kind));
   const thing = pick(s.can.filter(({ kind }) => !useless(kind) && (kind !== 'glove' || takes.length > 0)));
   if (!thing) return null;
-  return thing.kind === 'glove' ? { do: 'use', id: thing.id, take: pick(takes)!.id } : { do: 'use', id: thing.id };
+  if (thing.kind !== 'glove') return answered(s, thing.id, thing.kind);
+  const there = pick(takes)!;
+  return { ...answered(s, thing.id, there.kind), take: there.id };
 }
 
 /** Surer than 3 to 1 he writes it on the gun. */

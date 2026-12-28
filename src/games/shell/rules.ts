@@ -6,11 +6,15 @@ export const ITEMS = [
   'magnifier', 'tea', 'matches', 'saw', 'cuffs', 'coin', 'card', 'glove', 'remedy',
   'mirror', 'cracker', 'driver', 'shaker', 'spare', 'oil', 'dice', 'bag', 'carbon', 'chili', 'doll', 'chalk',
 ] as const;
-export type ItemKind = (typeof ITEMS)[number];
+/** The bell is only among three or four: with two it would change nothing. */
+export type ItemKind = (typeof ITEMS)[number] | 'bell';
 export const NINE: readonly ItemKind[] = ITEMS.slice(0, 9);
+export const TEN: readonly ItemKind[] = [...NINE, 'bell'];
 export type TrapKind = 'mirror' | 'cracker';
 /** Carbon paper does what one of these did. */
 export type Copied = Exclude<ItemKind, 'carbon'>;
+/** So many things lie before each at most, at a table of three or four. */
+const FULL_OF_SEVERAL = 12;
 export interface Thing { id: number; kind: ItemKind }
 /** What is special about a shell in a run. Gold is one of the load, the others are the player's own. */
 export type Sort = 'gold' | 'salt' | 'honey' | 'echo';
@@ -30,8 +34,8 @@ export const MASKS = ['fog', 'wind', 'fingers', 'haste', 'thunder', 'word', 'qui
 export type MaskId = (typeof MASKS)[number];
 /** `given`: things at each load, of these `kinds`. `loads`: the first ones; all others are by chance. `dark`: after the last lamp comes one more hit. `keep`: what lies there stays from the round before. `gold`: one live shell of each load is. `masks`: whose rules hold. `wants`: one of the second seat's things at each load is that. */
 export interface RoundRules { lamps: number; given: number; kinds: readonly ItemKind[]; loads: readonly Told[]; dark: boolean; masks: readonly MaskId[]; wants: ItemKind | null; keep: boolean; gold: boolean }
-/** `shells`: the next one first. A secret: only match.ts may hold it. `told`: how many went in. `made`: how many things and shells there were, for their ids. `loads`: of this round. `first`: the seat that begins it. `thunder`: the next live shell takes one lamp more. `used`: things in this turn, `paid`: those that did something for whoever used them. `own`: the player's shell that goes into the next load; `echo`: the next shell that is fired counts twice. `chalk`: what somebody wrote the next shell to be. `last`: the last thing anyone used in this round; `taken`: what a glove took, until it is used. */
-export interface Table { seats: Seat[]; shells: Shell[]; spent: Shell[]; told: Told; sawn: boolean; thunder: boolean; used: number; paid: number; own: Special | null; echo: boolean; first: number; made: number; rules: RoundRules; loads: number; chalk: { by: number; kind: ShellKind } | null; last: Copied | null; taken: number | null }
+/** `shells`: the next one first. A secret: only match.ts may hold it. `told`: how many went in. `made`: how many things and shells there were, for their ids. `loads`: of this round. `first`: the seat that begins it. `way`: turns go to the next seat, or with the bell to the one before. `full`: so many things lie before each at most. `thunder`: the next live shell takes one lamp more. `used`: things in this turn, `paid`: those that did something for whoever used them. `own`: the player's shell that goes into the next load; `echo`: the next shell that is fired counts twice. `chalk`: what somebody wrote the next shell to be. `last`: the last thing anyone used in this round; `taken`: what a glove took, until it is used. */
+export interface Table { seats: Seat[]; shells: Shell[]; spent: Shell[]; told: Told; sawn: boolean; thunder: boolean; used: number; paid: number; own: Special | null; echo: boolean; first: number; way: 1 | -1; full: number; made: number; rules: RoundRules; loads: number; chalk: { by: number; kind: ShellKind } | null; last: Copied | null; taken: number | null }
 /** `saved`: by the umbrella. `sort`: what was special about it now; `echoed`: it counted twice. `items`: what salt took, `lit`: lamps by honey. */
 export interface Shot { kind: ShellKind; sort: Sort | null; echoed: boolean; items: Thing[]; lit: number; lost: number; again: boolean; out: boolean; saved: boolean }
 
@@ -63,21 +67,21 @@ export const countsAs = (l: Look): ShellKind => (l === 'live' || l === 'blank' ?
 export const alive = (s: Pick<Seat, 'lamps' | 'dark'>): boolean => s.lamps > 0 || s.dark;
 
 export function newTable(slots: readonly number[], rules: RoundRules = NORMAL[1]): Table {
-  const t: Table = { seats: slots.map((slot) => ({ slot, lamps: 0, max: 0, items: [], tied: null, dark: false, umbrella: false, lighter: false, trap: null, doll: false, blind: false })), shells: [], spent: [], told: { live: 0, blank: 0 }, sawn: false, thunder: false, used: 0, paid: 0, own: null, echo: false, first: 0, made: 0, rules, loads: 0, chalk: null, last: null, taken: null };
+  const t: Table = { seats: slots.map((slot) => ({ slot, lamps: 0, max: 0, items: [], tied: null, dark: false, umbrella: false, lighter: false, trap: null, doll: false, blind: false })), shells: [], spent: [], told: { live: 0, blank: 0 }, sawn: false, thunder: false, used: 0, paid: 0, own: null, echo: false, first: 0, way: 1, full: slots.length > 2 ? FULL_OF_SEVERAL : FULL, made: 0, rules, loads: 0, chalk: null, last: null, taken: null };
   startRound(t, rules);
   return t;
 }
 
-/** All lamps lit, and nothing on the table but what may stay. `more`: what the first seat has besides; `first`: the seat that begins. */
-export function startRound(t: Table, rules: RoundRules, more: More = {}, first = 0): void {
+/** All lamps lit, and nothing on the table but what may stay. `more`: what the first seat has besides; `first`: the seat that begins; `plays`: the seats that play it, else all: whoever does not has nothing before them. */
+export function startRound(t: Table, rules: RoundRules, more: More = {}, first = 0, plays?: readonly number[]): void {
   t.seats.forEach((s, i) => {
     const own = i === 0 ? more : {};
-    const lamps = Math.max(1, rules.lamps + (own.lamps ?? 0));
+    const lamps = plays && !plays.includes(i) ? 0 : Math.max(1, rules.lamps + (own.lamps ?? 0));
     Object.assign(s, { lamps, max: lamps, items: rules.keep ? s.items : [], tied: null, dark: false, umbrella: own.umbrella ?? false, lighter: own.lighter ?? false, trap: null, doll: false, blind: false } satisfies Omit<Seat, 'slot'>);
   });
   const { items } = t.seats[0]!;
-  for (const kind of (more.things ?? []).slice(0, FULL - items.length)) items.push({ id: ++t.made, kind });
-  Object.assign(t, { shells: [], spent: [], told: { live: 0, blank: 0 }, sawn: false, thunder: false, used: 0, paid: 0, own: null, echo: false, first, rules, loads: 0, chalk: null, last: null, taken: null });
+  for (const kind of (more.things ?? []).slice(0, t.full - items.length)) items.push({ id: ++t.made, kind });
+  Object.assign(t, { shells: [], spent: [], told: { live: 0, blank: 0 }, sawn: false, thunder: false, used: 0, paid: 0, own: null, echo: false, first, way: 1, rules, loads: 0, chalk: null, last: null, taken: null });
 }
 
 /** The rule of that mask holds. */
@@ -98,13 +102,15 @@ const pick = <T>(of: readonly T[], rng: Rng): T => of[Math.floor(rng() * of.leng
 
 /** New things for everyone, as the round says. `more`: so many besides, by seat. `lost`: how many did not fit. */
 export function deal(t: Table, rng: Rng, more: readonly number[] = []): { slot: number; got: Thing[]; lost: number }[] {
-  return t.seats.map(({ slot, items }, i) => {
+  return t.seats.map((s, i) => {
+    const { slot, items } = s;
+    if (!alive(s)) return { slot, got: [], lost: 0 };
     const all: Thing[] = [];
     while (all.length < t.rules.given + (more[i] ?? 0)) {
       const kind = i === 1 && all.length === 0 && t.rules.wants ? t.rules.wants : pick(t.rules.kinds.filter((k) => all.filter((x) => x.kind === k).length < ALIKE), rng);
       all.push({ id: ++t.made, kind });
     }
-    const got = all.slice(0, FULL - items.length);
+    const got = all.slice(0, t.full - items.length);
     items.push(...got);
     return { slot, got, lost: all.length - got.length };
   });
@@ -115,7 +121,7 @@ export function steal(t: Table, rng: Rng): { thing: Thing; kept: boolean } | nul
   const [mine, his] = [t.seats[0]!.items, t.seats[1]!.items];
   if (mine.length === 0) return null;
   const [thing] = mine.splice(Math.floor(rng() * mine.length), 1) as [Thing];
-  const kept = his.length < FULL;
+  const kept = his.length < t.full;
   if (kept) his.push(thing);
   return { thing, kept };
 }
@@ -151,20 +157,30 @@ export const seatOf = (t: Table, slot: number): Seat => {
   if (!s) throw new Error(`nobody sits at ${slot}`);
   return s;
 };
-export const foeOf = (t: Table, slot: number): Seat => t.seats.find((x) => x.slot !== slot && alive(x)) ?? t.seats.find((x) => x.slot !== slot)!;
+/** Those who are still in. */
+export const left = (t: Table): Seat[] => t.seats.filter(alive);
+/** All others, as their turns come after `slot`: round the table, the way it goes now. */
+const after = (t: Table, slot: number): Seat[] => {
+  const [n, from] = [t.seats.length, t.seats.findIndex((x) => x.slot === slot)];
+  return Array.from({ length: n - 1 }, (_, i) => t.seats[(from + t.way * (i + 1) + n * n) % n]!);
+};
+/** The others who are still in, in that order. */
+export const others = (t: Table, slot: number): Seat[] => after(t, slot).filter(alive);
+/** The other one; of several the one whose turn comes next. */
+export const foeOf = (t: Table, slot: number): Seat => others(t, slot)[0] ?? after(t, slot)[0]!;
+/** Whom one may put handcuffs on now. */
+export const cuffable = (t: Table, slot: number): Seat[] => others(t, slot).filter((s) => s.tied === null);
 
 /** Why a thing cannot be used now; each is a key of the words. */
-export type No = 'sawn_already' | 'no_tied' | 'no_freed' | 'no_last' | 'no_known' | 'no_dark' | 'no_steal' | 'no_wind' | 'no_quiet' | 'no_trap' | 'no_doll' | 'no_tube' | 'no_oil' | 'no_other' | 'no_chili' | 'no_chalk' | 'no_copy';
+export type No = 'no_bell' | 'sawn_already' | 'no_tied' | 'no_freed' | 'no_last' | 'no_known' | 'no_dark' | 'no_steal' | 'no_wind' | 'no_quiet' | 'no_trap' | 'no_doll' | 'no_tube' | 'no_oil' | 'no_other' | 'no_chili' | 'no_chalk' | 'no_copy';
 /** `seen`: the ids of the shells that player has seen. */
 export function whyNot(t: Table, slot: number, kind: ItemKind, seen: ReadonlySet<number>): No | null {
   if (ruled(t.rules, 'quiet') && t.used > 0) return 'no_quiet';
   const me = seatOf(t, slot);
   switch (kind) {
     case 'saw': return t.sawn ? 'sawn_already' : null;
-    case 'cuffs': {
-      const { tied } = foeOf(t, slot);
-      return tied === 'tied' ? 'no_tied' : tied === 'freed' ? 'no_freed' : null;
-    }
+    case 'cuffs': return cuffable(t, slot).length > 0 ? null : others(t, slot).some((s) => s.tied === 'tied') ? 'no_tied' : 'no_freed';
+    case 'bell': return others(t, slot).length < 2 ? 'no_bell' : null;
     case 'card': return t.shells.length < 2 ? 'no_last' : t.shells.slice(1).every((s) => seen.has(s.id)) ? 'no_known' : null;
     case 'matches': case 'remedy': return windy(t) ? 'no_wind' : me.dark ? 'no_dark' : null;
     case 'glove': return takeable(t, slot, seen).length === 0 ? 'no_steal' : null;
@@ -181,17 +197,18 @@ export function whyNot(t: Table, slot: number, kind: ItemKind, seen: ReadonlySet
   }
 }
 
-/** What a thing has to be told before it is used: live or blank, which of one's own things goes, or which of the other one's comes. Carbon asks what the thing it copies asks. */
-export function asks(kind: ItemKind, last: Table['last']): 'kind' | 'thing' | 'theirs' | null {
-  if (kind === 'carbon') return last && asks(last, null);
+/** What a thing has to be told before it is used: live or blank, which of one's own things goes, or which of the other one's comes. Carbon asks what the thing it copies asks. `several`: there is more than one whom handcuffs could be for. */
+export function asks(kind: ItemKind, last: Table['last'], several = false): 'kind' | 'thing' | 'theirs' | 'whom' | null {
+  if (kind === 'carbon') return last && asks(last, null, several);
+  if (kind === 'cuffs' && several) return 'whom';
   return kind === 'spare' || kind === 'chalk' ? 'kind' : kind === 'bag' ? 'thing' : kind === 'glove' ? 'theirs' : null;
 }
-/** `gives`: the thing that goes into the bag. */
-export interface Answer { kind?: ShellKind; gives?: number }
+/** `gives`: the thing that goes into the bag; `at`: whom it is for. */
+export interface Answer { kind?: ShellKind; gives?: number; at?: number }
 
-/** What a glove may take: the other one's things that this player could use now, never a glove, nor carbon that would copy one. */
+/** What a glove may take: the others' things that this player could use now, never a glove, nor carbon that would copy one. */
 export const takeable = (t: Table, slot: number, seen: ReadonlySet<number>): Thing[] =>
-  foeOf(t, slot).items.filter(({ kind }) => kind !== 'glove' && !(kind === 'carbon' && t.last === 'glove') && whyNot(t, slot, kind, seen) === null);
+  others(t, slot).flatMap((s) => s.items).filter(({ kind }) => kind !== 'glove' && !(kind === 'carbon' && t.last === 'glove') && whyNot(t, slot, kind, seen) === null);
 
 /** The glove, or the carbon that copies one, is used up, and what it took is theirs. Null, and nothing done, if it may not. */
 export function take(t: Table, slot: number, glove: number, id: number, seen: ReadonlySet<number>): Thing | null {
@@ -199,7 +216,7 @@ export function take(t: Table, slot: number, glove: number, id: number, seen: Re
   const at = items.findIndex((x) => x.id === glove && (x.kind === 'glove' || (x.kind === 'carbon' && t.last === 'glove')));
   const thing = takeable(t, slot, seen).find((x) => x.id === id);
   if (at < 0 || !thing) return null;
-  const from = foeOf(t, slot).items;
+  const from = others(t, slot).find((s) => s.items.includes(thing))!.items;
   from.splice(from.indexOf(thing), 1);
   items.splice(at, 1, thing);
   t.taken = thing.id;
@@ -214,6 +231,7 @@ type Did =
   | { kind: 'matches'; lit: number }
   | { kind: 'remedy'; lamps: number; out: boolean; saved: boolean }
   | { kind: 'cuffs'; at: number }
+  | { kind: 'bell'; way: 1 | -1 }
   | { kind: 'spare'; shell: Shell; place: number }
   | { kind: 'oil'; shells: readonly Shell[] }
   | { kind: 'dice'; n: number; shell: Shell; place: number; by: number }
@@ -230,18 +248,21 @@ export function use(t: Table, slot: number, id: number, seen: ReadonlySet<number
   const kind = own === 'carbon' ? t.last! : own;
   const asked = asks(kind, null);
   const gone = me.items.find((x) => x.id === answer.gives && x.id !== id);
+  const cuffs = kind === 'cuffs' ? cuffable(t, slot) : [];
+  const for_ = answer.at === undefined && cuffs.length === 1 ? cuffs[0]!.slot : answer.at;
+  if (kind === 'cuffs' && !cuffs.some((s) => s.slot === for_)) return null;
   if (kind === 'glove' || (asked === 'kind' && !answer.kind) || (asked === 'thing' && !gone)) return null;
   me.items.splice(at, 1);
   t.used++;
   t.paid++;
   if (own !== 'carbon') t.last = t.taken === id ? 'glove' : kind; // what a glove takes is a part of its use
   t.taken = null;
-  const did = act(t, me, kind, seen, rng, { kind: answer.kind, gone }, known);
+  const did = act(t, me, kind, seen, rng, { kind: answer.kind, gone, at: for_ }, known);
   return own === 'carbon' ? { ...did, copy: true } : did;
 }
 
 /** What `kind` does for `me`. */
-export function act(t: Table, me: Seat, kind: Exclude<Copied, 'glove'>, seen: ReadonlySet<number>, rng: Rng, answer: { kind?: ShellKind; gone?: Thing }, known: ReadonlySet<number>): Used {
+export function act(t: Table, me: Seat, kind: Exclude<Copied, 'glove'>, seen: ReadonlySet<number>, rng: Rng, answer: { kind?: ShellKind; gone?: Thing; at?: number }, known: ReadonlySet<number>): Used {
   const { slot } = me;
   switch (kind) {
     case 'magnifier': return { kind, shell: chamber(t) };
@@ -256,10 +277,13 @@ export function act(t: Table, me: Seat, kind: Exclude<Copied, 'glove'>, seen: Re
       return { kind, lamps: 0 - lost, out, saved };
     }
     case 'cuffs': {
-      const foe = foeOf(t, slot);
+      const foe = answer.at === undefined ? foeOf(t, slot) : seatOf(t, answer.at);
       foe.tied = 'tied';
       return { kind, at: foe.slot };
     }
+    case 'bell':
+      t.way = t.way === 1 ? -1 : 1;
+      return { kind, way: t.way };
     case 'saw':
       t.sawn = true;
       return { kind };
@@ -314,7 +338,7 @@ export function act(t: Table, me: Seat, kind: Exclude<Copied, 'glove'>, seen: Re
 export function gets(t: Table, s: Seat, rng: Rng, n: number, not: readonly ItemKind[] = []): { got: Thing[]; lost: number } {
   const kinds = t.rules.kinds.filter((k) => !not.includes(k));
   const all = Array.from({ length: n }, (): Thing => ({ id: ++t.made, kind: pick(kinds, rng) }));
-  const got = all.slice(0, FULL - s.items.length);
+  const got = all.slice(0, t.full - s.items.length);
   s.items.push(...got);
   return { got, lost: n - got.length };
 }
@@ -371,7 +395,7 @@ export function shoot(t: Table, by: number, at: number, rng: Rng): Shot {
 function loses(t: Table, hit: Seat, n: number, rng: Rng): Thing[] {
   const to = foeOf(t, hit.slot).items;
   const all = Array.from({ length: Math.min(n, hit.items.length) }, () => hit.items.splice(Math.floor(rng() * hit.items.length), 1)[0]!);
-  to.push(...all.slice(0, FULL - to.length));
+  to.push(...all.slice(0, t.full - to.length));
   return all;
 }
 
@@ -387,11 +411,8 @@ export function eject(t: Table, fired: boolean): Shell {
 /** Whose turn comes after `by`, who may not go on. Whoever has handcuffs is passed over, once. */
 export function nextUp(t: Table, by: number): number {
   t.used = t.paid = 0;
-  const n = t.seats.length;
-  const from = t.seats.indexOf(seatOf(t, by));
-  for (let i = 1; i < n; i++) {
-    const s = t.seats[(from + i) % n]!;
-    if (!alive(s)) continue;
+  // Whoever is out cannot go on, also when all others are cuffed: then the first of those has the turn after all.
+  for (let round = 0; round < (alive(seatOf(t, by)) ? 1 : 2); round++) for (const s of others(t, by)) {
     if (s.tied !== 'tied') {
       s.tied = null;
       return s.slot;

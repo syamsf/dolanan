@@ -6,6 +6,7 @@ export const ICONS: Record<ItemKind, string> = {
   tea: 'M6 4h12l-2 17H8zM7 10h10M9.5 12.5h2.5v2.5H9.5zM13 15h2v2h-2z',
   matches: 'M4 9h16v10H4zM8 9V4M12 9V3M16 9V4',
   saw: 'M3 9h13l5 3v4h-5l-13-2zM5 14v2M8 14.5v2M11 15v2',
+  bell: 'M12 4v2M7 16q1-1.500 1-5a4 4 0 0 1 8 0q0 3.500 1 5zM10.500 18.500a1.500 1.500 0 0 0 3 0',
   cuffs: 'M6 10.5a4.5 4.5 0 1 1-.1 0M18 10.5a4.5 4.5 0 1 1-.1 0M6.5 7.5l1.8-1.9M11 4.5h2M15.7 5.6l1.8 1.9',
   coin: 'M12 4a8 8 0 1 1-.1 0M9 12h6M12 9v6',
   card: 'M7 3h10v18H7zM12 7.5l2.7 4.5-2.7 4.5-2.7-4.5z',

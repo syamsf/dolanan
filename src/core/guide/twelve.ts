@@ -1,6 +1,6 @@
 import { add, arm, arrow, axes, body, buzz, clamp, cross, during, fist, fromSide, grasp, held, holding, PAINT, Pen, phone, smooth, topEnd, trail, unit, type Clip, type Held, type Move, type Prim, type V } from './pen.ts';
 
-/** The movements of the twelve things of a run in Last Shell. */
+/** The movements of the twelve things of a run in Last Shell, and of the bell. */
 
 const UPRIGHT = { hand: [0.12, 0.7, -0.24], up: [0, 0.85, -0.5], face: [0, 0.5, 0.85] } as const satisfies Held;
 const LEVEL = { hand: [0.12, 0.62, -0.26], up: [0, 0, -1], face: [0, 1, 0] } as const satisfies Held;
@@ -141,6 +141,24 @@ function bag(t: number): Prim[] {
   return pen.prims;
 }
 
+/** Swung from side to side like a bell, which it rings: seen from the front. */
+function bell(t: number): Prim[] {
+  const pen = new Pen(-166, 122, [112, 156]);
+  const swing = Math.sin(t * 3 * 2 * Math.PI) * smooth(t / 0.06) * smooth((1 - t) / 0.12);
+  const h: Held = { hand: [0.12 + 0.1 * swing, 0.8, -0.3], up: [0.55 * swing, 0.85, -0.2], face: [0, 0.2, 0.95] };
+  body(pen);
+  arm(pen, 'left', [-0.2, 0.6, -0.18]);
+  const at = (down: number, out: number): V => add(h.hand, [-0.55 * swing * down + out, -down, -0.03]);
+  pen.shape(PAINT.ghost, [at(0.09, -0.025), at(0.17, -0.05), at(0.235, -0.085), at(0.235, 0.085), at(0.17, 0.05), at(0.09, 0.025)], 0.9, 4);
+  pen.dot(PAINT.hit, at(0.255, -0.06 * swing), 0.017, 1);
+  arm(pen, 'right', h.hand);
+  phone(pen, h);
+  fist(pen, h.hand);
+  arrow(pen, [0.02, 0.36, -0.4], [0.32, 0.36, -0.4], during(t, 0.04, 0.8));
+  arrow(pen, [0.24, 0.3, -0.4], [-0.06, 0.3, -0.4], during(t, 0.04, 0.8));
+  return pen.prims;
+}
+
 /** Seen from the front: `up`: how high over the table, and what comes under it. */
 function sideways(t: number, flat: boolean, lines: (pen: Pen, done: number, x: number) => void): Prim[] {
   const pen = new Pen(-166, 122, [112, 156]);
@@ -211,6 +229,7 @@ function doll(t: number): Prim[] {
 }
 
 export const TWELVE_CLIPS = {
+  bell: { ms: 3000, best: 0.42, at: bell },
   mirror: { ms: 3400, best: 0.5, at: lay },
   cracker: { ms: 3400, best: 0.5, at: lay },
   driver: { ms: 2800, best: 0.18, at: driver },

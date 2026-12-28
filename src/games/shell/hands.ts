@@ -178,7 +178,7 @@ function screwing(): Reader {
 const PUSHED = { shell: 2, bag: 2.8 };
 const READERS: Partial<Record<string, () => Reader>> = {
   mirror: laying, cracker: laying, driver: screwing, oil: tipping, dice: flicking, chili: flicking, shaker: () => new Stroke(true), bag: () => new Stroke(true, PUSHED.bag), spare: () => new Stroke(false, PUSHED.shell), carbon: () => new Stroke(true), chalk: () => new Stroke(true),
-  magnifier: lifting, tea: tipping, flame: sinking, cuffs: flicking, coin: flicking, card: turning, matches: () => new Stroke(true), remedy: () => new Stroke(true),
+  magnifier: lifting, tea: tipping, flame: sinking, cuffs: flicking, coin: flicking, card: turning, matches: () => new Stroke(true), remedy: () => new Stroke(true), bell: () => new Stroke(true),
 } satisfies Partial<Record<Part, () => Reader>>;
 
 /** From a phone's readings to where the hand is, for whatever is done with it now. */

@@ -7,6 +7,6 @@ export const byOne = (v: ShellView, { camera }: View): boolean => v.friends === 
 /** As it is to be drawn from there: whoever sits in slot 2 is the first one on their own screen. */
 export function seenFrom(v: ShellView, view: View): ShellView {
   if (!v.friends || !byOne(v, view) || view.side === 0) return v;
-  const back = <T>([a, b]: readonly [T, T]): [T, T] => [b, a];
-  return { ...v, seats: [...v.seats].reverse(), friends: { names: back(v.friends.names), wins: back(v.friends.wins) } };
+  const back = <T>(all: readonly T[]): T[] => [...all].reverse();
+  return { ...v, seats: back(v.seats), friends: { names: back(v.friends.names), wins: back(v.friends.wins) } };
 }

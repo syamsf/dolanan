@@ -67,7 +67,7 @@ it('the paper says what it copies only once the hand has it: until then a trap o
 });
 
 describe('each of the twelve', () => {
-  const does: Record<Exclude<ItemKind, 'magnifier' | 'tea' | 'matches' | 'saw' | 'cuffs' | 'coin' | 'card' | 'glove' | 'remedy' | 'carbon'>, (m: ShellMatch, all: GameEvent[]) => void> = {
+  const does: Record<Exclude<ItemKind, 'magnifier' | 'tea' | 'matches' | 'saw' | 'cuffs' | 'coin' | 'card' | 'glove' | 'remedy' | 'carbon' | 'bell'>, (m: ShellMatch, all: GameEvent[]) => void> = {
     mirror: (m) => expect(see(m)).toMatchObject({ seats: [{ cloth: true }, { cloth: false }], mine: { trap: 'mirror' }, say: { key: 'trapSet' } }),
     cracker: (m) => { expect(see(m).mine).toEqual({ trap: 'cracker' }); expect(phone(m).lies).toEqual({ trap: 'cracker' }); },
     driver: (m) => { expect(see(m).inGun).toBe(5); choose(m, 'at:2'); until(m, phase('shot')); expect(see(m).call).toEqual({ key: 'blank' }); },

@@ -47,7 +47,7 @@ export interface ShellView {
   /** Whose turn it is. */
   up: number;
   /** Two people play: what they are called, and the rounds each has won. Null against Dalang, who then only loads. */
-  friends: { names: readonly [string, string]; wins: readonly [number, number] } | null;
+  friends: { names: readonly string[]; wins: readonly number[] } | null;
   /** What somebody without a phone has seen, in their own turn: they have only the screen to look at. */
   shows: { slot: number; known: { place: number; kind: Look }[] } | null;
   seats: SeatView[];
@@ -1677,7 +1677,7 @@ export class ShellMatch implements GameMatch {
     const scene: ShellView = {
       t: this.steps * STEP, phase: { name, t: this.t, sec }, round: this.course.round,
       night: run && run.run.night, tale: this.tale && { moment: this.tale.moment, keys: this.tale.keys, at: this.tale.at }, wants: run?.run.wants ?? null, shadow: run?.run.shadow ?? 3, seat: run !== null && (run.run.seat || this.tale?.moment === 'seat'),
-      beaten: this.beaten, friends: this.friends && { names: this.friends.names, wins: [...this.friends.wins] as [number, number] },
+      beaten: this.beaten, friends: this.friends && { names: this.friends.names, wins: [...this.friends.wins] },
       shows: this.friends && this.keys.has(this.up) ? { slot: this.up, known: this.seen(this.up) } : null,
       masks: run && { ids: this.beaten ? [] : [...run.masks], on: this.masked && !this.beaten }, load: this.load, up: this.up,
       seats: seats.map(({ trap, ...s }) => ({ ...s, cloth: trap !== null, items: s.items.map((i) => ({ ...i })) })), dealt: this.dealt,
