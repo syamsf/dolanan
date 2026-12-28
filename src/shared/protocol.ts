@@ -177,6 +177,8 @@ export type ServerToScreen =
   | { type: 'screenJoined'; room: string }
   /** `replaced`: the same page was opened once more, and that one goes on. */
   | { type: 'error'; reason: 'noRoom' | 'full' | 'outdated' | 'badMessage' | 'replaced' }
+  /** Now and then from the public site: the line is still there. */
+  | { type: 'beat' }
   | { type: 'ended' };
 
 /**
@@ -191,7 +193,7 @@ export type OnlineState =
 // host -> server
 export type HostMsg =
   /** `key`: a secret of this page; with it, a page that was reloaded gets its room back if other screens were there. */
-  | { type: 'host'; key?: string }
+  | { type: 'host'; key?: string; /** it was here before, and only wants its own room */ back?: true; /** the owner's secret, for a site that is not open to everyone */ pass?: string }
   /** `msg`: see ToScreen in src/core/online/messages.ts */
   | { type: 'toScreen'; screen: string; msg: object }
   | { type: 'toPhone'; clientId: string | '*'; msg: HostToPhone }
@@ -207,7 +209,11 @@ export type HostMsg =
 
 // server -> host
 export type ServerToHost =
-  | { type: 'roomCreated'; room: string }
+  /** `key`: on the public site, for the links into this room; `here`: the phones that are there, when the page is back */
+  | { type: 'roomCreated'; room: string; key?: string; here?: string[] }
+  | { type: 'beat' }
+  /** `closed`: this page may not make a room; `gone`: its room has ended; `replaced`: another page with its secret goes on */
+  | { type: 'refused'; why: 'closed' | 'gone' | 'replaced' }
   /** `app`: the version of the phone's app, when it says so; `screen`: the other screen whose code it used; `ready`: it was so before the page was reloaded */
   | { type: 'phoneJoined'; clientId: string; name: string; app?: string; screen?: string; ready?: true }
   /** Another screen is there, with this code for its phones; or not any more. */
@@ -265,6 +271,7 @@ const GAME_ID = /^[a-z0-9-]{1,32}$/;
 const CLIENT_ID = /^[A-Za-z0-9-]{1,64}$/;
 const ROOM = /^[A-Z]{4}$/;
 const HOST_KEY = /^[A-Za-z0-9-]{16,64}$/;
+const MAX_PASS = 64;
 
 type Obj = Record<string, unknown>;
 
@@ -490,7 +497,9 @@ function aimAngles(v: unknown): AimAngles | null {
 export function parseHostMsg(raw: string): HostMsg | null {
   const m = parseObj(raw);
   if (!m) return null;
-  if (m.type === 'host') return { type: 'host', ...(str(m.key) && HOST_KEY.test(m.key) ? { key: m.key } : {}) };
+  if (m.type === 'host') {
+    return { type: 'host', ...(str(m.key) && HOST_KEY.test(m.key) ? { key: m.key } : {}), ...(m.back === true ? { back: true } : {}), ...(str(m.pass) && m.pass.length <= MAX_PASS ? { pass: m.pass } : {}) };
+  }
   if (m.type === 'online') return typeof m.on === 'boolean' ? { type: 'online', on: m.on } : null;
   if (m.type === 'toScreen') {
     if (!str(m.screen) || !CLIENT_ID.test(m.screen) || raw.length > MAX_SCREEN_MSG) return null;

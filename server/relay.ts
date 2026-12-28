@@ -10,7 +10,7 @@ export const MAX_CALIBRATION_BYTES = 256 * 1024;
 export const SAVE_INTERVAL_MS = 5000;
 /** Other screens in one room. */
 export const MAX_SCREENS = 3;
-/** With other screens there, a room waits this long for its host's page to come back. */
+/** With other screens there, a room waits this long for its host's page to come back; one with a key of its own always does. */
 export const HOST_BACK_MS = 60_000;
 
 /** Thrown by a save function when the calibration folder holds as many files as it may. */
@@ -25,7 +25,7 @@ export interface Conn {
   id: string;
   send(data: string): void;
   close(): void;
-  /** Came from the internet: it may only be a screen or a phone, in the room with this code. */
+  /** Came from the internet: it may only be a screen or a phone, in the room with this code or, on the public site, with this key. */
   guest?: string;
   /** Came from the computer that this runs on. */
   own?: boolean;
@@ -33,6 +33,9 @@ export interface Conn {
 
 /** Opens a room to the internet and says how that goes, until it is stopped. After telling `off` it is stopped too. */
 export type GoOnline = (room: string, tell: (s: OnlineState) => void) => { stop(): void };
+
+/** The public site: every room has a key of its own, which the links into it carry. `mayHost`: whether whoever says this may make one. */
+export interface Links { makeKey(): string; mayHost(pass: string | undefined): boolean }
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -52,6 +55,8 @@ interface Room {
   /** null while its page is being reloaded; `key` is how it is known again. */
   host: Conn | null;
   key?: string;
+  /** On the public site: whoever comes in has this key. */
+  link?: string;
   /** Ends the room when the host does not come back. */
   ending?: ReturnType<typeof setTimeout>;
   phones: Map<string, Phone>;
@@ -65,7 +70,8 @@ const MAX_SEEN = 64;
 
 type Member = { room: Room; role: 'host' } | { room: Room; role: 'phone'; clientId: string } | { room: Room; role: 'screen'; id: string };
 
-const mayCome = (conn: Conn, room: Room): boolean => conn.guest === undefined || conn.guest === room.code;
+/** On the public site nobody comes in without the room's key; at home whoever is on the same network does. */
+const mayCome = (conn: Conn, room: Room): boolean => (room.link !== undefined ? conn.guest === room.link : conn.guest === undefined || conn.guest === room.code);
 
 /** A database failure is logged once in a while, not per request. */
 let lastDbWarn = 0;
@@ -78,6 +84,9 @@ function dbWarn(err: unknown): void {
 
 export class Relay {
   private rooms = new Map<string, Room>();
+  /** On the public site: the rooms by their keys. */
+  private linked = new Map<string, Room>();
+  private links?: Links;
   private members = new Map<string, Member>();
   /** The codes of other screens. */
   private screenCodes = new Map<string, { room: Room; screen: Screen }>();
@@ -113,7 +122,9 @@ export class Relay {
     store?: Store;
     version?: () => Promise<string | null>;
     online?: GoOnline;
+    links?: Links;
   } = {}) {
+    this.links = opts.links;
     this.goOnline = opts.online;
     this.save = opts.save;
     this.store = opts.store;
@@ -126,6 +137,17 @@ export class Relay {
   onConnect(_conn: Conn): void {}
 
   roomCount(): number { return this.rooms.size; }
+
+  /** The code of the room with this key, on the public site. */
+  roomByKey(key: string): string | null { return this.linked.get(key)?.code ?? null; }
+
+  /** Tells everyone who looks at a match on the public site that their line is still there: a browser says nothing of one that has died. */
+  beat(): void {
+    for (const room of this.linked.values()) {
+      this.sendHost(room, { type: 'beat' });
+      for (const s of room.screens.values()) if (s.conn) this.send(s.conn, { type: 'beat' });
+    }
+  }
 
   onMessage(conn: Conn, raw: string): void {
     const line = this.slow.get(conn.id);
@@ -151,7 +173,7 @@ export class Relay {
   }
 
   private take(conn: Conn, raw: string): void {
-    if (conn.guest !== undefined && conn.guest !== this.up?.room.code) return; // the door is closing
+    if (conn.guest !== undefined && conn.guest !== this.up?.room.code && !this.linked.has(conn.guest)) return; // the door is closing, or the room has ended
     const member = this.members.get(conn.id);
     if (member?.role !== 'host' && raw.length > MAX_PHONE_MSG) return this.bad(conn);
     if (member?.role === 'host') {
@@ -183,7 +205,12 @@ export class Relay {
     }
     // not yet assigned a role
     const h = parseHostMsg(raw);
-    if (h?.type === 'host' && conn.guest === undefined) return this.takeBack(conn, h.key) ? undefined : this.createRoom(conn, h.key);
+    if (h?.type === 'host' && conn.guest === undefined) {
+      if (this.takeBack(conn, h.key)) return;
+      if (this.links && h.back) return this.refuse(conn, 'gone');
+      if (this.links && !this.links.mayHost(h.pass)) return this.refuse(conn, 'closed');
+      return this.createRoom(conn, h.key);
+    }
     const obj = parseJson<{ type?: unknown; v?: unknown } | null>(raw);
     if ((obj?.type === 'join' || obj?.type === 'screen') && obj.v !== PROTOCOL_VERSION) {
       return this.send(conn, { type: 'error', reason: 'outdated', v: PROTOCOL_VERSION });
@@ -206,7 +233,7 @@ export class Relay {
     const { room } = member;
     if (member.role === 'host') {
       room.host = null;
-      if (room.key === undefined || (room.screens.size === 0 && this.up?.room !== room)) return this.end(room);
+      if (room.key === undefined || (room.link === undefined && room.screens.size === 0 && this.up?.room !== room)) return this.end(room);
       room.ending = setTimeout(() => this.end(room), HOST_BACK_MS);
       room.ending.unref?.();
     } else if (member.role === 'screen') {
@@ -225,9 +252,11 @@ export class Relay {
   private end(room: Room): void {
     clearTimeout(room.ending);
     this.rooms.delete(room.code);
+    if (room.link !== undefined) this.linked.delete(room.link);
     for (const p of room.phones.values()) {
       this.members.delete(p.conn.id);
       this.send(p.conn, { type: 'error', reason: 'hostLeft' });
+      if (room.link !== undefined) p.conn.close();
     }
     room.phones.clear();
     for (const s of room.screens.values()) {
@@ -235,12 +264,14 @@ export class Relay {
       if (!s.conn) continue;
       this.members.delete(s.conn.id);
       this.send(s.conn, { type: 'ended' });
+      if (room.link !== undefined) s.conn.close();
     }
     room.screens.clear();
     if (this.up?.room === room) this.offline(room, { state: 'off' });
   }
 
   private online(conn: Conn, room: Room, on: boolean): void {
+    if (this.links) return; // everything is online there
     if (!on) return this.offline(room, { state: 'off' });
     if (this.up?.room === room) return this.sendHost(room, { type: 'online', ...this.up.state });
     // Whoever is on the same Wi-Fi can open the game's page, but not this computer to the internet.
@@ -297,24 +328,32 @@ export class Relay {
 
   private createRoom(conn: Conn, key?: string): void {
     const code = this.newCode();
-    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), ...(key !== undefined ? { key } : {}) };
+    const link = this.links?.makeKey();
+    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link } : {}) };
     this.rooms.set(code, room);
+    if (link !== undefined) this.linked.set(link, room);
     this.members.set(conn.id, { room, role: 'host' });
-    this.send(conn, { type: 'roomCreated', room: code } satisfies ServerToHost);
+    this.send(conn, { type: 'roomCreated', room: code, ...(link !== undefined ? { key: link } : {}) } satisfies ServerToHost);
   }
 
-  /** The host's page was reloaded: its room, and everyone in it, is told to it as if they had just come. */
+  private refuse(conn: Conn, why: Extract<ServerToHost, { type: 'refused' }>['why']): void {
+    this.send(conn, { type: 'refused', why });
+    conn.close();
+  }
+
+  /** The host's page was reloaded, or its line was gone: its room, and everyone in it, is told to it as if they had just come. */
   private takeBack(conn: Conn, key?: string): boolean {
     const room = key === undefined ? undefined : [...this.rooms.values()].find((r) => r.key === key);
     if (!room) return false;
     clearTimeout(room.ending);
     if (room.host) { // the old page has not been missed yet
       this.members.delete(room.host.id);
-      room.host.close();
+      if (room.link !== undefined) this.refuse(room.host, 'replaced'); // else that page would take it back again
+      else room.host.close();
     }
     room.host = conn;
     this.members.set(conn.id, { room, role: 'host' });
-    this.send(conn, { type: 'roomCreated', room: room.code } satisfies ServerToHost);
+    this.send(conn, { type: 'roomCreated', room: room.code, ...(room.link !== undefined ? { key: room.link, here: [...room.phones.keys()] } : {}) } satisfies ServerToHost);
     for (const s of room.screens.values()) {
       if (s.conn) this.send(s.conn, { type: 'screenJoined', room: s.code });
       this.sendHost(room, { type: 'screenJoined', screen: s.id, room: s.code });
@@ -482,7 +521,7 @@ export class Relay {
 
   private noRoom(conn: Conn): void {
     this.send(conn, { type: 'error', reason: 'noRoom' });
-    if (conn.guest !== undefined) conn.close(); // no trying one code after the other
+    if (conn.guest !== undefined || this.links) conn.close(); // no trying one code after the other
   }
 
   private bad(conn: Conn): void {

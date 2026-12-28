@@ -855,3 +855,148 @@ describe('friends over the internet', () => {
     expect(s.calls.map((c) => c.stopped)).toEqual([1, 1]);
   });
 });
+
+describe('rooms with a key of their own', () => {
+  const TAB = 'a-secret-of-this-page';
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** The first room is ROOA, with the key 'key-of-room-0-0000'. */
+  function site() {
+    let keys = 0;
+    const relay = new Relay({ makeCode: makeCodes('ROOA', 'ROOB', 'ROOC', 'ROOD', 'ROOE'), links: { makeKey: () => `key-of-room-${keys++}-0000`, mayHost: (p) => p === 'mine' } });
+    const says = (c: Conn, m: object): void => relay.onMessage(c, JSON.stringify(m));
+    let n = 0;
+    const conn = (guest?: string): FakeConn => { const c = new FakeConn(`n${++n}`); if (guest) c.guest = guest; c.own = false; return c; };
+    const host = (o: object = {}): FakeConn => { const c = conn(); says(c, { type: 'host', key: TAB, pass: 'mine', ...o }); return c; };
+    const phone = (key: string | undefined, code: string, id: string): FakeConn => { const c = conn(key); join(relay, c, code, id); return c; };
+    const screen = (key: string, code: string, id = 'tv'): FakeConn => { const c = conn(key); says(c, { type: 'screen', v: 4, room: code, id }); return c; };
+    return { relay, says, conn, host, phone, screen };
+  }
+  const A = 'key-of-room-0-0000';
+  const B = 'key-of-room-1-0000';
+
+  it('are made for whoever may, each with another key', () => {
+    const { relay, host } = site();
+    expect(host().sent).toEqual([{ type: 'roomCreated', room: 'ROOA', key: A }]);
+    expect(host({ key: 'the-secret-of-another-page' }).sent).toEqual([{ type: 'roomCreated', room: 'ROOB', key: B }]);
+    expect([relay.roomByKey(A), relay.roomByKey(B), relay.roomByKey('key-of-room-9-0000')]).toEqual(['ROOA', 'ROOB', null]);
+  });
+
+  it('are not made for anyone else', () => {
+    const { relay, host } = site();
+    for (const pass of ['yours', '', undefined]) {
+      const c = host({ pass });
+      expect(c.sent).toEqual([{ type: 'refused', why: 'closed' }]);
+      expect(c.closed).toBe(true);
+    }
+    expect(relay.roomCount()).toBe(0);
+  });
+
+  it('let in only who has their key: a guest of one is nobody in another, and without a key nobody comes in anywhere', () => {
+    const { host, phone, screen } = site();
+    const a = host();
+    host({ key: 'the-secret-of-another-page' });
+    expect(phone(A, 'ROOA', 'c1').last()).toEqual({ type: 'joined', room: 'ROOA' });
+    expect(a.last()).toMatchObject({ type: 'phoneJoined', clientId: 'c1' });
+    expect(screen(A, 'ROOA').last()).toEqual({ type: 'screenJoined', room: 'ROOC' });
+    for (const c of [phone(A, 'ROOB', 'c2'), phone(undefined, 'ROOA', 'c3'), screen(A, 'ROOB', 'tw')]) {
+      expect(c.last()).toEqual({ type: 'error', reason: 'noRoom' });
+      expect(c.closed).toBe(true);
+    }
+    expect(phone('ROOA', 'ROOA', 'c4').sent, 'its code is no key').toEqual([]);
+  });
+
+  it('cannot be made by a guest', () => {
+    const { relay, says, conn, host } = site();
+    host();
+    const g = conn(A);
+    says(g, { type: 'host', key: TAB, pass: 'mine' });
+    expect(g.last()).toEqual({ type: 'error', reason: 'badMessage' });
+    expect(relay.roomCount()).toBe(1);
+  });
+
+  it('are not opened through a tunnel as well', () => {
+    const { says, host } = site();
+    const h = host();
+    says(h, { type: 'online', on: true });
+    says(h, { type: 'online', on: false });
+    expect(h.sent.length).toBe(1);
+  });
+
+  it('wait for their host also with only a phone there, and then they and their key are gone', () => {
+    const { relay, host, phone, conn } = site();
+    const h = host();
+    const p = phone(A, 'ROOA', 'c1');
+    relay.onClose(h);
+    vi.advanceTimersByTime(HOST_BACK_MS - 1000);
+    expect(p.last()).toEqual({ type: 'joined', room: 'ROOA' });
+    vi.advanceTimersByTime(1001);
+    expect(p.last()).toEqual({ type: 'error', reason: 'hostLeft' });
+    expect(p.closed).toBe(true);
+    expect(relay.roomByKey(A)).toBeNull();
+    const late = conn(A);
+    join(relay, late, 'ROOA', 'c2');
+    expect(late.sent).toEqual([]);
+  });
+
+  it('are given back to their host, who hears which phones are still there', () => {
+    const { relay, says, host, phone } = site();
+    const h = host();
+    const p = phone(A, 'ROOA', 'c1');
+    phone(A, 'ROOA', 'c2');
+    relay.onClose(h);
+    says(p, { type: 'swing', t: 1, power: 0.5, side: 'fore', shot: 'flat' }); // to nobody
+    says(p, { type: 'ready' });
+    relay.onClose(p);
+    phone(A, 'ROOA', 'c3');
+    expect(host({ back: true, pass: undefined }).sent).toEqual([
+      { type: 'roomCreated', room: 'ROOA', key: A, here: ['c2', 'c3'] },
+      { type: 'phoneJoined', clientId: 'c2', name: 'Ann' },
+      { type: 'phoneJoined', clientId: 'c3', name: 'Ann' },
+    ]);
+    vi.advanceTimersByTime(HOST_BACK_MS * 2);
+    expect(relay.roomByKey(A)).toBe('ROOA');
+  });
+
+  it('are not made anew for a page that only wants its old one back', () => {
+    const { relay, host } = site();
+    const h = host();
+    relay.onClose(h);
+    vi.advanceTimersByTime(HOST_BACK_MS + 1);
+    const back = host({ back: true });
+    expect(back.sent).toEqual([{ type: 'refused', why: 'gone' }]);
+    expect(back.closed).toBe(true);
+    expect(relay.roomCount()).toBe(0);
+    expect(host().last()).toMatchObject({ type: 'roomCreated', room: 'ROOB' });
+  });
+
+  it('tell a page that another one with its secret goes on', () => {
+    const { host, relay } = site();
+    const first = host();
+    const second = host();
+    expect(first.last()).toEqual({ type: 'refused', why: 'replaced' });
+    expect(first.closed).toBe(true);
+    expect(second.last()).toMatchObject({ type: 'roomCreated', room: 'ROOA', key: A });
+    relay.onClose(first);
+    vi.advanceTimersByTime(HOST_BACK_MS * 2);
+    expect(relay.roomByKey(A)).toBe('ROOA');
+  });
+
+  it('hear a beat, but not their phones', () => {
+    const { relay, host, phone, screen } = site();
+    const h = host();
+    const p = phone(A, 'ROOA', 'c1');
+    const tv = screen(A, 'ROOA');
+    relay.beat();
+    expect([h.last(), tv.last(), p.last()]).toEqual([{ type: 'beat' }, { type: 'beat' }, { type: 'joined', room: 'ROOA' }]);
+  });
+
+  it('are nothing that a server at home knows of', () => {
+    const relay = new Relay({ makeCode: () => 'HOST' });
+    const h = new FakeConn('h');
+    relay.onMessage(h, JSON.stringify({ type: 'host', key: TAB, pass: 'x' }));
+    relay.beat();
+    expect(h.sent).toEqual([{ type: 'roomCreated', room: 'HOST' }]);
+  });
+});

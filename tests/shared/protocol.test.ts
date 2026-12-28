@@ -2,6 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { parsePhoneMsg, parseHostMsg } from '../../src/shared/protocol';
 
 describe('protocol', () => {
+  it('takes from a host that comes back only what it may say', () => {
+    const host = (o: object) => parseHostMsg(JSON.stringify({ type: 'host', ...o }));
+    expect(host({ key: 'a-secret-of-this-page', back: true, pass: 'mine' })).toEqual({ type: 'host', key: 'a-secret-of-this-page', back: true, pass: 'mine' });
+    expect(host({ back: 1, pass: 'x'.repeat(65) })).toEqual({ type: 'host' });
+    expect(host({ back: false, pass: 7 })).toEqual({ type: 'host' });
+  });
   it('accepts a valid swing', () => {
     expect(parsePhoneMsg('{"type":"swing","t":12.5,"power":0.7,"side":"fore","shot":"lob"}'))
       .toEqual({ type: 'swing', t: 12.5, power: 0.7, side: 'fore', shot: 'lob' });
