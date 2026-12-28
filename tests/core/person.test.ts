@@ -2,6 +2,7 @@ import { Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { disposeTree } from '../../src/core/render/dispose.ts';
 import { ARM, BODY, SIDES } from '../../src/core/render/person/bones.ts';
+import { CAST } from '../../src/core/render/person/cast.ts';
 import { CHANNELS, STAND, alive, between, type Channels, type Part } from '../../src/core/render/person/channels.ts';
 import { pack } from '../../src/core/render/person/file.ts';
 import { Mover } from '../../src/core/render/person/mover.ts';
@@ -15,6 +16,14 @@ const pose = (p: Part): Channels => ({ ...STAND, ...p });
 const POSES: Part[] = [{ rx: 0.3, ry: 1.9, rz: -0.2, lx: -0.2, ly: 1.7 }, { rx: 1.5, ry: 1.3, rz: -1, lx: 0.1, ly: 1.2, lz: -0.3 }, { hy: -0.35, cbend: 0.7, ry: 0.5, rz: -0.3, Rz: -0.3, Lz: 0.35, cyaw: 0.6 }];
 
 describe('a person', () => {
+  it('can have a look of their own, which nobody else gets', () => {
+    const before = JSON.stringify(CAST);
+    const other = new Person(0, 'bowler', { skin: '#112233', eyes: '#445566' });
+    expect(other.who).toEqual({ ...CAST[0], skin: '#112233', eyes: '#445566' });
+    expect(JSON.stringify(CAST)).toBe(before);
+    expect(new Person(0, 'bowler').who.skin).toBe(CAST[0]!.skin);
+  });
+
   it.each([30, 144])('keeps arms and legs of their own length at %i fps', (fps) => {
     for (const slot of [0, 1, 2, 3]) {
       const who = new Person(slot, 'archer');

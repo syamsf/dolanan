@@ -24,8 +24,9 @@ export class Person {
   readonly who: Who;
   readonly shoulders: number;
 
-  constructor(readonly slot: number, readonly kit: Kit) {
-    const who = this.who = CAST[slot]!;
+  /** `look`: what is different about this one only. */
+  constructor(readonly slot: number, readonly kit: Kit, look: Partial<Pick<Who, 'skin' | 'hair' | 'eyes'>> = {}) {
+    const who = this.who = { ...CAST[slot]!, ...look };
     this.shoulders = shouldersOf(who);
     const rest = restOf(who);
     this.rest = Object.fromEntries(Object.entries(rest).map(([n, at]) => [n, new Vector3(...at)])) as Person['rest'];
