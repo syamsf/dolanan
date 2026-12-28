@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import { TableHand, type Blade } from '../../../src/games/shell/hands.ts';
 import { Move, type Job } from '../../../src/games/shell/moves.ts';
+import moves from './hand-moves.json' with { type: 'json' };
 import { DEG, messages, SEC, sway, turned } from './readings.ts';
 
 /** Moves the hand by these messages, as the match does, 100 times a second. */
@@ -33,6 +34,9 @@ describe('the hand', () => {
   it('forgives strokes that are not quite along it', () => {
     expect(play('saw', sway({ hz: 2, metres: 0.2, sec: 5, off: 25 })).sec).toBeLessThan(3.5);
   });
+  it.each([45, -45, 60])('finds the way it goes, %i degrees away from the long side', (off) => {
+    expect(play('saw', sway({ hz: 2, metres: 0.2, sec: 5, off })).sec).toBeLessThan(2.6);
+  });
   it('is at + while the top end is forward', () => {
     const all = sway({ hz: 2, metres: 0.2, sec: 2 });
     const { along } = play('saw', all);
@@ -49,7 +53,39 @@ describe('the hand', () => {
   });
 });
 
+/** Real ones, by one person with one phone: only the push along its x y z, cm/s2, for every `step` ms. `still`: the hand did nothing. */
+const REAL = moves.map((m) => ({
+  ...m,
+  /** When the hand began, s. */
+  from: Math.max(0, m.push.findIndex((v) => Math.abs(v) > 200)) / 3 * m.step / SEC,
+  all: messages((m.push.length / 3) * m.step / SEC, (t) => {
+    const i = (Math.round(t * SEC / m.step) - 1) * 3;
+    return { side: m.push[i]! / 100, push: m.push[i + 1]! / 100 };
+  }),
+}));
+const real = (job: Job, still = false) => REAL.filter((m) => m.job === job && m.still === still).map((m, i) => [i + 1, m] as const);
+
+describe('real hands', () => {
+  it.each(real('saw'))('saw through it in a few strokes, whichever way the phone lies in them (%i)', (_, { from, all }) => {
+    expect(play('saw', all).sec - from).toBeLessThan(4);
+  });
+  it.each(real('pump'))('pump with one pull and push, not two (%i)', (_, { from, all }) => {
+    const { sec, opened } = play('pump', all);
+    expect(opened).toBe(1);
+    expect(sec - from).toBeLessThan(0.8);
+  });
+  it.each(real('pump', true))('do neither while they keep still (%i)', (_, { all }) => {
+    expect(play('pump', all).opened).toBe(0);
+    expect(play('saw', all).move.k).toBe(0);
+  });
+});
+
 describe('a hand that does nothing', () => {
+  it('does nothing when it is tilted now and then, and that leaves a little push behind', () => {
+    const all = messages(60, (t) => ({ push: Math.floor(t / 3) % 2 ? 0.5 : -0.5 }));
+    expect(play('saw', all).move.done).toBe(false);
+    expect(play('pump', all).opened).toBe(0);
+  });
   it.each([0, 8, -15])('does nothing on a table, nor when it only holds the phone, with readings that are %i off', (offset) => {
     const rng = createRng(3);
     const still = messages(20, () => ({ push: (offset + (rng() * 2 - 1) * 20) / 100 }));
