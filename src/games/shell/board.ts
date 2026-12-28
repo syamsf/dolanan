@@ -1,6 +1,6 @@
 import { isFog, loaded } from './mind.ts';
 import type { GameBoard } from '../../core/game.ts';
-import { CLIPS, type ClipId } from '../../core/guide/clips.ts';
+import { CLIPS } from '../../core/guide/clips.ts';
 import { drawClip } from '../../core/guide/view.ts';
 import { KEYBOARD_NAME } from '../../core/keyboard.ts';
 import { loadLang, number, saveLang, tell, type Lang, type Say } from '../../core/lang.ts';
@@ -38,6 +38,10 @@ function doingOf(v: ShellView, keys: boolean): Doing | null {
     const his = v.seats.flatMap((s) => s.items).find((x) => is === 'take' && x.id === Number(no));
     const left = Math.ceil(v.taking.left);
     return his ? { what: his.kind, does: `${his.kind}_`, how: keys ? 'key_use' : null, k: null, left } : { what: 'choose', does: keys ? 'keys' : null, how: null, k: null, left };
+  }
+  if (v.asking) { // live or blank, or which of their own goes
+    const one = me.items.find((x) => is === 'gives' && x.id === Number(no));
+    return { what: one ? one.kind : v.asking.what === 'kind' ? 'which' : 'burnWhich', does: one ? 'burnWhich' : keys && !v.focus ? 'keys' : null, how: keys && v.focus ? 'key_this' : null, k: null };
   }
   if (is === 'at') return { what: Number(no) === me.slot ? 'atMe' : 'atHim', does: Number(no) === me.slot ? 'goOn' : null, how: keys ? 'key_shoot' : null, k: v.trigger };
   const item = me.items.find((x) => is === 'item' && x.id === Number(no));
@@ -84,7 +88,8 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
   const whose = [0, 1].map(() => ({ name: part('name', [], 'span'), lamps: part('lamps', [], 'span'), dark: part('dark', [], 'span') }));
   const [shapes, told] = [part('shapes', [], 'span'), part('told', [], 'span')];
   const [rest, known] = [part('rest'), part('known')];
-  const load = part('load', [part('row', [shapes, told]), rest, known]);
+  const written = part('written');
+  const load = part('load', [part('row', [shapes, told]), rest, known, written]);
   const side = part('side', [...whose.map(({ name, lamps, dark }) => part('who', [name, dark, lamps])), load]);
   const call = part('call');
   const [chipName, chipAdds] = [part('chip-name', [], 'span'), part('chip-adds', [], 'b')];
@@ -99,13 +104,14 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
   const focus = part('focus', [secs, what, does, how, menu, bar]);
   const firsts = part('first');
   const note = part('note');
+  const waits = part('waits');
   const esc = part('esc', [], 'span');
   const other = langButton('shell-lang', () => {
     keep(lang === 'en' ? 'id' : 'en');
     draw();
   });
   const corner = part('corner', [esc, other.root]);
-  const root = part('board', [part('match', [round, pot, odds]), mask, clock, side, firsts, part('below', [clip, note]), call, count, focus, options, own, corner]);
+  const root = part('board', [part('match', [round, pot, odds]), mask, clock, side, firsts, part('below', [waits, clip, note]), call, count, focus, options, own, corner]);
   let lang = chosen();
   const first = new FirstTimes(seen);
 
@@ -163,23 +169,27 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     clock.classList.toggle('late', late !== null && late <= LATE);
     root.classList.toggle('shell-stall', stall !== null);
     side.hidden = stall !== null || v.ask !== null;
-    const next = JSON.stringify([v.seats.map((s) => [s.lamps, s.max]), v.told]);
+    // Chili in the eyes: they are told nothing about the shells.
+    const { blind } = v.seats[0]!;
+    root.classList.toggle('shell-burnt', blind);
+    const next = JSON.stringify([v.seats.map((s) => [s.lamps, s.max]), v.told, v.more]);
     if (next !== icons) {
       icons = next;
       whose.forEach(({ lamps }, i) => lamps.replaceChildren(...Array.from({ length: v.seats[i]!.max }, (_, n) => el('i', n < v.seats[i]!.lamps ? 'lit' : ''))));
-      shapes.replaceChildren(...(isFog(v.told) ? Array<'hidden'>(v.told.all).fill('hidden') : (['live', 'blank'] as const).flatMap((kind) => Array<string>((v.told as Told)[kind]).fill(kind))).map((kind) => el('i', kind)));
+      shapes.replaceChildren(...(isFog(v.told) ? Array<'hidden'>(v.told.all).fill('hidden') : (['live', 'blank'] as const).flatMap((kind) => Array<string>((v.told as Told)[kind]).fill(kind))).map((kind) => el('i', kind)), ...v.more.map((kind) => el('i', `${kind} more`)));
     }
     whose.forEach(({ name, dark }, i) => {
       write(name, t(i ? 'dalang' : 'you'));
       write(dark, v.seats[i]!.dark ? t('inDark') : null);
     });
     const lie = loaded(v.told) > 0 && !['round', 'mask', 'deal', 'steal'].includes(v.phase.name);
-    shapes.hidden = !lie;
-    write(told, lie ? t(isFog(v.told) ? { key: 'fogRow', parts: { n: v.told.all } } : { key: 'loaded', parts: { l: v.told.live, b: v.told.blank } }) : null);
-    write(rest, lie && v.rest ? t({ key: 'left', parts: { l: v.rest.live, b: v.rest.blank } }) : null);
+    shapes.hidden = !lie || blind;
+    write(told, lie ? blind ? t('chiliHud') : t(isFog(v.told) ? { key: 'fogRow', parts: { n: v.told.all } } : { key: 'loaded', parts: { l: v.told.live, b: v.told.blank } }) : null);
+    write(rest, lie && v.rest && !blind ? t({ key: 'left', parts: { l: v.rest.live, b: v.rest.blank } }) : null);
     // No further than the last one they have seen: how many are left is for them to count.
-    known.hidden = v.known.length === 0;
-    load.hidden = !lie && known.hidden;
+    known.hidden = v.known.length === 0 || blind;
+    write(written, v.chalk ? `${t('chalk')!}: ${t(`c_${v.chalk.kind}`)!}` : null);
+    load.hidden = !lie && known.hidden && written.hidden;
     const row = JSON.stringify([v.known, lang]);
     if (row !== rows) {
       rows = row;
@@ -197,6 +207,8 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       news = fresh;
       firsts.replaceChildren(...first.lines.map((k) => el('div', '', '', [el('b', '', t(k)!), el('span', '', t(`${k}_`)!)])));
     }
+    write(waits, [v.mine?.trap ? t({ key: 'underCloth', parts: { i: v.mine.trap } }) : null, v.human && v.seats[0]!.doll ? t('dollThere') : null].filter(Boolean).join(' ') || null);
+    if (stall) waits.hidden = true;
     firsts.hidden = first.lines.length === 0 || v.call !== null;
 
     write(call, v.count || v.phase.name === 'over' ? null : t(v.call));
@@ -239,7 +251,8 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       bar.hidden = true;
     }
     const mine = stall && v.focus?.startsWith('own:') ? Number(v.focus.slice(4)) : null;
-    chips(menu, stall?.menu && mine !== null ? (Object.keys(MENU) as OwnDoes[]).map((k) => ({ text: t({ key: MENU[k], parts: { p: stall.sells[mine]! } })!, on: k === stall.menu })) : []);
+    chips(menu, stall?.menu && mine !== null ? (Object.keys(MENU) as OwnDoes[]).map((k) => ({ text: t({ key: MENU[k], parts: { p: stall.sells[mine]! } })!, on: k === stall.menu }))
+      : v.asking?.by === me && v.asking.what === 'kind' ? (['live', 'blank'] as const).map((k) => ({ text: t(`c_${k}`)!, on: v.focus === k })) : []);
     if (!keys) menu.hidden = true; // the phone has its own buttons
     chips(own, !stall ? [] : [
       ...v.charms.map(({ id }, i) => ({ text: t(id)!, on: i === mine })),
@@ -254,7 +267,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       bar.hidden = d.k === null;
       if (d.k !== null) bar.style.setProperty('--k', d.k.toFixed(2));
     }
-    const shows = first.clip !== null && Object.hasOwn(CLIPS, first.clip) ? first.clip as ClipId : null;
+    const shows = first.clip;
     clip.hidden = shows === null;
     if (shows) {
       clip.setAttribute('data-clip', shows);

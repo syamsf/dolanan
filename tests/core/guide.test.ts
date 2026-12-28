@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { CLIPS, GUIDE_SIZE, KIND, PAINT, guideFile, PHONE_CLIPS, type ClipId } from '../../src/core/guide/clips.ts';
 import { GAMES } from '../../src/games/index.ts';
 import { JOBS } from '../../src/games/shell/moves.ts';
-import { NINE } from '../../src/games/shell/rules.ts';
 
 const ids = Object.keys(CLIPS) as ClipId[];
 const times = Array.from({ length: 101 }, (_, i) => i / 100);
@@ -45,8 +44,7 @@ describe('moving pictures of how to hold the phone', () => {
   });
 
   it('the phone app has one of each movement at the table', () => {
-    // Those of the twelve come with their movements on the phone.
-    for (const part of [...JOBS.filter((j) => j === 'pump' || NINE.includes(j)), 'flame'] as const) expect(PHONE_CLIPS).toContain(part);
+    for (const part of [...JOBS, 'flame'] as const) expect(PHONE_CLIPS).toContain(part);
   });
 
   it('the phone app has the newest ones (npm run guide)', () => {

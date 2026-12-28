@@ -122,7 +122,7 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
 }
 
 /** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, and the stall of a run. */
-const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 12] } as const;
+const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 13] } as const;
 
 function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
   if (p.clientId.startsWith(KEYBOARD_PREFIX)) return true;

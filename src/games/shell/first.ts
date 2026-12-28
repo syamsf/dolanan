@@ -55,7 +55,7 @@ export class FirstTimes {
     this.loading = loading;
 
     const { move } = v;
-    const id = move?.by === slot && v.human && phone && !move.touch ? move.id : null;
+    const id = move?.by === slot && v.human && phone && (!move.touch || move.job === 'doll') ? move.id : null;
     this.clip = null;
     if (!move || id === null) return;
     const kind = move.job as ItemKind;

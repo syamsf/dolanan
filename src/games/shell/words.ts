@@ -229,6 +229,7 @@ export const WORDS = {
   do_pump_touch: ['Slide down, then up', 'Geser ke bawah, lalu ke atas'],
   do_saw_keys: ['Hold or tap Space', 'Tahan atau ketuk Spasi'],
   key_use: ['Space: pick it up', 'Spasi: ambil'],
+  key_this: ['Space: this one', 'Spasi: yang ini'],
   key_shoot: ['Hold Space: shoot', 'Tahan Spasi: tembak'],
   sawn_already: ['Sawn off already', 'Larasnya sudah terpotong'],
   no_tied: ['He is cuffed already', 'Dia sudah diborgol'],

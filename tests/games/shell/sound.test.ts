@@ -3,7 +3,8 @@ import type { Desk } from '../../../src/core/audio.ts';
 import type { GameEvent, SoundCue } from '../../../src/core/game.ts';
 import { TIMES } from '../../../src/games/shell/match.ts';
 import { clack, soundOf, Undertone } from '../../../src/games/shell/sound.ts';
-import { choose, make, phase, run, see, turnOf, until, whole } from './play.ts';
+import { ITEMS, type ItemKind } from '../../../src/games/shell/rules.ts';
+import { choose, make, night, phase, player, run, see, turnOf, until, whole } from './play.ts';
 
 interface Heard { noises: number[][]; tones: number[][]; hums: number[] }
 function listen(cues: readonly (SoundCue | null)[]): Heard {
@@ -48,6 +49,36 @@ describe('what happens', () => {
     expect(coins(1200), 'more coins for more points, and none for a gift').toBeGreaterThan(coins(100));
     expect(coins(100)).toBeGreaterThan(coins(0));
     expect(heard('clock', { left: 1 }).tones[0]![0], 'it gets more urgent').toBeGreaterThan(heard('clock', { left: 5 }).tones[0]![0]!);
+  });
+
+  it('so is all that the things of a run do', () => {
+    const all: GameEvent[] = [];
+    for (let seed = 1; seed < 9; seed++) {
+      const some = (n: number): ItemKind[] => [0, 1, 2, 3, 4, 5].map((i) => ITEMS[(seed * 5 + n + i * 4) % ITEMS.length]!);
+      const m = night({ seed, lamps: 4, things: [[some(0), some(1)], [some(2), some(3)], [some(4), some(5)]] });
+      const act = player(m, 0.4, 60);
+      let heard: GameEvent[] = [];
+      for (let i = 0; i < 60 * 90; i++) {
+        act(heard);
+        all.push(...(heard = m.step(1 / 60)).filter((e) => e.type === 'fx'));
+      }
+    }
+    const names = new Set(all.map((e) => (e.type === 'fx' ? e.name : '')));
+    for (const n of ['doll', 'chalk']) expect([...names]).toContain(n);
+    const made: GameEvent[] = [
+      ...ITEMS.flatMap((kind) => [fx('use', { by: 0, kind, lamps: 1, n: 3 }), fx('stroke', { by: 0, job: kind, k: 0.5, speed: 5 })]),
+      fx('burst', { by: 0, id: 1, kind: 'saw', slot: 2 }), fx('mirror', { slot: 2, at: 0 }), fx('flash', { slot: 2, at: 0 }), fx('chalk', { by: 0, right: false }), fx('chalk', { by: 0, right: true }),
+    ];
+    const seen = new Set<string>();
+    for (const e of [...all, ...made]) {
+      const key = e.type === 'fx' ? `${e.name} ${JSON.stringify(e.data)}` : '';
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const h = listen([soundOf(e)]);
+      expect(h.noises.length + h.tones.length, key).toBeGreaterThan(0);
+      for (const x of [...h.noises, ...h.tones].flat()) expect(Number.isFinite(x), key).toBe(true);
+      for (const [from, to, sec] of h.tones) expect(Math.min(from!, to!, sec!), key).toBeGreaterThan(0);
+    }
   });
 
   it('a count climbs, step by step, and ends the highest', () => {
@@ -115,6 +146,17 @@ describe('under it all', () => {
     for (let i = 0; i < 300; i++) expect(u.hear(see(m), 0)).toEqual([]);
     m.step(1 / 60);
     expect(listen(u.hear(see(m), 1 / 60)).hums).toEqual([1]);
+  });
+
+  it('each shell is heard as it falls into the glass', () => {
+    const m = whole({ round: 2, load: [['live', 'blank', 'live', 'blank', 'blank']], things: [[['shaker'], []]] });
+    until(m, turnOf(0));
+    const u = new Undertone();
+    follow(m, 0.2, u);
+    choose(m, `item:${see(m).seats[0]!.items[0]!.id}`);
+    choose(m, 'use');
+    const all = follow(m, 2.3, u).filter((x) => x.h.tones.length === 1 && x.h.noises.length === 1);
+    expect(all).toHaveLength(5);
   });
 
   it('a gamelan beats, quicker with each lamp that is out', () => {

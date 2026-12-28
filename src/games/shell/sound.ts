@@ -1,7 +1,7 @@
 import { loaded } from './mind.ts';
 import type { Desk } from '../../core/audio.ts';
 import type { GameEvent, SoundCue } from '../../core/game.ts';
-import { pushes, TIMES, type ShellView } from './match.ts';
+import { FALLS, IN, pushes, TIMES, UNDER, type ShellView } from './match.ts';
 import type { Job } from './moves.ts';
 import type { ItemKind, ShellKind } from './rules.ts';
 
@@ -59,6 +59,13 @@ function cuff(d: Desk): void {
 }
 /** A lamp takes fire. */
 const flare = (d: Desk, late = 0): void => d.noise(0.4, 900, 0.3, 0.8, late, 2400);
+/** A rag doll is squeezed. */
+function squeak(d: Desk, late = 0, loud = 0.1): void {
+  d.tone(900, 1350, 0.12, loud, late);
+  d.tone(1350, 800, 0.14, loud * 0.8, late + 0.12);
+}
+/** A cloth is pulled over something. */
+const rustle = (d: Desk): void => d.noise(0.3, 700, 0.3, 0.8, 0, 400);
 /** What each thing sounds like when it does what it does. */
 const USED: Partial<Record<ShellKind | ItemKind, (d: Desk, e: Data) => void>> = {
   magnifier: (d) => note(d, 6, 0.1),
@@ -75,6 +82,35 @@ const USED: Partial<Record<ShellKind | ItemKind, (d: Desk, e: Data) => void>> = 
     note(d, 5, 0.12);
   },
   tea: (d) => d.tone(1900, 1850, 0.25, 0.06), // the glass is put down
+  mirror: rustle,
+  cracker: rustle,
+  doll: (d) => squeak(d),
+  // The gun opens, a shell goes round, and in again.
+  driver: (d) => {
+    slide(d, true);
+    d.noise(0.03, 1800, 0.12, 2, 0.2);
+    d.noise(0.05, 3400, 0.9, 3, 0.85);
+    d.tone(950, 480, 0.05, 0.16, 0.85);
+    d.noise(0.1, 900, 0.7, 1.8, 1.1);
+  },
+  shaker: (d) => {
+    d.noise(0.1, 500, 0.5, 1.2, 0.4);
+    d.tone(1900, 1850, 0.25, 0.06, 0.4);
+  },
+  spare: (d) => slide(d, false),
+  oil: (d) => {
+    d.noise(0.5, 1800, 0.35, 0.8, 0, 500);
+    [3, 5, 6].forEach((n, i) => note(d, n, 0.16, 0.45 + i * 0.1));
+  },
+  // It rolls (the table knocks by itself), and then it lies.
+  dice: (d, { n }) => note(d, n, 0.22, 1.35),
+  bag: (d) => d.noise(0.3, 3200, 0.45, 0.8, 0, 1600),
+  carbon: (d) => {
+    d.noise(0.3, 1500, 0.2, 0.9, 0, 3000);
+    [2, 4, 7].forEach((n, i) => note(d, n, 0.12, 0.1 + i * 0.16));
+  },
+  chili: (d) => d.noise(0.5, 2400, 0.7, 0.6, 0, 700),
+  chalk: (d) => note(d, 2, 0.15),
 };
 
 /** What is heard while it is done: how far it is climbs with it. */
@@ -88,6 +124,18 @@ const STROKES: Partial<Record<Job, (d: Desk, e: Data) => void>> = {
     d.tone(420, 1100, 0.07, 0.35);
     for (let i = 0; i < 3; i++) d.tone(330 - i * 25, 240, 0.09, 0.15, 0.36 + i * 0.16);
   },
+  driver: (d, { k }) => {
+    for (let i = 0; i < 3; i++) d.noise(0.025, 2500 + 900 * k, 0.4, 5, i * 0.045);
+  },
+  shaker: (d) => {
+    for (let i = 0; i < 3; i++) d.tone(2300 + Math.random() * 900, 2000, 0.06, 0.08 + Math.random() * 0.06, i * 0.03);
+    d.noise(0.05, 1800, 0.2, 2);
+  },
+  oil: (d, { k }) => d.tone(300 + 330 * k, 260, 0.1, 0.13),
+  bag: (d) => d.noise(0.16, 3800, 0.35, 0.9, 0, 2400),
+  carbon: (d) => d.noise(0.09, 1500, 0.3, 2.2, 0, 2100),
+  chalk: (d) => d.noise(0.09, 3400, 0.3, 2.2, 0, 4200),
+  doll: (d) => squeak(d),
 };
 
 /** A few coins, one after the other. */
@@ -102,7 +150,7 @@ function coins(d: Desk, n: number): void {
 /** From so large a sum on a gong is struck for it. */
 const GREAT = 0.45;
 
-interface Data { by: number; n: number; kind: ShellKind | ItemKind; heavy: boolean; job: Job; k: number; speed: number; size: number; lamps: number; slot: number; last: boolean; open: boolean; price: number; left: number }
+interface Data { by: number; n: number; kind: ShellKind | ItemKind; heavy: boolean; job: Job; k: number; speed: number; size: number; lamps: number; slot: number; last: boolean; open: boolean; price: number; left: number; right: boolean }
 const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
   // Each shell goes in with a click, a little higher than the one before.
   in: (d, { n }) => {
@@ -180,6 +228,28 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
     d.tone(f, f * 0.96, 0.05, 0.16);
     d.noise(0.02, 3000, 0.2, 4);
   },
+  // It flies off with a hiss, and then all of it goes off.
+  burst: (d) => {
+    d.noise(0.6, 5200, 0.3, 1.2, 0, 7000);
+    for (let i = 0; i < 7; i++) {
+      d.noise(0.09, 1500 + Math.random() * 900, 1.1, 0.7, 0.55 + i * 0.062);
+      d.tone(210, 70, 0.1, 0.4, 0.55 + i * 0.062);
+    }
+  },
+  // It rises; and then the shot comes back, and it breaks.
+  mirror: (d) => {
+    d.noise(0.3, 1500, 0.3, 1, 0, 2600);
+    note(d, 8, 0.2, 0.3);
+  },
+  flash: (d) => {
+    d.tone(3200, 900, 0.4, 0.12);
+    bang(d, false);
+    for (let i = 0; i < 6; i++) d.tone(2600 + Math.random() * 2600, 2300, 0.2, 0.05, 0.43 + i * 0.03);
+  },
+  doll: (d) => {
+    for (let i = 0; i < 3; i++) squeak(d, i * 0.36);
+  },
+  chalk: (d, { right }) => (right ? [2, 4, 6] : [-1, -4]).forEach((n, i) => note(d, n, 0.2, i * 0.14)),
   // Rain on an umbrella.
   saved: (d) => {
     d.noise(0.5, 2600, 0.2, 0.8, 0.3, 1400);
@@ -216,9 +286,11 @@ export class Undertone {
   private due = 0;
   private beat = 0;
   private was: { name: string; t: number } | null = null;
+  /** Of the shaker in somebody's hand: how many shells there were, and how far it was. */
+  private glass: { many: number; age: number; over: number } | null = null;
 
   reset(): void {
-    this.level = this.was = null;
+    this.level = this.was = this.glass = null;
     this.due = this.beat = 0;
   }
 
@@ -251,11 +323,31 @@ export class Undertone {
       const last = pushes(loaded(v.told)).at(-1);
       if (last && now(last.from + last.sec)) all.push(own((d) => slide(d, false)));
     }
+    all.push(...this.shaker(v));
     if (name === 'aim' && now(0)) all.push(own((d) => d.noise(0.5, 400, 0.25, 0.8, 0, 700))); // the gun swings round
     if (name === 'count') {
       if (now(0)) all.push(own((d) => note(d, 0)));
       if (now(sec - FLIES)) all.push(own((d) => d.tone(500, 1200, 0.25, 0.08)));
     }
+    return all;
+  }
+
+  /** The shells fall out of the gun into a glass, a lid goes on it; and when the last one is in again the gun shuts. */
+  private shaker({ move, inGun }: ShellView): SoundCue[] {
+    if (move?.part !== 'shaker') {
+      this.glass = null;
+      return [];
+    }
+    const { age, over } = move;
+    const g = this.glass ??= { many: inGun, age: 0, over: 0 };
+    const all: SoundCue[] = [];
+    const now = (at: number): boolean => g.age < at && age >= at;
+    if (now(UNDER)) all.push(own((d) => slide(d, true)));
+    for (let n = 0; n < g.many; n++) if (now(UNDER + n * FALLS + 0.2)) all.push(clack(1.8 + n * 0.12));
+    if (now(UNDER + g.many * FALLS + 0.4)) all.push(own((d) => d.noise(0.12, 2600, 0.3, 1.2)));
+    const last = pushes(g.many).at(-1);
+    if (last && g.over < last.from + last.sec * IN + 0.2 && over >= last.from + last.sec * IN + 0.2) all.push(own((d) => slide(d, false)));
+    Object.assign(g, { age, over });
     return all;
   }
 }

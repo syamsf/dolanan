@@ -1,6 +1,6 @@
 import { Quaternion, Vector3, type Group, type Object3D } from 'three';
 import { clamp, mix, smooth } from '../../../../core/render/ease.ts';
-import { FALLS, pushes, type ShellView } from '../../match.ts';
+import { FALLS, pushes, UNDER, type ShellView } from '../../match.ts';
 import { HOLDS } from '../../rules.ts';
 import type { Air } from '../air.ts';
 import type { Lie } from '../held.ts';
@@ -17,8 +17,7 @@ const GLASS = { r: 0.046, y: 0.05, high: 0.108, rim: 0.109 } as const;
 /** Where it stands while the shells go back into the gun, seen from the seat. */
 export const JAR = new Vector3(-0.2, TOP, -0.47);
 const LID = new Vector3(-0.34, TOP + 0.022, -0.4);
-/** Shells fall out of the gun from so long after it was picked, s, one after the other; the slide goes back for each. */
-const UNDER = 0.86;
+/** The slide goes back for each shell that falls out, s; and that is in the glass after so long. */
 const SLIDE = 0.13;
 const FALL = 0.24;
 /** The gun goes back so long after the last one began to fall, s. */

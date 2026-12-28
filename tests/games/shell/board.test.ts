@@ -627,3 +627,71 @@ describe('a run', () => {
     }
   });
 });
+
+describe('the twelve things of a run', () => {
+  const at = (things: ItemKind[], o: Partial<Parameters<typeof night>[0] & object> = {}): ShellMatch => {
+    const m = night({ lamps: 4, load: [['live', 'blank', 'live', 'blank']], things: [[things, []]], ...o });
+    until(m, turnOf(0));
+    return m;
+  };
+  const pick = (m: ShellMatch, n = 0): void => { choose(m, `item:${see(m).seats[0]!.items[n]!.id}`); choose(m, 'use'); };
+  const chosen = (b: ReturnType<typeof start>): [string, boolean][] => b.root.all('shell-menu')[0]!.children.map((x) => [x.textContent, x.className === 'on']);
+
+  it('live or blank: two answers by keyboard, and on the phone only the question', () => {
+    const [m, b] = [at(['chalk']), start()];
+    pick(m);
+    b.show(see(m), KEYS);
+    expect(b.read('what')).toBe('Live or blank?');
+    expect(chosen(b)).toEqual([['LIVE', false], ['BLANK', false]]);
+    key(m, 'right', true);
+    b.show(see(m), KEYS);
+    expect(chosen(b)).toEqual([['LIVE', true], ['BLANK', false]]);
+    expect(b.read('how')).toBe('Space: this one');
+    b.show(see(m), PHONE);
+    expect(b.read('what')).toBe('Live or blank?');
+    expect(b.root.all('shell-menu')[0]!.hidden).toBe(true);
+  });
+  it('the bag asks which of the own things goes', () => {
+    const [m, b] = [at(['bag', 'saw']), start('id')];
+    pick(m);
+    b.show(see(m), KEYS);
+    expect(b.read('what')).toBe('Hancurkan yang mana?');
+    key(m, 'right', true);
+    b.show(see(m), KEYS);
+    expect([b.read('what'), b.read('does')]).toEqual(['Gergaji', 'Hancurkan yang mana?']);
+  });
+  it('says what is written on the gun, what lies under the own cloth, and that the doll waits', () => {
+    const b = start();
+    const m = at([], { seats: [{ trap: 'mirror', doll: true }, { trap: 'cracker', doll: true }] });
+    const v = see(m);
+    b.show({ ...v, chalk: { by: 2, kind: 'live' } });
+    expect(b.read('written')).toBe('Chalk: LIVE');
+    expect(b.read('waits')).toBe('Under your cloth: Wing mirror. Your doll waits.');
+    for (const s of b.root.texts()) expect(s).not.toMatch(/firecracker/i);
+    b.show({ ...v, mine: null, seats: v.seats.map((s) => ({ ...s, doll: false })) });
+    expect([b.read('written'), b.read('waits')]).toEqual([null, null]);
+  });
+  it('shells that were added stand beside the row: the own ones by their kind, his in grey', () => {
+    const [m, b] = [at([]), start()];
+    b.show({ ...see(m), more: ['live', 'hidden'] });
+    expect(b.root.all('shell-shapes')[0]!.children.map((x) => x.className)).toEqual(['live', 'live', 'blank', 'blank', 'live more', 'hidden more']);
+  });
+  it('with chili in the eyes nothing of the shells is told', () => {
+    const [m, b] = [at([], { level: 'easy' }), start()];
+    b.show({ ...see(m), known: [{ place: 1, kind: 'live' }], seats: see(m).seats.map((s, i) => ({ ...s, blind: i === 0 })) });
+    expect(b.read('told')).toBe('? ? ?');
+    expect(['shapes', 'rest', 'known'].map((n) => b.root.all(`shell-${n}`)[0]!.hidden)).toEqual([true, true, true]);
+    expect(b.root.className).toContain('shell-burnt');
+    b.show({ ...see(m), seats: see(m).seats.map((s, i) => ({ ...s, blind: i === 1 })) }); // his eyes
+    expect(b.root.className).not.toContain('shell-burnt');
+    expect(b.read('told')).toBe('2 live, 2 blank');
+  });
+  it('the number of the dice is called out', () => {
+    const [m, b] = [at(['dice']), start('id')];
+    pick(m);
+    m.input(0, { kind: 'key', key: 'act', down: true });
+    until(m, (v) => v.used?.kind === 'dice');
+    b.show(see(m));
+    expect(b.read('call')).toMatch(/^Dadu [1-6]!$/);
+  });
+});

@@ -55,7 +55,7 @@ export interface ShellView {
   dealt: { slot: number; ids: number[]; lost: number }[];
   /** What goes into the gun, as it lies on the table: not the order it is fired in. In fog nobody can see which they are. */
   shown: (ShellKind | 'hidden')[];
-  /** Null: chili in the eyes of the only player. */
+  /** What was loaded. Whoever has chili in their eyes is not to be shown it. */
   told: Load;
   inGun: number;
   /** How many are out in this load. */
@@ -132,7 +132,8 @@ const LONGER: Partial<Record<ItemKind, { before?: number; after?: number }>> = {
 };
 /** A mirror rises for so long before it throws the shot back, s. */
 export const RISES = 0.62;
-/** Each shell takes so long out of the gun into the shaker, s. */
+/** Shells fall out of the gun into the shaker from so long after it was picked, s; and each takes so long. */
+export const UNDER = 0.86;
 export const FALLS = 0.17;
 
 /** For now there are only these two, whatever `cfg` says. */
