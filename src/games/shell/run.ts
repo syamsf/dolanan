@@ -65,6 +65,7 @@ export function endRound(r: Run, c: Count, o: { left: number; saved: boolean }):
   if (o.saved) r.umbrella = false;
   const grow = (id: CharmId, n: number): void => { for (const x of r.charms) if (x.id === id) x.grown += n; };
   grow('celengan', SAVED * o.left);
+  r.streak = 0; // else Angklung hangs in four of five of the best runs
   if (r.round < 3) {
     r.round++;
     return false;

@@ -70,7 +70,7 @@ export const WORDS = {
   kerupuk: ['Kerupuk', 'Kerupuk'],
   kerupuk_: ['A cracker. +25 for every item used this turn', '+25 untuk setiap barang yang dipakai di giliran ini'],
   angklung: ['Angklung', 'Angklung'],
-  angklung_: ['Bamboo chimes. +1 multiplier for each good shot in a row', 'Pengali +1 untuk setiap tembakan bagus berturut-turut'],
+  angklung_: ['Bamboo chimes. +1 multiplier for each good shot in a row in this round', 'Pengali +1 untuk setiap tembakan bagus berturut-turut di babak ini'],
   kunang: ['Kunang-kunang', 'Kunang-kunang'],
   kunang_: ['A firefly. On your last lamp: multiplier x2', 'Saat lampumu tinggal satu: pengali x2'],
   payon: ['Payon', 'Payon'],

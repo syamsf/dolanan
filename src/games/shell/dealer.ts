@@ -14,6 +14,23 @@ export const LEVELS: Record<Level, Way> = {
   hard: { keeps: 1, honest: 0.6, care: 1, uses: 'ahead' },
 };
 
+/** In a run: how much he remembers and how seldom he overlooks a clear thing, in the first three nights. Fitted, in this order, to how many of 4000 runs a player who counts wins with sensible charms (tests/games/shell/runs.test.ts): on Easy 74, 54 and 35 of 100 for one, two and three nights, on Normal 61, 35 and 16, on Hard 47, 18 and 7. */
+const NIGHTS: Record<Level, readonly (readonly [keeps: number, care: number])[]> = {
+  easy: [[0.55, 0.15], [0.6, 0.22], [0.65, 0.35]],
+  normal: [[0.75, 0.32], [0.8, 0.36], [0.85, 0.52]],
+  hard: [[0.95, 0.42], [0.97, 0.48], [1, 0.62]],
+};
+/** After those he gains so much a night, and gets one thing more at each load every other night, up to `most`. */
+const GAINS = { keeps: 0.05, care: 0.12, most: 5 };
+
+/** Dalang in a run: sharper each night. `more`: things for him at each load besides. */
+export function wayOf(level: Level, night: number): Way & { more: number } {
+  const nights = NIGHTS[level];
+  const [keeps, care] = nights[Math.min(night, nights.length) - 1]!;
+  const on = Math.max(0, night - nights.length);
+  return { keeps: Math.min(1, keeps + GAINS.keeps * on), care: Math.min(1, care + GAINS.care * on), honest: LEVELS[level].honest, uses: 'clear', more: Math.min(GAINS.most, Math.floor(on / 2)) };
+}
+
 /** All that is decided from: what is on the table for everyone, and what this one knows. `can`: their things that can be used now; `takes`: what a glove could take. `begins`: they have the first turn of each load. */
 export interface Sight { mine: Seat; other: Seat; mind: Mind; rules: RoundRules; sawn: boolean; thunder: boolean; begins: boolean; can: readonly Thing[]; takes: readonly Thing[] }
 export type Act = { do: 'use'; id: number; take?: number } | { do: 'shoot'; at: number };

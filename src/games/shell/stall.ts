@@ -9,10 +9,10 @@ export interface Good { id: number; ware: Ware; price: number; sold: boolean }
 /** `changed`: how often other things were asked for at this visit. */
 export interface Stall { goods: Good[]; changed: number }
 
-/** In the first night. */
+/** In the first night. Fitted so that no charm hangs in more than twice as many of the best runs as the middle one (tests/games/shell/runs.test.ts). */
 export const PRICE: Record<CharmId | 'item' | 'lamp' | 'fresh', number> = {
   kelereng: 150, kerupuk: 150, korek: 200, sisa: 200, kendang: 250, kentongan: 250, payon: 250,
-  angklung: 300, kunang: 300, celengan: 300, batik: 300, payung: 350, keranjang: 350, cermin: 350, gong: 400,
+  gong: 300, kunang: 300, celengan: 300, batik: 300, payung: 350, keranjang: 350, cermin: 350, angklung: 400,
   item: 100, lamp: 300, fresh: 50,
 };
 const DEARER = 1.5;

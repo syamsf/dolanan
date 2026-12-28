@@ -64,6 +64,12 @@ describe('points', () => {
     missed(r);
     expect(wentWell(r, SHOT).steps).toEqual([{ charm: 'angklung', mul: 1 }]);
   });
+  it('and with the round', () => {
+    const r = wears(start(), 'angklung');
+    wentWell(r, SHOT);
+    endRound(r, roundCount(r, 1), { left: 0, saved: false });
+    expect(wentWell(r, SHOT).steps).toEqual([{ charm: 'angklung', mul: 1 }]);
+  });
   it('200 for a round, 100 a lamp', () => {
     const r = start();
     r.pot = 50;
