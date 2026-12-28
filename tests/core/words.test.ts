@@ -33,7 +33,7 @@ it('every sentence is there twice, with the same parts', () => {
 function own(g: Game): string[] {
   const { indonesian: i } = g;
   const special = i.special ?? g.special;
-  return [i.name, g.lengthTitle ?? '', ...g.lengths.map((l) => l.label), ...(special ? [special.title, special.off, special.on, ...(special.more ? [special.more] : [])] : []), ...(i.guide ?? g.guide?.map((s) => s.text) ?? [])];
+  return [i.name, g.lengthTitle ?? '', ...g.lengths.map((l) => l.label), ...(special ? [special.title, special.off, special.on, ...(special.more ? [special.more] : []), ...(special.friends ? [special.friends] : [])] : []), ...(i.guide ?? g.guide?.map((s) => s.text) ?? [])];
 }
 const names = GAMES.map((g) => g.name);
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -159,12 +159,27 @@ describe('the ways to play', () => {
     const s = lang === 'id' ? g.indonesian.special ?? g.special! : g.special!;
     const all = box(ui.root).texts();
     const from = all.indexOf(s.title) + 1;
-    return all.slice(from, from + 4).filter((t) => [s.off, s.on, s.more].includes(t));
+    return all.slice(from, from + 4).filter((t) => [s.off, s.on, s.more, s.friends].includes(t));
   };
   it('are three for Last Shell and two for the others, in both languages', () => {
     expect(ways(shell, 'en')).toEqual(['Three rounds', 'Last round only', 'Challenge']);
     expect(ways(shell, 'id')).toEqual(['Tiga babak', 'Babak terakhir saja', 'Tantangan']);
     for (const g of GAMES) if (g !== shell && g.special) expect(ways(g, 'en'), g.id).toEqual([g.special.off, g.special.on]);
+  });
+  it('friends have two of their own in Last Shell, and it tells which was picked', () => {
+    const l = lobbyOf('Ann', 'Ben');
+    l.setMode('friends');
+    for (const [lang, texts] of [['en', ['Three rounds', 'With the stall']], ['id', ['Tiga babak', 'Dengan warung']]] as const) {
+      const h = handlers();
+      const ui = lobbyView(h, new Tongue(lang));
+      ui.update(model(shell, lobbyOf('Ann')));
+      ui.update(model(shell, l)); // the choice changes with the number of players
+      const all = box(ui.root).texts();
+      for (const t of texts) expect(all).toContain(t);
+      for (const s of [shell.special!, shell.indonesian.special!]) for (const t of [s.on, s.more]) expect(all).not.toContain(t);
+      box(ui.root).button(texts[1]).click();
+      expect(h.onSpecial.mock.calls).toEqual([['friends']]);
+    }
   });
   it('the third one tells that it was picked', () => {
     const h = handlers();

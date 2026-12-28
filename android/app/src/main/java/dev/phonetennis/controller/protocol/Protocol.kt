@@ -190,9 +190,9 @@ data class Good(val id: Int, val kind: String, val what: String, val price: Long
 @Serializable
 data class Own(val what: String, val sell: Long, val kept: Boolean = false)
 
-/** At the stall (points grow beyond what an Int holds in a very long run): one's [points], what is for sale, what other things cost ([fresh]), and one's own charms from left to right. */
+/** At the stall (points grow beyond what an Int holds in a very long run): one's [points], what is for sale, what other things cost ([fresh]), and one's own charms from left to right. Among friends it is open for all at once, for [left] more seconds, and [ready]: one is done. */
 @Serializable
-data class Stall(val points: Long, val fresh: Long, val goods: List<Good>, val own: List<Own>)
+data class Stall(val points: Long, val fresh: Long, val goods: List<Good>, val own: List<Own>, val left: Int? = null, val ready: Boolean = false)
 
 /** A night is won: home with so many [points], or on? [next]: to another night, the dawn, or his seat. */
 @Serializable
@@ -218,7 +218,8 @@ data class Lies(val trap: String? = null, val doll: Boolean = false)
  * What the phone shows in a game at a table: [do] is choose, take, move, watch, stall, ask, dare, bargain, tale, kind (live or blank?), thing (which of [others] goes?) or whom (which of [aims]?); the last three are asked [about] a thing. [clock]: seconds until the gun goes off at oneself. [lamps]: lit and all, of each player, one's own first. [aims]: the
  * slots that may be shot at, oneself last. [others]: what a glove may take, and for how many more seconds, [left]. [full]: how many things one has, and may have.
  * [blind]: chili in the eyes: one knows nothing about the shells. [dare]: asked now, or taken and still to be kept. [echo]: the next shell that is fired counts twice.
- * [names]: what the others are called, in the order of their [lamps]; none against Dalang. [who]: with several others their slots, in that order. [out]: one is out, or not in this round, and has no lamps at all then.
+ * [names]: what the others are called, in the order of their [lamps]; none against Dalang. [who]: with several others their slots, in that order. [out]: one is out, or not in this round, and has no lamps at all then. [pot]: one's own points, among friends with a stall.
+ * [told]: live and blank ones of this load, while the laptop does not say so, because somebody there must not know.
  */
 @Serializable
 data class Table(
@@ -227,7 +228,7 @@ data class Table(
     val clock: Int? = null, val stall: Stall? = null, val ask: Ask? = null,
     val about: String? = null, val lies: Lies? = null, val blind: Boolean = false,
     val dare: Dare? = null, val bargain: Bargain? = null, val tale: Tale? = null, val echo: Boolean = false, val names: List<String> = emptyList(),
-    val who: List<Int> = emptyList(), val out: Boolean = false,
+    val who: List<Int> = emptyList(), val out: Boolean = false, val pot: Long? = null, val told: List<Int>? = null,
 )
 
 // server/host -> phone

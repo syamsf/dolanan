@@ -611,7 +611,11 @@ export class Stall {
       this.lanterns = friends.map((f, i) => new Lantern(i, friends.length, f.name, f.dye));
       if (friends.length > 0) this.root.add(...this.lanterns.map((l) => l.root));
     }
-    this.lanterns.forEach((l, i) => { l.update(friends[i]!.ready, dt, this.t, calm); });
+    const close = this.goods.some((g) => g.looked);
+    this.lanterns.forEach((l, i) => {
+      l.root.visible = !close; // the picture is of that one thing then
+      l.update(friends[i]!.ready, dt, this.t, calm);
+    });
   }
 
   /** What is there now: new things come, others go, and one of them is looked at. */

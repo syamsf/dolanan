@@ -57,10 +57,10 @@ describe('seats at the larger table', () => {
         ...Array.from({ length: 4 }, (_, i) => ({ at: lampPlace(w, i), what: `lamp ${i} of ${w}`, r: LAMP })),
         // A cloth and a doll are as wide as long, or nearly: these are the corners of the first, and the doll's own.
         { at: waits(w, 'cloth'), what: `the cloth of ${w}`, r: 0.1 }, { at: waits(w, 'doll'), what: `the doll of ${w}`, r: 0.037 * DOLL },
-        ...[-0.315, 0.315].map((x) => ({ at: world(w, v3(x, TOP, -0.36)), what: `a hand of ${w}`, r: 0.05 })),
+        ...[-0.315, 0.315].map((x) => ({ at: world(w, v3(x, TOP, -0.29)), what: `a hand of ${w}`, r: 0.05 })),
       ]);
       const him = seatsOf(4, null).dalang;
-      spots.push({ at: world(him, v3(-0.12, TOP, -0.41)), what: 'the cup', r: 0.06 }, ...[-0.19, 0.19].map((x) => ({ at: world(him, v3(x, TOP, -0.34)), what: 'a hand of Dalang', r: 0.05 })));
+      spots.push({ at: world(him, v3(-0.12, TOP, -0.41)), what: 'the cup', r: 0.06 }, ...[-0.19, 0.19].map((x) => ({ at: world(him, v3(x, TOP, -0.27)), what: 'a hand of Dalang', r: 0.05 })));
       spots.forEach((a, i) => {
         const r = Math.hypot(a.at.x, a.at.z);
         if (!a.what.includes('hand')) expect(r + a.r, `${a.what} is on the table`).toBeLessThan(EDGE * 1.3 - 0.1);

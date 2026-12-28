@@ -3,6 +3,8 @@ import type { Difficulty } from './types.ts';
 import { say } from './words.ts';
 
 /** solo/versus map to GameConfig mode 'singles'; solo2 is one phone playing both of team 0 in a doubles match; friends is two to four people, each for themselves; calibrate runs a calibration session for the phone in slot 0, not a match. */
+/** The way a sport is played: false is the usual one (Game.special). */
+export type Special = boolean | 'more' | 'friends';
 export type Mode = 'solo' | 'solo2' | 'versus' | 'doubles' | 'friends' | 'calibrate';
 
 const ALL = [0, 1, 2, 3];
@@ -23,8 +25,8 @@ export class Lobby {
   difficulty: Difficulty = 'normal';
   gameId = 'tennis';
   length = 2;
-  /** The other way to play the sport, or its third one, if it has them (Game.special). */
-  special: boolean | 'more' = false;
+  /** The other way to play the sport, its third one, or that of friends, if it has them (Game.special). */
+  special: Special = false;
   private roster: LobbyPlayer[] = []; // join order
 
   /** Slots a human may occupy in the current mode. */

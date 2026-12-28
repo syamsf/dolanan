@@ -250,7 +250,7 @@ function lobbyModel(): LobbyModel {
     mode: lobby.mode, difficulty: lobby.difficulty,
     games: GAMES, gameId: (picker.loading ?? game).id, sport: game,
     lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
-    ...(game.special && way.offered ? { special: { chosen: lobby.special } } : {}),
+    ...(game.special && way.offered ? { special: { chosen: way.chosen } } : {}),
     bench: lobby.bench().map((p) => p.name),
     canStart: mayStart(lobby, game, awaited()),
     each: game.each === true,

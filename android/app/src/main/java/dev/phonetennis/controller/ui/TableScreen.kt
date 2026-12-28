@@ -100,7 +100,7 @@ internal val JOBS = setOf(
 )
 private const val TELL_MS = 2500L
 /** So many seconds are not many any more. */
-private const val LATE = 5
+internal const val LATE = 5
 
 /** For a game at a table: in your turn your things and the trigger, then the movement to make; between rounds the stall; and else nothing to do. */
 @Composable
@@ -179,6 +179,7 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
                     outOf(table, indonesian)?.takeIf { !leaving && state.screen != "paused" }?.let { Fitted(it, MaterialTheme.typography.headlineMedium, Cloth, Modifier.fillMaxWidth().height(80.dp)) }
                     Fitted(say ?: word("watch"), MaterialTheme.typography.headlineMedium, Faint, Modifier.weight(1f).fillMaxWidth())
                     waits(table, indonesian)?.let { Fitted(it, MaterialTheme.typography.titleMedium, Cloth, Modifier.fillMaxWidth().height(48.dp)) }
+                    table.pot?.let { Fitted("${word("pot")}: ${numbered(indonesian)("number", it)}", MaterialTheme.typography.titleLarge, Cloth, Modifier.fillMaxWidth().height(32.dp)) }
                 }
                 // A dare and an echo stand in place of "your turn", which the things and the triggers say too.
                 else -> Choosing(table, things, l, if (leaving || state.screen == "paused" || table.say?.key != "yourTurn") say else stillGoes(table, indonesian) ?: say, ::word, { targetOf(table, it, indonesian) }, owners(table), things.firstOrNull()?.of, { whose = it }, ::choose)
@@ -218,7 +219,10 @@ private fun Seen(table: Table, indonesian: Boolean, word: (String) -> String) {
         // Chili in the eyes: nothing is known any more.
         if (table.blind) Fitted("? ? ?", MaterialTheme.typography.titleLarge, Warn, Modifier.width(72.dp).fillMaxHeight(), Alignment.CenterStart)
         else for (kind in shellRow(table.known)) Shell(kind, kind?.let { word("k_$it") }, Modifier.size(18.dp, TableLayout.LINE.dp), kind?.let { word("k_${shellLook(it).countsAs}").take(1) })
-        Box(Modifier.weight(1f))
+        // The laptop does not say it, for somebody who must not know.
+        val told = table.told
+        if (told != null && told.size == 2 && !table.blind) Fitted(tell("loaded", mapOf("l" to JsonPrimitive(told[0]), "b" to JsonPrimitive(told[1])), indonesian) ?: "", MaterialTheme.typography.titleMedium, Cream, Modifier.weight(1f).fillMaxHeight())
+        else Box(Modifier.weight(1f))
         table.lies?.trap?.let { Waiting(it, tell("underCloth", mapOf("i" to JsonPrimitive(it)), indonesian) ?: it, Wine) }
         if (table.lies?.doll == true) Waiting("doll", word("dollThere"), Raised)
         table.clock?.let { Fitted("$it", MaterialTheme.typography.titleLarge, if (it <= LATE) OnCloth else Warn, Modifier.width(48.dp).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if (it <= LATE) Warn else Deep)) }

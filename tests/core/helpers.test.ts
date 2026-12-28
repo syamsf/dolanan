@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, keyboardsOf, peopleOf, slotCards, specialNow, teamNames, viewsFor,
+  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, keyboardsOf, peopleOf, slotCards, specialNow, teamNames, waysOf, viewsFor,
   mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
@@ -83,20 +83,20 @@ describe('gameConfigFrom', () => {
     const l = new Lobby();
     const way = { title: 'Play', off: 'One duel', on: 'Challenge', solo: true, length: 6 } as const;
     l.special = true;
-    expect(specialNow(l, way)).toEqual({ offered: true, on: true });
+    expect(specialNow(l, way)).toEqual({ offered: true, on: true, chosen: true });
     expect(gameConfigFrom(l, 1, 0, way)).toMatchObject({ special: true, length: 6 });
     l.setMode('versus');
-    expect(specialNow(l, way)).toEqual({ offered: false, on: false });
+    expect(specialNow(l, way)).toEqual({ offered: false, on: false, chosen: false });
     expect(gameConfigFrom(l, 1, 0, way)).toMatchObject({ length: 2 });
     expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('special');
-    expect(specialNow(l, undefined)).toEqual({ offered: false, on: false });
+    expect(specialNow(l, undefined)).toEqual({ offered: false, on: false, chosen: false });
   });
   it('a third way is a run for one player, with the length of the sport', () => {
     const l = new Lobby();
     const way = { title: 'Play', off: 'Three rounds', on: 'Last round only', more: 'Challenge', solo: true } as const;
     l.setGame('shell', 1);
     l.special = 'more';
-    expect(specialNow(l, way)).toEqual({ offered: true, on: true });
+    expect(specialNow(l, way)).toEqual({ offered: true, on: true, chosen: 'more' });
     expect(gameConfigFrom(l, 1, 0, way)).toMatchObject({ challenge: true, length: 1 });
     expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('special');
     l.special = true;
@@ -108,6 +108,38 @@ describe('gameConfigFrom', () => {
     l.setMode('solo');
     l.setGame('sword', 2);
     expect(l.special).toBe(false);
+  });
+  it('friends have a way of their own to play it, and what one alone chose is not theirs', () => {
+    const l = new Lobby();
+    const way = shellRules.special;
+    l.setGame('shell', 1);
+    expect(waysOf('solo', way)).toEqual([[false, 'Three rounds'], [true, 'Last round only'], ['more', 'Challenge']]);
+    expect(waysOf('friends', way)).toEqual([[false, 'Three rounds'], ['friends', 'With the stall']]);
+    expect(waysOf('friends', sayOf(shellRules, 'id').special)).toEqual([[false, 'Tiga babak'], ['friends', 'Dengan warung']]);
+    for (const chosen of [true, 'more'] as const) {
+      l.setMode('solo');
+      l.special = chosen;
+      l.setMode('friends');
+      expect(specialNow(l, way)).toEqual({ offered: true, on: false, chosen: false });
+      expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('special');
+      expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('challenge');
+    }
+    l.special = 'friends';
+    expect(specialNow(l, way)).toEqual({ offered: true, on: true, chosen: 'friends' });
+    expect(gameConfigFrom(l, 1, 0, way)).toMatchObject({ mode: 'doubles', special: true });
+    expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('challenge');
+    l.setMode('solo');
+    expect(specialNow(l, way)).toEqual({ offered: true, on: false, chosen: false });
+    expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('special');
+    // Bowling's obstacles are for everyone.
+    l.setGame('bowling', 1);
+    l.setMode('friends');
+    l.special = true;
+    const lane = { title: 'Lane', off: 'Normal', on: 'Obstacles' };
+    expect(waysOf('friends', lane)).toEqual([[false, 'Normal'], [true, 'Obstacles']]);
+    expect(specialNow(l, lane)).toEqual({ offered: true, on: true, chosen: true });
+    expect(waysOf('friends', undefined)).toEqual([]);
+    expect(waysOf('versus', { ...lane, solo: true })).toEqual([]);
   });
   it('solo 2v2 is a doubles match with one phone for both of its players', () => {
     const l = new Lobby();
@@ -344,6 +376,10 @@ describe('a game at a table', () => {
     for (const id of ['Ann', 'Ben', 'Dan', 'Eve']) { l.join(id, id, '1.18'); l.setReady(id, true); }
     expect(read(mayStart(l, shellRules, null))).toEqual({ ok: true });
     expect(l.bench().map((p) => p.name)).toEqual(['Eve']);
+    l.special = 'friends'; // the stall is not in that app
+    expect(read(mayStart(l, shellRules, null)).reason).toBe('Ann needs the new app (1.19 or later) for this one');
+    for (const id of ['Ann', 'Ben', 'Cat', 'Dan']) { l.join(id, id, '1.19'); l.setReady(id, true); }
+    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: true });
     expect(gameConfigFrom(l, 1, 0)).toMatchObject({ slots: [0, 1, 2, 3], controllers: { 0: 'human', 1: 'human', 2: 'human', 3: 'human' } });
   });
   it('offers Friends, from every mode it may come from', () => {

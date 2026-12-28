@@ -236,6 +236,15 @@ describe('among friends', () => {
     const boxes = [...goods(scene), ...lanterns(scene)].map((o) => [o.name, new Box3().setFromObject(o, true)] as const);
     boxes.forEach(([a, x], i) => { for (const [b, y] of boxes.slice(i + 1)) expect(Math.min(x.max.x - y.min.x, y.max.x - x.min.x) > 0.035 && x.intersectsBox(y), `${a} in ${b}`).toBe(false); });
   });
+  it('close to one of the goods no lantern hangs before the points', () => {
+    const [scene, m] = atMarket(2, [0]);
+    does(m, 0, `good:${see(m).stall!.goods[0]!.id}`);
+    film(scene, m, wait(0.3));
+    expect(lanterns(scene)).toEqual([]);
+    does(m, 0, 'leave');
+    film(scene, m, wait(0.3));
+    expect(lanterns(scene)).toHaveLength(2);
+  });
   it('is gone, lanterns and all, when the next round begins; and against Dalang there are none', () => {
     const [scene, m] = atMarket(3);
     for (const s of slots(3)) does(m, s, 'leave');

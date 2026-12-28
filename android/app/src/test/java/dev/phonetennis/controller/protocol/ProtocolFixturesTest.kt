@@ -177,6 +177,25 @@ class ProtocolFixturesTest {
     }
 
     @Test
+    fun theStallOfFriendsAndWhatOnlyThePhoneTellsAreRead() {
+        val friends = state("state of a table, stall of friends").table!!
+        val stall = friends.stall!!
+        assertEquals(32, stall.left)
+        assertEquals(true, stall.ready)
+        assertEquals(6, stall.goods.size)
+        assertEquals(1250L, friends.pot)
+        val told = state("state of a table, told by the phone").table!!
+        assertEquals(listOf(2, 4), told.told)
+        assertEquals(350L, told.pot)
+        // As the app before this one was told.
+        val alone = state("state of a table, stall").table!!
+        assertNull(alone.stall!!.left)
+        assertEquals(false, alone.stall!!.ready)
+        assertNull(alone.pot)
+        assertNull(alone.told)
+    }
+
+    @Test
     fun aStallAQuestionAndAClockAreRead() {
         val stall = state("state of a table, stall").table!!.stall!!
         assertEquals(43_000_000_000, stall.points) // more than an Int holds

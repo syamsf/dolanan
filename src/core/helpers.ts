@@ -4,7 +4,7 @@ import type { CalibrationRun } from './calibration.ts';
 import { FULL_VIEW, sideOf, type View } from './follow.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameRules } from './game.ts';
 import type { Lang, Say, Words } from './lang.ts';
-import type { Lobby, LobbyPlayer, Mode } from './lobby.ts';
+import type { Lobby, LobbyPlayer, Mode, Special } from './lobby.ts';
 import { KEYBOARD_PREFIX } from './net.ts';
 import type { CalibrationModel } from './ui.ts';
 import { say } from './words.ts';
@@ -36,9 +36,16 @@ export function latencyColor(rttMs: number | null): LatencyColor {
 }
 
 /** Whether the sport's other way to play it can be chosen now, and whether it is. */
-export function specialNow({ mode, special }: Pick<Lobby, 'mode' | 'special'>, way: Game['special']): { offered: boolean; on: boolean } {
-  const offered = way !== undefined && (!way.solo || mode === 'solo');
-  return { offered, on: offered && (special === 'more' ? way.more !== undefined : special) };
+export function specialNow({ mode, special }: Pick<Lobby, 'mode' | 'special'>, way: Game['special']): { offered: boolean; on: boolean; chosen: Special } {
+  const ways = waysOf(mode, way);
+  const chosen = ways.some(([w]) => w === special) ? special : false;
+  return { offered: ways.length > 0, on: chosen !== false, chosen };
+}
+/** What there is to choose, and what each is called. */
+export function waysOf(mode: Mode, way: Game['special']): [Special, string][] {
+  if (!way) return [];
+  if (mode === 'friends' && way.friends) return [[false, way.off], ['friends', way.friends]];
+  return way.solo && mode !== 'solo' ? [] : [[false, way.off], [true, way.on], ...(way.more ? [['more', way.more] as [Special, string]] : [])];
 }
 
 /** `way`: Game.special. */
@@ -134,8 +141,8 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
   };
 }
 
-/** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, the stall of a run, the other one's name at a table, and more than one other there. */
-const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 15], pair: [1, 17], several: [1, 18] } as const;
+/** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, the stall of a run, the other one's name at a table, more than one other there, and a stall for all of them. */
+const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 15], pair: [1, 17], several: [1, 18], market: [1, 19] } as const;
 
 function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
   if (p.clientId.startsWith(KEYBOARD_PREFIX)) return true;
@@ -151,7 +158,7 @@ export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'e
   const other = game.each ? 'friends' : game.two ? 'versus' : null;
   if (!may.ok) return other && several && lobby.mode === 'solo' ? { ok: false, reason: say('soloPick', { mode: other }) } : may;
   const run = lobby.special === 'more' && specialNow(lobby, game.special).on;
-  const least = game.table ? NEEDS_APP[run ? 'run' : lobby.mode !== 'friends' ? 'table' : lobby.activeSlots().length > 2 ? 'several' : 'pair'] : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
+  const least = game.table ? NEEDS_APP[run ? 'run' : lobby.mode !== 'friends' ? 'table' : specialNow(lobby, game.special).on ? 'market' : lobby.activeSlots().length > 2 ? 'several' : 'pair'] : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
   const old = least && lobby.players().find((p) => p.slot >= 0 && !hasApp(p, least));
   return old ? { ok: false, reason: say('oldApp', { name: old.name, app: least.join('.') }) } : may;
 }

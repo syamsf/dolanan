@@ -1143,3 +1143,71 @@ describe('three and four', () => {
     }
   }, 60_000);
 });
+
+describe('friends at the stall', () => {
+  /** Round one is over; `keys`: who plays at the keyboard. */
+  function market(n: 2 | 3 | 4, keyed: number[] = []): ShellMatch {
+    const m = table(n, { special: true, seed: 3, lamps: 1, load: [['live', 'live', 'live', 'live', 'live']], things: [Array.from({ length: n }, () => [])], keys: keyed });
+    const free = (v: ShellView): boolean => v.market !== null || (v.phase.name === 'turn' && !v.move);
+    const hands = (): void => { const { move } = see(m); if (move) m.input(move.by, { kind: 'reach', along: byItself(move.part, move.age) }); };
+    until(m, free, 90, hands);
+    for (let i = 0; i < 4 && !see(m).market; i++) {
+      const v = see(m);
+      does(m, v.up, `at:${v.seats.find((s) => s.slot !== v.up && s.lamps > 0)!.slot}`);
+      run(m, 0.05);
+      until(m, free, 90, hands);
+    }
+    run(m, 1);
+    return m;
+  }
+  const names = (...keyed: [number, string][]): Map<number, string> => new Map([...[0, 1, 2, 3].map((s): [number, string] => [s, 'Phone']), ...keyed]);
+  it.each([['en', 'Everyone chooses on their own phone.'], ['id', 'Semua memilih di ponsel masing-masing.']] as const)('on phones: only how long it is open, and nothing of what anybody has or looks at, in %s', (lang, text) => {
+    const [b, m] = [start(lang), market(4)];
+    does(m, 1, `good:${m.view.phones!.get(1)!.stall!.goods[0]!.id}`);
+    b.show(see(m), names());
+    expect(b.root.classList.contains('shell-stall')).toBe(true);
+    expect([b.read('side'), b.read('pot'), b.read('focus'), b.read('own'), b.read('waits')]).toEqual([null, null, null, null, null]);
+    expect(b.read('clock')).toMatch(/^4[45]$/);
+    expect(b.read('note')).toBe(text);
+    run(m, 41);
+    b.show(see(m), names());
+    expect(b.root.all('shell-clock')[0]!.classList.contains('late')).toBe(true);
+  });
+  it('at the keyboard: whose turn it is to choose, their points, what the chosen thing does, and "Ready"', () => {
+    const [b, m] = [start(), market(2, [0, 1])];
+    const both = names([0, 'Keys: Space'], [1, 'Keys: Enter']);
+    b.show(see(m), both);
+    expect(b.read('pot')).toMatch(/^Ann\d+$/);
+    expect(b.read('does')).toBe(WORDS.stallHintAll[0]);
+    const own = (): string[] => b.root.all('shell-own')[0]!.children.map((c) => c.textContent!);
+    expect(own()).toEqual([`Other things${see(m).stall!.fresh}`, 'Ready']);
+    expect(b.read('note'), 'they choose here').toBeNull();
+    does(m, 0, `good:${see(m).stall!.goods[0]!.id}`);
+    b.show(see(m), both);
+    expect(b.read('what')).toBe(WORDS[see(m).stall!.goods[0]!.ware.what as ItemKind][0]);
+    does(m, 0, 'leave');
+    run(m, 0.1);
+    b.show(see(m), both);
+    expect(b.read('pot')).toMatch(/^Budi\d+$/);
+    does(m, 1, 'leave');
+    run(m, 0.2);
+    b.show(see(m), both);
+    expect(b.root.classList.contains('shell-stall')).toBe(false);
+    expect(b.read('pot')).toBeNull();
+  });
+  it('with chili in somebody’s eyes the shells are only counted, and not named', () => {
+    const [b, m] = [start(), table(3, { round: 3, load: [['live', 'blank', 'blank']], things: [[['chili'], ['chili'], ['chili']]] })];
+    until(m, (v) => v.phase.name === 'turn');
+    const { up } = see(m);
+    const id = see(m).seats[up]!.items[0]!.id;
+    b.show(see(m), names());
+    expect(b.read('told')).toMatch(/1.*2/);
+    does(m, up, `item:${id}`);
+    does(m, up, 'use');
+    does(m, up, `at:${(up + 1) % 3}`);
+    until(m, (v) => v.phase.name === 'turn' && !v.move, 20, () => { if (see(m).move) m.input(up, { kind: 'reach', along: byItself('chili', see(m).move!.age) }); });
+    b.show(see(m), names());
+    expect(b.read('told')).toBe('3 shells');
+    expect(b.root.all('shell-row')[0]!.children[0]!.children.map((c) => c.className)).toEqual(['hidden', 'hidden', 'hidden']);
+  });
+});

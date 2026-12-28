@@ -86,8 +86,11 @@ internal fun ColumnScope.AtStall(stall: Stall, l: StallLayout, say: String?, wor
         picked = what
         choose(what ?: "none")
     }
+    /** Among friends: everyone is here at the same time, and leaves once all are ready. */
+    val friends = stall.left != null
     Row(Modifier.fillMaxWidth().height(StallLayout.POINTS.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Fitted(word("pot", null), MaterialTheme.typography.titleMedium, Cream, Modifier.weight(1f).fillMaxHeight(), Alignment.CenterStart)
+        stall.left?.let { Fitted(word("stallLeft", it.toLong()), MaterialTheme.typography.titleMedium, if (it <= LATE) OnCloth else Cream, Modifier.weight(1.4f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (it <= LATE) Warn else Deep).padding(horizontal = 6.dp)) }
         Fitted(word("number", stall.points), MaterialTheme.typography.headlineLarge, Cloth, Modifier.weight(2f).fillMaxHeight(), Alignment.CenterEnd)
     }
     Fitted(say ?: "", MaterialTheme.typography.titleLarge, Cloth, Modifier.fillMaxWidth().height(l.say.dp))
@@ -95,18 +98,20 @@ internal fun ColumnScope.AtStall(stall: Stall, l: StallLayout, say: String?, wor
         for (g in row) {
             val name = nameOf(g)
             val price = if (g.sold) word("sold", null) else if (g.price == 0L) word("free", null) else word("number", g.price)
-            Ware(iconOf(g), word(name, null), price, picked == "good:${g.id}", g.sold || g.no != null, if (g.kind == "charm") Leather else Raised, l.rows > 1, Modifier.width(l.goodWide.dp).fillMaxHeight()) { pick("good:${g.id}") }
+            Ware(iconOf(g), word(name, null), price, picked == "good:${g.id}", g.sold || g.no != null || stall.ready, if (g.kind == "charm") Leather else Raised, l.rows > 1, Modifier.width(l.goodWide.dp).fillMaxHeight()) { if (!stall.ready) pick("good:${g.id}") }
         }
     }
     if (stall.own.isNotEmpty()) Fitted(word("yourCharms", null), MaterialTheme.typography.titleSmall, Faint, Modifier.fillMaxWidth().height(StallLayout.LABEL.dp))
     if (stall.own.isNotEmpty()) Row(Modifier.fillMaxWidth().height(l.ownHigh.dp), Arrangement.spacedBy(l.gap.dp, Alignment.CenterHorizontally)) {
-        stall.own.forEachIndexed { i, own -> Ware(iconOf(own.what), "${word("yourCharms", null)}: ${word(own.what, null)}", null, picked == "own:$i", false, if (own.what in BLACK) Black else Leather, false, Modifier.width(l.ownWide.dp).fillMaxHeight()) { pick("own:$i") } }
+        stall.own.forEachIndexed { i, own -> Ware(iconOf(own.what), "${word("yourCharms", null)}: ${word(own.what, null)}", null, picked == "own:$i", false, if (own.what in BLACK) Black else Leather, false, Modifier.width(l.ownWide.dp).fillMaxHeight()) { if (!stall.ready) pick("own:$i") } }
     }
     val good = stall.goods.find { "good:${it.id}" == picked }
     val at = picked?.takeIf { it.startsWith("own:") }?.drop(4)?.toIntOrNull()
     val own = at?.let { stall.own.getOrNull(it) }
     Column(Modifier.fillMaxWidth().height(l.foot.dp), Arrangement.spacedBy(l.gap.dp)) {
         when {
+            // Until the others are too.
+            stall.ready -> Fitted(word("ready", null), MaterialTheme.typography.displaySmall, Cloth, Modifier.fillMaxWidth().weight(1f))
             good != null -> {
                 Told(word(nameOf(good), null), why(good, stall, word) ?: (word("${nameOf(good)}_", null) + if (good.kind == "item") " " + word("itemNext", null) else ""))
                 if (!good.sold && good.no == null) Buttons {
@@ -122,13 +127,15 @@ internal fun ColumnScope.AtStall(stall: Stall, l: StallLayout, say: String?, wor
                     else Big(word("sell", own.sell), Leather, Color.White) { choose("sell"); picked = null }
                 }
             }
-            else -> Fitted(word(if (stall.own.size > 1) "orderNote" else "stallHint", null), MaterialTheme.typography.titleMedium, Faint, Modifier.fillMaxWidth().weight(1f))
+            else -> Fitted(word(if (friends) "stallHintAll" else if (stall.own.size > 1) "orderNote" else "stallHint", null), MaterialTheme.typography.titleMedium, Faint, Modifier.fillMaxWidth().weight(1f))
         }
     }
     Spacer(Modifier.height((l.apart - 2 * l.gap).dp))
     Row(Modifier.fillMaxWidth().height(StallLayout.BUTTON.dp), Arrangement.spacedBy(12.dp)) {
-        Big("${word("fresh", null)} ${word("number", stall.fresh)}", if (stall.points < stall.fresh) Deep else Raised, if (stall.points < stall.fresh) Faint else Cream) { picked = null; choose("fresh") }
-        Big(word("leave", null), Cream, OnCloth) { choose("leave") }
+        val dear = stall.points < stall.fresh || stall.ready
+        Big("${word("fresh", null)} ${word("number", stall.fresh)}", if (dear) Deep else Raised, if (dear) Faint else Cream) { if (!stall.ready) { picked = null; choose("fresh") } }
+        if (friends) Big(word(if (stall.ready) "notYet" else "ready", null), if (stall.ready) Raised else Cream, if (stall.ready) Cream else OnCloth) { picked = null; choose("leave") }
+        else Big(word("leave", null), Cream, OnCloth) { choose("leave") }
     }
 }
 

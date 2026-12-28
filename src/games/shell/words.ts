@@ -114,6 +114,7 @@ export const WORDS = {
   f_dark: ['{name}’s last lamp is out. The next live shell ends it.', 'Lampu terakhir {name} padam. Peluru tajam berikutnya mengakhiri semuanya.'],
   f_darkOne: ['{name}’s last lamp is out. One more hit, and {name} is out.', 'Lampu terakhir {name} padam. Kena sekali lagi, {name} keluar.'],
   f_skipAll: ['The others are cuffed: {name} goes again.', 'Yang lain diborgol: {name} main lagi.'],
+  shellsLeft: ['{n} shells', '{n} peluru'],
   f_bought: ['New things from {name}: {n}', 'Barang baru {name}: {n}'],
   stallHintAll: ['Look at something. What you buy lies before you in the next round.', 'Lihat-lihat barangnya. Yang kamu beli ada di depanmu di babak berikutnya.'],
   stallAll: ['Everyone chooses on their own phone.', 'Semua memilih di ponsel masing-masing.'],

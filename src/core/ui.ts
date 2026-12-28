@@ -3,8 +3,8 @@ import { guideView } from './guide/view.ts';
 import { SCREEN_DELAY, type ScreenDelayTest } from './screenDelay.ts';
 import type { OnlineState } from '../shared/protocol.ts';
 import type { Difficulty } from './types.ts';
-import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
-import type { Mode } from './lobby.ts';
+import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, waysOf, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
+import type { Mode, Special } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
 import type { GameBoard, GameView, HudScore } from './game.ts';
 import { tongue, type Lang, type Say, type Tongue, type Words } from './lang.ts';
@@ -134,7 +134,7 @@ export interface LobbyModel {
   lengthTitle?: string;
   length: number;
   /** Whether the sport's other way to play it is chosen, or its third one, if there is one now. */
-  special?: { chosen: boolean | 'more' };
+  special?: { chosen: Special };
   slots: SlotCard[];
   bench: string[];
   canStart: { ok: boolean; reason?: Say };
@@ -168,7 +168,7 @@ export interface LobbyHandlers {
   onDifficulty(d: Difficulty): void;
   onGame(id: string): void;
   onLength(n: number): void;
-  onSpecial(on: boolean | 'more'): void;
+  onSpecial(on: Special): void;
   onScreenDelay(ms: number): void;
   onMeasure(): void;
   onStart(): void;
@@ -343,7 +343,7 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
   let lengthKey = '';
   let gameSeg: ReturnType<typeof segmented<string>> | null = null;
   let specialKey = '';
-  let specialSeg: ReturnType<typeof segmented<boolean | 'more'>> | null = null;
+  let specialSeg: ReturnType<typeof segmented<Special>> | null = null;
   let lengthSeg: ReturnType<typeof segmented<number>> | null = null;
 
   function update(m: LobbyModel): void {
@@ -385,10 +385,11 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
     }
     lengthSeg.set(m.length);
     lengthSlot.hidden = m.mode === 'calibrate' || m.lengths.length === 0;
-    const nextSpecialKey = m.special ? m.sport.id : '';
+    const ways = m.special ? waysOf(m.mode, sport.special) : [];
+    const nextSpecialKey = m.special ? `${m.sport.id} ${ways.map(([w]) => w).join()}` : '';
     if (nextSpecialKey !== specialKey) {
       specialKey = nextSpecialKey;
-      specialSeg = m.special && sport.special ? segmented<boolean | 'more'>(sport.special.title, [[false, sport.special.off], [true, sport.special.on], ...(sport.special.more ? [['more', sport.special.more] as ['more', string]] : [])], h.onSpecial) : null;
+      specialSeg = m.special && sport.special ? segmented<Special>(sport.special.title, ways, h.onSpecial) : null;
       specialSlot.replaceChildren(...(specialSeg ? [specialSeg.node] : []));
     }
     specialSlot.hidden = !m.special || m.mode === 'calibrate';

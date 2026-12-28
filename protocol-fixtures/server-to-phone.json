@@ -1262,6 +1262,177 @@
       }
     },
     {
+      "name": "state of a table, stall of friends",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 1,
+        "team": null,
+        "score": "3 \u2013 2 \u2013 4 \u2013 0",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "stall",
+          "lamps": [
+            [
+              2,
+              2
+            ],
+            [
+              0,
+              2
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              0,
+              2
+            ]
+          ],
+          "names": [
+            "Ann",
+            "Cici",
+            "Dedi"
+          ],
+          "who": [
+            0,
+            2,
+            3
+          ],
+          "items": [],
+          "aims": [],
+          "say": {
+            "key": "stallCall"
+          },
+          "pot": 1250,
+          "stall": {
+            "points": 1250,
+            "fresh": 100,
+            "left": 32,
+            "ready": true,
+            "goods": [
+              {
+                "id": 1,
+                "kind": "item",
+                "what": "chili",
+                "price": 100,
+                "sold": false
+              },
+              {
+                "id": 2,
+                "kind": "item",
+                "what": "bell",
+                "price": 100,
+                "sold": true
+              },
+              {
+                "id": 3,
+                "kind": "item",
+                "what": "mirror",
+                "price": 100,
+                "sold": false,
+                "no": "no_room"
+              },
+              {
+                "id": 4,
+                "kind": "item",
+                "what": "saw",
+                "price": 100,
+                "sold": false
+              },
+              {
+                "id": 5,
+                "kind": "charm",
+                "what": "keranjang",
+                "price": 350,
+                "sold": false
+              },
+              {
+                "id": 6,
+                "kind": "charm",
+                "what": "korek",
+                "price": 200,
+                "sold": false
+              }
+            ],
+            "own": []
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, told by the phone",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 1,
+        "team": null,
+        "score": "3 \u2013 2 \u2013 4 \u2013 0",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "choose",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              0,
+              4
+            ]
+          ],
+          "names": [
+            "Ann",
+            "Cici",
+            "Dedi"
+          ],
+          "who": [
+            0,
+            2,
+            3
+          ],
+          "items": [
+            {
+              "id": 7,
+              "kind": "bell"
+            }
+          ],
+          "aims": [
+            0,
+            2,
+            1
+          ],
+          "full": [
+            1,
+            12
+          ],
+          "say": {
+            "key": "yourTurn"
+          },
+          "pot": 350,
+          "told": [
+            2,
+            4
+          ]
+        }
+      }
+    },
+    {
       "name": "state of a table, bargain",
       "from": "host",
       "json": {
