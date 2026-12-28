@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../src/core/game.ts';
 import type { ToScreen } from '../../src/core/online/messages.ts';
 import { Screens } from '../../src/host/screens.ts';
+import { byItself } from '../../src/games/shell/moves.ts';
+import { does, two } from '../games/shell/pair.ts';
+import { see, until } from '../games/shell/play.ts';
 
 function setup() {
   const sent: { to: string; m: ToScreen }[] = [];
@@ -75,5 +78,23 @@ describe('the other screens', () => {
     const toast: GameEvent = { type: 'toast', text: 'x' };
     s.frame(0, () => ({}) as never, [toast, { type: 'buzz', slot: 0, kind: 'pins' }]);
     expect(sent.flatMap(({ m }) => (m.type === 'events' ? m.events : []))).toEqual([toast]);
+  });
+
+  it.each([['by phone', []], ['by keyboard, at the first screen', [0, 2]]] as [string, number[]][])('are not told what one of two at a table has seen, who play %s', (_, keys) => {
+    const { s, sent } = setup();
+    s.joined('friend', 0);
+    const m = two({ seed: 3, round: 2, keys, load: [['live', 'blank', 'blank', 'live']], things: [[['magnifier'], ['magnifier']]] });
+    until(m, (v) => v.phase.name === 'turn');
+    const { up } = see(m);
+    does(m, up, `item:${see(m).seats.find((x) => x.slot === up)!.items[0]!.id}`);
+    does(m, up, 'use');
+    const knows = (): boolean => m.view.phones!.get(up)!.known !== undefined;
+    for (let i = 0; i < 1200 && !(knows() && i % 60 === 0); i++) { const { move } = see(m); if (move) m.input(up, { kind: 'reach', along: byItself(move.part, move.age) }); m.step(1 / 120); }
+    expect(knows()).toBe(true);
+    for (let t = 0; t < 1000; t += 20) { m.step(0.02); s.frame(t, () => m.view, []); s.got('friend', { type: 'got', s: t, at: null, late: 0 }, t); }
+    const all = sent.filter((x) => x.m.type === 'moment').map((x) => JSON.stringify(x.m));
+    expect(all.length).toBeGreaterThan(3);
+    for (const one of all) expect(one).not.toMatch(/"place"|"phones"|elsewhere/);
+    expect(all.at(-1)).toContain('"friends"');
   });
 });

@@ -330,7 +330,7 @@ describe('two people at a table', () => {
       for (const slot of [0, 2]) if (s.phoneState(slot).table?.do === 'choose') s.input(slot, { kind: 'choose', what: 'at:0' }); // Ann has no luck
       s.step(DT);
     }
-    expect([0, 2].map((slot) => s.phoneState(slot).table!.say)).toEqual([{ key: 'f_endLose', parts: { n: 0, m: 2 } }, { key: 'f_endWin', parts: { n: 2, m: 0 } }]);
+    expect([0, 2].map((slot) => s.phoneState(slot).table!.say)).toEqual([{ key: 'f_endLose', parts: { n: 2, m: 0 } }, { key: 'f_endWin', parts: { n: 2, m: 0 } }]);
   });
   it('waits while both are gone, and goes on when one is back', () => {
     const s = two();

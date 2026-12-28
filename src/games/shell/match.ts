@@ -1272,7 +1272,7 @@ export class ShellMatch implements GameMatch {
         break;
       case 'card':
         if (!this.friends) this.used.place = done.place; // which one it was is their secret
-        this.say = his || !this.seat(by).blind ? this.of(by, his ? 'hisCard' : 'used_card', { n: done.place }) : this.tell('chiliYou');
+        this.say = his || !this.seat(by).blind ? this.of(by, his ? 'hisCard' : 'used_card', this.friends ? undefined : { n: done.place }) : this.tell('chiliYou');
         break;
       case 'matches':
         this.used.lamps = done.lit;
@@ -1478,7 +1478,7 @@ export class ShellMatch implements GameMatch {
     this.mood = this.won ? 'hurt' : 'glad';
     const { key, parts, last } = this.course.called(this.wonBy);
     this.call = this.say = this.tell(key, parts);
-    this.fx('won', { by: this.wonBy, slot, last });
+    this.fx('won', { by: this.wonBy, slot, last, dalang: !this.won });
     this.go('won', TIMES.won);
   }
 
@@ -1708,6 +1708,7 @@ export class ShellMatch implements GameMatch {
       ball: null, contact: null, landing: null, threat: null,
       phones: new Map([...this.humans].map((s) => [s, this.phoneOf(s)])),
       scene,
+      ...(scene.shows ? { elsewhere: { ...scene, shows: null, no: null } } : {}), // whoever plays by keyboard sits at the first screen
     };
   }
 }

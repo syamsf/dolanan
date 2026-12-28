@@ -187,6 +187,8 @@ export interface GameView {
   phones?: ReadonlyMap<number, TableState>;
   /** The game's own view, for its GameScene. */
   scene: unknown;
+  /** The same for other screens, where something in it is only for whoever sits at the first one. */
+  elsewhere?: unknown;
 }
 
 /**

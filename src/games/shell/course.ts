@@ -143,8 +143,8 @@ export class FriendsCourse implements Course {
   }
   /** What the phone of either says then. */
   farewell(i: number): Say {
-    const [n, m] = [this.wins[i]!, this.wins[1 - i]!];
-    return { key: n > m ? 'f_endWin' : 'f_endLose', parts: { n, m } };
+    const [own, theirs] = [this.wins[i]!, this.wins[1 - i]!];
+    return { key: own > theirs ? 'f_endWin' : 'f_endLose', parts: { n: Math.max(own, theirs), m: Math.min(own, theirs) } }; // the winner's first: "1 rounds" nobody says
   }
 }
 

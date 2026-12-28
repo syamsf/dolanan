@@ -240,7 +240,7 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
     const typed = (slot: number): boolean => names.get(slot)?.startsWith(KEYBOARD_NAME) === true;
     const keys = typed(actor.slot);
     /** At a keyboard for two each has keys of their own. */
-    const ours = friends && v.seats.every((s) => typed(s.slot)) ? (actor.slot === 0 ? '_l' : '_r') : '';
+    const ours = friends && v.seats.every((s) => typed(s.slot)) ? (names.get(actor.slot) === `${KEYBOARD_NAME}Enter` ? '_r' : '_l') : '';
     const byKey = (k: Key | null): Key | null => (k === 'keys' && ours ? `keys${ours}` : ours === '_r' && (k === 'key_use' || k === 'key_this' || k === 'key_shoot' || k === 'do_saw_keys') ? `${k}_r` : k);
     first.update(!friends ? v : { ...v, human: true, seats: [{ ...actor, items: two ? v.seats.flatMap((s) => s.items) : actor.items }, v.seats[1]!] }, !keys);
     const fresh = JSON.stringify([first.lines, lang]);

@@ -976,6 +976,18 @@ describe('two friends', () => {
     phone.show(see(m), PHONES);
     expect([phone.read('what'), phone.read('how')], 'what it does, but no keys').toEqual(['Saw', null]);
   });
+  it('each is told their own keys, wherever they sit', () => {
+    const m = two({ round: 2, keys: [0, 2], things: [[['saw'], ['saw']]] });
+    until(m, (v) => v.phase.name === 'turn');
+    const { up } = see(m);
+    const b = board(TV);
+    for (const [name, hint] of [['Keys: Space', 'keys_l'], ['Keys: Enter', 'keys_r']] as const) {
+      b.show(see(m), new Map([[up, name], [2 - up, name === 'Keys: Space' ? 'Keys: Enter' : 'Keys: Space']]));
+      expect(b.read('does')).toBe(tell(WORDS, { key: hint }, 'en'));
+    }
+    b.show(see(m), new Map([[up, 'Keys: Space'], [2 - up, 'Ann']]));
+    expect(b.read('does'), 'alone at the keyboard: all of it').toBe(tell(WORDS, { key: 'keys' }, 'en'));
+  });
   it('what somebody without a phone has seen is on their own screen, or the one they share, and on no other', () => {
     const m = two({ seed: 3, round: 2, keys: [0, 2], load: [['live', 'blank', 'blank']], things: [[['magnifier'], ['magnifier']]] });
     until(m, (v) => v.phase.name === 'turn');

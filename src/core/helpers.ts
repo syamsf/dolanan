@@ -71,6 +71,9 @@ export function viewsFor(mode: Mode, controllers: GameConfig['controllers'], her
   return [{ side: sides[0]!, camera: mode === 'solo' || mode === 'versus' ? 'solo' : 'broadcast' }];
 }
 
+/** Which players at the keyboard play: 0 is "Keys: Space", 2 "Keys: Enter". One may be there and only watch. */
+export const keyboardsOf = (lobby: Lobby): number[] => lobby.players().filter((p) => p.slot >= 0 && p.clientId.startsWith(KEYBOARD_PREFIX)).map((p) => Number(p.clientId.slice(KEYBOARD_PREFIX.length)));
+
 /** Who plays, for a game at a table: it says their names, and knows who has no phone to look at. */
 export function peopleOf(lobby: Lobby): Required<Pick<GameConfig, 'names' | 'keys'>> {
   const all = lobby.players().filter((p) => p.slot >= 0);

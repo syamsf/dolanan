@@ -9,7 +9,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, peopleOf, screenUrl, slotCards, specialNow, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { tongue, type Say } from '../core/lang.ts';
 import { say, WORDS } from '../core/words.ts';
@@ -748,7 +748,7 @@ bindKeyboard(
   },
   () => game.bow === true,
   () => game.sword === true,
-  () => (game.table === undefined || screen !== 'match' ? 0 : KEYBOARD_PLAYERS.filter(([id]) => findPlayer(id)).length === 2 ? 2 : 1),
+  () => (game.table === undefined || screen !== 'match' ? null : keyboardsOf(lobby)),
 );
 
 /** Whether to leave a match is asked first, for as long as this. */

@@ -22,7 +22,7 @@ describe('who wins between two', () => {
     expect(c.called(1)).toEqual({ key: 'f_match', parts: { name: 'Budi' }, last: true });
     expect([c.next(1), c.wins]).toEqual(['over', [0, 2]]);
     expect(c.ending(1).ending).toEqual({ title: { key: 'f_match', parts: { name: 'Budi' } }, lines: [{ key: 'f_score', parts: { name: 'Budi', n: 2, name2: 'Ann', m: 0 } }] });
-    expect([0, 1].map((i) => c.farewell(i))).toEqual([{ key: 'f_endLose', parts: { n: 0, m: 2 } }, { key: 'f_endWin', parts: { n: 2, m: 0 } }]);
+    expect([0, 1].map((i) => c.farewell(i))).toEqual([{ key: 'f_endLose', parts: { n: 2, m: 0 } }, { key: 'f_endWin', parts: { n: 2, m: 0 } }]);
   });
   it('at one each the third round decides, with the dark', () => {
     const c = course();
@@ -167,6 +167,15 @@ describe('a secret', () => {
     expect(used).toBe(true);
     return [JSON.stringify(all), known];
   };
+  it('is not in the sentence either: which place a card told of', () => {
+    const m = two({ seed: 3, round: 2, load: [[L, B, B, L]], things: [[['card'], ['card']]] });
+    until(m, anyTurn);
+    const { up } = see(m);
+    does(m, up, `item:${see(m).seats.find((s) => s.slot === up)!.items[0]!.id}`);
+    does(m, up, 'use');
+    until(m, (v) => v.say.key === 'f_card', 30, () => { const { move } = see(m); if (move) m.input(up, { kind: 'reach', along: byItself(move.part, move.age) }); });
+    expect(Object.keys(see(m).say.parts!)).toEqual(['name']);
+  });
   it.each([['magnifier', [L, B, B, L], [B, L, B, L]], ['card', [B, L, L, L], [B, L, L, L].reverse()]] as [ItemKind, Look[], Look[]][])('of the %s is on its owner\u2019s phone, and nowhere else', (kind, one, other) => {
     const [[a, mine], [b, theirs]] = [told(one, kind, false), told(other, kind, false)];
     expect(mine).toHaveLength(1);

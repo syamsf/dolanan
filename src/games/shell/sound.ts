@@ -150,7 +150,7 @@ function coins(d: Desk, n: number): void {
 /** From so large a sum on a gong is struck for it. */
 const GREAT = 0.45;
 
-interface Data { by: number; n: number; kind: ShellKind | ItemKind; heavy: boolean; job: Job; k: number; speed: number; size: number; lamps: number; slot: number; last: boolean; open: boolean; price: number; left: number; right: boolean; sort: Sort | null; echoed: boolean; ids: number[]; taken: boolean }
+interface Data { by: number; n: number; kind: ShellKind | ItemKind; heavy: boolean; job: Job; k: number; speed: number; size: number; lamps: number; slot: number; last: boolean; open: boolean; price: number; left: number; right: boolean; sort: Sort | null; echoed: boolean; ids: number[]; taken: boolean; dalang: boolean }
 const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
   // Each shell goes in with a click, a little higher than the one before.
   in: (d, { n }) => {
@@ -242,9 +242,9 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
     d.tone(90, 45, 2.6, 0.4);
     d.noise(1.8, 300, 0.2, 0.6, 0, 90);
   },
-  won: (d, { by, last }) => {
+  won: (d, { dalang, last }) => {
     gong(d, last ? 0.6 : 0.45);
-    if (by === 0) (last ? [0, 2, 4, 5, 7, 9, 10] : [0, 2, 4, 5, 7]).forEach((n, i) => note(d, n, 0.2, i * 0.1));
+    if (!dalang) (last ? [0, 2, 4, 5, 7, 9, 10] : [0, 2, 4, 5, 7]).forEach((n, i) => note(d, n, 0.2, i * 0.1));
   },
   sawn: (d) => {
     d.noise(0.1, 2400, 0.6, 2.5);

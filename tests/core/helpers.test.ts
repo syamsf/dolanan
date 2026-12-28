@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, peopleOf, slotCards, specialNow, teamNames, viewsFor,
+  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, keyboardsOf, peopleOf, slotCards, specialNow, teamNames, viewsFor,
   mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
@@ -343,6 +343,14 @@ describe('a game at a table', () => {
     const h = 'human' as const;
     expect(viewsFor('versus', { 0: h, 2: h }, () => true, true)).toEqual([{ side: 0, camera: 'broadcast' }]);
     expect(viewsFor('versus', { 0: h, 2: h }, (s) => s === 2, true)).toEqual([{ side: 1, camera: 'solo' }]);
+  });
+  it('counts only those at the keyboard who play, not one on the bench', () => {
+    const l = lobby(['Ann', '1.17'], ['kb-0', ''], ['kb-2', '']);
+    l.setMode('versus');
+    expect(l.bench().map((p) => p.clientId)).toEqual(['kb-2']);
+    expect(keyboardsOf(l)).toEqual([0]);
+    l.remove('Ann');
+    expect(keyboardsOf(l).sort()).toEqual([0, 2]);
   });
   it('knows who plays, and who has no phone', () => {
     const l = lobby(['Ann', '1.17'], ['kb-0', '']);

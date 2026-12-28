@@ -30,7 +30,7 @@ const RIGHT_KEYS: Record<string, TableKey> = { ArrowLeft: 'left', ArrowRight: 'r
  * drop shot. In a sport of aiming and throwing the left and right arrows step aside, A and D turn, and Z and X
  * throw a curve; these go to both keyboard players, as the match knows whose turn it is. With a `bow` the arrows aim
  * and a held swing key pulls that player's string. With a `sword` the arrows hold it, for both, a swing key swings it
- * along the way it is held, and S stabs for the first. At a `table` there are only TABLE_KEYS, or, with two at the keyboard, LEFT_KEYS for the first and RIGHT_KEYS for the second. "K" calls onAddPlayer.
+ * along the way it is held, and S stabs for the first. At a `table`, which says who of them plays, there are only TABLE_KEYS, or, for two, LEFT_KEYS for 0 and RIGHT_KEYS for 2. "K" calls onAddPlayer.
  * Keys pressed on a focused button are left to the button. Returns an unbind function.
  */
 export function bindKeyboard(
@@ -38,11 +38,11 @@ export function bindKeyboard(
   onAddPlayer: () => void = () => {},
   bow: () => boolean = () => false,
   sword: () => boolean = () => false,
-  table: () => 0 | 1 | 2 = () => 0,
+  table: () => readonly number[] | null = () => null,
 ): () => void {
   const held = new Set<string>();
   /** Those of a table, whose they are and what for: they are let go of also when that is over. */
-  const heldThere = new Map<string, { slot: 0 | 2; key: TableKey }>();
+  const heldThere = new Map<string, { slot: number; key: TableKey }>();
 
   const shot = (shift: boolean): ShotType =>
     held.has('ArrowUp') ? 'lob' : held.has('ArrowDown') ? 'slice' : shift ? 'topspin' : 'flat';
@@ -89,10 +89,12 @@ export function bindKeyboard(
 
   const down = (e: KeyboardEvent): void => {
     if (e.target instanceof HTMLButtonElement) return;
-    if (table()) {
-      const pair = table() === 2;
-      const slot = pair && !LEFT_KEYS[e.code] ? 2 : 0;
+    const at = table();
+    if (at) {
+      const pair = at.length > 1;
+      const slot = !pair ? at[0] ?? 0 : LEFT_KEYS[e.code] ? 0 : 2;
       const key = (!pair ? TABLE_KEYS : slot ? RIGHT_KEYS : LEFT_KEYS)[e.code];
+      if (e.code === 'Tab') e.preventDefault(); // also where it does nothing: it would take the keys out of the page
       if (!key || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
       if (e.repeat || heldThere.has(e.code)) return;

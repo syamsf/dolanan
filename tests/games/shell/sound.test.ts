@@ -5,6 +5,7 @@ import { TIMES } from '../../../src/games/shell/match.ts';
 import { clack, soundOf, Undertone } from '../../../src/games/shell/sound.ts';
 import { COUNTS, ITEMS, type ItemKind } from '../../../src/games/shell/rules.ts';
 import { choose, make, night, phase, player, run, see, turnOf, until, whole } from './play.ts';
+import { does, two } from './pair.ts';
 
 interface Heard { noises: number[][]; tones: number[][]; hums: number[] }
 function listen(cues: readonly (SoundCue | null)[]): Heard {
@@ -102,6 +103,18 @@ describe('what happens', () => {
     expect(used('coin')).toMatchObject({ noises: [], tones: [{}, {}] });
     expect(used('tea').noises).toEqual([]);
     expect(used('saw').noises).toHaveLength(1);
+  });
+
+  it('whoever wins has the tune, only not Dalang', () => {
+    const notes = (o: object): number => listen([soundOf(fx('won', { slot: 0, last: false, ...o }))]).tones.length;
+    expect(notes({ by: 0, dalang: false })).toBeGreaterThan(notes({ by: 1, dalang: true }));
+    expect(notes({ by: 1, dalang: false })).toBe(notes({ by: 0, dalang: false }));
+    for (const [m, dalang] of [[two({ lamps: 1, load: [['live', 'live', 'blank']] }), false], [whole({ lamps: 1, load: [['live', 'live', 'blank']] }), true]] as const) {
+      until(m, (v) => v.phase.name === 'turn' && !v.move);
+      const { up } = see(m);
+      does(m, up, `at:${up}`);
+      expect(until(m, phase('won')).flatMap((e) => (e.type === 'fx' && e.name === 'won' ? [e.data] : []))).toMatchObject([{ by: up === 0 ? 1 : 0, dalang }]);
+    }
   });
 
   it('sawing climbs', () => {

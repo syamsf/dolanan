@@ -13,8 +13,9 @@ beforeEach(() => {
 });
 afterEach(() => { unbind(); vi.unstubAllGlobals(); });
 
-const key = (type: 'keydown' | 'keyup', code: string, repeat = false): void => {
-  window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, repeat, shiftKey: false }));
+/** True: the page itself does nothing with it. */
+const key = (type: 'keydown' | 'keyup', code: string, repeat = false): boolean => {
+  return !window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, repeat, shiftKey: false }));
 };
 const forPlayer = (slot: number): PlayerInput[] => sent.filter(([s]) => s === slot).map(([, i]) => i);
 
@@ -153,11 +154,11 @@ it('knows nothing of swords in the other sports', () => {
 
 describe('a table from the keyboard', () => {
   let at: [number, PlayerInput][] = [];
-  let on: 0 | 1 | 2 = 1;
+  let on: number[] | null = [0];
   beforeEach(() => {
     unbind();
     at = [];
-    on = 1;
+    on = [0];
     unbind = bindKeyboard((slot, i) => at.push([slot, i]), () => {}, () => false, () => false, () => on);
   });
   const said = (k: string, down: boolean): [number, PlayerInput] => [0, { kind: 'key', key: k, down } as PlayerInput];
@@ -180,7 +181,7 @@ describe('a table from the keyboard', () => {
     expect(at).toHaveLength(3); // nothing was held any more
   });
   it('two at one keyboard have a side of it each, and lose nothing of each other', () => {
-    on = 2;
+    on = [0, 2];
     for (const [code, slot, k] of [['KeyA', 0, 'left'], ['KeyD', 0, 'right'], ['KeyW', 0, 'tab'], ['Space', 0, 'act'], ['KeyQ', 0, 'back'], ['ArrowLeft', 2, 'left'], ['ArrowRight', 2, 'right'], ['ArrowUp', 2, 'tab'], ['Enter', 2, 'act'], ['Backspace', 2, 'back']] as const) {
       at = [];
       key('keydown', code);
@@ -188,16 +189,21 @@ describe('a table from the keyboard', () => {
       expect(at, code).toEqual([true, false].map((down) => [slot, { kind: 'key', key: k, down }]));
     }
     at = [];
-    key('keydown', 'Tab');
+    expect(key('keydown', 'Tab'), 'it must not take the keys out of the page').toBe(true);
     expect(at).toEqual([]);
     key('keydown', 'Space');
     key('keydown', 'Enter');
     window.dispatchEvent(new Event('blur'));
     expect(at.slice(2).map(([slot, i]) => [slot, (i as { key: string }).key])).toEqual([[0, 'back'], [2, 'back'], [0, 'act'], [2, 'act']]);
   });
+  it('one at the keyboard has all of it, whichever player that is', () => {
+    on = [2];
+    for (const code of ['ArrowLeft', 'Space', 'Backspace']) { key('keydown', code); key('keyup', code); }
+    expect(at.map(([slot]) => slot)).toEqual([2, 2, 2, 2, 2, 2]);
+  });
   it('lets go of a key also when the match is over by then', () => {
     key('keydown', 'Space');
-    on = 0;
+    on = null;
     key('keyup', 'Space');
     expect(at.at(-1)).toEqual(said('act', false));
     key('keydown', 'Space');
@@ -208,7 +214,7 @@ describe('a table from the keyboard', () => {
 it('keeps a held trigger from firing when the page loses the keyboard', () => {
   const m = new ShellMatch({ mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 });
   unbind();
-  unbind = bindKeyboard((slot, i) => m.input(slot, i), () => {}, () => false, () => false, () => 1);
+  unbind = bindKeyboard((slot, i) => m.input(slot, i), () => {}, () => false, () => false, () => [0]);
   const run = (sec: number): void => { for (let i = 0; i < sec * 60; i++) m.step(1 / 60); };
   while (m.view.phase !== 'turn') m.step(1 / 60);
   key('keydown', 'ArrowLeft');

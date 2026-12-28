@@ -10,6 +10,9 @@ interface Screen { link: ScreenLink; there: boolean; dark: boolean }
 /** For the record only, and the phones' business: not to be shown elsewhere. */
 const UNSEEN: ReadonlySet<GameEvent['type']> = new Set(['thrown', 'arrow', 'strike', 'buzz']);
 
+/** Without what each phone shows, and what is only for the first screen: it might be somebody's secret, and whoever looks for it there would find it. */
+function abroad({ phones: _, elsewhere, ...v }: GameView): GameView { return elsewhere === undefined ? v : { ...v, scene: elsewhere }; }
+
 /** The other screens of this match, as seen from the page that runs it. */
 export class Screens {
   private readonly all = new Map<string, Screen>();
@@ -70,6 +73,6 @@ export class Screens {
   /** Once a picture, in a match. */
   frame(at: number, view: () => GameView, events: readonly GameEvent[]): void {
     const seen = events.filter((e) => !UNSEEN.has(e.type));
-    for (const s of this.all.values()) if (s.there) s.link.frame(at, view, seen);
+    for (const s of this.all.values()) if (s.there) s.link.frame(at, () => abroad(view()), seen);
   }
 }
