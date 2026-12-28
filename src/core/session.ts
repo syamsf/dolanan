@@ -27,8 +27,8 @@ export class MatchSession {
   private clock = 0;
   /** Solo 2v2: which of the two players the phone last swung for, or is about to. */
   private acting = 0;
-  /** It stands still for a phone that is there but too late. */
-  private held = false;
+  /** What it stands still for: a phone that is there but too late, or the line of this page. */
+  private readonly held = new Set<'sword' | 'line'>();
 
   /** `names`: the human player in each slot. */
   constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
@@ -137,17 +137,18 @@ export class MatchSession {
   }
 
   private pause(): void {
-    this.match.setPaused(this.takeover.paused || this.held);
+    this.match.setPaused(this.takeover.paused || this.held.size > 0);
   }
 
-  /** Stand still, or go on. */
-  hold(on: boolean): void {
-    this.held = on;
+  /** Stand still, or go on once nothing else holds it. */
+  hold(on: boolean, why: 'sword' | 'line' = 'sword'): void {
+    if (on) this.held.add(why);
+    else this.held.delete(why);
     this.pause();
   }
 
   step(dt: number, nowMs?: number): GameEvent[] {
-    this.clock += dt * 1000;
+    if (!this.held.has('line')) this.clock += dt * 1000; // nobody can come back while this page cannot hear them
     for (const s of this.takeover.tick(this.clock)) this.setController(s, 'ai');
     this.pause();
     for (const s of this.takeover.promote(this.current.atServeBoundary)) this.setController(s, 'human');

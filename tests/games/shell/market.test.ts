@@ -194,6 +194,16 @@ describe('between the rounds', () => {
     other.step(1 / 120);
     expect(see(other).phase.name).toBe('round');
   });
+  it('stands still with the match, for as long as the line is lost', () => {
+    const { m } = open(3);
+    const { left } = see(m).market!;
+    m.setPaused(true);
+    for (let i = 0; i < 60; i++) m.step(1);
+    expect([see(m).phase.name, see(m).market!.left]).toEqual(['stall', left]);
+    m.setPaused(false);
+    does(m, 0, 'leave');
+    expect(see(m).phase.name).toBe('stall');
+  });
   it('somebody at the keyboard chooses at the first screen, one after the other, and no other screen shows it', () => {
     const { m, first } = open(3, { keys: [0, 2] });
     expect(first).toBeGreaterThanOrEqual(0);

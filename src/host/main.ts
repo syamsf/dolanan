@@ -12,7 +12,7 @@ import {
   aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { tongue, type Say } from '../core/lang.ts';
-import { say, WORDS } from '../core/words.ts';
+import { say, WORDS, type Word } from '../core/words.ts';
 import { GAMES } from '../games/index.ts';
 import { whenFresh } from './fresh.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
@@ -23,6 +23,7 @@ import { ThrowLog } from './throwLog.ts';
 import { best, bestLine, bestRun } from './best.ts';
 import { bindKeyboard, KEYBOARD_NAME } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
+import type { LineEnd } from '../core/hostLine.ts';
 import { HostNet, KEYBOARD_PREFIX, tabSecret } from '../core/net.ts';
 import type { About } from '../core/online/messages.ts';
 import { lineReach, near, type Reach } from '../core/reach.ts';
@@ -65,11 +66,14 @@ let openNote = say('getting', { game: game.name });
 const words = tongue();
 const lobby = new Lobby();
 const clocks = new PhoneClocks();
-const net = new HostNet(onServer, () => { if (!refused) show(messageView(words.say('noServer'))); });
+const net = new HostNet({ hello, onMsg: onServer, onLost: lineLost, onEnd: lineEnded });
 /** This page runs on the public site: every phone comes over the internet, and nothing is kept. */
 let site = false;
-/** The server does not let this page run a game. */
-let refused = false;
+/** The line of this page is gone, and is being tried again. */
+let lost = false;
+/** When it was back, and the phones that were still there: each is told of once more. */
+let backAt = -Infinity;
+const stillHere = new Set<string>();
 
 let screen: ScreenName = 'title';
 /** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
@@ -125,6 +129,12 @@ function sitePass(): string | null {
   return said ?? sessionStorage.getItem('try');
 }
 
+/** `back`: only this page's own room will do, on the public site. */
+function hello(back: boolean): HostMsg {
+  const pass = sitePass();
+  return { type: 'host', key: tabSecret('host'), ...(back ? { back } : {}), ...(pass ? { pass } : {}) };
+}
+
 /** Sends what is to be stored; on the public site nothing is. */
 function keep(m: Extract<HostMsg, { type: 'saveCalibration' | 'saveAim' }>): void {
   if (!site) net.send(m);
@@ -151,8 +161,6 @@ function showTitle(): void {
     pressed = true;
     void whenFresh(() => {
       net.connect();
-      const pass = sitePass();
-      net.send({ type: 'host', key: tabSecret('host'), ...(pass ? { pass } : {}) });
       setInterval(pingAll, PING_MS);
       showLobby();
     });
@@ -272,13 +280,13 @@ function lobbyModel(): LobbyModel {
     lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && way.offered ? { special: { chosen: way.chosen } } : {}),
     bench: lobby.bench().map((p) => p.name),
-    canStart: mayStart(lobby, game, awaited()),
+    canStart: lost ? { ok: false } : mayStart(lobby, game, awaited()),
     each: game.each === true,
     two: game.two === true,
     untimed: untimed(),
     ...(game.table && lobby.mode === 'friends' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
-    note: picker.note ?? (open ? null : openNote),
+    note: lost ? say('lost') : picker.note ?? (open ? null : openNote),
     calibrate: game.calibration !== undefined && !site, // it is there to be kept
     pair: game.soloPair === true,
     screenDelay,
@@ -298,7 +306,7 @@ function changed(): void {
 }
 
 function startMatch(): void {
-  if (!mayStart(lobby, game, awaited()).ok) return;
+  if (lost || !mayStart(lobby, game, awaited()).ok) return;
   if (lobby.mode === 'calibrate') {
     startCalibration();
     return;
@@ -479,15 +487,13 @@ function onServer(m: ServerToHost): void {
     case 'roomCreated':
       site = m.key !== undefined;
       code.set(m.room, m.key);
+      if (lost) lineBack(m.here ?? []);
       changed();
-      break;
-    case 'refused':
-      refused = true;
-      show(messageView(words.say('closed')));
       break;
     case 'phoneJoined':
       if (isKeyboard(m.clientId)) break; // keyboard ids are the host's own; a phone can't claim one
       phoneJoined(m.clientId, m.name, m.app, m.screen);
+      if (stillHere.delete(m.clientId) && !m.ready && screen === 'match') session.left(slotOf(m.clientId)); // it went and came while nobody here could hear it
       if (!m.ready) break;
       readyUp(m.clientId);
       changed();
@@ -527,6 +533,42 @@ function onServer(m: ServerToHost): void {
       }
       break;
   }
+}
+
+/** The match stands still until the line is back. */
+function lineLost(): void {
+  lost = true;
+  session.hold(true, 'line');
+  changed();
+}
+
+/** `here`: the phones that are still there. What they do is heard again from now on. */
+function lineBack(here: readonly string[]): void {
+  lost = false;
+  backAt = performance.now();
+  session.hold(false, 'line');
+  stillHere.clear();
+  for (const p of [...lobby.players()]) {
+    if (!p.connected || isKeyboard(p.clientId)) continue;
+    if (here.includes(p.clientId)) stillHere.add(p.clientId);
+    else phoneLeft(p.clientId);
+  }
+}
+
+const ENDS = { gone: 'hostGone', replaced: 'hostTwice', closed: 'closed', noServer: 'noServer' } as const satisfies Record<LineEnd, Word>;
+
+/** There is no room any more, and no way back into one. */
+function lineEnded(why: LineEnd): void {
+  if (why !== 'noServer') {
+    if (screen === 'match') keepRun(session.view);
+    endCalibration();
+    measuring = null;
+    screen = 'title';
+    live = false;
+    play(attract(game));
+    display.end();
+  }
+  show(messageView(words.say(ENDS[why]), why === 'gone' ? { label: words.say('newGame'), onClick: () => location.reload() } : undefined));
 }
 
 /** Another screen has gone, with all who look at it, or is back. */
@@ -866,7 +908,7 @@ function saveStrikes(): void {
 let swordWait: { id: string; name: string; for: 'news' | 'aim' } | null = null;
 /** Once a frame, in a sport with a sword: nobody is hit while the news of their sword is on its way. */
 function watchSwords(now: number): void {
-  if (!game.sword || screen !== 'match' || DEMO) return;
+  if (!game.sword || screen !== 'match' || DEMO || deaf(now)) return;
   const swords = lobby.players().filter((p) => session.inMatch(p.slot) && p.connected && !p.dark && !isKeyboard(p.clientId) && (session.isHuman(p.slot) || blades.gone(p.clientId)));
   const { waits, gone, back } = blades.check(swords.map((p) => p.clientId), now, session.view.phase === 'salute');
   // Connected, but its sword is not: as if the phone had left, and joined again.
@@ -880,7 +922,11 @@ function watchSwords(now: number): void {
   session.hold(waits !== null);
 }
 
+/** Nothing can be heard of anyone, or only since a moment ago: a silence is this page's own then, and not theirs. */
+const deaf = (now: number): boolean => lost || now - backAt < 1000;
+
 function waiting(): Say | null {
+  if (lost) return say('lost');
   const wait = session.waitingFor();
   if (!wait && swordWait && screen === 'match') return say(swordWait.for === 'aim' ? 'waitAim' : 'waitPhone', { name: swordWait.name });
   if (wait && session.cfg.challenge) return say('waitOnly', { name: wait.name }); // nobody plays a run for somebody else
@@ -930,7 +976,7 @@ function frame(t: number): void {
   const frameMs = t - last;
   const stepStart = last; // the host-clock time the sim is currently at
   last = t;
-  screens.tick(t);
+  if (!deaf(t)) screens.tick(t);
   if (live) { // also with nobody elsewhere: someone may have just come over to this screen
     const note = screen === 'match' && t - notedAt >= NOTE_MS;
     if (note) notedAt = t;

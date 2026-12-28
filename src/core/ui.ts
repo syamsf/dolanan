@@ -109,8 +109,8 @@ export function titleView(onStart: () => void, t: Tongue = tongue()): HTMLElemen
   return el('div', 'panel title', '', [name, line, start, app.node, other.root]);
 }
 
-export function messageView(text: string): HTMLElement {
-  return el('div', 'panel title', '', [el('p', 'big', text)]);
+export function messageView(text: string, next?: { label: string; onClick(): void }): HTMLElement {
+  return el('div', 'panel title', '', [el('p', 'big', text), ...(next ? [button(next.label, next.onClick, 'btn primary big')] : [])]);
 }
 
 // ---- lobby ------------------------------------------------------------------

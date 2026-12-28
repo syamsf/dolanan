@@ -94,6 +94,9 @@ export const WORDS = {
   bestRun: ['Your best on {l}: {n} points, nights won: {m}', 'Rekormu di tingkat {l}: {n} poin, malam yang dimenangkan: {m}'],
   notSaved: ['This match was not saved: the game\u2019s database is not running.', 'Permainan ini tidak tersimpan: basis data game tidak berjalan.'],
   noServer: ['Lost the connection to the server \u2014 reload the page', 'Sambungan ke server terputus \u2014 muat ulang halaman ini'],
+  hostGone: ['The connection was gone for too long, so this game has ended.', 'Sambungannya terputus terlalu lama, jadi permainan ini sudah berakhir.'],
+  newGame: ['New game', 'Main baru'],
+  hostTwice: ['This game was opened again in another tab. Go on there.', 'Permainan ini dibuka lagi di tab lain. Lanjutkan di sana.'],
   no3d: [
     'This browser has turned 3D graphics off, so the game can\u2019t start. Quit the browser completely, open it again, then come back to this page.',
     'Browser ini mematikan grafis 3D, jadi game tidak bisa mulai. Tutup browsernya sepenuhnya, buka lagi, lalu kembali ke halaman ini.',

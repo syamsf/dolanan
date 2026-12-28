@@ -1,7 +1,7 @@
-import { parseJson } from '../shared/protocol.ts';
 import { PROTOCOL_VERSION, type Got, type HostMsg, type HostToPhone, type ServerToHost, type ServerToScreen } from '../shared/protocol.ts';
+import { HostLine, Quiet, type LineEnd } from './hostLine.ts';
 import type { ToScreen } from './online/messages.ts';
-import { pack, unpack } from './online/wire.ts';
+import { unpack } from './online/wire.ts';
 
 /** Keyboard pseudo-players have clientIds with this prefix; nothing is sent to them. */
 export const KEYBOARD_PREFIX = 'kb-';
@@ -23,41 +23,24 @@ export function tabSecret(name: string): string {
   return id;
 }
 
-/** The host's WebSocket to the relay. Messages sent before the socket opens are queued. */
-export class HostNet {
-  private ws: WebSocket | null = null;
-  private queue: string[] = [];
+/** How often the lines are looked at, ms. */
+const LOOK_MS = 500;
 
-  constructor(
-    private readonly onMsg: (m: ServerToHost) => void,
-    private readonly onClose: () => void = () => {},
-  ) {}
+/** The host's WebSocket to the relay (see HostLine). */
+export class HostNet {
+  private readonly line: HostLine;
+
+  constructor(o: { hello(back: boolean): HostMsg; onMsg(m: ServerToHost): void; onLost(): void; onEnd(why: LineEnd): void }) {
+    this.line = new HostLine({ ...o, open: () => socket(), now: () => performance.now() });
+  }
 
   connect(): void {
-    if (this.ws) return;
-    const ws = socket();
-    this.ws = ws;
-    ws.addEventListener('open', () => {
-      for (const raw of this.queue) ws.send(raw);
-      this.queue = [];
-    });
-    ws.addEventListener('message', (e) => {
-      const m = parseJson<ServerToHost>(String(e.data));
-      if (m && typeof m === 'object') this.onMsg(m);
-    });
-    // The relay drops the room with the host socket, so there is no reconnect: the page reloads.
-    ws.addEventListener('close', () => {
-      this.queue = [];
-      this.onClose();
-    });
+    this.line.connect();
+    setInterval(() => this.line.tick(), LOOK_MS);
   }
 
   send(m: HostMsg): void {
-    const raw = pack(m);
-    const state = this.ws?.readyState;
-    if (state === WebSocket.OPEN) this.ws!.send(raw);
-    else if (state === WebSocket.CLOSING || state === WebSocket.CLOSED) return; // nothing will deliver it
-    else this.queue.push(raw);
+    this.line.send(m);
   }
 
   toPhone(clientId: string | '*', msg: HostToPhone): void {
@@ -96,25 +79,37 @@ export class ScreenNet {
       const { room, id, slow } = this.join;
       ws.send(JSON.stringify({ type: 'screen', v: PROTOCOL_VERSION, room, id, ...(slow ? { slow } : {}) }));
     });
+    /** The line has said that it beats, as on the public site: it is dead when it stops. */
+    let beats = false;
+    const quiet = new Quiet(performance.now());
+    const look = setInterval(() => { if (quiet.over(performance.now()) && beats) lost(); }, LOOK_MS);
     ws.addEventListener('message', (e) => {
+      if (ws !== this.ws) return;
+      quiet.heard(performance.now());
       const m = unpack<ServerToScreen | ToScreen>(String(e.data));
       if (!m || typeof m !== 'object') return;
       if (this.over) return;
       this.wasIn = performance.now();
+      if (m.type === 'beat') return void (beats = true);
       if (m.type === 'ended' || m.type === 'error') {
         this.over = true;
+        clearInterval(look);
         ws.close();
       }
       this.onMsg(m);
     });
-    ws.addEventListener('close', () => {
-      if (this.over) return;
+    const lost = (): void => {
+      clearInterval(look);
+      if (this.over || ws !== this.ws) return;
+      this.ws = null;
+      ws.close();
       this.tries++;
       const end = this.wasIn === null ? (this.tries >= FIRST_TRIES ? 'noEntry' : null) : performance.now() - this.wasIn > GIVE_UP_MS ? 'gone' : null;
       this.over = end !== null;
       this.onLost(end);
       if (!this.over) setTimeout(() => this.connect(), AGAIN_MS);
-    });
+    };
+    ws.addEventListener('close', lost);
   }
 
   send(m: Got): void {

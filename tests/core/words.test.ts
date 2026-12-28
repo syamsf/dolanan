@@ -133,6 +133,11 @@ it('the title, the messages and the button below the results are in Indonesian t
   const t = new Tongue('id');
   expect(foreign(box(titleView(() => {}, t)), []).filter((x) => x !== 'Dolanan')).toEqual([]);
   expect(foreign(box(messageView(t.say('gone'))), [])).toEqual([]);
+  const next = vi.fn();
+  const ended = box(messageView(t.say('hostGone'), { label: t.say('newGame'), onClick: next }));
+  expect(foreign(ended, [])).toEqual([]);
+  ended.button(WORDS.newGame[1]).click();
+  expect(next).toHaveBeenCalledTimes(1);
   expect(box(resultsView('Ann', '3 - 1', () => {}, undefined, t).root).button('Main lagi').hidden).toBe(false);
 });
 

@@ -92,7 +92,7 @@ function tell(): void {
 function onMessage(m: ServerToScreen | ToScreen): void {
   const now = performance.now();
   const at = hostNow(now);
-  switch (m.type) {
+  switch (m.type) { // a `beat` ends in ScreenNet
     case 'screenJoined': // also after the laptop's page was reloaded: its clock begins anew
       lost = false;
       clock = new ClockSync();

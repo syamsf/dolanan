@@ -296,6 +296,32 @@ describe('a sport with a sword', () => {
   });
 });
 
+describe('while the line of the first screen is lost', () => {
+  it('the match stands still, whatever else holds it or lets it go', () => {
+    const s = solo();
+    s.hold(true, 'line');
+    s.hold(true);
+    s.hold(false);
+    run(s, 0, 2);
+    expect(s.view.paused).toBe(true);
+    s.hold(false, 'line');
+    run(s, 0, 1);
+    expect(s.view.paused).toBe(false);
+  });
+  it('nobody is given up', () => {
+    const s = solo();
+    s.left(0);
+    run(s, 0, 4.5);
+    s.hold(true, 'line');
+    run(s, 4.5, 60);
+    expect(s.isHuman(0)).toBe(true);
+    expect(s.waitingFor()!.secondsLeft).toBe(6);
+    s.hold(false, 'line');
+    run(s, 64, 7);
+    expect(s.isHuman(0)).toBe(false);
+  });
+});
+
 describe('a game at a table', () => {
   const sit = (): MatchSession => new MatchSession(shellRules, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 3 }, { 0: 'Ann' });
   it('shows each phone what the match has for it, and nothing on the bench', () => {
