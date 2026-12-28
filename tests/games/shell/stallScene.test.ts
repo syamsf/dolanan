@@ -1,5 +1,5 @@
 import { Box3, Mesh, Vector3, type Material, type Object3D } from 'three';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Charm, CharmId } from '../../../src/games/shell/charms.ts';
 import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
 import { ITEMS } from '../../../src/games/shell/rules.ts';
@@ -7,8 +7,10 @@ import { Rack } from '../../../src/games/shell/render/rack.ts';
 import { ShellScene } from '../../../src/games/shell/render/scene.ts';
 import { Stall } from '../../../src/games/shell/render/stall.ts';
 import type { Good, Ware } from '../../../src/games/shell/stall.ts';
-import { film, frame, wait } from './film.ts';
+import { film, frame, sees, wait } from './film.ts';
+import { does, table } from './pair.ts';
 import { choose, night, phase, see, turnOf, until } from './play.ts';
+import { TV, at, from, named, people, slots } from './round.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -179,5 +181,71 @@ describe('the rail', () => {
     const high = (c: CharmId): number => rack.root.getObjectByName(`charm ${c}`)!.getWorldScale(new Vector3()).x;
     expect(high('gong')).toBeCloseTo(high('cermin'));
     expect(high('gong')).toBeGreaterThan(high('kendang') * 1.2);
+  });
+});
+
+describe('among friends', () => {
+  beforeAll(people, 60_000);
+  const names = ['Ann', 'Budi', 'Cici', 'Dedi'];
+  /** Round one is over, and everyone is at the stall; `keys`: who plays at a keyboard. */
+  function atMarket(n: 2 | 3 | 4, keys: number[] = [], view = TV): [ShellScene, ShellMatch] {
+    const m = table(n, { special: true, seed: 5, lamps: 1, load: [['live', 'live', 'live', 'live']], things: [slots(n).map(() => [])], keys });
+    const scene = from(view);
+    film(scene, m, (v) => v.phase.name === 'stall' || (v.phase.name === 'turn' && !v.move));
+    for (let i = 0; i < 5 && see(m).phase.name !== 'stall'; i++) {
+      const v = see(m);
+      const slot = v.up;
+      does(m, slot, `at:${v.seats.find((s) => s.slot !== slot && s.lamps > 0)!.slot}`);
+      film(scene, m, (x) => x.phase.name === 'stall' || (x.phase.name === 'turn' && x.up !== slot && !x.move));
+    }
+    film(scene, m, wait(2.5));
+    expect(see(m).phase.name).toBe('stall');
+    return [scene, m];
+  }
+  const lanterns = (scene: ShellScene): Object3D[] => named(scene, /^lantern \d$/);
+  const burns = (o: Object3D): boolean => o.userData.on as boolean;
+  it.each([2, 3, 4] as const)('%i each have a lantern with their name in their colour, which is lit once they are ready', (n) => {
+    const [scene, m] = atMarket(n);
+    const c = frame(scene, m);
+    expect(scene.stall.lit).toBeGreaterThan(0.95);
+    expect(lanterns(scene).map((o) => o.getObjectByName('tag')!.userData.text)).toEqual(names.slice(0, n));
+    expect(new Set(lanterns(scene).map((o) => o.userData.dye)).size).toBe(n);
+    for (const o of lanterns(scene)) expect(sees(c, at(o)), 'to be seen').toBe(true);
+    expect(lanterns(scene).map(burns)).toEqual(slots(n).map(() => false));
+    does(m, 1, 'leave');
+    film(scene, m, wait(0.5));
+    expect(lanterns(scene).map(burns)).toEqual(slots(n).map((s) => s === 1));
+    does(m, 1, 'leave'); // not yet after all
+    film(scene, m, wait(0.5));
+    expect(lanterns(scene).map(burns)).toEqual(slots(n).map(() => false));
+  });
+  it('what is on the phones lies under cloths here, and nobody can see what it is', () => {
+    const [scene] = atMarket(4);
+    expect(goods(scene)).toEqual([]);
+    expect(named(scene, /^covered$/)).toHaveLength(4);
+  });
+  it('who plays at the keyboard sees their goods, four on the counter and two above, and none in another or in a lantern', () => {
+    const [scene, m] = atMarket(2, [0]);
+    expect(see(m).stall!.goods).toHaveLength(6);
+    expect(goods(scene)).toHaveLength(6);
+    expect(named(scene, /^covered$/)).toEqual([]);
+    const c = frame(scene, m);
+    for (const o of goods(scene)) expect(sees(c, at(o.getObjectByName('tag')!)), o.name).toBe(true);
+    scene.stall.root.rotation.y = 0; // along the counter
+    scene.root.updateMatrixWorld(true);
+    const boxes = [...goods(scene), ...lanterns(scene)].map((o) => [o.name, new Box3().setFromObject(o, true)] as const);
+    boxes.forEach(([a, x], i) => { for (const [b, y] of boxes.slice(i + 1)) expect(Math.min(x.max.x - y.min.x, y.max.x - x.min.x) > 0.035 && x.intersectsBox(y), `${a} in ${b}`).toBe(false); });
+  });
+  it('is gone, lanterns and all, when the next round begins; and against Dalang there are none', () => {
+    const [scene, m] = atMarket(3);
+    for (const s of slots(3)) does(m, s, 'leave');
+    film(scene, m, (v) => v.phase.name === 'turn');
+    expect([scene.stall.root.visible, lanterns(scene).length]).toEqual([false, 0]);
+    const [alone] = atStall();
+    expect([lanterns(alone).length, named(alone, /^covered$/).length]).toEqual([0, 0]);
+  });
+  it('no more than 450 calls', () => {
+    const [scene] = atMarket(4);
+    expect(drawn(scene)).toBeLessThan(225);
   });
 });

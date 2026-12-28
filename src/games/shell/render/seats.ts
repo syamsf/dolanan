@@ -11,8 +11,8 @@ import { grasp } from './things.ts';
 export type Who = number;
 /** Those who play. */
 export type Player = Who;
-/** `angle`: how far it is turned about the middle of the table, rad; `far`: from there, m; `first`: whoever sits there is at the front of the picture; `no`: which of the players that is, -1 for Dalang. */
-interface Place { angle: number; far: number; first: boolean; no: number }
+/** `angle`: how far it is turned about the middle of the table, rad; `far`: from there, m; `first`: whoever sits there is at the front of the picture; `no`: which of the players that is, -1 for Dalang; `free`: on which side of their things nobody has any, 1 at their right. */
+interface Place { angle: number; far: number; first: boolean; no: number; free: 1 | -1 }
 
 /** The table for three and four is so much larger, and so much further out they sit, m. */
 export const LARGER = 1.3;
@@ -26,8 +26,8 @@ const OF: Record<3 | 4, readonly number[]> = { 3: [0, 2, 3], 4: [0, 1, 2, 3] };
 const BACK = -90;
 
 const PLACES: Place[] = [
-  { angle: 0, far: SEAT, first: true, no: 0 }, { angle: Math.PI, far: SEAT, first: false, no: 1 },
-  { angle: -Math.PI / 2, far: SEAT, first: false, no: -1 }, { angle: Math.PI / 2, far: SEAT, first: false, no: -1 },
+  { angle: 0, far: SEAT, first: true, no: 0, free: 1 }, { angle: Math.PI, far: SEAT, first: false, no: 1, free: 1 },
+  { angle: -Math.PI / 2, far: SEAT, first: false, no: -1, free: 1 }, { angle: Math.PI / 2, far: SEAT, first: false, no: -1, free: 1 },
 ];
 /** Who sits where, by the order in which they are drawn: whoever looks is the first one. `table`: how large it is. */
 export interface Seats { players: readonly Who[]; dalang: Who; table: number }
@@ -35,10 +35,12 @@ const add = (p: Place): Who => PLACES.push(p) - 1;
 /** `eyes`: which of them the picture is seen with, by the order of their slots; null: from the side. */
 function larger(n: 3 | 4, eyes: number | null): Seats {
   const at = OF[n].map((i) => BACK + ROUND[i]!);
+  /** Those at the ends towards the picture, the others towards Dalang. */
+  const free = OF[n].map((i) => (i % 2 ? -1 : 1) as 1 | -1);
   const front = eyes === null ? 0 : at[eyes]!;
-  const place = (angle: number, no: number): Who => add({ angle: ((((angle - front) % 360) + 540) % 360 - 180) * DEG, far: FAR, first: no === 0 && eyes !== null, no });
+  const place = (angle: number, no: number, side: 1 | -1 = 1): Who => add({ angle: ((((angle - front) % 360) + 540) % 360 - 180) * DEG, far: FAR, first: no === 0 && eyes !== null, no, free: side });
   const from = eyes ?? 0;
-  return { players: at.map((_, i) => place(at[(i + from) % n]!, i)), dalang: place(BACK, -1), table: LARGER };
+  return { players: at.map((_, i) => place(at[(i + from) % n]!, i, free[(i + from) % n]!)), dalang: place(BACK, -1), table: LARGER };
 }
 const ALL = new Map<string, Seats>();
 for (const n of [3, 4] as const) for (const eyes of [null, ...OF[n].keys()]) ALL.set(`${n} ${eyes}`, larger(n, eyes));
@@ -51,6 +53,8 @@ export const seatsOf = (n: number, eyes: number | null): Seats => (n < 2 ? ALONE
 export const isFirst = (w: Who): boolean => PLACES[w]!.first;
 /** Which of the players that is; -1: Dalang between friends. */
 export const nth = (w: Who): number => PLACES[w]!.no;
+/** At their right (1) or left there is nobody close: a trap and a doll wait there. */
+export const freeSide = (w: Who): 1 | -1 => PLACES[w]!.free;
 export const angleOf = (w: Who): number => PLACES[w]!.angle;
 /** So far from the middle of the table they sit, m. */
 export const farOf = (w: Who): number => PLACES[w]!.far;

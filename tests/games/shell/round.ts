@@ -23,12 +23,12 @@ export const at = (o: Object3D): Vector3 => o.getWorldPosition(v3(0, 0, 0));
 export const flat = (a: Vector3, b: Vector3): number => Math.hypot(a.x - b.x, a.z - b.z);
 export const many = (n: number): ItemKind[] => Array.from({ length: n }, (_, i) => TEN[i % TEN.length]!);
 /** A match in which `slot` begins. */
-export function begins(n: N, slot: number, o: Setup): ShellMatch {
+export function begins(n: 2 | N, slot: number, o: Setup): ShellMatch {
   for (let seed = 1; ; seed++) { const m = table(n, { ...o, seed }); if (see(m).up === slot) return m; }
 }
-export const slots = (n: N): number[] => [0, 1, 2, 3].slice(0, n);
+export const slots = (n: number): number[] => [0, 1, 2, 3].slice(0, n);
 export const VIEWS = ([3, 4] as const).flatMap((n) => [['from the side', n, TV] as const, ...slots(n).map((s) => [`from slot ${s}`, n, eyesOf(s)] as const)]);
 
 /** The slots in the order in which they are drawn. */
-export function order(view: View, n: N): number[] { const s = view.slot ?? 0; return slots(n).map((i) => (i + s) % n); }
+export function order(view: View, n: number): number[] { const s = view.slot ?? 0; return slots(n).map((i) => (i + s) % n); }
 

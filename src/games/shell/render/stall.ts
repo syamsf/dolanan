@@ -1,5 +1,5 @@
 import {
-  Box3, BoxGeometry, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3, type Object3D, type PointLight, type SpriteMaterial,
+  Box3, BoxGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3, type Object3D, type PointLight, type SpriteMaterial,
 } from 'three';
 import type { Lang } from '../../../core/lang.ts';
 import { number } from '../../../core/lang.ts';
@@ -11,13 +11,14 @@ import type { Good } from '../stall.ts';
 import { WORDS } from '../words.ts';
 import { charmForSale } from './charms.ts';
 import { alike, clear, dyed } from './items.ts';
+import { drape } from './items12.ts';
 import { MAKE } from './made.ts';
 import { mask } from './masks.ts';
 import { shadow, type Draw } from './room.ts';
 import { BRASS, glow, group, lampBowl, lathe, paint, shell, solid, WOOD } from './things.ts';
 
 /** What is for sale and what is looked at, as the match says it. */
-export interface Shown { goods: readonly Good[]; focus: string | null; /** Of the night. */ masks?: readonly MaskId[] }
+export interface Shown { goods: readonly Good[]; focus: string | null; /** Of the night. */ masks?: readonly MaskId[]; /** Friends at a stall for all of them. */ friends?: readonly { name: string; dye: string; ready: boolean }[] | null }
 
 /** The height of the counter, and of the bar that charms hang from, m. */
 const [TOP, BAR] = [0.93, 1.76];
@@ -25,7 +26,12 @@ const HANG = [-0.06, 0.27, 0.6] as const;
 const SHELF = { item: 0.05, shell: 0.255, lamp: 0.46 } as const;
 /** Things that lie on the table lean on a little stand here, so far, rad. */
 const LEANS: Record<ItemKind, number> = { magnifier: 0.95, tea: 0, matches: 0.5, saw: 0.95, cuffs: 0.95, coin: 0.95, card: 0.95, glove: 0.95, remedy: 0, bell: 0, mirror: 0.95, cracker: 0.95, driver: 0.95, shaker: 0, spare: 0, oil: 0, dice: 0, bag: 0, carbon: 0.95, chili: 0, doll: 0, chalk: 0.95 };
+/** Of what is sold to friends: four things beside each other, and two charms. */
+const FOUR = [-0.155, 0.068, 0.291, 0.514] as const;
+const TWO = [0.27, 0.6] as const;
 const TAG = { w: 0.15, h: 0.066 } as const;
+/** Friends have a paper lantern each, before the roof, so far apart, m. */
+const LANTERNS = { at: new Vector3(0, 1.79, 0.56), apart: 0.4 } as const;
 /** Where the cart stands, beside the cloth. */
 const PLACE = { at: new Vector3(2.35, 0, -0.35), turn: -1.08 } as const;
 /** All that can hang or stand there falls into its place one after the other, so long apart, s. */
@@ -37,6 +43,8 @@ const cord = paint('#c9a56a', 0.9);
 const string = new CylinderGeometry(0.0025, 0.0025, 0.12, 6);
 const tagShape = new PlaneGeometry(TAG.w, TAG.h);
 const spot = new PlaneGeometry(1, 1);
+const balloon = new SphereGeometry(0.085, 20, 14).scale(1, 0.92, 1);
+const WARM = new Color('#ffe2a4');
 let soft: MeshBasicMaterial | null = null;
 /** The soft shadow of a thing on the counter. */
 function under(size: number): Mesh {
@@ -107,7 +115,7 @@ class OnSale {
   /** How hard it came down since it was asked last, m/s. */
   struck = 0;
 
-  constructor(readonly good: Good, slot: number, private wait: number, lang: Lang, private readonly rng: Rng) {
+  constructor(readonly good: Good, x: number, private wait: number, lang: Lang, private readonly rng: Rng) {
     const { ware } = good;
     const { root, body } = this;
     root.name = `good ${good.id}`;
@@ -115,14 +123,14 @@ class OnSale {
     this.hangs = ware.kind === 'charm';
     this.tag = priceTag(saying(good, lang), good.sold);
     if (ware.kind === 'charm') {
-      root.position.set(HANG[slot]!, BAR, 0.05);
+      root.position.set(x, BAR, 0.05);
       const o = charmForSale(ware.what);
       o.scale.setScalar(2.5);
       o.position.y = -0.1;
       this.tag.position.set(0, -0.425, 0.012);
       body.add(solid(string, cord, [0, -0.055, 0]), o, this.tag);
     } else {
-      root.position.set(SHELF[ware.kind], TOP, 0.16);
+      root.position.set(x, TOP, 0.16);
       let o: Object3D;
       if (ware.kind === 'lamp') {
         this.lamp = lampBowl();
@@ -242,6 +250,49 @@ class OnSale {
     if (l.t < 1) return;
     body.visible = false;
     if (!l.sold) this.gone = true;
+  }
+}
+
+/** A paper lantern in somebody's colour, with their name under it: it is lit once they are ready. */
+class Lantern {
+  readonly root = new Group();
+  private readonly paper = new MeshBasicMaterial({ toneMapped: false, fog: false });
+  private readonly shine = glow('#ffd28a', 0.4, 0);
+  private readonly tag: Mesh;
+  private k = 0;
+  /** Since it was lit, s. */
+  private since = 9;
+
+  constructor(i: number, of: number, readonly name: string, private readonly dye: string) {
+    const { root, paper, shine } = this;
+    root.name = `lantern ${i}`;
+    root.userData = { on: false, dye };
+    root.position.copy(LANTERNS.at).setX((i - (of - 1) / 2) * LANTERNS.apart);
+    this.tag = priceTag(name, false);
+    this.tag.scale.setScalar(1.25);
+    this.tag.position.set(0, -0.15, 0.01);
+    shine.position.z = 0.1; // before the paper, which is lit from inside
+    root.add(alike(...[-0.077, 0.077].map((y) => solid(new CylinderGeometry(0.036, 0.036, 0.014, 18), WOOD, [0, y, 0])), solid(string, WOOD, [0, 0.14, 0])), new Mesh(balloon, paper), shine, this.tag);
+    root.traverse((o) => { o.castShadow = false; });
+  }
+
+  update(ready: boolean, dt: number, t: number, calm: boolean): void {
+    const { root } = this;
+    if (ready && !root.userData.on) this.since = 0;
+    this.since += dt;
+    root.userData.on = ready;
+    this.k += ((ready ? 1 : 0) - this.k) * (calm ? 1 : 1 - Math.exp(-dt * 9));
+    const flicker = calm ? 1 : 0.94 + 0.06 * Math.sin(t * 9 + root.position.x * 7);
+    this.paper.color.set(this.dye).multiplyScalar(0.25 + 0.95 * this.k * flicker).lerp(WARM, 0.3 * this.k);
+    this.shine.material.opacity = 0.62 * this.k * flicker;
+    // It swings a little, and more when it is lit.
+    root.rotation.z = calm ? 0 : Math.sin(t * 1.3 + root.position.x * 5) * 0.03 + 0.25 * Math.exp(-this.since * 2.5) * Math.sin(this.since * 9);
+  }
+
+  remove(): void {
+    this.root.removeFromParent();
+    dispose(this.tag);
+    this.paper.dispose();
   }
 }
 
@@ -395,6 +446,16 @@ export class Stall {
   /** One of each thing that may be sold here, for the first picture (see ShellScene.samples). */
   readonly samples = new Group();
   private goods: OnSale[] = [];
+  private lanterns: Lantern[] = [];
+  /** What is only on the phones lies under these. */
+  private readonly covered = FOUR.map((x, i) => {
+    const o = drape();
+    o.name = 'covered';
+    o.position.set(x, TOP, 0.14);
+    o.rotation.y = [0.12, -0.2, 0.06, -0.1][i]!;
+    o.scale.set(1.2, 2.6 + 0.5 * (i % 3), 1.35);
+    return o;
+  });
   private readonly inside = new Group();
   /** The mask of the night hangs there too, so that one can buy for it. */
   private readonly face = new Group();
@@ -465,7 +526,7 @@ export class Stall {
     this.face.position.set(-0.76, 1.46, 0.12);
     this.face.rotation.y = 0.12;
     this.face.scale.setScalar(0.62);
-    root.add(seller, this.face, this.inside, this.blind, this.roll, lantern, ...food(), ...this.steam);
+    root.add(...this.covered, seller, this.face, this.inside, this.blind, this.roll, lantern, ...food(), ...this.steam);
     this.samples.add(charmForSale('kendang'), priceTag('', false), stand(0.5), stand(0.95), solid(string, cord), under(0.1));
     root.traverse((o) => { o.castShadow = false; });
   }
@@ -475,6 +536,7 @@ export class Stall {
     const g = this.goods.find((x) => x.looked);
     const x = g?.root.position.x ?? 0;
     const to = (at: Vector3): Vector3 => at.applyAxisAngle(new Vector3(0, 1, 0), PLACE.turn).add(PLACE.at);
+    if (!g && this.lanterns.length > 0) return { at: to(new Vector3(0, 1.5, 2.3)), look: to(new Vector3(0, 1.4, 0)), fov: 50 };
     return g
       ? { at: to(new Vector3(0.17 + x * 0.22, 1.5, 1.5)), look: to(new Vector3(0.17 + (x - 0.02) * 0.3, g.good.ware.kind === 'charm' ? 1.24 : 1.2, 0)), fov: 47 }
       : { at: to(new Vector3(0.15, 1.5, 1.66)), look: to(new Vector3(0.15, 1.28, 0)), fov: 52 };
@@ -492,8 +554,9 @@ export class Stall {
   noises(): number[] { return this.struck.splice(0); }
 
   reset(): void {
-    for (const g of this.goods) g.remove();
+    for (const g of [...this.goods, ...this.lanterns]) g.remove();
     this.goods = [];
+    this.lanterns = [];
     this.lit = this.up = this.rises = this.reach = this.nod = this.no = this.wave = 0;
     this.open = this.root.visible = false;
     this.struck = [];
@@ -508,9 +571,11 @@ export class Stall {
     this.root.visible = open || this.lit >= 0.01;
     if (!this.root.visible) {
       this.lit = 0;
+      this.calls([], dt, calm);
       return;
     }
     const t = this.t += dt;
+    if (shown) this.calls(shown.friends ?? [], dt, calm);
     this.lit += ((open ? 1 : 0) - this.lit) * (1 - Math.exp(-dt * (open ? 5 : 3.5)));
     const flicker = calm ? 1 : 0.96 + 0.05 * Math.sin(t * 13) + 0.03 * Math.sin(t * 31);
     const k = this.lit * flicker;
@@ -539,8 +604,19 @@ export class Stall {
     this.goods = this.goods.filter((g) => !g.gone);
   }
 
+  /** Who is at the stall, and who is ready. */
+  private calls(friends: NonNullable<Shown['friends']>, dt: number, calm: boolean): void {
+    if (friends.map((f) => f.name + f.dye).join() !== this.lanterns.map((l) => l.name + (l.root.userData.dye as string)).join()) {
+      for (const l of this.lanterns) l.remove();
+      this.lanterns = friends.map((f, i) => new Lantern(i, friends.length, f.name, f.dye));
+      if (friends.length > 0) this.root.add(...this.lanterns.map((l) => l.root));
+    }
+    this.lanterns.forEach((l, i) => { l.update(friends[i]!.ready, dt, this.t, calm); });
+  }
+
   /** What is there now: new things come, others go, and one of them is looked at. */
-  private stock({ goods, focus, masks = [] }: Shown, lang: Lang): void {
+  private stock({ goods, focus, masks = [], friends }: Shown, lang: Lang): void {
+    for (const o of this.covered) o.visible = !!friends && goods.length === 0;
     const now = masks.join();
     if (this.face.userData.now !== now) {
       this.face.userData.now = now;
@@ -561,11 +637,12 @@ export class Stall {
     }
     let wait = fresh ? 1 : 0.32;
     for (const g of this.goods) if (!goods.some((x) => x.id === g.good.id)) g.leave(false);
-    const hung = goods.filter((g) => g.ware.kind === 'charm');
+    const [hung, laid] = [goods.filter((g) => g.ware.kind === 'charm'), goods.filter((g) => g.ware.kind === 'item')];
+    const place = (g: Good): number => (g.ware.kind === 'charm' ? (friends ? TWO : HANG)[Math.max(0, hung.indexOf(g))]! : friends ? FOUR[laid.indexOf(g)]! : SHELF[g.ware.kind]);
     for (const good of goods) {
       let g = this.goods.find((x) => x.good.id === good.id);
       if (!g) {
-        g = new OnSale(good, Math.max(0, hung.indexOf(good)), wait, lang, this.rng);
+        g = new OnSale(good, place(good), wait, lang, this.rng);
         wait += APART;
         this.goods.push(g);
         this.inside.add(g.root);

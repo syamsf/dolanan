@@ -101,7 +101,7 @@ export interface ShellView {
   /** `id`: the thing in the hand; `take`: what the glove is after; `force`: how hard it was done, 0..1; `age`, `over`: since the hand reached for it, and since it was done, s; `says`: what is written, or the shell that is added; `as`: what the carbon copies, once the hand has it. `secret`: Dalang lays a trap, and this says mirror whichever it is. `at`: whom handcuffs are for. */
   move: { by: number; job: Job; part: Part; secret: boolean; at: number | null; age: number; over: number; says: ShellKind | 'hidden' | null; as: Copied | null; id: number | null; take: number | null; k: number; along: number; speed: number; force: number; touch: boolean } | null;
   /** What was used last in this turn. `lamps`: how many more, `place`: of the shell a card told; `n`: what the dice show; `copy`: by carbon. */
-  used: { by: number; kind: ItemKind; id: number | null; lamps?: number; place?: number; n?: number; copy?: true } | null;
+  used: { by: number; kind: ItemKind; id: number | null; lamps?: number; place?: number; n?: number; copy?: true; /** Whom it was thrown at. */ at?: number } | null;
   points: number;
   charms: readonly Charm[];
   count: Count | null;
@@ -1461,6 +1461,7 @@ export class ShellMatch implements GameMatch {
         if (!his) this.say = friends ? this.by('f_bag', by) : this.tell('bagOut');
         break;
       case 'chili':
+        this.used!.at = done.at;
         this.say = friends ? this.by('f_chili', done.at) : this.tell(his ? 'chiliYouNow' : 'chiliHim');
         this.buzz(done.at, 'bang');
         this.mood = his ? 'glad' : 'hurt';

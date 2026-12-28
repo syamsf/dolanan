@@ -28,7 +28,7 @@ it('the end is told as sentences, in no language yet: who won, and with how much
   expect(shellRules.words).toBe(WORDS);
 });
 
-it('the phone is told who won and with how much, in one sentence, and does not ask how it was: nothing would keep the answer', () => {
+it('the phone is told who won and with how much, in one sentence, and asks how hard it was: the match is kept', () => {
   const told = (at: 0 | 2) => {
     const s = new MatchSession(shellRules, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 }, { 0: 'Ann' });
     Object.assign(s, { current: ended(at).view });
@@ -36,7 +36,7 @@ it('the phone is told who won and with how much, in one sentence, and does not a
   };
   expect(told(2)).toMatchObject({ screen: 'results', table: { do: 'watch', items: [], aims: [], say: { key: 'endWin', parts: { n: 1000 } } } });
   expect(told(0)).toMatchObject({ screen: 'results', table: { say: { key: 'endLose' } } });
-  expect(told(2)).not.toHaveProperty('ask');
+  expect(told(2)).toHaveProperty('ask', true);
   for (const k of ['endWin', 'endLose', 'endHome'] as const) expect(PHONE_KEYS).toContain(k);
 });
 

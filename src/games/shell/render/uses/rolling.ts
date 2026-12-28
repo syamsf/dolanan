@@ -16,7 +16,9 @@ const SWINGS = 0.2;
 const LEAVES = 0.15;
 const ROLLS = 1.15;
 /** Where it comes to rest, seen from the seat of whoever threw it: to the left, in a gap between the player's things; and that of Dalang almost under the gun, or the player could not read it. */
-const DOWN = [v3(-0.105, TOP, -0.785), v3(-0.2, TOP, -0.85)] as const;
+const DOWN = (w: Player): Vector3 => (w > 3 ? v3(-0.09, TOP, -0.325) : w === 1 ? v3(-0.2, TOP, -0.85) : v3(-0.105, TOP, -0.785));
+/** The larger table has room for it only before the one who threw it, between their hands: the arm swings along the edge. */
+const ALONG = v3(0.17, 0.86, -0.35);
 /** It touches the table at these moments, 0..1 of its roll, and hops so high in between, m. From the last one on it only tumbles. */
 const HITS = [0.17, 0.36, 0.48] as const;
 const HOPS = [0.05, 0.016] as const;
@@ -55,14 +57,14 @@ export class Rolling extends InHand {
   /** How much the fist is shaken, 0..1. */
   private static wild(m: DrawnMove): number { return m.k >= 1 ? 0 : clamp((m.speed - 0.6) / 3, 0, 1); }
 
-  protected use(_w: Player, a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     if (this.over > SWINGS + 0.25) return { ...a.goal.R, rate: 8 };
     const swing = smooth(this.over / SWINGS);
     const along = m.k >= 1 ? 0 : clamp(m.along, -1, 1);
     const j = Math.sin(this.t * 31) * Rolling.wild(m);
     // From the right to the left, low over the table; the hand opens on the way.
     return {
-      at: v3(0.24, 1.02 + along * 0.07 + j * 0.012, -0.44).lerp(v3(0.1, 0.87, -0.7), swing), thumb: v3(-0.35 + j * 0.15, 1, 0.1).normalize().lerp(v3(-0.1, 1, -0.25), swing).normalize(),
+      at: v3(0.24, 1.02 + along * 0.07 + j * 0.012, -0.44).lerp(w > 3 ? ALONG : v3(0.1, 0.87, -0.7), swing), thumb: v3(-0.35 + j * 0.15, 1, 0.1).normalize().lerp(v3(-0.1, 1, -0.25), swing).normalize(),
       fingers: v3(-0.4, 0.05, -1).normalize().lerp(v3(-0.85, -0.1, -0.5), swing).normalize(), grip: 0.6, curl: swing > 0.55 ? [0.1, 0.1, -0.1, 0] : [1.3, 1, 0.8, 0.4], rate: 34,
     };
   }
@@ -92,7 +94,7 @@ export class Rolling extends InHand {
   private roll(w: Player, thing: Thing, n: number, u: number): void {
     const { o } = thing;
     const from = this.from ??= o.localToWorld(v3(0, 0.016, 0));
-    const end = world(w, DOWN[w]);
+    const end = world(w, DOWN(w));
     const way = end.clone().sub(from).setY(0);
     const far = way.length();
     way.divideScalar(far);

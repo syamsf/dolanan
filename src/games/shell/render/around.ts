@@ -47,6 +47,8 @@ export function fromSeat(v: ShellView, { shot }: Plan, { players, dalang }: Seat
     case 'hisSaw': return holds(world(own, v3(0, 1.5, 0)), [world(who(v.up), v3(0, 1, -0.4)), headOf(who(v.up))], 0.3, [52, 70]);
     case 'load': return holds(world(own, v3(0, 1.46, 0.02)), [headOf(dalang), world(dalang, v3(0, 1, -0.45))], 0.26, [54, 62]);
     case 'lean': return { at: world(own, v3(0, 1.42, -0.12)).toArray(), look: [0, 0.8, 0.16], fov: 58 };
+    // The die lies close before whoever threw it, between their hands.
+    case 'near': return v.move?.part === 'dice' ? { at: from(0, 1.5, -0.06).toArray(), look: from(0, 0.8, -0.47).toArray(), fov: 50 } : null;
     default: return null;
   }
 }

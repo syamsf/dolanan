@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { View } from '../../../src/core/follow.ts';
 import { ShellScene } from '../../../src/games/shell/render/scene.ts';
 import { EDGE } from '../../../src/games/shell/render/loose.ts';
-import { LAMP, lampPlace, lie } from '../../../src/games/shell/render/lying.ts';
+import { DOLL, LAMP, lampPlace, lie, waits } from '../../../src/games/shell/render/lying.ts';
 import { local, seatsOf, towards, world } from '../../../src/games/shell/render/seats.ts';
 import { SEAT, TOP } from '../../../src/games/shell/render/sitter.ts';
 import { film, frame, right, sees, v3 } from './film.ts';
@@ -55,10 +55,15 @@ describe('seats at the larger table', () => {
       const spots = players.flatMap((w) => [
         ...Array.from({ length: of }, (_, i) => ({ ...lie(w, i, of), what: `thing ${i} of ${w}`, r: 0 })).map((x) => ({ ...x, r: 0.062 * x.size })),
         ...Array.from({ length: 4 }, (_, i) => ({ at: lampPlace(w, i), what: `lamp ${i} of ${w}`, r: LAMP })),
+        // A cloth and a doll are as wide as long, or nearly: these are the corners of the first, and the doll's own.
+        { at: waits(w, 'cloth'), what: `the cloth of ${w}`, r: 0.1 }, { at: waits(w, 'doll'), what: `the doll of ${w}`, r: 0.037 * DOLL },
+        ...[-0.315, 0.315].map((x) => ({ at: world(w, v3(x, TOP, -0.36)), what: `a hand of ${w}`, r: 0.05 })),
       ]);
+      const him = seatsOf(4, null).dalang;
+      spots.push({ at: world(him, v3(-0.12, TOP, -0.41)), what: 'the cup', r: 0.06 }, ...[-0.19, 0.19].map((x) => ({ at: world(him, v3(x, TOP, -0.34)), what: 'a hand of Dalang', r: 0.05 })));
       spots.forEach((a, i) => {
         const r = Math.hypot(a.at.x, a.at.z);
-        expect(r + a.r, `${a.what} is on the table`).toBeLessThan(EDGE * 1.3 - 0.1);
+        if (!a.what.includes('hand')) expect(r + a.r, `${a.what} is on the table`).toBeLessThan(EDGE * 1.3 - 0.1);
         expect(r - a.r, `${a.what} leaves room in the middle`).toBeGreaterThan(0.36);
         for (const b of spots.slice(i + 1)) expect(flat(a.at, b.at) - a.r - b.r, `${a.what} and ${b.what}`).toBeGreaterThan(0);
       });

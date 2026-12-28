@@ -34,7 +34,7 @@ import { Rack } from './rack.ts';
 import { Room } from './room.ts';
 import { angleOf, farOf, isFirst, local, localOf, nth, seatsOf, towards, turned, world, worldOf, type Player, type Seats, type Who } from './seats.ts';
 import { rest, SEAT, Sitter, TOP } from './sitter.ts';
-import { Stall } from './stall.ts';
+import { Stall, type Shown } from './stall.ts';
 import { FUSE, Traps } from './traps.ts';
 import { Adding } from './uses/adding.ts';
 import { USES } from './uses/all.ts';
@@ -250,6 +250,7 @@ export class ShellScene implements OwnScene {
     for (const { bowl } of this.lamps) bowl.o.removeFromParent();
     this.lamps = [];
     this.lit = null;
+    this.traps.reset();
     this.inHand?.use?.props?.removeFromParent();
     this.inHand = this.dropped = this.fused = null;
     for (const c of this.cuffs) c.reset();
@@ -310,7 +311,7 @@ export class ShellScene implements OwnScene {
     if (saws) this.sawing.before(saws.by, this.sitter(saws.by), saws.move, saws.saw?.o ?? null, this.gun, this.hold, dt);
     const drawn: DrawnMove | null = move && inHand?.use ? {
       ...move, wick: inHand.wick, port: this.onGun(v3(0, 0.012, 0.012)), taken: this.things.get(move.take ?? -1)?.thing ?? null,
-      gun: this.gun, hold: this.hold, shells: v.inGun, ball: this.loading.ball, traps: this.traps, n: v.used?.kind === 'dice' ? v.used.n ?? null : null,
+      gun: this.gun, hold: this.hold, shells: v.inGun, ball: this.loading.ball, traps: this.traps, n: v.used?.kind === 'dice' ? v.used.n ?? null : null, to: move.at === null ? null : this.who(move.at, v),
       told: (isFirst(inHand.by) && v.used?.id === move.id && v.known.find((x) => x.place === v.used!.place)) || null,
     } : null;
     if (drawn) inHand!.use!.goals(inHand!.by, this.sitter(inHand!.by), inHand!.thing, drawn, dt);
@@ -345,7 +346,7 @@ export class ShellScene implements OwnScene {
     this.room.lit = this.burning;
     this.room.dark = v.seats.map((s) => s.dark);
     this.room.update(dt, calm);
-    this.stall.update(v.stall && { goods: v.stall.goods, focus: v.focus, masks: v.masks?.ids ?? [] }, dt, calm, tongue().lang, this.stall.lit > 0 || v.stall ? this.room.flash : undefined);
+    this.stall.update(v.stall || v.market ? { goods: v.stall?.goods ?? [], focus: v.focus, masks: v.masks?.ids ?? [], friends: v.market && this.atStall(v) } : null, dt, calm, tongue().lang, this.stall.lit > 0 || v.stall || v.market ? this.room.flash : undefined);
     this.heard.push(...this.stall.noises().map(clack));
     const there = v.phase.name !== 'stall' || v.phase.t < THERE;
     for (const o of [me.root, this.gun.root, this.room.stand, this.loose.root, this.loading.root, this.table]) o.visible = there;
@@ -355,6 +356,11 @@ export class ShellScene implements OwnScene {
     him.root.visible = there && !(v.beaten && v.night === DAWN && !v.seat);
     for (const o of [this.rack.root, ...this.cuffs.map((c) => c.root)]) o.visible &&= there;
     this.last = v;
+  }
+
+  /** Friends at the stall, in the same order on every screen. */
+  private atStall({ seats, friends, market }: ShellView): NonNullable<Shown['friends']> {
+    return seats.map((s, i) => ({ slot: s.slot, name: friends!.names[i]! })).sort((a, b) => a.slot - b.slot).map(({ slot, name }, i) => ({ name, dye: DYES[i]!, ready: market!.ready.includes(slot) }));
   }
 
   /** The ring grows and is gone; the gun gleams as long as the echo waits. */
@@ -463,7 +469,7 @@ export class ShellScene implements OwnScene {
     const there = new Set(v.seats.flatMap((s) => s.items.map((x) => x.id)));
     for (const [id, { thing, by }] of this.things) {
       if (there.has(id) || v.move?.id === id || thing.state === 'gone' || thing.state === 'flies' || this.fused?.id === id || goesIn(thing)) continue;
-      if (!thing.o.visible || (v.move?.secret && !isFirst(by))) { // it is on somebody's wrists, or under a cloth: nobody is to see which it was
+      if (!thing.o.visible || v.move?.secret) { // it is on somebody's wrists, or under a cloth: nobody is to see which it was
         this.forget(id);
         continue;
       }
@@ -475,7 +481,7 @@ export class ShellScene implements OwnScene {
       thing.toss(turned(by, v3(0.5 + 0.5 * this.rng(), 0, 1.6)).setY(2.1)); // used up: over the shoulder with it
     }
     const lays = v.move && (v.move.part === 'mirror' || v.move.part === 'cracker' || v.move.part === 'doll') ? this.who(v.move.by, v) : null;
-    this.traps.update(v.seats, lays, this.air, this.dt);
+    this.traps.update(v.seats, lays, this.air, this.dt, this.players);
     this.rack.hang(v.charms.map((c) => c.id));
     this.rack.stand(v.own);
     this.rack.root.visible = v.charms.length + v.own.length > 0;
@@ -604,7 +610,7 @@ export class ShellScene implements OwnScene {
     const waits = v.phase.name === 'turn' && p.up === w && !v.move;
     // Only a hand that has nothing to do can rub an eye.
     if (mine || a.cuffed || p.self === w || p.cup || !seat.blind || (v.move && v.move.by === seat.slot)) a.rub = 0;
-    else if (!first && a.rub === 0 && this.t - this.rubbed > RUBS.every) this.rubs(RUBS.again);
+    else if ((!first || !this.eyes) && a.rub === 0 && this.t - (this.rubbed[i] ?? 0) > RUBS.every) this.rubs(i, RUBS.again);
     if (v.friends) {
       a.mood = faceOf(v, seat.slot);
       a.look = first && this.eyes ? null : larger ? this.looks(v, w, a, waits) : waits ? v3(0, TOP + 0.1, -SEAT) : v3(0, 1.2, -2 * SEAT + 0.2);
@@ -661,10 +667,11 @@ export class ShellScene implements OwnScene {
     a.look = v3(side * 0.95, 1.2, -SEAT);
   }
 
-  private rubbed = 0;
-  private rubs(sec: number): void {
-    this.sitters[1]!.rub = sec;
-    this.rubbed = this.t + sec;
+  /** When each of them rubbed their eyes last. */
+  private readonly rubbed: number[] = [];
+  private rubs(i: number, sec: number): void {
+    this.sitters[i]!.rub = sec;
+    this.rubbed[i] = this.t + sec;
   }
 
   /** The firecracker reached what was in the hand. */
@@ -682,6 +689,7 @@ export class ShellScene implements OwnScene {
 
   camera(_view: unknown): CameraPose {
     const { shot, near } = this.plan ?? { shot: 'seat', near: 0 };
+    if (shot === 'stall') return this.lens.update(shot, 0, reducedMotion(), this.dt, poseOf(this.stall.eye()));
     if (this.last?.friends && this.plan && this.players.length > 2) {
       const own = this.eyes ? fromSeat(this.last, this.plan, this.seats, this.me) : fromSide(this.last, this.plan, this.seats);
       return this.lens.update(own ? 'side' : shot, near, reducedMotion(), this.dt, own ?? undefined);
@@ -691,7 +699,7 @@ export class ShellScene implements OwnScene {
       if (shot === 'load') return this.lens.update('side', 0, reducedMotion(), this.dt, besideOf(this.loader));
     }
     // Not before the gun has come.
-    return this.lens.update(shot === 'saw' && this.hold.k < NEAR ? 'seat' : shot, near, reducedMotion(), this.dt, shot === 'stall' ? poseOf(this.stall.eye()) : undefined);
+    return this.lens.update(shot === 'saw' && this.hold.k < NEAR ? 'seat' : shot, near, reducedMotion(), this.dt);
   }
 
   // --- what happens ---------------------------------------------------------
@@ -733,12 +741,12 @@ export class ShellScene implements OwnScene {
         if ((d as unknown as { taken: boolean }).taken) this.thump(0.2);
         return;
       case 'sawn': return this.offWithIt();
-      case 'mirror': return this.traps.spring(who(d.slot), 'mirror');
-      case 'flash': return this.bang(who(d.at), false, this.traps.risen(who(d.slot)));
+      case 'mirror': return this.traps.spring(who(d.slot), 'mirror', null, who(d.at));
+      case 'flash': return this.bang(who(d.at), false, this.traps.risen(who(d.slot), who(d.at)));
       case 'doll': return this.traps.spring(who(d.slot), 'doll');
       case 'burst': return this.burst(who(d.by), d.id, who(d.slot));
       case 'use':
-        if ((d.kind as string) === 'chili' && isFirst(who(d.by))) this.rubs(RUBS.first);
+        if ((d.kind as string) === 'chili' && d.at !== undefined && !(this.eyes && isFirst(who(d.at)))) this.rubs(nth(who(d.at)), RUBS.first);
         return;
       case 'snap': return this.thump(0.12);
       case 'won':
@@ -879,7 +887,7 @@ export class ShellScene implements OwnScene {
     for (const id of [...this.things.keys()]) this.forget(id);
     for (const p of this.places) p.clear();
     this.lit = this.last = this.plan = this.inHand = this.fused = this.dropped = null;
-    this.rubbed = 0;
+    this.rubbed.length = 0;
     this.load = this.spent = this.stood = this.stop = 0;
     this.slow = 1;
   }

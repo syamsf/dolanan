@@ -3,7 +3,7 @@ import { clamp, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import { drape } from '../items12.ts';
 import type { Thing } from '../loose.ts';
-import { angleOf, local, world, type Player } from '../seats.ts';
+import { angleOf, freeSide, local, world, type Player } from '../seats.ts';
 import { TOP, type Curl, type Hand, type Sitter } from '../sitter.ts';
 import { wrap } from '../things.ts';
 import { NEAR } from '../traps.ts';
@@ -45,8 +45,8 @@ export class Laying extends InHand {
     this.props.visible = false;
   }
 
-  /** To the left or to the right, seen from the seat: Dalang lays with his left hand, so that both do it on the same side of the picture. */
-  private static way(w: Player): 1 | -1 { return w ? -1 : 1; }
+  /** To the left or to the right, seen from the seat: whoever sits across lays with the left hand, so that both do it on the same side of the picture. */
+  private static way(w: Player): 1 | -1 { return w === 1 ? -1 : 1; }
   private static low(m: DrawnMove): number { return m.k >= 1 ? 1 : smooth(-m.along / 0.5); }
   private static pull(m: DrawnMove): number { return smooth((m.k - PULL.from) / PULL.over); }
   private static lets(m: DrawnMove): number { return smooth((m.k - LETS.from) / LETS.over); }
@@ -85,11 +85,12 @@ export class Laying extends InHand {
   }
 
   override goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
-    this.side = w ? 'L' : 'R';
+    this.side = Laying.way(w) < 0 ? 'L' : 'R';
     super.goals(w, a, thing, m, dt);
-    const [other, s, low, pull] = [w ? 'R' as const : 'L' as const, Laying.way(w), Laying.low(m), Laying.pull(m)];
+    const [other, s, low, pull] = [this.side === 'L' ? 'R' as const : 'L' as const, Laying.way(w), Laying.low(m), Laying.pull(m)];
     if (m.k >= 1) { // under the hand on that side it goes to its place
-      a.goal.R = over('R', local(w, m.traps.at(w, 'cloth').clone()).add(v3(0, 0.05, 0.035)), [0.5, 0.3, 0.1, 0.1], this.over < 0.15 ? 26 : 60, v3(-0.15, -0.35, -1));
+      const [S, x] = freeSide(w) > 0 ? ['R', -0.15] as const : ['L', 0.15] as const;
+      a.goal[S] = over(S, local(w, m.traps.at(w, 'cloth').clone()).add(v3(0, 0.05, 0.035)), [0.5, 0.3, 0.1, 0.1], this.over < 0.15 ? 26 : 60, v3(x, -0.35, -1));
       return;
     }
     const from = NEAR.clone().add(v3(-s * 0.05, 0.045, 0));
@@ -111,7 +112,7 @@ export class Laying extends InHand {
   private hang(w: Player, a: Sitter, m: DrawnMove): void {
     const [s, low, pull] = [Laying.way(w), Laying.low(m), Laying.pull(m)];
     const on = smooth((m.k - 0.06) / 0.12) * low;
-    const p = a.palm(w ? 'R' : 'L');
+    const p = a.palm(this.side === 'L' ? 'R' : 'L');
     const held = local(w, p.at.clone().addScaledVector(p.fingers, 0.036).addScaledVector(p.out, 0.014));
     const tail = held.clone().add(v3(-s * 0.02 + Math.sin(this.t * 5) * 0.006, -0.13, 0.012));
     tail.y = Math.max(TOP + 0.004, tail.y);

@@ -3,7 +3,7 @@ import { smooth } from '../../../../core/render/ease.ts';
 import { signOf, type Side } from '../../../../core/render/person/bones.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { local, turned, type Player } from '../seats.ts';
+import { angleOf, freeSide, local, turned, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { wrap } from '../things.ts';
 import { HUGGED } from '../traps.ts';
@@ -35,10 +35,14 @@ export class Squeezing extends InHand {
     };
   }
 
-  protected use(w: Player, _a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     if (m.k < 1) return this.hand('R', m);
-    // By the head to her place.
-    return { at: local(w, m.traps.at(w, 'doll').clone()).add(v3(0.035, 0.09, 0.02)), thumb: v3(-0.3, 1, 0).normalize(), fingers: v3(-0.5, -0.1, -0.85).normalize(), grip: 0.3, curl: wrap(0.03).curl, rate: 60 };
+    const s = freeSide(w);
+    return s > 0 ? Squeezing.sets(w, m, s) : a.goal.R;
+  }
+  /** By the head to her place, with the hand on that side. */
+  private static sets(w: Player, m: DrawnMove, s: 1 | -1): Hand {
+    return { at: local(w, m.traps.at(w, 'doll').clone()).add(v3(s * 0.035, 0.09, 0.02)), thumb: v3(-s * 0.3, 1, 0).normalize(), fingers: v3(-s * 0.5, -0.1, -0.85).normalize(), grip: 0.3, curl: wrap(0.03).curl, rate: 60 };
   }
 
   protected hold(w: Player, a: Sitter, o: Object3D, m: DrawnMove): void {
@@ -47,13 +51,14 @@ export class Squeezing extends InHand {
     const alone = r.at.clone().add(turned(w, v3(-WIDE - 0.012, 0, -0.03)));
     const middle = alone.lerp(r.at.clone().lerp(l.at, 0.5), both);
     o.scale.set(1 - 0.34 * q, 1 + 0.27 * q, 1 + 0.12 * q).multiplyScalar(this.size);
-    o.rotation.set(0.12 * q, Math.PI, 0.05 * Math.sin(this.t * 3)); // her face to the player, whoever has her
+    o.rotation.set(0.12 * q, w > 3 ? angleOf(w) + Math.PI : Math.PI, 0.05 * Math.sin(this.t * 3)); // her face to the player, whoever has her; at the larger table to whoever has her
     o.position.copy(middle).add(v3(0, -MIDDLE * o.scale.y, 0)).add(turned(w, v3(0, 0, -BEFORE)));
   }
 
   override goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
     super.goals(w, a, thing, m, dt);
     if (this.joined > 0 && m.k < 1) a.goal.L = this.hand('L', m);
+    if (m.k >= 1 && freeSide(w) < 0) a.goal.L = Squeezing.sets(w, m, -1);
   }
 
   override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {

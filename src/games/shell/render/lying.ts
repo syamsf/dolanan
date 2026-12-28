@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { turned, type Player } from './seats.ts';
+import { freeSide, turned, type Player } from './seats.ts';
 import { SEAT, TOP } from './sitter.ts';
 
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
@@ -28,8 +28,14 @@ export function lampPlace(w: Player, n: number): Vector3 {
   return v3(-Math.sin(a) * 0.665, TOP, -Math.cos(a) * 0.665);
 }
 
+/** At the larger table they lie so far beside the own things, rad, where nobody else has any: so far from its middle, m. */
+const BESIDE = { angle: 0.59, cloth: 0.61, doll: 0.775 } as const;
 /** Where a trap lies under its cloth, and where a doll sits: beside the gun, in front of nobody's things. */
-export const waits = (w: Player, what: 'cloth' | 'doll'): Vector3 => (what === 'cloth' ? (w ? v3(-0.42, TOP, -0.13) : v3(0.5, TOP, 0.1)) : w ? v3(-0.585, TOP, -0.16) : v3(0.655, TOP, 0.02));
+export const waits = (w: Player, what: 'cloth' | 'doll'): Vector3 => (isLarger(w) ? beside(w, what) : what === 'cloth' ? (w ? v3(-0.42, TOP, -0.13) : v3(0.5, TOP, 0.1)) : w ? v3(-0.585, TOP, -0.16) : v3(0.655, TOP, 0.02));
+const beside = (w: Player, what: 'cloth' | 'doll'): Vector3 => {
+  const a = freeSide(w) * BESIDE.angle;
+  return turned(w, v3(Math.sin(a) * BESIDE[what], TOP, Math.cos(a) * BESIDE[what]));
+};
 /** How large the doll sits there. */
 export const DOLL = 1.3;
 
