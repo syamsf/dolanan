@@ -23,6 +23,29 @@ describe('the chance that the chamber is live', () => {
   ])('%s', (_, m, p) => { expect(chance(m)).toBeCloseTo(p); });
 });
 
+describe('in fog', () => {
+  const fog = (all: number, o: Partial<Mind> = {}): Mind => ({ told: { all }, gone: [], seen: new Map(), left: all - (o.gone?.length ?? 0), turned: false, ...o });
+  it.each<[string, Mind, number]>([
+    ['four', fog(4), 1 / 2],
+    ['four, a live one gone', fog(4, { gone: [L] }), 1 / 3],
+    ['four, both live ones gone', fog(4, { gone: [L, L] }), 0],
+    ['three', fog(3), 1 / 2],
+    ['three, a live one gone', fog(3, { gone: [L] }), 1 / 3], // it was 2 and 1, or 1 and 2: now 2/3 and 1/3 likely, so 2/3 x 1/2
+    ['three, a live one seen further back', fog(3, { seen: new Map([[1, L]]) }), 1 / 3],
+    ['three, a live and a blank one gone', fog(3, { gone: [L, B] }), 1 / 2],
+    ['three, two live ones gone', fog(3, { gone: [L, L] }), 0],
+    ['three, a live one gone, and the chamber turned', fog(3, { gone: [L], turned: true }), 2 / 3],
+    ['the chamber was seen', fog(3, { seen: new Map([[0, L]]) }), 1],
+  ])('%s', (_, m, p) => { expect(chance(m)).toBeCloseTo(p, 9); });
+  it('is remembered like any other load', () => {
+    const m = new Memory(1, createRng(1));
+    m.newLoad({ all: 4 });
+    expect(m.mind).toMatchObject({ told: { all: 4 }, left: 4 });
+    m.out(shell(1, L));
+    expect([m.mind.left, m.mind.gone]).toEqual([3, [L]]);
+  });
+});
+
 describe('a memory', () => {
   const fresh = (keeps = 1): Memory => {
     const m = new Memory(keeps, createRng(1));

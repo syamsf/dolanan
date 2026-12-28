@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import {
-  alive, deal, eject, FULL, ITEMS, loadGun, newTable, nextUp, shoot, startRound, take, takeable, use, whyNot,
-  type ItemKind, type No, type Round, type Seat, type Shell, type ShellKind, type Table, type Thing,
+  alive, beginner, deal, eject, FULL, ITEMS, loadGun, MASKS, newTable, nextUp, NORMAL, shoot, startRound, steal, take, takeable, use, whyNot,
+  type ItemKind, type MaskId, type No, type Round, type RoundRules, type Seat, type Shell, type ShellKind, type Table, type Thing,
 } from '../../../src/games/shell/rules.ts';
 
 let ids = 1000;
@@ -12,9 +12,10 @@ const NONE = new Set<number>();
 const L: ShellKind = 'live';
 const B: ShellKind = 'blank';
 /** Slot 0 has `mine`, slot 2 `his`. */
-function table(o: Partial<Table> & { mine?: ItemKind[]; his?: ItemKind[]; me?: Partial<Seat>; him?: Partial<Seat> } = {}): Table {
-  const { mine = [], his = [], me, him, ...over } = o;
-  const t = { ...newTable([0, 2], over.round ?? 2), ...over };
+type Setup = Omit<Partial<Table>, 'rules'> & { round?: Round; rules?: Partial<RoundRules>; mine?: ItemKind[]; his?: ItemKind[]; me?: Partial<Seat>; him?: Partial<Seat> };
+function table(o: Setup = {}): Table {
+  const { mine = [], his = [], me, him, round = 2, rules, ...over } = o;
+  const t = { ...newTable([0, 2], { ...NORMAL[round], ...rules }), ...over };
   t.seats = [{ ...t.seats[0]!, items: things(...mine), ...me }, { ...t.seats[1]!, items: things(...his), ...him }];
   return t;
 }
@@ -22,7 +23,7 @@ const count = (all: readonly Shell[], kind: ShellKind): number => all.filter((s)
 
 describe('loads', () => {
   const loads = (round: Round, n: number, seed: number): Table[] => {
-    const t = newTable([0, 2], round);
+    const t = newTable([0, 2], NORMAL[round]);
     const rng = createRng(seed);
     return Array.from({ length: n }, () => { loadGun(t, rng); return structuredClone(t); });
   };
@@ -67,7 +68,7 @@ describe('a hand-out', () => {
   it('is 0, 2 or 4 things of the round, two of a kind at most', () => {
     const seen: Record<Round, Set<ItemKind>> = { 1: new Set(), 2: new Set(), 3: new Set() };
     for (let seed = 0; seed < 500; seed++) for (const round of [1, 2, 3] as const) {
-      const t = newTable([0, 2], round);
+      const t = newTable([0, 2], NORMAL[round]);
       for (const { got, lost } of deal(t, createRng(seed))) {
         expect([got.length, lost]).toEqual([[0, 2, 4][round - 1], 0]);
         for (const { kind } of got) {
@@ -86,17 +87,17 @@ describe('a hand-out', () => {
     expect([his!.got.length, his!.lost]).toEqual([4, 0]);
   });
   it('is kept over a load, not over a round', () => {
-    const t = newTable([0, 2], 2);
+    const t = newTable([0, 2], NORMAL[2]);
     deal(t, createRng(1));
     loadGun(t, createRng(1));
     deal(t, createRng(2));
     expect(t.seats.map((s) => s.items.length)).toEqual([4, 4]);
     expect(new Set(t.seats.flatMap((s) => s.items.map((x) => x.id))).size).toBe(8);
-    startRound(t, 3);
-    expect([t.round, t.loads, t.seats.map((s) => [s.lamps, s.max, s.items.length])]).toEqual([3, 0, [[4, 4, 0], [4, 4, 0]]]);
+    startRound(t, NORMAL[3]);
+    expect([t.rules, t.loads, t.seats.map((s) => [s.lamps, s.max, s.items.length])]).toEqual([NORMAL[3], 0, [[4, 4, 0], [4, 4, 0]]]);
   });
   it('begins with 2, 4 and 4 lamps', () => {
-    expect(([1, 2, 3] as const).map((r) => newTable([0, 2], r).seats[0]!.lamps)).toEqual([2, 4, 4]);
+    expect(([1, 2, 3] as const).map((r) => newTable([0, 2], NORMAL[r]).seats[0]!.lamps)).toEqual([2, 4, 4]);
   });
 });
 
@@ -268,11 +269,96 @@ describe('whose turn it is', () => {
   });
 });
 
+/** A round as in the challenge. */
+const run = (o: Partial<RoundRules> = {}): RoundRules => ({ lamps: 3, given: 3, kinds: ITEMS, loads: [], dark: false, mask: null, keep: true, ...o });
+const masked = (mask: MaskId): RoundRules => run({ mask });
+
+describe('a round of a run', () => {
+  it('keeps what lies there, and nothing else', () => {
+    const t = table({ mine: ['tea'], his: ['saw', 'coin'], sawn: true, me: { tied: 'tied' }, him: { dark: true, lamps: 0 } });
+    startRound(t, run());
+    expect(t.seats.map((s) => s.items.map((x) => x.kind))).toEqual([['tea'], ['saw', 'coin']]);
+    expect([t.sawn, t.seats.map((s) => [s.lamps, s.max, s.tied, s.dark])]).toEqual([false, [[3, 3, null, false], [3, 3, null, false]]]);
+  });
+  it('gives the first seat what was bought', () => {
+    const t = table({ mine: ['tea'] });
+    startRound(t, run({ lamps: 4 }), { lamps: 1, things: ['coin', 'saw'] });
+    expect(t.seats.map((s) => [s.lamps, s.max, s.items.map((x) => x.kind)])).toEqual([[5, 5, ['tea', 'coin', 'saw']], [4, 4, []]]);
+    expect(new Set(t.seats[0]!.items.map((x) => x.id)).size).toBe(3);
+  });
+  it('deals more to whom it is told', () => {
+    const t = newTable([0, 2], run({ given: 5 }));
+    expect(deal(t, createRng(1), [1, 0]).map((d) => d.got.length)).toEqual([6, 5]);
+    expect(deal(t, createRng(1), [0, 2]).map((d) => d.got.length)).toEqual([5, 7]);
+  });
+  it('is over with the last lamp, by a shot or by a remedy', () => {
+    const t = table({ rules: run(), shells: shells(L), him: { lamps: 1 } });
+    expect(shoot(t, 0, 2)).toMatchObject({ lost: 1, out: true });
+    expect(t.seats[1]!.dark).toBe(false);
+    const outs = Array.from({ length: 20 }, (_, seed) => {
+      const own = table({ rules: run(), mine: ['remedy'], me: { lamps: 1 } });
+      const u = use(own, 0, own.seats[0]!.items[0]!.id, NONE, createRng(seed));
+      return u?.kind === 'remedy' && u.out;
+    });
+    expect(new Set(outs)).toEqual(new Set([true, false]));
+  });
+});
+
+describe('the masks', () => {
+  it('thunder: the first live shell that is fired takes one lamp more', () => {
+    const t = table({ rules: masked('thunder'), him: { lamps: 4 } });
+    const put = (sawn: boolean, ...kinds: ShellKind[]) => { loadGun(t, createRng(1)); t.shells = shells(...kinds); t.sawn = sawn; t.seats[1]!.lamps = 4; };
+    put(false, B, L, L);
+    expect([0, 0, 0].map(() => { const { lost } = shoot(t, 0, 2); eject(t, true); return lost; })).toEqual([0, 2, 1]);
+    put(true, L);
+    expect(shoot(t, 0, 2).lost).toBe(3);
+    put(false, L, L);
+    eject(t, false); // tipped out
+    expect(shoot(t, 0, 2).lost).toBe(2);
+  });
+  it('wind: no lamp can be lit, nor is a glove any help', () => {
+    const t = table({ rules: masked('wind'), mine: ['glove'], his: ['matches', 'remedy', 'tea'], shells: shells(L, B), me: { lamps: 1 } });
+    expect([whyNot(t, 0, 'matches', NONE), whyNot(t, 0, 'remedy', NONE), whyNot(t, 0, 'tea', NONE)]).toEqual(['no_wind', 'no_wind', null]);
+    expect(takeable(t, 0, NONE).map((x) => x.kind)).toEqual(['tea']);
+  });
+  it('quiet: one thing a turn, and a glove with what it takes is one', () => {
+    const t = table({ rules: masked('quiet'), mine: ['coin', 'saw', 'glove'], his: ['tea', 'coin'], shells: shells(L, B, L) });
+    const all = (slot: number) => [...new Set(ITEMS.map((k) => whyNot(t, slot, k, NONE)))];
+    expect(all(0)).toEqual([null]);
+    use(t, 0, t.seats[0]!.items[0]!.id, NONE, createRng(1));
+    expect(all(0)).toEqual(['no_quiet']);
+    expect(nextUp(t, 0)).toBe(2);
+    expect(all(2)).toEqual([null]);
+    expect(nextUp(t, 2)).toBe(0);
+    const taken = take(t, 0, t.seats[0]!.items.find((x) => x.kind === 'glove')!.id, t.seats[1]!.items[0]!.id, NONE)!;
+    expect(use(t, 0, taken.id, NONE, createRng(1))).toEqual({ kind: 'tea' });
+    expect(all(0)).toEqual(['no_quiet']);
+    loadGun(t, createRng(1));
+    expect(all(0)).toEqual([null]);
+  });
+  it('first word: he begins', () => {
+    expect([null, ...MASKS].filter((mask) => beginner(newTable([0, 2], run({ mask }))) !== 0)).toEqual(['word']);
+  });
+  it('long fingers: one of the first one\u2019s things is his, or gone when he has no room', () => {
+    const t = table({ rules: masked('fingers'), mine: ['tea', 'saw'], his: ['coin'] });
+    const got = steal(t, createRng(1))!;
+    expect(got.kept).toBe(true);
+    expect(t.seats.map((s) => s.items.length)).toEqual([1, 2]);
+    expect(t.seats[1]!.items[1]).toEqual(got.thing);
+    const full = table({ mine: ['tea'], his: Array<ItemKind>(FULL).fill('coin') });
+    expect(steal(full, createRng(1))).toMatchObject({ kept: false, thing: { kind: 'tea' } });
+    expect(full.seats.map((s) => s.items.length)).toEqual([0, FULL]);
+    expect(steal(full, createRng(1))).toBeNull();
+    const kinds = new Set(Array.from({ length: 40 }, (_, seed) => steal(table({ mine: ['tea', 'saw', 'coin'] }), createRng(seed))!.thing.kind));
+    expect(kinds.size).toBe(3);
+  });
+});
+
 it('always adds up, whatever is done', () => {
   for (let seed = 0; seed < 3000; seed++) {
     const rng = createRng(seed);
     const pick = <T>(of: readonly T[]): T => of[Math.floor(rng() * of.length)]!;
-    const t = newTable([0, 2], pick([1, 2, 3] as const));
+    const t = newTable([0, 2], pick([NORMAL[1], NORMAL[2], NORMAL[3], ...MASKS.map(masked)]));
     let up = 0;
     let acts = 0;
     while (t.seats.every(alive)) {

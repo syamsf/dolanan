@@ -8,7 +8,7 @@ import { decide, doubt, DOUBTS, LEVELS, sightOf, type Act, type Mood, type Way }
 import { chance, Memory } from './mind.ts';
 import type { Job, Part, What } from './moves.ts';
 import {
-  alive, deal, eject, FULL, loadGun, newTable, nextUp, shoot, shuffle, startRound, take, takeable, use, whyNot,
+  alive, deal, eject, FULL, loadGun, newTable, nextUp, NORMAL, shoot, shuffle, startRound, take, takeable, use, whyNot,
   type ItemKind, type Round, type Seat, type ShellKind, type Shot, type Table, type Told,
 } from './rules.ts';
 import { countAt, countRound, countSec, countShot, START, type CharmId, type Count } from './score.ts';
@@ -124,6 +124,7 @@ export class ShellMatch implements GameMatch {
   private time = 0;
   private steps = 0;
   private phase: { name: PhaseName; steps: number; sec: number } = { name: 'round', steps: 0, sec: TIMES.round };
+  private round: Round = 1;
   private load = 0;
   private up = 0;
   private dealt: ShellView['dealt'] = [];
@@ -367,6 +368,7 @@ export class ShellMatch implements GameMatch {
     if (w.t < TIMES.choose - 1e-9) return;
     const { items } = this.seat(w.by);
     items.splice(items.findIndex((x) => x.id === w.id), 1);
+    this.table.used++;
     this.taking = null;
     this.focus = null;
     this.say = this.tell('wasted');
@@ -430,7 +432,8 @@ export class ShellMatch implements GameMatch {
   }
 
   private newRound(round: Round): void {
-    startRound(this.table, round);
+    this.round = round;
+    startRound(this.table, NORMAL[round]);
     if (this.own.lamps) for (const s of this.table.seats) s.lamps = s.max = this.own.lamps;
     this.cost = { teas: 0, matches: 0 };
     this.dealt = [];
@@ -793,7 +796,7 @@ export class ShellMatch implements GameMatch {
 
   // --- rounds -------------------------------------------------------------
 
-  private get last(): boolean { return this.table.round === 3; }
+  private get last(): boolean { return this.round === 3; }
 
   private wonRound(): void {
     const { slot } = this.table.seats.find(alive)!;
@@ -824,7 +827,7 @@ export class ShellMatch implements GameMatch {
   private nextRound(): void {
     if (!this.last) {
       this.winner = null;
-      return this.newRound((this.table.round + 1) as Round);
+      return this.newRound((this.round + 1) as Round);
     }
     this.call = this.tell(this.isDalang(this.winner!) ? 'loseMatch' : 'winMatch');
     this.go('over');
@@ -886,7 +889,7 @@ export class ShellMatch implements GameMatch {
   }
 
   get view(): GameView {
-    const { seats, spent, told, round } = this.table;
+    const { seats, spent, told } = this.table;
     const { name, sec } = this.phase;
     const nowhere = v3(0, 0, 0);
     const lamps = seats.map((s) => s.lamps).join(' \u2013 ');
@@ -894,7 +897,7 @@ export class ShellMatch implements GameMatch {
     const gone = this.mind(player).mind.gone;
     const out = gone.filter((k) => k === 'live').length;
     const scene: ShellView = {
-      t: this.steps * STEP, phase: { name, t: this.t, sec }, round, load: this.load, up: this.up,
+      t: this.steps * STEP, phase: { name, t: this.t, sec }, round: this.round, load: this.load, up: this.up,
       seats: seats.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i })) })), dealt: this.dealt,
       shown: this.shown, told: { ...told }, inGun: this.inGun, spent: spent.length,
       known: this.single ? this.seen(player) : [], rest: this.easy ? { live: told.live - out, blank: told.blank - (gone.length - out) } : null,

@@ -1,7 +1,7 @@
 import type { Rng } from '../../core/rng.ts';
 import { ahead } from './ahead.ts';
 import { chance, type Memory, type Mind } from './mind.ts';
-import { takeable, whyNot, type ItemKind, type Seat, type Table, type Thing } from './rules.ts';
+import { beginner, takeable, whyNot, type ItemKind, type RoundRules, type Seat, type Table, type Thing } from './rules.ts';
 
 export type Mood = 'calm' | 'glad' | 'afraid' | 'think' | 'sure' | 'hurt' | 'sly';
 export type Level = 'easy' | 'normal' | 'hard';
@@ -14,14 +14,14 @@ export const LEVELS: Record<Level, Way> = {
   hard: { keeps: 1, honest: 0.6, care: 1, uses: 'ahead' },
 };
 
-/** All that is decided from: what is on the table for everyone, and what this one knows. `can`: their things that can be used now; `takes`: what a glove could take. */
-export interface Sight { mine: Seat; other: Seat; mind: Mind; sawn: boolean; can: readonly Thing[]; takes: readonly Thing[] }
+/** All that is decided from: what is on the table for everyone, and what this one knows. `can`: their things that can be used now; `takes`: what a glove could take. `begins`: they have the first turn of each load. */
+export interface Sight { mine: Seat; other: Seat; mind: Mind; rules: RoundRules; sawn: boolean; thunder: boolean; begins: boolean; can: readonly Thing[]; takes: readonly Thing[] }
 export type Act = { do: 'use'; id: number; take?: number } | { do: 'shoot'; at: number };
 
 export function sightOf(t: Table, slot: number, { mind, ids }: Memory): Sight {
   const mine = t.seats.find((s) => s.slot === slot)!;
   const other = t.seats.find((s) => s.slot !== slot)!;
-  return { mine, other, mind, sawn: t.sawn, can: mine.items.filter((x) => whyNot(t, slot, x.kind, ids) === null), takes: takeable(t, slot, ids) };
+  return { mine, other, mind, rules: t.rules, sawn: t.sawn, thunder: t.thunder, begins: beginner(t) === slot, can: mine.items.filter((x) => whyNot(t, slot, x.kind, ids) === null), takes: takeable(t, slot, ids) };
 }
 
 /** How unsure someone is, 0..1, who knows this chance. */

@@ -1,6 +1,6 @@
 import type { Act, Sight } from './dealer.ts';
-import { chance } from './mind.ts';
-import type { ItemKind, Seat, ShellKind } from './rules.ts';
+import { unseen } from './mind.ts';
+import { takes, type ItemKind, type Seat, type ShellKind } from './rules.ts';
 
 /** In lamps: a thing that is kept, a third shell that is known, being in the dark, that the other one begins the next load, and a round. Fitted to win. */
 const WORTH = { thing: 0.36, known: 0.6, dark: 0.45, begins: 0.2, round: 10 };
@@ -9,11 +9,11 @@ const FAR = 0.88;
 /** So many things he thinks through before a shot. */
 const DEEP = 2;
 
-/** The table as he imagines it. `live`, `all`: of the shells he has not seen. `next`: what he has seen, by place. */
+/** The table as he imagines it. `live`, `all`: of the shells he has not seen. `next`: what he has seen, by place. `quiet`: one thing a turn, `mute`: and that was it. */
 interface Dream {
   mine: number; his: number; most: number; canDark: boolean;
   live: number; all: number; left: number; next: readonly (ShellKind | undefined)[]; turned: boolean;
-  sawn: boolean; tied: boolean; free: boolean;
+  sawn: boolean; thunder: boolean; tied: boolean; free: boolean; begins: boolean; quiet: boolean; mute: boolean;
   things: readonly ItemKind[]; takes: readonly ItemKind[];
 }
 
@@ -39,33 +39,36 @@ function either(d: Dream, then: (kind: ShellKind) => number): number {
   return (p > 0 ? p * then('live') : 0) + (p < 1 ? (1 - p) * then('blank') : 0);
 }
 
+/** A new load comes, and someone begins it. */
+const empty = (d: Dream): number => worth(d) + (d.begins ? WORTH.begins : -WORTH.begins);
+
 /** His turn is over: what the other one's next shot takes from him. */
 function passed(d: Dream, deep: number): number {
   if (d.mine <= 0 || d.his <= 0) return worth(d);
-  if (d.left === 0) return worth(d) - WORTH.begins; // a new load, which the other one begins
-  if (d.tied) return best({ ...d, tied: false, free: false }, deep - 1).worth;
+  if (d.left === 0) return empty(d);
+  if (d.tied) return best({ ...d, tied: false, free: false, mute: false }, deep - 1).worth;
   const p = chanceOf(d);
-  return p * worth({ ...d, mine: less(d, d.mine, 1) }) + (1 - p) * worth(d);
+  return p * worth({ ...d, mine: less(d, d.mine, takes({ ...d, sawn: false })) }) + (1 - p) * worth(d);
 }
 
 function shoot(d: Dream, self: boolean, deep: number): number {
   return either(d, (kind) => {
-    const after = { ...out(d, kind), sawn: false };
+    const after = { ...out(d, kind), sawn: false, thunder: d.thunder && kind === 'blank' };
     if (kind === 'blank') return self && after.left > 0 ? best(after, deep - 1).worth : passed(after, deep);
-    const n = d.sawn ? 2 : 1;
+    const n = takes(d);
     return passed(self ? { ...after, mine: less(d, d.mine, n) } : { ...after, his: less(d, d.his, n) }, deep);
   });
 }
 
 function using(d: Dream, kind: ItemKind, deep: number): number {
   const at = d.things.indexOf(kind);
-  const had = { ...d, things: d.things.filter((_, i) => i !== at) };
+  const had = { ...d, mute: d.quiet, things: d.things.filter((_, i) => i !== at) };
   const then = (next: Dream): number => best(next, deep - 1).worth;
   switch (kind) {
     case 'magnifier': return either(d, (k) => then({ ...look(had, k), next: [k, ...had.next.slice(1)] }));
     case 'tea': return either(d, (k) => {
       const next = out(had, k);
-      return next.left > 0 ? then(next) : worth(next) - WORTH.begins;
+      return next.left > 0 ? then(next) : empty(next);
     });
     case 'matches': return then({ ...had, mine: Math.min(d.most, d.mine + 1) });
     case 'remedy': return 0.5 * then({ ...had, mine: Math.min(d.most, d.mine + 2) }) + 0.5 * (less(d, d.mine, 1) > 0 ? then({ ...had, mine: less(d, d.mine, 1) }) : -WORTH.round);
@@ -105,7 +108,7 @@ function best(d: Dream, deep: number): { what: Choice; worth: number } {
   let top: { what: Choice; worth: number } = { what: 'other', worth: shoot(d, false, deep) };
   const self = shoot(d, true, deep);
   if (self > top.worth) top = { what: 'self', worth: self };
-  if (deep > 0) for (const kind of new Set(d.things)) {
+  if (deep > 0 && !d.mute) for (const kind of new Set(d.things)) {
     if (!may(d, kind)) continue;
     const w = using(d, kind, deep);
     if (w > top.worth + 1e-9) top = { what: kind, worth: w };
@@ -117,13 +120,10 @@ function best(d: Dream, deep: number): { what: Choice; worth: number } {
 export function ahead(s: Sight, even: Act): Act {
   const { mine, other, mind } = s;
   const seen = [...mind.seen];
-  const gone = mind.gone.filter((k) => k === 'live').length;
   const d: Dream = {
-    mine: lit(mine), his: lit(other), most: mine.max, canDark: true,
-    live: mind.told.live - gone - seen.filter(([at, k]) => at > 0 && k === 'live').length - (mind.seen.get(0) === (mind.turned ? 'blank' : 'live') ? 1 : 0),
-    all: mind.told.live + mind.told.blank - mind.gone.length - seen.length,
+    mine: lit(mine), his: lit(other), most: mine.max, canDark: s.rules.dark, ...unseen(mind),
     left: mind.left, next: Array.from({ length: Math.max(0, ...seen.map(([at]) => at + 1)) }, (_, at) => mind.seen.get(at)), turned: mind.turned,
-    sawn: s.sawn, tied: other.tied === 'tied', free: other.tied === null,
+    sawn: s.sawn, thunder: s.thunder, begins: s.begins, quiet: s.rules.mask === 'quiet', mute: false, tied: other.tied === 'tied', free: other.tied === null,
     things: s.can.map((x) => x.kind), takes: s.takes.map((x) => x.kind),
   };
   const { what } = best(d, DEEP);

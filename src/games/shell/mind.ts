@@ -1,9 +1,13 @@
 import type { Rng } from '../../core/rng.ts';
-import { loadedAs, type Shell, type ShellKind, type Told } from './rules.ts';
+import { halves, loadedAs, type Shell, type ShellKind, type Told } from './rules.ts';
+
+/** What is told of a load; in fog only how many there are. */
+export type Load = Told | { all: number };
+export const loaded = (l: Load): number => ('all' in l ? l.all : l.live + l.blank);
 
 /** What one player knows of the gun. Nobody's order of shells gets in here: whoever decides from this cannot cheat. */
 export interface Mind {
-  told: Told;
+  told: Load;
   /** The spent ones that are remembered, as they were loaded. */
   gone: readonly ShellKind[];
   /** Those that were seen, by place, 0 the chamber, as they are now. */
@@ -16,18 +20,38 @@ export interface Mind {
 
 const lives = (all: Iterable<ShellKind>): number => [...all].filter((k) => k === 'live').length;
 
-/** That the chamber is live. A shell that was forgotten might, for all they know, still be in there. */
-export function chance({ told, gone, seen, turned }: Mind): number {
+/** How likely it is to draw just `l` live and `b` blank ones, one after the other, from so many. */
+function drawn(live: number, blank: number, l: number, b: number): number {
+  let p = 1;
+  for (let i = 0; i < l + b; i++) p *= Math.max(0, i < l ? live - i : blank - (i - l)) / (live + blank - i);
+  return p;
+}
+
+/** Of the shells that were neither remembered nor seen: how many there are, and how many of them are live, as they were loaded. In fog that is the average over what may have been loaded. A shell that was forgotten might, for all they know, still be in there. */
+export function unseen({ told, gone, seen, turned }: Mind): { live: number; all: number } {
   const chamber = seen.get(0);
+  const asLoaded = [...gone, ...[...seen].flatMap(([at, k]) => (at > 0 ? [k] : [])), ...(chamber ? [loadedAs({ kind: chamber, turned })] : [])];
+  const n = loaded(told);
+  const l = lives(asLoaded);
+  const all = n - asLoaded.length;
+  if (!('all' in told)) return { live: told.live - l, all };
+  const may = halves(n).map((live) => ({ live, p: drawn(live, n - live, l, asLoaded.length - l) }));
+  const sum = may.reduce((s, m) => s + m.p, 0);
+  return { live: sum > 0 ? may.reduce((s, m) => s + m.p * (m.live - l), 0) / sum : all / 2, all };
+}
+
+/** That the chamber is live. */
+export function chance(m: Mind): number {
+  const chamber = m.seen.get(0);
   if (chamber) return chamber === 'live' ? 1 : 0;
-  const all = told.live + told.blank - gone.length - seen.size;
-  const live = all > 0 ? (told.live - lives(gone) - lives(seen.values())) / all : 0.5;
-  return turned ? 1 - live : live;
+  const { live, all } = unseen(m);
+  const p = all > 0 ? live / all : 0.5;
+  return m.turned ? 1 - p : p;
 }
 
 /** Keeps one player's mind up to date with what they may see. */
 export class Memory {
-  private told: Told = { live: 0, blank: 0 };
+  private told: Load = { live: 0, blank: 0 };
   private gone: ShellKind[] = [];
   /** By how many shells were out when it is in the chamber. */
   private seen = new Map<number, { id: number; kind: ShellKind }>();
@@ -37,7 +61,7 @@ export class Memory {
   /** `keeps`: how many of the spent ones are remembered, 0..1. */
   constructor(private readonly keeps: number, private readonly rng: Rng) {}
 
-  newLoad(told: Told): void {
+  newLoad(told: Load): void {
     this.told = { ...told };
     this.gone = [];
     this.seen.clear();
@@ -64,7 +88,7 @@ export class Memory {
 
   get mind(): Mind {
     return {
-      told: this.told, gone: this.gone, turned: this.turned, left: this.told.live + this.told.blank - this.outs,
+      told: this.told, gone: this.gone, turned: this.turned, left: loaded(this.told) - this.outs,
       seen: new Map([...this.seen].map(([at, { kind }]) => [at - this.outs, kind])),
     };
   }

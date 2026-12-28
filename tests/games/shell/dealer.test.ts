@@ -2,25 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import { decide, LEVELS, odds, sightOf, type Act, type Level, type Way } from '../../../src/games/shell/dealer.ts';
 import { Memory } from '../../../src/games/shell/mind.ts';
-import { ITEMS, newTable, shuffle, type ItemKind, type Seat, type ShellKind, type Table } from '../../../src/games/shell/rules.ts';
+import { eject, ITEMS, MASKS, newTable, NORMAL, shoot, shuffle, use, whyNot, type ItemKind, type RoundRules, type Seat, type ShellKind, type Table } from '../../../src/games/shell/rules.ts';
 import { make, phase, run, see, turnOf, until } from './play.ts';
 import { CLEVER } from './pretend.ts';
 
 const L: ShellKind = 'live';
 const B: ShellKind = 'blank';
-interface At { shells: ShellKind[]; his?: ItemKind[]; mine?: ItemKind[]; him?: Partial<Seat>; me?: Partial<Seat>; sees?: number[]; sawn?: boolean }
+interface At { shells: ShellKind[]; his?: ItemKind[]; mine?: ItemKind[]; him?: Partial<Seat>; me?: Partial<Seat>; sees?: number[]; sawn?: boolean; rules?: Partial<RoundRules> }
 /** Dalang, in slot 2, has `his` things. */
 function at(o: At): { t: Table; memory: Memory } {
-  const t = newTable([0, 2], 3);
+  const t = newTable([0, 2], { ...NORMAL[3], ...o.rules });
   let id = 0;
   t.shells = o.shells.map((kind) => ({ id: ++id, kind, turned: false }));
   t.told = { live: o.shells.filter((k) => k === L).length, blank: o.shells.filter((k) => k === B).length };
   t.sawn = o.sawn ?? false;
+  t.thunder = t.rules.mask === 'thunder';
   const give = (all: ItemKind[] = []) => all.map((kind) => ({ id: ++id, kind }));
   Object.assign(t.seats[0]!, { items: give(o.mine) }, o.me);
   Object.assign(t.seats[1]!, { items: give(o.his) }, o.him);
   const memory = new Memory(1, createRng(1));
-  memory.newLoad(t.told);
+  memory.newLoad(t.rules.mask === 'fog' ? { all: o.shells.length } : t.told);
   for (const place of o.sees ?? []) memory.sees(place, t.shells[place - 1]!);
   return { t, memory };
 }
@@ -74,6 +75,42 @@ describe('the levels', () => {
       if (decide(sightOf(t, 2, memory), LEVELS[level], createRng(seed)).mood === 'think') n++;
     }
     expect(Math.abs(n / 2000 - wrong)).toBeLessThan(0.03);
+  });
+});
+
+describe('in a round of a run', () => {
+  const LEVEL = ['easy', 'normal', 'hard'] as const;
+  it.each(MASKS)('he can do what he decides, on every level: %s', (mask) => {
+    for (const level of LEVEL) for (let seed = 0; seed < 150; seed++) {
+      const rng = createRng(seed);
+      const kinds = <T>(of: readonly T[], n: number): T[] => Array.from({ length: n }, () => of[Math.floor(rng() * of.length)]!);
+      const { t, memory } = at({ shells: [L, B, ...kinds([L, B], 4)], his: kinds(ITEMS, 5), mine: kinds(ITEMS, 3), him: { lamps: 1 + Math.floor(rng() * 4) }, rules: { mask, dark: false } });
+      const { act } = decide(sightOf(t, 2, memory), LEVELS[level], rng);
+      if (act.do === 'shoot') { shoot(t, 2, act.at); eject(t, true); continue; }
+      const thing = t.seats[1]!.items.find((x) => x.id === act.id)!;
+      expect(whyNot(t, 2, thing.kind, memory.ids)).toBeNull();
+      if (act.take !== undefined) continue;
+      expect(use(t, 2, act.id, memory.ids, rng)).not.toBeNull();
+      if (mask === 'quiet') expect(decide(sightOf(t, 2, memory), LEVELS[level], rng).act.do).toBe('shoot');
+    }
+  });
+  it('in fog he is not told how many are live', () => {
+    const told = (shells: ShellKind[]): string => {
+      const { t, memory } = at({ shells, his: ['tea', 'saw'], rules: { mask: 'fog', dark: false } });
+      return JSON.stringify(sightOf(t, 2, memory), (_, v: unknown) => (v instanceof Map ? [...v] : v));
+    };
+    expect(told([L, L, B])).toBe(told([B, L, B]));
+  });
+  // Two lamps each, a load that is even, and the other one shoots next: with thunder that shot takes both.
+  it('Hard counts thunder', () => {
+    const o: At = { shells: [B, L, L, B], sees: [1, 2], his: ['tea'], me: { lamps: 2 }, him: { lamps: 2 } };
+    expect(does({ ...o, sees: [1, 2], rules: { mask: 'thunder', dark: false } }, LEVELS.hard)).toBe('himself');
+    expect(does({ shells: [L, L, B], sees: [1], his: ['saw'], me: { lamps: 2 }, rules: { mask: 'thunder', dark: false } }, LEVELS.hard)).toBe('you'); // no saw is needed
+    expect(does({ shells: [L, L, B], sees: [1], his: ['saw'], me: { lamps: 2 }, rules: { dark: false } }, LEVELS.hard)).toBe('saw');
+  });
+  it('Hard does not take a remedy on his last lamp where that would be the end', () => {
+    const o: At = { shells: [L, B, B, B], his: ['remedy'], him: { lamps: 1 }, me: { lamps: 4 } };
+    expect(does({ ...o, rules: { dark: false } }, LEVELS.hard)).not.toBe('remedy');
   });
 });
 

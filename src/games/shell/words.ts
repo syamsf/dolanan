@@ -139,6 +139,8 @@ export const WORDS = {
   no_known: ['You know all of them already', 'Kamu sudah tahu semuanya'],
   no_dark: ['No lamp lights any more', 'Lampu tidak bisa menyala lagi'],
   no_steal: ['He has nothing you could use now', 'Tidak ada barangnya yang bisa kamu pakai sekarang'],
+  no_wind: ['The wind blows every flame out', 'Angin meniup setiap api'],
+  no_quiet: ['One thing a turn, and that was it', 'Satu barang tiap giliran, dan itu sudah'],
   // The gun on the phone
   atHim: ['Dalang', 'Dalang'],
   atMe: ['Yourself', 'Diri sendiri'],

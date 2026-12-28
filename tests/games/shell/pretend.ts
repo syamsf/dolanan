@@ -1,7 +1,7 @@
 import { createRng, type Rng } from '../../../src/core/rng.ts';
 import { decide, sightOf, type Way } from '../../../src/games/shell/dealer.ts';
 import { Memory } from '../../../src/games/shell/mind.ts';
-import { alive, deal, eject, loadGun, newTable, nextUp, shoot, take, use, type ItemKind, type Table } from '../../../src/games/shell/rules.ts';
+import { alive, deal, eject, loadGun, newTable, nextUp, NORMAL, shoot, take, use, type ItemKind, type Table } from '../../../src/games/shell/rules.ts';
 
 /** Someone who remembers everything and uses the clear things. */
 export const CLEVER: Way = { keeps: 1, honest: 1, care: 1, uses: 'clear' };
@@ -48,7 +48,7 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
 export function share(way: Way, n: number, only: readonly ItemKind[] = LIST): number {
   let won = 0;
   for (let seed = 0; seed < n; seed++) {
-    const t = newTable([0, 2], 3);
+    const t = newTable([0, 2], NORMAL[3]);
     if (playRound(t, [CLEVER, way], createRng(seed), only) === 0) won++;
   }
   return won / n;
