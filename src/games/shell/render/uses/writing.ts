@@ -2,7 +2,7 @@ import { Quaternion, type Object3D } from 'three';
 import type { Air } from '../air.ts';
 import { HIGH } from '../items12.ts';
 import type { Thing } from '../loose.ts';
-import { world, type Who } from '../seats.ts';
+import { world, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { alongGun, AtGun, lengthwise, onGun, v3, type DrawnMove } from './use.ts';
 
@@ -40,7 +40,7 @@ export class Writing extends AtGun {
 
   protected waits(): Hand { return this.pen(v3(0.16, 1.02, -0.42), v3(-0.8, 0.5, 0.2).normalize(), v3(-0.3, 0, -1).normalize(), 14); }
 
-  protected works(w: Who, _a: Sitter, m: DrawnMove): Hand {
+  protected works(w: Player, _a: Sitter, m: DrawnMove): Hand {
     const { at, down } = m.gun.chalk.tip(m.k);
     // Along the word, up the letters, and out of the metal.
     const [right, up, out] = [v3(0, 0, -1), v3(0, 1, 0), v3(1, 0, 0)].map((v) => alongGun(w, m, v)) as [ReturnType<typeof v3>, ReturnType<typeof v3>, ReturnType<typeof v3>];
@@ -48,14 +48,14 @@ export class Writing extends AtGun {
     return this.pen(onGun(w, m, at.add(v3(down ? 0.001 : LIFTED, 0, 0))), mixed(-0.8, -0.3, 0.42), mixed(-0.42, 0.85, -0.12), 48);
   }
 
-  protected hold(_w: Who, a: Sitter, o: Object3D): void {
+  protected hold(_w: Player, a: Sitter, o: Object3D): void {
     const p = a.palm('R');
     const by = (x: number, y: number, z: number): ReturnType<typeof v3> => p.fingers.clone().multiplyScalar(x).addScaledVector(p.out, y).addScaledVector(p.up, z);
     const way = by(...WAY.toArray());
     lengthwise(o, p.at.clone().add(by(...PINCH)).addScaledVector(way, LONG - HALF), new Quaternion().setFromUnitVectors(v3(0, -1, 0), way), HIGH.chalk);
   }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     if (m.k >= 1 || m.speed < 1 || this.near(m) < 1 || (this.due += this.step) < DUST) return;
     this.due = 0;

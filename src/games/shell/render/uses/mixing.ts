@@ -6,7 +6,7 @@ import type { Air } from '../air.ts';
 import type { Lie } from '../held.ts';
 import { lid } from '../items12.ts';
 import type { Thing } from '../loose.ts';
-import { local, turned, world, type Who } from '../seats.ts';
+import { local, turned, world, type Player } from '../seats.ts';
 import { TOP, type Hand, type Sitter } from '../sitter.ts';
 import { group, shell } from '../things.ts';
 import { between, InHand, laid, onGun, over, putRound, round, v3, type DrawnMove } from './use.ts';
@@ -63,7 +63,7 @@ export class Mixing extends InHand {
     for (const o of this.props.children) o.visible = false;
   }
 
-  lie(w: Who): Lie { return laid(w, { at: v3(0.09, TOP + 0.4, -0.54), yaw: 0.95, roll: 0.85 }); }
+  lie(w: Player): Lie { return laid(w, { at: v3(0.09, TOP + 0.4, -0.54), yaw: 0.95, roll: 0.85 }); }
 
   back({ age, k }: NonNullable<ShellView['move']>, shells: number): number {
     const n = Math.floor((age - UNDER) / FALLS);
@@ -74,7 +74,7 @@ export class Mixing extends InHand {
   /** How long it is shaken, s; below 0 the gun is still over it. */
   private shaken(m: DrawnMove): number { return m.age - emptied(this.many); }
 
-  protected use(w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     a.still = true;
     a.lean = w ? -0.05 : -0.12;
     const up = v3(0, 1, 0);
@@ -92,10 +92,10 @@ export class Mixing extends InHand {
     return shake > 0 ? { ...between(hand, shaking, shake), rate: 40 } : hand;
   }
 
-  protected override grab(w: Who, a: Sitter, at: Vector3): Hand { return about(w, a, 'R', at.add(v3(0, GLASS.y * BIG, 0)), v3(0, 1, 0), GLASS.r, 16, v3(-0.75, 0, -0.65)); }
-  protected hold(_w: Who, a: Sitter, o: Object3D): void { putRound(a, 'R', o, GLASS.r, GLASS.y); }
+  protected override grab(w: Player, a: Sitter, at: Vector3): Hand { return about(w, a, 'R', at.add(v3(0, GLASS.y * BIG, 0)), v3(0, 1, 0), GLASS.r, 16, v3(-0.75, 0, -0.65)); }
+  protected hold(_w: Player, a: Sitter, o: Object3D): void { putRound(a, 'R', o, GLASS.r, GLASS.y); }
 
-  override goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
+  override goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
     if (m.k < 1) this.many = m.shells;
     const [right, left] = [a.goal.R, a.goal.L];
     super.goals(w, a, thing, m, dt);
@@ -120,7 +120,7 @@ export class Mixing extends InHand {
     a.goal.L.at.x -= 0.07 * Math.sin(k * Math.PI); // round the glass, not through it
   }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     const { o } = thing;
     const down = smooth((this.over - DOWN.from) / DOWN.sec);
@@ -134,7 +134,7 @@ export class Mixing extends InHand {
   }
 
   /** The lid is in the left hand, on the glass, or on the table; at last it goes back on, and away with it. */
-  private shut(w: Who, a: Sitter, o: Object3D, m: DrawnMove): void {
+  private shut(w: Player, a: Sitter, o: Object3D, m: DrawnMove): void {
     const t = this.shaken(m);
     const { lid } = this;
     lid.visible = t > 0.02;
@@ -151,7 +151,7 @@ export class Mixing extends InHand {
   }
 
   /** The shells on their way into the glass, in it, and one after the other out of it. */
-  private fill(w: Who, o: Object3D, m: DrawnMove): void {
+  private fill(w: Player, o: Object3D, m: DrawnMove): void {
     const gate = v3(0, -0.045, 0.03).applyQuaternion(m.gun.root.quaternion).add(m.gun.root.position);
     const wild = m.k < 1 && this.shaken(m) > 0 ? Math.min(1, m.speed / 6) : 0;
     const gone = pushes(this.many).filter(({ from, sec }) => this.over >= from + sec * 0.1).length;

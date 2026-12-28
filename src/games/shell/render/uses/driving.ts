@@ -4,7 +4,7 @@ import type { Air } from '../air.ts';
 import { SCREW, type Gun } from '../gun.ts';
 import { HIGH } from '../items12.ts';
 import type { Thing } from '../loose.ts';
-import { turned, type Who } from '../seats.ts';
+import { turned, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { group, shell } from '../things.ts';
 import { alongGun, AtGun, basis, inPalm, lengthwise, onGun, v3, type DrawnMove } from './use.ts';
@@ -50,7 +50,7 @@ export class Driving extends AtGun {
   }
 
   /** The tip's way is `way`; the hand has it at `at` and is turned by `turn` about it. */
-  private hand(w: Who, a: Sitter, at: ReturnType<typeof v3>, way: ReturnType<typeof v3>, turn: number, rate: number): Hand {
+  private hand(w: Player, a: Sitter, at: ReturnType<typeof v3>, way: ReturnType<typeof v3>, turn: number, rate: number): Hand {
     const across = v3(0, 1, 0).addScaledVector(way, -way.y).normalize().applyAxisAngle(way, turn - 0.15);
     return {
       at: inPalm(w, a, 'R', at, LIES), thumb: way.clone().multiplyScalar(S).addScaledVector(across, C), fingers: way.clone().multiplyScalar(C).addScaledVector(across, -S),
@@ -58,9 +58,9 @@ export class Driving extends AtGun {
     };
   }
 
-  protected waits(w: Who, a: Sitter): Hand { return this.hand(w, a, v3(0.17, 1.02, -0.36), v3(-0.15, -0.45, -1).normalize(), 0, 15); }
+  protected waits(w: Player, a: Sitter): Hand { return this.hand(w, a, v3(0.17, 1.02, -0.36), v3(-0.15, -0.45, -1).normalize(), 0, 15); }
 
-  protected works(w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected works(w: Player, a: Sitter, m: DrawnMove): Hand {
     const turn = clamp(m.along, -1.2, 1.2) * TURN;
     if (m.k < 1) this.spin += Math.max(0, turn - this.wrist); // to the right it turns the screw, back it slips
     this.wrist = turn;
@@ -69,7 +69,7 @@ export class Driving extends AtGun {
     return this.hand(w, a, tip.addScaledVector(way, -LONG), way, turn, 45);
   }
 
-  protected hold(w: Who, a: Sitter, o: Object3D): void {
+  protected hold(w: Player, a: Sitter, o: Object3D): void {
     const p = a.palm('R');
     const y = p.fingers.clone().multiplyScalar(C).addScaledVector(p.up, S).negate();
     const x = turned(w, v3(0, 1, 0)).addScaledVector(y, -y.y).normalize().applyAxisAngle(y, -this.spin * GEAR);
@@ -77,7 +77,7 @@ export class Driving extends AtGun {
     lengthwise(o, at, basis(x, y, x.clone().cross(y)), HIGH.driver);
   }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     const { screw, root } = this.gun = m.gun;
     screw.position.x = SCREW.x + OUT * m.k * (1 - smooth((this.over - BACK.from) / BACK.sec));

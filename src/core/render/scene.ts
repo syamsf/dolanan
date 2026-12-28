@@ -197,6 +197,7 @@ export class GameRenderer {
   setViews(views: readonly View[]): void {
     this.views = views;
     const shown = this.game && isOwn(this.game) && !this.game.sides ? FULL_VIEW : views;
+    if (this.game && isOwn(this.game)) this.game.from?.(views[0] ?? FULL_VIEW[0]!);
     for (const p of this.panes) {
       this.scene.remove(p.aids.group);
       disposeTree(p.aids.group);

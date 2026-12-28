@@ -6,16 +6,15 @@ import { GUN } from './gun.ts';
 import type { HeldGun, Lie } from './held.ts';
 import { Thing, type Loose } from './loose.ts';
 import type { Plan } from './plan.ts';
-import { local, palmFor, putInHand, turned, world, type Who } from './seats.ts';
+import { ANGLE, local, palmFor, putInHand, turned, world, type Who } from './seats.ts';
 import { rest, TOP, type Hand, type Sitter } from './sitter.ts';
 import { cup, grasp, group, shell, SHELL_SIZE } from './things.ts';
 import { JAR } from './uses/mixing.ts';
 
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 const UP = v3(0, 1, 0);
-/** Dalang has the cup. */
-const HIM = 1;
-const HOME = v3(-0.37, TOP, -0.46);
+/** Where the cup of Dalang stands: across from the player, and closer to him between two, whose things lie at both sides of him. */
+const HOMES = { across: v3(-0.37, TOP, -0.46), between: v3(-0.12, TOP, -0.41) } as const;
 /** He has the cup in his hand from so far into `gather` on, puts it down so far into `put`, and the shells begin to go into it, s. */
 const CUP = { taken: 0.34, down: 0.42, from: 0.62, r: 0.055, y: 0.065 } as const;
 /** Half as long as a shell is drawn, and as thick. */
@@ -33,7 +32,10 @@ export const inAll = (v: ShellView): number => v.shown.length + v.more.length - 
 
 /** Dalang catches the shells in his cup, shakes it, and pushes them into the gun, black as shadows, so that nobody can tell them apart. Out of a glass they go back in the same way, whoever shook it, and a shell of one's own too. */
 export class Loading {
-  readonly cup = new Thing(cup(), world(HIM, HOME), 0, 1, createRng(5));
+  readonly cup = new Thing(cup(), world(1, HOMES.across), 0, 1, createRng(5));
+  /** Dalang's seat. */
+  him: Who = 1;
+  private home: Vector3 = HOMES.across;
   /** The shell on its way into the gun. */
   readonly ball = group(...KINDS.map((kind) => shell(kind)));
   readonly root = group(this.cup.o, this.ball);
@@ -43,13 +45,21 @@ export class Loading {
   private pulledIn = 0;
   private toHand = false;
   /** Who loads, and how far their own shell is, 0..1. */
-  private who: Who = HIM;
+  private who: Who = 1;
   private own = 0;
 
   constructor() { this.ball.visible = false; }
 
   /** Whose hand the shell is in now. */
   get carried(): Who | null { return this.toHand && this.ball.visible ? this.who : null; }
+
+  /** Dalang sits there now. */
+  seat(him: Who): void {
+    this.him = this.who = him;
+    this.home = him === 1 ? HOMES.across : HOMES.between;
+    this.cup.home.copy(world(him, this.home));
+    this.cup.rest();
+  }
 
   reset(): void {
     this.cup.rest();
@@ -70,14 +80,14 @@ export class Loading {
   /** Where the gun lies while it is loaded, in the room. */
   lie(w: Who): Lie {
     const { at, q } = this.open();
-    return { at: world(w, at), q: new Quaternion().setFromAxisAngle(UP, w ? Math.PI : 0).multiply(q) };
+    return { at: world(w, at), q: new Quaternion().setFromAxisAngle(UP, ANGLE[w]).multiply(q) };
   }
 
   /** Before the figures move: what their hands are to do. `lay`: where the thing in somebody's hand lay. */
-  before(v: ShellView, p: Plan, sitters: readonly [Sitter, Sitter], loose: Loose, gun: Object3D, hold: HeldGun, lay: Vector3 | null, dt: number): void {
-    const him = sitters[HIM];
+  before(v: ShellView, p: Plan, sitters: (w: Who) => Sitter, loose: Loose, gun: Object3D, hold: HeldGun, lay: Vector3 | null, dt: number): void {
+    const him = sitters(this.him);
     this.ball.visible = this.toHand = false;
-    for (const s of sitters) s.wing = false;
+    for (const w of [0, 1, this.him] as const) sitters(w).wing = false;
     this.jolt *= Math.exp(-dt * 14);
     const { t } = v.phase;
     const taken = (p.cup === 'catch' && t >= CUP.taken) || p.cup === 'shake' || (p.cup === 'put' && t <= CUP.down);
@@ -85,7 +95,7 @@ export class Loading {
     else if (this.cup.state === 'held') this.cup.state = 'home';
     if (p.cup) this.withCup(p.cup, t, him);
     const push = p.held?.how === 'loading' ? this.next(v, p.held.by, hold, lay, dt) : null;
-    if (push) this.push(push, sitters[push.by], gun, hold);
+    if (push) this.push(push, sitters(push.by), gun, hold);
     if (p.cup === 'catch' && t >= CUP.from && this.pulledIn !== v.load) {
       this.pulledIn = v.load;
       loose.pull(() => this.mouth);
@@ -95,7 +105,7 @@ export class Loading {
   /** What is pushed in now. */
   private next(v: ShellView, by: Who, hold: HeldGun, lay: Vector3 | null, dt: number): Push | null {
     const { move } = v;
-    const home = HOME.clone().add(OVER.deep);
+    const home = this.home.clone().add(OVER.deep);
     if (!move) return { by, k: Loading.along(v.phase.t, v.shown.length), from: home, kind: 'dark' };
     if (move.part === 'shaker') return { by, k: Loading.along(move.over, inAll(v)), from: JAR.clone().add(OVER.deep), kind: 'dark' };
     if (hold.k < 0.5) this.own = 0;
@@ -112,15 +122,15 @@ export class Loading {
   /** His left hand has the cup by its side the whole time; the right one is the lid while he shakes. */
   private withCup(does: 'catch' | 'shake' | 'put', t: number, him: Sitter): void {
     const beat = Math.sin(t * 23);
-    const onTable = HOME.clone().add(v3(0, CUP.y, 0));
+    const onTable = this.home.clone().add(v3(0, CUP.y, 0));
     const taking = does === 'catch' && t < CUP.taken;
     const [at, up] = does === 'put' || taking ? [onTable, UP.clone()]
       : does === 'catch' ? [v3(-0.1, 0.96, -0.5), v3(0.08, 1, -0.55).normalize()]
         : [v3(-0.03, 1.02 + beat * 0.055, -0.44), v3(0.12 + beat * 0.16, 1, -0.1).normalize()];
     if (does === 'put' && t > CUP.down) him.goal.L = rest('L');
-    else him.goal.L = this.rod(HIM, him, 'L', at, up, CUP.r, does === 'shake' ? 34 : 13, v3(0.55, 0, -0.85));
+    else him.goal.L = this.rod(this.him, him, 'L', at, up, CUP.r, does === 'shake' ? 34 : 13, v3(0.55, 0, -0.85));
     if (does === 'shake') him.goal.R = { at: at.clone().addScaledVector(up, 0.079).add(v3(0.055, 0, 0.03)), thumb: v3(-0.35, 0.1, 1).normalize(), fingers: v3(-1, 0, -0.1), grip: 0.02, rate: 34 };
-    him.look = does === 'shake' ? v3(0, 1.4, -2) : local(HIM, this.mouth).add(v3(0, 0.08, -0.12)); // he looks at you while he shakes
+    him.look = does === 'shake' ? v3(0, 1.4, -2) : local(this.him, this.mouth).add(v3(0, 0.08, -0.12)); // he looks at you while he shakes
   }
 
   /** How far the shell is that goes in now, 0..1, `t` s after the first hand went there. Before the first one the hand waits over the cup. */
@@ -166,13 +176,13 @@ export class Loading {
   }
 
   /** After the figures have moved: what they hold goes into the palm as it is now. */
-  after(sitters: readonly [Sitter, Sitter], dt: number): void {
-    const him = sitters[HIM];
+  after(sitters: (w: Who) => Sitter, dt: number): void {
+    const him = sitters(this.him);
     if (this.cup.state === 'held') {
       putInHand(him, 'L', this.cup.o, CUP.r, CUP.y);
       this.mouth.copy(v3(0, 0.12, 0).applyQuaternion(this.cup.o.quaternion).add(this.cup.o.position));
     } else this.cup.update(dt);
-    if (this.toHand) putInHand(sitters[this.who], 'L', this.ball, SHELL.r, -SHELL.half);
+    if (this.toHand) putInHand(sitters(this.who), 'L', this.ball, SHELL.r, -SHELL.half);
     this.jolt = clamp(this.jolt, 0, 1);
   }
 }

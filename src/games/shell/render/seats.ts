@@ -3,15 +3,21 @@ import type { Side } from '../../../core/render/person/bones.ts';
 import { SEAT, type Sitter } from './sitter.ts';
 import { grasp } from './things.ts';
 
-/** 0: the one whose eyes the picture is seen with, at +z; 1: the other one, turned round. */
-export type Who = 0 | 1;
+/** 0: the one whose eyes the picture is seen with, at +z; 1: the other one, turned round. Between two friends Dalang sits at the left of 0, which is 2, or at the right, which is 3. */
+export type Who = 0 | 1 | 2 | 3;
+/** Those who play. */
+export type Player = 0 | 1;
+/** How far the seat of each is turned about the middle of the table, rad. */
+export const ANGLE: Record<Who, number> = { 0: 0, 1: Math.PI, 2: -Math.PI / 2, 3: Math.PI / 2 };
 
 /** A way as seen from a seat, in the room, and back. */
-export const turned = (w: Who, v: Vector3): Vector3 => (w ? new Vector3(-v.x, v.y, -v.z) : v.clone());
+export const turned = (w: Who, v: Vector3): Vector3 => (w === 0 ? v.clone() : w === 1 ? new Vector3(-v.x, v.y, -v.z) : w === 2 ? new Vector3(-v.z, v.y, v.x) : new Vector3(v.z, v.y, -v.x));
+/** A way in the room, as seen from a seat. */
+const seen = (w: Who, v: Vector3): Vector3 => turned(w === 2 ? 3 : w === 3 ? 2 : w, v);
 /** A place as seen from a seat (x to the right, y up from the floor, z negative ahead), in the room. */
-export const world = (w: Who, v: Vector3): Vector3 => turned(w, v).add(new Vector3(0, 0, w ? -SEAT : SEAT));
+export const world = (w: Who, v: Vector3): Vector3 => turned(w, v.clone().add(new Vector3(0, 0, SEAT)));
 /** And back. */
-export const local = (w: Who, v: Vector3): Vector3 => turned(w, v.clone().sub(new Vector3(0, 0, w ? -SEAT : SEAT)));
+export const local = (w: Who, v: Vector3): Vector3 => seen(w, v).sub(new Vector3(0, 0, SEAT));
 
 /** Where the hollow of that hand has to be for something round and `r` thick to run through `at`, in the room, the way the hand is turned now. */
 export function palmFor(a: Sitter, S: Side, at: Vector3, r: number): Vector3 {

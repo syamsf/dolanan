@@ -1,21 +1,22 @@
 import { pushes, RISES, type ShellView } from '../match.ts';
+import type { Pose } from './camera.ts';
 import { clamp } from '../../../core/render/ease.ts';
 import type { Part } from '../moves.ts';
 import { inAll } from './loading.ts';
-import type { Who } from './seats.ts';
+import type { Player, Who } from './seats.ts';
 import { emptied } from './uses/mixing.ts';
 
 export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied' | 'stall' | 'rack' | 'cloth' | 'mask'
   | 'drive' | 'pour' | 'write' | 'empty' | 'mix' | 'refill' | 'add' | 'hisDrive' | 'hisPour' | 'hisWrite' | 'hisMix' | 'hisAdd'
-  | 'offer' | 'tale' | 'hands' | 'lay' | 'rubs' | 'hug' | 'near' | 'tear' | 'fling' | 'hisLay' | 'hisRubs' | 'hisHug' | 'hisNear';
+  | 'side' | 'offer' | 'tale' | 'hands' | 'lay' | 'rubs' | 'hug' | 'near' | 'tear' | 'fling' | 'hisLay' | 'hisRubs' | 'hisHug' | 'hisNear';
 /** What everyone does now, as the picture has it. */
 export interface Plan {
   /** Whose turn it is: the gun on its stand turns to them. */
-  up: Who;
+  up: Player;
   /** Who has the gun in their hands, and what for: against the shoulder and pointed, or not; belly up; over a glass; under the saw; its side up. */
-  held: { by: Who; how: 'aimed' | 'ready' | 'loading' | 'emptied' | 'sawing' | 'working' } | null;
+  held: { by: Player; how: 'aimed' | 'ready' | 'emptied' | 'sawing' | 'working' } | { by: Who; how: 'loading' } | null;
   /** The gun stays on its stand, and its muzzle is towards the one who shoots. */
-  self: Who | null;
+  self: Player | null;
   /** What Dalang does with his cup. */
   cup: 'catch' | 'shake' | 'put' | null;
   shot: Shot;
@@ -50,7 +51,7 @@ const AT_GUN: Partial<Record<Part, { stays: number; shots: readonly [Shot, Shot]
 /** The glass is on the table so long after it was shaken, s: then the gun is wanted again. */
 const JAR_DOWN = 0.4;
 /** Somebody works on the gun. */
-function working(v: ShellView, { part, k, age, over }: NonNullable<ShellView['move']>, by: Who): Partial<Plan> | null {
+function working(v: ShellView, { part, k, age, over }: NonNullable<ShellView['move']>, by: Player): Partial<Plan> | null {
   if (part === 'spare') return { held: { by, how: 'loading' }, shot: by ? 'hisAdd' : 'add', near: k };
   if (part === 'shaker') {
     if (k >= 1) return { held: over < JAR_DOWN ? null : { by, how: 'loading' }, shot: by ? 'hisMix' : 'refill' };
@@ -87,12 +88,13 @@ const allIn = (v: ShellView): number => {
   return last ? last.from + last.sec : 0;
 };
 
-export function planOf(v: ShellView): Plan {
-  const p = plainly(v);
+/** `him`: where Dalang sits, who loads. */
+export function planOf(v: ShellView, him: Who = 1): Plan {
+  const p = plainly(v, him);
   return p.shot === 'seat' && v.seats[0]!.tied === 'tied' ? { ...p, shot: 'tied' } : p; // the own hands are to be seen
 }
-function plainly(v: ShellView): Plan {
-  const who = (slot: number): Who => (slot === v.seats[0]!.slot ? 0 : 1);
+function plainly(v: ShellView, him: Who): Plan {
+  const who = (slot: number): Player => (slot === v.seats[0]!.slot ? 0 : 1);
   const up = who(v.up);
   const plan = (of: Partial<Plan> = {}): Plan => ({ up, held: null, self: null, cup: null, shot: 'seat', near: 0, ...of });
   const { name, t } = v.phase;
@@ -101,7 +103,7 @@ function plainly(v: ShellView): Plan {
     case 'gather': return plan({ cup: 'catch' });
     case 'shake': return plan({ cup: 'shake', shot: 'load' });
     case 'put': return plan({ cup: 'put', shot: 'load' });
-    case 'fill': return t < allIn(v) ? plan({ held: { by: 1, how: 'loading' }, shot: 'load' }) : plan();
+    case 'fill': return t < allIn(v) ? plan({ held: { by: him, how: 'loading' }, shot: 'load' }) : plan();
     case 'turn': {
       if (!v.move) return plan();
       const by = who(v.move.by);
@@ -137,3 +139,17 @@ function plainly(v: ShellView): Plan {
   const shot: Shot = into ? 'self' : by === at ? 'seat' : by ? 'him' : 'over';
   return by === at ? plan({ self: by, shot }) : plan({ held: { by, how: 'aimed' }, shot });
 }
+
+/** Two friends as all at the screen see them: across from Dalang, the whole table, and a little closer to whoever does something. */
+export function sideOf(v: ShellView, { held, cup }: Plan): Pose {
+  const { name } = v.phase;
+  const loads = cup !== null || name === 'fill';
+  const acts = v.move?.by ?? v.aim?.by;
+  const z = acts === undefined ? 0 : acts === v.seats[0]!.slot ? 1 : -1;
+  if (loads) return { at: [1.72, 1.7, 0], look: [-0.28, 0.94, 0], fov: 41 };
+  if (name === 'drop') return { at: [1.86, 1.84, 0], look: [0.02, 0.9, 0], fov: 47 };
+  if (z === 0 || (held === null && !v.move && v.aim?.by !== v.aim?.at)) return { at: [2.1, 1.86, 0], look: [0, 0.9, 0], fov: 45 };
+  return v.aim ? { at: [2, 1.72, 0], look: [0, 0.95, 0], fov: 43 } : { at: [1.86, 1.78, z * 0.24], look: [0, 0.9, z * 0.16], fov: 42 };
+}
+/** ... and how he is seen from the seat of one of them while he loads, at their left or right. */
+export const besideOf = (him: Who): Pose => ({ at: [him === 2 ? 0.24 : -0.24, 1.46, 0.8], look: [him === 2 ? -0.5 : 0.5, 1.02, 0.02], fov: 56 });

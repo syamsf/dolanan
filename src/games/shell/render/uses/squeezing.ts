@@ -3,7 +3,7 @@ import { smooth } from '../../../../core/render/ease.ts';
 import { signOf, type Side } from '../../../../core/render/person/bones.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { local, turned, type Who } from '../seats.ts';
+import { local, turned, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { wrap } from '../things.ts';
 import { HUGGED } from '../traps.ts';
@@ -35,13 +35,13 @@ export class Squeezing extends InHand {
     };
   }
 
-  protected use(w: Who, _a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, _a: Sitter, m: DrawnMove): Hand {
     if (m.k < 1) return this.hand('R', m);
     // By the head to her place.
     return { at: local(w, m.traps.at(w, 'doll').clone()).add(v3(0.035, 0.09, 0.02)), thumb: v3(-0.3, 1, 0).normalize(), fingers: v3(-0.5, -0.1, -0.85).normalize(), grip: 0.3, curl: wrap(0.03).curl, rate: 60 };
   }
 
-  protected hold(w: Who, a: Sitter, o: Object3D, m: DrawnMove): void {
+  protected hold(w: Player, a: Sitter, o: Object3D, m: DrawnMove): void {
     const [q, r, l] = [Squeezing.squeezed(m), a.palm('R'), a.palm('L')];
     const both = smooth((this.joined - 0.5) * 2);
     const alone = r.at.clone().add(turned(w, v3(-WIDE - 0.012, 0, -0.03)));
@@ -51,12 +51,12 @@ export class Squeezing extends InHand {
     o.position.copy(middle).add(v3(0, -MIDDLE * o.scale.y, 0)).add(turned(w, v3(0, 0, -BEFORE)));
   }
 
-  override goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
+  override goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
     super.goals(w, a, thing, m, dt);
     if (this.joined > 0 && m.k < 1) a.goal.L = this.hand('L', m);
   }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     thing.o.visible = m.k < 1; // from now on she waits: see traps.ts
     if (m.k < 1) super.follow(w, a, thing, m, air);
   }

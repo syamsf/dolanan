@@ -4,7 +4,7 @@ import { BONES } from '../../../src/core/render/person/bones.ts';
 import { loadPeople } from '../../../src/core/render/person/people.ts';
 import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
-import type { Who } from '../../../src/games/shell/render/seats.ts';
+import type { Player } from '../../../src/games/shell/render/seats.ts';
 import { ShellScene } from '../../../src/games/shell/render/scene.ts';
 import type { ItemKind, Seat, ShellKind } from '../../../src/games/shell/rules.ts';
 import { choose, see, turnOf, whole } from './play.ts';
@@ -13,12 +13,12 @@ import { choose, see, turnOf, whole } from './play.ts';
 export const figures = async (): Promise<void> => {
   await loadPeople('bowler', async (at) => new Response(readFileSync([at.replace(/^\/@fs/, ''), `${process.cwd()}${at}`].map((p) => p.split('?')[0]!).find((p) => existsSync(p))!)));
 };
-export const SEATS = [0, 1] as const satisfies readonly Who[];
+export const SEATS = [0, 1] as const satisfies readonly Player[];
 export const NAMES = ['the player', 'Dalang'] as const;
 const LOAD: ShellKind[] = ['live', 'blank', 'live', 'blank'];
 
 /** Dalang uses what he has when the test wants it: the scene is told the match with the seats changed over. */
-const swapped = (v: ShellView, w: Who): ShellView => {
+const swapped = (v: ShellView, w: Player): ShellView => {
   if (w === 0) return v;
   const other = (slot: number): number => (slot === 0 ? 2 : 0);
   const [a, b] = v.seats as [ShellView['seats'][0], ShellView['seats'][0]];
@@ -27,8 +27,8 @@ const swapped = (v: ShellView, w: Who): ShellView => {
     aim: v.aim && { by: other(v.aim.by), at: other(v.aim.at) }, move: v.move && { ...v.move, by: other(v.move.by), says: v.move.job === 'spare' ? 'hidden' : v.move.says, ...(v.move.job === 'mirror' || v.move.job === 'cracker' ? { job: 'mirror' as const, part: 'mirror' as const, secret: true, id: null } : {}) }, mine: null, chalk: v.chalk && { ...v.chalk, by: other(v.chalk.by) }, used: v.used && { ...v.used, by: other(v.used.by) },
   };
 };
-export interface Film { scene: ShellScene; m: ShellMatch; id: number; w: Who; thing(): Object3D | undefined; go(sec: number, along?: (t: number) => number, each?: () => void): void }
-export function begin(kind: ItemKind, w: Who, o: { load?: ShellKind[]; lamps?: number; extra?: ItemKind[]; theirs?: ItemKind[]; seed?: number; seats?: Partial<Seat>[] } = {}): Film {
+export interface Film { scene: ShellScene; m: ShellMatch; id: number; w: Player; thing(): Object3D | undefined; go(sec: number, along?: (t: number) => number, each?: () => void): void }
+export function begin(kind: ItemKind, w: Player, o: { load?: ShellKind[]; lamps?: number; extra?: ItemKind[]; theirs?: ItemKind[]; seed?: number; seats?: Partial<Seat>[] } = {}): Film {
   const scene = new ShellScene();
   const m = whole({ round: 2, ...(o.seed ? { seed: o.seed } : {}), ...(o.seats ? { seats: o.seats } : {}), load: [o.load ?? LOAD], things: [[[kind, ...(o.extra ?? [])], o.theirs ?? []]] });
   const go: Film['go'] = (sec, along, each) => {
@@ -72,7 +72,7 @@ export function through(f: Film, each: () => void = () => {}, sec = 5): void {
 }
 
 /** How deep points of the hands are in something solid, m: `solid` says how far a point of the thing's own space is outside. */
-export function depth(scene: ShellScene, w: Who, o: Object3D, solid: (p: Vector3) => number): number {
+export function depth(scene: ShellScene, w: Player, o: Object3D, solid: (p: Vector3) => number): number {
   let worst = 0;
   const scale = o.getWorldScale(new Vector3()).x;
   scene.sitters[w].root.traverse((x) => {

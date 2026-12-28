@@ -3,7 +3,7 @@ import { clamp, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import { drape } from '../items12.ts';
 import type { Thing } from '../loose.ts';
-import { local, world, type Who } from '../seats.ts';
+import { local, world, type Player } from '../seats.ts';
 import { TOP, type Curl, type Hand, type Sitter } from '../sitter.ts';
 import { wrap } from '../things.ts';
 import { NEAR } from '../traps.ts';
@@ -46,12 +46,12 @@ export class Laying extends InHand {
   }
 
   /** To the left or to the right, seen from the seat: Dalang lays with his left hand, so that both do it on the same side of the picture. */
-  private static way(w: Who): 1 | -1 { return w ? -1 : 1; }
+  private static way(w: Player): 1 | -1 { return w ? -1 : 1; }
   private static low(m: DrawnMove): number { return m.k >= 1 ? 1 : smooth(-m.along / 0.5); }
   private static pull(m: DrawnMove): number { return smooth((m.k - PULL.from) / PULL.over); }
   private static lets(m: DrawnMove): number { return smooth((m.k - LETS.from) / LETS.over); }
 
-  protected use(w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     const [s, low, glass] = [Laying.way(w), Laying.low(m), m.part === 'mirror'];
     if (Laying.lets(m) >= 0.5) return over(this.side, v3(s * 0.2, TOP + 0.05, -0.4), [0.3, 0.3, 0.1, 0.1], 9);
     const up = v3(0, 1, 0).multiplyScalar(1 - low).add((glass ? v3(-s * 0.95, 0.05, -0.32) : v3(-s, 0, 0)).multiplyScalar(low)).normalize();
@@ -61,7 +61,7 @@ export class Laying extends InHand {
     return glass ? hand : { ...hand, curl: PINCH };
   }
 
-  protected hold(w: Who, a: Sitter, o: Object3D, m: DrawnMove): void {
+  protected hold(w: Player, a: Sitter, o: Object3D, m: DrawnMove): void {
     const s = Laying.way(w);
     const [p, f] = [a.palm(this.side), wrap(m.part === 'mirror' ? R.mirror : R.cracker)];
     const at = p.at.clone().addScaledVector(p.out, f.out).addScaledVector(p.fingers, f.on);
@@ -84,7 +84,7 @@ export class Laying extends InHand {
     o.scale.setScalar(BIG + (LAID - BIG) * lies);
   }
 
-  override goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
+  override goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
     this.side = w ? 'L' : 'R';
     super.goals(w, a, thing, m, dt);
     const [other, s, low, pull] = [w ? 'R' as const : 'L' as const, Laying.way(w), Laying.low(m), Laying.pull(m)];
@@ -100,7 +100,7 @@ export class Laying extends InHand {
     a.goal[other] = { at: at.addScaledVector(ahead, -0.034).addScaledVector(palm, -0.012).add(v3(0, 0.012, 0)), thumb, fingers: ahead, grip: 0.5, curl: [0.75, 0.6, 0.6, 0.3], rate: 20, elbow: v3(-s * 0.8, -0.4, 0.4) };
   }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     thing.o.visible = m.k < 1; // from now on it is under the cloth beside the gun: see traps.ts
     this.props.visible = this.up > 0 && m.k < 1;
@@ -108,7 +108,7 @@ export class Laying extends InHand {
   }
 
   /** The cloth: by one corner in the hand, its other end on the table, and at last over the thing. */
-  private hang(w: Who, a: Sitter, m: DrawnMove): void {
+  private hang(w: Player, a: Sitter, m: DrawnMove): void {
     const [s, low, pull] = [Laying.way(w), Laying.low(m), Laying.pull(m)];
     const on = smooth((m.k - 0.06) / 0.12) * low;
     const p = a.palm(w ? 'R' : 'L');

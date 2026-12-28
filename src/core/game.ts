@@ -310,6 +310,8 @@ export interface OwnScene extends Scenery {
   readonly sides?: true;
   /** How the picture is taken, where the usual way does not suit it. `near`: how close to the camera things may be, m. */
   readonly film?: { tone: 'aces'; exposure: number; near: number };
+  /** From where it is seen from now on, in a scene without `sides`: `solo`, from the seat of the one player in front of this screen; else by all of them. */
+  from?(view: View): void;
   /** What was heard since it was asked last that no event tells of. */
   noises?(): readonly SoundCue[];
   /** `at`: the picture it is for, in a scene with `sides`: asked for once a frame, just before that picture is drawn. */
@@ -319,7 +321,8 @@ export interface OwnScene extends Scenery {
 export type GameScene = CourtScene | OwnScene;
 
 /** A sport's own scoreboard, in place of the usual one. `names`: each player's, by slot. */
-export interface GameBoard { readonly root: HTMLElement; update(scene: unknown, names: ReadonlyMap<number, string>): void }
+/** `from`: as for OwnScene. */
+export interface GameBoard { readonly root: HTMLElement; from?(view: View): void; update(scene: unknown, names: ReadonlyMap<number, string>): void }
 
 export interface Game {
   id: string;

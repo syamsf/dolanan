@@ -159,32 +159,45 @@ export class Sitter {
   private slump = 0;
   private glove: SkinnedMesh | null = null;
   private wants = false;
-  private faces: { mesh: Mesh; arms: BufferAttribute; all: BufferAttribute }[] = [];
+  /** What is drawn of each part: the arms only, the chest too, or all of it. */
+  private faces: { mesh: Mesh; arms: BufferAttribute; chest: BufferAttribute; all: BufferAttribute }[] = [];
+  /** Seen by the one it is, from the eyes. */
+  private inside = false;
 
-  /** `own`: seen by the one it is, from the eyes: only the arms. */
-  constructor(look: { skin: string; hair: string; eyes: string; dye: string }, private readonly own: boolean) {
+  /** `own`: it may be seen by the one it is, from the eyes: only the arms then. */
+  constructor(look: { skin: string; hair: string; eyes: string; dye: string }, own: boolean) {
     this.person = new Person(0, 'bowler', { skin: look.skin, hair: look.hair, eyes: look.eyes });
     this.person.dye.set(look.dye);
     this.mover = new Mover(this.person);
     this.mover.shade.visible = false;
     this.root.add(this.person.group);
-    if (own) this.person.group.traverse((o) => { if (o instanceof Mesh && o.geometry.index && o.geometry.getAttribute('skinIndex')) this.armsOnly(o); });
+    if (!own) return;
+    this.person.group.traverse((o) => { if (o instanceof Mesh && o.geometry.index && o.geometry.getAttribute('skinIndex')) this.armsOnly(o); });
+    this.own = true;
   }
 
   private armsOnly(mesh: Mesh): void {
     const g = mesh.geometry.clone() as BufferGeometry;
     const { arms, chest } = ownFaces(g);
-    g.setIndex([...arms, ...chest]);
     const all = g.index!;
+    g.setIndex([...arms, ...chest]);
+    const more = g.index!;
     g.setIndex(arms);
-    this.faces.push({ mesh, arms: g.index!, all });
+    this.faces.push({ mesh, arms: g.index!, chest: more, all });
     mesh.geometry = g;
-    mesh.castShadow = false;
     (mesh.material as MeshStandardMaterial).side = DoubleSide;
   }
 
+  /** From the eyes, or seen by others, with a head. Only for one that may be both. */
+  get own(): boolean { return this.inside; }
+  set own(on: boolean) {
+    this.inside = on;
+    this.throws = !on;
+    for (const { mesh, arms, all } of this.faces) mesh.geometry.index = on ? arms : all;
+  }
+
   /** The own chest too, for a look from further back. */
-  set body(on: boolean) { for (const { mesh, arms, all } of this.faces) mesh.geometry.index = on ? all : arms; }
+  set body(on: boolean) { if (this.inside) for (const { mesh, arms, chest } of this.faces) mesh.geometry.index = on ? chest : arms; }
 
   /** The colour of what they wear. */
   get dye(): string { return `#${this.person.dye.getHexString()}`; }

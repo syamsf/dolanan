@@ -3,7 +3,7 @@ import { clamp, smooth } from '../../../../core/render/ease.ts';
 import { POUR } from '../../moves.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { local, type Who } from '../seats.ts';
+import { local, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { AtGun, putRound, round, v3, type DrawnMove } from './use.ts';
 
@@ -37,14 +37,14 @@ export class Pouring extends AtGun {
     this.props.visible = false;
   }
 
-  private hand(w: Who, a: Sitter, spout: ReturnType<typeof v3>, tip: number, rate: number): Hand {
+  private hand(w: Player, a: Sitter, spout: ReturnType<typeof v3>, tip: number, rate: number): Hand {
     const axis = v3(-Math.sin(tip), Math.cos(tip), 0);
     return round(w, a, 'R', spout.addScaledVector(axis, -LONG), axis, BOTTLE.r, rate, v3(-0.18, -0.12, -1), v3(0.55, -0.9, 0.4));
   }
 
-  protected waits(w: Who, a: Sitter): Hand { return this.hand(w, a, v3(0.2, 1.2, -0.38), 0, 13); }
+  protected waits(w: Player, a: Sitter): Hand { return this.hand(w, a, v3(0.2, 1.2, -0.38), 0, 13); }
 
-  protected works(w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected works(w: Player, a: Sitter, m: DrawnMove): Hand {
     const over = smooth(clamp(m.along, 0, 1) / 0.5);
     this.tip = over * TIP[0] + m.k * TIP[1];
     const port = local(w, m.port);
@@ -54,9 +54,9 @@ export class Pouring extends AtGun {
     return this.hand(w, a, spout, this.tip, 22);
   }
 
-  protected hold(_w: Who, a: Sitter, o: Object3D): void { putRound(a, 'R', o, BOTTLE.r, BOTTLE.y); }
+  protected hold(_w: Player, a: Sitter, o: Object3D): void { putRound(a, 'R', o, BOTTLE.r, BOTTLE.y); }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     const { props: oil } = this;
     oil.visible = m.k < 1 && this.near(m) >= 1 && m.along > POUR.tip && this.tip > RUNS;

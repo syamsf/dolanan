@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { turned, type Who } from './seats.ts';
+import { turned, type Player } from './seats.ts';
 import { SEAT, TOP } from './sitter.ts';
 
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
@@ -7,7 +7,7 @@ const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 /** How much room a lamp takes, m from its middle. */
 export const LAMP = 0.0375;
 /** Lamp `n` of the one who looks lies at their right; those of the other one along the edge of the table. */
-export function lampPlace(w: Who, n: number): Vector3 {
+export function lampPlace(w: Player, n: number): Vector3 {
   if (!w && n === 4) return v3(0.505, TOP, 0.3); // one that was bought: a fifth would hang over the edge
   if (!w) return v3(0.3 + n * 0.082, TOP, SEAT - 0.6 + n * 0.018);
   const a = 0.5 + n * 0.125;
@@ -15,7 +15,7 @@ export function lampPlace(w: Who, n: number): Vector3 {
 }
 
 /** Where a trap lies under its cloth, and where a doll sits: beside the gun, in front of nobody's things. */
-export const waits = (w: Who, what: 'cloth' | 'doll'): Vector3 => (what === 'cloth' ? (w ? v3(-0.42, TOP, -0.13) : v3(0.5, TOP, 0.1)) : w ? v3(-0.585, TOP, -0.16) : v3(0.655, TOP, 0.02));
+export const waits = (w: Player, what: 'cloth' | 'doll'): Vector3 => (what === 'cloth' ? (w ? v3(-0.42, TOP, -0.13) : v3(0.5, TOP, 0.1)) : w ? v3(-0.585, TOP, -0.16) : v3(0.655, TOP, 0.02));
 /** How large the doll sits there. */
 export const DOLL = 1.3;
 
@@ -30,7 +30,7 @@ const ROWS: Record<'large' | 'small', { apart: number; of: readonly [readonly Ro
 };
 
 /** Where thing `n` (from 0) of `of` lies, in the room, and how large it is. */
-export function lie(by: Who, n: number, of: number): { at: Vector3; size: number } {
+export function lie(by: Player, n: number, of: number): { at: Vector3; size: number } {
   const { apart, of: both } = ROWS[of <= LARGE ? 'large' : 'small'];
   let left = n;
   for (const { z, from, n: many } of both[by]) {

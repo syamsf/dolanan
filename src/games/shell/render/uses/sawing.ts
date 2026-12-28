@@ -4,7 +4,7 @@ import type { ShellView } from '../../match.ts';
 import type { Air } from '../air.ts';
 import { GUN, type Gun } from '../gun.ts';
 import type { HeldGun, Lie } from '../held.ts';
-import { heldIn, local, palmFor, turned, world, type Who } from '../seats.ts';
+import { heldIn, local, palmFor, turned, world, type Player } from '../seats.ts';
 import { TOP, type Sitter } from '../sitter.ts';
 import { grasp } from '../things.ts';
 
@@ -40,7 +40,7 @@ export class Sawing {
   }
 
   /** Where the gun is while it is sawn. */
-  lie(w: Who, m: Move): Lie {
+  lie(w: Player, m: Move): Lie {
     const shiver = Math.min(1, m.speed / 9) * Math.sin(this.t * 74);
     return {
       at: world(w, v3(-0.2, TOP + 0.215 + shiver * 0.0012 - m.k * 0.004, -0.3)),
@@ -52,7 +52,7 @@ export class Sawing {
   private get there(): number { return smooth((this.t - FETCH.from) / (FETCH.to - FETCH.from)); }
 
   /** Where the saw belongs: how it lies over the cut, or on its way there. `along`: how far along its stroke. */
-  private place(w: Who, along: number): { at: Vector3; q: Quaternion; size: number } {
+  private place(w: Player, along: number): { at: Vector3; q: Quaternion; size: number } {
     const { at, way, up } = this.cut;
     const [x, z] = [turned(w, way), turned(w, up).negate()];
     const y = z.clone().cross(x);
@@ -65,7 +65,7 @@ export class Sawing {
   }
 
   /** Before the figures move. */
-  before(w: Who, a: Sitter, m: Move, saw: Object3D | null, gun: Gun, hold: HeldGun, dt: number): void {
+  before(w: Player, a: Sitter, m: Move, saw: Object3D | null, gun: Gun, hold: HeldGun, dt: number): void {
     this.t += dt;
     if (saw && !this.from) this.from = { at: saw.position.clone(), q: saw.quaternion.clone(), size: saw.scale.x };
     gun.cut = m.k;
@@ -91,7 +91,7 @@ export class Sawing {
   }
 
   /** After the figures have moved: the hand says how far along the saw is, and the blade stays in its cut. */
-  after(w: Who, a: Sitter, saw: Object3D): void {
+  after(w: Player, a: Sitter, saw: Object3D): void {
     const rod = heldIn(a, 'R', HANDLE.r).at;
     const x = turned(w, this.cut.way);
     const along = rod.clone().sub(world(w, this.cut.at)).dot(x) - (HANDLE.at.x + 0.013) * BIG;
@@ -107,7 +107,7 @@ export class Sawing {
   }
 
   /** How fast it goes is to be seen. Returns whether something flew just now. */
-  dust(w: Who, m: Move, air: Air, dt: number): boolean {
+  dust(w: Player, m: Move, air: Air, dt: number): boolean {
     if (m.k >= 1) return false;
     this.due += Math.min(m.speed, 9) * dt;
     if (this.due <= DUST) return false;

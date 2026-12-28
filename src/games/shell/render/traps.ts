@@ -5,7 +5,7 @@ import type { Air } from './air.ts';
 import { drape } from './items12.ts';
 import { DOLL, waits } from './lying.ts';
 import { MAKE } from './made.ts';
-import { turned, world, type Who } from './seats.ts';
+import { turned, world, type Player } from './seats.ts';
 import { TOP } from './sitter.ts';
 
 /** Where a trap is put under its cloth, and where a doll was squeezed, how large it was then: seen from the seat of whoever has it. */
@@ -25,17 +25,17 @@ const HOPS = { n: 3, high: 0.09, sec: 1.1 } as const;
 /** The cloth flies off, s. */
 const OFF = 0.5;
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
-const facing = (w: Who, more = 0): number => (w ? Math.PI : 0) + more;
+const facing = (w: Player, more = 0): number => (w ? Math.PI : 0) + more;
 const ASKEW = 0.15;
 
 type What = 'cloth' | 'doll';
 interface Part { o: Object3D; k: number; by: 'alone' | 'hand' }
-interface Sprung { w: Who; kind: TrapKind | 'doll'; o: Object3D; t: number; at: Vector3; to: Vector3 | null; broken: boolean }
+interface Sprung { w: Player; kind: TrapKind | 'doll'; o: Object3D; t: number; at: Vector3; to: Vector3 | null; broken: boolean }
 
 /** What waits beside the gun: a cloth with something under it, and nobody can see what, and a rag doll; and how they do their work and are gone. */
 export class Traps {
   readonly root = new Group();
-  private readonly sides = ([0, 1] as const).map((w: Who) => {
+  private readonly sides = ([0, 1] as const).map((w: Player) => {
     const [cloth, doll] = [drape(), MAKE.doll()];
     for (const [o, name] of [[cloth, 'cloth'], [doll, 'waiting doll']] as const) {
       o.name = `${name} ${w}`;
@@ -46,13 +46,13 @@ export class Traps {
   });
   /** What does its work now, and the cloths that fly off it. */
   private sprung: Sprung[] = [];
-  private flying: { o: Object3D; w: Who; t: number; at: Vector3 }[] = [];
+  private flying: { o: Object3D; w: Player; t: number; at: Vector3 }[] = [];
 
   /** Where that is now, in the room. */
-  at(w: Who, what: What): Vector3 { return this.sides[w]![what].o.position; }
+  at(w: Player, what: What): Vector3 { return this.sides[w]![what].o.position; }
 
   /** `hand`: whose hand lays something down now. */
-  update(seats: readonly { cloth: boolean; doll: boolean }[], hand: Who | null, air: Air, dt: number): void {
+  update(seats: readonly { cloth: boolean; doll: boolean }[], hand: Player | null, air: Air, dt: number): void {
     for (const { w, cloth, doll } of this.sides) for (const [part, there, what] of [[cloth, seats[w]!.cloth, 'cloth'], [doll, seats[w]!.doll, 'doll']] as const) {
       if (there && !part.o.visible) part.by = hand === w ? 'hand' : 'alone';
       const { sec } = COMES[part.by];
@@ -73,7 +73,7 @@ export class Traps {
     this.flying = this.flying.filter((c) => c.o.parent);
   }
 
-  private lies(w: Who, { o, k, by }: Part, what: What): void {
+  private lies(w: Player, { o, k, by }: Part, what: What): void {
     const [there, e, askew] = [waits(w, what), smooth(k), what === 'cloth' ? ASKEW : 0];
     const { high } = COMES[by];
     o.rotation.y = facing(w, askew);
@@ -92,7 +92,7 @@ export class Traps {
   }
 
   /** It does its work: the cloth flies off, and a mirror rises, a firecracker flies to what is in somebody's hand (`to`), a doll hops. */
-  spring(w: Who, kind: Sprung['kind'], to: Vector3 | null = null): void {
+  spring(w: Player, kind: Sprung['kind'], to: Vector3 | null = null): void {
     const what: What = kind === 'doll' ? 'doll' : 'cloth';
     const at = waits(w, what);
     const o = MAKE[kind]();
@@ -108,7 +108,7 @@ export class Traps {
   }
 
   /** Where the mirror of `w` throws a shot back from. */
-  risen(w: Who): Vector3 { return world(w, RISEN.at); }
+  risen(w: Player): Vector3 { return world(w, RISEN.at); }
 
   private works(s: Sprung, air: Air, dt: number): void {
     const { o, w, at } = s;

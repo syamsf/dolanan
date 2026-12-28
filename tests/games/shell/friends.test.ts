@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../../src/core/game.ts';
 import { tell, type Say } from '../../../src/core/lang.ts';
-import { createRng, type Rng } from '../../../src/core/rng.ts';
+import { createRng } from '../../../src/core/rng.ts';
 import { FriendsCourse } from '../../../src/games/shell/course.ts';
 import { ShellMatch, type ShellView } from '../../../src/games/shell/match.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
-import { beginner, newTable, NORMAL, startRound, type ItemKind, type Look, type Round, type Seat, type ShellKind, type Table } from '../../../src/games/shell/rules.ts';
+import { beginner, newTable, NORMAL, startRound, type ItemKind, type Look, type ShellKind, type Table } from '../../../src/games/shell/rules.ts';
 import { WORDS, type Key } from '../../../src/games/shell/words.ts';
 import type { TableState } from '../../../src/shared/protocol.ts';
+import { both, does, phoneOf, played, two } from './pair.ts';
 import { fx, see, until } from './play.ts';
 
 describe('who wins between two', () => {
@@ -61,47 +62,6 @@ it('who begins a load is the first seat, unless a round says otherwise', () => {
 
 const L: ShellKind = 'live';
 const B: ShellKind = 'blank';
-const NAMES = { 0: 'Ann', 2: 'Budi' };
-type Setup = { seed?: number; round?: Round; lamps?: number; load?: Look[][]; things?: [ItemKind[], ItemKind[]][]; seats?: Partial<Seat>[]; names?: Record<number, string>; keys?: number[] };
-const turns = <T>(all: readonly T[]): (() => T) => { let i = 0; return () => all[Math.min(i++, all.length - 1)]!; };
-function two({ seed = 1, names = NAMES, keys, load, things, ...own }: Setup = {}): ShellMatch {
-  const [l, t] = [load && turns(load), things && turns([...things, [[], []] as [ItemKind[], ItemKind[]]])];
-  return new ShellMatch({ mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'human' }, difficulty: 'normal', seed, names, ...(keys ? { keys } : {}) },
-    { ...own, ...(l ? { load: () => [...l()] } : {}), ...(t ? { things: () => t() } : {}) });
-}
-const phoneOf = (m: ShellMatch, slot: number): TableState => m.view.phones!.get(slot)!;
-const does = (m: ShellMatch, slot: number, what: string): void => m.input(slot, { kind: 'choose', what });
-/** Somebody at a phone, who knows only what it shows. */
-function hand(m: ShellMatch, slot: 0 | 2, rng: Rng, fps = 120): () => void {
-  let [part, t, wait]: [string | null, number, number] = [null, 0, 0];
-  return () => {
-    const p = phoneOf(m, slot);
-    if (!p || p.do === 'watch') return;
-    if (p.do === 'move') {
-      const now = (see(m).move!).part;
-      if (now !== part) [part, t] = [now, 0];
-      return m.input(slot, { kind: 'reach', along: byItself(now, Math.max(0, (t += 1 / fps) - 0.5)) });
-    }
-    part = null;
-    if ((wait += 1 / fps) < 1) return;
-    wait = 0;
-    if (p.do === 'take') return does(m, slot, `take:${p.others![Math.floor(rng() * p.others!.length)]!.id}`);
-    const free = p.items.filter((x) => !x.no);
-    if (free.length > 0 && rng() < 0.6) {
-      does(m, slot, `item:${free[Math.floor(rng() * free.length)]!.id}`);
-      return does(m, slot, 'use');
-    }
-    does(m, slot, `at:${p.aims[Math.floor(rng() * p.aims.length)]}`);
-  };
-}
-const both = (m: ShellMatch, seed: number, fps = 120): (() => void) => { const all = ([0, 2] as const).map((s) => hand(m, s, createRng(seed * 7 + s), fps)); return () => all.forEach((f) => f()); };
-/** To its end; everything that was told. */
-function played(m: ShellMatch, each: () => void, fps = 120, most = 3600): GameEvent[] {
-  const all: GameEvent[] = [];
-  for (let i = 0; i < most * fps && m.view.winner === null; i++) { each(); all.push(...m.step(1 / fps)); }
-  expect(m.view.winner, 'it came to an end').not.toBeNull();
-  return all;
-}
 const anyTurn = (v: ShellView): boolean => v.phase.name === 'turn' && !v.move && !v.taking;
 const words = (m: ShellMatch): Say[] => { const v = see(m); return [v.say, ...(v.call ? [v.call] : []), ...[0, 2].flatMap((s) => { const p = m.view.phones!.get(s); return p?.say ? [p.say] : []; })]; };
 

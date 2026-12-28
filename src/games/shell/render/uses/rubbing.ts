@@ -6,7 +6,7 @@ import type { Air } from '../air.ts';
 import { ICONS } from '../icons.ts';
 import type { Thing } from '../loose.ts';
 import { MAKE } from '../made.ts';
-import { local, world, type Who } from '../seats.ts';
+import { local, world, type Player } from '../seats.ts';
 import { TOP, type Hand, type Sitter } from '../sitter.ts';
 import { InHand, over, REACH, v3, type DrawnMove } from './use.ts';
 
@@ -76,7 +76,7 @@ export class Rubbing extends InHand {
   protected use(): Hand { return over('R', v3(0.2, TOP + 0.04, -0.38), [0.35, 0.3, 0.15, 0.1], 12); }
   protected hold(): void {}
 
-  override goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
+  override goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
     super.goals(w, a, thing, m, dt);
     if (this.t < REACH || this.over > 0.12) return;
     const at = this.paper(local(w, thing.home.clone()));
@@ -84,7 +84,7 @@ export class Rubbing extends InHand {
     if (this.slid > 0.4) a.goal.L = over('L', at.clone().add(v3(-0.1, 0.022, 0.05)), [0.12, 0.15, 0, 0], 14, v3(0.25, -0.15, -1));
   }
 
-  override follow(w: Who, _a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, _a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     if (this.t < REACH) return;
     const { o } = thing;
     if (this.plain === null) this.begin(o);
@@ -148,7 +148,7 @@ export class Rubbing extends InHand {
   }
 
   /** The copy, blue at first, and then as real as the thing itself. */
-  private rise(w: Who, at: ReturnType<typeof v3>, air: Air): void {
+  private rise(w: Player, at: ReturnType<typeof v3>, air: Air): void {
     const copy = this.as && this.ghosts.get(this.as);
     if (!copy) return;
     const k = smooth((this.over - RISES.from) / RISES.sec);

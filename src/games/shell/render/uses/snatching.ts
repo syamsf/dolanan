@@ -2,7 +2,7 @@ import type { Object3D, Vector3 } from 'three';
 import { clamp, mix, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { local, type Who } from '../seats.ts';
+import { local, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { InHand, REACH, v3, type DrawnMove } from './use.ts';
 
@@ -32,7 +32,7 @@ export class Snatching extends InHand {
     if (this.a) this.a.gloved = false;
   }
 
-  protected use(w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     const there = local(w, this.from!.at).add(v3(0, 0.055, 0.02));
     const k = smooth(clamp(m.along / THERE, 0, 1)) * (1 - this.away);
     const at = HERE.clone().lerp(there, k);
@@ -44,13 +44,13 @@ export class Snatching extends InHand {
     return { at, thumb: v3(-1, 0.1, -0.15).normalize(), fingers: v3(-0.05, mix(0.05, -0.35, k), -1).normalize(), grip: this.stuck === null ? 0.12 : 0.42, rate: 30 };
   }
 
-  protected hold(w: Who, a: Sitter, o: Object3D): void {
+  protected hold(w: Player, a: Sitter, o: Object3D): void {
     const p = a.palm('R');
     o.position.copy(p.at).addScaledVector(p.out, 0.01);
     o.rotation.set(0, w ? Math.PI : 0, 0);
   }
 
-  override goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
+  override goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
     this.a = a;
     this.dt = dt;
     this.taken = m.taken;
@@ -59,7 +59,7 @@ export class Snatching extends InHand {
     super.goals(w, a, thing, m, dt);
   }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     a.gloved = this.t >= ON;
     thing.o.visible = !a.gloved;

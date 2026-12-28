@@ -2,7 +2,7 @@ import { Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, mix, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { world, type Who } from '../seats.ts';
+import { world, type Player } from '../seats.ts';
 import { TOP, type Hand, type Sitter } from '../sitter.ts';
 import { basis, InHand, v3, type DrawnMove } from './use.ts';
 
@@ -55,7 +55,7 @@ export class Rolling extends InHand {
   /** How much the fist is shaken, 0..1. */
   private static wild(m: DrawnMove): number { return m.k >= 1 ? 0 : clamp((m.speed - 0.6) / 3, 0, 1); }
 
-  protected use(_w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected use(_w: Player, a: Sitter, m: DrawnMove): Hand {
     if (this.over > SWINGS + 0.25) return { ...a.goal.R, rate: 8 };
     const swing = smooth(this.over / SWINGS);
     const along = m.k >= 1 ? 0 : clamp(m.along, -1, 1);
@@ -68,7 +68,7 @@ export class Rolling extends InHand {
   }
 
   /** It lies in the hollow of the hand, and only a hand that is shaken shakes it. */
-  protected hold(_w: Who, a: Sitter, o: Object3D, m: DrawnMove): void {
+  protected hold(_w: Player, a: Sitter, o: Object3D, m: DrawnMove): void {
     const p = a.palm('R');
     const wild = Rolling.wild(m);
     const j = Math.sin(this.t * 47) * wild;
@@ -76,7 +76,7 @@ export class Rolling extends InHand {
     o.position.copy(p.at).addScaledVector(p.out, 0.018 + 0.003 * j).addScaledVector(p.fingers, 0.004).addScaledVector(p.up, 0.004 * Math.cos(this.t * 39) * wild).sub(v3(0, 0.016 * o.scale.y, 0).applyQuaternion(o.quaternion));
   }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     if (this.over < LEAVES || m.n === null) {
       super.follow(w, a, thing, m, air);
       if (this.up >= 1 && Rolling.wild(m) > 0.4 && (this.due += this.step) > RATTLE.every) {
@@ -89,7 +89,7 @@ export class Rolling extends InHand {
   }
 
   /** Along one straight line from the hand to its place, slower and slower. It turns as far as it goes, so it tumbles and does not slip. */
-  private roll(w: Who, thing: Thing, n: number, u: number): void {
+  private roll(w: Player, thing: Thing, n: number, u: number): void {
     const { o } = thing;
     const from = this.from ??= o.localToWorld(v3(0, 0.016, 0));
     const end = world(w, DOWN[w]);

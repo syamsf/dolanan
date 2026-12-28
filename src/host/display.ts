@@ -62,6 +62,7 @@ export class Display {
     this.renderer.setGame(game.createScene());
     this.quiet = game.quiet === true;
     this.hud.setBoard(game.createBoard?.() ?? null);
+    if (this.views[0]) this.hud.from(this.views[0]);
   }
 
   showViews(next: readonly View[]): void {
@@ -72,6 +73,7 @@ export class Display {
     this.views = next;
     this.renderer.setViews(next);
     this.hud.setSplit(next.length > 1);
+    if (next[0]) this.hud.from(next[0]);
   }
 
   /** A match begins that is to be seen and heard. */

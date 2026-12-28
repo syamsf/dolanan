@@ -2,7 +2,7 @@ import type { Object3D } from 'three';
 import { clamp } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { putInHand, world, type Who } from '../seats.ts';
+import { putInHand, world, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { InHand, rod, v3, type DrawnMove } from './use.ts';
 
@@ -25,16 +25,16 @@ export class Throwing extends InHand {
     this.threw = false;
   }
 
-  protected use(w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     const back = 1 - this.away;
     const [up, wound] = [clamp(m.along, 0, 1) * back, clamp(-m.along * 3, 0, 1) * back];
     const tip = up * 1.5 - 0.35 * wound;
     return rod(w, a, 'R', v3(0.13, 1.08 + up * 0.13, -0.42 - up * 0.17), v3(-0.05, Math.cos(tip), -Math.sin(tip)), R, 30, v3(-0.55, 0, -0.8));
   }
 
-  protected hold(_w: Who, a: Sitter, o: Object3D): void { putInHand(a, 'R', o, R, AT * o.scale.y); }
+  protected hold(_w: Player, a: Sitter, o: Object3D): void { putInHand(a, 'R', o, R, AT * o.scale.y); }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     if (m.k < 1 || this.threw) return;
     this.threw = true;

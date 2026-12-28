@@ -1,5 +1,5 @@
 import type { Thing } from '../loose.ts';
-import type { Who } from '../seats.ts';
+import type { Player } from '../seats.ts';
 import type { Sitter } from '../sitter.ts';
 import { v3, type DrawnMove, type Use } from './use.ts';
 
@@ -11,7 +11,7 @@ export class Adding implements Use {
   reset(): void {}
   goals(): void {}
 
-  follow(_w: Who, _a: Sitter, { o }: Thing, { ball, k }: DrawnMove): void {
+  follow(_w: Player, _a: Sitter, { o }: Thing, { ball, k }: DrawnMove): void {
     o.visible = !ball.visible && k < 1;
     if (o.visible) return;
     o.quaternion.copy(ball.quaternion);

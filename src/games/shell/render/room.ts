@@ -5,6 +5,7 @@ import { canvasTexture } from '../../../core/render/kit.ts';
 import { EDGE } from './loose.ts';
 import type { MaskId } from '../rules.ts';
 import { mask } from './masks.ts';
+import { ANGLE, type Who } from './seats.ts';
 import { SEAT, TOP } from './sitter.ts';
 import { BRASS, glow, lathe, paint, solid, WOOD } from './things.ts';
 
@@ -167,6 +168,12 @@ const MORNING = new Color('#ffe0cd');
 /** The room: floor, table and stools, the cloth with its shadows behind the one across, the hanging lamp, and all the light. It is built to be seen from the first seat; for another one all of it is turned. */
 export class Room {
   readonly root = new Group();
+  /** The cloth and all that belongs to it, behind Dalang. */
+  private readonly behind = new Group();
+  /** What he sits on when he is not across from the player. */
+  private readonly stool = new Group();
+  /** Between two friends nothing leans to one of them. */
+  private between = false;
   /** The stand of the gun in the middle of the table. */
   readonly stand = new Group();
   /** How many lamps burn before the one who looks, and before the other one. */
@@ -223,14 +230,20 @@ export class Room {
     stand.position.y = TOP;
 
     // The frame of the cloth, and what moves behind it.
-    root.add(stand, this.cloth, this.morning);
+    root.add(stand, this.behind);
+    const { behind } = this;
+    behind.name = 'behind';
+    behind.add(this.cloth, this.morning, this.stool);
+    this.stool.name = 'stool';
+    this.stool.visible = false;
+    this.stool.add(solid(new CylinderGeometry(0.2, 0.17, 0.05, 28), WOOD, [0, 0.44, -SEAT - 0.03]), solid(new CylinderGeometry(0.05, 0.12, 0.42, 16), WOOD, [0, 0.21, -SEAT - 0.03]));
     this.morning.position.z += 0.008;
     this.morning.material.transparent = true;
     this.morning.name = 'morning';
     this.morning.renderOrder = -1; // before the shadows on it
     this.morning.visible = false;
-    for (const x of [-3.8, 3.8]) root.add(solid(new CylinderGeometry(0.09, 0.11, 3.5, 16), WOOD, [x, 1.75, -2.95]), solid(new SphereGeometry(0.15, 18, 14), BRASS, [x, 3.5, -2.95]));
-    root.add(solid(new BoxGeometry(7.9, 0.2, 0.16), WOOD, [0, 3.22, -2.95]), solid(new BoxGeometry(7.9, 0.24, 0.3), WOOD, [0, 0.1, -2.95]));
+    for (const x of [-3.8, 3.8]) behind.add(solid(new CylinderGeometry(0.09, 0.11, 3.5, 16), WOOD, [x, 1.75, -2.95]), solid(new SphereGeometry(0.15, 18, 14), BRASS, [x, 3.5, -2.95]));
+    behind.add(solid(new BoxGeometry(7.9, 0.2, 0.16), WOOD, [0, 3.22, -2.95]), solid(new BoxGeometry(7.9, 0.24, 0.3), WOOD, [0, 0.1, -2.95]));
     for (const [draw, x, y, h, turned] of [[HILL, 0, 1.6, 1.9, 1], [PUPPET, -2.25, 1.42, 1.75, -1], [PUPPET, 2.25, 1.42, 1.75, 1]] as const) {
       const o = shadow(draw, h * 0.67, h);
       o.name = 'shadow';
@@ -238,7 +251,7 @@ export class Room {
       o.position.set(x, y, CLOTH.z + 0.03);
       o.scale.x = turned;
       this.shadows.push({ o, x, y });
-      root.add(o);
+      behind.add(o);
     }
 
     const shade = solid(lathe([[0, 0], [0.12, 0.01], [0.2, 0.07], [0.22, 0.12], [0.19, 0.12]], 32), new MeshStandardMaterial({ color: '#d9a441', roughness: 0.3, metalness: 0.8, side: DoubleSide }), [0, -1.32, 0]);
@@ -261,11 +274,17 @@ export class Room {
       lamp.add(chain);
     }
     this.announced.position.set(0, MASK.y, MASK.z);
-    root.add(this.announced);
+    behind.add(this.announced, this.back);
     this.back.position.set(0, 1.9, -2.1);
     this.seats[0].position.set(0.37, TOP + 0.36, 0.3);
     this.seats[1].position.set(-0.3, TOP + 0.36, -0.36);
-    root.add(lamp, spot.target, this.sky, this.back, this.flash, ...this.seats);
+    root.add(lamp, spot.target, this.sky, this.flash, ...this.seats);
+  }
+
+  /** Dalang sits there, before the cloth. */
+  seat(him: Who): void {
+    this.behind.rotation.y = ANGLE[him] - Math.PI;
+    this.stool.visible = this.between = him !== 1;
   }
 
   /** A live shell, out of a gun whose muzzle is at `muzzle`, into the one who looks (0) or the other one (1). */
@@ -336,7 +355,7 @@ export class Room {
     this.cloth.material.color = this.cloth.material.map ? new Color().setScalar(FULL.cloth * (0.15 + 0.85 * left)) : new Color('#a8481f');
     this.seats.forEach((s, i) => { s.intensity += ((this.dark[i] ? 0 : this.lit[i]! * 0.1 + 0.05) - s.intensity) * (1 - Math.exp(-dt * 6)); });
     const { position } = this.spot.target;
-    position.z += (MIDDLE + (his ? AWAY : 0) - (mine ? AWAY : 0) - position.z) * (1 - Math.exp(-dt * 2));
+    position.z += ((this.between ? 0 : MIDDLE) + (his ? AWAY : 0) - (mine ? AWAY : 0) - position.z) * (1 - Math.exp(-dt * 2));
 
     this.announce(dt, calm);
     this.duck = Math.max(0, this.duck - dt / 1.6);

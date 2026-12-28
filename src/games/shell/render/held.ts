@@ -3,7 +3,7 @@ import { clamp, ease, smooth } from '../../../core/render/ease.ts';
 import type { Side } from '../../../core/render/person/bones.ts';
 import { GUN, type Gun } from './gun.ts';
 import type { Plan } from './plan.ts';
-import { local, palmFor, turned, world, type Who } from './seats.ts';
+import { ANGLE, local, palmFor, turned, world, type Who } from './seats.ts';
 import { TOP, type Hand, type Sitter } from './sitter.ts';
 import { grasp } from './things.ts';
 
@@ -58,13 +58,13 @@ export class HeldGun {
 
   /** Against the shoulder, wherever that is now: it turns about its butt, and so never goes through whoever holds it. */
   private shouldered(w: Who, a: Sitter, aimed: boolean): Lie {
-    const base = w ? Math.PI : 0;
+    const base = ANGLE[w];
     const q = aimed ? turn(w ? 0.2 : 0.09, base + 0.07, 0) : turn(0.34, base + 0.16, -0.12);
     return { at: world(w, a.shoulder()).sub(GUN.butt.clone().applyQuaternion(q)), q };
   }
 
   /** `lie`: where it is to be in the hands, when it is not held against the shoulder. */
-  update(p: Plan, sitters: readonly [Sitter, Sitter], lie: Lie | null, dt: number): void {
+  update(p: Plan, sitters: (w: Who) => Sitter, lie: Lie | null, dt: number): void {
     const want = p.self !== null ? (p.self ? 0 : Math.PI) : p.up ? -Math.PI / 2 : Math.PI / 2;
     for (let left = dt; left > 1e-6; left -= STEP) {
       const h = Math.min(STEP, left);
@@ -77,7 +77,7 @@ export class HeldGun {
     const use: For = !p.held || p.held.how === 'aimed' || p.held.how === 'ready' ? 'shoulder' : p.held.how;
     if (p.held && (this.k === 0 || (this.by === p.held.by && this.use === use))) {
       this.use = use;
-      const to = lie ?? this.shouldered(p.held.by, sitters[p.held.by], p.held.how === 'aimed');
+      const to = lie ?? this.shouldered(p.held.by, sitters(p.held.by), p.held.how === 'aimed');
       const e = this.by === null || this.k === 0 ? 1 : ease(10, dt);
       this.by = p.held.by;
       this.lie.at.lerp(to.at, e);

@@ -3,7 +3,7 @@ import { clamp, mix, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import { cardFace } from '../items.ts';
 import type { Thing } from '../loose.ts';
-import type { Who } from '../seats.ts';
+import type { Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { InHand, v3, type DrawnMove } from './use.ts';
 
@@ -19,7 +19,7 @@ export class Turning extends InHand {
 
   constructor() { super('R', BIG); }
 
-  protected use(w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     // Once it is read the player holds it to be seen.
     const over = m.k < 1 ? clamp(m.along, 0, 1) : mix(clamp(m.along, 0, 1), m.told ? 1 : 0, smooth(this.over / 0.22));
     const turn = over * Math.PI;
@@ -30,14 +30,14 @@ export class Turning extends InHand {
   }
 
   /** Its back is on the back of the hand's side, its face towards the palm. */
-  protected hold(_w: Who, a: Sitter, o: Object3D): void {
+  protected hold(_w: Player, a: Sitter, o: Object3D): void {
     const p = a.palm('R');
     const [y, z] = [p.out.clone().negate(), p.fingers.clone().negate()];
     o.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(y.clone().cross(z), y, z));
     o.position.copy(p.at).addScaledVector(p.fingers, ON).addScaledVector(p.out, OUT);
   }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     if (!m.told) return;
     const face = thing.o.children[2] as Mesh;

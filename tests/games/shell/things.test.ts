@@ -9,7 +9,7 @@ import { LYING } from '../../../src/games/shell/render/items.ts';
 import { drape, lid } from '../../../src/games/shell/render/items12.ts';
 import { MAKE } from '../../../src/games/shell/render/made.ts';
 import { DOLL, LAMP, lampPlace, lie, waits } from '../../../src/games/shell/render/lying.ts';
-import { local, type Who } from '../../../src/games/shell/render/seats.ts';
+import { local, type Player } from '../../../src/games/shell/render/seats.ts';
 import { SEAT, TOP } from '../../../src/games/shell/render/sitter.ts';
 import { barrelEnd, blangkon, cup, grasp, lampBowl, shell } from '../../../src/games/shell/render/things.ts';
 import { charmTag } from '../../../src/games/shell/render/charms.ts';
@@ -121,7 +121,7 @@ describe('all things', () => {
   });
 
   /** How much of the table a thing of any kind takes at most in that place, x and z, with the way it may be turned. */
-  function taken(by: Who, n: number, of: number): Box3 {
+  function taken(by: Player, n: number, of: number): Box3 {
     const { at, size } = lie(by, n, of);
     const all = new Box3();
     for (const kind of ITEMS) for (const yaw of [-0.1, 0, 0.1]) {
@@ -164,7 +164,7 @@ describe('all things', () => {
     const lamps = others.filter(([name]) => name.startsWith('lamp'));
     expect(lamps).toHaveLength(9);
     for (const [name] of lamps) {
-      const [, w, n] = name.split(' ').map(Number) as [number, Who, number];
+      const [, w, n] = name.split(' ').map(Number) as [number, Player, number];
       const at = lampPlace(w, n);
       expect(Math.hypot(at.x, at.z) + LAMP, name).toBeLessThan(0.745);
       for (let k = 0; k < n; k++) expect(at.distanceTo(lampPlace(w, k)), `${name} and ${k}`).toBeGreaterThan(2 * LAMP);

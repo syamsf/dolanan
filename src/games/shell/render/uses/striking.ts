@@ -2,7 +2,7 @@ import { Group, Matrix4, Vector3, type Object3D } from 'three';
 import { clamp, smooth } from '../../../../core/render/ease.ts';
 import type { Air } from '../air.ts';
 import type { Thing } from '../loose.ts';
-import { local, putInHand, type Who } from '../seats.ts';
+import { local, putInHand, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { flame, glow, match, MATCH } from '../things.ts';
 import { InHand, rod, v3, type DrawnMove, type Drop } from './use.ts';
@@ -45,14 +45,14 @@ export class Striking extends InHand {
   protected use(): Hand { return { at: v3(-0.1, 0.988, -0.44), thumb: v3(-1, 0, 0.12).normalize(), fingers: v3(0, 0.05, -1).normalize(), grip: 0.22, rate: 20 }; }
 
   /** It lies on the palm, its strip up, its matches to the right. */
-  protected hold(_w: Who, a: Sitter, o: Object3D): void {
+  protected hold(_w: Player, a: Sitter, o: Object3D): void {
     const p = a.palm('L');
     const [x, y] = [p.up.negate(), p.out];
     o.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y)));
     o.position.copy(p.at).addScaledVector(p.fingers, 0.044).addScaledVector(p.out, 0.002);
   }
 
-  override goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
+  override goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
     super.goals(w, a, thing, m, dt);
     this.box = thing.o;
     if (m.part === 'flame') this.lit = (this.lit ?? 0) + dt;
@@ -64,7 +64,7 @@ export class Striking extends InHand {
   }
 
   /** Where its head is, and which way it points. */
-  private where(w: Who, m: DrawnMove, on: (at: Vector3) => Vector3): { tip: Vector3; way: Vector3 } {
+  private where(w: Player, m: DrawnMove, on: (at: Vector3) => Vector3): { tip: Vector3; way: Vector3 } {
     const x = this.lit === null ? clamp(m.along, -1.2, 1.2) : 0.7;
     const strike = on(v3(STRIP.x + x * 0.05, STRIP.y, STRIP.z)).add(v3(0, Math.max(0, Math.abs(x) - 0.6) * 0.06, 0));
     if (this.lit === null) return { tip: strike, way: TILT.strike };
@@ -75,7 +75,7 @@ export class Striking extends InHand {
     return { tip: strike.lerp(over, go).lerp(wick, low), way: TILT.strike.clone().lerp(TILT.over, go).lerp(TILT.low, low) };
   }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     this.match.visible = this.t >= TAKEN;
     putInHand(a, 'R', this.match, MATCH.r, MATCH.half - HELD);

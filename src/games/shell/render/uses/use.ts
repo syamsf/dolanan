@@ -6,7 +6,7 @@ import type { Air } from '../air.ts';
 import type { Gun } from '../gun.ts';
 import type { HeldGun, Lie } from '../held.ts';
 import type { Thing } from '../loose.ts';
-import { local, palmFor, turned, world, type Who } from '../seats.ts';
+import { local, palmFor, turned, world, type Player } from '../seats.ts';
 import type { Curl, Hand, Sitter } from '../sitter.ts';
 import { grasp, wrap } from '../things.ts';
 import type { Traps } from '../traps.ts';
@@ -23,10 +23,10 @@ export interface Use {
   /** What fell since it was looked at last. */
   readonly drops?: Drop[];
   reset(): void;
-  goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void;
-  follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void;
+  goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void;
+  follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void;
   /** Where the gun lies in the room while this is done to it. */
-  lie?(w: Who): Lie;
+  lie?(w: Player): Lie;
   /** How far the slide of the gun is back, 0..1. */
   back?(m: NonNullable<ShellView['move']>, shells: number): number;
   /** The hand lets go of it, `used` or put back. */
@@ -44,17 +44,17 @@ const AWAY = 0.4;
 export const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 
 /** A hand that holds something round and `r` thick, so that it runs through `at` and `up` is on the thumb's side; all as seen from the seat. */
-export function rod(w: Who, a: Sitter, S: Side, at: Vector3, up: Vector3, r: number, rate: number, fingers?: Vector3): Hand {
+export function rod(w: Player, a: Sitter, S: Side, at: Vector3, up: Vector3, r: number, rate: number, fingers?: Vector3): Hand {
   return { at: local(w, palmFor(a, S, world(w, at), r)), thumb: up.clone().normalize(), grip: grasp(r).grip, rate, ...(fingers ? { fingers: fingers.clone().normalize() } : {}) };
 }
 
 /** The same with the fingers closed all the way round it. */
-export function round(w: Who, a: Sitter, S: Side, at: Vector3, up: Vector3, r: number, rate: number, fingers: Vector3, elbow?: Vector3): Hand {
+export function round(w: Player, a: Sitter, S: Side, at: Vector3, up: Vector3, r: number, rate: number, fingers: Vector3, elbow?: Vector3): Hand {
   const f = wrap(r);
   return { at: inPalm(w, a, S, at, f), thumb: up.clone().normalize(), fingers: fingers.clone().normalize(), grip: 0.4, curl: f.curl, rate, ...(elbow ? { elbow } : {}) };
 }
 /** Where a palm has to be so that `at` is so far out of it and on along its fingers, as the hand is turned now; seen from the seat. */
-export function inPalm(w: Who, a: Sitter, S: Side, at: Vector3, { out, on }: { out: number; on: number }): Vector3 {
+export function inPalm(w: Player, a: Sitter, S: Side, at: Vector3, { out, on }: { out: number; on: number }): Vector3 {
   const p = a.palm(S);
   return local(w, world(w, at).addScaledVector(p.out, -out).addScaledVector(p.fingers, -on));
 }
@@ -105,11 +105,11 @@ export abstract class InHand implements Use {
   }
 
   /** What the hand does while the thing is used. */
-  protected abstract use(w: Who, a: Sitter, m: DrawnMove): Hand;
+  protected abstract use(w: Player, a: Sitter, m: DrawnMove): Hand;
   /** Puts it into the hand as that is now. */
-  protected abstract hold(w: Who, a: Sitter, o: Object3D, m: DrawnMove): void;
+  protected abstract hold(w: Player, a: Sitter, o: Object3D, m: DrawnMove): void;
   /** How the hand takes it from the table, `at` from the seat: from above. */
-  protected grab(_w: Who, _a: Sitter, at: Vector3): Hand {
+  protected grab(_w: Player, _a: Sitter, at: Vector3): Hand {
     const s = signOf(this.side);
     return { at: at.add(v3(0, 0.022, 0.012)), thumb: v3(-s, 0, -0.15).normalize(), fingers: v3(-s * 0.2, -0.25, -1).normalize(), grip: 0.3 };
   }
@@ -119,7 +119,7 @@ export abstract class InHand implements Use {
   /** How far it is up from the table, 0..1. */
   protected get up(): number { return smooth((this.t - REACH) / LIFT); }
 
-  goals(w: Who, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
+  goals(w: Player, a: Sitter, thing: Thing, m: DrawnMove, dt: number): void {
     this.lay ??= { at: thing.o.position.clone(), q: thing.o.quaternion.clone(), size: thing.o.scale.x };
     this.t += dt;
     this.step = dt;
@@ -133,7 +133,7 @@ export abstract class InHand implements Use {
     a.goal[this.side] = this.t < REACH ? { ...grab, rate: 16 } : between(grab, use, this.up);
   }
 
-  follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, _air: Air): void {
+  follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, _air: Air): void {
     if (this.t < REACH || !this.lay) return;
     const { o } = thing;
     o.scale.setScalar(this.size);
@@ -149,7 +149,7 @@ export abstract class InHand implements Use {
 /** How the gun lies while it is worked on, seen from the seat: turned to the left by `yaw`, and over to its left by `roll`, so that its right side is up. */
 interface Laid { at: Vector3; yaw: number; roll: number }
 const UP = new Vector3(0, 1, 0);
-export const laid = (w: Who, { at, yaw, roll }: Laid): Lie => ({
+export const laid = (w: Player, { at, yaw, roll }: Laid): Lie => ({
   at: world(w, at), q: new Quaternion().setFromAxisAngle(UP, (w ? Math.PI : 0) + yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), roll)),
 });
 
@@ -159,16 +159,16 @@ const NEARS = 0.4;
 export abstract class AtGun extends InHand {
   protected abstract readonly laid: Laid;
 
-  lie(w: Who): Lie { return laid(w, this.laid); }
+  lie(w: Player): Lie { return laid(w, this.laid); }
 
   /** What the hand does while the gun comes, and at the gun. */
-  protected abstract waits(w: Who, a: Sitter, m: DrawnMove): Hand;
-  protected abstract works(w: Who, a: Sitter, m: DrawnMove): Hand;
+  protected abstract waits(w: Player, a: Sitter, m: DrawnMove): Hand;
+  protected abstract works(w: Player, a: Sitter, m: DrawnMove): Hand;
 
   /** How far the tool is at the gun, 0..1. */
   protected near(m: DrawnMove): number { return m.k >= 1 ? 1 - this.away : smooth((m.hold.k - NEARS) / (1 - NEARS)); }
 
-  protected use(w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     a.still = true;
     a.lean = w ? -0.05 : -0.12;
     const k = this.near(m);
@@ -179,5 +179,5 @@ export abstract class AtGun extends InHand {
 }
 
 /** A place on the gun and a way, seen from the seat. */
-export const onGun = (w: Who, { gun: { root } }: DrawnMove, at: Vector3): Vector3 => local(w, at.applyQuaternion(root.quaternion).add(root.position));
-export const alongGun = (w: Who, { gun: { root } }: DrawnMove, way: Vector3): Vector3 => turned(w, way.applyQuaternion(root.quaternion)).normalize();
+export const onGun = (w: Player, { gun: { root } }: DrawnMove, at: Vector3): Vector3 => local(w, at.applyQuaternion(root.quaternion).add(root.position));
+export const alongGun = (w: Player, { gun: { root } }: DrawnMove, way: Vector3): Vector3 => turned(w, way.applyQuaternion(root.quaternion)).normalize();

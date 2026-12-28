@@ -1,3 +1,4 @@
+import type { View } from './follow.ts';
 import { guideView } from './guide/view.ts';
 import { SCREEN_DELAY, type ScreenDelayTest } from './screenDelay.ts';
 import type { OnlineState } from '../shared/protocol.ts';
@@ -588,6 +589,9 @@ export class Hud {
     this.root.classList.toggle('own-board', own !== null);
     this.scoreboard.replaceChildren(...(own ? [own.root] : [this.board, this.chanceBox, this.rally]));
   }
+
+  /** From where the picture is seen. */
+  from(view: View): void { this.own?.from?.(view); }
 
   /** The sport's own scoreboard draws itself from its scene view: true if there is one. */
   updateBoard(scene: unknown, names: ReadonlyMap<number, string>): boolean {

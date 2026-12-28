@@ -74,7 +74,7 @@ export function through(scene: ShellScene, eyes: Vector3): string[] {
   const boxes: { o: Mesh; box: Box3 }[] = [];
   scene.gun.root.traverse((o) => { if (o instanceof Mesh && o.visible) boxes.push({ o, box: new Box3().setFromBufferAttribute(o.geometry.getAttribute('position')) }); });
   const near = (at: Vector3, d = 0): boolean => boxes.some(({ o, box }) => box.distanceToPoint(o.worldToLocal(at.clone())) <= d);
-  return [...(near(eyes, 0.05) ? ['the eyes'] : []), ...scene.sitters.flatMap((s, w) => BODY.flatMap(([bone, middle, size]) => (w === 0 && bone === 'head' ? [] : BALL.flatMap((p) =>
+  return [...(near(eyes, 0.05) ? ['the eyes'] : []), ...(scene.loader === 1 ? scene.sitters : [...scene.sitters, scene.sitter(scene.loader)]).flatMap((s, w) => BODY.flatMap(([bone, middle, size]) => (w === 0 && bone === 'head' && scene.eyes ? [] : BALL.flatMap((p) =>
     (near(s.root.getObjectByName(bone)!.localToWorld(p.clone().multiply(size).add(middle))) ? [`${w} ${bone}`] : [])))))];
 }
 export const lens = (c: CameraPose): PerspectiveCamera => {
@@ -109,7 +109,7 @@ export function right(scene: ShellScene, v: ShellView, c: CameraPose, n: number,
   };
   const { hold, gun, loading } = scene;
   if (hold.by !== null && hold.k === 1) {
-    const s = scene.sitters[hold.by];
+    const s = scene.sitter(hold.by);
     if (v.move?.job === 'saw') {
       near('barrel', gap(s.palm('L').at, gun.root, ...slide(0), 0.029));
       if (gun.cut !== v.move.k) throw new Error(`the cut is ${gun.cut} deep, not ${v.move.k}: ${when}`);
@@ -126,6 +126,6 @@ export function right(scene: ShellScene, v: ShellView, c: CameraPose, n: number,
       near('slide', gap(s.palm('L').at, gun.root, ...slide(gun.back), 0.029));
     }
   }
-  if (loading.carried !== null) near('shell', gap(scene.sitters[loading.carried].palm('L').at, loading.ball, v3(0, -0.04, 0), v3(0, 0.04, 0), 0.02));
-  if (loading.cup.state === 'held') near('cup', gap(scene.sitters[1].palm('L').at, loading.cup.o, v3(0, 0.02, 0), v3(0, 0.12, 0), 0.055));
+  if (loading.carried !== null) near('shell', gap(scene.sitter(loading.carried).palm('L').at, loading.ball, v3(0, -0.04, 0), v3(0, 0.04, 0), 0.02));
+  if (loading.cup.state === 'held') near('cup', gap(scene.sitter(loading.him).palm('L').at, loading.cup.o, v3(0, 0.02, 0), v3(0, 0.12, 0), 0.055));
 }

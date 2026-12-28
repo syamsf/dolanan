@@ -5,7 +5,7 @@ import { DRINK } from '../../work.ts';
 import type { Air } from '../air.ts';
 import { cork, CORK } from '../items.ts';
 import type { Thing } from '../loose.ts';
-import { putInHand, turned, type Who } from '../seats.ts';
+import { putInHand, turned, type Player } from '../seats.ts';
 import type { Hand, Sitter } from '../sitter.ts';
 import { toMouth, upright } from './mouth.ts';
 import { InHand, rod, v3, type Drop, type DrawnMove } from './use.ts';
@@ -51,7 +51,7 @@ export class Shaking extends InHand {
 
   protected override get away(): number { return smooth((this.over - DRINK) / 0.35); }
 
-  protected use(w: Who, a: Sitter, m: DrawnMove): Hand {
+  protected use(w: Player, a: Sitter, m: DrawnMove): Hand {
     if (m.k < 1) {
       const y = clamp(m.along, -1.2, 1.2);
       return rod(w, a, 'R', v3(0.13, 1.06 + y * 0.055, -0.45), v3(-0.12, 1, y * 0.3), BOTTLE.r, 34, v3(-0.75, 0, -0.65));
@@ -62,10 +62,10 @@ export class Shaking extends InHand {
     return toMouth(w, a, BOTTLE, smooth(this.over / (DRINK * COMES)) * back, 0.25 + tip * 1.5, v3(0.13, 1.06, -0.45));
   }
 
-  protected override grab(w: Who, a: Sitter, at: ReturnType<typeof v3>): Hand { return upright(w, a, at.add(v3(0, AT, 0)), BOTTLE.r); }
-  protected hold(_w: Who, a: Sitter, o: Object3D): void { putInHand(a, 'R', o, BOTTLE.r, AT); }
+  protected override grab(w: Player, a: Sitter, at: ReturnType<typeof v3>): Hand { return upright(w, a, at.add(v3(0, AT, 0)), BOTTLE.r); }
+  protected hold(_w: Player, a: Sitter, o: Object3D): void { putInHand(a, 'R', o, BOTTLE.r, AT); }
 
-  override follow(w: Who, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
+  override follow(w: Player, a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     super.follow(w, a, thing, m, air);
     const { o } = thing;
     const top = o.localToWorld(v3(0, NECK, 0));
