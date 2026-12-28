@@ -234,6 +234,46 @@ describe('whoever is out', () => {
   });
 });
 
+describe('what is said is true of three, too', () => {
+  it('in the dark one more hit puts only that one out', () => {
+    const m = table(3, { seed: 3, round: 3, lamps: 1, load: [[L, L, B, B]] });
+    on(m);
+    const { up } = see(m);
+    const at = (up + 1) % 3;
+    does(m, up, `at:${at}`);
+    on(m, (v) => v.say.key === 'f_darkOne');
+    expect(see(m).say.parts).toEqual({ name: see(m).friends!.names[at] });
+    expect(WORDS.f_darkOne[0]).toBe('{name}\u2019s last lamp is out. One more hit, and {name} is out.');
+  });
+  it('both others are cuffed: both are meant', () => {
+    const m = table(3, { seed: 3, round: 2, lamps: 4, load: [[B, L, B, L, B]], things: [Array.from({ length: 3 }, () => ['cuffs', 'cuffs'] as ItemKind[])] });
+    on(m);
+    const { up } = see(m);
+    for (const s of [1, 2]) {
+      uses(m, up, 'cuffs');
+      if (see(m).asking) does(m, up, `at:${(up + s) % 3}`);
+      on(m);
+    }
+    const names = see(m).friends!.names;
+    does(m, up, `at:${(up + 1) % 3}`);
+    m.step(1 / 120);
+    const heard = on(m);
+    expect(see(m)).toMatchObject({ up, say: { key: 'f_skipAll', parts: { name: names[up] } } });
+    expect(fx(heard, 'skip').map((x) => x.slot).sort()).toEqual([1, 2].map((s) => (up + s) % 3).sort());
+  });
+  it('whoever is out reads it too when somebody does nothing', () => {
+    const m = table(3, { seed: 3, lamps: 1, load: [[L, B, B, B]] });
+    on(m);
+    const gone = (see(m).up + 1) % 3;
+    does(m, see(m).up, `at:${gone}`);
+    m.step(1 / 120);
+    on(m);
+    on(m, (v) => v.say.key === 'f_still', 60);
+    expect(phoneOf(m, gone).say!.key).toBe('f_still');
+    for (const k of ['f_still', 'f_darkOne', 'f_skipAll'] as const) expect(PHONE_KEYS).toContain(k);
+  });
+});
+
 describe('a round that decides between those who are level', () => {
   /** Rounds 1 to 3 won by these seats; then the next one begins. */
   const after = (n: 3 | 4, by: readonly number[]): ShellMatch => {

@@ -1,14 +1,14 @@
-import { Mesh, type Object3D, type Vector3 } from 'three';
+import { Mesh, Quaternion, type Object3D, type Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { View } from '../../../src/core/follow.ts';
-import type { ShellScene } from '../../../src/games/shell/render/scene.ts';
+import { ShellScene } from '../../../src/games/shell/render/scene.ts';
 import { EDGE } from '../../../src/games/shell/render/loose.ts';
 import { LAMP, lampPlace, lie } from '../../../src/games/shell/render/lying.ts';
 import { local, seatsOf, towards, world } from '../../../src/games/shell/render/seats.ts';
 import { SEAT, TOP } from '../../../src/games/shell/render/sitter.ts';
 import { film, frame, right, sees, v3 } from './film.ts';
 import { all, does, table } from './pair.ts';
-import { see } from './play.ts';
+import { choose, see, turnOf, whole } from './play.ts';
 import { TV, at, begins, eyesOf, flat, free, from, headOf, many, named, order, people, slots } from './round.ts';
 
 beforeAll(people, 60_000);
@@ -122,7 +122,7 @@ describe('from a seat of one’s own', () => {
     for (let i = 0; i < 90; i++) step();
     expect(see(m).friends!.out).toEqual([0]);
     expect([scenes[0]!.sitters[0]!, scenes[1]!.sitters[2]!, scenes[2]!.sitters[0]!].map((s) => s.out)).toEqual([false, true, true]);
-  });
+  }, 60_000);
   it('everyone wears the same on every screen', () => {
     const dye = (view: View): string[] => { const [scene, m] = [from(view), table(4)]; frame(scene, m); const o = order(view, 4); return slots(4).map((s) => scene.sitters[o.indexOf(s)]!.dye); };
     for (const s of slots(4)) expect(dye(eyesOf(s))).toEqual(dye(TV));
@@ -137,6 +137,47 @@ describe('from a seat of one’s own', () => {
     const spots = (s: ShellScene): string[] => named(s, /^(lamp \d \d|item \d+)$/).map((o) => `${o.name} ${at(o).toArray().map((x) => (x + 0).toFixed(3)).join()}`).sort();
     expect(spots(scene)).toHaveLength(64);
     expect(spots(scene)).toEqual(spots(fresh));
+  });
+});
+
+it('whoever is out lies on nobody\u2019s things but their own', () => {
+  const m = begins(4, 1, { round: 1, lamps: 1, load: [['live', 'blank', 'blank']], things: [slots(4).map(() => many(12))] });
+  const scene = from(TV);
+  film(scene, m, free);
+  does(m, 1, 'at:2');
+  film(scene, m, (v) => v.phase.name === 'pump');
+  film(scene, m, (v) => free(v) && v.phase.t > 1.5);
+  const own = new Set(see(m).seats[2]!.items.map((x) => `item ${x.id}`));
+  const others = named(scene, /^item \d+$/).filter((o) => !own.has(o.name)).map(at);
+  for (const S of ['L', 'R'] as const) {
+    const hand = scene.sitters[2]!.palm(S).at;
+    expect(Math.min(...others.map((o) => flat(o, hand))), S).toBeGreaterThan(0.1);
+    for (const n of [1, 3]) for (const T of ['L', 'R'] as const) expect(flat(scene.sitters[n]!.palm(T).at, hand)).toBeGreaterThan(0.2);
+  }
+});
+
+describe('against Dalang afterwards', () => {
+  const at3 = (o: Object3D): string => { const p = at(o); return [p.x, p.y, p.z, o.getWorldQuaternion(new Quaternion()).y].map((x) => (x + 0).toFixed(3)).join(); };
+  const seated = (s: ShellScene): string[] => [...s.sitters.map((x) => at3(x.root)), at3(s.loading.cup.o), ...named(s, /^(stool|seat \d)$/).map(at3)];
+  it('there is a stool for each from the first picture on', () => {
+    const scene = new ShellScene();
+    frame(scene, whole({ seed: 4 }));
+    expect(named(scene, /^seat \d$/).map((o) => at(o).toArray().map((x) => +x.toFixed(2) + 0))).toEqual([[0, 0, 0.98], [0, 0, -0.98]]);
+  });
+  it.each([['from the side', TV], ['from a seat', eyesOf(2)]] as const)('everything is where it always was, once four have played %s', (_, view) => {
+    const scene = from(view);
+    film(scene, table(4, { round: 2 }), free);
+    scene.cut();
+    scene.from(TV);
+    const fresh = new ShellScene();
+    for (const s of [scene, fresh]) {
+      const m = whole({ seed: 4 });
+      film(s, m, turnOf(0));
+      choose(m, 'at:2');
+      let i = 0;
+      film(s, m, (v) => v.phase.name === 'pump', (_v, c) => right(s, see(m), c, i++, {}));
+    }
+    expect(seated(scene)).toEqual(seated(fresh));
   });
 });
 

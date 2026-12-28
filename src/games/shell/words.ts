@@ -112,6 +112,8 @@ export const WORDS = {
   f_pump: ['{name} pumps the gun.', '{name} mengokang senapan.'],
   f_lamps: ['{name} has {n} left.', 'Lampu {name} tinggal {n}.'],
   f_dark: ['{name}’s last lamp is out. The next live shell ends it.', 'Lampu terakhir {name} padam. Peluru tajam berikutnya mengakhiri semuanya.'],
+  f_darkOne: ['{name}’s last lamp is out. One more hit, and {name} is out.', 'Lampu terakhir {name} padam. Kena sekali lagi, {name} keluar.'],
+  f_skipAll: ['The others are cuffed: {name} goes again.', 'Yang lain diborgol: {name} main lagi.'],
   f_use: ['{name} takes: {i}.', '{name} mengambil: {i}.'],
   f_look: ['{name} looks at the shell. Nobody else knows.', '{name} melihat pelurunya. Yang lain tidak tahu.'],
   f_card: ['{name} reads the card. Nobody else knows.', '{name} membaca kartunya. Yang lain tidak tahu.'],
@@ -521,5 +523,5 @@ export const PHONE_KEYS: readonly Key[] = [
   'putBack', 'use', 'cancel', 'atHim', 'atMe', 'hold', 'goOn', 'dalang', 'you', 'touchOnly',
   'inGo',
   // What happens at the table, for whoever is out.
-  'f_begins', 'f_extra', 'f_out', 'f_aim', 'f_aimSelf', 'nothing', 'f_goesOn', 'f_lamps', 'f_dark', 'f_pump', 'f_skip', 'f_cuffed', 'f_use', 'f_steals', 'f_rings', 'f_look', 'f_card', 'f_lit', 'f_healed', 'f_poison', 'litNone', 'sawn', 'turned', 'wasted', 'loaded', 'shake',
+  'f_begins', 'f_extra', 'f_out', 'f_aim', 'f_aimSelf', 'nothing', 'f_goesOn', 'f_lamps', 'f_dark', 'f_darkOne', 'f_pump', 'f_skip', 'f_skipAll', 'f_still', 'f_cuffed', 'f_use', 'f_steals', 'f_rings', 'f_look', 'f_card', 'f_lit', 'f_healed', 'f_poison', 'litNone', 'sawn', 'turned', 'wasted', 'loaded', 'shake',
 ];

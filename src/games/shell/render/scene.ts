@@ -201,6 +201,8 @@ export class ShellScene implements OwnScene {
     hat.position.y = 0.175;
     him.wear(hat);
     him.wear(this.face);
+    this.loading.seat(this.seats);
+    this.room.seat(this.seats);
     this.samples.visible = false;
     this.samples.add(lampBowl().o, ...Object.values(MAKE).map((make) => make()), ...(['live', 'blank', 'dark', 'gold', 'salt', 'honey', 'echo'] as const).map((kind) => shell(kind)), ring(), glow('#a45bff', 0.5, 0), lid(), ...[...this.uses.values()].flatMap((u) => u.props ?? []), ...[...CHARMS, ...BLACK].map(charmTag), ...MASKS.map(mask), this.stall.samples);
     this.table.add(this.traps.root);
@@ -232,7 +234,10 @@ export class ShellScene implements OwnScene {
     this.sits(this.dalang, seats.dalang);
     this.me.own = eyes;
     for (const s of [this.me, ...this.friends, this.dalang]) s.reset();
-    if (n > 1) this.sitters.forEach((s, i) => this.sits(s, seats.players[i]!));
+    this.sitters.forEach((s, i) => {
+      s.close = n > 2;
+      this.sits(s, seats.players[i]!);
+    });
     this.loading.seat(seats);
     this.room.seat(seats);
     this.loose.edge = EDGE * seats.table;

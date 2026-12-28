@@ -130,6 +130,8 @@ export class Sitter {
   look: Vector3 | null = null;
   /** Lying over the table. */
   out = false;
+  /** Others sit close by: lying over the table they keep their hands to themselves. */
+  close = false;
   /** Drums on the table with the right hand. */
   drum = false;
   /** Leans over the table, rad. */
@@ -337,7 +339,7 @@ export class Sitter {
     const s = signOf(S);
     if (hurt > THROWN && this.cuffed) return { at: v3(s * 0.09, 1.2, -0.36), thumb: v3(0, 1, 0.2), grip: 0.2, rate: 22 };
     if (hurt > THROWN) return { at: v3(s * 0.46, 1.32, -0.28), thumb: v3(-s * 0.3, 1, 0.2), grip: 0, rate: 22 };
-    if (this.out) return { ...rest(S), at: v3(s * 0.36, TOP + 0.014, -0.5) };
+    if (this.out) return { ...rest(S), at: v3(s * (this.close ? 0.24 : 0.36), TOP + 0.014, -0.5) };
     if (this.rub > 0) {
       const wild = reducedMotion() ? 0 : 0.008;
       return { at: v3(s * (0.062 + wild * Math.sin(t * 19)), 1.262 + wild * Math.cos(t * 19 + s), -0.3), thumb: v3(-s * 0.35, 0.9, 0.25), fingers: v3(-s * 0.75, 0.55, 0.2), grip: 0.5, rate: 14 };

@@ -1169,6 +1169,7 @@ export class ShellMatch implements GameMatch {
   private lampsLeft(slot: number): Say {
     const { lamps, dark } = this.seat(slot);
     if (this.out.includes(slot) && !this.ended) return this.tell('f_out', { name: this.name(slot) });
+    if (dark && this.several) return this.tell('f_darkOne', { name: this.name(slot) });
     return dark ? this.of(slot, this.either(slot, 'darkHim', 'darkYou')) : this.of(slot, this.either(slot, 'lampsHim', 'lampsYou'), { n: lamps });
   }
 
@@ -1508,6 +1509,7 @@ export class ShellMatch implements GameMatch {
     const next = nextUp(this.table, by);
     if (next === by) this.newTurn(by, this.either(by, 'youSkip', 'heSkips'), foe);
     else this.newTurn(next, this.either(next, 'hisTurn', 'yourTurn'));
+    if (next === by && cuffed.length > 1) this.say = this.tell('f_skipAll', { name: this.name(by) });
     for (const s of cuffed) if (s.tied === 'freed') this.fx('skip', { slot: s.slot });
   }
 

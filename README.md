@@ -340,7 +340,7 @@ With **two**:
 
 With **three or four**:
 
-- **Three rounds, and the most rounds won wins.** If two or three of you are level, they play one more, and the others watch.
+- **Three rounds, and the most rounds won wins.** If three of you have won one each, those three play one more, and a fourth watches.
 - **A larger table.** From left to right you sit in the order in which you joined, with Dalang in the middle. The turns go round the same way; the arrow at the top shows it.
 - **Whom?** Your phone has a trigger for each of the others, and one for yourself. Handcuffs ask whom they are for, and the sticky glove takes from anyone.
 - **The bell,** from round three on, turns the order of turns round. Swing the phone to the left and right, twice.
