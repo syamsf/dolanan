@@ -1,4 +1,11 @@
 import { writeFileSync } from 'node:fs';
+import { ActRecorder } from '../../src/core/actRecorder.ts';
+import type { GameEvent } from '../../src/core/game.ts';
+import type { ShellMatch } from '../../src/games/shell/match.ts';
+import type { ActRow } from '../../src/shared/matchData.ts';
+import { facts, kept } from '../games/shell/keep.ts';
+import { all as all3, table } from '../games/shell/pair.ts';
+import { night, player, see, whole } from '../games/shell/play.ts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type pg from 'pg';
 import { dbConfig, parseEnv, pgStore, type Store } from '../../server/db.ts';
@@ -472,6 +479,75 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect(text).toContain(`${(beaten.reduce((a, b) => a + b, 0) / 3).toFixed(1)} of 6, the most ${Math.max(...beaten)}`);
     const stopped = beaten.filter((b) => b < 6);
     for (const b of new Set(stopped)) expect(shares(text, `  stopped by ${RIVALS[b]!.name}`)).toEqual([[stopped.filter((x) => x === b).length, 3]]);
+  }, 60_000);
+
+  it('reports on Last Shell: against Dalang, with friends, the Challenge, and Dalang himself', async () => {
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }], ['bbbb2222', { name: 'Kim' }]]);
+    let k = 0;
+    const phones = [{ slot: 0, kind: 'phone' as const, phoneId: 'aaaa1111', name: 'Sam', aim: null }, { slot: 1, kind: 'phone' as const, phoneId: 'bbbb2222', name: 'Kim', aim: null }, { slot: 2, kind: 'keyboard' as const, phoneId: null, name: 'Keys', aim: null }];
+    const store_ = async (m: ShellMatch, over: Parameters<typeof facts>[0], step: (h: readonly GameEvent[]) => void, most = 3600) => {
+      k++;
+      const rec = new ActRecorder(facts(over));
+      const { sent } = kept(m, rec, step, 60, most);
+      const acts = sent.flatMap((r) => ('acts' in r ? r.acts : []));
+      for (const record of sent) await store.saveMatch({ id: id(k), age: 60, head: rec.head(), record }, seen, 'v1');
+      await store.saveMatch({ id: id(k), age: 60, head: rec.head() }, seen, 'v1');
+      return { acts, head: rec.head(), view: see(m) };
+    };
+    const solo = { players: [phones[0]!, { slot: 2, kind: 'ai' as const, phoneId: null, name: 'AI', aim: null }] };
+    const alone: Awaited<ReturnType<typeof store_>>[] = [];
+    for (const seed of [1, 2, 3]) { const m = whole({ seed }); alone.push(await store_(m, solo, player(m, 1, 60))); }
+    const gone = whole({ seed: 4 });
+    const play = player(gone, 1, 60);
+    let t = 0;
+    await store_(gone, solo, (h) => { if ((t += 1 / 60) > 30) gone.setController(0, 'ai'); else play(h); });
+    const three = table(3, { seed: 5 });
+    const friends = await store_(three, { mode: 'friends', players: phones }, all3(three, 5, 60), 7200);
+    const runs: Awaited<ReturnType<typeof store_>>[] = [];
+    for (const seed of [4, 6]) { const m = night({ seed }); runs.push(await store_(m, { ...solo, mode: 'solo-challenge' }, player(m, 1, 60), 2400)); }
+    const text = await report(pool);
+    if (process.env.SHOW_REPORT) writeFileSync(`${process.env.SHOW_REPORT}.shell`, text);
+    expect(text.match(/^=== .*$/gm)!.sort()).toEqual([
+      '=== Dalang ===',
+      '=== Keyboard \u00b7 Last Shell with friends ===',
+      '=== Kim \u00b7 unknown phone \u00b7 ID bbbb2222 \u00b7 Last Shell with friends ===',
+      '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Last Shell against Normal AI ===',
+      '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Last Shell against Normal AI, the Challenge ===',
+      '=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Last Shell with friends ===',
+    ]);
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
+    const part = (title: string): string => text.slice(text.indexOf(title)).split('\n=== ')[0]!;
+
+    const mine = part('Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 Last Shell against Normal AI ===');
+    const won = alone.filter((g) => g.head.winner === 0).length;
+    expect(mine).toMatch(new RegExp(`games won +\\d+% \\(${won} of 3.*, 1 left out: the computer played part`));
+    const own = (await all('SELECT s.* FROM shells s JOIN matches m ON m.id = match_id WHERE m.mode = \'solo\' AND slot = 0 AND NOT by_ai')) as unknown as ActRow[];
+    const shots = own.filter((a) => a.what === 'shot');
+    const [self, other] = [shots.filter((a) => a.target === 0), shots.filter((a) => a.target !== 0)];
+    expect(shares(mine, 'Shots at themselves')).toEqual([[self.length, shots.length]]);
+    expect(shares(mine, '  that were blank')).toEqual([[self.filter((a) => !a.live).length, self.length]]);
+    expect(shares(mine, 'Shots at others that hit')).toEqual([[other.filter((a) => a.live).length, other.length]]);
+    expect(shares(mine, 'Had seen the shell')).toEqual([[shots.filter((a) => a.seen).length, shots.length]]);
+    expect(mine).toContain(`${Math.round(shots.reduce((x, a) => x + a.good_pct!, 0) / shots.length)}% to go well`);
+    expect(mine).toMatch(new RegExp(`Lamps lost by own hand +${own.filter((a) => a.target === null || a.target === 0).reduce((x, a) => x + a.lost, 0)}\\b`));
+    const saws = own.filter((a) => a.what === 'saw').length;
+    if (saws) expect(mine).toMatch(new RegExp(`  Saw +${saws}\\b`));
+    const struck = own.filter((a) => a.what === 'matches');
+    const none = struck.filter((a) => a.lit === 0).length;
+    if (struck.length) expect(mine).toMatch(new RegExp(`  Matches +${struck.length}\\b.*${none ? `lit nothing ${none} times?` : ''}`));
+    if (struck.length && none === 0) expect(mine).not.toMatch(/ {2}Matches.*lit nothing/);
+
+    const kim = part('ID bbbb2222');
+    const { wins } = friends.view.friends!;
+    expect(shares(kim, 'Rounds won')).toEqual([[wins[1], wins.reduce((a, b) => a + b)]]);
+    const challenge = part('Normal AI, the Challenge');
+    const nights = runs.map((r) => r.head.runs![0]!.nights!);
+    expect(challenge).toContain(`${((nights[0]! + nights[1]!) / 2).toFixed(1)} a run, the most ${Math.max(...nights)}`);
+    expect(shares(challenge, 'Went home with points')).toEqual([[runs.filter((r) => r.head.runs![0]!.kept).length, 2]]);
+    const dalang = part('Dalang ===');
+    expect(shares(dalang, 'Won')).toEqual([[3 - won, 3]]);
+    expect(dalang).toContain('about 30, 50 and 65 in 100 on Easy, Normal and Hard');
   }, 60_000);
 
   it('takes arrows from before the hedge and the balloons along, and still reports on them', async () => {

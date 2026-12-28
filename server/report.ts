@@ -1,7 +1,8 @@
-import { SPECIAL } from '../src/shared/matchData.ts';
+import { CHALLENGE, SPECIAL } from '../src/shared/matchData.ts';
 import type { Queryable } from './db.ts';
 import { archeryComputer, archeryPart } from './report-archery.ts';
 import { bowlingComputer, bowlingPart } from './report-bowling.ts';
+import { shellComputer, shellPart } from './report-shell.ts';
 import { swordComputer, swordPart } from './report-sword.ts';
 import { ENOUGH, n, share, title, type Rec } from './share.ts';
 
@@ -22,6 +23,9 @@ const FACED: Record<string, string> = { serveShort: 'short serve', serveLong: 'l
 const ENDS: Record<string, string> = {
   ...OUTCOME, ...FACED, offBalance: 'off balance', partner: 'by the partner', standin: 'AI was standing in', rival: 'rival\u2019s mistake', unreachable: 'nobody could reach it',
 };
+
+/** The other ways to play Last Shell. */
+const SHELL: Record<string, string> = { [`solo${SPECIAL}`]: 'the last round only', [`solo${CHALLENGE}`]: 'the Challenge', [`friends${SPECIAL}`]: 'with the stall' };
 
 /** Everything stored about how people play, as text: one part for each player, game and AI level. */
 export async function report(db: Queryable): Promise<string> {
@@ -45,11 +49,11 @@ export async function report(db: Queryable): Promise<string> {
       : g.who === 'keyboard' ? 'Keyboard' : 'Removed phones';
     const [ai, online] = String(g.level).split(' ');
     const against = `against ${ai === 'people' ? 'people' : `${title(ai)} AI${online ? ', online' : ''}`}`;
-    const mode = String(g.mode).replace(SPECIAL, '');
+    const mode = String(g.mode).replace(SPECIAL, '').replace(CHALLENGE, '');
     const way = mode === 'friends' ? 'with friends' : mode === 'solo' || g.game === 'sword' ? against : `${mode === 'solo2v2' ? 'solo 2v2' : mode} ${against}`;
-    const how = mode === g.mode ? way : `${way}, ${g.game === 'bowling' ? 'with obstacles' : g.game === 'sword' ? 'the challenge' : 'the special way'}`;
-    out.push('', `=== ${who} \u00b7 ${title(g.game)} ${how} ===`);
-    const own = g.game === 'bowling' ? bowlingPart : g.game === 'archery' ? archeryPart : g.game === 'sword' ? swordPart : null;
+    const how = mode === g.mode ? way : `${way}, ${g.game === 'bowling' ? 'with obstacles' : g.game === 'sword' ? 'the challenge' : g.game === 'shell' ? SHELL[String(g.mode)] ?? 'the special way' : 'the special way'}`;
+    out.push('', `=== ${who} \u00b7 ${g.game === 'shell' ? 'Last Shell' : title(g.game)} ${how} ===`);
+    const own = g.game === 'bowling' ? bowlingPart : g.game === 'archery' ? archeryPart : g.game === 'sword' ? swordPart : g.game === 'shell' ? shellPart : null;
     if (own) {
       await own({ all, head, line }, key);
       continue;
@@ -192,6 +196,6 @@ export async function report(db: Queryable): Promise<string> {
     line('Returns that were smashes', share(r.smashes, r.hit));
     if (r.game === 'badminton') line('Drops that fooled it', share(r.fooled, r.drops));
   }
-  for (const computer of [bowlingComputer, archeryComputer, swordComputer]) await computer({ all, head, line }, (text) => { out.push('', `=== ${text} ===`); });
+  for (const computer of [bowlingComputer, archeryComputer, swordComputer, shellComputer]) await computer({ all, head, line }, (text) => { out.push('', `=== ${text} ===`); });
   return out.join('\n').trimStart();
 }

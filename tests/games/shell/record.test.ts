@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ActRecorder } from '../../../src/core/actRecorder.ts';
 import type { ActFacts, GameEvent } from '../../../src/core/game.ts';
-import type { RecordedMatch } from '../../../src/core/tally.ts';
-import { shellRules } from '../../../src/games/shell/index.ts';
 import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
 import type { ItemKind, Look } from '../../../src/games/shell/rules.ts';
 import { LIMITS, parseSaveMatch, type ActRow, type MatchRecord } from '../../../src/shared/matchData.ts';
+import { facts, kept } from './keep.ts';
 import { all, does, table, two } from './pair.ts';
 import { choose, night, player, see, turnOf, until, whole } from './play.ts';
 
@@ -15,28 +14,6 @@ const [L, B]: Look[] = ['live', 'blank'];
 const acts = (events: readonly GameEvent[]): ActFacts[] => events.flatMap((e) => (e.type === 'act' ? [e.act] : []));
 const free = (v: ShellView): boolean => v.phase.name === 'turn' && !v.move && !v.taking && !v.asking;
 const moves = (m: ShellMatch) => (): void => { const { move } = see(m); if (move) m.input(move.by, { kind: 'reach', along: byItself(move.part, move.age) }); };
-const facts = (over: Partial<RecordedMatch> = {}): RecordedMatch => ({
-  game: 'shell', mode: 'solo', length: 1, difficulty: 'normal', seed: 1, rules: shellRules.tuning!('normal'), screenDelayMs: 0, each: true,
-  players: [{ slot: 0, kind: 'phone', phoneId: 'a', name: 'Ann', aim: null }, { slot: 2, kind: 'ai', phoneId: null, name: 'AI', aim: null }], ...over,
-});
-/** Plays it to its end, and keeps the record as the page does. */
-function kept(m: ShellMatch, rec: ActRecorder, step: (heard: readonly GameEvent[]) => void, fps = 60, most = 3600): { sent: MatchRecord[]; seen: ShellView[]; events: GameEvent[] } {
-  const [sent, seen, events]: [MatchRecord[], ShellView[], GameEvent[]] = [[], [], []];
-  let heard: GameEvent[] = [];
-  for (let i = 0; i < most * fps && events.at(-1)?.type !== 'match'; i++) {
-    step(heard);
-    heard = m.step(1 / fps);
-    events.push(...heard);
-    if (i % 6 === 0 || heard.length > 0) rec.frame(m.view, 1 / fps, 16, () => true);
-    for (const e of heard) {
-      if (e.type === 'act') rec.acted(e.act);
-      if (e.type === 'run') rec.ran(e.run);
-      if (e.type === 'round' || e.type === 'match') { sent.push(...rec.take()); seen.push(see(m)); }
-    }
-  }
-  rec.frame(m.view, 1 / fps, 16, () => true);
-  return { sent, seen, events };
-}
 const rowsOf = (sent: readonly MatchRecord[]): ActRow[] => sent.flatMap((r) => ('acts' in r ? r.acts : []));
 
 describe('what is told for the record', () => {
