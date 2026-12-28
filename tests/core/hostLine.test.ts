@@ -139,7 +139,16 @@ describe('a silence', () => {
     const q = new Quiet(0);
     for (let t = 0; t <= 2000; t += 250) expect(q.over(t)).toBe(false);
     expect(q.over(9000), 'nobody looked: what has come is not read yet').toBe(false);
+    q.heard(9100);
     for (let t = 9250; t <= 9000 + LINE.quietMs; t += 250) expect(q.over(t)).toBe(false);
-    expect(q.over(9250 + LINE.quietMs)).toBe(true);
+  });
+  it('is one soon after that when there was nothing to read', () => {
+    const q = new Quiet(0);
+    expect(q.over(9000)).toBe(false);
+    expect(q.over(9500)).toBe(false);
+    expect(q.over(10_250)).toBe(true);
+    const slow = new Quiet(0); // a page that is always slow finds it as well
+    expect([3000, 6000, 9000, 12_000].map((t) => slow.over(t))).toEqual([false, false, false, false]);
+    expect(slow.over(13_500)).toBe(true);
   });
 });

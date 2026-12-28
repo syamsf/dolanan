@@ -4,8 +4,8 @@ import { pack } from './online/wire.ts';
 /** ms. On the public site something is heard every 2 s: after `quietMs` without it the line is dead. A room is kept a little shorter than `giveUpMs` (server/relay.ts). */
 export const LINE = { quietMs: 5000, againMs: 1000, giveUpMs: 75_000 } as const;
 
-/** Looked at less often than this, it was the page that stood still: what has come meanwhile may not have been read yet. */
-const ASLEEP_MS = 2500;
+/** Looked at less often than this, it was the page that stood still: what has come meanwhile gets a moment to be read. */
+const ASLEEP = { ms: 2500, spare: 1000 } as const;
 
 /** Finds a line that has died without a word, as when Wi-Fi goes: a browser does not say so for minutes. To be asked about once a second or more. */
 export class Quiet {
@@ -13,7 +13,7 @@ export class Quiet {
   constructor(private last: number) { this.looked = last; }
   heard(now: number): void { this.last = now; }
   over(now: number): boolean {
-    if (now - this.looked > ASLEEP_MS) this.last = now;
+    if (now - this.looked > ASLEEP.ms) this.last = Math.max(this.last, now - LINE.quietMs + ASLEEP.spare);
     this.looked = now;
     return now - this.last > LINE.quietMs;
   }
