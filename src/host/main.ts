@@ -26,6 +26,7 @@ import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import type { LineEnd } from '../core/hostLine.ts';
 import { HostNet, KEYBOARD_PREFIX, tabSecret } from '../core/net.ts';
 import type { About } from '../core/online/messages.ts';
+import { OnTheWay } from '../core/onTheWay.ts';
 import { lineReach, near, type Reach } from '../core/reach.ts';
 import { SwingSense } from '../core/steer.ts';
 import { GamePicker } from '../core/picker.ts';
@@ -74,6 +75,9 @@ let lost = false;
 /** When it was back, and the phones that were still there: each is told of once more. */
 let backAt = -Infinity;
 const stillHere = new Set<string>();
+/** For trying it out, on the public site: the numbers of this match, and whether it stands still for swings always or never, whoever is on the other side. */
+let onTheWay = new OnTheWay();
+const STILL = params.get('still');
 
 let screen: ScreenName = 'title';
 /** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
@@ -320,6 +324,7 @@ function startMatch(): void {
   senses.clear();
   for (const id of swords) atTable.forget(id);
   record = site ? null : startRecord(cfg);
+  onTheWay = new OnTheWay();
   play(new MatchSession(game, { ...cfg, ...(record?.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   beginMatch();
 }
@@ -355,7 +360,7 @@ let ending: GameView['ending'];
 
 /** On the results: say so when the match could not be stored. */
 function showSaved(): void {
-  if (screen === 'results') resultsUi?.note([bestText, record?.saver.failed ? words.say('notSaved') : ''].filter((t) => t !== '').join('\n'));
+  if (screen === 'results') resultsUi?.note([bestText, record?.saver.failed ? words.say('notSaved') : '', site ? onTheWay.text() : ''].filter((t) => t !== '').join('\n'));
 }
 
 function beginMatch(): void {
@@ -380,6 +385,7 @@ function showResults(): void {
   show(resultsUi.root);
   bestText = playsAlone() ? keepBest(session.view.progress) : '';
   showSaved();
+  if (site) console.log(onTheWay.text());
   const { id } = game;
   if (game.sword) for (const id of phonesPlaying()) hasFought(() => localStorage, id);
   [...throws.take(), ...arrows.take(), ...blades.take()].forEach(({ phoneId, data }, i) => {
@@ -666,6 +672,7 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   if (msg.type === 'pong') {
     const before = latencyColor(clocks.rtt(clientId));
     clocks.pong(clientId, msg.h0, msg.p, now);
+    if (screen === 'match' && isNear(clientId)) onTheWay.trip(now - msg.h0);
     if (screen === 'lobby' && latencyColor(clocks.rtt(clientId)) !== before) changed();
     return;
   }
@@ -713,9 +720,19 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   if (msg.type === 'throwTrace') throws.trace(clientId, msg);
   else if (msg.type === 'throw' && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) throws.thrown(clientId, msg, aboutTurn());
   const ageSec = 't' in msg && msg.t !== undefined ? clocks.ageSec(clientId, msg.t, now) : (clocks.rtt(clientId) ?? 0) / 2000;
-  if (msg.type === 'swing') clocks.swung(clientId, ageSec);
+  if (msg.type === 'swing') {
+    clocks.swung(clientId, ageSec);
+    const p = findPlayer(clientId);
+    if (p && screen === 'match' && isNear(clientId)) onTheWay.swing(ageSec, reachHere(p).transit);
+  }
   const input = phoneInput(msg, ageSec, now, aims.get(game.id, clientId), senseOf(clientId));
   if (input) matchInput(clientId, input);
+}
+
+/** It plays, at this screen. */
+function isNear(clientId: string): boolean {
+  const p = findPlayer(clientId);
+  return p !== undefined && p.slot >= 0 && p.screen === undefined;
 }
 
 function senseOf(clientId: string): SwingSense {
@@ -949,7 +966,8 @@ function reachHere(p: LobbyPlayer): Reach {
   const slow = game.sword ? 0 : clocks.slow(p.clientId);
   if (!site || untimed() || isKeyboard(p.clientId)) return near(delay, slow);
   const people = [0, 1, 2, 3].filter((s) => session.inMatch(s) && session.isHuman(s)); // now: the computer may have taken over from someone
-  return lineReach(delay, clocks.rtt(p.clientId), slow, personAcross(p.slot, people));
+  const stands = STILL === 'on' || (STILL !== 'off' && personAcross(p.slot, people));
+  return lineReach(delay, clocks.rtt(p.clientId), slow, stands);
 }
 
 /** Players at another screen see the match later than those here, and are judged by what they saw. */
