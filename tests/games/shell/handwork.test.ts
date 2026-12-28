@@ -1,6 +1,7 @@
 import { Mesh, Quaternion, Vector3, type BufferAttribute, type Object3D } from 'three';
 import { beforeAll, describe, expect, it, vi, afterEach } from 'vitest';
 import type { GameEvent } from '../../../src/core/game.ts';
+import { GUN } from '../../../src/games/shell/render/gun.ts';
 import { waits } from '../../../src/games/shell/render/lying.ts';
 import { world } from '../../../src/games/shell/render/seats.ts';
 import { ShellScene } from '../../../src/games/shell/render/scene.ts';
@@ -206,8 +207,8 @@ describe('what waits does its work', () => {
   const B: ShellKind = 'blank';
   const L: ShellKind = 'live';
   /** The player at the table with things of their own, and what waits before each. */
-  function table(things: ItemKind[], seats: Partial<Seat>[], load: ShellKind[] = [L, B, L, B]): { scene: ShellScene; go(sec: number, each?: () => void): GameEvent[]; m: ReturnType<typeof night>; until(of: () => boolean): void } {
-    const [scene, m] = [new ShellScene(), night({ lamps: 4, load: [load], things: [[things, []]], seats })];
+  function table(things: ItemKind[], seats: Partial<Seat>[], load: ShellKind[] = [L, B, L, B], his: ItemKind[] = []): { scene: ShellScene; go(sec: number, each?: () => void): GameEvent[]; m: ReturnType<typeof night>; until(of: () => boolean): void } {
+    const [scene, m] = [new ShellScene(), night({ lamps: 4, load: [load], things: [[things, his]], seats })];
     const go = (sec: number, each: () => void = () => {}): GameEvent[] => {
       const heard: GameEvent[] = [];
       for (let i = 0; i < sec * 60; i++) { frame(scene, m, 60, heard); each(); }
@@ -241,19 +242,25 @@ describe('what waits does its work', () => {
     if (!calm) expect(Math.abs(first - 0.63)).toBeLessThan(0.05);
   });
 
-  it('a firecracker flies at what was picked up, and both are gone', () => {
-    const { scene, m, go, until } = table(['saw', 'coin'], [{}, { trap: 'cracker' }]);
+  it.each(['saw', 'dice', 'oil', 'doll', 'spare', 'driver', 'glove', 'mirror'] as const)('a firecracker flies at what was picked up, and both are gone: %s', (kind) => {
+    const { scene, m, go, until } = table([kind, 'coin'], [{}, { trap: 'cracker' }], undefined, ['tea']);
     const { id } = see(m).seats[0]!.items[0]!;
     choose(m, `item:${id}`);
     choose(m, 'use');
+    if (see(m).asking) choose(m, 'live');
+    if (see(m).taking) choose(m, `take:${see(m).seats[1]!.items[0]!.id}`);
     until(() => see(m).seats[0]!.items.length === 1);
     const saw = (): Object3D | undefined => scene.root.getObjectByName(`item ${id}`);
     const cracker = (): Object3D | undefined => all(scene.root, /^sprung cracker/)[0];
-    let near = 9;
+    let [near, hand] = [9, 0];
     let [there, sparks] = [0, 0];
-    go(0.5, () => {
-      if (saw() && cracker()) { there++; near = Math.min(near, place(saw()!).distanceTo(place(cracker()!))); }
+    go(0.55, () => {
+      if (!saw()?.visible || !cracker()) return;
+      there++;
+      near = Math.min(near, place(saw()!).distanceTo(place(cracker()!)));
+      hand = Math.max(hand, Math.min(...(['R', 'L'] as const).map((S) => scene.sitters[0].palm(S).at.distanceTo(place(saw()!)))));
     });
+    expect(hand, 'it is still in the hand').toBeLessThan(0.2);
     expect(there).toBeGreaterThan(20);
     expect(near).toBeLessThan(0.06);
     go(0.2, () => { sparks = Math.max(sparks, scene.air.count); });
@@ -293,6 +300,40 @@ describe('what waits does its work', () => {
     let bad = 0;
     go(12, () => { if (scene.sitters[1].rub > 0 && scene.hold.by === 1) bad++; });
     expect(bad).toBe(0);
+  });
+
+  it('what he laid a trap with burns in his hand, and only then one sees what it was', () => {
+    const f = begin('mirror', 1, { extra: ['coin'], seats: [{}, { trap: 'cracker' }] });
+    use(f);
+    let [near, seen] = [9, 0];
+    f.go(2, undefined, () => {
+      const [cracker] = all(f.scene.root, /^sprung cracker/);
+      const mine = f.thing();
+      if (!cracker || !mine) return;
+      seen++;
+      near = Math.min(near, place(mine).distanceTo(place(cracker)));
+    });
+    expect(seen).toBeGreaterThan(20);
+    expect(near).toBeLessThan(0.06);
+    expect(f.thing()).toBeUndefined();
+  });
+
+  it.each(SEATS)('seat %i, whose hands were tied by a doll in their own turn, still holds the gun and shoots', (w) => {
+    const f = begin('cuffs', w, { load: ['blank', 'live', 'blank', 'live', 'live'], seats: [{}, { doll: true }] });
+    use(f);
+    through(f, () => {}, 8);
+    expect(see(f.m).seats[0]!.tied, 'the doll did the same').toBe('tied');
+    choose(f.m, 'at:2');
+    const { scene } = f;
+    let [worst, n] = [0, 0];
+    f.go(2.2, undefined, () => {
+      if (see(f.m).phase.name !== 'aim' || scene.hold.k < 1) return;
+      n++;
+      const at = (S: 'R' | 'L', p: Vector3): number => scene.sitters[w].palm(S).at.distanceTo(place(scene.gun.root, p));
+      worst = Math.max(worst, at('R', GUN.grip), at('L', v3(0, -0.014, GUN.slide(0))));
+    });
+    expect(n).toBeGreaterThan(30);
+    expect(worst).toBeLessThan(0.08);
   });
 
   it('what Dalang lays down is never drawn, and nothing tells which it was', () => {

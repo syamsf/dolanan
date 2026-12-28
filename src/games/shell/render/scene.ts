@@ -1,4 +1,4 @@
-import { Group, Vector3 } from 'three';
+import { Group, Vector3, type Quaternion } from 'three';
 import type { CameraPose, GameEvent, OwnScene, Sky, SoundCue } from '../../../core/game.ts';
 import { reducedMotion } from '../../../core/motion.ts';
 import { clamp, smooth } from '../../../core/render/ease.ts';
@@ -29,6 +29,7 @@ import { turned, world, type Who } from './seats.ts';
 import { rest, SEAT, Sitter, TOP } from './sitter.ts';
 import { Stall } from './stall.ts';
 import { FUSE, Traps } from './traps.ts';
+import { Adding } from './uses/adding.ts';
 import { USES } from './uses/all.ts';
 import { shutBy } from './uses/cuffing.ts';
 import { MOUTH } from './uses/opening.ts';
@@ -109,6 +110,8 @@ export class ShellScene implements OwnScene {
   private readonly samples = new Group();
   /** What is in somebody's hand, and the lamp they mean to light. */
   private inHand: { id: number; by: Who; thing: Thing; use: Use | null; wick: Vector3 } | null = null;
+  /** What somebody's hand has let go of in this very picture, and how it was held until then: what happened is told only after the picture. */
+  private dropped: { id: number; by: Who; thing: Thing; at: Vector3; q: Quaternion; goal: Sitter['goal'] } | null = null;
   /** What was in somebody's hand when a firecracker flew at it: it is there until that goes off. */
   private fused: { id: number; by: Who; t: number; goal: Sitter['goal'] } | null = null;
   private readonly cuffs = [new Cuffs(), new Cuffs()] as const;
@@ -325,9 +328,13 @@ export class ShellScene implements OwnScene {
   /** Somebody takes a thing into their hand, or lets go of it. */
   private takeUp({ move, seats }: ShellView): void {
     const was = this.inHand;
+    this.dropped = null;
     if ((move?.secret ? SECRET : move?.id ?? null) === (was?.id ?? null)) return;
     if (was) {
-      const { thing, use, id } = was;
+      const { thing, use, id, by } = was;
+      const { o } = thing;
+      const { goal } = this.sitters[by];
+      this.dropped = { id, by, thing, at: o.visible || use instanceof Adding ? o.position.clone() : this.sitters[by].palm('R').at, q: o.quaternion.clone(), goal: { R: goal.R, L: goal.L } };
       const left = seats.some((s) => s.items.some((x) => x.id === id));
       use?.leave?.(thing, !left);
       this.fallen(use);
@@ -395,7 +402,8 @@ export class ShellScene implements OwnScene {
     if (p.self === w) for (const [S, s] of [['R', 1], ['L', -1]] as const) a.goal[S] = { at: v3(s * 0.4, TOP + 0.02, -0.34), thumb: v3(-s, 0.1, -0.2), fingers: v3(-s * 0.2, -0.4, -1), grip: 0.55 };
     // Tied, or about to be: the hands are together over the table.
     a.cuffed = !a.out && (v.seats[w]!.tied === 'tied' || this.cuffs[w].tug > 0);
-    if (a.cuffed || (v.move?.job === 'cuffs' && v.move.by !== v.seats[w]!.slot)) {
+    const busy = mine !== null || v.move?.by === v.seats[w]!.slot; // a doll may tie them in their own turn: they still do what they do
+    if ((a.cuffed && !busy) || (v.move?.job === 'cuffs' && v.move.by !== v.seats[w]!.slot)) {
       const { tug } = this.cuffs[w];
       for (const [S, s] of [['R', 1], ['L', -1]] as const) a.goal[S] = {
         at: v3(s * (0.07 + 0.02 * tug * Math.abs(Math.sin(this.t * 17))), TOP + 0.17 + 0.03 * tug * Math.max(0, Math.sin(this.t * 8.5)), -0.42), thumb: v3(-s * 0.25, 1, 0), fingers: v3(-s * 0.15, 0, -1), grip: 0.75,
@@ -523,12 +531,22 @@ export class ShellScene implements OwnScene {
     if (at === 0) this.lens.knock();
   }
 
-  /** A firecracker flies from its cloth at what somebody has just picked up. */
+  /** A firecracker flies from its cloth at what somebody has just picked up. The match has taken that away already: until it burns it is in their hand once more. */
   private burst(by: Who, id: number, owner: Who): void {
-    const { goal } = this.sitters[by];
-    const o = this.things.get(id)?.thing.o;
-    this.fused = { id, by, t: 0, goal: { R: goal.R, L: goal.L } };
-    this.traps.spring(owner, 'cracker', o?.visible ? o.position.clone() : this.sitters[by].palm('R').at);
+    const { dropped } = this;
+    if (!dropped) return this.traps.spring(owner, 'cracker', this.sitters[by].palm('R').at);
+    const { at, q, goal } = dropped;
+    const thing = this.things.get(id)?.thing ?? dropped.thing;
+    thing.state = 'held';
+    thing.o.visible = true;
+    thing.o.position.copy(at);
+    thing.o.quaternion.copy(q);
+    if (!this.things.has(id)) {
+      this.things.set(id, { thing, by });
+      this.table.add(thing.o);
+    }
+    this.fused = { id, by, t: 0, goal };
+    this.traps.spring(owner, 'cracker', at.clone());
   }
 
   /** The end of the barrel falls off. */
@@ -577,7 +595,7 @@ export class ShellScene implements OwnScene {
     for (const s of this.sitters) s.reset();
     for (const id of [...this.things.keys()]) this.forget(id);
     for (const p of this.places) p.clear();
-    this.lit = this.last = this.plan = this.inHand = this.fused = null;
+    this.lit = this.last = this.plan = this.inHand = this.fused = this.dropped = null;
     this.rubbed = 0;
     this.load = this.spent = this.stood = this.stop = 0;
     this.slow = 1;

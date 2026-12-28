@@ -79,7 +79,7 @@ export interface ShellView {
   taking: { by: number; id: number; left: number } | null;
   /** What a thing asks before it is used: live or blank, or which of their own goes. `kind`: what it does. */
   asking: { by: number; id: number; what: 'kind' | 'thing'; kind: Copied } | null;
-  /** `id`: the thing in the hand; `take`: what the glove is after; `force`: how hard it was done, 0..1; `age`, `over`: since the hand reached for it, and since it was done, s; `says`: what is written, or the shell that is added; `as`: what the carbon copies. `secret`: Dalang lays a trap, and this says mirror whichever it is. */
+  /** `id`: the thing in the hand; `take`: what the glove is after; `force`: how hard it was done, 0..1; `age`, `over`: since the hand reached for it, and since it was done, s; `says`: what is written, or the shell that is added; `as`: what the carbon copies, once the hand has it. `secret`: Dalang lays a trap, and this says mirror whichever it is. */
   move: { by: number; job: Job; part: Part; secret: boolean; age: number; over: number; says: ShellKind | 'hidden' | null; as: Copied | null; id: number | null; take: number | null; k: number; along: number; speed: number; force: number; touch: boolean } | null;
   /** What was used last in this turn. `lamps`: how many more, `place`: of the shell a card told; `n`: what the dice show; `copy`: by carbon. */
   used: { by: number; kind: ItemKind; id: number | null; lamps?: number; place?: number; n?: number; copy?: true } | null;
@@ -1000,11 +1000,11 @@ export class ShellMatch implements GameMatch {
     w.stays((LONGER[w.move.job as ItemKind]?.after ?? 0) + (done.kind === 'shaker' && !done.copy ? pushes(table.shells.length).at(-1)!.from + pushes(table.shells.length).at(-1)!.sec : 0));
     switch (done.kind) {
       case 'magnifier':
-        this.say = this.tell(his ? 'hisLook' : 'used_magnifier');
+        this.say = this.tell(his ? 'hisLook' : this.seat(by).blind ? 'chiliYou' : 'used_magnifier');
         break;
       case 'card':
         this.used.place = done.place;
-        this.say = this.tell(his ? 'hisCard' : 'used_card', { n: done.place });
+        this.say = his || !this.seat(by).blind ? this.tell(his ? 'hisCard' : 'used_card', { n: done.place }) : this.tell('chiliYou');
         break;
       case 'matches':
         this.used.lamps = done.lit;
@@ -1282,7 +1282,7 @@ export class ShellMatch implements GameMatch {
     const as = job === 'carbon' ? this.table.last : null;
     const real = as ?? job;
     const says = !this.given.kind || (real !== 'chalk' && real !== 'spare') ? null : real === 'spare' && !(this.single && !this.isDalang(by)) ? 'hidden' : this.given.kind;
-    return { by, job: secret ? 'mirror' : job, part: secret ? 'mirror' : part, secret, id: secret ? null : id, take, k, along, speed, force, touch, age, over, says, as };
+    return { by, job: secret ? 'mirror' : job, part: secret ? 'mirror' : part, secret, id: secret ? null : id, take, k, along, speed, force, touch, age, over, says, as: this.work.got ? as : null }; // before that a trap of his may go off, and `as` would name it
   }
 
   /** Why what the player looks at cannot be used. */

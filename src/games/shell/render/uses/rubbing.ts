@@ -87,7 +87,8 @@ export class Rubbing extends InHand {
   override follow(w: Who, _a: Sitter, thing: Thing, m: DrawnMove, air: Air): void {
     if (this.t < REACH) return;
     const { o } = thing;
-    if (this.plain === null) this.begin(o, m.as);
+    if (this.plain === null) this.begin(o);
+    this.as ??= m.as;
     const at = this.paper(local(w, thing.home.clone()));
     o.position.copy(world(w, at.clone().add(v3(0, 0.002, 0))));
     o.rotation.set(0, w ? Math.PI : 0, 0);
@@ -96,12 +97,11 @@ export class Rubbing extends InHand {
     this.rise(w, at, air);
   }
 
-  private begin(o: Object3D, as: ItemKind | null): void {
+  private begin(o: Object3D): void {
     const top = o.children[1] as Mesh;
     this.plain = top.material;
     top.material = this.sheet;
     o.userData.lay = o.scale.x;
-    this.as = as;
     if (!this.pen) return;
     this.pen.fillStyle = '#f6f3ff';
     this.pen.fillRect(0, 0, PX.w, PX.h);

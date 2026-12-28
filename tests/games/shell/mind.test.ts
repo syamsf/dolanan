@@ -198,6 +198,17 @@ describe('what the twelve do to a memory', () => {
     learns({ kind: 'shaker' }, 0, minds);
     expect([...minds.values()].map((m) => [m.mind.seen.size, m.mind.theirs, Math.round(chance(m.mind) * 1e9) / 1e9])).toEqual([[0, false, 0.5], [0, false, 0.5]]);
   });
+  it('what is left cannot be counted once a turned shell, or one of somebody else, was mixed with the others, however round the average is', () => {
+    const two = (does: (m: Memory) => void) => { const m = new Memory(1, createRng(1)); m.newLoad({ live: 2, blank: 2 }); does(m); return m.rest; };
+    expect(two((m) => m.mixes())).toEqual({ live: 2, blank: 2 });
+    expect(two((m) => { m.turns(); m.mixes(); })).toBeNull();
+    expect(two((m) => { m.adds(null); m.adds(null); m.mixes(); })).toBeNull();
+    expect(two((m) => { m.turns(); m.mixes(); m.mixes(); })).toBeNull();
+    expect(two((m) => { m.turns(); m.turns(); m.mixes(); }), 'turned twice is not turned').toEqual({ live: 2, blank: 2 });
+    expect(two((m) => { m.sees(1, shell(1, L)); m.turns(); m.mixes(); }), 'they know which it was').toEqual({ live: 1, blank: 3 });
+    expect(two((m) => { m.adds('live'); m.mixes(); })).toEqual({ live: 3, blank: 2 });
+    expect(two((m) => { m.turns(); m.mixes(); m.newLoad({ live: 1, blank: 1 }); })).toEqual({ live: 1, blank: 1 });
+  });
   it('a spare shell: whoever added it knows which, the other one does not', () => {
     const minds = both();
     learns({ kind: 'spare', shell: { ...row[0]!, spare: 0 }, place: 2 }, 0, minds);

@@ -6,7 +6,7 @@ import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
 import type { Who } from '../../../src/games/shell/render/seats.ts';
 import { ShellScene } from '../../../src/games/shell/render/scene.ts';
-import type { ItemKind, ShellKind } from '../../../src/games/shell/rules.ts';
+import type { ItemKind, Seat, ShellKind } from '../../../src/games/shell/rules.ts';
 import { choose, see, turnOf, whole } from './play.ts';
 
 /** The surface of the figures, as the build has it: how a hand holds something is measured on what is drawn. */
@@ -28,19 +28,20 @@ const swapped = (v: ShellView, w: Who): ShellView => {
   };
 };
 export interface Film { scene: ShellScene; m: ShellMatch; id: number; w: Who; thing(): Object3D | undefined; go(sec: number, along?: (t: number) => number, each?: () => void): void }
-export function begin(kind: ItemKind, w: Who, o: { load?: ShellKind[]; lamps?: number; extra?: ItemKind[]; theirs?: ItemKind[]; seed?: number } = {}): Film {
+export function begin(kind: ItemKind, w: Who, o: { load?: ShellKind[]; lamps?: number; extra?: ItemKind[]; theirs?: ItemKind[]; seed?: number; seats?: Partial<Seat>[] } = {}): Film {
   const scene = new ShellScene();
-  const m = whole({ round: 2, ...(o.seed ? { seed: o.seed } : {}), load: [o.load ?? LOAD], things: [[[kind, ...(o.extra ?? [])], o.theirs ?? []]] });
+  const m = whole({ round: 2, ...(o.seed ? { seed: o.seed } : {}), ...(o.seats ? { seats: o.seats } : {}), load: [o.load ?? LOAD], things: [[[kind, ...(o.extra ?? [])], o.theirs ?? []]] });
   const go: Film['go'] = (sec, along, each) => {
     for (let i = 0; i < Math.round(sec * 60); i++) {
       if (along) m.input(0, { kind: 'reach', along: along((i + 1) / 60) });
-      for (const e of m.step(1 / 60)) {
+      const events = m.step(1 / 60);
+      const v = swapped(see(m), w);
+      scene.update(v, 1 / 60);
+      for (const e of events) { // after the picture, as in the app
         const d = e.type === 'fx' ? e.data as { by?: number; at?: number; slot?: number } : null;
         const to = (n: number): number => (w ? (n === 0 ? 2 : 0) : n);
         scene.onEvent(d && e.type === 'fx' ? { ...e, data: { ...d, ...(d.by === undefined ? {} : { by: to(d.by) }), ...(d.at === undefined ? {} : { at: to(d.at) }), ...(d.slot === undefined ? {} : { slot: to(d.slot) }) } } : e);
       }
-      const v = swapped(see(m), w);
-      scene.update(v, 1 / 60);
       scene.root.updateMatrixWorld(true);
       scene.camera(v);
       each?.();

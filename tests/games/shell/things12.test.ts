@@ -43,6 +43,29 @@ function uses(m: ShellMatch, kind: ItemKind, by: 'phone' | 'keys' = 'phone', ans
 }
 const NAMES = (all: readonly GameEvent[]): string[] => all.flatMap((e) => (e.type === 'fx' ? [e.name] : []));
 
+it('chili in the eyes: a magnifier and a card show nothing, and nobody claims that they do', () => {
+  for (const kind of ['magnifier', 'card'] as const) {
+    const m = mine([kind], [], [L, B, L, B]);
+    (m as unknown as { table: { seats: { blind: boolean }[] } }).table.seats[0]!.blind = true;
+    uses(m, kind);
+    expect(see(m).say.key).toBe('chiliYou');
+  }
+});
+it('the paper says what it copies only once the hand has it: until then a trap of his may go off under it', () => {
+  const m = mine(['carbon', 'coin'], [], [L, B, L, B]);
+  uses(m, 'coin');
+  pick(m, 'carbon');
+  let [early, late] = [0, 0];
+  until(m, (v) => (v.move?.age ?? 0) > 0.8, 5, () => {
+    const { move } = see(m);
+    if (move) expect(move.as).toBe(move.age < 0.54 ? null : 'coin');
+    if (move && move.age < 0.54) early++;
+    else if (move) late++;
+  });
+  expect(early).toBeGreaterThan(20);
+  expect(late).toBeGreaterThan(20);
+});
+
 describe('each of the twelve', () => {
   const does: Record<Exclude<ItemKind, 'magnifier' | 'tea' | 'matches' | 'saw' | 'cuffs' | 'coin' | 'card' | 'glove' | 'remedy' | 'carbon'>, (m: ShellMatch, all: GameEvent[]) => void> = {
     mirror: (m) => expect(see(m)).toMatchObject({ seats: [{ cloth: true }, { cloth: false }], mine: { trap: 'mirror' }, say: { key: 'trapSet' } }),
@@ -301,8 +324,9 @@ describe('secrets', () => {
   it('nor which kind his spare shell is, nor what he saw', () => {
     let spares = 0;
     for (let seed = 1; seed < 12; seed++) {
-      const m = mine([], ['spare', 'dice', 'oil'], [B, L, B, L, B], { seed, level: 'hard' });
+      const m = mine([], seed % 2 ? ['spare'] : ['spare', 'dice', 'oil'], [B, L, B], { seed, level: 'hard' }); // two are left, and he is unsure: then he adds one
       choose(m, 'at:2');
+      until(m, free(2), 30, () => hand()(m));
       until(m, (v) => v.phase.name === 'aim' || (v.phase.name === 'turn' && v.up === 0), 90, (e) => {
         const v = see(m);
         for (const k of v.more) expect(k).toBe('hidden');
@@ -311,7 +335,7 @@ describe('secrets', () => {
         for (const x of fx(e, 'use')) expect(Object.keys(x)).not.toEqual(expect.arrayContaining(['shell']));
       });
     }
-    expect(spares).toBeGreaterThanOrEqual(0);
+    expect(spares).toBeGreaterThan(20);
   });
 });
 

@@ -14,10 +14,11 @@ export const place = (o: Object3D, at = v3(0, 0, 0)): Vector3 => {
   return o.localToWorld(at.clone());
 };
 
-/** One picture, and what happened until then. */
+/** One picture, and then what happened until then: in this order, as the app does it (src/host/main.ts, frame). */
 export function frame(scene: ShellScene, m: ShellMatch, fps = 60, heard: GameEvent[] = []): CameraPose {
-  for (const e of m.step(1 / fps)) { scene.onEvent(e); heard.push(e); }
+  const events = m.step(1 / fps);
   scene.update(m.view.scene, 1 / fps);
+  for (const e of events) { scene.onEvent(e); heard.push(e); }
   scene.root.updateMatrixWorld(true);
   return scene.camera(m.view.scene);
 }

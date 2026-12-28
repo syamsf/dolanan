@@ -78,6 +78,8 @@ export class Memory {
   private row: Place[] = [];
   private added: Added[] = [];
   private blind = false;
+  /** Nobody could count what is left: one that was turned unseen, or one of somebody else, is among the others. */
+  private vague = false;
 
   /** `keeps`: how many of the spent ones are remembered, 0..1. */
   constructor(public keeps: number, private readonly rng: Rng) {}
@@ -87,7 +89,7 @@ export class Memory {
     this.gone = [];
     this.added = [];
     this.row = Array.from({ length: loaded(told) }, unknown);
-    this.blind = false;
+    this.blind = this.vague = false;
   }
 
   /** `place`: from 1, the chamber. */
@@ -121,6 +123,7 @@ export class Memory {
     const mind = { ...this.mind, more: this.more(Infinity) };
     const { live, all } = unseen(mind);
     const p = all > 0 ? live / all : 0.5;
+    this.vague ||= this.row.some((x) => x.turned && !x.seen) || this.added.some((a) => a.kind === null);
     const now = this.row.reduce((n, { seen, turned }) => n + (seen ? Number(seen.kind === 'live') : turned ? 1 - p : p), 0);
     this.told = { live: now, blank: this.row.length - now };
     this.gone = [];
@@ -178,10 +181,10 @@ export class Memory {
   /** What is left by the count, as it was loaded; null when nobody could say: chili, fog, somebody else's spare shell, or a turned one among the mixed. */
   get rest(): Told | null {
     const { told, gone, added } = this;
-    if (this.blind || isFog(told) || added.some((a) => a.kind === null)) return null;
+    if (this.blind || this.vague || isFog(told) || added.some((a) => a.kind === null)) return null;
     const live = told.live + added.filter((a) => a.kind === 'live').length - lives(gone);
     const blank = told.blank + added.filter((a) => a.kind === 'blank').length - (gone.length - lives(gone));
-    return Math.abs(live - Math.round(live)) < 1e-6 ? { live: Math.round(live), blank: Math.round(blank) } : null;
+    return { live: Math.round(live), blank: Math.round(blank) };
   }
   /** The shells they have seen that are still in the gun. */
   get ids(): ReadonlySet<number> { return new Set(this.row.flatMap((p) => (p.seen ? [p.seen.id] : []))); }
