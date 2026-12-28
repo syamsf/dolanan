@@ -1,7 +1,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream';
-import { joinPageHtml } from './join-page.ts';
+import { joinPageHtml, type JoinPageOptions } from './join-page.ts';
 
 const HOST_RE = /^[A-Za-z0-9.-]+(?::(\d{1,5}))?$/;
 
@@ -20,8 +20,8 @@ function text(res: ServerResponse, status: number, say: string): void {
   res.end(say);
 }
 
-/** The page a phone lands on from a QR code; with a `key` it is for a friend who comes over the internet. */
-export function sendJoinPage(req: IncomingMessage, res: ServerResponse, apk: string, key?: string): void {
+/** The page a phone lands on from a QR code; with a `key` it is for one that comes over the internet. `kept`: see JoinPageOptions. */
+export function sendJoinPage(req: IncomingMessage, res: ServerResponse, apk: string, key?: string, kept: JoinPageOptions['kept'] = 'friend'): void {
   const m = HOST_RE.exec(req.headers.host ?? '');
   if (!m) return text(res, 400, 'Bad Host header');
   const raw = new URL(`http://x/?${(req.url ?? '').split('?')[1] ?? ''}`).searchParams.get('room')?.toUpperCase() ?? '';
@@ -31,7 +31,7 @@ export function sendJoinPage(req: IncomingMessage, res: ServerResponse, apk: str
     port: m[1] ? Number(m[1]) : key === undefined ? 80 : 443,
     room: /^[A-Z]{4}$/.test(raw) ? raw : null,
     apk: apkSize(apk) !== null,
-    ...(key !== undefined ? { key } : {}),
+    ...(key !== undefined ? { key, kept } : {}),
   }));
 }
 

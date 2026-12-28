@@ -1,10 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DOOR, openDoor } from '../../server/door.ts';
 import { Relay, type Conn } from '../../server/relay.ts';
+import { gameFolder, getFrom, NOTHING } from './folder.ts';
 import { talk, type Talk } from './ws.ts';
 
 const KEY = 'the-key-in-the-link-0001';
@@ -12,17 +10,7 @@ const undo: (() => void)[] = [];
 afterEach(() => { for (const f of undo.splice(0).reverse()) f(); });
 
 async function setup(o: { apk?: boolean } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'pt-door-'));
-  undo.push(() => rmSync(root, { recursive: true, force: true }));
-  const put = (path: string, text: string): void => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };
-  put('dist/index.html', '<!doctype html>the game');
-  put('dist/assets/main-1a2b.js', 'console.log("game")');
-  put('dist/fonts/f.ttf', 'font');
-  put('dist/assets/archer-0-1a2b.bin', 'a player');
-  put('dist/notes.map', 'not for anyone');
-  put('package.json', '{"secret":1}');
-  put('docker/.env', 'POSTGRES_PASSWORD=secret');
-  if (o.apk) put('dist-apk/dolanan.apk', 'PK');
+  const root = gameFolder(undo, o.apk);
   const relay = new Relay({ makeCode: ((l) => () => l.shift()!)(['HOST', 'SCRA', 'SCRB', 'SCRC', 'SCRD']), online: () => ({ stop: () => {} }) });
   const told: any[] = [];
   const host: Conn = { id: 'host', own: true, send: (d) => told.push(JSON.parse(d)), close: () => {} };
@@ -31,14 +19,7 @@ async function setup(o: { apk?: boolean } = {}) {
   const door = await openDoor({ relay, dist: join(root, 'dist'), apk: join(root, 'dist-apk', 'dolanan.apk'), room: 'HOST', key: KEY });
   undo.push(door.close);
   const at = `127.0.0.1:${door.port}`;
-  /** Not tidied up on the way, as `fetch` would. */
-  const get = (path: string, method = 'GET', headers = {}): Promise<{ status: number; body: string; headers: Record<string, unknown> }> => new Promise((done, fail) => {
-    const r = request({ host: '127.0.0.1', port: door.port, path, method, headers }, (res) => {
-      let body = '';
-      res.on('data', (d) => { body += d; }).on('end', () => done({ status: res.statusCode!, body, headers: res.headers }));
-    });
-    r.on('error', fail).end();
-  });
+  const get = getFrom(door.port);
   const ws = async (key: string | null = KEY, headers = {}): Promise<Talk> => {
     const c = await talk(`ws://${at}/ws${key === null ? '' : `?key=${key}`}`, headers);
     undo.push(() => c.ws.terminate());
@@ -77,10 +58,7 @@ describe('the door to the internet', () => {
 
   it('does not know anything else', async () => {
     const { get } = await setup();
-    for (const path of [
-      '/package.json', '/src/host/main.ts', '/docker/.env', '/api/info', '/notes.map', '/dist/index.html', '/calibration', '/ws', '/joined', '/join/x', '/assets', '/assets/',
-      '/../package.json', '/assets/../../package.json', '/%2e%2e/package.json', '/..%2fpackage.json', '//package.json', '/@fs/etc/passwd', '/index.html/', '/\\..\\package.json', '/__proto__', '/constructor',
-    ]) {
+    for (const path of NOTHING) {
       const r = await get(path);
       expect(r.status, path).toBe(404);
       expect(r.body).toBe('Not found');

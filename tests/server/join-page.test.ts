@@ -38,4 +38,9 @@ describe('joinPageHtml', () => {
     expect(html).toContain('version 1.7');
     expect(html).toContain('with your name and the model of your phone');
   });
+  it('says so where nothing is kept', () => {
+    const html = joinPageHtml({ host: 'a.example', port: 443, room: 'ABCD', apk: true, key: 'KEY_1-x', kept: 'nothing' });
+    expect(html).toContain('Nothing about you or the match is kept');
+    expect(html).not.toContain('friend');
+  });
 });

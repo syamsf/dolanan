@@ -1,0 +1,176 @@
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { openSite, SITE, sitePass } from '../../server/site.ts';
+import { save } from '../shared/matchData.ts';
+import { gameFolder, getFrom, NOTHING } from './folder.ts';
+import { talk, type Talk } from './ws.ts';
+
+const PASS = 'the-owners-own-secret';
+const TAB = 'a-secret-of-this-page';
+const undo: (() => void)[] = [];
+afterEach(() => { for (const f of undo.splice(0).reverse()) f(); });
+
+async function setup(o: { apk?: boolean; beatMs?: number } = {}) {
+  const root = gameFolder(undo, o.apk);
+  const site = await openSite({ dist: join(root, 'dist'), apk: join(root, 'dist-apk', 'dolanan.apk'), port: 0, pass: PASS, ...(o.beatMs ? { beatMs: o.beatMs } : {}) });
+  undo.push(site.close);
+  const at = `127.0.0.1:${site.port}`;
+  const ws = async (key?: string, headers = {}): Promise<Talk> => {
+    const c = await talk(`ws://${at}/ws${key === undefined ? '' : `?key=${key}`}`, headers);
+    undo.push(() => c.ws.terminate());
+    return c;
+  };
+  /** Another page with a room. */
+  const host = async (tab = TAB): Promise<Talk & { room: string; key: string }> => {
+    const c = await ws(undefined, { origin: `http://${at}` });
+    c.ws.send(JSON.stringify({ type: 'host', key: tab, pass: PASS }));
+    const { type, room, key } = await c.next();
+    expect(type).toBe('roomCreated');
+    return { ...c, room, key };
+  };
+  const phone = async (key: string, room: string, clientId = 'c1'): Promise<Talk> => {
+    const c = await ws(key);
+    c.ws.send(JSON.stringify({ type: 'join', v: 4, room, name: 'Budi', clientId }));
+    return c;
+  };
+  return { root, site, at, get: getFrom(site.port), ws, host, phone };
+}
+
+describe('the public site', () => {
+  it('serves the page, its files and the app, and nothing else', async () => {
+    const { get } = await setup({ apk: true });
+    for (const path of ['/', '/index.html', '/?room=HOST&key=x']) expect(await get(path)).toMatchObject({ status: 200, body: '<!doctype html>the game' });
+    expect(await get('/assets/main-1a2b.js')).toMatchObject({ status: 200, body: 'console.log("game")', headers: { 'content-type': 'text/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } });
+    expect(await get('/dolanan.apk')).toMatchObject({ status: 200, body: 'PK' });
+    expect(await get('/dolanan.apk', 'HEAD')).toMatchObject({ status: 200, body: '' });
+    for (const path of NOTHING) expect(await get(path), path).toMatchObject({ status: 404, body: 'Not found' });
+    for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) expect((await get('/', method)).status, method).toBe(404);
+  });
+
+  it('gives the owner a room with a key, and lets a screen and a phone in with it', async () => {
+    const { host, ws, phone } = await setup();
+    const h = await host();
+    expect(h.key).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+    const tv = await ws(h.key);
+    tv.ws.send(JSON.stringify({ type: 'screen', v: 4, room: h.room, id: 'tv' }));
+    const { type, room } = await tv.next();
+    expect(type).toBe('screenJoined');
+    expect((await h.next()).type).toBe('screenJoined');
+    const p = await phone(h.key, room);
+    expect(await p.next()).toEqual({ type: 'joined', room });
+    expect(await h.next()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Budi', screen: 'tv' });
+  });
+
+  it('gives nobody else a room', async () => {
+    const { ws } = await setup();
+    for (const pass of [undefined, '', 'guess', PASS.slice(1), `${PASS}x`]) {
+      const c = await ws();
+      c.ws.send(JSON.stringify({ type: 'host', key: TAB, pass }));
+      expect(await c.next()).toEqual({ type: 'refused', why: 'closed' });
+      await c.closed;
+    }
+  });
+
+  it('knows no other key, and no other page', async () => {
+    const { host, ws, at } = await setup();
+    const h = await host();
+    for (const key of ['', 'wrong', h.key.slice(1), `${h.key}x`, h.room, PASS]) await expect(ws(key), key).rejects.toThrow('403');
+    await expect(ws(h.key, { origin: 'https://evil.example' })).rejects.toThrow('403');
+    await expect(ws(undefined, { origin: 'https://evil.example' })).rejects.toThrow('403');
+    await expect(talk(`ws://${at}/other`)).rejects.toThrow('404');
+  });
+
+  it('keeps two games apart', async () => {
+    const { host, phone } = await setup();
+    const a = await host();
+    const b = await host('the-secret-of-another-page');
+    expect(b.key).not.toBe(a.key);
+    const p = await phone(a.key, b.room);
+    expect(await p.next()).toEqual({ type: 'error', reason: 'noRoom' });
+    await p.closed;
+    expect(await (await phone(b.key, b.room)).next()).toEqual({ type: 'joined', room: b.room });
+  });
+
+  it('has a join page for the rooms that are there, with their key, and it says what is true here', async () => {
+    const { get, host } = await setup({ apk: true });
+    const h = await host();
+    const page = await get(`/join?room=${h.room}&key=${h.key}`, 'GET', { host: 'dolanan.example.id' });
+    expect(page.status).toBe(200);
+    expect(page.body).toContain(`intent://online?host=dolanan.example.id&amp;port=443&amp;room=${h.room}&amp;key=${h.key}#Intent`);
+    expect(page.body).toContain('version 1.7');
+    expect(page.body).not.toContain('friend');
+    expect(page.body).toContain('Nothing about you or the match is kept');
+    for (const path of ['/join', `/join?room=${h.room}`, `/join?room=${h.room}&key=`, `/join?room=${h.room}&key=wrong`]) expect((await get(path)).status, path).toBe(404);
+  });
+
+  it('takes 64 KB from a host and 4 KB from a guest', async () => {
+    const { host, ws } = await setup();
+    const h = await host();
+    const tv = await ws(h.key);
+    tv.ws.send(JSON.stringify({ type: 'screen', v: 4, room: h.room, id: 'tv' }));
+    await tv.next();
+    h.ws.send(JSON.stringify({ type: 'toScreen', screen: 'tv', msg: { type: 'moment', x: 'x'.repeat(60_000) } }));
+    expect((await tv.next()).x.length).toBe(60_000);
+    tv.ws.send('x'.repeat(4097));
+    expect(await tv.closed).toBe(1009);
+    h.ws.send('x'.repeat(SITE.hostMessage + 1));
+    expect(await h.closed).toBe(1009);
+  });
+
+  it('takes 40 connections, and another one once one has gone', async () => {
+    const { ws } = await setup();
+    const all = await Promise.all(Array.from({ length: SITE.connections }, () => ws()));
+    await expect(ws()).rejects.toThrow('503');
+    all[0]!.ws.close();
+    await all[0]!.closed;
+    await ws();
+  });
+
+  it('says to a host now and then that the line is there', async () => {
+    const { host } = await setup({ beatMs: 20 });
+    expect(await (await host()).next()).toEqual({ type: 'beat' });
+  });
+
+  it('writes nothing, whatever it is sent to keep', async () => {
+    const { root, host, phone } = await setup();
+    const files = (): string[] => (readdirSync(root, { recursive: true }) as string[]).sort().map((f) => `${f} ${statSync(join(root, f)).mtimeMs}`);
+    const before = files();
+    const h = await host();
+    await (await phone(h.key, h.room)).next();
+    await h.next();
+    h.ws.send(JSON.stringify({ type: 'saveMatch', ...save() }));
+    expect(await h.next()).toMatchObject({ type: 'matchSaved', ok: false });
+    h.ws.send(JSON.stringify({ type: 'saveCalibration', game: 'tennis', data: { a: 1 }, phoneId: 'c1' }));
+    expect(await h.next()).toMatchObject({ type: 'calibrationError', reason: 'unavailable' });
+    h.ws.send(JSON.stringify({ type: 'saveAim', game: 'tennis', phoneId: 'c1', profile: null }));
+    expect(await h.next()).toMatchObject({ type: 'aimSaved', ok: false });
+    expect(files()).toEqual(before);
+  });
+
+  it('is on this computer only, and gone once closed', async () => {
+    const { site, get, host } = await setup();
+    const h = await host();
+    site.close();
+    expect(await h.closed).toBe(1001);
+    await expect(get('/')).rejects.toThrow();
+  });
+});
+
+describe('the owner\u2019s secret', () => {
+  it('is made once, and what else is in .env stays', () => {
+    const root = gameFolder(undo);
+    const env = join(root, '.env');
+    writeFileSync(env, '# mine\nONLINE_URL=https://a.example');
+    const pass = sitePass(root);
+    expect(pass).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(readFileSync(env, 'utf8')).toBe(`# mine\nONLINE_URL=https://a.example\nSITE_PASS=${pass}\n`);
+    expect(sitePass(root)).toBe(pass);
+    expect(readFileSync(env, 'utf8').match(/SITE_PASS/g)!.length).toBe(1);
+  });
+  it('gets a file for itself alone where there is none', () => {
+    const root = gameFolder(undo);
+    expect(sitePass(root)).toBe(sitePass(root));
+    expect(statSync(join(root, '.env')).mode & 0o777).toBe(0o600);
+  });
+});

@@ -8,8 +8,10 @@ export interface JoinPageOptions {
   port: number;
   room: string | null;
   apk: boolean;
-  /** For a friend who comes over the internet. */
+  /** For a phone that comes over the internet. */
   key?: string;
+  /** Where the match is kept then: on the computer of a friend (as when nothing is said), or nowhere. */
+  kept?: 'friend' | 'nothing';
 }
 
 /** The page a phone lands on from the QR code: opens the app, or points at the APK download. */
@@ -29,7 +31,7 @@ export function joinPageHtml(o: JoinPageOptions): string {
     : '<p class="note">APK not built yet — run npm run apk</p>';
   const onlineBlock = online
     ? `<p class="note">You need version 1.7 of the app or newer. If the app does not open, download it here and scan the code again.</p>
-    <p class="note">The match is kept on your friend's computer, with your name and the model of your phone.</p>`
+    <p class="note">${o.kept === 'nothing' ? 'Nothing about you or the match is kept.' : 'The match is kept on your friend\'s computer, with your name and the model of your phone.'}</p>`
     : '';
   return `<!doctype html>
 <html lang="en">
