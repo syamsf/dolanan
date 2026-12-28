@@ -145,8 +145,8 @@ export interface LobbyModel {
   each: boolean;
   /** One against one only. */
   two: boolean;
-  /** For one player only: there is no mode to choose. */
-  alone?: true;
+  /** Somebody without a phone will have their secrets on the screen. */
+  open?: true;
   /** When the picture is seen does not matter for how it is played. */
   untimed: boolean;
   /** Each player's colour, by slot, where they do not have their team's. */
@@ -393,7 +393,6 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
     specialSlot.hidden = !m.special || m.mode === 'calibrate';
     if (m.special) specialSeg?.set(m.special.chosen);
     ai.node.hidden = m.mode === 'calibrate' || m.mode === 'friends'; // no AI plays there
-    mode.node.hidden = m.alone === true;
     bench.textContent = m.bench.length ? t.say({ key: 'bench', parts: { name: m.bench.join(', ') } }) : '';
     mode.show('calibrate', m.calibrate);
     mode.show('solo2', m.pair);
@@ -408,7 +407,7 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
     start.disabled = !m.canStart.ok;
     const why = m.note ?? (m.canStart.ok ? undefined : m.canStart.reason);
     reason.textContent = why ? t.say(why, names) : '';
-    hint.textContent = t.say({ key: 'keyboard', parts: { keys: sport.keys ?? t.say('swingKeys') } });
+    hint.textContent = t.say({ key: 'keyboard', parts: { keys: sport.keys ?? t.say('swingKeys') } }) + (m.open ? ` ${t.say('keysSecret')}` : '');
   }
 
   return { nodes: [join, setup], update };

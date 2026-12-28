@@ -24,6 +24,8 @@ export interface TableState {
   do: 'choose' | 'move' | 'watch' | 'take' | 'stall' | 'ask' | 'kind' | 'thing' | 'dare' | 'bargain' | 'tale';
   /** For each player, their own first. */
   lamps: [lit: number, of: number][];
+  /** What the others are called, in that order; absent against Dalang. */
+  names?: string[];
   /** `no`: the key of why it cannot be used now. */
   items: { id: number; kind: string; no?: string }[];
   /** The slots that may be shot at: the others first, themselves last. */

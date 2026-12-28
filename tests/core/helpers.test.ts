@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, slotCards, specialNow, teamNames, viewsFor,
+  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, peopleOf, slotCards, specialNow, teamNames, viewsFor,
   mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
@@ -323,18 +323,31 @@ describe('an app too old to throw with', () => {
   });
 });
 
-describe('a game for one player alone', () => {
-  it('is always for one player', () => {
-    for (const mode of ['solo', 'solo2', 'versus', 'doubles', 'friends', 'calibrate'] as const) expect(modeForGame(mode, true, true, false, false, true), mode).toBe('solo');
-  });
-  it('says so to the second one', () => {
+describe('a game at a table', () => {
+  const lobby = (...all: [id: string, app: string][]): Lobby => {
     const l = new Lobby();
-    for (const n of ['Ann', 'Ben']) { l.join(n, n, '1.11'); l.setReady(n, true); }
-    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: false, reason: 'Last Shell is for one player for now' });
-    expect(read(mayStart(l, shellRules, null), 'id').reason).toBe('Untuk sekarang, Peluru Terakhir hanya untuk satu pemain');
-    l.leave('Ben');
-    l.remove('Ben');
+    for (const [id, app] of all) { l.join(id, id, app); l.setReady(id, true); }
+    return l;
+  };
+  it('starts for one with an app that is older than for two', () => {
+    expect(read(mayStart(lobby(['Ann', '1.11']), shellRules, null))).toEqual({ ok: true });
+    const l = lobby(['Ann', '1.17'], ['Ben', '1.16']);
+    expect(read(mayStart(l, shellRules, null)).reason).toBe('Solo is for one player \u2014 pick Versus');
+    l.setMode('versus');
+    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: false, reason: 'Ben needs the new app (1.17 or later) for this one' });
+    l.join('Ben', 'Ben', '1.17');
+    l.setReady('Ben', true);
     expect(read(mayStart(l, shellRules, null))).toEqual({ ok: true });
+  });
+  it('is one picture for two in front of it, and one\u2019s own when the other one sits elsewhere', () => {
+    const h = 'human' as const;
+    expect(viewsFor('versus', { 0: h, 2: h }, () => true, true)).toEqual([{ side: 0, camera: 'broadcast' }]);
+    expect(viewsFor('versus', { 0: h, 2: h }, (s) => s === 2, true)).toEqual([{ side: 1, camera: 'solo' }]);
+  });
+  it('knows who plays, and who has no phone', () => {
+    const l = lobby(['Ann', '1.17'], ['kb-0', '']);
+    l.setMode('versus');
+    expect(peopleOf(l)).toEqual({ names: { 0: 'Ann', 2: 'kb-0' }, keys: [2] });
   });
 });
 

@@ -54,6 +54,7 @@ export const WORDS = {
   startMatch: ['Start match', 'Mulai main'],
   startCalibration: ['Start calibration', 'Mulai kalibrasi'],
   keyboard: ['No phone? Press K to add a keyboard player: {keys}.', 'Tanpa ponsel? Tekan K untuk main di papan ketik: {keys}.'],
+  keysSecret: ['Without a phone, what you look at is on the screen for all to see.', 'Tanpa ponsel, apa yang kamu lihat akan tampil di layar untuk semua.'],
   swingKeys: ['Space / Enter to swing', 'Spasi / Enter mengayun'],
   holdPhone: ['How to hold your phone', 'Cara memegang ponsel'],
   mirror: ['Left-handed? Mirror it.', 'Kidal? Balikkan saja.'],
@@ -79,7 +80,6 @@ export const WORDS = {
   calibrateHere: ['Calibrate is for a player at this screen', 'Kalibrasi hanya untuk pemain di layar ini'],
   notReady: ['Waiting for {name} to finish setup', 'Menunggu {name} selesai bersiap'],
   screenGoneOf: ['{name}\u2019s screen is gone: open it again, or let {name} scan the code here', 'Layar {name} terputus: buka lagi, atau minta {name} memindai kode di sini'],
-  alone: ['{game} is for one player for now', 'Untuk sekarang, {game} hanya untuk satu pemain'],
   oldApp: ['{name} needs the new app ({app} or later) for this one', '{name} perlu aplikasi baru ({app} ke atas) untuk yang ini'],
   // In a match, and after it
   waitFor: ['Waiting for {name}\u2026\nAI takes over in {n} s', 'Menunggu {name}\u2026\nAI menggantikan dalam {n} detik'],

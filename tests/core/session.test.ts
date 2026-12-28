@@ -321,3 +321,29 @@ describe('a game at a table', () => {
     expect(s.phoneState(0).table).toBeDefined(); // the shells still lie on the table: nothing to wait for
   });
 });
+
+describe('two people at a table', () => {
+  const two = (): MatchSession => new MatchSession(shellRules, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'human' }, difficulty: 'normal', seed: 3, names: { 0: 'Ann', 2: 'Ben' } }, { 0: 'Ann', 2: 'Ben' });
+  it('each phone says at the end how it went for its own player', () => {
+    const s = two();
+    for (let i = 0; i < 60 * 900 && s.view.winner === null; i++) {
+      for (const slot of [0, 2]) if (s.phoneState(slot).table?.do === 'choose') s.input(slot, { kind: 'choose', what: 'at:0' }); // Ann has no luck
+      s.step(DT);
+    }
+    expect([0, 2].map((slot) => s.phoneState(slot).table!.say)).toEqual([{ key: 'f_endLose', parts: { n: 0, m: 2 } }, { key: 'f_endWin', parts: { n: 2, m: 0 } }]);
+  });
+  it('waits while both are gone, and goes on when one is back', () => {
+    const s = two();
+    run(s, 0, 4);
+    s.left(0);
+    s.left(2);
+    run(s, 0, 30);
+    const { t } = s.view.scene as { t: number };
+    expect(t).toBeCloseTo(4, 1);
+    s.joined(2, 'Ben');
+    run(s, 0, 2);
+    expect((s.view.scene as { t: number }).t).toBeGreaterThan(t + 1.5);
+    expect(s.phoneState(2).table).toBeDefined();
+    expect([s.isHuman(0), s.isHuman(2)]).toEqual([false, true]);
+  });
+});

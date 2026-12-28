@@ -18,9 +18,10 @@ export const shellRules: GameRules = {
   serve: 'swing',
   table: { hand: () => new TableHand() },
   quiet: true,
-  alone: true,
+  two: true,
+  whole: true,
   special: { title: 'Play', off: 'Three rounds', on: 'Last round only', more: 'Challenge', solo: true },
-  keys: 'arrows choose, Tab goes to the gun and back, Space uses a thing, hold it to shoot, Backspace puts back',
+  keys: 'arrows choose, Tab goes to the gun and back, Space uses a thing, hold it to shoot, Backspace puts back; two at one keyboard: A, D, W, Space and Q, and the arrows, Enter and Backspace',
   guide: [
     { clip: 'saw', text: 'To saw, hold it like the handle of a saw, its top end to the front, and move it forward and back.' },
     { clip: 'pump', text: 'After a shot, pull it back once and push it forward again: the empty shell flies out.' },
@@ -28,7 +29,7 @@ export const shellRules: GameRules = {
   indonesian: {
     name: 'Peluru Terakhir',
     special: { title: 'Main', off: 'Tiga babak', on: 'Babak terakhir saja', more: 'Tantangan' },
-    keys: 'panah untuk memilih, Tab ke senapan dan kembali, Spasi memakai barang, tahan untuk menembak, Backspace menaruh lagi',
+    keys: 'panah untuk memilih, Tab ke senapan dan kembali, Spasi memakai barang, tahan untuk menembak, Backspace menaruh lagi; berdua di satu papan ketik: A, D, W, Spasi dan Q, serta panah, Enter dan Backspace',
     guide: [
       'Untuk menggergaji, pegang seperti gagang gergaji, ujung atasnya ke depan, lalu gerakkan maju mundur.',
       'Setelah menembak, tarik sekali ke belakang lalu dorong lagi ke depan: selongsongnya terlempar keluar.',

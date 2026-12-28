@@ -34,6 +34,10 @@ export interface GameConfig {
   seed: number;
   /** How late the screen shows the picture, s: a human's swing is judged as made that much earlier. */
   screenDelay?: number;
+  /** What the people are called, by slot, for a sport that says so. */
+  names?: Readonly<Record<number, string>>;
+  /** Who of them plays by keyboard, and has no phone of their own to look at. */
+  keys?: readonly number[];
   /** Someone's first match in a sport that begins more gently then. */
   gentle?: boolean;
   /** The sport's other way to play it (Game.special). */
@@ -155,6 +159,8 @@ export interface GameView {
   ending?: { title: Say; lines: Say[] };
   /** ... and what the phone of a player at a table says then, in one sentence. */
   farewell?: Say;
+  /** ... or each of theirs, by slot, where they do not say the same. */
+  farewells?: ReadonlyMap<number, Say>;
   /** How far a single player got, for their best so far. */
   progress?: { done: number; of: number };
   /** What a run came to, or would if it were left now: the most of each is kept, for each level. */
@@ -347,10 +353,10 @@ export interface Game {
   sword?: true;
   /** Played at a table: things are chosen on the phone and moved with it (TableInput). `hand`: reads one phone. */
   table?: { hand(): { feed(m: Blade, job: string | null): number | null } };
+  /** Two in front of one screen see one picture of it all, not half of the screen each. */
+  whole?: true;
   /** No crowd to be heard. */
   quiet?: true;
-  /** For one player only: there is no mode to choose. */
-  alone?: true;
   /** One against one only. */
   two?: true;
   /** Everyone plays for themselves, not in two teams. */

@@ -97,16 +97,21 @@ export class NormalCourse implements Course {
 const TO_WIN = 2;
 /** Two friends: first to two rounds, by the rules of the normal match. Who begins is drawn by lot, and after that whoever lost begins. Nothing is counted. */
 export class FriendsCourse implements Course {
-  round: Round = 1;
+  round: Round;
   readonly points = 0;
   readonly charms: readonly Charm[] = [];
   readonly more: readonly number[] = [];
   /** For a turn that the computer plays for somebody who is gone. */
   readonly way: Way = LEVELS.normal;
-  readonly wins: [number, number] = [0, 0];
+  readonly wins: [number, number];
   private first: number;
 
-  constructor(rng: Rng, private readonly names: readonly [string, string]) { this.first = rng() < 0.5 ? 0 : 1; }
+  /** `round`: where it begins, for tests: with a round won by each in turn before it. */
+  constructor(rng: Rng, readonly names: readonly [string, string], round: Round = 1) {
+    this.first = rng() < 0.5 ? 0 : 1;
+    this.round = round;
+    this.wins = [round > 1 ? 1 : 0, round > 2 ? 1 : 0];
+  }
 
   private name(i: number): string { return this.names[i] ?? ''; }
   /** With this round they have won it all. */

@@ -9,7 +9,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, screenUrl, slotCards, specialNow, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, modeForGame, peopleOf, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { tongue, type Say } from '../core/lang.ts';
 import { say, WORDS } from '../core/words.ts';
@@ -121,7 +121,7 @@ const sitsAt = (screen?: string) => (slot: number): boolean => {
   const p = lobby.players().find((q) => q.slot === session.phoneSlot(slot));
   return p !== undefined && p.screen === screen;
 };
-const viewsAt = (screen?: string): readonly View[] => (DEMO ? FULL_VIEW : viewsFor(lobby.mode, session.cfg.controllers, sitsAt(screen)));
+const viewsAt = (screen?: string): readonly View[] => (DEMO ? FULL_VIEW : viewsFor(lobby.mode, session.cfg.controllers, sitsAt(screen), game.whole));
 
 // ---- screens ------------------------------------------------------------------
 
@@ -208,7 +208,7 @@ function switchGame(next: Game): void {
   game = next;
   open = true;
   lobby.setGame(next.id, next.defaultLength);
-  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true, next.two === true, next.alone === true);
+  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true, next.two === true);
   if (mode !== lobby.mode) lobby.setMode(mode);
   display.setGame(next);
   play(attract(game));
@@ -253,9 +253,9 @@ function lobbyModel(): LobbyModel {
     bench: lobby.bench().map((p) => p.name),
     canStart: mayStart(lobby, game, awaited()),
     each: game.each === true,
-    two: game.two === true || game.alone === true,
+    two: game.two === true,
     untimed: game.each === true || game.sword === true || game.table !== undefined,
-    ...(game.alone ? { alone: true } : {}),
+    ...(game.table && lobby.mode === 'versus' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
     note: picker.note ?? (open ? null : openNote),
     calibrate: game.calibration !== undefined,
@@ -285,7 +285,7 @@ function startMatch(): void {
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   const swords = phonesPlaying();
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
-  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special), ...(gentle ? { gentle } : {}) };
+  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
   blades.begin(swords, performance.now());
   senses.clear();
   for (const id of swords) atTable.forget(id);
@@ -748,15 +748,15 @@ bindKeyboard(
   },
   () => game.bow === true,
   () => game.sword === true,
-  () => game.table !== undefined && screen === 'match',
+  () => (game.table === undefined || screen !== 'match' ? 0 : KEYBOARD_PLAYERS.filter(([id]) => findPlayer(id)).length === 2 ? 2 : 1),
 );
 
 /** Whether to leave a match is asked first, for as long as this. */
 const leaving = new Twice(3000);
-/** Calibration keys, while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. Esc also ends a measurement, and a match alone when it is pressed twice. */
+/** Calibration keys, while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. Esc also ends a measurement, and a match at a table when it is pressed twice. */
 window.addEventListener('keydown', (e) => {
   if (screen === 'measure' && e.code === 'Escape') return showLobby();
-  if (screen === 'match' && game.alone && !DEMO && e.code === 'Escape') {
+  if (screen === 'match' && game.table && !DEMO && e.code === 'Escape') {
     if (!e.repeat && leaving.press(performance.now())) { // not by a key that is only held down
       keepRun(session.view);
       showLobby();

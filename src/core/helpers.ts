@@ -61,13 +61,20 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
   };
 }
 
-/** One picture from behind each side that people at this screen play on; `controllers` as the match starts with, `here`: who sits here. */
-export function viewsFor(mode: Mode, controllers: GameConfig['controllers'], here: (slot: number) => boolean = () => true): readonly View[] {
+/** One picture from behind each side that people at this screen play on; `controllers` as the match starts with, `here`: who sits here, `whole`: Game.whole. */
+export function viewsFor(mode: Mode, controllers: GameConfig['controllers'], here: (slot: number) => boolean = () => true, whole = false): readonly View[] {
   if (mode === 'friends' || mode === 'calibrate') return FULL_VIEW;
   const sides = ([0, 1] as const).filter((side) => Object.entries(controllers).some(([slot, c]) => c === 'human' && sideOf(Number(slot)) === side && here(Number(slot))));
+  if (sides.length === 2 && whole) return FULL_VIEW;
   if (sides.length === 2) return sides.map((side) => ({ side, camera: 'half' }));
   if (sides.length === 0) return FULL_VIEW;
   return [{ side: sides[0]!, camera: mode === 'solo' || mode === 'versus' ? 'solo' : 'broadcast' }];
+}
+
+/** Who plays, for a game at a table: it says their names, and knows who has no phone to look at. */
+export function peopleOf(lobby: Lobby): Required<Pick<GameConfig, 'names' | 'keys'>> {
+  const all = lobby.players().filter((p) => p.slot >= 0);
+  return { names: Object.fromEntries(all.map((p) => [p.slot, p.name])), keys: all.filter((p) => p.clientId.startsWith(KEYBOARD_PREFIX)).map((p) => p.slot).sort() };
 }
 
 /** The two names on the scoreboard: the player and AI in both solo modes, both players in versus, the teams in doubles. */
@@ -121,8 +128,8 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
   };
 }
 
-/** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, and the stall of a run. */
-const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 15] } as const;
+/** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, the stall of a run, and the other one's name at a table. */
+const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 15], pair: [1, 17] } as const;
 
 function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
   if (p.clientId.startsWith(KEYBOARD_PREFIX)) return true;
@@ -131,22 +138,20 @@ function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
 }
 
 /** Whether the match may begin. `loading`: the sport that is being loaded. */
-export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'alone' | 'special'>>, loading: unknown): { ok: boolean; reason?: Say } {
+export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'special'>>, loading: unknown): { ok: boolean; reason?: Say } {
   if (loading) return { ok: false };
   const may = lobby.canStart();
   const several = lobby.players().filter((p) => p.connected).length > 1;
-  if (game.alone && several) return { ok: false, reason: say('alone', { game: game.name ?? '' }) };
   const other = game.each ? 'friends' : game.two ? 'versus' : null;
   if (!may.ok) return other && several && lobby.mode === 'solo' ? { ok: false, reason: say('soloPick', { mode: other }) } : may;
   const run = lobby.special === 'more' && specialNow(lobby, game.special).on;
-  const least = game.table ? NEEDS_APP[run ? 'run' : 'table'] : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
+  const least = game.table ? NEEDS_APP[run ? 'run' : lobby.mode === 'versus' ? 'pair' : 'table'] : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
   const old = least && lobby.players().find((p) => p.slot >= 0 && !hasApp(p, least));
   return old ? { ok: false, reason: say('oldApp', { name: old.name, app: least.join('.') }) } : may;
 }
 
-/** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; one against one is left when only `two` can play. Calibrate and Solo 2v2 fall back to Solo in a game without them; one for `alone` is always Solo. */
-export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean, each = false, two = false, alone = false): Mode {
-  if (alone) return 'solo';
+/** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; one against one is left when only `two` can play. Calibrate and Solo 2v2 fall back to Solo in a game without them. */
+export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean, each = false, two = false): Mode {
   if (each) return mode === 'versus' || mode === 'doubles' || mode === 'friends' ? 'friends' : 'solo';
   if (two) return mode === 'versus' || mode === 'doubles' || mode === 'friends' ? 'versus' : 'solo';
   if (mode === 'friends') return 'doubles';

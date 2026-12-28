@@ -175,12 +175,13 @@ export class MatchSession {
     if (v.winner !== null) {
       const human = (s: number): boolean => this.cfg.controllers[s] === 'human';
       const alone = mine !== null && human(mine) && this.slots.every((s) => s === mine || (!each && teamOf(s) === team) || !human(s));
+      const farewell = mine === null ? undefined : v.farewells?.get(mine) ?? v.farewell;
       return {
         type: 'state', screen: 'results', slot: mine, team, score: this.phoneScore(mine),
         prompt: null, banner: this.title(),
         debug: false,
         ...(alone && !this.game.table ? { ask: true } : {}), // a table keeps no match that the answer could be put to
-        ...(this.game.table && mine !== null && v.farewell ? { table: { do: 'watch' as const, lamps: [], items: [], aims: [], say: v.farewell } } : {}),
+        ...(this.game.table && farewell ? { table: { do: 'watch' as const, lamps: [], items: [], aims: [], say: farewell } } : {}),
       };
     }
     const wait = this.waitingFor();

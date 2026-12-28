@@ -57,14 +57,14 @@ function lobbyOf(...people: string[]): Lobby {
 
 function model(game: Game, lobby: Lobby, more: Partial<LobbyModel> = {}): LobbyModel {
   lobby.setGame(game.id, game.defaultLength);
-  lobby.setMode(modeForGame(lobby.mode, game.calibration !== undefined, game.soloPair === true, game.each === true, game.two === true, game.alone === true));
+  lobby.setMode(modeForGame(lobby.mode, game.calibration !== undefined, game.soloPair === true, game.each === true, game.two === true));
   return {
     room: 'ABCD', url: 'http://10.0.0.2/join?room=ABCD', qr: 'data:', mode: lobby.mode, difficulty: lobby.difficulty,
     games: GAMES, gameId: game.id, sport: game, lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && specialNow(lobby, game.special).offered ? { special: { chosen: lobby.special } } : {}),
     slots: slotCards(lobby, () => 20), bench: lobby.bench().map((p) => p.name), canStart: mayStart(lobby, game, null),
-    calibrate: game.calibration !== undefined, pair: game.soloPair === true, each: game.each === true, two: game.two === true || game.alone === true,
-    ...(game.alone ? { alone: true } : {}), untimed: false, note: null, screenDelay: 40, screenUrl: 'http://10.0.0.2/?room=ABCD', screens: 0, online: { state: 'off' }, ...more,
+    calibrate: game.calibration !== undefined, pair: game.soloPair === true, each: game.each === true, two: game.two === true,
+    untimed: false, note: null, screenDelay: 40, screenUrl: 'http://10.0.0.2/?room=ABCD', screens: 0, online: { state: 'off' }, ...more,
   };
 }
 
@@ -218,12 +218,12 @@ describe('the button for the other language', () => {
   });
 });
 
-it('a game for one player alone has levels, but no modes', () => {
+it('Last Shell is for one, or for two against each other, and says what a keyboard gives away', () => {
   const ui = lobbyView(handlers(), new Tongue('en'));
-  ui.update(model(shell, lobbyOf('Ann')));
-  const rows = box(ui.root).all('field').filter((f) => !f.hidden && f.children[0]!.textContent !== '').map((f) => f.children[0]!.textContent);
-  expect(rows).toContain('AI');
-  expect(rows).not.toContain('Mode');
+  const text = (m: LobbyModel): string => { ui.update(m); return JSON.stringify(box(ui.root).all('hint').map((h) => h.textContent)); };
+  expect(modeForGame('friends', false, false, false, shell.two === true)).toBe('versus');
+  expect(text(model(shell, lobbyOf('Ann')))).not.toContain('for all to see');
+  expect(text(model(shell, lobbyOf('Ann', 'Ben'), { open: true }))).toContain('what you look at is on the screen for all to see');
 });
 
 it('the names of the sports are known where a sentence has one in it', () => {
