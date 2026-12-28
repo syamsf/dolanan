@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, CapsuleGeometry, CircleGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, FrontSide, BackSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, SphereGeometry, Sprite, SpriteMaterial,
+  AdditiveBlending, BoxGeometry, CircleGeometry, CylinderGeometry, DoubleSide, FrontSide, BackSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, Sprite, SpriteMaterial,
   TorusGeometry, Vector2, type BufferGeometry, type CanvasTexture, type Material, type Object3D, type Side,
 } from 'three';
 import { canvasTexture, EXACT, surface } from '../../../core/render/kit.ts';
@@ -25,7 +25,7 @@ export function solid(shape: BufferGeometry, m: Material | Material[], [x, y, z]
 export const group = (...parts: Object3D[]): Group => new Group().add(...parts);
 export const lathe = (outline: readonly (readonly [number, number])[], around: number): LatheGeometry => new LatheGeometry(outline.map(([x, y]) => new Vector2(x, y)), around);
 /** Made once; all others are copies that share its shapes and colours, so they may come and go in the middle of a match. */
-function copies(build: () => Group): () => Group {
+export function copies(build: () => Group): () => Group {
   let first: Group | null = null;
   return () => (first ??= build()).clone();
 }
@@ -61,27 +61,6 @@ const shellOf = (tube: Material): Group => group(
 );
 /** Along y, its middle at the origin. A live one is red with a second ring of brass; in the dark nobody can tell. */
 export const shell = (kind: ShellKind | 'dark'): Group => shells[kind]();
-
-/** A hacksaw, lying down: its teeth are towards +z, its handle at +x. */
-export const saw = copies(() => {
-  const bar = new MeshStandardMaterial({ color: '#d8452f', emissive: '#7a1a0c', roughness: 0.45 });
-  const [from, long, n] = [-0.066, 0.106, 26];
-  const teeth = new Shape().moveTo(from, 0.006);
-  for (let i = 0; i < n; i++) {
-    const x = from + (i / n) * long;
-    teeth.lineTo(x, 0.0135);
-    teeth.lineTo(x + long / n, 0.0108);
-  }
-  teeth.lineTo(from + long, 0.006);
-  const blade = new ExtrudeGeometry(teeth, { depth: 0.0011, bevelEnabled: false }).rotateX(Math.PI / 2);
-  return group(
-    solid(blade, paint('#dfe6f0', 0.25, 0.7), [0, 0.0085, 0]),
-    solid(new BoxGeometry(0.121, 0.006, 0.0065), bar, [-0.0105, 0.008, -0.031]),
-    ...[-0.068, 0.0425].map((x) => solid(new BoxGeometry(0.0065, 0.006, 0.042), bar, [x, 0.008, -0.0115])),
-    solid(new CapsuleGeometry(0.0076, 0.044, 6, 14), WOOD, [0.06, 0.008, -0.004], [Math.PI / 2, 0, 0]),
-    ...[-0.026, 0.008].map((z) => solid(new BoxGeometry(0.02, 0.0062, 0.006), bar, [0.051, 0.008, z])),
-  );
-});
 
 /** An orange drop with a yellow heart, so that it can be told from its glow. Its foot is the origin. */
 const flame = copies(() => {

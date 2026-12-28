@@ -193,9 +193,15 @@ export class Thing {
   private readonly spin = new Vector3();
   private age = 0;
 
-  constructor(readonly o: Object3D, readonly home: Vector3, private readonly yaw: number, private readonly size: number, private readonly rng: Rng) {
+  constructor(readonly o: Object3D, readonly home: Vector3, private readonly yaw: number, private size: number, private readonly rng: Rng) {
     o.scale.setScalar(size);
     o.position.copy(home);
+  }
+
+  /** Its place and its size from now on: it slides there. */
+  belongs(at: Vector3, size: number): void {
+    this.home.copy(at);
+    this.size = size;
   }
 
   /** From above, at the beginning. */

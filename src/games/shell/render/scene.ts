@@ -3,8 +3,8 @@ import type { CameraPose, GameEvent, OwnScene, Sky, SoundCue } from '../../../co
 import { reducedMotion } from '../../../core/motion.ts';
 import { clamp } from '../../../core/render/ease.ts';
 import { createRng } from '../../../core/rng.ts';
-import type { ShellView } from '../match.ts';
-import type { ShellKind } from '../rules.ts';
+import { TIMES, type ShellView } from '../match.ts';
+import type { ItemKind, ShellKind } from '../rules.ts';
 import type { CharmId } from '../score.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
 import { Air } from './air.ts';
@@ -13,13 +13,15 @@ import { Gun, GUN } from './gun.ts';
 import { HeldGun } from './held.ts';
 import { Loading } from './loading.ts';
 import { Loose, Thing } from './loose.ts';
+import { LYING, MAKE } from './items.ts';
+import { lampPlace, lie, Places } from './lying.ts';
 import { planOf, type Plan } from './plan.ts';
 import { Rack } from './rack.ts';
 import { Room } from './room.ts';
 import { Sawing } from './sawing.ts';
-import { turned, world, type Who } from './seats.ts';
+import { turned, type Who } from './seats.ts';
 import { rest, SEAT, Sitter, TOP } from './sitter.ts';
-import { barrelEnd, blangkon, lampBowl, saw, shell, SHELL_SIZE } from './things.ts';
+import { barrelEnd, blangkon, lampBowl, shell, SHELL_SIZE } from './things.ts';
 
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 /** The night around the theatre. It has no light of its own. */
@@ -39,13 +41,8 @@ const NEAR = 0.6;
 /** How large a thing on the table is drawn. */
 const SIZE = 1.15;
 const RODS = { shell: { r: 0.025, half: 0.034 }, barrel: { r: 0.019, half: 0.081 } } as const;
-
-const lampPlace = (w: Who, n: number): Vector3 => {
-  if (!w) return v3(0.27 + n * 0.082, TOP, SEAT - 0.6 + n * 0.018);
-  const a = 0.5 + n * 0.125;
-  return v3(-Math.sin(a) * 0.665, TOP, -Math.cos(a) * 0.665);
-};
-const thingPlace = (w: Who, n: number): Vector3 => world(w, v3(((n % 4) - 1.5) * 0.115 - 0.02, TOP, -0.56));
+/** Things are dealt from so far into `deal` on, one after the other, s. */
+const DEALS = 0.3;
 
 type Lamp = ReturnType<typeof lampBowl>;
 
@@ -66,6 +63,7 @@ export class ShellScene implements OwnScene {
   private readonly lens = new TableCamera();
   private readonly table = new Group();
   private things = new Map<number, { thing: Thing; by: Who }>();
+  private readonly places = [new Places(), new Places()] as const;
   private lamps: { who: Who; no: number; bowl: Lamp }[] = [];
   /** How many lamps burn before each. */
   private lit: [number, number] | null = null;
@@ -166,11 +164,17 @@ export class ShellScene implements OwnScene {
     this.spent = v.spent;
     v.seats.forEach((seat, i) => {
       const w = i as Who;
-      seat.items.forEach(({ id }, n) => {
+      const places = this.places[w].keep(seat.items.map((x) => x.id));
+      const dealt = v.dealt.find((d) => d.slot === seat.slot)?.ids ?? [];
+      for (const { id, kind } of seat.items) {
+        const { at, size } = lie(w, places.get(id)!, seat.items.length);
         const now = this.things.get(id);
-        if (now) now.thing.up = v.focus === `item:${id}`;
-        else this.put(id, w, n);
-      });
+        if (now) {
+          now.by = w;
+          now.thing.up = v.focus === `item:${id}` || v.focus === `take:${id}`;
+          now.thing.belongs(at, size * SIZE);
+        } else if (v.phase.name !== 'deal' || v.phase.t >= DEALS + dealt.indexOf(id) * TIMES.thing) this.put(id, kind, w, at, size * SIZE);
+      }
       for (let no = this.lamps.filter((l) => l.who === w).length; no < seat.max; no++) {
         const bowl = lampBowl();
         bowl.o.scale.setScalar(1.1);
@@ -188,12 +192,14 @@ export class ShellScene implements OwnScene {
       thing.toss(turned(by, v3(0.5 + 0.5 * this.rng(), 0, 1.6)).setY(2.1)); // used up: over the shoulder with it
     }
     this.rack.hang(v.charms);
+    this.rack.root.visible = v.charms.length > 0;
   }
 
-  private put(id: number, by: Who, n: number): void {
-    const o = saw();
+  private put(id: number, kind: ItemKind, by: Who, at: Vector3, size: number): void {
+    const o = MAKE[kind]();
     o.name = `item ${id}`;
-    const thing = new Thing(o, thingPlace(by, n), (by ? Math.PI : 0) + (((id * 7) % 5) - 2) * 0.1, SIZE, this.rng);
+    o.userData.kind = kind;
+    const thing = new Thing(o, at, (by ? Math.PI : 0) + (LYING[kind] ?? 0) + (((id * 7) % 5) - 2) * 0.05, size, this.rng);
     if (this.last) thing.fall(v3((this.rng() - 0.5) * 0.2, TOP + 0.55, (this.rng() - 0.5) * 0.2));
     this.things.set(id, { thing, by });
     this.table.add(o);
@@ -214,8 +220,8 @@ export class ShellScene implements OwnScene {
 
   private drop(kinds: readonly ShellKind[]): void {
     kinds.forEach((k, i) => {
-      const at = v3((i - (kinds.length - 1) / 2) * 0.075 + (this.rng() - 0.5) * 0.02, TOP + 0.3 + i * 0.05, 0.2 + (this.rng() - 0.5) * 0.06);
-      this.shellAt(k, at, v3(0, -0.9, (this.rng() - 0.5) * 0.35), 1);
+      const at = v3((i - (kinds.length - 1) / 2) * 0.075 + (this.rng() - 0.5) * 0.02, TOP + 0.3 + i * 0.05, 0.155 + (this.rng() - 0.5) * 0.05);
+      this.shellAt(k, at, v3(0, -0.9, (this.rng() - 0.5) * 0.15), 1);
     });
   }
 
@@ -233,7 +239,7 @@ export class ShellScene implements OwnScene {
     const a = this.sitters[w];
     const { hold } = this;
     a.goal = { R: rest('R'), L: rest('L') };
-    a.goal.R.at.z = a.goal.L.at.z = -0.4;
+    a.goal.R.at.z = a.goal.L.at.z = v.seats[w]!.items.length > 4 ? -0.3 : -0.4; // not on the second row
     if (w) {
       a.goal.R.at.set(0.16, TOP + 0.014, -0.35);
       a.goal.L.at.set(-0.2, TOP + 0.014, -0.33);
@@ -358,6 +364,7 @@ export class ShellScene implements OwnScene {
     this.heard = [];
     for (const s of this.sitters) s.reset();
     for (const id of [...this.things.keys()]) this.forget(id);
+    for (const p of this.places) p.clear();
     this.lit = this.last = this.plan = this.sawsAt = null;
     this.load = this.spent = this.stood = this.stop = 0;
     this.slow = 1;

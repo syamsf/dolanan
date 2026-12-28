@@ -4,7 +4,12 @@ import { disposeTree } from '../../../src/core/render/dispose.ts';
 import { Air } from '../../../src/games/shell/render/air.ts';
 import { GUN, Gun } from '../../../src/games/shell/render/gun.ts';
 import { Room } from '../../../src/games/shell/render/room.ts';
-import { barrelEnd, blangkon, charmTag, cup, grasp, lampBowl, saw, shell } from '../../../src/games/shell/render/things.ts';
+import { LYING, MAKE } from '../../../src/games/shell/render/items.ts';
+import { LAMP, lampPlace, lie } from '../../../src/games/shell/render/lying.ts';
+import { local, type Who } from '../../../src/games/shell/render/seats.ts';
+import { SEAT, TOP } from '../../../src/games/shell/render/sitter.ts';
+import { barrelEnd, blangkon, charmTag, cup, grasp, lampBowl, shell } from '../../../src/games/shell/render/things.ts';
+import { ITEMS } from '../../../src/games/shell/rules.ts';
 import { CHARMS } from '../../../src/games/shell/score.ts';
 
 const meshes = (o: Object3D): Mesh[] => {
@@ -29,7 +34,7 @@ describe('the things on the table', () => {
   it.each<[string, () => Object3D, number[]]>([
     ['a live shell', () => shell('live'), [0.0423, 0.094, 0.043, 0, 0, 0]],
     ['a blank', () => shell('blank'), [0.0423, 0.094, 0.043, 0, 0, 0]],
-    ['the saw', saw, [0.1389, 0.0148, 0.0599, -0.0018, 0.008, -0.0043]],
+    ['the saw', MAKE.saw, [0.1389, 0.0148, 0.0599, -0.0018, 0.008, -0.0043]],
     ['a lamp', bowl, [0.0675, 0.057, 0.068, 0, 0.0285, 0]],
     ['the cup', cup, [0.125, 0.13, 0.125, 0, 0.065, 0]],
     ['the hat', blangkon, [0.508, 0.2876, 0.5522, 0, 0.1472, 0.0339]],
@@ -64,7 +69,7 @@ describe('the things on the table', () => {
 
   it('are let go of on the graphics card with the scene', () => {
     const [room, air, theGun] = [new Room(), new Air(), new Gun()];
-    room.root.add(air.root, theGun.root, shell('live'), saw(), lampBowl().o, cup(), blangkon(), barrelEnd(), ...CHARMS.map(charmTag));
+    room.root.add(air.root, theGun.root, shell('live'), ...ITEMS.map((k) => MAKE[k]()), lampBowl().o, cup(), blangkon(), barrelEnd(), ...CHARMS.map(charmTag));
     const waiting = new Set<object>();
     const watch = (x: { addEventListener(t: 'dispose', f: () => void): void }): void => { waiting.add(x); x.addEventListener('dispose', () => waiting.delete(x)); };
     for (const m of meshes(room.root)) {
@@ -84,6 +89,68 @@ describe('the things on the table', () => {
     expect(grasp(0.0185)).toEqual({ grip: 0.12, out: 0.009, on: 0.025 });
     expect(grasp(1)).toEqual(grasp(0.055));
     expect(grasp(0)).toEqual(grasp(0.004));
+  });
+});
+
+const boxOf = (o: Object3D): Box3 => {
+  o.updateMatrixWorld(true);
+  return new Box3().setFromObject(o, true);
+};
+
+describe('the nine things', () => {
+  it.each(ITEMS)('%s stands on the table, is made of few parts, and all copies share them', (kind) => {
+    const [a, b] = [MAKE[kind](), MAKE[kind]()];
+    expect(Math.abs(boxOf(a).min.y)).toBeLessThan(0.001);
+    expect(meshes(a).length).toBeLessThanOrEqual(3);
+    expect(a).not.toBe(b);
+    meshes(a).forEach((m, i) => expect(m.geometry).toBe(meshes(b)[i]!.geometry));
+    const size = boxOf(a).getSize(new Vector3());
+    expect(Math.max(size.x, size.z), 'to be seen').toBeGreaterThan(0.05);
+  });
+
+  /** How much of the table a thing of any kind takes at most in that place, x and z, with the way it may be turned. */
+  function taken(by: Who, n: number, of: number): Box3 {
+    const { at, size } = lie(by, n, of);
+    const all = new Box3();
+    for (const kind of ITEMS) for (const yaw of [-0.1, 0, 0.1]) {
+      const o = MAKE[kind]();
+      o.position.copy(at);
+      o.rotation.y = (by ? Math.PI : 0) + (LYING[kind] ?? 0) + yaw;
+      o.scale.setScalar(1.15 * size);
+      all.union(boxOf(o));
+    }
+    return all;
+  }
+  const flat = (b: Box3): Box3 => new Box3(b.min.clone().setY(0), b.max.clone().setY(1));
+  /** What else is there: lamps, the stand of the gun, the row of shells before they are gathered, and the cup. */
+  const others: [string, Box3][] = [
+    ...([0, 1] as const).flatMap((w) => Array.from({ length: 4 }, (_, n): [string, Box3] => [`lamp ${w} ${n}`, new Box3().setFromCenterAndSize(lampPlace(w, n), new Vector3(LAMP * 2, 1, LAMP * 2))])),
+    ['the stand', new Box3(new Vector3(-0.09, 0, -0.09), new Vector3(0.09, 1, 0.09))],
+    ['the shells', new Box3(new Vector3(-0.33, 0, 0.145), new Vector3(0.33, 1, 0.255))],
+    ['the cup', new Box3().setFromCenterAndSize(new Vector3(0.37, 0.5, -0.49), new Vector3(0.12, 1, 0.12))],
+  ];
+  it.each([[0, 8], [0, 20], [1, 8], [1, 20]] as const)('lie before seat %i without touching each other or anything else, up to %i', (by, of) => {
+    const all = Array.from({ length: of }, (_, n) => flat(taken(by, n, of)));
+    all.forEach((a, i) => {
+      all.slice(i + 1).forEach((b, k) => expect(a.intersectsBox(b), `${i} and ${i + 1 + k}`).toBe(false));
+      for (const [name, b] of others) expect(a.intersectsBox(flat(b)), `${i} and ${name}`).toBe(false);
+      for (const x of [a.min.x, a.max.x]) for (const z of [a.min.z, a.max.z]) expect(Math.hypot(x, z), `${i} on the table`).toBeLessThan(0.76);
+    });
+  });
+  it('lie where they lay when one more comes, until there are nine', () => {
+    for (const by of [0, 1] as const) {
+      for (let of = 1; of <= 8; of++) for (let n = 0; n < of; n++) {
+        expect(lie(by, n, of)).toEqual(lie(by, n, 8));
+        expect(lie(by, n, of).size).toBe(1);
+      }
+      for (let of = 9; of <= 20; of++) for (let n = 0; n < of; n++) {
+        expect(lie(by, n, of)).toEqual(lie(by, n, 20));
+        expect(lie(by, n, of).size).toBe(0.72);
+      }
+      expect(lie(by, 0, 8).at.y).toBe(TOP);
+      expect(local(by, lie(by, 0, 8).at).z).toBeLessThan(-0.4);
+      expect(Math.abs(lie(by, 0, 8).at.z)).toBeLessThan(SEAT);
+    }
   });
 });
 
