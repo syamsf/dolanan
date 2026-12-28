@@ -99,6 +99,24 @@ class ProtocolFixturesTest {
         assertEquals("shoot", (decodeToPhone("{$base,\"bow\":\"shoot\"}") as ToPhone.State).bow)
     }
 
+    /** The one with this name in the shared list of what a phone is sent. */
+    private fun state(name: String): ToPhone.State =
+        decodeToPhone(fixture("server-to-phone.json")["valid"]!!.jsonArray.first { it.jsonObject["name"]!!.jsonPrimitive.content == name }.jsonObject["json"]!!.toString()) as ToPhone.State
+
+    @Test
+    fun aTableIsReadWhole() {
+        val choose = state("state of a table, choose").table!!
+        assertEquals("choose", choose.`do`)
+        assertEquals(listOf(listOf(3, 3), listOf(2, 3)), choose.lamps)
+        assertEquals(listOf(Item(1, "saw"), Item(4, "saw", "sawn_already")), choose.items)
+        assertEquals(listOf(2, 0), choose.aims)
+        assertEquals("yourTurn", choose.say!!.key)
+        assertNull(choose.move)
+        assertEquals(Move("saw", 0.45, touch = true, back = true), state("state of a table, move").table!!.move)
+        assertEquals(mapOf("n" to JsonPrimitive(3), "i" to JsonPrimitive("saw")), state("state of a table, watch").table!!.say!!.parts)
+        assertNull(state("state of a table, choose").sword)
+    }
+
     @Test
     fun malformedAndUnknownRejected() {
         assertNull(decodeToPhone("nope"))

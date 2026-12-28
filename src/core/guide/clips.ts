@@ -403,7 +403,7 @@ export const CLIPS: Record<ClipId, Clip> = {
 };
 
 /** The ones the phone app shows, and how many pictures it gets of each; it fills in between them. */
-export const PHONE_CLIPS = ['still', 'grip', 'forehand'] as const satisfies readonly ClipId[];
+export const PHONE_CLIPS = ['still', 'grip', 'forehand', 'saw', 'pump'] as const satisfies readonly ClipId[];
 const PER_SEC = 16;
 
 /** The file for the phone app: for each clip its pictures, evenly over one round. */

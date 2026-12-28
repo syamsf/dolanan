@@ -100,11 +100,11 @@ class MainActivity : ComponentActivity() {
         }
 
         // A hand around the phone must not open the bars or go home.
-        val sword = (u as? UiState.Match)?.state?.sword != null
-        LaunchedEffect(sword) {
+        val held = (u as? UiState.Match)?.state?.let { it.sword != null || it.table != null } == true
+        LaunchedEffect(held) {
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                if (sword) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+                if (held) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
             }
         }
 

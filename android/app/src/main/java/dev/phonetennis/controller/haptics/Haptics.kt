@@ -37,6 +37,11 @@ fun patternFor(quality: String, kind: String?): Buzz = when (kind) {
     "block" -> Buzz(listOf(0, 25, 35, 25), 255)
     "blocked" -> Buzz(listOf(0, 18, 28, 18, 28, 18, 28, 18), 200)
     "splash" -> Buzz(listOf(0, 60, 50, 120, 50, 280), 255)
+    // At a table with a gun: a heart while it points at you, a shot without a bang, one with, and a stroke of a hand.
+    "beat" -> Buzz(listOf(0, 40, 170, 40), 90)
+    "click" -> Buzz(listOf(0, 15))
+    "bang" -> Buzz(listOf(0, 400), 255)
+    "tick" -> Buzz(listOf(0, 12))
     else -> when (quality) {
         "perfect" -> Buzz(listOf(0, 60))
         "good" -> Buzz(listOf(0, 35))

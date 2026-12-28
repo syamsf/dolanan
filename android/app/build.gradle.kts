@@ -23,8 +23,8 @@ android {
         // Not 37: Android 17 then blocks the home network, and with it the laptop, until the player allows it
         // (ACCESS_LOCAL_NETWORK). An app that targets 36 has it with INTERNET.
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.9"
+        versionCode = 12
+        versionName = "1.10"
     }
 
     signingConfigs {
@@ -57,6 +57,7 @@ android {
     testOptions {
         unitTests.all {
             it.systemProperty("fixtures", rootProject.file("../protocol-fixtures").absolutePath)
+            it.inputs.dir(rootProject.file("../protocol-fixtures")) // else they do not run again when only these change
         }
     }
 }

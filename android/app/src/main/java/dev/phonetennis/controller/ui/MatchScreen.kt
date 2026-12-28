@@ -32,15 +32,16 @@ import dev.phonetennis.controller.session.DropHold
 fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
     val flash = remember { Animatable(0f) }
     val flashColor = remember { androidx.compose.runtime.mutableStateOf(Good) }
-    LaunchedEffect(Unit) {
-        vm.session.hits.collect { hit ->
+    LaunchedEffect(state.table == null) {
+        if (state.table == null) vm.session.hits.collect { hit -> // a table has its own colours
             flashColor.value = when (hit.quality) { "perfect" -> Ball; "good" -> Good; else -> Color(0xFF9AA8A1) }
             flash.snapTo(0.85f)
             flash.animateTo(0f, androidx.compose.animation.core.tween(350))
         }
     }
     Box(Modifier.fillMaxSize()) {
-        if (state.sword != null) SwordScreen(state, vm.canAim, vm::leave)
+        if (state.table != null) TableScreen(vm, state, state.table)
+        else if (state.sword != null) SwordScreen(state, vm.canAim, vm::leave)
         else if (state.bow != null) BowScreen(state, vm.bowString, vm.canAim, vm.session::send)
         else if (state.lane != null) BowlScreen(state, vm.throwHold, vm.session::send)
         else Screen {
@@ -60,7 +61,7 @@ fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
             }
             state.banner?.let { Text(it, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center) }
         }
-        if (state.lane == null && state.bow == null && state.sword == null) DropButton(vm.dropHold, state.drop == true, Modifier.align(Alignment.BottomCenter))
+        if (state.lane == null && state.bow == null && state.sword == null && state.table == null) DropButton(vm.dropHold, state.drop == true, Modifier.align(Alignment.BottomCenter))
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = flash.value }.background(flashColor.value),
         )

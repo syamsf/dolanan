@@ -7,6 +7,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
+import dev.phonetennis.controller.ui.speaksIndonesian
+import java.util.Locale
 import java.util.UUID
 
 /** Calibration as a flat JSON array: neutral x,y,z, forehand axis x,y,z, then optional forward heading. */
@@ -44,6 +46,16 @@ class Prefs(context: Context) {
     var leftHanded: Boolean
         get() = sp.getBoolean("leftHanded", false)
         set(v) = sp.edit().putBoolean("leftHanded", v).apply()
+
+    /** The language at the table; at first that of the phone. */
+    var indonesian: Boolean
+        get() = sp.getBoolean("indonesian", speaksIndonesian(Locale.getDefault().language))
+        set(v) = sp.edit().putBoolean("indonesian", v).apply()
+
+    /** At the table a finger does every movement. */
+    var touchOnly: Boolean
+        get() = sp.getBoolean("touchOnly", false)
+        set(v) = sp.edit().putBoolean("touchOnly", v).apply()
 
     var calibration: Calibration?
         get() = decodeCalibration(sp.getString("calibration", null))

@@ -46,6 +46,15 @@ class HapticsPatternTest {
         assertTrue(all.all { it.timings.sum() < 600 }) // the next one is soon
     }
 
+    @Test fun atTheTableAHeartIsSoftAndABangIsTheStrongestOfAll() {
+        val (beat, click, bang, tick) = listOf("beat", "click", "bang", "tick").map { patternFor("good", it) }
+        assertEquals(4, beat.timings.size) // two thumps
+        assertTrue(beat.strength in 1..120)
+        assertEquals(listOf(0L, 15L), click.timings)
+        assertEquals(Buzz(listOf(0, 400), 255), bang)
+        assertEquals(listOf(0L, 12L), tick.timings)
+    }
+
     @Test fun theStringTicksHarderAsItTightens() {
         val ticks = (1..8).map { tickFor(it, 8) }
         assertEquals(ticks.sortedBy { it.strength }, ticks)

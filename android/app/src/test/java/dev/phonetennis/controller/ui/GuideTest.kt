@@ -8,8 +8,8 @@ import org.junit.Test
 class GuideTest {
     private val file = parseGuide(File("src/main/res/raw/guide.json").readText())
 
-    @Test fun `has the picture of each setup step`() {
-        for (id in listOf("still", "grip", "forehand")) assertTrue(id, file.clips.getValue(id).frames.size > 10)
+    @Test fun `has the picture of each setup step, and of each movement at the table`() {
+        for (id in listOf("still", "grip", "forehand", "saw", "pump")) assertTrue(id, file.clips.getValue(id).frames.size > 10)
     }
 
     @Test fun `every moment can be drawn, also where a round begins again`() {

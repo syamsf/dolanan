@@ -26,15 +26,21 @@ private val Night = Color(0xFF0B1020)
 private val Quiet = Color(0xFF9FB0CC)
 private const val LEAVE_WITHIN_MS = 3000L
 
-/** For a sport with a sword: the whole hand is around the phone, so there is nothing to press and touches do nothing. */
+/** A palm at the edge of the screen can be a "back" too: only the second one within 3 s leaves. Returns whether there was a first one. */
 @Composable
-fun SwordScreen(state: ToPhone.State, canAim: Boolean, onLeave: () -> Unit) {
+fun backTwice(onLeave: () -> Unit): Boolean {
     var leaving by remember { mutableStateOf(false) }
     LaunchedEffect(leaving) {
         if (leaving) { delay(LEAVE_WITHIN_MS); leaving = false }
     }
-    // A palm at the edge of the screen can be a "back" too.
     BackHandler { if (leaving) onLeave() else leaving = true }
+    return leaving
+}
+
+/** For a sport with a sword: the whole hand is around the phone, so there is nothing to press and touches do nothing. */
+@Composable
+fun SwordScreen(state: ToPhone.State, canAim: Boolean, onLeave: () -> Unit) {
+    val leaving = backTwice(onLeave)
     Column(
         Modifier.fillMaxSize().background(Night).padding(horizontal = 28.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

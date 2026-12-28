@@ -34,6 +34,7 @@ import dev.phonetennis.controller.session.HoldButton
 import dev.phonetennis.controller.session.LEAST_PULL
 import dev.phonetennis.controller.session.PhoneSession
 import dev.phonetennis.controller.session.PromptTracker
+import dev.phonetennis.controller.session.StripSender
 import dev.phonetennis.controller.session.calibrationActive
 import dev.phonetennis.controller.session.UiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,8 +88,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** When the string was last told about, ms; used on the sensor thread only. */
     private var drawnAt = 0.0
 
+    /** At the table: where the finger is on the strip. */
+    val strip = StripSender { t, x -> session.send(PhoneMsg.Slide(t, x)) }
+
+    private val _indonesian = MutableStateFlow(prefs.indonesian)
+    val indonesian: StateFlow<Boolean> = _indonesian
+    private val _touchOnly = MutableStateFlow(prefs.touchOnly)
+    val touchOnly: StateFlow<Boolean> = _touchOnly
+
     private val sensors = SensorSource(app, ::onSample)
-    /** In place of [sensors] while the phone is a sword. */
+    /** In place of [sensors] while the phone is a sword, or moves something at a table. */
     private val blade = BladeSensors(app) { session.send(it) }
     val hasGyroscope: Boolean = sensors.hasGyroscope
     /** Whether it can tell how it is turned, to aim a bow or be a sword. */
@@ -133,6 +142,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch { _recalibrating.collect { refreshSensors() } }
+        viewModelScope.launch { _touchOnly.collect { refreshSensors() } }
         viewModelScope.launch { session.hits.collect { haptics.hit(it.quality, it.kind) } }
     }
 
@@ -149,6 +159,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         leftHandedNow = v
         _leftHanded.value = v
         prefs.leftHanded = v
+    }
+
+    fun setIndonesian(v: Boolean) {
+        _indonesian.value = v
+        prefs.indonesian = v
+    }
+
+    fun setTouchOnly(v: Boolean) {
+        _touchOnly.value = v
+        prefs.touchOnly = v
     }
 
     fun join() {
@@ -232,8 +252,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (calibrating && setupRun == null) startOver()
         if (!calibrating) setupRun = null
         val sword = if (calibrating) null else (u as? UiState.Match)?.state?.sword
-        if (foreground && sword == "fight") blade.start() else blade.stop()
-        val active = foreground && sword == null && (calibrating || u is UiState.Waiting || u is UiState.Match)
+        val table = if (calibrating) null else (u as? UiState.Match)?.state?.table
+        val moves = table?.`do` == "move" && !_touchOnly.value
+        if (foreground && (sword == "fight" || moves)) blade.start() else blade.stop()
+        val active = foreground && sword == null && table == null && (calibrating || u is UiState.Waiting || u is UiState.Match)
         if (active && !sensorsOn) prompts.restart()
         sensorsOn = active
         if (active) sensors.start() else sensors.stop()

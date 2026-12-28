@@ -3,6 +3,7 @@ package dev.phonetennis.controller.protocol
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 
 // Clock contract: phone times (Swing.t, ServeReady.t, Pong.p) are milliseconds on one
 // monotonic phone clock. On Android that is SystemClock.elapsedRealtimeNanos() / 1e6.
@@ -21,6 +22,7 @@ private const val MAX_TRACE = 600
 private const val MAX_BLADE = 60
 private val FELT = setOf("easy", "right", "hard")
 private val CLIENT_ID = Regex("^[A-Za-z0-9-]{1,64}$")
+private val CHOICE = Regex("^[a-z]{1,8}(:[0-9]{1,6})?$")
 private val ROOM = Regex("^[A-Z]{4}$")
 
 private val json = Json {
@@ -119,6 +121,14 @@ sealed interface PhoneMsg {
     @Serializable @SerialName("skip")
     data object Skip : PhoneMsg
 
+    /** At a table something was chosen: `item:3`, `at:2`, `use`, `back`, `touch` or `skip`. */
+    @Serializable @SerialName("choose")
+    data class Choose(val what: String) : PhoneMsg
+
+    /** ... and a finger moves what the phone should, at [t]: from -1, back, to 1, forward. */
+    @Serializable @SerialName("slide")
+    data class Slide(val t: Double, val x: Double) : PhoneMsg
+
     /** How the match felt: easy, right or hard. Asked by [ToPhone.State.ask]. */
     @Serializable @SerialName("felt")
     data class Felt(val felt: String) : PhoneMsg
@@ -149,10 +159,30 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
         is PhoneMsg.Draw -> m.pull in 0.0..1.0 && m.q.size == 4
         is PhoneMsg.Loose -> m.pull in 0.0..1.0
         is PhoneMsg.Blade -> m.q.size == 4 && m.step in 1.0..50.0 && m.g.isNotEmpty() && m.g.size % 6 == 0 && m.g.size <= MAX_BLADE
+        is PhoneMsg.Choose -> CHOICE.matches(m.what)
+        is PhoneMsg.Slide -> m.x in -1.0..1.0
         is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, is PhoneMsg.Arm, PhoneMsg.Ready, PhoneMsg.Skip -> true
     }
     return if (ok) m else null
 }
+
+/** A thing on the table; [no]: the key of why it cannot be used now. */
+@Serializable
+data class Item(val id: Int, val kind: String, val no: String? = null)
+
+/** A movement of the hand: how far it is, [k] 0..1; whether a finger may do it, and whether the thing may be put [back]. */
+@Serializable
+data class Move(val job: String, val k: Double, val touch: Boolean, val back: Boolean)
+
+/** A sentence as a key and its parts: the phone has its own language. */
+@Serializable
+data class Say(val key: String, val parts: Map<String, JsonPrimitive> = emptyMap())
+
+/** What the phone shows in a game at a table: [do] is choose, move or watch. [lamps]: lit and all, of each player, one's own first. [aims]: the slots that may be shot at, oneself last. */
+@Serializable
+data class Table(
+    val `do`: String, val lamps: List<List<Int>>, val items: List<Item>, val aims: List<Int>, val move: Move? = null, val say: Say? = null,
+)
 
 // server/host -> phone
 @Serializable
@@ -178,6 +208,8 @@ sealed interface ToPhone {
         val bow: String? = null,
         /** A sport with a sword, and what this phone is for now: fight (it is one) or watch. */
         val sword: String? = null,
+        /** A game at a table, and what this phone shows of it. */
+        val table: Table? = null,
         /** Show the drop-shot button. */
         val drop: Boolean? = null,
         /** On the results: ask how hard the match felt. */
@@ -187,7 +219,7 @@ sealed interface ToPhone {
     @Serializable @SerialName("hit")
     data class Hit(
         val quality: String,
-        /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten, cut, struck, block, blocked, splash), for the vibration. */
+        /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten, cut, struck, block, blocked, splash, beat, click, bang, tick), for the vibration. */
         val kind: String? = null,
     ) : ToPhone
 
