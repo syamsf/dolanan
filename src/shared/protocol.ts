@@ -9,12 +9,28 @@ export type HitKind = 'smash' | 'drop' | 'save' | 'offBalance';
 export type BallKind = 'pins' | 'strike' | 'arrow' | 'ten';
 /** What a sword did, for the phone that is one: hit, was hit, stopped a swing, was stopped, fell into the water. */
 export type SwordKind = 'cut' | 'struck' | 'block' | 'blocked' | 'splash';
+/** At a table with a gun: it points at this player; it was fired without a bang, or with one; something small, such as a stroke of the saw. */
+export type TableKind = 'beat' | 'click' | 'bang' | 'tick';
 /** What a phone shows in a sport of throwing: the buttons to aim and throw, one to skip the computer's turn, or nothing to do. */
 export type LaneTurn = 'throw' | 'skip' | 'watch';
 /** The same in a sport with a bow: its string to pull. */
 export type BowTurn = 'shoot' | 'skip' | 'watch';
 /** In a sport with a sword: the phone is one, or its player only looks on. */
 export type SwordTurn = 'fight' | 'watch';
+
+/** What a phone shows in a game at a table. Sentences are keys, not words: the phone has its own language. */
+export interface TableState {
+  do: 'choose' | 'move' | 'watch';
+  /** For each player, their own first. */
+  lamps: [lit: number, of: number][];
+  /** `no`: the key of why it cannot be used now. */
+  items: { id: number; kind: string; no?: string }[];
+  /** The slots that may be shot at: the others first, themselves last. */
+  aims: number[];
+  /** `k`: how far it is, 0..1; `touch`: a finger may do it; `back`: the thing may be put back. */
+  move?: { job: string; k: number; touch: boolean; back: boolean };
+  say?: { key: string; parts?: Record<string, string | number> };
+}
 
 export const PROTOCOL_VERSION = 4;
 
@@ -89,7 +105,7 @@ export type HostToPhone =
       ask?: true;
     }
   /** `kind`: what was special about it, for the vibration; absent for an ordinary hit */
-  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind | BallKind | SwordKind }
+  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind | BallKind | SwordKind | TableKind }
   | { type: 'ping'; id: number; h0: number };
 
 /** A player's learned aim directions, degrees from the phone's forward (see src/core/aim.ts). */

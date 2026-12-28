@@ -1,4 +1,4 @@
-import type { BallKind, HitKind, SwordKind } from '../shared/protocol.ts';
+import type { BallKind, HitKind, SwordKind, TableKind, TableState } from '../shared/protocol.ts';
 import type { Lane } from './aim.ts';
 import type { View } from './follow.ts';
 import type { Object3D } from 'three';
@@ -97,8 +97,16 @@ export type SwordInput =
  */
 export interface BladeInput { kind: 'blade'; way: Vec3; spin: Vec3; speed: number; sweep: { x: number; y: number } | null; aimed: boolean; ageSec: number }
 
+/** What a game at a table is played with. */
+export type TableInput =
+  /** Something on the phone was chosen: 'item:<id>', 'at:<slot>', 'use', 'back', 'touch', 'skip' (a count). */
+  | { kind: 'choose'; what: string }
+  /** Where the hand is, -1 back to 1 forward. */
+  | { kind: 'reach'; along: number }
+  | { kind: 'key'; key: 'left' | 'right' | 'act' | 'back'; down: boolean };
+
 /** A sport ignores what it has no use for. */
-export type PlayerInput = CourtInput | LaneInput | BowInput | SwordInput;
+export type PlayerInput = CourtInput | LaneInput | BowInput | SwordInput | TableInput;
 
 /** `stumble`: how much of a stumble is left, 1 just after an off-balance hit down to 0. */
 /** `goal`: where the player is running to. */
@@ -157,6 +165,8 @@ export interface GameView {
   threat: { slot: number; inSec: number } | null;
   /** The player about to get a weak shot they can punish. */
   chance?: number | null;
+  /** What the phone in each slot shows, in a game at a table. */
+  phones?: ReadonlyMap<number, TableState>;
   /** The game's own view, for its GameScene. */
   scene: unknown;
 }
@@ -209,7 +219,7 @@ export type GameEvent =
   /** The same in a sport with a sword. */
   | { type: 'strike'; strike: StrikeFacts }
   /** What a player feels in their phone, apart from hits. */
-  | { type: 'buzz'; slot: number; kind: BallKind | SwordKind; quality?: 'perfect' | 'good' | 'weak' }
+  | { type: 'buzz'; slot: number; kind: BallKind | SwordKind | TableKind; quality?: 'perfect' | 'good' | 'weak' }
   | { type: 'fx'; name: string; pos?: Vec3; data?: unknown };
 
 export interface GameMatch {
