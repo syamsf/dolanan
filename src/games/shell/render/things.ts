@@ -152,3 +152,9 @@ export function grasp(r: number): { grip: number; out: number; on: number } {
   const at = (n: 1 | 2 | 3): number => a[n] + (b[n] - a[n]) * k;
   return { grip: at(1), out: at(2), on: at(3) };
 }
+
+/** The same with each joint of the fingers by itself: short fingers, so what they are round lies deep in the hand. */
+export function wrap(r: number): { curl: [number, number, number, number]; out: number; on: number } {
+  const k = Math.min(1, Math.max(0, (r - 0.008) / 0.02));
+  return { curl: [1.45 - 0.2 * k, 1.5 - 1.05 * k, 1 - 0.75 * k, 0.45 - 0.1 * k], out: r + 0.003, on: 0.003 - r };
+}

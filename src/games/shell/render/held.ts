@@ -18,8 +18,12 @@ const STEP = 1 / 120;
 const STAND = { y: TOP + 0.165, z: 0.12 } as const;
 /** Pointed at the one who shoots, the muzzle looks up a little, rad. */
 const TILT = 0.2;
-/** To be sawn it turns right round: so far out over the table, m, that its stock does not go through whoever takes it. */
-const OUT = 0.16;
+/** To be sawn or worked on it turns right round: so far out over the table, m, that its stock does not go through whoever takes it. */
+const OUT = { shoulder: 0, loading: 0, emptied: 0, sawing: 0.16, working: 0.26 } as const;
+/** On its way it goes so far up, m, and higher when it is laid before someone. */
+const BOW = { usual: 0.05, working: 0.1 } as const;
+/** What it is held for: against the shoulder; belly up; over a glass; under the saw; its side up, to be worked on. */
+type For = keyof typeof OUT;
 const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 const turn = (x: number, y: number, z: number): Quaternion => new Quaternion().setFromEuler(new Euler(x, y, z, 'YXZ'));
 
@@ -32,8 +36,8 @@ export class HeldGun {
   /** What is left of the kick of a shot. */
   recoil = 0;
   private reached = 0;
-  /** What it is held for: from the saw to the shoulder it goes past its stand, not through a chest. */
-  private use: 'shoulder' | 'loading' | 'sawing' = 'shoulder';
+  /** From the saw to the shoulder it goes past its stand, not through a chest. */
+  private use: For = 'shoulder';
   private yaw = Math.PI / 2;
   private turning = 0;
   /** Where the hands have it, or had it last. */
@@ -41,6 +45,8 @@ export class HeldGun {
 
   constructor(private readonly gun: Gun) {}
 
+  /** What it is held for now, or was last. */
+  get does(): For { return this.use; }
   /** How the stand is turned. */
   get stand(): number { return this.yaw; }
 
@@ -68,7 +74,7 @@ export class HeldGun {
     const onStand = turn(p.self === null ? 0 : TILT * clamp(1 - Math.abs(want - this.yaw), 0, 1), this.yaw, 0);
     const there = v3(0, STAND.y, 0).add(v3(0, 0, STAND.z).applyQuaternion(onStand));
 
-    const use = p.held?.how === 'loading' || p.held?.how === 'sawing' ? p.held.how : 'shoulder';
+    const use: For = !p.held || p.held.how === 'aimed' || p.held.how === 'ready' ? 'shoulder' : p.held.how;
     if (p.held && (this.k === 0 || (this.by === p.held.by && this.use === use))) {
       this.use = use;
       const to = lie ?? this.shouldered(p.held.by, sitters[p.held.by], p.held.how === 'aimed');
@@ -88,8 +94,8 @@ export class HeldGun {
     const { root } = this.gun;
     root.position.lerpVectors(there, this.lie.at, s);
     const bow = Math.sin(s * Math.PI);
-    root.position.y += bow * 0.05;
-    if (this.use === 'sawing') root.position.add(turned(this.by ?? 0, v3(0, 0, -OUT * bow)));
+    root.position.y += bow * (this.use === 'working' ? BOW.working : BOW.usual);
+    root.position.add(turned(this.by ?? 0, v3(0, 0, -OUT[this.use] * bow)));
     root.quaternion.copy(onStand).slerp(this.lie.q, s);
     this.recoil *= Math.exp(-dt * 6);
     root.position.add(v3(0, this.recoil * 0.03, this.recoil * 0.03).applyQuaternion(root.quaternion));

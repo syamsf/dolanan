@@ -18,12 +18,7 @@ const lies = (o: Mesh, high: number): Group => {
   o.position.y = high;
   return group(o);
 };
-/** Lengthwise in the hand, or lying down again. */
-export function straight(o: Group, yes: boolean, high: number): void {
-  const inner = o.children[0]!;
-  inner.rotation.z = yes ? 0 : Math.PI / 2;
-  inner.position.y = yes ? 0 : high;
-}
+/** So high their middle is over the table. */
 export const HIGH = { driver: 0.0115, chalk: 0.0068 } as const;
 
 /** Its six sides beside each other in one picture, so that it is drawn at once. */

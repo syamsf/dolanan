@@ -118,12 +118,13 @@ export function right(scene: ShellScene, v: ShellView, c: CameraPose, n: number,
         const off = gap(place(gun.root, v3(0, 0.039 - 0.034 * v.move.k, GUN.cut)), saw, ...BLADE, 0);
         if (off > 0.02) throw new Error(`the blade is ${off.toFixed(3)} m from its cut: ${when}`);
       }
-    } else if (v.phase.name === 'fill') near('gun being loaded', gap(s.palm('R').at, gun.root, v3(0, 0.022, GUN.slide(0) - 0.06), v3(0, 0.022, GUN.slide(0) + 0.06), 0.017)); // belly up it lies on its barrel
+    } else if (hold.does === 'working' || hold.does === 'emptied') near('slide', gap(s.palm('L').at, gun.root, ...slide(gun.back), 0.029));
+    else if (hold.does === 'loading') near('gun being loaded', gap(s.palm('R').at, gun.root, v3(0, 0.022, GUN.slide(0) - 0.06), v3(0, 0.022, GUN.slide(0) + 0.06), 0.017)); // belly up it lies on its barrel
     else {
       near('grip', gap(s.palm('R').at, gun.root, ...GRIP, 0.0185));
       near('slide', gap(s.palm('L').at, gun.root, ...slide(gun.back), 0.029));
     }
   }
-  if (loading.carried) near('shell', gap(scene.sitters[1].palm('L').at, loading.ball, v3(0, -0.04, 0), v3(0, 0.04, 0), 0.02));
+  if (loading.carried !== null) near('shell', gap(scene.sitters[loading.carried].palm('L').at, loading.ball, v3(0, -0.04, 0), v3(0, 0.04, 0), 0.02));
   if (loading.cup.state === 'held') near('cup', gap(scene.sitters[1].palm('L').at, loading.cup.o, v3(0, 0.02, 0), v3(0, 0.12, 0), 0.055));
 }

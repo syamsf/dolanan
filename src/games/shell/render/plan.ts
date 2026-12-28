@@ -2,15 +2,18 @@ import { loaded } from '../mind.ts';
 import { pushes, type ShellView } from '../match.ts';
 import { clamp } from '../../../core/render/ease.ts';
 import type { Part } from '../moves.ts';
+import { inAll } from './loading.ts';
 import type { Who } from './seats.ts';
+import { emptied } from './uses/mixing.ts';
 
-export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied' | 'stall' | 'rack' | 'cloth' | 'mask';
+export type Shot = 'seat' | 'over' | 'lean' | 'load' | 'him' | 'self' | 'saw' | 'hisSaw' | 'look' | 'drink' | 'strike' | 'light' | 'cuff' | 'read' | 'reach' | 'tied' | 'stall' | 'rack' | 'cloth' | 'mask'
+  | 'drive' | 'pour' | 'write' | 'empty' | 'mix' | 'refill' | 'add' | 'hisDrive' | 'hisPour' | 'hisWrite' | 'hisMix' | 'hisAdd';
 /** What everyone does now, as the picture has it. */
 export interface Plan {
   /** Whose turn it is: the gun on its stand turns to them. */
   up: Who;
-  /** Who has the gun in their hands, and what for: against the shoulder and pointed, or not; belly up; under the saw. */
-  held: { by: Who; how: 'aimed' | 'ready' | 'loading' | 'sawing' } | null;
+  /** Who has the gun in their hands, and what for: against the shoulder and pointed, or not; belly up; over a glass; under the saw; its side up. */
+  held: { by: Who; how: 'aimed' | 'ready' | 'loading' | 'emptied' | 'sawing' | 'working' } | null;
   /** The gun stays on its stand, and its muzzle is towards the one who shoots. */
   self: Who | null;
   /** What Dalang does with his cup. */
@@ -31,6 +34,24 @@ function nearOf({ part, along, k }: NonNullable<ShellView['move']>): number {
     case 'remedy': return k < 1 ? 0 : 1; // it is drunk once it is shaken
     default: return k;
   }
+}
+
+/** What is done to the gun: it is held for so long after that, s; and what the camera shows of the player, and of Dalang. */
+const AT_GUN: Partial<Record<Part, { stays: number; shots: readonly [Shot, Shot] }>> = {
+  driver: { stays: 1.15, shots: ['drive', 'hisDrive'] }, oil: { stays: 0.45, shots: ['pour', 'hisPour'] }, chalk: { stays: 0.3, shots: ['write', 'hisWrite'] },
+};
+/** The glass is on the table so long after it was shaken, s: then the gun is wanted again. */
+const JAR_DOWN = 0.4;
+/** Somebody works on the gun. */
+function working(v: ShellView, { part, k, age, over }: NonNullable<ShellView['move']>, by: Who): Partial<Plan> | null {
+  if (part === 'spare') return { held: { by, how: 'loading' }, shot: by ? 'hisAdd' : 'add', near: k };
+  if (part === 'shaker') {
+    if (k >= 1) return { held: over < JAR_DOWN ? null : { by, how: 'loading' }, shot: by ? 'hisMix' : 'refill' };
+    const under = age < emptied(inAll(v));
+    return { held: under ? { by, how: 'emptied' } : null, shot: by ? 'hisMix' : under ? 'empty' : 'mix' };
+  }
+  const at = AT_GUN[part];
+  return at ? (over < at.stays ? { held: { by, how: 'working' }, shot: at.shots[by], near: k } : {}) : null;
 }
 
 /** From so far into the pointing on the camera looks into the muzzle, s: until then it shows who is pointing. */
@@ -65,6 +86,8 @@ function plainly(v: ShellView): Plan {
       const by = who(v.move.by);
       const { part } = v.move;
       if (part === 'pump') return plan({ held: { by, how: 'ready' }, shot: by ? 'seat' : 'over' }); // after the tea
+      const works = working(v, v.move, by);
+      if (works) return plan(works);
       const shot = by === 0 ? SHOTS[part] : part === 'saw' ? 'hisSaw' : undefined;
       return plan({ ...(part === 'saw' ? { held: { by, how: 'sawing' } } : {}), ...(shot ? { shot, near: nearOf(v.move) } : {}) });
     }

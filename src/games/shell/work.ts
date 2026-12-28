@@ -35,6 +35,8 @@ export class Work {
   /** Without progress for so long, s. */
   still = 0;
   private t = 0;
+  /** By so much later than others the hand has hold of it, s. */
+  private lead = 0;
   private past = 0;
   private mark = 0;
   /** Where the player's hand is. */
@@ -59,7 +61,7 @@ export class Work {
 
   get alone(): boolean { return this.auto !== null; }
   /** Since the hand began to reach for it, and since it was done, s. */
-  get age(): number { return this.t; }
+  get age(): number { return this.t + this.lead; }
   get over(): number { return this.past; }
   /** The hand has hold of it. */
   get got(): boolean { return this.t >= READY.thing; }
@@ -69,6 +71,7 @@ export class Work {
   /** It takes so much longer until the hand has hold of it, s. */
   later(sec: number): this {
     this.t -= sec;
+    this.lead += sec;
     return this;
   }
 

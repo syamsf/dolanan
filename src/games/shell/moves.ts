@@ -43,7 +43,7 @@ const GRAB = { out: 0.55, back: 0 };
 const SHAKE = { ways: 8, way: 0.5 };
 /** A trap lies on the table below this, for so long, s; the oil runs above this; a doll is pressed. */
 const LAY = { low: -0.45, sec: 1.05 };
-const POUR = { tip: 0.35, sec: 1.5, gulps: 7 };
+export const POUR = { tip: 0.35, sec: 1.5, gulps: 7 };
 const SQUEEZE = { by: 0.5, sec: 1.5, squeaks: 3 };
 /** A shell is home above this, after so long, s. */
 const PUSH = { home: 0.75, sec: 0.12 };

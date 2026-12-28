@@ -27,6 +27,19 @@ const LOOKS: Record<Shot, Look> = {
   cuff: { ...SEATED, look: [0, 1, -0.45], fov: 58, near: { look: [0, 0.98, -0.45], fov: 34 } },
   read: { ...SEATED, near: { look: [0.07, 1.06, 0.36], fov: 40 } },
   reach: { ...SEATED, near: { at: [0, 1.5, SEAT - 0.3], look: [0, 0.82, -0.32], fov: 60 } }, // the body goes along
+  // Working on the gun: over the own arms, and from across the table.
+  drive: { at: [-0.14, 1.44, 0.78], look: [-0.03, 0.96, 0.49], fov: 48 },
+  pour: { at: [-0.27, 1.3, 0.79], look: [-0.02, 1, 0.45], fov: 50 },
+  write: { at: [-0.08, 1.45, 0.78], look: [-0.05, 0.95, 0.47], fov: 42 },
+  empty: { at: [-0.02, 1.46, 0.83], look: [0.05, 0.99, 0.45], fov: 52 },
+  mix: { at: [0.02, 1.45, 0.89], look: [0.02, 1, 0.39], fov: 48 },
+  refill: { at: [0, 1.48, 0.85], look: [0, 0.98, 0.39], fov: 54 },
+  add: { at: [-0.02, 1.47, 0.89], look: [-0.02, 0.96, 0.45], fov: 54 },
+  hisDrive: { at: [0.26, 1.5, 0.2], look: [0.09, 1, -0.52], fov: 40 },
+  hisPour: { at: [0.12, 1.5, 0.08], look: [0.04, 0.98, -0.52], fov: 44 },
+  hisWrite: { at: [0.12, 1.55, -0.02], look: [0.08, 0.98, -0.5], fov: 40 },
+  hisMix: { at: [0.06, 1.36, 0.36], look: [0.02, 1.02, -0.56], fov: 46 },
+  hisAdd: { at: [0.03, 1.36, 0.36], look: [0, 1.03, -0.56], fov: 44 },
   tied: { ...SEATED, look: [0, 0.88, 0.1], fov: 62 },
   stall: SEATED, // where that is, the stall says
   cloth: { at: [-0.42, 1.68, -0.72], look: [-0.05, 1.7, -3], fov: 42 },

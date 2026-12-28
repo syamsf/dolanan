@@ -156,30 +156,32 @@ export class ShellScene implements OwnScene {
     const { move } = v;
     const { inHand } = this;
     this.gun.sawn = v.sawn;
-    this.gun.chalk.word = v.chalk && tell(WORDS, { key: `c_${v.chalk.kind}` }, tongue().lang);
-    if (v.chalk) this.gun.chalk.done = 1;
-    this.gun.back = move?.job === 'pump' ? clamp(-move.along * 1.1, 0, 1) : 0;
+    const kind = v.chalk?.kind ?? (move?.part === 'chalk' && move.says !== 'hidden' ? move.says : null);
+    this.gun.chalk.word = kind && tell(WORDS, { key: `c_${kind}` }, tongue().lang);
+    if (kind) this.gun.chalk.done = v.chalk ? 1 : move!.k;
+    this.gun.back = move?.job === 'pump' ? clamp(-move.along * 1.1, 0, 1) : (move && inHand?.use?.back?.(move, v.inGun)) ?? 0;
     const saws = p.held?.how === 'sawing' && move ? { by: p.held.by, move, saw: inHand?.thing ?? null } : null;
     if (saws === null) {
       this.sawing.reset();
       this.gun.cut = 0;
     }
-    this.hold.update(p, this.sitters, saws ? this.sawing.lie(saws.by, saws.move) : p.held?.how === 'loading' ? this.loading.lie : null, dt);
+    this.hold.update(p, this.sitters, saws ? this.sawing.lie(saws.by, saws.move) : p.held?.how === 'loading' ? this.loading.lie(p.held.by) : (p.held && inHand?.use?.lie?.(p.held.by)) ?? null, dt);
     this.room.stand.rotation.y = this.hold.stand;
     this.gun.update(dt);
 
     for (const w of [0, 1] as const) this.pose(w, v, p);
-    this.loading.before(v, p, him, this.loose, this.gun.root, this.hold, dt);
+    this.loading.before(v, p, this.sitters, this.loose, this.gun.root, this.hold, inHand?.thing.home ?? null, dt);
     if (saws) this.sawing.before(saws.by, this.sitters[saws.by], saws.move, saws.saw?.o ?? null, this.gun, this.hold, dt);
     const drawn: DrawnMove | null = move && inHand?.use ? {
       ...move, wick: inHand.wick, port: this.onGun(v3(0, 0.012, 0.012)), taken: this.things.get(move.take ?? -1)?.thing ?? null,
+      gun: this.gun, hold: this.hold, shells: v.inGun, ball: this.loading.ball,
       told: (inHand.by === 0 && v.used?.id === move.id && v.known.find((x) => x.place === v.used!.place)) || null,
     } : null;
     if (drawn) inHand!.use!.goals(inHand!.by, this.sitters[inHand!.by], inHand!.thing, drawn, dt);
     me.update(this.t, dt);
     him.update(this.t + 2.1, dt);
     // What is held comes after the hands: otherwise it would slip through the fingers.
-    this.loading.after(him, dt);
+    this.loading.after(this.sitters, dt);
     if (saws?.saw) {
       this.sawing.after(saws.by, this.sitters[saws.by], saws.saw.o);
       if (this.sawing.dust(saws.by, saws.move, this.air, dt)) this.lens.shake(0.08);
