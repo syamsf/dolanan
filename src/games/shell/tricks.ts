@@ -1,0 +1,55 @@
+import type { Rng } from '../../core/rng.ts';
+import { act, foeOf, gets, putOut, seatOf, whyNot, type Copied, type Shell, type Shot, type Table, type Thing, type Used } from './rules.ts';
+
+/** What the twelve things of a run do to each other, and to a shot. */
+
+/** The other one's firecracker goes off under the thing that was just picked up: it is gone, unused, and that was the thing of this turn. Null: there is none. */
+export function burst(t: Table, slot: number, id: number): Thing | null {
+  const foe = foeOf(t, slot);
+  const { items } = seatOf(t, slot);
+  const at = items.findIndex((x) => x.id === id);
+  if (foe.trap !== 'cracker' || at < 0) return null;
+  foe.trap = null;
+  t.used++;
+  t.taken = null;
+  return items.splice(at, 1)[0]!;
+}
+
+/** The mirror of whoever was hit takes one lamp from the shooter, whatever the shot took. Null: there is none, or whoever it belongs to has no lamp left. */
+export function throwsBack(t: Table, shot: Shot, by: number, at: number): { lost: number; out: boolean; saved: boolean } | null {
+  const hit = seatOf(t, at);
+  if (shot.kind !== 'live' || by === at || hit.trap !== 'mirror' || hit.lamps < 1) return null;
+  hit.trap = null;
+  return putOut(t, seatOf(t, by), 1);
+}
+
+/** What a doll can do after somebody. The old remedy is not among them: it might kill whoever the doll belongs to, unasked. */
+export const COPIES = ['magnifier', 'matches', 'cuffs', 'oil', 'bag', 'chili', 'card', 'mirror', 'cracker'] as const satisfies readonly Copied[];
+type Doable = (typeof COPIES)[number];
+const copied = (kind: Used['kind']): kind is Doable => (COPIES as readonly string[]).includes(kind);
+
+/**
+ * `by` has used something, and the doll of the other one does the same for its owner. Null: there is none, or it goes on waiting. Oil costs it no lamp, and the bag nothing that goes in.
+ * `seen`: the shells its owner has seen.
+ */
+export function copies(t: Table, { kind }: Pick<Used, 'kind'>, by: number, rng: Rng, seen: ReadonlySet<number>): Used | null {
+  const owner = foeOf(t, by);
+  if (!owner.doll || !copied(kind) || t.shells.length === 0) return null;
+  // Oil and the bag cost nothing here, so what they ask for does not stand in the way; nor does a mask that allows one thing a turn.
+  const free = kind === 'oil' || kind === 'bag';
+  if (!free && whyNot({ ...t, used: 0 }, owner.slot, kind, seen) !== null) return null;
+  if (kind === 'matches' && owner.lamps === owner.max) return null;
+  owner.doll = false;
+  if (kind === 'oil') return { kind, shells: t.shells, copy: true };
+  if (kind === 'bag') return { kind, gone: null, got: gets(t, owner, rng, 2, ['bag']).got, copy: true };
+  return { ...act(t, owner, kind, seen, rng, {}, seen), copy: true };
+}
+
+/** `out` is out of the gun: was it what somebody wrote there? Whoever was right gets two things. Null: nothing was written. */
+export function readsChalk(t: Table, out: Pick<Shell, 'kind'>, rng: Rng): { by: number; right: boolean; got: Thing[]; lost: number } | null {
+  if (!t.chalk) return null;
+  const { by, kind } = t.chalk;
+  t.chalk = null;
+  const right = kind === out.kind;
+  return { by, right, ...(right ? gets(t, seatOf(t, by), rng, 2) : { got: [], lost: 0 }) };
+}

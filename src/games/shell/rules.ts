@@ -130,7 +130,7 @@ export function loadGun(t: Table, rng: Rng): void {
   for (const s of t.seats) Object.assign(s, { tied: null, blind: false });
 }
 
-const seatOf = (t: Table, slot: number): Seat => {
+export const seatOf = (t: Table, slot: number): Seat => {
   const s = t.seats.find((x) => x.slot === slot);
   if (!s) throw new Error(`nobody sits at ${slot}`);
   return s;
@@ -190,7 +190,7 @@ export function take(t: Table, slot: number, glove: number, id: number, seen: Re
   return thing;
 }
 
-/** What a thing did. `place`: from 1, the chamber. `lit`, `lamps`: how many lamps more. `saved`: by the umbrella. `by`: who sees the shell the dice point at. `copy`: carbon did it. */
+/** What a thing did. `place`: from 1, the chamber. `lit`, `lamps`: how many lamps more. `saved`: by the umbrella. `by`: who sees the shell the dice point at. `gone`: null when a doll did it, for nothing. `copy`: carbon did it. */
 export type Used = Did & { copy?: true };
 type Did =
   | { kind: 'magnifier'; shell: Shell }
@@ -201,7 +201,7 @@ type Did =
   | { kind: 'spare'; shell: Shell; place: number }
   | { kind: 'oil'; shells: readonly Shell[] }
   | { kind: 'dice'; n: number; shell: Shell; place: number; by: number }
-  | { kind: 'bag'; gone: Thing; got: Thing[] }
+  | { kind: 'bag'; gone: Thing | null; got: Thing[] }
   | { kind: 'chalk'; says: ShellKind }
   | { kind: 'tea' | 'saw' | 'coin' | 'mirror' | 'cracker' | 'driver' | 'shaker' | 'chili' | 'doll' };
 
@@ -309,7 +309,7 @@ function light(s: Seat, n: number): number {
 }
 
 /** Where it goes dark after the last lamp, it is not over yet. */
-function putOut(t: Table, s: Seat, n: number): { lost: number; out: boolean; saved: boolean } {
+export function putOut(t: Table, s: Seat, n: number): { lost: number; out: boolean; saved: boolean } {
   const saved = s.umbrella && s.lamps > 0;
   if (saved) s.umbrella = false;
   const lost = Math.min(s.lamps, n) - (saved ? 1 : 0); // one of them stays lit, also the last one

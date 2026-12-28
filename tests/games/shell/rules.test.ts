@@ -527,7 +527,7 @@ describe('the twelve of a run', () => {
       const gives = t.seats[0]!.items[5]!.id;
       const got = first(t, { gives }, seed);
       if (got?.kind !== 'bag') throw new Error('no bag');
-      expect([got.gone.id, got.got.length, t.seats[0]!.items.length]).toEqual([gives, 2, FULL]);
+      expect([got.gone!.id, got.got.length, t.seats[0]!.items.length]).toEqual([gives, 2, FULL]);
       expect(t.seats[0]!.items.slice(-2)).toEqual(got.got);
       for (const x of got.got) kinds.add(x.kind);
     }
