@@ -20,7 +20,7 @@ import { MatchSaver, matchId } from './matchSaver.ts';
 import { Blades, hasFought, isNew } from './blades.ts';
 import { TablePhones } from './tableLog.ts';
 import { ThrowLog } from './throwLog.ts';
-import { best, bestLine } from './best.ts';
+import { best, bestLine, bestRun } from './best.ts';
 import { bindKeyboard, KEYBOARD_NAME } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
 import { HostNet, KEYBOARD_PREFIX, tabSecret } from '../core/net.ts';
@@ -320,6 +320,8 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
 
 /** Of the results on screen: the best the player has done so far, where that is kept. */
 let bestText = '';
+/** What a sport with an end of its own says there, with the best run so far. */
+let ending: GameView['ending'];
 
 /** On the results: say so when the match could not be stored. */
 function showSaved(): void {
@@ -343,7 +345,7 @@ function showResults(): void {
   display.over();
   const standings = session.standings();
   const again = DEMO ? null : showLobby;
-  const { ending } = session.view;
+  ending = endOf(session.view);
   resultsUi = game.words && ending ? endingView(game.words, ending, again) : resultsView(session.title(), standings.length > 0 ? standings : session.view.resultLabel, again, game.colors);
   show(resultsUi.root);
   bestText = playsAlone() ? keepBest(session.view.progress) : '';
@@ -357,6 +359,14 @@ function showResults(): void {
   pushStates();
   tellScreens();
   if (DEMO) setTimeout(startDemo, DEMO_RESTART_MS);
+}
+
+/** With what the best run is, for one player alone. */
+function endOf({ ending: end, best: got }: GameView): GameView['ending'] {
+  const me = lobby.players().find((p) => p.slot === 0);
+  if (!end || !got || !me || !playsAlone()) return end;
+  const { difficulty } = session.cfg;
+  return { ...end, lines: [...end.lines, ...bestRun(() => localStorage, `${game.id} ${difficulty} ${me.clientId}`, got, difficulty)] };
 }
 
 /** Keep how far someone got alone, by player and level, and say how that was. */
@@ -524,7 +534,7 @@ function about(id: string): About {
     waiting: wait,
     title: screen === 'results' ? session.title() : '',
     result: standings.length > 0 ? standings : session.view.resultLabel,
-    ...(screen === 'results' && session.view.ending ? { ending: session.view.ending } : {}),
+    ...(screen === 'results' && ending ? { ending } : {}),
   };
 }
 
@@ -833,6 +843,7 @@ function watchSwords(now: number): void {
 function waiting(): Say | null {
   const wait = session.waitingFor();
   if (!wait && swordWait && screen === 'match') return say(swordWait.for === 'aim' ? 'waitAim' : 'waitPhone', { name: swordWait.name });
+  if (wait && session.cfg.challenge) return say('waitOnly', { name: wait.name }); // nobody plays a run for somebody else
   return wait && say('waitFor', { name: wait.name, n: wait.secondsLeft });
 }
 

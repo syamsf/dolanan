@@ -319,8 +319,8 @@ export interface Game {
   lengths: { value: number; label: string }[];
   defaultLength: number;
   lengthTitle?: string;
-  /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `solo`: only for one player; `length`: it always has this one. */
-  special?: { title: string; off: string; on: string; solo?: true; length?: number };
+  /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `more`: a third way, a run (GameConfig.challenge), only together with `solo`. `solo`: only for one player; `length`: it always has this one. */
+  special?: { title: string; off: string; on: string; more?: string; solo?: true; length?: number };
   serve: 'toss' | 'swing';
   /** All it says, in both languages, for GameView.ending. Among them `again`, for the button below it. */
   words?: Words;
@@ -360,7 +360,7 @@ export interface Game {
   /** How to hold the phone, in moving pictures, for the lobby. */
   guide?: readonly GuideStep[];
   /** The lobby's words about it in Indonesian; what is left out stays English. `guide`: the text of each step. */
-  indonesian: { name: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on: string } };
+  indonesian: { name: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on: string; more?: string } };
   /** Guided calibration for this game, if it has one. */
   calibration?: Calibration;
 }

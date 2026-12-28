@@ -83,10 +83,13 @@ export const WORDS = {
   oldApp: ['{name} needs the new app ({app} or later) for this one', '{name} perlu aplikasi baru ({app} ke atas) untuk yang ini'],
   // In a match, and after it
   waitFor: ['Waiting for {name}\u2026\nAI takes over in {n} s', 'Menunggu {name}\u2026\nAI menggantikan dalam {n} detik'],
+  waitOnly: ['Waiting for {name}\u2026', 'Menunggu {name}\u2026'],
   waitPhone: ['Waiting for {name}\u2019s phone\u2026', 'Menunggu ponsel {name}\u2026'],
   waitAim: ['{name}, point your sword at the other one', '{name}, arahkan pedangmu ke lawan'],
   leaveAsk: ['Leave this match?\nPress Esc again', 'Keluar dari permainan ini?\nTekan Esc sekali lagi'],
   again: ['Play again', 'Main lagi'],
+  newBest: ['New best!', 'Rekor baru!'],
+  bestRun: ['Your best on {l}: {n} points, nights won: {m}', 'Rekormu di tingkat {l}: {n} poin, malam yang dimenangkan: {m}'],
   notSaved: ['This match was not saved: the game\u2019s database is not running.', 'Permainan ini tidak tersimpan: basis data game tidak berjalan.'],
   noServer: ['Lost the connection to the server \u2014 reload the page', 'Sambungan ke server terputus \u2014 muat ulang halaman ini'],
   no3d: [

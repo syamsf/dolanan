@@ -18,7 +18,7 @@ export const shellRules: GameRules = {
   table: { hand: () => new TableHand() },
   quiet: true,
   alone: true,
-  special: { title: 'Play', off: 'Three rounds', on: 'Last round only', solo: true },
+  special: { title: 'Play', off: 'Three rounds', on: 'Last round only', more: 'Challenge', solo: true },
   keys: 'arrows choose, Tab goes to the gun and back, Space uses a thing, hold it to shoot, Backspace puts back',
   guide: [
     { clip: 'saw', text: 'To saw, hold it like the handle of a saw, its top end to the front, and move it forward and back.' },
@@ -26,7 +26,7 @@ export const shellRules: GameRules = {
   ],
   indonesian: {
     name: 'Peluru Terakhir',
-    special: { title: 'Main', off: 'Tiga babak', on: 'Babak terakhir saja' },
+    special: { title: 'Main', off: 'Tiga babak', on: 'Babak terakhir saja', more: 'Tantangan' },
     keys: 'panah untuk memilih, Tab ke senapan dan kembali, Spasi memakai barang, tahan untuk menembak, Backspace menaruh lagi',
     guide: [
       'Untuk menggergaji, pegang seperti gagang gergaji, ujung atasnya ke depan, lalu gerakkan maju mundur.',

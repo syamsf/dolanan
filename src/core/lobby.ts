@@ -23,8 +23,8 @@ export class Lobby {
   difficulty: Difficulty = 'normal';
   gameId = 'tennis';
   length = 2;
-  /** The other way to play the sport, if it has one (Game.special). */
-  special = false;
+  /** The other way to play the sport, or its third one, if it has them (Game.special). */
+  special: boolean | 'more' = false;
   private roster: LobbyPlayer[] = []; // join order
 
   /** Slots a human may occupy in the current mode. */

@@ -1,4 +1,6 @@
 import type { GameView } from '../core/game.ts';
+import type { Say } from '../core/lang.ts';
+import type { Difficulty } from '../core/types.ts';
 
 const KEPT = 'best-so-far';
 /** So many are kept, the latest ones. */
@@ -24,4 +26,17 @@ export function bestLine({ done, of }: NonNullable<GameView['progress']>, was: n
   if (was === null) return done > 0 ? `Your first try on ${level}. Beat it!` : '';
   if (done > was) return `A new best on ${level}! Before: ${was} of ${of}`;
   return `Your best on ${level}: ${was} of ${of}`;
+}
+
+/** Keeps the most points and nights of a run, and gives what the results say about it: nothing where nothing is kept. */
+export function bestRun(store: Store, key: string, got: NonNullable<GameView['best']>, level: Difficulty): Say[] {
+  let isNew = false;
+  const [n = 0, m = 0] = ['points', 'night'].map((what) => {
+    const done = got.find((x) => x.key === what)?.value ?? 0;
+    const was = best(store, `${key} ${what}`, done) ?? 0;
+    const now = best(store, `${key} ${what}`, 0) ?? 0;
+    if (now > was) isNew = true;
+    return now;
+  });
+  return n + m === 0 ? [] : [...(isNew ? [{ key: 'newBest' }] : []), { key: 'bestRun', parts: { l: level, n, m } }];
 }

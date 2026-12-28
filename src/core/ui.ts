@@ -132,8 +132,8 @@ export interface LobbyModel {
   lengths: { value: number; label: string }[];
   lengthTitle?: string;
   length: number;
-  /** Whether the sport's other way to play it is chosen, if there is one now. */
-  special?: { chosen: boolean };
+  /** Whether the sport's other way to play it is chosen, or its third one, if there is one now. */
+  special?: { chosen: boolean | 'more' };
   slots: SlotCard[];
   bench: string[];
   canStart: { ok: boolean; reason?: Say };
@@ -167,7 +167,7 @@ export interface LobbyHandlers {
   onDifficulty(d: Difficulty): void;
   onGame(id: string): void;
   onLength(n: number): void;
-  onSpecial(on: boolean): void;
+  onSpecial(on: boolean | 'more'): void;
   onScreenDelay(ms: number): void;
   onMeasure(): void;
   onStart(): void;
@@ -342,7 +342,7 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
   let lengthKey = '';
   let gameSeg: ReturnType<typeof segmented<string>> | null = null;
   let specialKey = '';
-  let specialSeg: ReturnType<typeof segmented<boolean>> | null = null;
+  let specialSeg: ReturnType<typeof segmented<boolean | 'more'>> | null = null;
   let lengthSeg: ReturnType<typeof segmented<number>> | null = null;
 
   function update(m: LobbyModel): void {
@@ -387,7 +387,7 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
     const nextSpecialKey = m.special ? m.sport.id : '';
     if (nextSpecialKey !== specialKey) {
       specialKey = nextSpecialKey;
-      specialSeg = m.special && sport.special ? segmented<boolean>(sport.special.title, [[false, sport.special.off], [true, sport.special.on]], h.onSpecial) : null;
+      specialSeg = m.special && sport.special ? segmented<boolean | 'more'>(sport.special.title, [[false, sport.special.off], [true, sport.special.on], ...(sport.special.more ? [['more', sport.special.more] as ['more', string]] : [])], h.onSpecial) : null;
       specialSlot.replaceChildren(...(specialSeg ? [specialSeg.node] : []));
     }
     specialSlot.hidden = !m.special || m.mode === 'calibrate';

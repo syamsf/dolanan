@@ -91,6 +91,24 @@ describe('gameConfigFrom', () => {
     expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('special');
     expect(specialNow(l, undefined)).toEqual({ offered: false, on: false });
   });
+  it('a third way is a run for one player, with the length of the sport', () => {
+    const l = new Lobby();
+    const way = { title: 'Play', off: 'Three rounds', on: 'Last round only', more: 'Challenge', solo: true } as const;
+    l.setGame('shell', 1);
+    l.special = 'more';
+    expect(specialNow(l, way)).toEqual({ offered: true, on: true });
+    expect(gameConfigFrom(l, 1, 0, way)).toMatchObject({ challenge: true, length: 1 });
+    expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('special');
+    l.special = true;
+    expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('challenge');
+    l.special = 'more';
+    expect(specialNow(l, { title: 'Lane', off: 'Normal', on: 'Obstacles' }), 'a sport without one').toMatchObject({ on: false });
+    l.setMode('versus');
+    expect(gameConfigFrom(l, 1, 0, way)).not.toHaveProperty('challenge');
+    l.setMode('solo');
+    l.setGame('sword', 2);
+    expect(l.special).toBe(false);
+  });
   it('solo 2v2 is a doubles match with one phone for both of its players', () => {
     const l = new Lobby();
     l.join('c1', 'Ann');

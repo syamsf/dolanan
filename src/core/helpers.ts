@@ -38,7 +38,7 @@ export function latencyColor(rttMs: number | null): LatencyColor {
 /** Whether the sport's other way to play it can be chosen now, and whether it is. */
 export function specialNow({ mode, special }: Pick<Lobby, 'mode' | 'special'>, way: Game['special']): { offered: boolean; on: boolean } {
   const offered = way !== undefined && (!way.solo || mode === 'solo');
-  return { offered, on: offered && special };
+  return { offered, on: offered && (special === 'more' ? way.more !== undefined : special) };
 }
 
 /** `way`: Game.special. */
@@ -53,7 +53,7 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
     ...(pair ? { pair } : {}),
     ...(friends ? { slots: lobby.activeSlots() } : {}),
     length: on ? way?.length ?? lobby.length : lobby.length,
-    ...(on ? { special: true } : {}),
+    ...(!on ? {} : lobby.special === 'more' ? { challenge: true } : { special: true }),
     controllers,
     difficulty: lobby.difficulty,
     seed,
@@ -156,7 +156,7 @@ export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolea
 export type Sport = Pick<Game, 'id' | 'name' | 'keys' | 'guide' | 'special' | 'indonesian'>;
 
 /** ... in this one. What it has no Indonesian for stays English. */
-export function sayOf(g: Sport, lang: Lang): { name: string; keys?: string; guide: readonly string[]; special?: { title: string; off: string; on: string } } {
+export function sayOf(g: Sport, lang: Lang): { name: string; keys?: string; guide: readonly string[]; special?: NonNullable<Game['indonesian']['special']> } {
   const { name, keys, guide, special } = { ...g, guide: g.guide?.map((s) => s.text) ?? [], ...(lang === 'id' ? g.indonesian : {}) };
   return { name, guide, ...(keys === undefined ? {} : { keys }), ...(special ? { special } : {}) };
 }
