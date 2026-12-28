@@ -45,6 +45,13 @@ describe('what happens', () => {
     expect(loud('live', true)).toBeGreaterThan(loud('live'));
   });
 
+  it('a thing sounds like itself, and only what has no sound of its own just ticks', () => {
+    const used = (kind: string): Heard => listen([soundOf(fx('use', { by: 0, kind, lamps: 1 }))]);
+    expect(used('coin')).toMatchObject({ noises: [], tones: [{}, {}] });
+    expect(used('tea').noises).toEqual([]);
+    expect(used('saw').noises).toHaveLength(1);
+  });
+
   it('sawing climbs', () => {
     const at = (k: number): number => listen([soundOf(fx('stroke', { by: 0, job: 'saw', k, speed: 5 }))]).noises[0]![1]!;
     expect(at(0.9)).toBeGreaterThan(at(0.1) * 1.5);

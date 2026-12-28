@@ -538,7 +538,7 @@ export class ShellMatch implements GameMatch {
     const his = this.isDalang(up);
     const memory = this.mind(up);
     if (!this.think) {
-      const { act, sec, mood } = decide(sightOf(this.table, up, memory), his || this.humans.size === 0 ? this.dalang : LEVELS.normal, this.rngs.toss);
+      const { act, sec, mood } = decide(sightOf(this.table, up, memory), his ? this.dalang : LEVELS.normal, this.rngs.toss);
       this.think = { t: 0, sec, act };
       if (his) this.mood = mood;
     }
@@ -675,8 +675,8 @@ export class ShellMatch implements GameMatch {
     }
     this.stroke(w, what);
   }
-  private stroke({ by, move: { job, k, speed } }: Work, what: What): void {
-    this.fx(what, { by, job, k, speed });
+  private stroke({ by, alone, move: { job, k, speed } }: Work, what: What): void {
+    this.fx(what, { by, job, k, speed, alone });
     this.buzz(by, 'tick');
   }
 
@@ -689,7 +689,7 @@ export class ShellMatch implements GameMatch {
     if (w.take !== null) {
       const thing = take(table, by, id, w.take, memory.ids);
       if (!thing) throw new Error('nothing to take');
-      this.fx('take', { by, id: thing.id, kind: 'glove', force: w.move.force });
+      this.fx('take', { by, id: thing.id, kind: 'glove', force: w.move.force, alone: w.alone });
       return;
     }
     const wasDark = this.seat(by).dark;
@@ -739,7 +739,7 @@ export class ShellMatch implements GameMatch {
         this.say = his ? this.say : this.tell('pumpNow');
     }
     const { lamps, place } = this.used;
-    this.fx('use', { by, kind, id, force: w.move.force, ...(lamps === undefined ? {} : { lamps }), ...(place === undefined ? {} : { place }) });
+    this.fx('use', { by, kind, id, force: w.move.force, alone: w.alone, ...(lamps === undefined ? {} : { lamps }), ...(place === undefined ? {} : { place }) });
   }
 
   /** The hand is free again. */
@@ -825,6 +825,7 @@ export class ShellMatch implements GameMatch {
     }
     this.call = this.tell(this.isDalang(this.winner!) ? 'loseMatch' : 'winMatch');
     this.go('over');
+    this.events.push({ type: 'match', team: teamOf(this.winner!) });
   }
 
   // --- what is to be seen --------------------------------------------------

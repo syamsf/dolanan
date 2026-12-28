@@ -110,6 +110,9 @@ export class ShellScene implements OwnScene {
   /** How many lamps burn before the one who looks, and before the other one. */
   get burning(): [number, number] { return this.lit ?? [0, 0]; }
 
+  /** How many lamps stand on the table, lit or not. */
+  get bowls(): number { return this.lamps.length; }
+
   /** The lamp somebody means to light now. */
   get wick(): Vector3 | null { return this.inHand?.wick ?? null; }
 
@@ -204,6 +207,11 @@ export class ShellScene implements OwnScene {
           now.thing.belongs(at, size * SIZE);
         } else if (v.phase.name !== 'deal' || v.phase.t >= DEALS + dealt.indexOf(id) * TIMES.thing) this.put(id, kind, w, at, size * SIZE);
       }
+      this.lamps = this.lamps.filter(({ who, no, bowl }) => {
+        if (who !== w || no < seat.max) return true;
+        bowl.o.removeFromParent(); // of a match before this one
+        return false;
+      });
       for (let no = this.lamps.filter((l) => l.who === w).length; no < seat.max; no++) {
         const bowl = lampBowl();
         bowl.o.scale.setScalar(1.1);

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { GameEvent } from '../../../src/core/game.ts';
+import type { Difficulty, GameEvent } from '../../../src/core/game.ts';
 import { pack } from '../../../src/core/online/wire.ts';
 import { blendShell } from '../../../src/games/shell/blend.ts';
 import { TIMES, type ShellView } from '../../../src/games/shell/match.ts';
 import type { ShellKind } from '../../../src/games/shell/rules.ts';
 import { countSec } from '../../../src/games/shell/score.ts';
 import { PHONE_KEYS, WORDS } from '../../../src/games/shell/words.ts';
-import { buzzes, choose, fx, key, make, phase, phone, run, sawing, see, turnOf, until } from './play.ts';
+import { buzzes, choose, fx, key, make, phase, phone, player, run, sawing, see, turnOf, until, whole } from './play.ts';
 
 const L: ShellKind = 'live';
 const B: ShellKind = 'blank';
@@ -456,6 +456,30 @@ describe('what it promises', () => {
     const all = run(m, 4);
     expect(fx(all, 'sawn')).toHaveLength(1);
     expect(see(m).seats[0]!.items).toEqual([]);
+  });
+  it('plays as well for whoever is away, however good Dalang is', () => {
+    const plays = (level: Difficulty): string => {
+      const m = whole({ level, seed: 5, round: 2, lamps: 4, load: [[L, B, L, B, B]], things: [[['magnifier', 'saw', 'coin', 'cuffs', 'tea'], []]] });
+      until(m, turnOf(0));
+      m.setController(0, 'ai');
+      const all: string[] = [];
+      while (see(m).up === 0 && all.length < 200) all.push(...m.step(1 / 30).map((e) => JSON.stringify(e)));
+      return all.join('\n');
+    };
+    expect(plays('easy')).toBe(plays('normal'));
+    expect(plays('hard')).toBe(plays('normal'));
+  });
+  it('says so when a movement was not made by whoever sits there', () => {
+    const m = mine([L, B, L, B, B]);
+    sawing(m, 4);
+    m.setController(0, 'ai');
+    expect(fx(run(m, 4), 'use')).toMatchObject([{ kind: 'saw', alone: true }]);
+    const own = mine([L, B, L, B, B]);
+    choose(own, 'use');
+    const heard: GameEvent[] = [];
+    const act = player(own, 1, 60);
+    while (fx(heard, 'use').length === 0) { act([]); heard.push(...own.step(1 / 60)); }
+    expect(fx(heard, 'use')).toMatchObject([{ kind: 'saw', alone: false }]);
   });
   it('gives it back to a player who comes back before that', () => {
     const m = mine([L, B, L, B, B]);

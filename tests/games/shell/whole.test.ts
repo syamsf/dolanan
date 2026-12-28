@@ -52,6 +52,26 @@ describe('a whole match', () => {
     expect(all.at(-1)!, 'the longest').toBeLessThan(25);
   }, 120_000);
 
+  it('says once that it is over, and who won it: then the page shows the end', () => {
+    const won = new Set<number>();
+    for (let seed = 1; seed < 9; seed++) {
+      const m = whole({ seed, level: 'easy', special: true });
+      const act = player(m, 0.5, 30);
+      const ends: GameEvent[] = [];
+      let heard: GameEvent[] = [];
+      while (see(m).phase.name !== 'over') {
+        act(heard);
+        expect(m.view.winner).toBeNull();
+        heard = m.step(1 / 30);
+        ends.push(...heard.filter((e) => e.type === 'match'));
+      }
+      for (let i = 0; i < 90; i++) ends.push(...m.step(1 / 30).filter((e) => e.type === 'match'));
+      expect(ends).toEqual([{ type: 'match', team: m.view.winner }]);
+      won.add(m.view.winner!);
+    }
+    expect(won.size, 'both ways it can end').toBe(2);
+  }, 30_000);
+
   it('sends phones only words they have, and screens only words there are', () => {
     for (let seed = 1; seed < 5; seed++) {
       const m = whole({ seed });

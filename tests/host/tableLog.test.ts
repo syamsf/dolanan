@@ -90,6 +90,7 @@ describe('the phones at a table', () => {
     expect(how((p) => p.happened('a', 0, fx('use', { by: 0, kind: 'saw' })))).toBe('moved');
     expect(how((p) => p.happened('a', 0, fx('back', { by: 0, kind: 'saw' })))).toBe('back');
     expect(how((p) => { p.heard('a', { type: 'slide', t: 5, x: 1 }, state('saw', true)); p.happened('a', 0, fx('use', { by: 0, kind: 'saw' })); })).toBe('touch');
+    expect(how((p) => p.happened('a', 0, fx('use', { by: 0, kind: 'saw', alone: true })))).toBe('alone');
     expect(how((p) => p.happened('a', 0, fx('use', { by: 2, kind: 'saw' })))).toBeUndefined();
     const pump = new TablePhones(() => new TableHand());
     pump.heard('a', blades[0]!, state('pump'));

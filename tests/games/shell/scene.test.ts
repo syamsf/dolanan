@@ -209,6 +209,17 @@ describe('what happens on the table', () => {
     expect(scene.burning).toEqual([3, 2]);
   });
 
+  it('there are as many bowls as lamps to begin with, also when the match before had more', () => {
+    const scene = new ShellScene();
+    const bowls = (round: 1 | 3): number => {
+      film(scene, whole({ round }), turnOf(0));
+      return scene.bowls;
+    };
+    expect(bowls(3)).toBe(8);
+    scene.cut();
+    expect(bowls(1)).toBe(4);
+  });
+
   it('stands still for a moment at a bang, but not for long, and the match goes on', () => {
     const [scene, m] = [new ShellScene(), make({ load: [['live', 'live', 'blank']] })];
     film(scene, m, turnOf(0));

@@ -121,7 +121,7 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
   snap: (d) => d.noise(0.06, 2400, 0.5, 2.5),
   turned: (d) => d.noise(0.12, 2000, 0.2, 1.2, 0, 3200),
   take: (d) => d.noise(0.16, 700, 0.5, 1.2, 0, 1600),
-  use: (d, e) => USED[e.kind]?.(d, e) ?? d.noise(0.05, 900, 0.15, 1.5),
+  use: (d, e) => (USED[e.kind] ?? ((x: Desk) => x.noise(0.05, 900, 0.15, 1.5)))(d, e),
   wasted: (d) => d.noise(0.4, 500, 0.25, 0.9, 0, 200),
   skip: (d) => d.noise(0.12, 2600, 0.3, 4),
   dark: (d) => {
