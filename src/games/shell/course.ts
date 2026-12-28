@@ -4,13 +4,13 @@ import type { Charm } from './charms.ts';
 import type { Rng } from '../../core/rng.ts';
 import { LEVELS, wayOf, type Level, type Way } from './dealer.ts';
 import { NORMAL, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
-import { endRound, goOn, has, lose, missed, newRun, nextRound, roundCount, rounds, scored, usedBy, wentWell, type Run } from './run.ts';
+import { endRound, goOn, isDawn, has, lose, missed, newRun, nextRound, roundCount, rounds, scored, usedBy, wentWell, type Run } from './run.ts';
 import { countRound, countShot, START, type Count, type GoodShot } from './score.ts';
 import type { Key } from './words.ts';
 
 export type Fired = Omit<GoodShot, 'streak'>;
-/** What a round begins with, and what is called and said then. */
-export interface Begin { rules: RoundRules; more: More; call: Say; say: Say }
+/** What a round begins with, and what is called and said then; `later`: and after that. */
+export interface Begin { rules: RoundRules; more: More; call: Say; say: Say; later?: Say }
 
 /** What comes after what: the three rounds of the normal match, or the nights of a run. It also keeps the points. It knows no time: that is match.ts. */
 export interface Course {
@@ -109,12 +109,13 @@ export class RunCourse implements Course {
   get more(): readonly number[] { return [has(this.run, 'keranjang') ? 1 : 0, wayOf(this.level, this.run.night).more]; }
 
   begin(): Begin {
-    const { round, night, masks: [mask] } = this.run;
+    const { round, night, masks: [m, o], wants } = this.run;
     this.saved = false;
     return {
       ...nextRound(this.run, this.rng),
-      call: { key: 'nightCall', parts: { n: night, r: round } },
-      say: round === 1 && mask ? { key: 'maskTonight', parts: { m: mask } } : { key: 'watch' },
+      call: isDawn(this.run) ? { key: 'dawnCall' } : { key: 'nightCall', parts: { n: night, r: round } },
+      say: round === 1 && m ? (o ? { key: 'twoMasks', parts: { m, o } } : { key: 'maskTonight', parts: { m } }) : { key: 'watch' },
+      ...(round === 1 && wants ? { later: { key: 'wants', parts: { i: wants } } } : {}),
     };
   }
   shot(s: Fired | null): Count | null {
@@ -161,7 +162,7 @@ export class RunCourse implements Course {
       farewell: farewell(won ? 'endHome' : 'endLose', pot),
       ending: {
         title: { key: won ? 'homeTitle' : 'loseMatch' },
-        lines: [won ? { key: 'keptPoints', parts: { n: pot } } : { key: 'lostPoints' }, ...(nights > 0 ? [{ key: 'nightsWon', parts: { n: nights } }] : [])],
+        lines: [...(this.run.seat || (won && isDawn(this.run)) ? [{ key: 'sawDawn' }] : []), won ? { key: 'keptPoints', parts: { n: pot } } : { key: 'lostPoints' }, ...(nights > 0 ? [{ key: 'nightsWon', parts: { n: nights } }] : [])],
       },
       best: this.best(won),
     };

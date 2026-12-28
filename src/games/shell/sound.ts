@@ -179,6 +179,37 @@ const SOUNDS: Record<string, (d: Desk, e: Data) => void> = {
   dared: (d) => note(d, -3, 0.25),
   dare: (d, { taken }) => (taken ? note(d, 3, 0.2) : d.noise(0.12, 900, 0.15, 1.2)),
   backed: (d) => d.noise(0.3, 900, 0.3, 1, 0, 400),
+  // Two low notes, and the lamp of the puppets hums.
+  tale: (d) => {
+    note(d, -5, 0.22, 0, 2);
+    note(d, -2, 0.12, 0.5, 2);
+  },
+  line: (d, { n }) => note(d, [-5, -4, -2, -3][n % 4]!, 0.12, 0, 2),
+  // It flies back, and lands.
+  piece: (d, { n }) => {
+    d.noise(0.7, 500, 0.2, 0.8, 0.25, 1900);
+    note(d, n, 0.2, 0.95);
+    note(d, n + 2, 0.16, 1.1);
+  },
+  // Quick feet on the cloth, further and further away.
+  freed: (d) => {
+    d.noise(0.5, 1500, 0.4, 0.8, 0, 300);
+    for (let i = 0; i < 9; i++) d.noise(0.05, 700 + (i % 2) * 260, 0.32 * 0.84 ** i, 2, 0.7 + i * 0.13);
+    [2, 4, 7].forEach((n, i) => note(d, n, 0.13, 1.2 + i * 0.16));
+  },
+  // Birds, and a cock somewhere.
+  dawn: (d) => {
+    for (const [at, f] of [[0.1, 3100], [0.32, 3500], [0.5, 3300], [1.3, 2900], [1.5, 3400]] as const) d.tone(f, f * 1.18, 0.09, 0.05, at);
+    d.tone(620, 880, 0.18, 0.05, 2);
+    d.tone(880, 990, 0.3, 0.06, 2.2);
+    d.tone(990, 560, 0.5, 0.05, 2.5);
+  },
+  seat: (d) => {
+    knock(d, 3);
+    d.noise(0.4, 420, 0.3, 0.9, 0.15, 180);
+    gong(d, 0.4);
+  },
+  told: (d) => note(d, -5, 0.06, 0, 0.6),
   offers: (d) => {
     note(d, -5, 0.3, 0, 2);
     note(d, -3, 0.2, 0.3, 2);

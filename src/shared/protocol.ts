@@ -20,8 +20,8 @@ export type SwordTurn = 'fight' | 'watch';
 
 /** What a phone shows in a game at a table. Sentences are keys, not words: the phone has its own language. */
 export interface TableState {
-  /** `take`: one of the others' things, for a glove; `kind`: live or blank; `thing`: one of their own, which goes; `dare`, `bargain`: yes or no. */
-  do: 'choose' | 'move' | 'watch' | 'take' | 'stall' | 'ask' | 'kind' | 'thing' | 'dare' | 'bargain';
+  /** `take`: one of the others' things, for a glove; `kind`: live or blank; `thing`: one of their own, which goes; `dare`, `bargain`: yes or no; `tale`: a line of the story, next or skip. */
+  do: 'choose' | 'move' | 'watch' | 'take' | 'stall' | 'ask' | 'kind' | 'thing' | 'dare' | 'bargain' | 'tale';
   /** For each player, their own first. */
   lamps: [lit: number, of: number][];
   /** `no`: the key of why it cannot be used now. */
@@ -47,8 +47,10 @@ export interface TableState {
   lies?: { trap?: string; doll?: true };
   /** They have chili in their eyes, and know nothing. */
   blind?: true;
-  /** A night is won: go home with so many points, or on. */
-  ask?: { night: number; points: number };
+  /** A night is won: go home with so many points, or on; `next`: to another night, the dawn, or his seat. */
+  ask?: { night: number; points: number; next?: string };
+  /** The line that is told now. */
+  tale?: { key: string; last?: true };
   /** What they are dared to, and whether they took it. */
   dare?: { which: string; taken?: true };
   /** What they are offered, for a lamp in every round. */
@@ -228,7 +230,7 @@ const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins',
 const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
 const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
 const SWORD_TURNS: readonly unknown[] = ['fight', 'watch'];
-const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch', 'take', 'stall', 'ask', 'kind', 'thing', 'dare', 'bargain'];
+const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch', 'take', 'stall', 'ask', 'kind', 'thing', 'dare', 'bargain', 'tale'];
 /** As many shells as a gun holds. */
 const MAX_SHELLS = 9;
 /** Things on a phone at a table, and players there. */
@@ -301,7 +303,7 @@ const parts = (v: unknown): boolean => v === undefined || (obj(v) && Object.valu
 /** All of it or nothing: a phone cannot show half a table. */
 function isTable(v: unknown): v is TableState {
   if (!obj(v) || !TABLE_DOES.includes(v.do)) return false;
-  const { lamps, items, aims, move, others, left, known, full, clock, stall, ask, about, lies, blind, dare, bargain, echo, say } = v;
+  const { lamps, items, aims, move, others, left, known, full, clock, stall, ask, about, lies, blind, dare, bargain, tale, echo, say } = v;
   return list(lamps, MAX_SEATS, (x) => nums(x) && x.length === 2)
     && list(items, MAX_ITEMS, (x) => obj(x) && num(x.id) && str(x.kind) && (x.no === undefined || str(x.no)))
     && list(aims, MAX_SEATS, num)
@@ -320,7 +322,8 @@ function isTable(v: unknown): v is TableState {
     && (dare === undefined || (obj(dare) && str(dare.which) && (dare.taken === undefined || dare.taken === true)))
     && (bargain === undefined || (obj(bargain) && str(bargain.what)))
     && (echo === undefined || echo === true)
-    && (ask === undefined || (obj(ask) && num(ask.night) && num(ask.points)))
+    && (ask === undefined || (obj(ask) && num(ask.night) && num(ask.points) && (ask.next === undefined || str(ask.next))))
+    && (tale === undefined || (obj(tale) && str(tale.key) && (tale.last === undefined || tale.last === true)))
     && (say === undefined || (obj(say) && str(say.key) && parts(say.parts)));
 }
 

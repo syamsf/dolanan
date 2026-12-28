@@ -6,6 +6,22 @@ import { ITEMS, type ItemKind } from './rules.ts';
 export const SEEN_KEY = 'dolanan-shell-seen';
 /** Where it is kept what a player has met. Both may throw: storage can be blocked. */
 export interface Kept { get(): string | null; set(s: string): void }
+/** The opening of the story was heard to its end in this browser, or skipped. */
+export const TALE_KEY = 'dolanan-shell-tale';
+export function heard(): boolean {
+  try {
+    return localStorage.getItem(TALE_KEY) !== null;
+  } catch {
+    return false; // blocked: it is told each time
+  }
+}
+export function hears(): void {
+  try {
+    localStorage.setItem(TALE_KEY, '1');
+  } catch {
+    // It is told again next time.
+  }
+}
 const browser: Kept = { get: () => localStorage.getItem(SEEN_KEY), set: (s) => localStorage.setItem(SEEN_KEY, s) };
 
 /** While these last nobody has anything to do but to read. */

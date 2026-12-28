@@ -1,7 +1,7 @@
 import type { Words } from '../../core/lang.ts';
 import { BLACK, CHARMS } from './charms.ts';
 import { JOBS } from './moves.ts';
-import { ITEMS } from './rules.ts';
+import { ITEMS, MASKS } from './rules.ts';
 
 /** Every sentence twice: English, Indonesian. A key that ends in _ says what the thing does. */
 export const WORDS = {
@@ -171,6 +171,43 @@ export const WORDS = {
   lintah_: ['A leech. A live shot at Dalang lights one of your lamps', 'Tembakan tajam ke Dalang menyalakan satu lampumu'],
   goldBonus: ['Gold shell', 'Peluru emas'],
   dareBonus: ['Dare', 'Tantangan'],
+  // The story
+  s1: ['Every night, when the puppets are packed away, Dalang leaves one lamp burning.', 'Setiap malam, saat wayang sudah disimpan, Dalang membiarkan satu lampu tetap menyala.'],
+  s2: ['Last night you sat down at his table. You lost.', 'Tadi malam kamu duduk di mejanya. Kamu kalah.'],
+  s3: ['This morning the sun was out, and you had no shadow.', 'Pagi ini matahari bersinar, tapi kamu tidak punya bayangan.'],
+  s4: ['It hangs on his cloth now, in pieces. Tonight you have come to get it back.', 'Sekarang bayanganmu tergantung di kelirnya, terpotong-potong. Malam ini kamu datang untuk mengambilnya.'],
+  back1: ['Your legs come back to you.', 'Kakimu kembali.'],
+  back2: ['Your arms and body come back to you.', 'Tangan dan badanmu kembali.'],
+  back3: ['Your shadow is whole. Look at your hands: they darken the table again.', 'Bayanganmu utuh. Lihat tanganmu: mejanya jadi gelap lagi.'],
+  freed_fingers: ['Behind the green mask was a pickpocket who once sat where you sit. Now that shadow runs free.', 'Di balik topeng hijau ada seorang pencopet yang dulu duduk di kursimu. Sekarang bayangannya bebas.'],
+  freed_thunder: ['Behind the red mask was a drummer who could not stop. Now that shadow runs free.', 'Di balik topeng merah ada penabuh gendang yang tidak bisa berhenti. Sekarang bayangannya bebas.'],
+  freed_fog: ['Behind the white mask was a fisherman who lost the shore. Now that shadow runs free.', 'Di balik topeng putih ada nelayan yang kehilangan pantai. Sekarang bayangannya bebas.'],
+  freed_wind: ['Behind the blue mask was a kite maker who let go of the string. Now that shadow runs free.', 'Di balik topeng biru ada pembuat layangan yang melepas talinya. Sekarang bayangannya bebas.'],
+  freed_haste: ['Behind the orange mask was a bus driver who was always late. Now that shadow runs free.', 'Di balik topeng oranye ada sopir bus yang selalu terlambat. Sekarang bayangannya bebas.'],
+  freed_word: ['Behind the purple mask was a village head who had to speak first. Now that shadow runs free.', 'Di balik topeng ungu ada kepala desa yang selalu mau bicara duluan. Sekarang bayangannya bebas.'],
+  freed_quiet: ['Behind the grey mask was a night watch who heard everything and said nothing. Now that shadow runs free.', 'Di balik topeng abu-abu ada penjaga malam yang mendengar semuanya dan diam saja. Sekarang bayangannya bebas.'],
+  stay: ['\u201cStay,\u201d says Dalang, and you notice it: he has no shadow either.', '\u201cJangan pulang dulu,\u201d kata Dalang. Baru kamu sadar: dia juga tidak punya bayangan.'],
+  lost: ['The last lamp goes out. Your shadow stays on the cloth.', 'Lampu terakhir padam. Bayanganmu tetap di kelir.'],
+  home: ['You walk home. Somebody follows you all the way: your own shadow.', 'Kamu berjalan pulang. Ada yang mengikutimu sepanjang jalan: bayanganmu sendiri.'],
+  dawn1: ['The cloth turns pale. There is no mask left for Dalang to wear.', 'Kelirnya mulai pucat. Tidak ada topeng lagi untuk Dalang.'],
+  dawn2: ['He looks at your shadow on the table. He has not had one for a long time.', 'Dia melihat bayanganmu di atas meja. Sudah lama dia tidak punya.'],
+  dawn3: ['One round. If he wins, it is his.', 'Satu babak. Kalau dia menang, bayangan itu miliknya.'],
+  after1: ['The sun is up. For the first time his chair is empty.', 'Matahari terbit. Untuk pertama kalinya kursinya kosong.'],
+  after2: ['You may go home now. Or you may sit down.', 'Sekarang kamu boleh pulang. Atau duduk di sana.'],
+  seat1: ['It is still warm. He puts his hat on your head, and sits down where you sat.', 'Kursinya masih hangat. Dia memakaikan blangkonnya ke kepalamu, lalu duduk di tempatmu.'],
+  homeDawn: ['You walk home in the light. Two shadows follow you: yours, and one that is still learning how.', 'Kamu berjalan pulang dalam terang. Dua bayangan mengikutimu: bayanganmu, dan satu lagi yang masih belajar.'],
+  nextLine: ['Next', 'Lanjut'],
+  skipTale: ['Skip the story', 'Lewati cerita'],
+  wants: ['Dalang has watched you. Tonight he goes for this: {i}.', 'Dalang memperhatikanmu. Malam ini dia mengincar ini: {i}.'],
+  twoMasks: ['The masks of this night: {m} and {o}. Both rules hold.', 'Topeng malam ini: {m} dan {o}. Dua-duanya berlaku.'],
+  twoCall: ['{m} and {o}', '{m} dan {o}'],
+  dawnCall: ['Dawn', 'Subuh'],
+  winDawn: ['You won the dawn!', 'Kamu menang sampai subuh!'],
+  askDawn: ['Go home with your points, or on to the dawn? One last round, and all you then have is doubled. Lose, and it is gone.', 'Pulang dengan poinmu, atau lanjut sampai subuh? Satu babak terakhir, dan semuanya jadi dua kali lipat. Kalau kalah, habis.'],
+  askSeat: ['Go home with your points, or take his seat? From there the nights never end, and each one you win doubles what you have.', 'Pulang dengan poinmu, atau duduk di kursinya? Dari sana malamnya tidak ada habisnya, dan setiap malam yang kamu menangkan melipatgandakan poinmu.'],
+  goDawn: ['On, to the dawn', 'Lanjut sampai subuh'],
+  takeSeat: ['Take his seat', 'Duduk di kursinya'],
+  sawDawn: ['You saw the dawn.', 'Kamu melihat subuh.'],
   // Shells of one's own
   salt: ['Salt shell', 'Peluru garam'],
   salt_: ['Live, but takes an item instead of a lamp. Whoever is not hit gets it.', 'Tajam, tapi mengambil satu barang, bukan lampu. Yang tidak kena mendapatkannya.'],
@@ -422,7 +459,9 @@ export const PHONE_KEYS: readonly Key[] = [
   'sawn_already', 'no_tied', 'no_freed', 'no_last', 'no_known', 'no_dark', 'no_steal',
   'no_wind', 'no_quiet', 'no_trap', 'no_doll', 'no_tube', 'no_oil', 'no_other', 'no_chili', 'no_chalk', 'no_copy', 'which', 'burnWhich', 'underCloth', 'dollThere', 'chiliYou', 'c_live', 'c_blank', 'no_points', 'no_hook', 'no_room',
   ...([...CHARMS, ...BLACK, 'salt', 'honey', 'echo'] as const).flatMap((k) => [k, `${k}_`] as const), 'no_pouch', 'gold', 'echoOn',
-  'dare', 'dare_self', 'dare_bare', 'dareCosts', 'dareOn', 'dareNow_self', 'dareNow_bare', 'kept', 'accept', 'refuse', 'bargain', 'bargain_', 'bargainYes', 'bargainNo', 'bargainSay', 'bargainDone', 'bargainLeft', 'lampGood', 'lampGood_', 'itemNext', 'yourCharms', 'pot',
+  'dare', 'dare_self', 'dare_bare', 'dareCosts', 'dareOn', 'dareNow_self', 'dareNow_bare', 'kept',
+  's1', 's2', 's3', 's4', 'back1', 'back2', 'back3', ...MASKS.map((k) => `freed_${k}` as const), 'stay', 'lost', 'home', 'dawn1', 'dawn2', 'dawn3', 'after1', 'after2', 'seat1', 'homeDawn',
+  'nextLine', 'skipTale', 'winDawn', 'askDawn', 'askSeat', 'goDawn', 'takeSeat', 'accept', 'refuse', 'bargain', 'bargain_', 'bargainYes', 'bargainNo', 'bargainSay', 'bargainDone', 'bargainLeft', 'lampGood', 'lampGood_', 'itemNext', 'yourCharms', 'pot',
   'stallFirst', 'stallHi1', 'stallHi2', 'stallGift', 'bought1', 'bought2', 'bought3', 'freshened', 'soldBack', 'orderNote',
   'buy', 'takeIt', 'sell', 'toLeft', 'toRight', 'free', 'sold', 'fresh', 'leave', 'askHome', 'goHome', 'goOnNight', 'winNight', 'stallHint', 'endWin', 'endLose', 'endHome',
   'putBack', 'use', 'cancel', 'atHim', 'atMe', 'hold', 'goOn', 'dalang', 'you', 'touchOnly',

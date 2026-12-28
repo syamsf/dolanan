@@ -6,6 +6,7 @@ import { createRng } from '../../../core/rng.ts';
 import { TIMES, type ShellView } from '../match.ts';
 import { MASKS, type ItemKind, type Look, type ShellKind, type Sort, type Special } from '../rules.ts';
 import { BLACK, CHARMS, type CharmId } from '../charms.ts';
+import { hears } from '../first.ts';
 import { clack, soundOf, Undertone } from '../sound.ts';
 import { WORDS } from '../words.ts';
 import { tell, tongue } from '../../../core/lang.ts';
@@ -536,6 +537,7 @@ export class ShellScene implements OwnScene {
         if (e.name === 'leech') this.air.sparks(lampPlace(0, this.last!.seats[0]!.lamps - 1).add(v3(0, 0.07, 0)), 12, 0.7, '#ffd36a');
         return;
       }
+      case 'told': return hears();
       case 'bargain':
         if ((d as unknown as { taken: boolean }).taken) this.thump(0.2);
         return;

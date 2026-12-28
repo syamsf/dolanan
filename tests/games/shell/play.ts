@@ -22,13 +22,13 @@ export function make(o: { a?: Who; seed?: number; load?: ShellKind[][] } = {}): 
   const load = o.load ? turns(o.load) : () => shuffle<ShellKind>(['live', 'blank', 'live', 'blank', five() < 0.5 ? 'live' : 'blank'], five);
   return new ShellMatch(config(o), { load: () => [...load()], things: ([me]) => [me!.items.length > 0 ? [] : ['saw'], []], charms: THREE, round: 2, lamps: 3 });
 }
-/** A match as it is played, or with some of it given: each load in turn, and what both are dealt with it. `dares`, `tempt`: at each load, and after each round; none where the loads are given, unless they are too. */
-export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: Look[][]; things?: [ItemKind[], ItemKind[]][]; dares?: (Dare | null)[]; tempt?: CharmId | null; challenge?: boolean; run?: Partial<Run>; seats?: Partial<Seat>[] } = {}): ShellMatch {
+/** A match as it is played, or with some of it given: each load in turn, and what both are dealt with it. `dares`, `tempt`: at each load, and after each round; none where the loads are given, unless they are too. `story`: none, unless it is asked for. */
+export function whole(o: { a?: Who; seed?: number; level?: Difficulty; special?: boolean; round?: Round; lamps?: number; load?: Look[][]; things?: [ItemKind[], ItemKind[]][]; dares?: (Dare | null)[]; tempt?: CharmId | null; story?: 'all' | 'heard' | 'none'; challenge?: boolean; run?: Partial<Run>; seats?: Partial<Seat>[] } = {}): ShellMatch {
   const [load, things] = [o.load && turns(o.load), o.things && turns([...o.things, [[], []] as [ItemKind[], ItemKind[]]])];
   const dares = o.dares ? turns(o.dares) : o.load ? () => null : undefined;
   const tempt = o.tempt !== undefined || o.load ? () => o.tempt ?? null : undefined;
   return new ShellMatch(config(o), {
-    ...(dares ? { dares } : {}), ...(tempt ? { tempt } : {}),
+    story: o.story ?? 'none', ...(dares ? { dares } : {}), ...(tempt ? { tempt } : {}),
     ...(load ? { load: () => [...load()] } : {}), ...(things ? { things: () => things() } : {}),
     ...(o.round ? { round: o.round } : {}), ...(o.lamps ? { lamps: o.lamps } : {}), ...(o.run ? { run: o.run } : {}), ...(o.seats ? { seats: o.seats } : {}),
   });

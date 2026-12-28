@@ -2,6 +2,7 @@ import type { Game, GameRules } from '../../core/game.ts';
 import type { SceneBlend } from '../../core/online/blend.ts';
 import { loadPeople } from '../../core/render/person/people.ts';
 import { createShellBoard } from './board.ts';
+import { heard } from './first.ts';
 import { blendShell } from './blend.ts';
 import { TableHand } from './hands.ts';
 import { ShellMatch } from './match.ts';
@@ -34,7 +35,7 @@ export const shellRules: GameRules = {
     ],
   },
   words: WORDS,
-  createMatch: (c) => new ShellMatch(c),
+  createMatch: (c) => new ShellMatch(c, { story: heard() ? 'heard' : 'all' }),
   blend: blendShell as SceneBlend,
 };
 

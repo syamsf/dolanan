@@ -102,6 +102,19 @@ describe('each shell, by either at either', () => {
     const blank = twice(B);
     expect([see(blank.m!).echo, blank.includes('echoLost')]).toEqual([false, true]);
   });
+  it('that it was twice can be read, also before honey, and then what it did', () => {
+    for (const sort of ['honey', 'salt', 'gold'] as const) {
+      const m = set({ load: [['echo', sort, B, L]], things: [[['tea'], ['coin', 'saw']]], seats: [{ lamps: 1 }, { lamps: 4 }] });
+      until(m, turnOf(0));
+      fires(m, 0);
+      until(m, free());
+      choose(m, sort === 'honey' ? 'at:0' : 'at:2');
+      const said: Record<string, number> = {};
+      until(m, (v) => v.phase.name === 'pump' || v.phase.name === 'count', 20, () => { const k = see(m).say.key; said[k] = (said[k] ?? 0) + 1 / 120; });
+      expect(said.echoed, sort).toBeGreaterThan(0.9);
+      expect(said[sort === 'honey' ? 'honeyYou2' : sort === 'salt' ? 'saltHim2' : 'lampsHim'], sort).toBeGreaterThan(0.6);
+    }
+  });
   it('gold at Dalang counts three times, and a turned one is only a blank', () => {
     const m = set({ load: [['gold', B, L, B]] });
     until(m, turnOf(0));

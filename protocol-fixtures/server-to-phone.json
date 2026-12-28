@@ -754,10 +754,118 @@
           "aims": [],
           "ask": {
             "night": 2,
+            "points": 1800,
+            "next": "dawn"
+          },
+          "say": {
+            "key": "askDawn"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, ask without what comes next",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "ask",
+          "lamps": [
+            [
+              3,
+              3
+            ],
+            [
+              3,
+              3
+            ]
+          ],
+          "items": [],
+          "aims": [],
+          "ask": {
+            "night": 2,
             "points": 1800
           },
           "say": {
             "key": "askHome"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, a line of the story",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "tale",
+          "lamps": [
+            [
+              3,
+              3
+            ],
+            [
+              3,
+              3
+            ]
+          ],
+          "items": [],
+          "aims": [],
+          "tale": {
+            "key": "s1"
+          },
+          "say": {
+            "key": "s1"
+          }
+        }
+      }
+    },
+    {
+      "name": "state of a table, the last line",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "tale",
+          "lamps": [
+            [
+              3,
+              3
+            ],
+            [
+              3,
+              3
+            ]
+          ],
+          "items": [],
+          "aims": [],
+          "tale": {
+            "key": "s4",
+            "last": true
+          },
+          "say": {
+            "key": "s4"
           }
         }
       }
