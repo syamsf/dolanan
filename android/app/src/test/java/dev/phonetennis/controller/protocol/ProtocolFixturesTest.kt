@@ -159,6 +159,13 @@ class ProtocolFixturesTest {
     }
 
     @Test
+    fun whoSitsAcrossIsRead() {
+        val friend = state("state of a table, against a friend").table!!
+        assertEquals(listOf("Budi"), friend.names)
+        assertEquals(emptyList<String>(), state("state of a table, dare").table!!.names)
+    }
+
+    @Test
     fun aStallAQuestionAndAClockAreRead() {
         val stall = state("state of a table, stall").table!!.stall!!
         assertEquals(43_000_000_000, stall.points) // more than an Int holds

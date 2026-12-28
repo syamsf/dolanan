@@ -287,12 +287,15 @@ private val WORDS: Map<String, Pair<String, String>> = mapOf(
 private val HOLE = Regex("""\{(\w+)\}""")
 
 /** The sentence [key] with its [parts] put in: a number the way of the language, a part that is itself a word as that word. Null if it knows no such sentence. */
+/** Parts that are what somebody is called, never a word: somebody may be called Solo. */
+private val NAMES = setOf("name", "name2")
+
 fun tell(key: String, parts: Map<String, JsonPrimitive>, indonesian: Boolean, words: Map<String, Pair<String, String>> = WORDS): String? {
     fun word(k: String): String? = words[k]?.let { if (indonesian) it.second else it.first }
     return word(key)?.replace(HOLE) { hole ->
         val part = parts[hole.groupValues[1]] ?: return@replace hole.value
         val n = if (part.isString) null else part.longOrNull
-        if (n != null) NumberFormat.getIntegerInstance(if (indonesian) Locale.forLanguageTag("id-ID") else Locale.UK).format(n) else word(part.content) ?: part.content
+        if (n != null) NumberFormat.getIntegerInstance(if (indonesian) Locale.forLanguageTag("id-ID") else Locale.UK).format(n) else word(part.content).takeUnless { hole.groupValues[1] in NAMES } ?: part.content
     }
 }
 

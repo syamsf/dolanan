@@ -136,6 +136,11 @@ fun breaks(dare: Dare?, act: String): Boolean = dare?.taken == true && when (dar
     else -> false
 }
 
+/** Whose lamps those are: one's own first. */
+fun lampsOf(table: Table, i: Int, indonesian: Boolean): String = if (i == 0) tell("you", emptyMap(), indonesian)!! else table.names.getOrNull(i - 1) ?: tell("dalang", emptyMap(), indonesian)!!
+/** Who is shot at in that slot: oneself last. */
+fun targetOf(table: Table, slot: Int, indonesian: Boolean): String = if (slot == table.aims.lastOrNull()) tell("atMe", emptyMap(), indonesian)!! else table.names.getOrNull(table.aims.indexOf(slot)) ?: tell("atHim", emptyMap(), indonesian)!!
+
 /** What still goes in this turn: a dare that was taken, and an echo. Null: nothing. */
 fun stillGoes(table: Table, indonesian: Boolean): String? = listOfNotNull(
     table.dare?.takeIf { it.taken }?.let { tell("dareNow_${it.which}", emptyMap(), indonesian) },

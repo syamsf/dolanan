@@ -8,6 +8,7 @@ import dev.phonetennis.controller.protocol.Say
 import dev.phonetennis.controller.protocol.Table
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -127,6 +128,17 @@ class TableLayoutTest {
         assertEquals("Dare: no items", stillGoes(t.copy(dare = Dare("bare", taken = true)), false))
         assertEquals("Tantangan: tembak diri sendiri dulu Peluru berikutnya berlaku dan bernilai dua kali.", stillGoes(t.copy(dare = Dare("self", taken = true), echo = true), true))
         assertNull("it is only asked", stillGoes(t.copy(dare = Dare("bare")), false))
+    }
+
+    @Test fun `the one across has a name, or is Dalang`() {
+        val alone = table(null, what = "choose").copy(aims = listOf(2, 0), lamps = listOf(listOf(1, 2), listOf(2, 2)))
+        val friend = alone.copy(names = listOf("live"))
+        assertEquals(listOf("You", "Dalang"), listOf(0, 1).map { lampsOf(alone, it, false) })
+        assertEquals(listOf("Kamu", "live"), listOf(0, 1).map { lampsOf(friend, it, true) })
+        assertEquals(listOf("Dalang", "Diri sendiri"), alone.aims.map { targetOf(alone, it, true) })
+        assertEquals(listOf("live", "Yourself"), friend.aims.map { targetOf(friend, it, false) })
+        assertEquals("live\u2019s turn.", tell("f_turn", mapOf("name" to JsonPrimitive("live")), false))
+        assertEquals("Giliran 007.", tell("f_turn", mapOf("name" to JsonPrimitive("007")), true))
     }
 
     private fun table(job: String?, vararg known: Known, what: String = if (job == null) "watch" else "move") =

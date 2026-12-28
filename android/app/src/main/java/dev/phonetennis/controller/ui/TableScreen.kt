@@ -148,7 +148,7 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
         ) {
             val ink = if (move != null) OnCloth else Cream
             if (stall == null && ask == null && bargain == null && tale == null) Row(Modifier.fillMaxWidth().height(TableLayout.LINE.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                table.lamps.forEachIndexed { i, (lit, of) -> Lamps(word(if (i == 0) "you" else "dalang"), lit, of, ink) }
+                table.lamps.forEachIndexed { i, (lit, of) -> Lamps(lampsOf(table, i, indonesian), lit, of, ink) }
             }
             // Not while the phone is moved about: a palm is all over the screen, and others may see it.
             if (move == null && stall == null && ask == null && bargain == null && tale == null) Seen(table, indonesian, ::word)
@@ -173,7 +173,7 @@ fun TableScreen(vm: AppViewModel, state: ToPhone.State, table: Table) {
                     waits(table, indonesian)?.let { Fitted(it, MaterialTheme.typography.titleMedium, Cloth, Modifier.fillMaxWidth().height(48.dp)) }
                 }
                 // A dare and an echo stand in place of "your turn", which the things and the triggers say too.
-                else -> Choosing(table, things, l, if (leaving || state.screen == "paused" || table.say?.key != "yourTurn") say else stillGoes(table, indonesian) ?: say, ::word, ::choose)
+                else -> Choosing(table, things, l, if (leaving || state.screen == "paused" || table.say?.key != "yourTurn") say else stillGoes(table, indonesian) ?: say, ::word, { targetOf(table, it, indonesian) }, ::choose)
             }
             if (move == null) Row(Modifier.fillMaxWidth().height(TableLayout.SWITCHES.dp), Arrangement.spacedBy(6.dp)) {
                 Small(word("touchOnly"), touchOnly, Modifier.weight(1f)) { vm.setTouchOnly(!touchOnly) }
@@ -267,7 +267,7 @@ internal fun Shell(kind: String?, name: String?, modifier: Modifier, letter: Str
 
 /** One's things, and the gun; or what the glove may take; or which of one's own goes into the bag. And once one of them is picked, what it does. */
 @Composable
-private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: String?, word: (String) -> String, choose: (String) -> Unit) {
+private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: String?, word: (String) -> String, target: (Int) -> String, choose: (String) -> Unit) {
     val burn = table.`do` == "thing"
     val take = table.`do` == "take" || burn // it is not one's own turn at the gun: one of these, or back
     var picked by remember(table.`do`) { mutableStateOf<Int?>(null) }
@@ -309,7 +309,7 @@ private fun Choosing(table: Table, things: List<Item>, l: TableLayout, say: Stri
     val self = table.aims.lastOrNull()
     val triggers = @Composable {
         for (slot in table.aims) Trigger(
-            word(if (slot == self) "atMe" else "atHim"), if (slot == self) "${word("hold")}\n${word("goOn")}" else if (breaks(table.dare, "other")) "${word("hold")}\n${word("dareCosts")}" else word("hold"),
+            target(slot), if (slot == self) "${word("hold")}\n${word("goOn")}" else if (breaks(table.dare, "other")) "${word("hold")}\n${word("dareCosts")}" else word("hold"),
             if (slot == self) AtSelf else AtOther, slot, Modifier.size(l.triggerWide.dp, l.triggerHigh.dp),
         ) { choose("at:$slot") }
     }

@@ -974,6 +974,49 @@
       }
     },
     {
+      "name": "state of a table, against a friend",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 2,
+        "team": 1,
+        "score": "3 \u2013 2",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "table": {
+          "do": "watch",
+          "lamps": [
+            [
+              2,
+              4
+            ],
+            [
+              3,
+              4
+            ]
+          ],
+          "names": [
+            "Budi"
+          ],
+          "items": [
+            {
+              "id": 7,
+              "kind": "tea"
+            }
+          ],
+          "aims": [],
+          "say": {
+            "key": "f_turn",
+            "parts": {
+              "name": "Budi"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "state of a table, bargain",
       "from": "host",
       "json": {

@@ -218,6 +218,7 @@ data class Lies(val trap: String? = null, val doll: Boolean = false)
  * What the phone shows in a game at a table: [do] is choose, take, move, watch, stall, ask, dare, bargain, tale, kind (live or blank?) or thing (which of [others] goes?); the last two are asked [about] a thing. [clock]: seconds until the gun goes off at oneself. [lamps]: lit and all, of each player, one's own first. [aims]: the
  * slots that may be shot at, oneself last. [others]: what a glove may take, and for how many more seconds, [left]. [full]: how many things one has, and may have.
  * [blind]: chili in the eyes: one knows nothing about the shells. [dare]: asked now, or taken and still to be kept. [echo]: the next shell that is fired counts twice.
+ * [names]: what the others are called, in the order of their [lamps]; none against Dalang.
  */
 @Serializable
 data class Table(
@@ -225,7 +226,7 @@ data class Table(
     val others: List<Item> = emptyList(), val left: Int? = null, val known: List<Known> = emptyList(), val full: List<Int>? = null,
     val clock: Int? = null, val stall: Stall? = null, val ask: Ask? = null,
     val about: String? = null, val lies: Lies? = null, val blind: Boolean = false,
-    val dare: Dare? = null, val bargain: Bargain? = null, val tale: Tale? = null, val echo: Boolean = false,
+    val dare: Dare? = null, val bargain: Bargain? = null, val tale: Tale? = null, val echo: Boolean = false, val names: List<String> = emptyList(),
 )
 
 // server/host -> phone
