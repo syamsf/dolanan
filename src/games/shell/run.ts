@@ -22,6 +22,9 @@ const LAMPS = [2, 4] as const;
 const GIVEN = [1, 5] as const;
 const from = ([least, most]: readonly [number, number], rng: Rng): number => least + Math.floor(rng() * (most - least + 1));
 
+/** What is dealt and sold. The other twelve come once the match can use them. */
+export const KINDS: readonly ItemKind[] = NINE;
+
 export const has = (r: Run, id: CharmId): boolean => r.charms.some((c) => c.id === id);
 
 /** One that was not there yet; when all were, any but the last one. */
@@ -45,7 +48,7 @@ export function nextRound(r: Run, rng: Rng): { rules: RoundRules; more: Required
   const { things, lamp } = r.bought;
   r.bought = { things: [], lamp: false };
   return {
-    rules: { lamps: from(LAMPS, rng), given: from(GIVEN, rng), kinds: NINE, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true },
+    rules: { lamps: from(LAMPS, rng), given: from(GIVEN, rng), kinds: KINDS, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true },
     more: { lamps: lamp ? 1 : 0, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
   };
 }

@@ -17,7 +17,7 @@ interface Dream {
   things: readonly ItemKind[]; takes: readonly ItemKind[];
 }
 
-const lit = (s: Seat): number => (s.dark ? WORTH.dark : s.lamps);
+const lit = (s: Pick<Seat, 'dark' | 'lamps'>): number => (s.dark ? WORTH.dark : s.lamps);
 const worth = (d: Dream): number => (d.his <= 0 ? WORTH.round : d.mine <= 0 ? -WORTH.round : 0) + d.mine - d.his + WORTH.thing * d.things.length;
 const chanceOf = (d: Dream): number => {
   if (d.next[0]) return d.next[0] === 'live' ? 1 : 0;
@@ -124,7 +124,7 @@ export function ahead(s: Sight, even: Act): Act {
   const seen = [...mind.seen];
   const d: Dream = {
     mine: lit(mine), his: lit(other), most: mine.max, canDark: s.rules.dark, ...unseen(mind),
-    left: mind.left, next: Array.from({ length: Math.max(0, ...seen.map(([at]) => at + 1)) }, (_, at) => mind.seen.get(at)), turned: mind.turned,
+    left: mind.left, next: Array.from({ length: Math.max(0, ...seen.map(([at]) => at + 1)) }, (_, at) => mind.seen.get(at)), turned: mind.turned.has(0),
     sawn: s.sawn, thunder: s.thunder, begins: s.begins, quiet: s.rules.mask === 'quiet', mute: false, tied: other.tied === 'tied', free: other.tied === null,
     things: s.can.map((x) => x.kind), takes: s.takes.map((x) => x.kind),
   };

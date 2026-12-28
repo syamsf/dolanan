@@ -1,5 +1,5 @@
 import type { Rng } from '../../core/rng.ts';
-import { halves, loadedAs, type Shell, type ShellKind, type Told } from './rules.ts';
+import { halves, loadedAs, type Shell, type ShellKind, type Told, type Used } from './rules.ts';
 
 /** What is told of a load; in fog only how many there are. */
 export type Load = Told | { all: number };
@@ -8,6 +8,7 @@ export const loaded = (l: Load): number => ('all' in l ? l.all : l.live + l.blan
 
 /** What one player knows of the gun. Nobody's order of shells gets in here: whoever decides from this cannot cheat. */
 export interface Mind {
+  /** After all were mixed: what should be left, on average. */
   told: Load;
   /** The spent ones that are remembered, as they were loaded. */
   gone: readonly ShellKind[];
@@ -15,8 +16,14 @@ export interface Mind {
   seen: ReadonlyMap<number, ShellKind>;
   /** How many are in the gun. */
   left: number;
-  /** The one in the chamber was turned with the coin, as everyone saw. */
-  turned: boolean;
+  /** The places of those that were turned with the coin, as everyone saw. */
+  turned: ReadonlySet<number>;
+  /** Those that somebody added and that might be in the chamber: live, blank, or nobody told them which. */
+  more: { live: number; blank: number; either: number };
+  /** The other one has seen the shell in the chamber. */
+  theirs: boolean;
+  /** Chili in the eyes: they know nothing. */
+  blind: boolean;
 }
 
 const lives = (all: Iterable<ShellKind>): number => [...all].filter((k) => k === 'live').length;
@@ -27,37 +34,50 @@ function drawn(live: number, blank: number, l: number, b: number): number {
   for (let i = 0; i < l + b; i++) p *= Math.max(0, i < l ? live - i : blank - (i - l)) / (live + blank - i);
   return p;
 }
+/** How many live ones there may be among those that nobody told of, and how likely each number is. */
+function perhaps(either: number): number[] {
+  let all = [1];
+  for (let i = 0; i < either; i++) all = [...all, 0].map((p, k) => (p + (all[k - 1] ?? 0)) / 2);
+  return all;
+}
 
-/** Of the shells that were neither remembered nor seen: how many there are, and how many of them are live, as they were loaded. In fog that is the average over what may have been loaded. A shell that was forgotten might, for all they know, still be in there. */
-export function unseen({ told, gone, seen, turned }: Mind): { live: number; all: number } {
-  const chamber = seen.get(0);
-  const asLoaded = [...gone, ...[...seen].flatMap(([at, k]) => (at > 0 ? [k] : [])), ...(chamber ? [loadedAs({ kind: chamber, turned })] : [])];
-  const n = loaded(told);
+/** Of the shells that were neither remembered nor seen: how many there are, and how many of them are live, as they were loaded. Where that is not told it is the average over what may be in there. A shell that was forgotten might, for all they know, still be in there. */
+export function unseen({ told, gone, seen, turned, more }: Mind): { live: number; all: number } {
+  const asLoaded = [...gone, ...[...seen].map(([at, kind]) => loadedAs({ kind, turned: turned.has(at) }))];
+  const n = loaded(told) + more.live + more.blank + more.either;
   const l = lives(asLoaded);
-  const all = n - asLoaded.length;
-  if (!('all' in told)) return { live: told.live - l, all };
-  const may = halves(n).map((live) => ({ live, p: drawn(live, n - live, l, asLoaded.length - l) }));
+  const all = Math.max(0, n - asLoaded.length);
+  const first = 'all' in told ? halves(told.all).map((live) => ({ live, p: 1 })) : [{ live: told.live, p: 1 }];
+  if (first.length === 1 && more.either === 0) return { live: first[0]!.live + more.live - l, all };
+  const may = first.flatMap((f) => perhaps(more.either).map((p, k) => ({ live: f.live + more.live + k, p: f.p * p }))).map((m) => ({ ...m, p: m.p * drawn(m.live, n - m.live, l, asLoaded.length - l) }));
   const sum = may.reduce((s, m) => s + m.p, 0);
   return { live: sum > 0 ? may.reduce((s, m) => s + m.p * (m.live - l), 0) / sum : all / 2, all };
 }
 
 /** That the chamber is live. */
 export function chance(m: Mind): number {
+  if (m.blind) return 0.5;
   const chamber = m.seen.get(0);
   if (chamber) return chamber === 'live' ? 1 : 0;
   const { live, all } = unseen(m);
-  const p = all > 0 ? live / all : 0.5;
-  return m.turned ? 1 - p : p;
+  const p = all > 0 ? Math.min(1, Math.max(0, live / all)) : 0.5;
+  return m.turned.has(0) ? 1 - p : p;
 }
+
+/** What one player knows of one place in the row. */
+interface Place { seen: { id: number; kind: ShellKind } | null; turned: boolean; theirs: boolean }
+const unknown = (): Place => ({ seen: null, turned: false, theirs: false });
+/** One that was added: its kind, if they were told, and how many places in front of it are certainly others. */
+interface Added { kind: ShellKind | null; behind: number }
+const other = (kind: ShellKind): ShellKind => (kind === 'live' ? 'blank' : 'live');
 
 /** Keeps one player's mind up to date with what they may see. */
 export class Memory {
   private told: Load = { live: 0, blank: 0 };
   private gone: ShellKind[] = [];
-  /** By how many shells were out when it is in the chamber. */
-  private seen = new Map<number, { id: number; kind: ShellKind }>();
-  private outs = 0;
-  private turned = false;
+  private row: Place[] = [];
+  private added: Added[] = [];
+  private blind = false;
 
   /** `keeps`: how many of the spent ones are remembered, 0..1. */
   constructor(public keeps: number, private readonly rng: Rng) {}
@@ -65,34 +85,121 @@ export class Memory {
   newLoad(told: Load): void {
     this.told = { ...told };
     this.gone = [];
-    this.seen.clear();
-    this.outs = 0;
-    this.turned = false;
+    this.added = [];
+    this.row = Array.from({ length: loaded(told) }, unknown);
+    this.blind = false;
   }
 
   /** `place`: from 1, the chamber. */
-  sees(place: number, { id, kind }: Pick<Shell, 'id' | 'kind'>): void { this.seen.set(this.outs + place - 1, { id, kind }); }
+  sees(place: number, { id, kind }: Pick<Shell, 'id' | 'kind'>): void {
+    const at = this.row[place - 1];
+    if (at && !this.blind) at.seen = { id, kind };
+  }
+  /** The other one was shown that shell, and everybody saw them look. */
+  theySee(place: number): void {
+    const at = this.row[place - 1];
+    if (at) at.theirs = true;
+  }
 
   /** The coin was used. */
   turns(): void {
-    this.turned = !this.turned;
-    const chamber = this.seen.get(this.outs);
-    if (chamber) chamber.kind = chamber.kind === 'live' ? 'blank' : 'live';
+    const [chamber] = this.row;
+    if (!chamber) return;
+    chamber.turned = !chamber.turned;
+    if (chamber.seen) chamber.seen = { ...chamber.seen, kind: other(chamber.seen.kind) };
+  }
+
+  /** The one in the chamber comes last now. */
+  moves(): void {
+    const chamber = this.row.shift();
+    if (chamber) this.row.push(chamber);
+    for (const a of this.added) a.behind--;
+  }
+
+  /** They are in an order that nobody knows: only how many live ones there should be is left. */
+  mixes(): void {
+    const mind = { ...this.mind, more: this.more(Infinity) };
+    const { live, all } = unseen(mind);
+    const p = all > 0 ? live / all : 0.5;
+    const now = this.row.reduce((n, { seen, turned }) => n + (seen ? Number(seen.kind === 'live') : turned ? 1 - p : p), 0);
+    this.told = { live: now, blank: this.row.length - now };
+    this.gone = [];
+    this.added = [];
+    this.row = this.row.map(unknown);
+  }
+
+  /** One more, of this kind, or null: they are not told. It is behind all that was seen or turned. */
+  adds(kind: ShellKind | null): void {
+    // What is spent already cannot be the new one: it is taken off the numbers now.
+    const { gone, told } = this;
+    if (isFog(told)) {
+      const { live, all } = unseen({ ...this.mind, seen: new Map(), more: this.more(Infinity) });
+      if (this.added.length === 0) this.told = { live, blank: all - live };
+    } else this.told = { live: Math.max(0, told.live - lives(gone)), blank: Math.max(0, told.blank - (gone.length - lives(gone))) };
+    if (!isFog(this.told)) this.gone = [];
+    this.added.push({ kind, behind: this.row.reduce((n, p, i) => (p.seen || p.turned ? i + 1 : n), 0) });
+    this.row.push(unknown());
+  }
+
+  /** Chili in the eyes, until the next load. */
+  blinds(): void {
+    this.blind = true;
+    for (const p of this.row) p.seen = null;
   }
 
   /** It came out, and all could see it. */
   out(shell: Pick<Shell, 'kind' | 'turned'>): void {
-    if (this.rng() < this.keeps) this.gone.push(loadedAs(shell));
-    this.seen.delete(this.outs++);
-    this.turned = false;
+    const chamber = this.row.shift();
+    // Once they were mixed nobody can tell which one it was that was turned.
+    if (this.rng() < this.keeps) {
+      const loaded = chamber?.turned ? other(shell.kind) : shell.kind;
+      const { told } = this;
+      // Certainly none of those that were added: then it is off the numbers at once.
+      if (this.added.length > 0 && !isFog(told) && this.added.every((a) => a.behind > 0)) this.told = loaded === 'live' ? { ...told, live: Math.max(0, told.live - 1) } : { ...told, blank: Math.max(0, told.blank - 1) };
+      else this.gone.push(loaded);
+    }
+    for (const a of this.added) a.behind--;
+  }
+
+  /** Of those that were added, the ones that may lie at place `at`. */
+  private more(at: number): Mind['more'] {
+    const may = this.added.filter((a) => a.behind <= at);
+    const n = (kind: ShellKind | null): number => may.filter((a) => a.kind === kind).length;
+    return { live: n('live'), blank: n('blank'), either: n(null) };
   }
 
   get mind(): Mind {
+    const { row } = this;
     return {
-      told: this.told, gone: this.gone, turned: this.turned, left: loaded(this.told) - this.outs,
-      seen: new Map([...this.seen].map(([at, { kind }]) => [at - this.outs, kind])),
+      told: this.told, gone: this.gone, blind: this.blind, left: row.length, more: this.more(0), theirs: row[0]?.theirs ?? false,
+      turned: new Set(row.flatMap((p, i) => (p.turned ? [i] : []))), seen: new Map(row.flatMap((p, i): [number, ShellKind][] => (p.seen ? [[i, p.seen.kind]] : []))),
     };
   }
   /** The shells they have seen that are still in the gun. */
-  get ids(): ReadonlySet<number> { return new Set([...this.seen.values()].map((s) => s.id)); }
+  get ids(): ReadonlySet<number> { return new Set(this.row.flatMap((p) => (p.seen ? [p.seen.id] : []))); }
+}
+
+/** The shells that keep their places when one is added: somebody has seen them, or they were turned. */
+export const settled = (shells: readonly Shell[], minds: Iterable<Memory>): ReadonlySet<number> => new Set([...shells.filter((s) => s.turned).map((s) => s.id), ...[...minds].flatMap((m) => [...m.ids])]);
+
+/** What `by` did with a thing, as far as each of them may know it: this alone fills their memories. */
+export function learns(used: Used, by: number, minds: ReadonlyMap<number, Memory>): void {
+  const shown = (slot: number, place: number, shell: Shell): void => {
+    for (const [s, m] of minds) {
+      if (s === slot) m.sees(place, shell);
+      else m.theySee(place);
+    }
+  };
+  switch (used.kind) {
+    case 'magnifier': return shown(by, 1, used.shell);
+    case 'card': return shown(by, used.place, used.shell);
+    case 'dice': return shown(used.by, used.place, used.shell);
+    case 'oil': return used.shells.forEach((shell, i) => shown(by, i + 1, shell));
+    case 'coin': for (const m of minds.values()) m.turns(); return;
+    case 'driver': for (const m of minds.values()) m.moves(); return;
+    case 'shaker': for (const m of minds.values()) m.mixes(); return;
+    case 'spare': for (const [s, m] of minds) m.adds(s === by ? used.shell.kind : null); return;
+    case 'chili': for (const [s, m] of minds) if (s !== by) m.blinds(); return;
+    default:
+  }
 }

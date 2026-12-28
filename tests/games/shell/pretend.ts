@@ -1,8 +1,9 @@
 import { createRng, type Rng } from '../../../src/core/rng.ts';
 import { decide, sightOf, type Way } from '../../../src/games/shell/dealer.ts';
-import { chance, Memory } from '../../../src/games/shell/mind.ts';
-import { alive, beginner, deal, eject, loadGun, newTable, nextUp, NORMAL, shoot, steal, take, use, type ItemKind, type Table } from '../../../src/games/shell/rules.ts';
+import { chance, learns, Memory, settled } from '../../../src/games/shell/mind.ts';
+import { alive, beginner, deal, eject, loadGun, newTable, nextUp, NORMAL, shoot, steal, take, use, type ItemKind, type Table, type Used } from '../../../src/games/shell/rules.ts';
 import type { GoodShot } from '../../../src/games/shell/score.ts';
+import { burst, copies, readsChalk, throwsBack } from '../../../src/games/shell/tricks.ts';
 
 /** Someone who remembers everything and uses the clear things. */
 export const CLEVER: Way = { keeps: 1, honest: 1, care: 1, uses: 'clear' };
@@ -10,7 +11,7 @@ export const CLEVER: Way = { keeps: 1, honest: 1, care: 1, uses: 'clear' };
 export const LIST: readonly ItemKind[] = ['matches', 'magnifier', 'cuffs', 'coin', 'saw'];
 
 /** What a run wants to know of a round. `more`: things at each load, by seat; `good`: the first seat's shots that went well; `bad`: one that did not, or a lamp it lost; `tipped`: a live shell it tipped out. */
-export interface Watch { more: readonly number[]; good(s: Omit<GoodShot, 'streak'>): void; bad(): void; tipped(s: Omit<GoodShot, 'streak'>): void }
+export interface Watch { more: readonly number[]; good(s: Omit<GoodShot, 'streak'>): void; bad(): void; tipped(s: Omit<GoodShot, 'streak'>): void; used?(by: number, u: Used): void }
 
 /** One round without time; who won it. */
 export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: readonly ItemKind[], watch?: Watch): number {
@@ -18,6 +19,7 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
   const out = (fired: boolean): void => {
     const shell = eject(t, fired);
     for (const m of minds.values()) m.out(shell);
+    readsChalk(t, shell, rng);
   };
   let up = beginner(t);
   let shots = 0;
@@ -36,28 +38,33 @@ export function playRound(t: Table, ways: readonly [Way, Way], rng: Rng, only: r
     const { act } = decide(sight, ways[t.seats.findIndex((s) => s.slot === up)]!, rng);
     if (act.do === 'shoot') {
       const live = chance(mine.mind);
-      const { again, kind, lost, out: wins } = shoot(t, up, act.at);
+      const shot = shoot(t, up, act.at);
+      const { again, kind, lost, out: wins } = shot;
       if (watch && up === 0) {
         const at = act.at === 0 ? 'self' : 'other';
         if ((kind === 'live') === (at === 'other')) watch.good({ at, good: at === 'other' ? live : 1 - live, spent: t.spent.length, used: t.used, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins });
         else watch.bad();
       } else if (act.at === 0 && lost > 0) watch?.bad();
+      if (throwsBack(t, shot, up, act.at)?.lost && up === 0) watch?.bad();
       shots++;
       out(true);
       if (!again) up = nextUp(t, up);
       continue;
     }
+    if (burst(t, up, act.id)) continue;
     const id = act.take === undefined ? act.id : take(t, up, act.id, act.take, mine.ids)!.id;
-    const used = use(t, up, id, mine.ids, rng);
+    const used = use(t, up, id, mine.ids, rng, act.answer, settled(t.shells, minds.values()));
     if (!used) throw new Error('that cannot be used');
-    if (used.kind === 'magnifier') mine.sees(1, used.shell);
-    if (used.kind === 'card') mine.sees(used.place, used.shell);
-    if (used.kind === 'coin') for (const m of minds.values()) m.turns();
+    watch?.used?.(up, used);
+    learns(used, up, minds);
     if (used.kind === 'tea') {
       if (watch && up === 0 && t.shells[0]!.kind === 'live') watch.tipped({ at: 'other', good: chance(mine.mind), spent: t.spent.length, used: t.used, lastLamp: t.seats[0]!.lamps === 1, first: shots === 0, wins: false });
       out(false);
     }
     if (used.kind === 'remedy' && up === 0 && used.lamps < 0) watch?.bad();
+    const foe = t.seats.find((s) => s.slot !== up)!.slot;
+    const too = copies(t, used, up, rng, minds.get(foe)!.ids);
+    if (too) learns(too, foe, minds);
   }
   return t.seats.find(alive)!.slot;
 }
