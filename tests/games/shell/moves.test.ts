@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { byItself, JOBS, Move, type Job } from '../../../src/games/shell/moves.ts';
+import { byItself, JOBS as ALL, Move, type Job } from '../../../src/games/shell/moves.ts';
+import { NINE, type ItemKind } from '../../../src/games/shell/rules.ts';
+
+/** The movements of the twelve come with Task 4. */
+const JOBS = ALL.filter((j) => j === 'pump' || NINE.includes(j as ItemKind));
 
 /** The whole of it by itself, `fps` steps a second: how long it took, and all that was said. */
 function alone(job: Job, fps: number): { sec: number; said: string[]; ks: number[] } {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import { decide, LEVELS, odds, sightOf, type Act, type Level, type Way } from '../../../src/games/shell/dealer.ts';
 import { Memory } from '../../../src/games/shell/mind.ts';
-import { eject, ITEMS, MASKS, newTable, NORMAL, shoot, shuffle, use, whyNot, type ItemKind, type RoundRules, type Seat, type ShellKind, type Table } from '../../../src/games/shell/rules.ts';
+import { eject, NINE, MASKS, newTable, NORMAL, shoot, shuffle, use, whyNot, type ItemKind, type RoundRules, type Seat, type ShellKind, type Table } from '../../../src/games/shell/rules.ts';
 import { make, phase, run, see, turnOf, until } from './play.ts';
 import { CLEVER } from './pretend.ts';
 
@@ -13,7 +13,7 @@ interface At { shells: ShellKind[]; his?: ItemKind[]; mine?: ItemKind[]; him?: P
 function at(o: At): { t: Table; memory: Memory } {
   const t = newTable([0, 2], { ...NORMAL[3], ...o.rules });
   let id = 0;
-  t.shells = o.shells.map((kind) => ({ id: ++id, kind, turned: false }));
+  t.shells = o.shells.map((kind) => ({ id: ++id, kind, turned: false, spare: null }));
   t.told = { live: o.shells.filter((k) => k === L).length, blank: o.shells.filter((k) => k === B).length };
   t.sawn = o.sawn ?? false;
   t.thunder = t.rules.mask === 'thunder';
@@ -58,7 +58,7 @@ describe('the clear things', () => {
 describe('the levels', () => {
   it('Easy uses anything that is not useless', () => {
     const got = new Set<string>();
-    for (let seed = 0; seed < 500; seed++) got.add(does({ shells: [L, B, L, B], his: [...ITEMS], mine: ['tea'] }, LEVELS.easy, seed));
+    for (let seed = 0; seed < 500; seed++) got.add(does({ shells: [L, B, L, B], his: [...NINE], mine: ['tea'] }, LEVELS.easy, seed));
     expect([...got].map((k) => k.split(' ')[0]).filter((k) => k !== 'you' && k !== 'himself').sort()).toEqual(['card', 'coin', 'cuffs', 'glove', 'magnifier', 'saw', 'tea']);
   });
   it('Hard looks ahead', () => {
@@ -84,7 +84,7 @@ describe('in a round of a run', () => {
     for (const level of LEVEL) for (let seed = 0; seed < 150; seed++) {
       const rng = createRng(seed);
       const kinds = <T>(of: readonly T[], n: number): T[] => Array.from({ length: n }, () => of[Math.floor(rng() * of.length)]!);
-      const { t, memory } = at({ shells: [L, B, ...kinds([L, B], 4)], his: kinds(ITEMS, 5), mine: kinds(ITEMS, 3), him: { lamps: 1 + Math.floor(rng() * 4) }, rules: { mask, dark: false } });
+      const { t, memory } = at({ shells: [L, B, ...kinds([L, B], 4)], his: kinds(NINE, 5), mine: kinds(NINE, 3), him: { lamps: 1 + Math.floor(rng() * 4) }, rules: { mask, dark: false } });
       const { act } = decide(sightOf(t, 2, memory), LEVELS[level], rng);
       if (act.do === 'shoot') { shoot(t, 2, act.at); eject(t, true); continue; }
       const thing = t.seats[1]!.items.find((x) => x.id === act.id)!;
@@ -122,7 +122,7 @@ it.each(['easy', 'normal', 'hard'] as const)('never cheats on %s: unseen shells 
     const n = 2 + Math.floor(rng() * 7);
     const sees = [1, 2, 3].filter((p) => p <= n && rng() < 0.25);
     const shells = [L, B, ...kinds([L, B], n - 2)];
-    const o: At = { shells, his: kinds(ITEMS, 4), mine: kinds(ITEMS, 4), sees, him: { lamps: 1 + Math.floor(rng() * 4) } };
+    const o: At = { shells, his: kinds(NINE, 4), mine: kinds(NINE, 4), sees, him: { lamps: 1 + Math.floor(rng() * 4) } };
     const free = shells.map((_, i) => i).filter((i) => !sees.includes(i + 1));
     const mixed = shuffle(free.map((i) => shells[i]!), rng);
     const other = [...shells];

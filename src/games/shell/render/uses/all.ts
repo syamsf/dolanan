@@ -13,4 +13,6 @@ import type { Use } from './use.ts';
 export const USES: Record<Exclude<ItemKind, 'saw'>, () => Use> = {
   magnifier: () => new Looking(), tea: () => new Drinking(), matches: () => new Striking(), cuffs: () => new Cuffing(), coin: () => new Tossing(),
   card: () => new Turning(), glove: () => new Snatching(), remedy: () => new Shaking(),
+  mirror: () => new Tossing(), cracker: () => new Tossing(), driver: () => new Tossing(), shaker: () => new Tossing(), spare: () => new Tossing(), oil: () => new Tossing(),
+  dice: () => new Tossing(), bag: () => new Tossing(), carbon: () => new Tossing(), chili: () => new Tossing(), doll: () => new Tossing(), chalk: () => new Tossing(),
 };

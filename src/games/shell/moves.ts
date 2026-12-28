@@ -1,8 +1,8 @@
-import type { ItemKind } from './rules.ts';
+import { ITEMS, type ItemKind } from './rules.ts';
 
 /** What is done with the hands: one of the things is used, or the gun is pumped. */
 export type Job = ItemKind | 'pump';
-export const JOBS = ['magnifier', 'tea', 'matches', 'saw', 'cuffs', 'coin', 'card', 'glove', 'remedy', 'pump'] as const satisfies readonly Job[];
+export const JOBS = [...ITEMS, 'pump'] as const satisfies readonly Job[];
 /** What the hand has to do now: matches are struck, and then the flame is lowered. */
 export type Part = Job | 'flame';
 /** What just happened, for sound and buzz. */
@@ -195,6 +195,7 @@ function remedy(): Way {
 const WAYS: Record<Job, () => Way> = {
   saw, pump, magnifier, tea, matches, cuffs, coin, remedy,
   card: thereAndBack(TURN.over, TURN.back, 'turned'), glove: thereAndBack(GRAB.out, GRAB.back, 'snap'),
+  mirror: coin, cracker: coin, driver: coin, shaker: coin, spare: coin, oil: coin, dice: coin, bag: coin, carbon: coin, chili: coin, doll: coin, chalk: coin,
 };
 
 /** How far a movement is, from where the hand is. The dealer and a movement by itself go through the same. */
@@ -256,5 +257,6 @@ export function byItself(part: Part, t: number): number {
     case 'card': return (1 - Math.cos(Math.min(1, Math.max(0, t - 0.15) / 1.7) * 2 * Math.PI)) / 2;
     case 'glove': return t < 0.72 ? bump(t, 0.12, 0.6) * 0.95 : -Math.min(0.2, (t - 0.72) * 4);
     case 'remedy': return Math.sin(t * 13) * 0.8;
+    default: return byItself('coin', t);
   }
 }

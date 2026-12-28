@@ -1,7 +1,7 @@
 import { createRng, type Rng } from '../../../src/core/rng.ts';
 import type { CharmId } from '../../../src/games/shell/charms.ts';
 import { wayOf, type Level } from '../../../src/games/shell/dealer.ts';
-import { ITEMS, newTable, startRound } from '../../../src/games/shell/rules.ts';
+import { NINE, newTable, startRound } from '../../../src/games/shell/rules.ts';
 import { endRound, goOn, has, missed, newRun, nextRound, roundCount, scored, wentWell, type Run } from '../../../src/games/shell/run.ts';
 import { buy, cannot, change, freshPrice, openStall, type Good } from '../../../src/games/shell/stall.ts';
 import { CLEVER, playRound } from './pretend.ts';
@@ -43,7 +43,7 @@ export function playRun(level: Level, buys: Buys, seed: number, most = 3, of: ty
     const { rules, more } = nextRound(r, luck);
     startRound(t, rules, more);
     const { more: his, ...way } = of(level, r.night);
-    const winner = playRound(t, [CLEVER, way], rng, ITEMS, {
+    const winner = playRound(t, [CLEVER, way], rng, NINE, {
       more: [has(r, 'keranjang') ? 1 : 0, his],
       good: (s) => scored(r, wentWell(r, s)),
       bad: () => missed(r),

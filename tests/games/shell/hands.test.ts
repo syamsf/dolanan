@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import { TableHand, type Blade } from '../../../src/games/shell/hands.ts';
-import { JOBS, Move, type Job } from '../../../src/games/shell/moves.ts';
+import { JOBS as ALL, Move, type Job } from '../../../src/games/shell/moves.ts';
 import { Work } from '../../../src/games/shell/work.ts';
 import moves from './hand-moves.json' with { type: 'json' };
 import uses from './hand-uses.json' with { type: 'json' };
 import { DEG, ease, messages, SEC, sway, tilting, turned } from './readings.ts';
+import { NINE, type ItemKind } from '../../../src/games/shell/rules.ts';
+
+/** The movements of the twelve come with Task 4. */
+const JOBS = ALL.filter((j) => j === 'pump' || NINE.includes(j as ItemKind));
 
 /** Moves the hand by these messages, as the match does, 100 times a second. */
 function play(job: Job, all: readonly Blade[]): { move: Move; sec: number; opened: number; along: number[]; told: string[] } {

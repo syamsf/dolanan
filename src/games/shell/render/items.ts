@@ -126,6 +126,7 @@ const jamuLabel = (): MeshStandardMaterial => {
 /** How a thing lies: turned by so much, rad, so that its long side is across. */
 export const LYING: Partial<Record<ItemKind, number>> = { magnifier: Math.PI / 2, glove: Math.PI / 2 };
 
+const box = copies(() => group(solid(new BoxGeometry(0.06, 0.04, 0.06), WOOD, [0, 0.02, 0])));
 /** Each thing as it lies or stands on the table, its foot at the origin. What is done with it knows their parts, in this order. */
 export const MAKE: Record<ItemKind, () => Group> = {
   // The handle towards +z. [0] frame and handle, [1] the glass
@@ -219,4 +220,5 @@ export const MAKE: Record<ItemKind, () => Group> = {
       solid(new CylinderGeometry(CORK.r, 0.0082, CORK.half * 2, 14), LIGHT_WOOD, [0, CORK.y, 0]),
     );
   }),
+  mirror: box, cracker: box, driver: box, shaker: box, spare: box, oil: box, dice: box, bag: box, carbon: box, chili: box, doll: box, chalk: box,
 };

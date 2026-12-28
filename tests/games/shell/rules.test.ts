@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import {
-  alive, beginner, deal, eject, FULL, ITEMS, loadGun, MASKS, newTable, nextUp, NORMAL, shoot, startRound, steal, take, takeable, use, whyNot,
+  alive, asks, beginner, deal, eject, FULL, HOLDS, ITEMS, loadGun, MASKS, newTable, nextUp, NINE, NORMAL, shoot, startRound, steal, take, takeable, use, whyNot,
   type ItemKind, type MaskId, type No, type Round, type RoundRules, type Seat, type Shell, type ShellKind, type Table, type Thing,
 } from '../../../src/games/shell/rules.ts';
 
 let ids = 1000;
-const shells = (...kinds: ShellKind[]): Shell[] => kinds.map((kind) => ({ id: ++ids, kind, turned: false }));
+const shells = (...kinds: ShellKind[]): Shell[] => kinds.map((kind) => ({ id: ++ids, kind, turned: false, spare: null }));
 const things = (...kinds: ItemKind[]): Thing[] => kinds.map((kind) => ({ id: ++ids, kind }));
 const NONE = new Set<number>();
 const L: ShellKind = 'live';
@@ -78,7 +78,8 @@ describe('a hand-out', () => {
       }
     }
     expect([...seen[2]].sort()).toEqual([...ITEMS.slice(0, 5)].sort());
-    expect(seen[3].size).toBe(9);
+    expect([...seen[3]].sort()).toEqual([...NINE].sort());
+    expect(NINE).toEqual(['magnifier', 'tea', 'matches', 'saw', 'cuffs', 'coin', 'card', 'glove', 'remedy']);
   });
   it('stops at 20, and says how many did not fit', () => {
     const t = table({ round: 3, mine: Array<ItemKind>(19).fill('tea') });
@@ -249,11 +250,17 @@ describe('cannot be used', () => {
     expect(t).toEqual(before);
   });
   it.each(ITEMS)('nothing stands in the way of %s otherwise', (kind) => {
-    expect(whyNot(table({ shells: shells(L, B), his: ['tea'] }), 0, kind, NONE)).toBeNull();
+    expect(whyNot(table({ shells: shells(L, B), mine: ['tea', 'tea'], his: ['tea'], last: 'tea' }), 0, kind, NONE)).toBeNull();
   });
 });
 
 describe('the glove', () => {
+  it('takes no carbon that would copy a glove', () => {
+    const t = table({ mine: ['glove'], his: ['carbon', 'tea'], shells: shells(L, B), last: 'glove' });
+    expect(takeable(t, 0, NONE).map((x) => x.kind)).toEqual(['tea']);
+    t.last = 'coin';
+    expect(takeable(t, 0, NONE).map((x) => x.kind)).toEqual(['carbon', 'tea']);
+  });
   it('takes what can be used now, never a glove', () => {
     const t = table({ mine: ['glove'], his: ['glove', 'cuffs', 'saw', 'tea'], shells: shells(L, B) });
     expect(takeable(t, 0, NONE).map((x) => x.kind)).toEqual(['cuffs', 'saw', 'tea']);
@@ -344,7 +351,7 @@ describe('the masks', () => {
   });
   it('quiet: one thing a turn, and a glove with what it takes is one', () => {
     const t = table({ rules: masked('quiet'), mine: ['coin', 'saw', 'glove'], his: ['tea', 'coin'], shells: shells(L, B, L) });
-    const all = (slot: number) => [...new Set(ITEMS.map((k) => whyNot(t, slot, k, NONE)))];
+    const all = (slot: number) => [...new Set(NINE.map((k) => whyNot(t, slot, k, NONE)))];
     expect(all(0)).toEqual([null]);
     use(t, 0, t.seats[0]!.items[0]!.id, NONE, createRng(1));
     expect(all(0)).toEqual(['no_quiet']);
@@ -377,6 +384,7 @@ describe('the masks', () => {
 
 it('always adds up, whatever is done', () => {
   for (let seed = 0; seed < 3000; seed++) {
+    let spares = 0;
     const rng = createRng(seed);
     const pick = <T>(of: readonly T[]): T => of[Math.floor(rng() * of.length)]!;
     const t = newTable([0, 2], pick([NORMAL[1], NORMAL[2], NORMAL[3], ...MASKS.map(masked)]));
@@ -387,22 +395,26 @@ it('always adds up, whatever is done', () => {
       if (t.shells.length === 0) {
         deal(t, rng);
         loadGun(t, rng);
-        up = 0;
+        up = spares = 0;
       }
       const me = t.seats.find((s) => s.slot === up)!;
       const can = me.items.filter((x) => whyNot(t, up, x.kind, NONE) === null);
       if (can.length > 0 && rng() < 0.6) {
         let thing = pick(can);
-        if (thing.kind === 'glove') thing = take(t, up, thing.id, pick(takeable(t, up, NONE)).id, NONE)!;
-        expect(use(t, up, thing.id, NONE, rng)).not.toBeNull();
-        if (thing.kind === 'tea') eject(t, false);
+        if (asks(thing.kind, t.last) === 'theirs') thing = take(t, up, thing.id, pick(takeable(t, up, NONE)).id, NONE)!;
+        const others = me.items.filter((x) => x !== thing);
+        const used = use(t, up, thing.id, NONE, rng, { kind: pick([L, B]), ...(others.length ? { gives: pick(others).id } : {}) });
+        expect(used, thing.kind).not.toBeNull();
+        if (used!.kind === 'tea') eject(t, false);
+        if (used!.kind === 'spare') spares++;
       } else {
         const { again } = shoot(t, up, pick([0, 2]));
         eject(t, true);
         if (!again) up = nextUp(t, up);
       }
-      expect(t.shells.length + t.spent.length).toBe(t.told.live + t.told.blank);
-      const loaded = [...t.shells, ...t.spent].filter((s) => (s.kind === L) !== s.turned).length;
+      expect(t.shells.length + t.spent.length).toBe(t.told.live + t.told.blank + spares);
+      expect(t.shells.length).toBeLessThanOrEqual(HOLDS);
+      const loaded = [...t.shells, ...t.spent].filter((s) => s.spare === null && (s.kind === L) !== s.turned).length;
       expect(loaded).toBe(t.told.live);
       const all = t.seats.flatMap((s) => s.items.map((x) => x.id));
       expect(new Set(all).size).toBe(all.length);
@@ -413,4 +425,151 @@ it('always adds up, whatever is done', () => {
       }
     }
   }
+});
+
+describe('the twelve of a run', () => {
+  const run21 = (o: Setup = {}): Table => table({ rules: { ...NORMAL[2], kinds: ITEMS, keep: true }, ...o });
+  const first = (t: Table, answer = {}, seed = 1, known: ReadonlySet<number> = NONE) => use(t, 0, t.seats[0]!.items[0]!.id, NONE, createRng(seed), answer, known);
+  it('are dealt when the round has them, and there are twelve', () => {
+    const got = new Set<ItemKind>();
+    for (let seed = 0; seed < 300; seed++) for (const h of deal(run21(), createRng(seed))) for (const x of h.got) got.add(x.kind);
+    expect(got.size).toBe(21);
+    expect(ITEMS.filter((k) => !NINE.includes(k))).toEqual(['mirror', 'cracker', 'driver', 'shaker', 'spare', 'oil', 'dice', 'bag', 'carbon', 'chili', 'doll', 'chalk']);
+  });
+  it('ask what they have to be told, and are not used without it', () => {
+    const own = ITEMS.filter((k) => k !== 'carbon');
+    expect(Object.fromEntries(own.flatMap((k) => { const a = asks(k, null); return a ? [[k, a]] : []; }))).toEqual({ spare: 'kind', chalk: 'kind', bag: 'thing', glove: 'theirs' });
+    for (const k of own) expect(asks('carbon', k as Exclude<ItemKind, 'carbon'>)).toBe(asks(k, null));
+    for (const kind of ['spare', 'chalk', 'bag'] as const) {
+      const t = run21({ mine: [kind, 'tea'], shells: shells(L, B) });
+      const before = structuredClone(t);
+      expect(first(t)).toBeNull();
+      expect(t).toEqual(before);
+    }
+  });
+  it.each<[ItemKind, No, Setup]>([
+    ['mirror', 'no_trap', { me: { trap: 'cracker' } }], ['cracker', 'no_trap', { me: { trap: 'cracker' } }], ['driver', 'no_last', { shells: shells(L) }], ['shaker', 'no_last', { shells: shells(L) }],
+    ['spare', 'no_tube', { shells: shells(L, B, L, B, L, B, L, B, L) }], ['oil', 'no_oil', { me: { lamps: 1 } }], ['bag', 'no_other', {}], ['chili', 'no_chili', { him: { blind: true } }],
+    ['doll', 'no_doll', { me: { doll: true } }], ['chalk', 'no_chalk', { chalk: { by: 2, kind: L } }], ['carbon', 'no_copy', {}], ['carbon', 'no_last', { last: 'driver', shells: shells(L) }], ['carbon', 'no_tied', { last: 'cuffs', him: { tied: 'tied' } }],
+  ])('%s cannot be used: %s', (kind, no, o) => {
+    const t = run21({ mine: [kind], shells: shells(L, B), ...o });
+    const before = structuredClone(t);
+    expect(whyNot(t, 0, kind, NONE)).toBe(no);
+    expect(first(t, { kind: L })).toBeNull();
+    expect(t).toEqual(before);
+  });
+  it.each(['mirror', 'cracker'] as const)('%s: a trap of one\u2019s own, one at a time', (kind) => {
+    const t = run21({ mine: [kind, 'mirror'], shells: shells(L, B), him: { trap: 'mirror' } });
+    expect(first(t)).toEqual({ kind });
+    expect(t.seats.map((s) => s.trap)).toEqual([kind, 'mirror']);
+    expect(first(t)).toBeNull();
+  });
+  it('driver: the shell in the chamber comes last, turned or not', () => {
+    const t = run21({ mine: ['driver'], shells: shells(L, B, B) });
+    t.shells[0]!.turned = true;
+    const [a, b, c] = t.shells;
+    expect(first(t)).toEqual({ kind: 'driver' });
+    expect(t.shells).toEqual([b, c, a]);
+  });
+  it('shaker: the same shells in every order', () => {
+    const orders = new Set<string>();
+    for (let seed = 0; seed < 200; seed++) {
+      const t = run21({ mine: ['shaker'], shells: [1, 2, 3].map((id) => ({ id, kind: id === 1 ? L : B, turned: id === 2, spare: null })) });
+      expect(first(t, {}, seed)).toEqual({ kind: 'shaker' });
+      expect([...t.shells].sort((a, b) => a.id - b.id)).toEqual([1, 2, 3].map((id) => ({ id, kind: id === 1 ? L : B, turned: id === 2, spare: null })));
+      orders.add(t.shells.map((x) => x.id).join());
+    }
+    expect(orders.size).toBe(6);
+  });
+  it('spare: of the kind that was asked for, anywhere but before a shell somebody has seen', () => {
+    for (const kind of [L, B]) for (const known of [null, 0, 1, 3]) {
+      const places = new Set<number>();
+      for (let seed = 0; seed < 200; seed++) {
+        const t = run21({ mine: ['spare'], shells: shells(L, B, L, B) });
+        const was = t.shells.map((x) => x.id);
+        const told = { ...t.told };
+        const got = first(t, { kind }, seed, known === null ? NONE : new Set([was[known]!]));
+        if (got?.kind !== 'spare') throw new Error('no spare');
+        expect(got.shell).toMatchObject({ kind, turned: false, spare: 0 });
+        expect(t.shells[got.place - 1]).toBe(got.shell);
+        expect(t.shells.filter((x) => x !== got.shell).map((x) => x.id)).toEqual(was);
+        expect(t.told).toEqual(told);
+        places.add(got.place);
+      }
+      expect([...places].sort()).toEqual([1, 2, 3, 4, 5].slice(known === null ? 0 : known + 1));
+    }
+    const t = run21({ mine: ['spare'], shells: shells(L, B, L, B, L, B, L, B) });
+    first(t, { kind: L });
+    expect(t.shells).toHaveLength(HOLDS);
+  });
+  it('oil: one lamp for every shell, and no umbrella helps', () => {
+    const t = run21({ mine: ['oil'], shells: shells(L, B, L), me: { lamps: 2, umbrella: true } });
+    expect(first(t)).toEqual({ kind: 'oil', shells: t.shells });
+    expect(t.seats[0]).toMatchObject({ lamps: 1, umbrella: true });
+  });
+  it('dice: a place in the row, or else the other one sees the chamber', () => {
+    for (const n of [2, 5, 6, 9]) {
+      const seen = new Set<number>();
+      for (let seed = 0; seed < 100; seed++) {
+        const t = run21({ mine: ['dice'], shells: shells(...Array.from({ length: n }, (_, i) => (i % 2 ? L : B))) });
+        const got = first(t, {}, seed);
+        if (got?.kind !== 'dice') throw new Error('no dice');
+        seen.add(got.n);
+        expect(got).toMatchObject(got.n <= n ? { shell: t.shells[got.n - 1], place: got.n, by: 0 } : { shell: t.shells[0], place: 1, by: 2 });
+      }
+      expect([...seen].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    }
+  });
+  it('bag: one goes, two come, never a bag, and never more than 20', () => {
+    const kinds = new Set<ItemKind>();
+    for (let seed = 0; seed < 400; seed++) {
+      const t = run21({ mine: ['bag', ...Array<ItemKind>(19).fill('tea')], shells: shells(L, B) });
+      const gives = t.seats[0]!.items[5]!.id;
+      const got = first(t, { gives }, seed);
+      if (got?.kind !== 'bag') throw new Error('no bag');
+      expect([got.gone.id, got.got.length, t.seats[0]!.items.length]).toEqual([gives, 2, FULL]);
+      expect(t.seats[0]!.items.slice(-2)).toEqual(got.got);
+      for (const x of got.got) kinds.add(x.kind);
+    }
+    expect(kinds.size).toBe(20);
+    expect(kinds.has('bag')).toBe(false);
+    const t = run21({ mine: ['bag', 'tea'], his: ['tea'], shells: shells(L, B) });
+    for (const gives of [t.seats[0]!.items[0]!.id, t.seats[1]!.items[0]!.id, 77]) expect(first(t, { gives })).toBeNull();
+  });
+  it('chili: the other one knows nothing until the next load', () => {
+    const t = run21({ mine: ['chili'], shells: shells(L, B) });
+    expect(first(t)).toEqual({ kind: 'chili' });
+    expect(t.seats.map((s) => s.blind)).toEqual([false, true]);
+    loadGun(t, createRng(1));
+    expect(t.seats.map((s) => s.blind)).toEqual([false, false]);
+  });
+  it('doll and chalk wait there', () => {
+    const t = run21({ mine: ['doll', 'chalk'], shells: shells(L, B) });
+    expect(first(t)).toEqual({ kind: 'doll' });
+    expect(first(t, { kind: B })).toEqual({ kind: 'chalk', says: B });
+    expect([t.seats[0]!.doll, t.chalk]).toEqual([true, { by: 0, kind: B }]);
+    loadGun(t, createRng(1));
+    expect([t.seats[0]!.doll, t.chalk], 'a load wipes the gun').toEqual([true, null]);
+    t.seats[0]!.trap = 'mirror';
+    startRound(t, t.rules);
+    expect([t.seats[0]!.doll, t.seats[0]!.trap, t.last]).toEqual([false, null, null]);
+  });
+  it('carbon does what the last thing did, and is not itself the last', () => {
+    const t = run21({ mine: ['matches', 'carbon', 'carbon'], shells: shells(L, B), me: { lamps: 1 } });
+    expect(first(t)).toEqual({ kind: 'matches', lit: 1 });
+    expect(first(t)).toEqual({ kind: 'matches', lit: 1, copy: true });
+    expect([t.last, t.seats[0]!.lamps, t.seats[0]!.items.map((x) => x.kind)]).toEqual(['matches', 3, ['carbon']]);
+  });
+  it('carbon after a glove steals once more', () => {
+    const t = run21({ mine: ['glove', 'carbon'], his: ['tea', 'coin'], shells: shells(L, B, L) });
+    const [glove, carbon] = t.seats[0]!.items;
+    const one = take(t, 0, glove!.id, t.seats[1]!.items[0]!.id, NONE)!;
+    use(t, 0, one.id, NONE, createRng(1));
+    expect(t.last).toBe('glove');
+    expect(first(t), 'it is taken with take()').toBeNull();
+    const two = take(t, 0, carbon!.id, t.seats[1]!.items[0]!.id, NONE)!;
+    expect(two.kind).toBe('coin');
+    expect(use(t, 0, two.id, NONE, createRng(1))).toEqual({ kind: 'coin' });
+    expect([t.last, t.seats[0]!.items]).toEqual(['glove', []]);
+  });
 });

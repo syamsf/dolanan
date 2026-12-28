@@ -11,7 +11,7 @@ import { local, type Who } from '../../../src/games/shell/render/seats.ts';
 import { SEAT, TOP } from '../../../src/games/shell/render/sitter.ts';
 import { barrelEnd, blangkon, cup, grasp, lampBowl, shell } from '../../../src/games/shell/render/things.ts';
 import { charmTag } from '../../../src/games/shell/render/charms.ts';
-import { ITEMS } from '../../../src/games/shell/rules.ts';
+import { NINE } from '../../../src/games/shell/rules.ts';
 import { CHARMS } from '../../../src/games/shell/charms.ts';
 
 const meshes = (o: Object3D): Mesh[] => {
@@ -71,7 +71,7 @@ describe('the things on the table', () => {
 
   it('are let go of on the graphics card with the scene', () => {
     const [room, air, theGun] = [new Room(), new Air(), new Gun()];
-    room.root.add(air.root, theGun.root, shell('live'), ...ITEMS.map((k) => MAKE[k]()), lampBowl().o, cup(), blangkon(), barrelEnd(), ...CHARMS.map(charmTag));
+    room.root.add(air.root, theGun.root, shell('live'), ...NINE.map((k) => MAKE[k]()), lampBowl().o, cup(), blangkon(), barrelEnd(), ...CHARMS.map(charmTag));
     const waiting = new Set<object>();
     const watch = (x: { addEventListener(t: 'dispose', f: () => void): void }): void => { waiting.add(x); x.addEventListener('dispose', () => waiting.delete(x)); };
     for (const m of meshes(room.root)) {
@@ -100,7 +100,7 @@ const boxOf = (o: Object3D): Box3 => {
 };
 
 describe('the nine things', () => {
-  it.each(ITEMS)('%s stands on the table, is made of few parts, and all copies share them', (kind) => {
+  it.each(NINE)('%s stands on the table, is made of few parts, and all copies share them', (kind) => {
     const [a, b] = [MAKE[kind](), MAKE[kind]()];
     expect(Math.abs(boxOf(a).min.y)).toBeLessThan(0.001);
     expect(meshes(a).length).toBeLessThanOrEqual(3);
@@ -114,7 +114,7 @@ describe('the nine things', () => {
   function taken(by: Who, n: number, of: number): Box3 {
     const { at, size } = lie(by, n, of);
     const all = new Box3();
-    for (const kind of ITEMS) for (const yaw of [-0.1, 0, 0.1]) {
+    for (const kind of NINE) for (const yaw of [-0.1, 0, 0.1]) {
       const o = MAKE[kind]();
       o.position.copy(at);
       o.rotation.y = (by ? Math.PI : 0) + (LYING[kind] ?? 0) + yaw;

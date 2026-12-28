@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../../src/core/game.ts';
 import { TIMES, type ShellMatch } from '../../../src/games/shell/match.ts';
 import { byItself } from '../../../src/games/shell/moves.ts';
-import { ITEMS, type ItemKind, type ShellKind } from '../../../src/games/shell/rules.ts';
+import { NINE, type ItemKind, type ShellKind } from '../../../src/games/shell/rules.ts';
 import { buzzes, choose, fx, key, phase, phone, run, see, turnOf, until, whole } from './play.ts';
 
 const L: ShellKind = 'live';
@@ -54,7 +54,7 @@ function using(m: ShellMatch, kind: ItemKind, by: keyof typeof HANDS = 'phone'):
 }
 
 describe('each thing', () => {
-  const does: Record<Exclude<ItemKind, 'glove'>, (m: ShellMatch, all: GameEvent[]) => void> = {
+  const does: Record<Extract<ItemKind, 'magnifier' | 'tea' | 'matches' | 'saw' | 'cuffs' | 'coin' | 'card' | 'remedy'>, (m: ShellMatch, all: GameEvent[]) => void> = {
     magnifier: (m) => {
       expect(see(m)).toMatchObject({ known: [{ place: 1, kind: L }], say: { key: 'used_magnifier' } });
       expect(phone(m).known).toEqual([{ place: 1, kind: L }]);
@@ -130,7 +130,7 @@ describe('each thing', () => {
     does[kind](m, told);
   });
 
-  it.each(ITEMS.filter((k) => k !== 'glove'))('%s goes back before it is done, and nothing has happened', (kind) => {
+  it.each(NINE.filter((k) => k !== 'glove'))('%s goes back before it is done, and nothing has happened', (kind) => {
     const m = hurt(kind);
     const [seats, seen] = [see(m).seats, see(m).known];
     take(m, kind);

@@ -572,7 +572,7 @@ export class ShellMatch implements GameMatch {
     loadGun(table, this.rngs.load);
     if (this.own.load) {
       const kinds = this.own.load();
-      table.shells = kinds.map((kind) => ({ id: ++table.made, kind, turned: false }));
+      table.shells = kinds.map((kind) => ({ id: ++table.made, kind, turned: false, spare: null }));
       const live = kinds.filter((s) => s === 'live').length;
       table.told = { live, blank: kinds.length - live };
     }

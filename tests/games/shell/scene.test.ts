@@ -8,7 +8,7 @@ import { planOf } from '../../../src/games/shell/render/plan.ts';
 import { Rack } from '../../../src/games/shell/render/rack.ts';
 import { ShellScene } from '../../../src/games/shell/render/scene.ts';
 import { TOP } from '../../../src/games/shell/render/sitter.ts';
-import { ITEMS, type ItemKind, type ShellKind } from '../../../src/games/shell/rules.ts';
+import { NINE, type ItemKind, type ShellKind } from '../../../src/games/shell/rules.ts';
 import { anyhow, film, frame, place, sees, shells, v3, wait } from './film.ts';
 import { choose, make, night, phase, see, turnOf, whole } from './play.ts';
 
@@ -255,8 +255,8 @@ describe('before a match', () => {
     const shapes = new Set(all(scene).map((o) => o.geometry));
     const late = new Set<string>();
     const load: ShellKind[] = ['blank', 'live', 'blank', 'live', 'blank', 'live', 'blank', 'live'];
-    for (const mine of [[...ITEMS], [...ITEMS].reverse()]) {
-      const m = whole({ a: 'ai', level: 'easy', round: 2, lamps: 4, seed: 6, load: [load], things: [[mine, [...ITEMS]]] });
+    for (const mine of [[...NINE], [...NINE].reverse()]) {
+      const m = whole({ a: 'ai', level: 'easy', round: 2, lamps: 4, seed: 6, load: [load], things: [[mine, [...NINE]]] });
       const dealt = new Set<string>();
       for (let i = 0; i < 90 * 20; i++) {
         frame(scene, m, 20);
@@ -267,7 +267,7 @@ describe('before a match', () => {
           g.traverse((o) => { if ((o as Mesh).isMesh && !shapes.has((o as Mesh).geometry)) late.add(`the shape of ${g.userData.kind}`); });
         });
       }
-      expect(dealt.size).toBe(ITEMS.length);
+      expect(dealt.size).toBe(NINE.length);
       scene.cut();
     }
     expect([...late]).toEqual([]);

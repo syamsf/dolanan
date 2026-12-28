@@ -1,6 +1,6 @@
 import type { Rng } from '../../core/rng.ts';
 import type { Charm, CharmId } from './charms.ts';
-import { ITEMS, MASKS, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
+import { MASKS, NINE, type ItemKind, type MaskId, type More, type Round, type RoundRules } from './rules.ts';
 import { countShot, countWon, type Count, type GoodShot } from './score.ts';
 import type { Stall } from './stall.ts';
 
@@ -45,7 +45,7 @@ export function nextRound(r: Run, rng: Rng): { rules: RoundRules; more: Required
   const { things, lamp } = r.bought;
   r.bought = { things: [], lamp: false };
   return {
-    rules: { lamps: from(LAMPS, rng), given: from(GIVEN, rng), kinds: ITEMS, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true },
+    rules: { lamps: from(LAMPS, rng), given: from(GIVEN, rng), kinds: NINE, loads: [], dark: false, mask: r.round === 3 ? r.mask : null, keep: true },
     more: { lamps: lamp ? 1 : 0, things, umbrella: r.umbrella && has(r, 'payung'), lighter: has(r, 'korek') },
   };
 }

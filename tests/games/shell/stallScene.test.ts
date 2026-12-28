@@ -2,7 +2,7 @@ import { Box3, Mesh, Vector3, type Material, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Charm, CharmId } from '../../../src/games/shell/charms.ts';
 import type { ShellMatch, ShellView } from '../../../src/games/shell/match.ts';
-import { ITEMS } from '../../../src/games/shell/rules.ts';
+import { NINE } from '../../../src/games/shell/rules.ts';
 import { Rack } from '../../../src/games/shell/render/rack.ts';
 import { ShellScene } from '../../../src/games/shell/render/scene.ts';
 import { Stall } from '../../../src/games/shell/render/stall.ts';
@@ -47,7 +47,7 @@ describe('the night cart', () => {
   });
   it('has a shape for each ware, and no two stand in each other', () => {
     const stall = new Stall();
-    const wares: Ware[] = [...ITEMS.map((what): Ware => ({ kind: 'item', what })), { kind: 'lamp', what: 'lamp' }];
+    const wares: Ware[] = [...NINE.map((what): Ware => ({ kind: 'item', what })), { kind: 'lamp', what: 'lamp' }];
     wares.forEach((ware, i) => {
       const goods: Good[] = [
         ...(['kendang', 'gong', 'cermin'] as const).map((what, k): Good => ({ id: 100 * i + k, ware: { kind: 'charm', what }, price: 100, sold: false })),

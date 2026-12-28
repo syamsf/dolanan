@@ -1,6 +1,6 @@
 import { isFog, loaded } from './mind.ts';
 import type { GameBoard } from '../../core/game.ts';
-import { CLIPS } from '../../core/guide/clips.ts';
+import { CLIPS, type ClipId } from '../../core/guide/clips.ts';
 import { drawClip } from '../../core/guide/view.ts';
 import { KEYBOARD_NAME } from '../../core/keyboard.ts';
 import { loadLang, number, saveLang, tell, type Lang, type Say } from '../../core/lang.ts';
@@ -254,11 +254,12 @@ export function createShellBoard({ lang: chosen = loadLang, keep = saveLang, see
       bar.hidden = d.k === null;
       if (d.k !== null) bar.style.setProperty('--k', d.k.toFixed(2));
     }
-    clip.hidden = first.clip === null;
-    if (first.clip) {
-      clip.setAttribute('data-clip', first.clip);
-      const { ms, best } = CLIPS[first.clip];
-      drawClip(clip, first.clip, reducedMotion() ? best : ((v.t * 1000) / ms) % 1);
+    const shows = first.clip !== null && Object.hasOwn(CLIPS, first.clip) ? first.clip as ClipId : null;
+    clip.hidden = shows === null;
+    if (shows) {
+      clip.setAttribute('data-clip', shows);
+      const { ms, best } = CLIPS[shows];
+      drawClip(clip, shows, reducedMotion() ? best : ((v.t * 1000) / ms) % 1);
     }
     write(note, t(v.say));
     corner.hidden = v.phase.name === 'over'; // the end has a button of its own

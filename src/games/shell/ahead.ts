@@ -77,6 +77,7 @@ function using(d: Dream, kind: ItemKind, deep: number): number {
     case 'coin': return then({ ...had, turned: !d.turned, next: d.next[0] ? [d.next[0] === 'live' ? 'blank' : 'live', ...d.next.slice(1)] : d.next });
     case 'card': return then(had) + (d.left >= 3 ? WORTH.known : 0); // that he then knows more is worth something later
     case 'glove': return Math.max(...[...new Set(d.takes)].map((k) => using({ ...had, things: [...had.things, k], takes: d.takes.filter((x) => x !== k) }, k, deep)));
+    default: return -Infinity; // the twelve of a run: there he goes by what is clear
   }
 }
 /** Seen now, it is no longer one of the unseen. */
@@ -95,6 +96,7 @@ function may(d: Dream, kind: ItemKind): boolean {
     case 'magnifier': return !d.next[0];
     case 'glove': return d.takes.length > 0;
     case 'tea': case 'coin': return true;
+    default: return false;
   }
 }
 

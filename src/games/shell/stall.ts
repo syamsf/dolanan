@@ -1,6 +1,6 @@
 import type { Rng } from '../../core/rng.ts';
 import { CHARMS, HOOKS, type CharmId } from './charms.ts';
-import { FULL, ITEMS, shuffle, type ItemKind } from './rules.ts';
+import { FULL, NINE, shuffle, type ItemKind } from './rules.ts';
 import type { Run } from './run.ts';
 
 export type Ware = { kind: 'charm'; what: CharmId } | { kind: 'item'; what: ItemKind } | { kind: 'lamp'; what: 'lamp' };
@@ -32,7 +32,7 @@ function stock(r: Run, rng: Rng, was: readonly Good[], gift: boolean): Good[] {
   const kept = was.filter((g) => g.price === 0 && !g.sold);
   const free = CHARMS.filter((id) => !r.charms.some((c) => c.id === id) && !kept.some((g) => g.ware.what === id));
   const charms = newFirst(free).slice(0, CHARMS_THERE - kept.length).map((what, i) => make({ kind: 'charm', what }, gift && i === 0 ? 0 : undefined));
-  return [...kept, ...charms, make({ kind: 'item', what: newFirst(ITEMS)[0]! }), was.find((g) => g.ware.kind === 'lamp') ?? make({ kind: 'lamp', what: 'lamp' })];
+  return [...kept, ...charms, make({ kind: 'item', what: newFirst(NINE)[0]! }), was.find((g) => g.ware.kind === 'lamp') ?? make({ kind: 'lamp', what: 'lamp' })];
 }
 
 /** `gift`: one charm is there for nothing. */
