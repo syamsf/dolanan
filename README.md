@@ -37,14 +37,14 @@ Press Start on the title screen to reach the lobby:
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
   Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling and archery have
-  Solo and Friends: two to four people, everyone for themselves. The sword duel has Solo and Versus.
-  Last Shell is for one player for now.
+  Solo and Friends: two to four people, everyone for themselves. The sword duel and Last Shell have
+  Solo and Versus.
 - **AI level.** Easy, Normal or Hard. It plays any side without a human.
 - **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
 - **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
-- **Play.** Sword duel, Solo only: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
+- **Play.** Solo only. Sword duel: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
   Last Shell: three rounds, only the last one, or the Challenge: night after night (see "The Challenge" under Last Shell below).
 - **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
@@ -143,6 +143,9 @@ In Last Shell:
 | Space, held or tapped | Do what the thing in your hand asks for, and pump the gun |
 | Backspace | Put the thing back |
 | Esc, twice within 3 seconds | Back to the lobby |
+
+Two at one keyboard each have a side of it: A and D, W, Space and Q at the left; the arrows, Enter and Backspace at the right. W, up and down
+do what Tab does.
 
 At the stall in the Challenge the arrows go through what is for sale, your charms and the two buttons, Tab jumps from one group
 to the next, and Space does it: on one of your own charms it opens move and sell, and Backspace closes that again. When Dalang asks
@@ -290,7 +293,7 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 
 ### Last Shell
 
-You need app 1.11 or later, and 1.16 for the Challenge. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
+You need app 1.11 or later, 1.16 for the Challenge, and 1.17 for two players. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
   knows the order. Remember what has been shot; on Easy the screen counts what is left.
@@ -310,10 +313,10 @@ You need app 1.11 or later, and 1.16 for the Challenge. You sit at a table acros
 | Iced tea | 2 | Tips that shell out, without a shot | Lift it and drink |
 | Matches | 2 | Light one of your lamps again | One quick stroke sideways, then lower the flame gently |
 | Saw | 2 | The next live shot takes one lamp more | Saw to and fro |
-| Cuffs | 2 | Dalang misses his next turn | Snap it down, twice |
+| Cuffs | 2 | The other one misses the next turn | Snap it down, twice |
 | Coin | 3 | Turns the shell in the chamber: live becomes blank, blank becomes live | Flick it up |
 | Fortune card | 3 | Tells you what one later shell is | Turn the phone over, and back |
-| Sticky glove | 3 | Takes one of Dalang's things, which you use at once | Reach out, then snatch it back |
+| Sticky glove | 3 | Takes something of the other one's, which you use at once | Reach out, then snatch it back |
 | Old remedy | 3 | Two lamps more, or one less: nobody knows which | Shake it four times |
 
 - **Pick a thing up first,** by a tap on the phone; only then does its movement count. **Put it back** returns it unused. A grey thing cannot be
@@ -325,6 +328,20 @@ You need app 1.11 or later, and 1.16 for the Challenge. You sit at a table acros
 - **Three levels.** On Easy Dalang forgets a lot; on Hard he remembers every shell and thinks ahead.
 - **English or Indonesian:** the switch is on the big screen, and the phone has one of its own.
 - **If your phone drops out** the game waits 10 seconds, then the computer plays for you until the phone is back.
+
+#### Against a friend
+
+Choose **Versus** in the lobby: two people sit at the ends of the table, and Dalang between them. He does not play, he only loads the gun.
+
+- **First to two rounds wins.** Rounds one and two are as above; at one each the third decides, with the dark.
+- **Who begins** the first round is drawn by lot, and after that whoever lost the last one. An empty gun does not give the turn back: it goes on with
+  whoever is next.
+- **No points.** The screen shows the rounds each has won.
+- **What you have seen is on your phone only.** The screen says that you looked, never what it was, so you can bluff. A player without a phone has nothing
+  but the screen to look at, so there everybody sees it.
+- **At one screen** you see the whole table from the side. **On two screens** (see "A second screen" and "Playing online") each sees it from their own seat.
+- **Two at one keyboard:** the left one has A and D, W, Space and Q, the right one the arrows, Enter and Backspace.
+- **If a phone drops out,** the game waits 10 seconds, then the computer plays for them until they are back. If both are gone, it stands still.
 
 #### The Challenge
 
