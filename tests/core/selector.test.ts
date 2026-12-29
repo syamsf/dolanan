@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.stubGlobal('navigator', {});
+  vi.stubGlobal('window', new EventTarget());
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -87,6 +88,12 @@ describe('the wall', () => {
     const tile = s.root.all('tile')[4]!;
     expect([tile.scrolled, Box.active === tile]).toEqual([1, true]);
   });
+  it('or the first, where the filter leaves it out', () => {
+    const s = open(model(sword, lobbyOf()));
+    s.root.button('Table').click();
+    s.ui.shown();
+    expect(Box.active).toBe(s.root.all('tile')[0]);
+  });
   it('shows blades where there is no picture', () => {
     const ui = selectorView(handlers(), () => null, new Tongue('en'));
     ui.update(model(tennis, lobbyOf()));
@@ -118,6 +125,18 @@ describe('the chosen game', () => {
     for (const b of ['Friends', 'Hard', '10', 'Obstacles', 'Start match']) s.root.button(b).click();
     expect([s.h.onMode.mock.calls, s.h.onDifficulty.mock.calls, s.h.onLength.mock.calls, s.h.onSpecial.mock.calls, s.h.onStart.mock.calls.length]).toEqual([[['friends']], [['hard']], [[10]], [[true]], 1]);
     expect(s.root.button('10').attributes['aria-label']).toBe('10 frames');
+  });
+  it('leaves the keys on the setting that was chosen, though the others change', () => {
+    const two = lobbyOf('Ann', 'Ben');
+    const s = open(model(bowling, lobbyOf('Ann')));
+    s.root.button('Friends').focus();
+    two.setMode('friends');
+    s.ui.update(model(bowling, two));
+    expect(s.rows()).toHaveLength(3);
+    expect([Box.active === s.root.button('Friends'), Box.active?.textContent]).toEqual([true, 'Friends']);
+    s.root.all('tile')[0]!.focus();
+    s.ui.update(model(bowling, lobbyOf('Ann')));
+    expect(Box.active, 'nor does it take them').toBe(s.root.all('tile')[0]);
   });
   it('says why it cannot start, but may while its files are on their way', () => {
     const s = open(model(tennis, lobbyOf()));
@@ -208,7 +227,9 @@ describe('More', () => {
   it('closes by its button, by Esc and by a click beside it', () => {
     const s = open(model(tennis, lobbyOf('Ann')));
     expect(s.one('more').hidden).toBe(true);
-    for (const close of [() => s.one('more').button('Close').click(), () => { expect(s.one('more').fire('keydown', { key: 'Escape' }).stopped).toBe(true); }, () => { s.one('more').fire('click'); }]) {
+    // Wherever the keys are: a button that has just been disabled lets go of them.
+    const esc = (): boolean => window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    for (const close of [() => s.one('more').button('Close').click(), esc, () => { s.one('more').fire('click'); }]) {
       s.one('more-btn').click();
       expect(s.one('more').hidden).toBe(false);
       s.one('more').fire('click', { target: s.one('more-card') });
@@ -217,6 +238,21 @@ describe('More', () => {
       expect([s.one('more').hidden, Box.active === s.one('more-btn')]).toEqual([true, true]);
     }
     for (const f of Object.values(s.h)) expect(f).not.toHaveBeenCalled();
+  });
+  it('listens to Esc only while it is open', () => {
+    const s = open(model(tennis, lobbyOf('Ann')));
+    const stop = vi.spyOn(Event.prototype, 'stopPropagation');
+    window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    expect(stop).not.toHaveBeenCalled();
+    s.one('more-btn').click();
+    window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    expect(stop).toHaveBeenCalledTimes(1);
+    stop.mockRestore();
+  });
+  it('says when it is the keyboard that it would calibrate', () => {
+    const s = opened(model(tennis, lobbyOf('kb-0')));
+    expect(s.one('more').texts()).toContain('Teach Tennis how you swing. Uses the keyboard: kb-0.');
   });
   it('calibrates the one whom it names, or says why not', () => {
     const s = opened(model(tennis, lobbyOf('Ann', 'Ben')));
@@ -275,10 +311,14 @@ describe('while a game is made ready', () => {
     root.button('Another game').click();
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(() => root.button('Go')).toThrow();
+    ui.shown(); // not on the button: whoever still holds Enter down would go back at once
+    expect(Box.active).toBe(root.all('ready-card')[0]);
   });
   it('and the first time how to hold the phone, until one says Go', () => {
-    const { root, onGo } = made(true);
+    const { ui, root, onGo } = made(true);
     expect(root.all('guide')).toHaveLength(1);
+    ui.shown();
+    expect(Box.active).toBe(root.button('Go'));
     root.button('Go').click();
     root.button('Go').click();
     expect(onGo).toHaveBeenCalledTimes(1);

@@ -40,7 +40,7 @@ export interface SelectorModel {
   bench: string[];
   canStart: { ok: boolean; reason?: Say };
   /** Whom a calibration would be with, or why there can be none now; null for a game without any. */
-  calibrate: { ok: boolean; reason?: Say; who?: string } | null;
+  calibrate: { ok: boolean; reason?: Say; who?: string; /** they have no phone */ keys?: boolean } | null;
   /** Somebody at this screen is still setting up their phone. */
   settingUp: boolean;
   /** One can play for a pair. */
@@ -139,7 +139,7 @@ interface At { filter: Filter; guide: boolean }
 interface Part { root: HTMLElement; update(m: SelectorModel): void }
 
 /** The games to choose from, and what they are filtered by. */
-function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At): Part & { tile(id: string): HTMLButtonElement | undefined; readonly wall: HTMLElement } {
+function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At): Part & { /** Of that game, or the first where the filter leaves it out. */ tile(id: string): HTMLButtonElement | undefined; readonly wall: HTMLElement } {
   const filters = el('div', 'filters');
   const wall = el('div', 'wall');
   const [filtersNew, tilesNew] = [when(), when()];
@@ -183,7 +183,7 @@ function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At): P
       b.tabIndex = (chosen ? id === m.sport.id : i === 0) ? 0 : -1;
     });
   }
-  return { root: el('div', 'games', '', [filters, wall]), wall, update, tile: (id) => tiles.find((x) => x.id === id)?.b };
+  return { root: el('div', 'games', '', [filters, wall]), wall, update, tile: (id) => (tiles.find((x) => x.id === id) ?? tiles[0])?.b };
 }
 
 /** What a length is called where its row already says what it counts: its number. */
@@ -200,14 +200,14 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
   const reason = el('div', 'reason');
   reason.setAttribute('role', 'status');
   const [picNew, rowsNew] = [when(), when()];
-  let marks: { b: HTMLButtonElement; on(m: SelectorModel): boolean }[] = [];
+  let marks: { b: HTMLButtonElement; what: string; on(m: SelectorModel): boolean }[] = [];
   let last: SelectorModel | null = null;
 
   function row<T>(title: string, options: readonly [value: T, label: string, whole?: string][], pick: (v: T) => void, now: (m: SelectorModel) => T): HTMLElement {
     const buttons = options.map(([v, label, whole]) => {
       const b = button(label, () => pick(v), 'choice-btn');
       if (whole !== undefined && whole !== label) b.setAttribute('aria-label', whole);
-      marks.push({ b, on: (m) => now(m) === v });
+      marks.push({ b, what: `${title} ${label}`, on: (m) => now(m) === v });
       return b;
     });
     const set = el('div', 'choice-set', '', buttons);
@@ -242,6 +242,7 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
     const ways = m.special ? waysOf(m.mode, sport.special) : [];
     const ai = m.mode !== 'friends'; // no AI plays there
     rowsNew([modes, ai, m.lengthTitle, m.lengths, sport.special?.title, ways], () => {
+      const had = marks.find((x) => x.b === document.activeElement)?.what; // the keys stay on what was just chosen
       marks = [];
       rows.replaceChildren(
         row(t.say('mode'), modes.map((x) => [x, t.say(x)] as const), h.onMode, (now) => now.mode),
@@ -249,6 +250,7 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
         ...(m.lengths.length > 0 ? [row(m.lengthTitle ?? t.say('length'), m.lengths.map((l) => [l.value, short(l.label), l.label] as const), h.onLength, (now) => now.length)] : []),
         ...(ways.length > 0 && sport.special ? [row(sport.special.title, ways, h.onSpecial, (now) => now.special?.chosen ?? false)] : []),
       );
+      if (had !== undefined) marks.find((x) => x.what === had)?.b.focus();
     });
     for (const { b, on } of marks) b.setAttribute('aria-pressed', String(on(m)));
     start.disabled = !m.canStart.ok;
@@ -359,7 +361,7 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
 }
 
 /** Between Start and the match: what is made ready. With `guide`, the first time here, also how to hold the phone, until somebody says Go. */
-export function readyView(o: { game: Sport; picture: string | null; guide: boolean; onGo(): void; onBack(): void }, t: Tongue = tongue()): { root: HTMLElement; note(what: Say | null): void } {
+export function readyView(o: { game: Sport; picture: string | null; guide: boolean; onGo(): void; onBack(): void }, t: Tongue = tongue()): { root: HTMLElement; note(what: Say | null): void; /** It has come on the page: it gets the keys. */ shown(): void } {
   const sport = sayOf(o.game, t.lang);
   const note = el('p', 'ready-note');
   note.setAttribute('role', 'status');
@@ -371,7 +373,9 @@ export function readyView(o: { game: Sport; picture: string | null; guide: boole
     el('h1', 'ready-name', sport.name), ...(guide ? [guide.root] : []), note,
     el('div', 'ready-buttons', '', [button(t.say('otherGame'), o.onBack), ...(guide ? [go] : [])]),
   ]);
+  card.tabIndex = -1;
   return {
+    shown() { (guide ? go : card).focus(); }, // not on the way back: Enter may still be held down
     root: el('div', 'ready', '', [...(o.picture ? [image(o.picture, false)] : []), card]),
     note(what) { note.textContent = what ? t.say(what, namesOf([o.game])) : ''; },
   };

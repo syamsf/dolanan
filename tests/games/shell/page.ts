@@ -76,4 +76,4 @@ export class Box {
     return null;
   }
 }
-export const page = (): void => { vi.stubGlobal('document', { createElement: (tag: string) => new Box(tag) }); };
+export const page = (): void => { vi.stubGlobal('document', { createElement: (tag: string) => new Box(tag), get activeElement() { return Box.active; } }); };

@@ -26,7 +26,7 @@ export const WORDS = {
   copied: ['Copied', 'Tersalin'],
   stop: ['Stop', 'Hentikan'],
   sendLink: ['Send this link to your friends:', 'Kirim tautan ini ke temanmu:'],
-  farFriend: ['Playing with someone elsewhere? Send them this link:', 'Main dengan teman di tempat lain? Kirim tautan ini:'],
+  farFriend: ['Playing with someone elsewhere? Send them your link.', 'Main dengan teman di tempat lain? Kirim tautanmu.'],
   closed: ['This site is not open to everyone yet.', 'Situs ini belum dibuka untuk umum.'],
   linkMaking: ['Making a link for your friends. This takes about 20 seconds\u2026', 'Membuat tautan untuk temanmu. Kira-kira 20 detik\u2026'],
   off_missing: ['This needs the program cloudflared. The README says how to get it.', 'Ini perlu program cloudflared. Cara memasangnya ada di README.'],
@@ -54,6 +54,7 @@ export const WORDS = {
   ],
   // What is needed rarely
   teach: ['Teach {game} how you swing. Uses {name}\u2019s phone.', 'Ajari {game} cara kamu mengayun. Memakai ponsel {name}.'],
+  teachKeys: ['Teach {game} how you swing. Uses the keyboard: {name}.', 'Ajari {game} cara kamu mengayun. Memakai papan ketik: {name}.'],
   delay: ['Screen delay', 'Jeda layar'],
   delayWhy: ['For a TV that shows the picture late.', 'Untuk TV yang gambarnya telat.'],
   showMe: ['Show me', 'Tunjukkan'],

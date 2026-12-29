@@ -164,12 +164,12 @@ export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'e
   return old ? { ok: false, reason: say('oldApp', { name: old.name, app: least.join('.') }) } : may;
 }
 
-/** Whom a calibration would be with: the first in front of this screen, by seat and then as they came. Nobody moves for it. */
+/** Whom a calibration would be with: the first in front of this screen, by seat and then as they came, and a player at the keyboard only when nobody has a phone. Nobody moves for it. */
 export function mayCalibrate(lobby: Lobby): { ok: true; who: LobbyPlayer } | { ok: false; reason: Say } {
   const there = lobby.players().filter((p) => p.connected);
   if (there.length === 0) return { ok: false, reason: say('noOne') };
-  const place = (p: LobbyPlayer): number => (p.slot < 0 ? Infinity : p.slot);
-  const who = there.filter((p) => p.screen === undefined).sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)))[0];
+  const place = (p: LobbyPlayer): number => (p.clientId.startsWith(KEYBOARD_PREFIX) ? 100 : 0) + (p.slot < 0 ? 10 : p.slot);
+  const who = there.filter((p) => p.screen === undefined).sort((a, b) => place(a) - place(b))[0];
   if (!who) return { ok: false, reason: say('calibrateHere') };
   return who.ready ? { ok: true, who } : { ok: false, reason: say('notReady', { name: who.name }) };
 }

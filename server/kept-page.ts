@@ -12,7 +12,7 @@ const EN = {
   always: [
     'During a game your name and your swings pass through this site to the screens of that game. They are gone from here when the game ends.',
     'Internet addresses are only counted, in memory, so that nobody can take all the room.',
-    'Your best results, the setting of your screen and what was learned about your aim stay in your browser. They go when you clear its data.',
+    'Your best results, the setting of your screen, which games you played lately and what was learned about your aim stay in your browser. They go when you clear its data.',
   ],
 };
 const ID: typeof EN = {
@@ -26,7 +26,7 @@ const ID: typeof EN = {
   always: [
     'Selama bermain, nama dan ayunanmu lewat situs ini ke layar-layar permainan itu. Semuanya hilang dari sini begitu permainannya berakhir.',
     'Alamat internet hanya dihitung, di memori, supaya tidak ada yang menghabiskan semua tempat.',
-    'Hasil terbaikmu, setelan layarmu, dan yang dipelajari tentang arah pukulanmu tersimpan di browsermu. Semuanya hilang kalau data browser dihapus.',
+    'Hasil terbaikmu, setelan layarmu, game yang terakhir kamu mainkan, dan yang dipelajari tentang arah pukulanmu tersimpan di browsermu. Semuanya hilang kalau data browser dihapus.',
   ],
 };
 

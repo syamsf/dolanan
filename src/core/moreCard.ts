@@ -35,15 +35,17 @@ export function moreCard(t: Tongue, h: SelectorHandlers, also: { hold(): void; c
   const root = el('div', 'more', '', [card]);
   root.hidden = true;
   root.addEventListener('click', (e) => { if (e.target === root) close(); });
-  root.addEventListener('keydown', (e) => {
+  /** Wherever the keys are: a button lets go of them when it is disabled or hidden. */
+  function onKey(e: KeyboardEvent): void {
     if (e.key !== 'Escape') return;
     e.stopPropagation(); // it means this card, and nothing behind it
     close();
-  });
+  }
 
   function close(): void {
     if (root.hidden) return;
     root.hidden = true;
+    window.removeEventListener('keydown', onKey, { capture: true });
     also.closed();
   }
 
@@ -52,6 +54,7 @@ export function moreCard(t: Tongue, h: SelectorHandlers, also: { hold(): void; c
     get isOpen() { return !root.hidden; },
     open() {
       root.hidden = false;
+      window.addEventListener('keydown', onKey, { capture: true });
       shut.focus();
     },
     close,
@@ -60,7 +63,7 @@ export function moreCard(t: Tongue, h: SelectorHandlers, also: { hold(): void; c
       const sport = sayOf(m.sport, t.lang);
       calibrate.hidden = m.calibrate === null;
       calStart.disabled = m.calibrate?.ok !== true;
-      calText.textContent = m.calibrate?.ok ? t.say({ key: 'teach', parts: { game: m.sport.name, name: m.calibrate.who ?? '' } }, names) : m.calibrate?.reason ? t.say(m.calibrate.reason, names) : '';
+      calText.textContent = m.calibrate?.ok ? t.say({ key: m.calibrate.keys ? 'teachKeys' : 'teach', parts: { game: m.sport.name, name: m.calibrate.who ?? '' } }, names) : m.calibrate?.reason ? t.say(m.calibrate.reason, names) : '';
       delay.hidden = m.untimed; // it is about timing
       lateness.set(m.screenDelay);
       holdText.textContent = heldIn(m.sport, t.lang).texts[0] ?? '';

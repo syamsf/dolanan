@@ -39,7 +39,7 @@ import { StrikeRecorder } from '../core/strikeRecorder.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
-import { calibrationView, endingView, messageView, resultsView, screenDelayView, warningView, type Chip } from '../core/ui.ts';
+import { calibrationView, el, endingView, messageView, resultsView, screenDelayView, warningView, type Chip } from '../core/ui.ts';
 import { heldIn, readyView, selectorView, type SelectorModel } from '../core/selector.ts';
 import { AimBox } from './aimBox.ts';
 import { pictureOf } from './pictures.ts';
@@ -273,7 +273,10 @@ function pickGame(id: string): void {
       show(lobbyUi.root);
       lobbyUi.shown();
     };
-    return show(warningView({ game: next, onBack: back, onGo: () => { warned.add(id); pickGame(id); back(); } }));
+    const card = warningView({ game: next, onBack: back, onGo: () => { warned.add(id); pickGame(id); back(); } });
+    show(el('div', 'blue', '', [card]));
+    card.querySelector('button')?.focus();
+    return;
   }
   game = next;
   lobby.setGame(next.id, next.defaultLength);
@@ -298,22 +301,26 @@ async function openFirst(): Promise<void> {
   if (DEMO) startDemo();
 }
 
-/** Between Start and the match, or the calibration: the game is fetched and built. `may`: whether it is still to begin. */
-let readying: { ui: ReturnType<typeof readyView>; may(): boolean; there: boolean } | null = null;
+type May = ReturnType<typeof mayStart>;
+/** Between Start and the match, or the calibration: the game is fetched and built. `may`: whether it can still begin, and why not. `go`: it begins if nothing is missing any more. */
+let readying: { ui: ReturnType<typeof readyView>; may(): May; go(): void; there: boolean } | null = null;
+/** Somebody has just come, or come again: they are waited for. Anything else leads back to the lobby, which says why. */
+const comes = (m: May): boolean => m.reason?.key === 'notReady';
 
 /** `guide`: first shows how to hold the phone, until somebody says Go. */
-function makeReady(guide: boolean, may: () => boolean, begin: () => void): void {
+function makeReady(guide: boolean, may: () => May, begin: () => void): void {
   let gone = !guide;
   const go = (): void => {
-    if (readying !== mine || !mine.there || !gone) return;
+    if (readying !== mine || !mine.there || !gone || !may().ok) return;
     readying = null;
     begin();
   };
   const ui = readyView({ game, picture: pictureOf(game.id, 'panel'), guide, onBack: showLobby, onGo: () => { gone = true; go(); } });
-  const mine: NonNullable<typeof readying> = { ui, may, there: false };
+  const mine: NonNullable<typeof readying> = { ui, may, go, there: false };
   readying = mine;
   screen = 'ready';
   show(ui.root);
+  ui.shown();
   changed();
   void picker.whenHere().then(async (here) => {
     if (!here || readying !== mine) return;
@@ -321,8 +328,7 @@ function makeReady(guide: boolean, may: () => boolean, begin: () => void): void 
     if (readying !== mine) return;
     build();
     mine.there = true;
-    changed();
-    go();
+    changed(); // which lets it begin
   });
 }
 
@@ -356,14 +362,14 @@ function lobbyModel(): SelectorModel {
     lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && way.offered ? { special: { chosen: way.chosen } } : {}),
     bench: lobby.bench().map((p) => p.name),
-    canStart: lost || updating ? { ok: false } : mayStart(lobby, game),
+    canStart: mayBegin(),
     each: game.each === true,
     two: game.two === true,
     untimed: untimed(),
     ...(game.table && lobby.mode === 'friends' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
     note: lost ? say('lost') : updating ? say('updating') : picker.note,
-    calibrate: !game.calibration ? null : calibrates.ok ? { ok: true, who: calibrates.who.name } : { ok: false, reason: calibrates.reason },
+    calibrate: !game.calibration ? null : calibrates.ok ? { ok: true, who: calibrates.who.name, keys: isKeyboard(calibrates.who.clientId) } : { ok: false, reason: calibrates.reason },
     settingUp: lobby.players().some((p) => p.connected && !p.ready && p.screen === undefined),
     pair: game.soloPair === true,
     screenDelay,
@@ -378,8 +384,10 @@ function lobbyModel(): SelectorModel {
 function changed(): void {
   if (screen === 'lobby') lobbyUi?.update(lobbyModel());
   if (screen === 'ready' && readying) {
-    if (!readying.may()) return showLobby(); // where it says why
-    readying.ui.note(readying.there ? null : picker.note ?? say('getting', { game: game.name }));
+    const may = readying.may();
+    if (!may.ok && !comes(may)) return showLobby();
+    readying.ui.note(!may.ok ? may.reason! : readying.there ? null : picker.note ?? say('getting', { game: game.name }));
+    readying.go();
   }
   if (screen === 'calibrate') calibrationChanged();
   if (screen === 'match') display.showViews(viewsAt()); // someone may have moved to another screen
@@ -387,12 +395,13 @@ function changed(): void {
   tellScreens();
 }
 
-const mayBegin = (): boolean => !lost && !updating && mayStart(lobby, game).ok;
+/** Somebody at this screen plays with a phone. */
+const phoneHere = (): boolean => lobby.players().some((p) => p.slot >= 0 && p.screen === undefined && !isKeyboard(p.clientId));
+const mayBegin = (): May => (lost || updating ? { ok: false } : mayStart(lobby, game));
 
 function startMatch(): void {
-  if (screen !== 'lobby' || !mayBegin()) return;
-  const phoneHere = lobby.players().some((p) => p.slot >= 0 && p.screen === undefined && !isKeyboard(p.clientId));
-  makeReady(phoneHere && !known.has(game.id) && heldIn(game, words.lang).steps.length > 0, mayBegin, startNow);
+  if (screen !== 'lobby' || !mayBegin().ok) return;
+  makeReady(phoneHere() && !known.has(game.id) && heldIn(game, words.lang).steps.length > 0, mayBegin, startNow);
 }
 
 function startNow(): void {
@@ -408,7 +417,7 @@ function startNow(): void {
   onTheWay = new OnTheWay();
   play(new MatchSession(game, { ...cfg, ...(record?.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   lately.played(game.id);
-  known.add(game.id);
+  if (phoneHere()) known.add(game.id); // at the keyboard nobody has seen how to hold one
   beginMatch();
 }
 
@@ -524,7 +533,11 @@ function calibrate(): void {
   const m = mayCalibrate(lobby);
   if (screen !== 'lobby' || lost || updating || !game.calibration || !m.ok) return;
   const { clientId } = m.who;
-  const may = (): boolean => !lost && !updating && findPlayer(clientId)?.connected === true && findPlayer(clientId)?.ready === true;
+  const may = (): May => {
+    const p = findPlayer(clientId);
+    if (lost || updating || !p?.connected) return { ok: false };
+    return p.ready ? { ok: true } : { ok: false, reason: say('notReady', { name: p.name }) };
+  };
   makeReady(false, may, () => startCalibration(clientId));
 }
 

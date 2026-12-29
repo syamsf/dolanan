@@ -225,6 +225,21 @@ describe('going past other games', () => {
     past(l, archery);
     expect(l.mode).toBe('friends');
   });
+  it('also the teams that were picked in a mode nobody asked for', () => {
+    const l = new Lobby();
+    l.fit(() => 'friends');
+    l.setMode('friends');
+    for (const n of ['Ann', 'Ben']) l.join(n, n);
+    past(l, tennis);
+    expect([l.mode, seats(l)]).toEqual(['doubles', { Ann: 0, Ben: 1 }]);
+    l.pickTeam('Ben', 1);
+    past(l, archery, sword, tennis);
+    expect([l.mode, seats(l)]).toEqual(['doubles', { Ann: 0, Ben: 2 }]);
+    past(l, archery);
+    l.setMode('friends'); // it was already
+    past(l, tennis);
+    expect(seats(l)).toEqual({ Ann: 0, Ben: 2 });
+  });
   it('changes nothing for a game that is played the same way', () => {
     const l = four();
     l.setMode('versus');

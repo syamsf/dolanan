@@ -455,6 +455,15 @@ describe('who calibrates', () => {
     expect(said(all(['Ann', 'tv'], ['Ben', 'tv'], ['Cy']))).toBe('Cy'); // on the bench
     expect(said(all(['Ann', 'tv']))).toBe('Calibrate is for a player at this screen');
   });
+  it('is somebody with a phone, if there is one', () => {
+    const l = new Lobby();
+    for (const n of ['kb-0', 'Ann']) { l.join(n, n); l.setReady(n, true); }
+    expect(said(l)).toBe('Ann');
+    l.setReady('Ann', false);
+    expect(said(l)).toBe('Waiting for Ann to finish setup');
+    l.remove('Ann');
+    expect(said(l)).toBe('kb-0');
+  });
   it('has to have set up their phone, and nobody changes seats for it', () => {
     const l = all(['Ann'], ['Ben']);
     l.setReady('Ann', false);

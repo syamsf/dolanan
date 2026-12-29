@@ -28,8 +28,10 @@ export class Lobby {
   /** The other way to play the sport, its third one, or that of friends, if it has them (Game.special). */
   special: Special = false;
   private roster: LobbyPlayer[] = []; // join order
-  /** The mode that people chose, and who sat where in it when it was left for a game that does not have it. */
-  private wanted: { mode: Mode; seats: ReadonlyMap<string, number> } = { mode: 'solo', seats: new Map() };
+  /** The mode that people chose: a game may not have it. */
+  private wanted: Mode = 'solo';
+  /** Who sat where in each mode when it was left for another game, by player. */
+  private readonly seats = new Map<Mode, ReadonlyMap<string, number>>();
 
   /** Slots a human may occupy in the current mode. */
   private assignable(): number[] {
@@ -116,21 +118,24 @@ export class Lobby {
 
   /** The people here want to play it this way. */
   setMode(mode: Mode): void {
-    this.seat(mode);
-    this.wanted = { mode, seats: new Map() };
-  }
-
-  /** Another game: the way that `modeOf` makes of the one they wanted. A game that has that one brings back who sat where. */
-  fit(modeOf: (wanted: Mode) => Mode): void {
-    if (this.mode === this.wanted.mode) this.wanted = { mode: this.mode, seats: new Map(this.roster.map((p) => [p.clientId, p.slot])) };
-    const mode = modeOf(this.wanted.mode);
+    this.wanted = mode;
     if (mode === this.mode) return;
     this.seat(mode);
-    if (mode !== this.wanted.mode) return;
+    this.seats.clear();
+  }
+
+  /** Another game: played in the way that `modeOf` makes of the one they wanted. Who sat where in it before does so again. */
+  fit(modeOf: (wanted: Mode) => Mode): void {
+    const mode = modeOf(this.wanted);
+    if (mode === this.mode) return;
+    this.seats.set(this.mode, new Map(this.roster.map((p) => [p.clientId, p.slot])));
+    this.seat(mode);
+    const seats = this.seats.get(mode);
+    if (!seats) return;
     const usable = new Set(this.assignable());
     const before = new Map<LobbyPlayer, number>();
     for (const p of this.roster) {
-      const slot = this.wanted.seats.get(p.clientId) ?? -1;
+      const slot = seats.get(p.clientId) ?? -1;
       if (usable.delete(slot)) before.set(p, slot);
     }
     const free = [...usable];

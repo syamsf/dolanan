@@ -17,6 +17,7 @@ const fetched = vi.fn(() => Promise.resolve({ ok: true }));
 beforeEach(() => {
   page();
   vi.stubGlobal('fetch', fetched);
+  vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('cancelAnimationFrame', () => {});
   fetched.mockClear();
