@@ -1,0 +1,16 @@
+# On a server that has other things on it, with a web server in front of them that has HTTPS: added to compose.yaml when BEHIND says the Docker network of that one.
+# It finds the game there as `dolanan`, port 5180, and has to write X-Real-IP itself: every limit goes by it. The game still has no port of its own.
+services:
+  game:
+    networks: !override
+      front:
+        aliases: [dolanan]
+      inner:
+
+  caddy:
+    profiles: [alone]
+
+networks:
+  front: !override
+    external: true
+    name: ${BEHIND:?}

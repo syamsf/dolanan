@@ -7,7 +7,7 @@ import { WebSocket } from 'ws';
 import { save } from '../tests/shared/matchData.ts';
 
 /**
- * A server to practise on, on this computer: `npm run practice -- up [ubuntu]`, `down`, `check`, `deploy-check`. A virtual machine with 2 cores and 2 GB, as a provider hands
+ * A server to practise on, on this computer: `npm run practice -- up [ubuntu]`, `down`, `check`, `deploy-check`, `beside-check`. A virtual machine with 2 cores and 2 GB, as a provider hands
  * one over: with root, one key, and passwords allowed. It cannot reach this computer; its disk and all it needs are in .practice/ and in one container.
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,6 +21,8 @@ const SYSTEMS = {
   ubuntu: { at: 'https://cloud-images.ubuntu.com/releases/noble/release/', file: 'ubuntu-24.04-server-cloudimg-amd64.img', sums: 'SHA256SUMS', by: 'sha256' },
 } as const;
 type System = keyof typeof SYSTEMS;
+/** What .env says of the real server is not for this one. */
+const NOT_MINE = Object.fromEntries(['BEHIND', 'FRONT', 'SITE_ROOMS', 'SITE_ROOMS_EACH', 'SITE_CONNECTIONS', 'SITE_CONNECTIONS_EACH', 'SITE_IDLE_MINUTES', 'SITE_MATCHES', 'SITE_DB_MB'].map((k) => [k, '']));
 const docker = (...a: string[]): string => execFileSync('docker', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 /** In it, as root. */
@@ -81,7 +83,7 @@ const ssh = (user: string, script: string, ...o: string[]) => spawnSync('ssh', [
 export const login = (user: string): boolean => ssh(user, 'echo in').stdout?.trim() === 'in';
 /** `npm run deploy -- ...` against it. */
 export const deploy = (...a: string[]): { status: number; out: string } => {
-  const r = spawnSync(process.execPath, ['--experimental-transform-types', '--no-warnings', join(root, 'scripts', 'deploy.ts'), ...a], { cwd: root, encoding: 'utf8', env: { ...process.env, DEPLOY_SSH_CONFIG: CONFIG, DEPLOY_TO: 'dolanan@practice' }, maxBuffer: 1 << 26 });
+  const r = spawnSync(process.execPath, ['--experimental-transform-types', '--no-warnings', join(root, 'scripts', 'deploy.ts'), ...a], { cwd: root, encoding: 'utf8', env: { ...process.env, ...NOT_MINE, DEPLOY_SSH_CONFIG: CONFIG, DEPLOY_TO: 'dolanan@practice' }, maxBuffer: 1 << 26 });
   return { status: r.status ?? 1, out: r.stdout + r.stderr };
 };
 
@@ -159,7 +161,7 @@ function release(n: number, broken: Broken = false): string {
   return folder;
 }
 const settings = (n: number, more: Record<string, string> = {}, broken: Broken = false): NodeJS.ProcessEnv => ({
-  ...process.env, DEPLOY_SSH_CONFIG: CONFIG, DEPLOY_TO: 'dolanan@practice', SITE_NAMES: SITE, CADDY_EXTRA: 'local_certs', DEPLOY_YES: '1', SITE_AT: '10.78.0.2', SITE_CERT: 'any', ...(n ? { DEPLOY_FROM: release(n, broken), DEPLOY_VERSION: `v${n}` } : {}), ...more,
+  ...process.env, ...NOT_MINE, DEPLOY_SSH_CONFIG: CONFIG, DEPLOY_TO: 'dolanan@practice', SITE_NAMES: SITE, CADDY_EXTRA: 'local_certs', DEPLOY_YES: '1', SITE_AT: '10.78.0.2', SITE_CERT: 'any', ...(n ? { DEPLOY_FROM: release(n, broken), DEPLOY_VERSION: `v${n}` } : {}), ...more,
 });
 let allSaid = '';
 /** `npm run deploy -- <args>`, with version `n`, not waited for. */
@@ -275,14 +277,60 @@ async function deployCheck(): Promise<void> {
   for (const v of visitors) v.close();
 }
 
+/** On a server that has other things on it: a web server with HTTPS, a database, and images nobody uses just now. */
+async function besideCheck(): Promise<void> {
+  await up('debian');
+  const must = (script: string): string => { const r = inside(script); if (r.status !== 0) throw new Error(r.out.split('\n').slice(-4).join(' | ')); return r.out; };
+  must('cloud-init status --wait >/dev/null; apt-get -q update >/dev/null 2>&1; apt-get -q -y install rsync curl openssl >/dev/null 2>&1 && command -v rsync >/dev/null && curl -fsSL https://get.docker.com | sh >/dev/null 2>&1; docker compose version');
+  // As Nginx Proxy Manager leads a name on, with its websockets.
+  must(`mkdir -p /opt/web && cd /opt/web && openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=${SITE} -keyout key.pem -out cert.pem 2>/dev/null
+cat > site.conf <<'N'
+map $http_upgrade $up { default upgrade; '' close; }
+server { listen 80; listen 443 ssl; server_name ${SITE}; ssl_certificate /etc/nginx/conf.d/cert.pem; ssl_certificate_key /etc/nginx/conf.d/key.pem; resolver 127.0.0.11 valid=5s;
+  if ($scheme = http) { return 301 https://$host$request_uri; }
+  location / { set $server "dolanan"; proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection $up; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_read_timeout 90s; proxy_pass http://$server:5180$request_uri; } }
+N
+docker network create web >/dev/null; docker run -d --name their-web --network web -p 80:80 -p 443:443 -v /opt/web:/etc/nginx/conf.d:ro nginx:1.29-alpine >/dev/null
+docker run -d --name their-db -e POSTGRES_PASSWORD=theirs postgres:17-alpine >/dev/null; docker pull -q postgres:16-alpine >/dev/null; docker pull -q node:24-alpine >/dev/null; printf 'FROM alpine\nRUN echo theirs > /x\n' | docker build -q - >/dev/null`);
+  /** Theirs: what runs, their images, the packages, SSH, the firewall but for Docker's own rules, and who there is. */
+  const theirs = (): string => must(`docker ps --no-trunc --format '{{.Names}} {{.ID}}' | grep their- | sort; docker image ls -a --no-trunc --format '{{.ID}} {{.Repository}}' | grep -vE 'dolanan|<none>|postgres$' | sort; docker image inspect postgres:16-alpine postgres:17-alpine node:24-alpine --format '{{.Id}}'; docker images -q -f dangling=true --no-trunc | sort
+dpkg-query -W | md5sum; sshd -T | md5sum; ls /etc/ssh/sshd_config.d /etc/apt/apt.conf.d; iptables -S INPUT; command -v ufw || echo no ufw; swapon --show; timedatectl show -p Timezone; getent passwd | md5sum`);
+  const before = theirs();
+  const here = { BEHIND: 'web', DEPLOY_TO: 'root@practice', SITE_ROOMS: '30' };
+  const wrong = deploying(['setup', 'root@practice'], 0, { BEHIND: 'nothing-like-it' });
+  await holds('a network that is not there is refused, and the ones that are there are named', async () => (await wrong.done) === 1 && /There are: .*web/.test(wrong.said()) && inside('test -e /srv/dolanan').status !== 0);
+  const ready = deploying(['setup', 'root@practice'], 0, here);
+  await holds('it is made ready', async () => { if ((await ready.done) !== 0) throw new Error(ready.said()); return ready.said().includes('http://dolanan:5180'); });
+  await holds('and nothing of theirs has changed', () => theirs() === before);
+  const secrets = inside('cat /srv/dolanan/secrets.env').out;
+  const twice = deploying(['setup', 'root@practice'], 0, here);
+  await holds('a second time changes nothing', async () => (await twice.done) === 0 && inside('cat /srv/dolanan/secrets.env').out === secrets);
+  const first = deploying([], 1, here);
+  await holds('the site comes up behind their web server', async () => { if ((await first.done) !== 0) throw new Error(first.said().split('\n').slice(-5).join(' | ')); return until(() => shows(1), 40); });
+  await holds('and is as it should be from outside', () => { if (!first.said().includes('as it should be')) throw new Error(first.said().split('\n').filter((l) => l.startsWith('WRONG')).join(' | ')); return true; });
+  await holds('there is no Caddy of ours, and nothing of ours has a port', () => inside('docker ps -a --format "{{.Names}}|{{.Ports}}" | grep dolanan- | sort').out === 'dolanan-db-1|5432/tcp\ndolanan-game-1|5180/tcp');
+  await holds('our database cannot be reached from their network', () => inside('docker exec their-web nc -z -w 2 dolanan-db-1 5432').status !== 0);
+  const link = deploying(['link'], 0, here);
+  await link.done;
+  const pass = /#try=([\w-]+)/.exec(link.said())?.[1] ?? '';
+  await holds('with the link one gets a room, over their web server', async () => (await visitor({ type: 'host', key: 'a-page-with-the-pass-0', pass })).heard[0].type === 'roomCreated');
+  for (const n of [2, 3, 4, 5]) await holds(`version ${n} takes its place`, async () => (await deploying([], n, here).done) === 0 && shows(n));
+  await holds('back to the one before', async () => (await deploying(['back', 'now'], 0, here).done) === 0 && shows(4));
+  await holds('the matches can be copied, and by night too', async () => (await deploying(['copy'], 0, here).done) === 0 && inside('systemctl start dolanan-copy.service && systemctl is-enabled dolanan-copy.timer').out === 'enabled');
+  await holds('after all that nothing of theirs has changed, nor gone', () => { const now = theirs(); if (now !== before) throw new Error(now.split('\n').filter((l) => !before.includes(l)).concat(before.split('\n').filter((l) => !now.includes(l)).map((l) => `gone: ${l}`)).join(' | ')); return true; });
+  const gone = deploying([], 6, { ...here, BEHIND: 'web2' });
+  await holds('another network that is not there stops nothing', async () => (await gone.done) === 1 && gone.said().includes('Nothing was changed') && shows(4));
+  for (const v of visitors) v.close();
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [what = 'up', arg] = process.argv.slice(2);
   if (what === 'down') down();
   else if (what === 'up') {
     await up(arg as System | undefined);
     console.log(`It is there: DEPLOY_SSH_CONFIG=${CONFIG} npm run deploy -- setup root@practice`);
-  } else if (what === 'deploy-check') {
-    await deployCheck();
+  } else if (what === 'deploy-check' || what === 'beside-check') {
+    await (what === 'deploy-check' ? deployCheck() : besideCheck());
     console.log(bad ? `${bad} FAILED` : 'all of it holds');
     process.exit(bad ? 1 : 0);
   } else if (what === 'check') {

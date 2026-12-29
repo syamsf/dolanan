@@ -78,5 +78,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Whoever makes the release on GitHub's page has made the tag with it: then only the app is missing.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dolanan.apk --clobber
+            exit
+          fi
           gh release create "$GITHUB_REF_NAME" dolanan.apk --verify-tag --title "Dolanan app ${GITHUB_REF_NAME#v}" \
             --generate-notes --notes "The Android app: the phone is the controller. The game itself runs on a laptop, see the README."

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Makes a fresh server ready for the public site. Run by `npm run deploy -- setup`, as root, in two halves:
 #   setup.sh first    all but the last step; may be run again, and changes nothing that is as it should be
+#   setup.sh beside <network>   on a server that has other things on it: only a folder, secrets and the nightly copy, for the user who came
 #   setup.sh second   SSH takes keys only, and never root: after the laptop has shown that it gets in as `dolanan`
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
@@ -81,6 +82,12 @@ first() {
   printf 'Unattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automatic-Reboot-Time "21:30";\nUnattended-Upgrade::Remove-Unused-Dependencies "true";\n' | put /etc/apt/apt.conf.d/60dolanan 644 || true
   systemctl enable --now unattended-upgrades >/dev/null 2>&1 || true
 
+  belongings
+  say "ready, but for SSH"
+}
+
+# The folder, the secrets and the copy of each night, of the user $WHO.
+belongings() {
   install -d -m 750 -o "$WHO" -g "$WHO" "$HOME_DIR" "$HOME_DIR/releases" "$HOME_DIR/copies" "$HOME_DIR/bin"
   if [ ! -s "$HOME_DIR/secrets.env" ]; then
     say "secrets, which never leave the server"
@@ -88,12 +95,24 @@ first() {
     ( umask 077; printf 'POSTGRES_USER=site\nPOSTGRES_PASSWORD=%s\nSITE_PASS=%s\n' "$(word)" "$(word)" > "$HOME_DIR/secrets.new" )
     chown "$WHO:$WHO" "$HOME_DIR/secrets.new"; mv "$HOME_DIR/secrets.new" "$HOME_DIR/secrets.env"
   fi
-  printf '[Unit]\nDescription=A copy of the matches of the public site\nAfter=docker.service\nConditionPathExists=/srv/dolanan/current\n[Service]\nType=oneshot\nUser=dolanan\nExecStart=/bin/bash /srv/dolanan/bin/on-server.sh work copy\n' | put /etc/systemd/system/dolanan-copy.service 644 || true
+  printf '[Unit]\nDescription=A copy of the matches of the public site\nAfter=docker.service\nConditionPathExists=/srv/dolanan/current\n[Service]\nType=oneshot\nUser=%s\nExecStart=/bin/bash /srv/dolanan/bin/on-server.sh work copy\n' "$WHO" | put /etc/systemd/system/dolanan-copy.service 644 || true
   # 3:30 in Jakarta; when the server was off then, as soon as it is on again.
   printf '[Unit]\nDescription=Each night\n[Timer]\nOnCalendar=*-*-* 20:30:00 UTC\nPersistent=true\n[Install]\nWantedBy=timers.target\n' | put /etc/systemd/system/dolanan-copy.timer 644 && say "a copy of the matches each night" || true
   systemctl daemon-reload
   systemctl enable --now dolanan-copy.timer >/dev/null 2>&1
-  say "ready, but for SSH"
+}
+
+# $1: the Docker network of the web server in front. Nothing is installed, and nothing that is there is changed.
+beside() {
+  WHO=${SUDO_USER:-root}
+  command -v docker >/dev/null && command -v rsync >/dev/null || { echo "This needs Docker and rsync, and does not install them on a server that has other things on it." >&2; exit 1; }
+  local v; v=$(docker compose version --short 2>/dev/null | sed 's/^v//')
+  [ -n "$v" ] && [ "$(printf '2.24.4\n%s\n' "$v" | sort -V | head -n 1)" = 2.24.4 ] || { echo "This needs Docker Compose 2.24.4 or later; here is ${v:-none}." >&2; exit 1; }
+  id -nG "$WHO" | grep -w docker >/dev/null || [ "$WHO" = root ] || { echo "$WHO may not use Docker." >&2; exit 1; }
+  docker network inspect "$1" >/dev/null 2>&1 || { echo "There is no Docker network \"$1\" here. There are: $(docker network ls --format '{{.Name}}' | xargs)" >&2; exit 1; }
+  if [ -n "$(ls -A "$HOME_DIR" 2>/dev/null)" ] && [ ! -s "$HOME_DIR/secrets.env" ]; then echo "$HOME_DIR is there already, and not ours." >&2; exit 1; fi
+  belongings
+  say "ready, for $WHO, beside what is there"
 }
 
 second() {
@@ -110,4 +129,4 @@ second() {
   say "done"
 }
 
-case "${1:-}" in first) first "${2:-}" ;; second) second ;; *) echo "setup.sh first|second" >&2; exit 1 ;; esac
+case "${1:-}" in first) first "${2:-}" ;; beside) beside "${2:?the network}" ;; second) second ;; *) echo "setup.sh first|second|beside" >&2; exit 1 ;; esac

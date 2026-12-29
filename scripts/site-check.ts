@@ -48,9 +48,11 @@ const line = (headers: Record<string, string> = {}): Promise<WebSocket | number>
   ws.on('open', () => done(ws)).on('unexpected-response', (_q, r) => { done(r.statusCode!); ws.terminate(); }).on('error', fail);
 });
 
-const PORTS = { open: [22, 80, 443], closed: [2019, 2375, 2376, 3000, 5180, 5181, 5432, 8080, 55432] };
+/** On a server with other things on it (BEHIND) only what is ours is looked at: the rest is somebody else's. */
+const beside = Boolean(env.BEHIND);
+const PORTS = { open: [22, 80, 443], closed: beside ? [5180, 5181] : [2019, 2375, 2376, 3000, 5180, 5181, 5432, 8080, 55432] };
 await holds('the ports for visitors and for you answer', async () => { const no = (await Promise.all(PORTS.open.map(async (p) => [p, await answers(p)] as const))).filter(([, y]) => !y); return no.length === 0 || `${no.map(([p]) => p).join(', ')} do not`; });
-await holds('no other one does', async () => { const yes = (await Promise.all(PORTS.closed.map(async (p) => [p, await answers(p)] as const))).filter(([, y]) => y); return yes.length === 0 || `${yes.map(([p]) => p).join(', ')} are open to everyone`; });
+await holds(beside ? 'the game itself does not' : 'no other one does', async () => { const yes = (await Promise.all(PORTS.closed.map(async (p) => [p, await answers(p)] as const))).filter(([, y]) => y); return yes.length === 0 || `${yes.map(([p]) => p).join(', ')} are open to everyone`; });
 await holds('without HTTPS one is led to it', () => new Promise((done, fail) => { get({ host: at, port: 80, path: '/', headers: { host: name }, timeout: 8000 }, (r) => { r.resume(); done((r.statusCode === 308 || r.statusCode === 301) && (r.headers.location ?? '').startsWith('https://') || `it answers ${r.statusCode}`); }).on('error', fail); }));
 await holds('the certificate is good, and for 14 days at least', () => new Promise((done, fail) => {
   const s = tls({ ...to, port: 443 }, () => { const days = (Date.parse(s.getPeerCertificate().valid_to) - Date.now()) / 864e5; s.destroy(); done(any || days >= 14 || `it ends in ${days.toFixed(0)} days`); }).on('error', fail);
@@ -58,7 +60,8 @@ await holds('the certificate is good, and for 14 days at least', () => new Promi
 const front = await page('/').catch(() => ({ status: 0, body: '' }));
 const [open, keeps] = [/data-site="open"/.test(front.body), /data-keeps="yes"/.test(front.body)];
 await holds(`the page is there; the site is ${open ? 'OPEN TO EVERYONE' : 'closed'}, and ${keeps ? 'keeps matches without names' : 'keeps nothing'}`, async () => front.status === 200 && /data-site=/.test(front.body) || `it answers ${front.status}`);
-await holds('what is private is not there', async () => { const seen = []; for (const p of NOTHING) if ((await page(p)).status !== 404) seen.push(p); return seen.length === 0 || seen.join(' '); });
+// 400: some web servers refuse an odd path themselves.
+await holds('what is private is not there', async () => { const seen = []; for (const p of NOTHING) if (![404, 400].includes((await page(p)).status)) seen.push(p); return seen.length === 0 || seen.join(' '); });
 await holds('"What is kept" says what is true', async () => (await page('/kept')).body.includes('Nothing about you or your matches is stored') === !keeps);
 await holds(open ? 'anyone gets a room' : 'without your link there is no room', async () => {
   const ws = await line();
@@ -70,11 +73,13 @@ await holds(open ? 'anyone gets a room' : 'without your link there is no room', 
 await holds('nobody gets round the limits by saying that they come from elsewhere', async () => {
   const most = Number(env.SITE_CONNECTIONS_EACH || 40);
   const all: (WebSocket | number)[] = [];
-  for (let i = 0; i < most + 1; i += 8) all.push(...await Promise.all(Array.from({ length: Math.min(8, most + 1 - i) }, (_, k) => { const a = `198.51.100.${i + k + 1}`; return line({ 'x-real-ip': a, 'x-forwarded-for': a, 'cf-connecting-ip': a, forwarded: `for=${a}` }); })));
+  // A line may go out by a few addresses in turn, as that of a phone company: each of them has a limit of its own.
+  const enough = beside ? most * 4 : most;
+  for (let i = 0; i < enough + 1 && !all.includes(503); i += 8) all.push(...await Promise.all(Array.from({ length: Math.min(8, enough + 1 - i) }, (_, k) => { const a = `198.51.100.${i + k + 1}`; return line({ 'x-real-ip': a, 'x-forwarded-for': a, 'cf-connecting-ip': a, forwarded: `for=${a}` }); })));
   for (const ws of all) if (typeof ws !== 'number') ws.terminate();
   return all.includes(503) || `${all.length} connections at once were taken`;
 });
-if (env.DEPLOY_TO) {
+if (env.DEPLOY_TO && !beside) {
   const ssh = (user: string, ...o: string[]): string => { const r = spawnSync('ssh', [...(env.DEPLOY_SSH_CONFIG ? ['-F', env.DEPLOY_SSH_CONFIG] : []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', ...o, env.DEPLOY_TO!.replace(/^[^@]+/, user), 'echo in'], { encoding: 'utf8' }); return r.stdout + r.stderr; };
   await holds('SSH takes keys only, and never root', async () => {
     const [root_, word] = [ssh('root'), ssh('dolanan', '-o', 'PubkeyAuthentication=no')];
