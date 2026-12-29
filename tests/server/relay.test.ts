@@ -1087,6 +1087,50 @@ describe('rooms with a key of their own', () => {
     expect(asked).toEqual([true, false, true, true, true].map((begins) => ['203.0.113.7', begins, true]));
   });
 
+  it('are counted, and in which of them a match is on', () => {
+    const { relay, says, host, phone, screen } = site();
+    expect(relay.counts()).toEqual({ rooms: 0, matches: 0, phones: 0, screens: 0 });
+    const h = host();
+    host({ key: 'the-secret-of-another-page' });
+    phone(A, 'ROOA', 'c1');
+    const tv = screen(A, 'ROOA');
+    says(h, { type: 'playing' });
+    expect(relay.counts()).toEqual({ rooms: 2, matches: 1, phones: 1, screens: 1 });
+    relay.onClose(tv);
+    vi.advanceTimersByTime(89_000);
+    expect(relay.counts()).toEqual({ rooms: 2, matches: 1, phones: 1, screens: 0 });
+    vi.advanceTimersByTime(2000);
+    expect(relay.counts().matches, 'its page has fallen silent').toBe(0);
+    says(h, { type: 'playing' });
+    says(h, { type: 'playing', on: false });
+    expect(relay.counts().matches).toBe(0);
+    says(h, { type: 'playing' });
+    host();
+    expect(relay.counts().matches, 'the page was loaded anew: its match is gone').toBe(0);
+  });
+
+  it('may finish what they play before an update, and no new one is made', () => {
+    const { relay, says, host, phone } = site();
+    const h = host();
+    const p = phone(A, 'ROOA', 'c1');
+    says(h, { type: 'playing' });
+    relay.drain();
+    expect(h.last()).toEqual({ type: 'updating' });
+    const late = host({ key: 'the-secret-of-another-page' });
+    expect(late.sent).toEqual([{ type: 'refused', why: 'updating' }]);
+    expect(late.closed).toBe(true);
+    relay.onClose(h);
+    const back = host({ back: true });
+    expect(back.sent.map((m) => m.type), 'its own room it gets back').toEqual(['roomCreated', 'updating', 'phoneJoined']);
+    expect(relay.counts().matches, 'and its match goes on').toBe(1);
+    expect(phone(A, 'ROOA', 'c2').last()).toEqual({ type: 'joined', room: 'ROOA' });
+    relay.finish();
+    expect(back.last()).toEqual({ type: 'refused', why: 'updating' });
+    expect(back.closed).toBe(true);
+    expect(p.last()).toEqual({ type: 'error', reason: 'hostLeft' });
+    expect(relay.counts()).toEqual({ rooms: 0, matches: 0, phones: 0, screens: 0 });
+  });
+
   it('are nothing that a server at home knows of', () => {
     const relay = new Relay({ makeCode: () => 'HOST' });
     const h = new FakeConn('h');

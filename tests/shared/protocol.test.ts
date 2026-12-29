@@ -8,6 +8,8 @@ describe('protocol', () => {
     expect(host({ back: 1, pass: 'x'.repeat(65) })).toEqual({ type: 'host' });
     expect(host({ back: false, pass: 7 })).toEqual({ type: 'host' });
     expect(parseHostMsg('{"type":"playing","x":1}')).toEqual({ type: 'playing' });
+    expect(parseHostMsg('{"type":"playing","on":false}')).toEqual({ type: 'playing', on: false });
+    expect(parseHostMsg('{"type":"playing","on":true}')).toEqual({ type: 'playing' });
   });
   it('accepts a valid swing', () => {
     expect(parsePhoneMsg('{"type":"swing","t":12.5,"power":0.7,"side":"fore","shot":"lob"}'))

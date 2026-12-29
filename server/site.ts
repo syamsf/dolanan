@@ -8,7 +8,7 @@ import { parseEnv, type Store } from './db.ts';
 import { keptPageHtml } from './kept-page.ts';
 import { Live, originAllowed, refuse } from './live.ts';
 import { Purses } from './purse.ts';
-import { MAX_PHONE_MSG, Relay } from './relay.ts';
+import { MAX_PHONE_MSG, Relay, type SiteCounts } from './relay.ts';
 import { sendApk, sendJoinPage } from './routes.ts';
 import type { SiteSettings } from './settings.ts';
 import { addressOf, Visitors } from './visitors.ts';
@@ -45,11 +45,14 @@ export function sitePass(root: string): string {
   return pass;
 }
 
+/** The running site. `drain`, `finish`: see Relay. */
+export interface SiteHandle { port: number; counts(): SiteCounts; drain(): void; finish(): void; close(): void }
+
 /**
  * The public site: the built page, the app, and a live connection for each game's page, screens and phones. It has no list of what it hides;
  * what is not named here does not exist. With a `store` it keeps matches (siteStore.ts); never calibrations, nor who was there.
  */
-export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; store?: Store; beatMs?: number; firstMs?: number; version?: () => Promise<string | null> }): Promise<{ port: number; close(): void }> {
+export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; store?: Store; beatMs?: number; firstMs?: number; version?: () => Promise<string | null> }): Promise<SiteHandle> {
   const { open, header, rooms, roomsEach, idleMinutes } = o.settings;
   const pages = await builtPages(o.dist, `data-site="${open ? 'open' : 'closed'}" data-keeps="${o.store ? 'yes' : 'no'}"`); // src/host/where.ts
   const pass = digest(o.settings.pass);
@@ -106,6 +109,9 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
   });
   return {
     port: (server.address() as AddressInfo).port,
+    counts: () => relay.counts(),
+    drain: () => relay.drain(),
+    finish: () => relay.finish(),
     close(): void {
       clearInterval(beat);
       clearInterval(sweep);

@@ -33,6 +33,11 @@ export interface Conn {
   from?: string;
 }
 
+/** What there is on the public site now. */
+export interface SiteCounts { rooms: number; matches: number; phones: number; screens: number }
+/** A page says once a minute that a match is on. */
+const PLAYING_MS = 90_000;
+
 /** Opens a room to the internet and says how that goes, until it is stopped. After telling `off` it is stopped too. */
 export type GoOnline = (room: string, tell: (s: OnlineState) => void) => { stop(): void };
 
@@ -73,6 +78,8 @@ interface Room {
   /** ... where the page that made it came from, and when somebody was last there or played. */
   from?: string;
   alive: number;
+  /** ... and when its page last said that a match is on; null when none is. */
+  playing: number | null;
   /** ... how many phones it has known, by how many connections, and the last matches it has begun to store. */
   known: number;
   lines: number;
@@ -110,6 +117,7 @@ export class Relay {
   /** On the public site: the rooms by their keys. */
   private linked = new Map<string, Room>();
   private links?: Links;
+  private draining = false;
   private members = new Map<string, Member>();
   /** The codes of other screens. */
   private screenCodes = new Map<string, { room: Room; screen: Screen }>();
@@ -166,6 +174,33 @@ export class Relay {
 
   /** Whether this connection has become a page, a phone or a screen. */
   isMember(id: string): boolean { return this.members.has(id); }
+
+  counts(): SiteCounts {
+    const rooms = [...this.linked.values()];
+    const now = this.now();
+    return {
+      rooms: rooms.length, matches: rooms.filter((r) => r.playing !== null && now - r.playing < PLAYING_MS).length,
+      phones: rooms.reduce((n, r) => n + r.phones.size, 0), screens: rooms.reduce((n, r) => n + [...r.screens.values()].filter((s) => s.conn).length, 0),
+    };
+  }
+
+  /** A newer version of the site is to start: no new rooms from now on, and no new match in those there are. */
+  drain(): void {
+    this.draining = true;
+    for (const room of this.linked.values()) this.sendHost(room, { type: 'updating' });
+  }
+
+  /** ... and now it does. */
+  finish(): void {
+    this.draining = true;
+    for (const room of [...this.linked.values()]) {
+      if (room.host) {
+        this.members.delete(room.host.id);
+        this.refuse(room.host, 'updating');
+      }
+      this.end(room);
+    }
+  }
 
   private isFull(l: Links, from: string | undefined): boolean {
     return this.rooms.size >= l.rooms || [...this.rooms.values()].filter((r) => r.from === from).length >= l.roomsEach;
@@ -226,7 +261,7 @@ export class Relay {
       else if (m?.type === 'toPhone') this.toPhone(member.room, m.clientId, m.msg);
       else if (m?.type === 'toScreen') this.toScreen(member.room, m.screen, m.msg);
       else if (m?.type === 'online') this.online(conn, member.room, m.on);
-      else if (m?.type === 'playing') member.room.alive = this.now();
+      else if (m?.type === 'playing') member.room.playing = m.on === false ? null : (member.room.alive = this.now());
       else if (m?.type === 'saveCalibration') this.saveCalibration(conn, member.room, m.game, m.data, m.phoneId);
       else if (m?.type === 'loadAim') void this.loadAim(conn, member.room, m.game, m.phoneId);
       else if (m?.type === 'saveAim') void this.saveAim(conn, member.room, m.game, m.phoneId, m.profile);
@@ -250,9 +285,10 @@ export class Relay {
     // not yet assigned a role
     const h = parseHostMsg(raw);
     if (h?.type === 'host' && conn.guest === undefined) {
-      if (this.takeBack(conn, h.key)) return;
+      if (this.takeBack(conn, h.key, h.back)) return;
       if (this.links && h.back) return this.refuse(conn, 'gone');
       if (this.links && !this.links.mayHost(h.pass)) return this.refuse(conn, 'closed');
+      if (this.draining) return this.refuse(conn, 'updating');
       if (this.links && this.isFull(this.links, conn.from)) return this.refuse(conn, 'busy');
       return this.createRoom(conn, h.key);
     }
@@ -374,7 +410,7 @@ export class Relay {
   private createRoom(conn: Conn, key?: string): void {
     const code = this.newCode();
     const link = this.links?.makeKey();
-    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), known: 0, lines: 0, begun: new Set(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
+    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), playing: null, known: 0, lines: 0, begun: new Set(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
     this.rooms.set(code, room);
     if (link !== undefined) this.linked.set(link, room);
     this.members.set(conn.id, { room, role: 'host' });
@@ -387,7 +423,7 @@ export class Relay {
   }
 
   /** The host's page was reloaded, or its line was gone: its room, and everyone in it, is told to it as if they had just come. */
-  private takeBack(conn: Conn, key?: string): boolean {
+  private takeBack(conn: Conn, key?: string, back = false): boolean {
     const room = key === undefined ? undefined : [...this.rooms.values()].find((r) => r.key === key);
     if (!room) return false;
     clearTimeout(room.ending);
@@ -397,8 +433,10 @@ export class Relay {
       else room.host.close();
     }
     room.host = conn;
+    if (!back) room.playing = null; // the page was loaded anew
     this.members.set(conn.id, { room, role: 'host' });
     this.send(conn, { type: 'roomCreated', room: room.code, ...(room.link !== undefined ? { key: room.link, here: [...room.phones.keys()] } : {}) } satisfies ServerToHost);
+    if (this.draining) this.send(conn, { type: 'updating' });
     for (const s of room.screens.values()) {
       if (s.conn) this.send(s.conn, { type: 'screenJoined', room: s.code });
       this.sendHost(room, { type: 'screenJoined', screen: s.id, room: s.code });

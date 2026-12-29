@@ -80,6 +80,8 @@ const onlyTells = site && onPhone(navigator.userAgent);
 const net = new HostNet({ site, hello, onMsg: onServer, onLost: lineLost, onEnd: lineEnded });
 /** The line of this page is gone, and is being tried again. */
 let lost = false;
+/** A newer version of the site waits for the matches that are on: this page can begin no new one. */
+let updating = false;
 /** When it was back, and the phones that were still there: each is told of once more. Whoever plays gets a moment to be ready. */
 let backAt = -Infinity;
 const stillHere = new Set<string>();
@@ -201,6 +203,7 @@ function showLobby(): void {
   measuring = null;
   screen = 'lobby';
   for (const p of lobby.players()) if (!p.connected) forget(p.clientId);
+  if (live) matchOver();
   live = false;
   play(attract(game));
   display.end();
@@ -318,13 +321,13 @@ function lobbyModel(): LobbyModel {
     lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && way.offered ? { special: { chosen: way.chosen } } : {}),
     bench: lobby.bench().map((p) => p.name),
-    canStart: lost ? { ok: false } : mayStart(lobby, game, awaited()),
+    canStart: lost || updating ? { ok: false } : mayStart(lobby, game, awaited()),
     each: game.each === true,
     two: game.two === true,
     untimed: untimed(),
     ...(game.table && lobby.mode === 'friends' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
-    note: lost ? say('lost') : picker.note ?? (open ? null : openNote),
+    note: lost ? say('lost') : updating ? say('updating') : picker.note ?? (open ? null : openNote),
     calibrate: game.calibration !== undefined,
     pair: game.soloPair === true,
     screenDelay,
@@ -345,7 +348,7 @@ function changed(): void {
 }
 
 function startMatch(): void {
-  if (lost || !mayStart(lobby, game, awaited()).ok) return;
+  if (lost || updating || !mayStart(lobby, game, awaited()).ok) return;
   if (lobby.mode === 'calibrate') {
     startCalibration();
     return;
@@ -418,7 +421,13 @@ function beginMatch(): void {
   if (site) net.send({ type: 'playing' }); // and once a minute from now on
 }
 
+/** On the public site: an update need not wait for this page any more. */
+function matchOver(): void {
+  if (site) net.send({ type: 'playing', on: false });
+}
+
 function showResults(): void {
+  matchOver();
   screen = 'results';
   display.over();
   const standings = session.standings();
@@ -538,6 +547,10 @@ function onServer(m: ServerToHost): void {
       if (lost) lineBack(m.here ?? []);
       changed();
       break;
+    case 'updating':
+      updating = true;
+      changed();
+      break;
     case 'phoneJoined':
       if (isKeyboard(m.clientId)) break; // keyboard ids are the host's own; a phone can't claim one
       if (m.no !== undefined) phoneNo.set(m.clientId, m.no);
@@ -612,7 +625,7 @@ function lineBack(here: readonly string[]): void {
   }
 }
 
-const ENDS = { gone: 'hostGone', replaced: 'hostTwice', closed: 'closed', busy: 'busy', idle: 'idle', noServer: 'noServer', noSite: 'noSite' } as const satisfies Record<LineEnd, Word>;
+const ENDS = { gone: 'hostGone', replaced: 'hostTwice', closed: 'closed', busy: 'busy', idle: 'idle', updating: 'updating', noServer: 'noServer', noSite: 'noSite' } as const satisfies Record<LineEnd, Word>;
 
 /** There is no room any more, and no way back into one. */
 function lineEnded(why: LineEnd): void {
@@ -625,7 +638,7 @@ function lineEnded(why: LineEnd): void {
     play(attract(game));
     display.end();
   }
-  const next = why === 'gone' || why === 'idle' ? 'newGame' : why === 'busy' || why === 'noSite' ? 'tryAgain' : undefined;
+  const next = why === 'gone' || why === 'idle' ? 'newGame' : why === 'busy' || why === 'noSite' || why === 'updating' ? 'tryAgain' : undefined;
   show(messageView(words.say(ENDS[why]), next && { label: words.say(next), onClick: () => location.reload() }));
 }
 

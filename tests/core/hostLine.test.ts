@@ -132,7 +132,7 @@ describe('the line of the page that runs the match', () => {
     expect(wires.length).toBe(n);
   });
 
-  it.each(['closed', 'gone', 'replaced', 'busy', 'idle'] as const)('is over when it is refused: %s', (why) => {
+  it.each(['closed', 'gone', 'replaced', 'busy', 'idle', 'updating'] as const)('is over when it is refused: %s', (why) => {
     const { wires, told, wait, last } = line(true);
     last().opens();
     last().says({ type: 'refused', why });
