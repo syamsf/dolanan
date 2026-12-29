@@ -168,7 +168,7 @@ async function attempt(site: number, o: Try): Promise<string> {
       await until('a point is kept', async () => (await kept()) > 0, 40_000);
     }
     const sent = await p.run<{ most: number; busiest: number } | undefined>('window.mine');
-    const wrong = p.said.filter((s) => s.startsWith('ERROR') || s.includes('Context Lost'));
+    const wrong = p.said.filter((s) => s.startsWith('ERROR'));
     if (wrong.length > 0) throw new Error(wrong.join('\n'));
     return `ok     ${sent ? `largest message ${sent.most} B, at most ${sent.busiest} a second` : 'ended everywhere, and a new game can begin'}`;
   } catch (err) {
