@@ -1,6 +1,6 @@
 import { loadFont } from './font.ts';
 import { CHALLENGE, recordNo, SPECIAL, type SaveMatch } from '../shared/matchData.ts';
-import type { HostMsg, HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
+import type { HostMsg, HostToPhone, OnlineState, Numbered, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
 import { PhoneClocks } from '../core/clocks.ts';
@@ -35,6 +35,7 @@ import { MatchRecorder } from '../core/recorder.ts';
 import { ActRecorder } from '../core/actRecorder.ts';
 import { SLOW_FPS } from '../core/fps.ts';
 import type { Slow } from '../core/slowCard.ts';
+import { Once } from '../core/numbered.ts';
 import { loadSwitch, saveSwitch, type Switch } from '../core/switches.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { MatchSession, type PhoneState } from '../core/session.ts';
@@ -46,7 +47,9 @@ import { calibrationView, el, endingView, messageView, resultsView, screenDelayV
 import { heldIn, readyView, selectorView, type SelectorModel } from '../core/selector.ts';
 import { AimBox } from './aimBox.ts';
 import { pictureOf } from './pictures.ts';
+import { openRtc } from './rtc.ts';
 import { attract, Display, show } from './display.ts';
+import { DirectLines } from './directLines.ts';
 import { onPhone, whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
@@ -81,6 +84,12 @@ const words = tongue();
 const lobby = new Lobby();
 lobby.setGame(game.id, game.defaultLength);
 const clocks = new PhoneClocks();
+/** By phone: what came by both ways counts once. */
+const onces = new Map<string, Once>();
+/** To the phones that are on the same Wi-Fi as this page. */
+const directLines = new DirectLines({ open: openRtc, offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true) });
+/** The messages to the phones that go both ways are counted, all together. */
+let toldNo = 0;
 /** On the public site every phone comes over the internet. */
 const where = whereIs(document.documentElement.dataset);
 const { site } = where;
@@ -385,7 +394,7 @@ const untimed = (): boolean => game.each === true || game.sword === true || game
 function lobbyModel(): SelectorModel {
   const way = specialNow(lobby, game.special);
   const calibrates = mayCalibrate(lobby);
-  const slots = slotCards(lobby, (id) => (isKeyboard(id) ? null : clocks.rtt(id)));
+  const slots = slotCards(lobby, rttOf);
   return {
     room: code.room, url: code.url, qr: code.qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
@@ -790,6 +799,10 @@ function phoneJoined(clientId: string, name: string, app?: string, at?: string):
   sentState.delete(clientId);
   if (!isKeyboard(clientId)) {
     clocks.reset(clientId);
+    onces.set(clientId, new Once());
+    // At home the server is this computer: there is no shorter way. A phone at another screen is not on this Wi-Fi.
+    if (site && at === undefined) directLines.joined(clientId, app, performance.now());
+    else directLines.left(clientId);
     blades.forget(clientId);
     atTable.forget(clientId);
     senses.delete(clientId); // its compass may start anew
@@ -811,6 +824,7 @@ function readyUp(clientId: string): void {
 }
 
 function phoneLeft(clientId: string): void {
+  directLines.left(clientId);
   sentState.delete(clientId);
   if (screen === 'lobby' || screen === 'ready') {
     forget(clientId);
@@ -829,15 +843,19 @@ function phoneLeft(clientId: string): void {
 function forget(clientId: string): void {
   lobby.remove(clientId);
   clocks.remove(clientId);
+  onces.delete(clientId);
 }
 
-function fromPhone(clientId: string, msg: PhoneMsg): void {
+/** `direct`: it came by the direct line. A copy of it may come by the server too, or have been here before. */
+function fromPhone(clientId: string, msg: PhoneMsg & Numbered, direct = false): void {
   const now = performance.now();
+  if (msg.type === 'direct') return directLines.answered(clientId, msg);
+  if (onces.get(clientId)?.fresh(msg) === false) return;
   if (msg.type === 'pong') {
-    const before = latencyColor(clocks.rtt(clientId));
-    clocks.pong(clientId, msg.h0, msg.p, now);
-    if (screen === 'match' && isNear(clientId)) onTheWay.trip(now - msg.h0);
-    if (screen === 'lobby' && latencyColor(clocks.rtt(clientId)) !== before) changed();
+    const before = latencyColor(rttOf(clientId));
+    clocks.pong(clientId, msg.h0, msg.p, now, direct);
+    if (screen === 'match' && isNear(clientId) && direct === directLines.alive(clientId, now)) onTheWay.trip(now - msg.h0);
+    if (screen === 'lobby' && latencyColor(rttOf(clientId)) !== before) changed();
     return;
   }
   if (msg.type === 'ready') {
@@ -887,7 +905,7 @@ function fromPhone(clientId: string, msg: PhoneMsg): void {
   if (msg.type === 'swing') {
     clocks.swung(clientId, ageSec);
     const p = findPlayer(clientId);
-    if (p && screen === 'match' && isNear(clientId)) onTheWay.swing(ageSec, reachHere(p).transit);
+    if (p && screen === 'match' && isNear(clientId)) onTheWay.swing(ageSec, reachHere(p).transit, direct);
   }
   const input = phoneInput(msg, ageSec, now, aims.get(game.id, clientId), senseOf(clientId));
   if (input) matchInput(clientId, input);
@@ -1067,7 +1085,9 @@ function onEvents(events: GameEvent[]): void {
 /** The phone that plays `slot` buzzes, if a person does. */
 function buzz(slot: number, hit: Extract<HostToPhone, { type: 'hit' }>): void {
   const phone = lobby.players().find((q) => q.slot === session.phoneSlot(slot) && q.connected);
-  if (phone && session.isHuman(slot)) net.toPhone(phone.clientId, hit);
+  if (!phone || !session.isHuman(slot)) return;
+  const n = ++toldNo;
+  net.toPhone(phone.clientId, directLines.send(phone.clientId, { ...hit, n }) ? { ...hit, n } : hit);
 }
 
 /** A swing in a sport with a sword: for the record, and for the log of whichever phone it was of or against. */
@@ -1117,16 +1137,22 @@ function waiting(): Say | null {
 }
 
 /** Whole ms: nobody reads more. */
-function pingOf(clientId: string): { ping?: number } {
-  const rtt = isKeyboard(clientId) ? null : clocks.rtt(clientId);
-  return rtt === null ? {} : { ping: Math.round(rtt) };
+function pingOf(clientId: string): { ping?: number; direct?: true } {
+  const rtt = rttOf(clientId);
+  return rtt === null ? {} : { ping: Math.round(rtt), ...(directLines.alive(clientId, performance.now()) ? { direct: true as const } : {}) };
+}
+
+/** To that phone and back, ms, by the way that its messages take now; null for a keyboard, and as long as it is not known. */
+function rttOf(clientId: string): number | null {
+  if (isKeyboard(clientId)) return null;
+  return (directLines.alive(clientId, performance.now()) ? clocks.rtt(clientId, true) : null) ?? clocks.rtt(clientId);
 }
 
 /** Everyone who plays, with how good their phone's connection is. */
 function chips(): Chip[] {
   return lobby.players()
     .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
-    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, ...(game.colors?.[p.slot] ? { color: game.colors[p.slot]! } : {}), ...pingOf(p.clientId), latency: latencyColor(isKeyboard(p.clientId) ? null : clocks.rtt(p.clientId)), connected: p.connected, ...(live && game.sword && blades.slow(p.clientId, performance.now()) ? { note: 'Slow Wi-Fi: move closer to the router' } : {}) }));
+    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, ...(game.colors?.[p.slot] ? { color: game.colors[p.slot]! } : {}), ...pingOf(p.clientId), latency: latencyColor(rttOf(p.clientId)), connected: p.connected, ...(live && game.sword && blades.slow(p.clientId, performance.now()) ? { note: 'Slow Wi-Fi: move closer to the router' } : {}) }));
 }
 
 /** A person plays `slot` in front of this screen. */
@@ -1167,6 +1193,7 @@ function frame(t: number): void {
   last = t;
   if (!lost && comeBack.left(t) === 0) session.hold(false, 'line');
   if (!deaf(t)) screens.tick(t);
+  directLines.tick(t);
   if (live) { // also with nobody elsewhere: someone may have just come over to this screen
     const note = screen === 'match' && t - notedAt >= NOTE_MS;
     if (note) notedAt = t;

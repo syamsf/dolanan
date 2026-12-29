@@ -89,6 +89,14 @@ export interface Device { model: string; android: string; app: string }
 // Swing and serve times come from the triggering sensor event, converted to that clock.
 // The host converts them to its own clock with its clock-offset estimate.
 
+/**
+ * A direct line between a phone and the page: the page's offer, and the phone's answer to it (`id`). It is WebRTC, and `sdp` has all addresses in it.
+ * What is said on that line are the same messages as by the server.
+ */
+export interface Direct { type: 'direct'; id: number; sdp: string }
+/** With a direct line a message may come by both ways: the number tells that it is the same one. */
+export interface Numbered { n?: number }
+
 export type Way = -1 | 0 | 1;
 
 // phone -> server
@@ -121,7 +129,8 @@ export type PhoneMsg =
   | { type: 'slide'; t: number; x: number }
   /** how the match felt, asked by `state.ask` */
   | { type: 'felt'; felt: Felt }
-  | { type: 'pong'; id: number; h0: number; p: number };
+  | { type: 'pong'; id: number; h0: number; p: number }
+  | Direct;
 
 /** What a phone that is moved about says of itself. */
 export type Blade = Pick<Extract<PhoneMsg, { type: 'blade' }>, 't' | 'q' | 'step' | 'g'>;
@@ -153,7 +162,8 @@ export type HostToPhone =
     }
   /** `kind`: what was special about it, for the vibration; absent for an ordinary hit */
   | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind | BallKind | SwordKind | TableKind }
-  | { type: 'ping'; id: number; h0: number };
+  | { type: 'ping'; id: number; h0: number }
+  | Direct;
 
 /** A player's learned aim directions, degrees from the phone's forward (see src/core/aim.ts). */
 export interface AimAngles { left: number; middle: number; right: number }
@@ -198,7 +208,7 @@ export type HostMsg =
   | { type: 'playing'; on?: false }
   /** `msg`: see ToScreen in src/core/online/messages.ts */
   | { type: 'toScreen'; screen: string; msg: object }
-  | { type: 'toPhone'; clientId: string | '*'; msg: HostToPhone }
+  | { type: 'toPhone'; clientId: string | '*'; msg: HostToPhone & Numbered }
   /** Open the room to friends elsewhere, or close it again; answered by `online`. */
   | { type: 'online'; on: boolean }
   /** `phoneId`: the calibrated phone, so the run is stored with its player (absent for a keyboard player). */
@@ -226,7 +236,7 @@ export type ServerToHost =
   | { type: 'fromScreen'; screen: string; msg: Got }
   | ({ type: 'online' } & OnlineState)
   | { type: 'phoneLeft'; clientId: string }
-  | { type: 'fromPhone'; clientId: string; msg: PhoneMsg }
+  | { type: 'fromPhone'; clientId: string; msg: PhoneMsg & Numbered }
   /** `stored`: whether the run also went into the database (absent when the relay has none). */
   | { type: 'calibrationSaved'; path: string; stored?: boolean }
   | { type: 'calibrationError'; reason: 'tooBig' | 'unavailable' | 'writeFailed' | 'tooSoon' | 'full'; stored?: boolean }
@@ -276,6 +286,8 @@ const CLIENT_ID = /^[A-Za-z0-9-]{1,64}$/;
 const ROOM = /^[A-Z]{4}$/;
 const HOST_KEY = /^[A-Za-z0-9-]{16,64}$/;
 const MAX_PASS = 64;
+/** What a line with a dozen addresses needs, and less than a phone may send. */
+const MAX_SDP = 3500;
 
 type Obj = Record<string, unknown>;
 
@@ -297,6 +309,9 @@ const str = (v: unknown): v is string => typeof v === 'string';
 const way = (v: unknown): v is Way => v === -1 || v === 0 || v === 1;
 const nums = (v: unknown): v is number[] => Array.isArray(v) && v.every(num);
 const quat = (v: unknown): v is [number, number, number, number] => nums(v) && v.length === 4;
+/** From 1: a message without it, or with nonsense, has none. */
+const numbered = (o: Obj): Numbered => (Number.isSafeInteger(o.n) && (o.n as number) > 0 ? { n: o.n as number } : {});
+const direct = (o: Obj): Direct | null => (Number.isSafeInteger(o.id) && str(o.sdp) && o.sdp.length > 0 && o.sdp.length <= MAX_SDP ? { type: 'direct', id: o.id as number, sdp: o.sdp } : null);
 const part = (v: unknown): v is number => num(v) && v >= 0 && v <= 1;
 
 /** Short plain text from a phone, or nothing when any part is missing. */
@@ -354,7 +369,7 @@ function isTable(v: unknown): v is TableState {
     && (say === undefined || (obj(say) && str(say.key) && parts(say.parts)));
 }
 
-function hostToPhone(v: unknown): HostToPhone | null {
+function hostToPhone(v: unknown): (HostToPhone & Numbered) | null {
   if (v === null || typeof v !== 'object') return null;
   const m = v as Obj;
   switch (m.type) {
@@ -384,10 +399,13 @@ function hostToPhone(v: unknown): HostToPhone | null {
           type: 'hit', quality: m.quality as 'perfect' | 'good' | 'weak',
           // Lenient: an unknown kind is dropped, the hit still buzzes.
           ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind | BallKind | SwordKind | TableKind } : {}),
+          ...numbered(m),
         }
         : null;
     case 'ping':
       return num(m.id) && num(m.h0) ? { type: 'ping', id: m.id, h0: m.h0 } : null;
+    case 'direct':
+      return direct(m);
     default:
       return null;
   }
@@ -407,9 +425,13 @@ export function parseGot(raw: string): Got | null {
   return { type: 'got', s: m.s, at: m.at, late: m.late };
 }
 
-export function parsePhoneMsg(raw: string): PhoneMsg | null {
-  const m = parseObj(raw);
-  if (!m) return null;
+export function parsePhoneMsg(raw: string): (PhoneMsg & Numbered) | null {
+  const o = parseObj(raw);
+  const m = o && phoneMsg(o);
+  return m && { ...m, ...numbered(o) };
+}
+
+function phoneMsg(m: Obj): PhoneMsg | null {
   switch (m.type) {
     case 'join': {
       if (!num(m.v) || !str(m.room) || !str(m.name) || !str(m.clientId)) return null;
@@ -485,6 +507,8 @@ export function parsePhoneMsg(raw: string): PhoneMsg | null {
       return (FELT as readonly unknown[]).includes(m.felt) ? { type: 'felt', felt: m.felt as Felt } : null;
     case 'pong':
       return num(m.id) && num(m.h0) && num(m.p) ? { type: 'pong', id: m.id, h0: m.h0, p: m.p } : null;
+    case 'direct':
+      return direct(m);
     default:
       return null;
   }

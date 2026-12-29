@@ -6,7 +6,8 @@ const AGE_SAMPLES = 10;
 
 interface PhoneClock {
   sync: ClockSync;
-  rtts: number[];
+  /** By the server, and on the direct line (host/directLines.ts). */
+  rtts: Record<'server' | 'direct', number[]>;
   /** How long the last swings were on their way, s. */
   ages: number[];
   /** What `phoneTime` goes by: how far the phone's clock is ahead, and when that was last looked at. */
@@ -22,7 +23,7 @@ export class PhoneClocks {
 
   /** Start fresh for a (re)joining phone: a reloaded page has a new clock origin. */
   reset(clientId: string): void {
-    this.clocks.set(clientId, { sync: new ClockSync(), rtts: [], ages: [], even: null });
+    this.clocks.set(clientId, { sync: new ClockSync(), rtts: { server: [], direct: [] }, ages: [], even: null });
   }
 
   remove(clientId: string): void {
@@ -33,17 +34,18 @@ export class PhoneClocks {
     return this.clocks.has(clientId);
   }
 
-  pong(clientId: string, h0: number, p: number, now: number): void {
+  pong(clientId: string, h0: number, p: number, now: number, direct = false): void {
     const c = this.clocks.get(clientId);
     if (!c) return;
     c.sync.addSample(h0, p, now);
-    c.rtts.push(now - h0);
-    if (c.rtts.length > RTT_SAMPLES) c.rtts.shift();
+    const rtts = c.rtts[direct ? 'direct' : 'server'];
+    rtts.push(now - h0);
+    if (rtts.length > RTT_SAMPLES) rtts.shift();
   }
 
-  /** Median of the last 5 round trips (null before the first pong). */
-  rtt(clientId: string): number | null {
-    const r = this.clocks.get(clientId)?.rtts;
+  /** Median of the last 5 round trips by that way (null before the first pong). */
+  rtt(clientId: string, direct = false): number | null {
+    const r = this.clocks.get(clientId)?.rtts[direct ? 'direct' : 'server'];
     if (!r || r.length === 0) return null;
     const s = [...r].sort((a, b) => a - b);
     const mid = s.length >> 1;

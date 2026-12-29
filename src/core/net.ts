@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type Got, type HostMsg, type HostToPhone, type ServerToHost, type ServerToScreen } from '../shared/protocol.ts';
+import { PROTOCOL_VERSION, type Got, type HostMsg, type HostToPhone, type Numbered, type ServerToHost, type ServerToScreen } from '../shared/protocol.ts';
 import { HostLine, Quiet, type LineEnd } from './hostLine.ts';
 import type { ToScreen } from './online/messages.ts';
 import { unpack } from './online/wire.ts';
@@ -46,7 +46,7 @@ export class HostNet {
     this.line.send(m);
   }
 
-  toPhone(clientId: string | '*', msg: HostToPhone): void {
+  toPhone(clientId: string | '*', msg: HostToPhone & Numbered): void {
     if (clientId.startsWith(KEYBOARD_PREFIX)) return;
     this.send({ type: 'toPhone', clientId, msg });
   }

@@ -23,6 +23,16 @@ describe('the names in the corner of a match', () => {
     expect((h.root as unknown as Box).all('dot-red')).toHaveLength(1);
   });
 
+  it('say who is on a direct line, only with the ping', () => {
+    const h = new Hud();
+    h.setFps(59);
+    h.setChips([{ ...chips[0]!, ping: 9, direct: true }]);
+    expect(read(h)).toEqual(['59 fps', 'Ann 9 ms direct']);
+    h.setFps(null);
+    h.setChips([{ ...chips[0]!, ping: 9, direct: true }]);
+    expect(read(h)).toEqual(['Ann']);
+  });
+
   it('stand there without them when they are turned off, and before there is a count', () => {
     const h = new Hud();
     h.setFps(null);

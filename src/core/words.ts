@@ -137,6 +137,7 @@ export const WORDS = {
     'In a corner of every game. Fps: how smoothly this computer draws. Ping: how long a message takes to a phone and back.',
     'Di pojok setiap game. Fps: seberapa mulus komputer ini menggambar. Ping: berapa lama pesan sampai ke ponsel dan kembali.',
   ],
+  direct: ['direct', 'langsung'],
   // A slow computer
   slowNote: ['Games will run slowly on this computer', 'Game akan lambat di sini'],
   slowFix: ['How to fix it', 'Cara mengatasinya'],

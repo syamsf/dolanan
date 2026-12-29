@@ -125,6 +125,22 @@ describe('Relay', () => {
     expect(host.last()).toEqual({ type: 'fromPhone', clientId: 'c1', msg: swing });
   });
 
+  it('passes the offer of a direct line and its answer on, and the number of what goes both ways', () => {
+    const { relay, host } = setup();
+    const p = new FakeConn('p1');
+    relay.onConnect(p);
+    join(relay, p, 'ABCD', 'c1');
+    const say = (msg: object): void => relay.onMessage(host, JSON.stringify({ type: 'toPhone', clientId: 'c1', msg }));
+    say({ type: 'direct', id: 3, sdp: 'v=0' });
+    expect(p.last()).toEqual({ type: 'direct', id: 3, sdp: 'v=0' });
+    say({ type: 'hit', quality: 'good', n: 8 });
+    expect(p.last()).toEqual({ type: 'hit', quality: 'good', n: 8 });
+    for (const msg of [{ type: 'direct', id: 3, sdp: 'v=0 too' }, { type: 'skip', n: 4 }]) {
+      relay.onMessage(p, JSON.stringify(msg));
+      expect(host.last()).toEqual({ type: 'fromPhone', clientId: 'c1', msg });
+    }
+  });
+
   it("toPhone '*' reaches every phone unwrapped", () => {
     const { relay, host } = setup();
     const a = new FakeConn('a'), b = new FakeConn('b');

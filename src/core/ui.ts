@@ -404,6 +404,8 @@ export interface Chip {
   latency: LatencyColor;
   /** To their phone and back, ms. */
   ping?: number;
+  /** ... on a direct line, and not by the server. */
+  direct?: true;
   connected: boolean;
   /** What is wrong with it. */
   note?: string;
@@ -533,14 +535,14 @@ export class Hud {
   }
 
   setChips(all: readonly Chip[]): void {
-    const chips = this.stats ? all : all.map(({ ping: _, ...c }) => c as Chip);
+    const chips = this.stats ? all : all.map(({ ping: _, direct: __, ...c }) => c as Chip);
     const key = JSON.stringify(chips);
     if (key === this.chipKey) return;
     this.chipKey = key;
     this.chips.replaceChildren(
       ...(this.stats ? [this.fps] : []),
       ...chips.map((c) => {
-        const more = [...(c.ping === undefined ? [] : [`${c.ping} ms`]), ...(c.note ? [`\u00b7 ${c.note}`] : [])].join(' ');
+        const more = [...(c.ping === undefined ? [] : [`${c.ping} ms${c.direct ? ` ${tongue().say('direct')}` : ''}`]), ...(c.note ? [`\u00b7 ${c.note}`] : [])].join(' ');
         const chip = el('span', `chip${c.connected ? '' : ' gone'}${c.note ? ' noted' : ''}`, '', [dot(c.latency), el('span', 'chip-name', c.name), ...(more ? [el('span', '', more)] : [])]);
         chip.style.borderColor = c.color ?? TEAM_COLORS[c.team];
         return chip;

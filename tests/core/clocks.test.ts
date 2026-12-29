@@ -22,6 +22,19 @@ describe('PhoneClocks', () => {
     expect(c.ageSec('p1', 7000, 1180)).toBe(0);
   });
 
+  it('knows the round trips of both ways apart, and learns the clock from both', () => {
+    const c = new PhoneClocks();
+    c.reset('p1');
+    for (let i = 0; i < 5; i++) {
+      c.pong('p1', 1000 * i, 1000 * i + 5000 + 90, 1000 * i + 120); // 30 ms askew: the way back is quicker
+      c.pong('p1', 1000 * i, 1000 * i + 5000 + 5, 1000 * i + 10, true);
+    }
+    expect([c.rtt('p1'), c.rtt('p1', true), c.rtt('nobody', true)]).toEqual([120, 10, null]);
+    expect(c.ageSec('p1', 15_000, 10_020)).toBeCloseTo(0.02, 6);
+    c.reset('p1');
+    expect(c.rtt('p1', true)).toBeNull();
+  });
+
   it('knows how long slow swings take lately, and lets one alone be chance', () => {
     const c = new PhoneClocks();
     c.reset('p1');
