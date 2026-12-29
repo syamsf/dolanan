@@ -3,6 +3,7 @@ import { guideView } from './guide/view.ts';
 import { SCREEN_DELAY, type ScreenDelayTest } from './screenDelay.ts';
 import type { OnlineState } from '../shared/protocol.ts';
 import type { Difficulty } from './types.ts';
+import { fpsColor } from './fps.ts';
 import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, waysOf, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
 import type { Mode, Special } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
@@ -16,6 +17,7 @@ import type { Word } from './words.ts';
 const LABEL_MS = 900; // as long as its animation in style.css
 const TOAST_MS = 1500; // as long as its animation in style.css
 const NOTED_MS = 2500; // ... with advice to read below it
+const NOTICE_MS = 4000;
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -38,7 +40,7 @@ export function button(text: string, onClick: () => void, cls = 'btn'): HTMLButt
 }
 
 /** A row of toggle buttons, built once; set() presses the one matching a value, show() hides or shows one. */
-function segmented<T>(
+export function segmented<T>(
   title: string,
   options: [T, string][],
   pick: (v: T) => void,
@@ -194,6 +196,7 @@ export interface FriendModel {
   sport: Sport | null;
   mode: Mode | null;
   screenDelay: number;
+  showStats: boolean;
   /** The line to the host is broken for now. */
   lost: boolean;
 }
@@ -233,18 +236,19 @@ function lobbyPanel<M extends { qr: string | null }>(t: Tongue, make: (k: Kept) 
 const NO_GUIDE: NonNullable<Sport['guide']> = [];
 
 /** The lobby at another screen: its own code to scan, and what is about to be played. The rest is up to the host. */
-export function friendView(onScreenDelay: (ms: number) => void, t: Tongue = tongue()): { root: HTMLElement; update(m: FriendModel): void } {
+export function friendView(onScreenDelay: (ms: number) => void, onShowStats: (on: boolean) => void, t: Tongue = tongue()): { root: HTMLElement; update(m: FriendModel): void } {
   return lobbyPanel<FriendModel>(t, (kept) => {
     const code = el('div', 'room-code', '\u2026');
     const url = el('div', 'url');
     const players = el('div', 'slots');
     const line = el('div', 'line');
     const delay = delayField(t, onScreenDelay);
+    const stats = segmented(t.say('statsShort'), [[false, t.say('turnedOff')], [true, t.say('turnedOn')]], onShowStats);
     const reason = el('div', 'reason');
     return {
       nodes: [
         el('div', 'join', '', [el('div', 'field-title', t.say('scanHere')), kept.qr, url, el('div', 'field-title', t.say('room')), code, kept.app.node, kept.other]),
-        el('div', 'setup', '', [line, players, delay.node, reason]),
+        el('div', 'setup', '', [line, players, delay.node, stats.node, reason]),
       ],
       update(m) {
         code.textContent = m.room ?? '\u2026';
@@ -256,6 +260,7 @@ export function friendView(onScreenDelay: (ms: number) => void, t: Tongue = tong
           return card;
         }));
         delay.set(m.screenDelay);
+        stats.set(m.showStats);
         reason.textContent = t.say(m.lost ? 'lost' : 'hostStarts');
       },
     };
@@ -394,7 +399,11 @@ export function calibrationView(h: CalibrationHandlers): { root: HTMLElement; up
 export interface Chip {
   name: string;
   team: 0 | 1;
+  /** Their own, where players are no teams. */
+  color?: string;
   latency: LatencyColor;
+  /** To their phone and back, ms. */
+  ping?: number;
   connected: boolean;
   /** What is wrong with it. */
   note?: string;
@@ -411,6 +420,13 @@ export class Hud {
   private readonly replayBox = el('div', 'replay', 'Replay');
   private readonly toastBox = el('div', 'toast');
   private readonly waitBox = el('div', 'wait');
+  private readonly noticeBox = el('div', 'notice');
+  /** Fps and ping are shown. */
+  private stats = false;
+  private readonly fpsDot = el('span', 'dot dot-none');
+  private readonly fpsText = el('span');
+  private readonly fps = el('span', 'chip fps', '', [this.fpsDot, this.fpsText]);
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
   /** The sport's own scoreboard, if it has one. */
   private own: GameBoard | null = null;
   private boardKey = '';
@@ -420,7 +436,8 @@ export class Hud {
   constructor() {
     // The banner and the rally count share a place under the score: the banner hides the count (style.css).
     this.scoreboard.append(this.board, this.chanceBox, this.rally);
-    this.root.append(this.scoreboard, this.chips, this.labels, this.replayBox, this.toastBox, this.waitBox);
+    this.root.append(this.scoreboard, this.chips, this.labels, this.replayBox, this.toastBox, this.waitBox, this.noticeBox);
+    this.noticeBox.hidden = true;
     this.chanceBox.hidden = true;
     this.replayBox.hidden = true;
     this.toastBox.hidden = true;
@@ -501,17 +518,42 @@ export class Hud {
     if (this.rally.textContent !== text) this.rally.textContent = text;
   }
 
-  setChips(chips: readonly Chip[]): void {
+  /** How many pictures a second there are, and with it everyone's ping: null for neither. */
+  setFps(fps: number | null | undefined): void {
+    const on = fps != null;
+    if (on !== this.stats) {
+      this.stats = on;
+      this.root.classList.toggle('stats', on);
+      this.chipKey = '';
+    }
+    const text = `${fps} fps`;
+    if (!on || this.fpsText.textContent === text) return;
+    this.fpsText.textContent = text;
+    this.fpsDot.className = `dot dot-${fpsColor(fps)}`;
+  }
+
+  setChips(all: readonly Chip[]): void {
+    const chips = this.stats ? all : all.map(({ ping: _, ...c }) => c as Chip);
     const key = JSON.stringify(chips);
     if (key === this.chipKey) return;
     this.chipKey = key;
     this.chips.replaceChildren(
+      ...(this.stats ? [this.fps] : []),
       ...chips.map((c) => {
-        const chip = el('span', `chip${c.connected ? '' : ' gone'}${c.note ? ' noted' : ''}`, '', [dot(c.latency), document.createTextNode(c.note ? `${c.name} \u00b7 ${c.note}` : c.name)]);
-        chip.style.borderColor = TEAM_COLORS[c.team];
+        const more = [...(c.ping === undefined ? [] : [`${c.ping} ms`]), ...(c.note ? [`\u00b7 ${c.note}`] : [])].join(' ');
+        const chip = el('span', `chip${c.connected ? '' : ' gone'}${c.note ? ' noted' : ''}`, '', [dot(c.latency), el('span', 'chip-name', c.name), ...(more ? [el('span', '', more)] : [])]);
+        chip.style.borderColor = c.color ?? TEAM_COLORS[c.team];
         return chip;
       }),
     );
+  }
+
+  /** Something to know that has nothing to do with the match: at the bottom, for as long as it takes to read. */
+  notice(text: string): void {
+    this.noticeBox.replaceChildren(el('span', 'slow-sign'), el('span', '', text));
+    this.noticeBox.hidden = false;
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => { this.noticeBox.hidden = true; }, NOTICE_MS);
   }
 
   /** A short label that fades out over LABEL_MS; the caller places it with placeLabel(). */

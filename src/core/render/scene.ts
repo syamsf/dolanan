@@ -1,7 +1,8 @@
-import { ACESFilmicToneMapping, Color, Fog, Light, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type Object3D } from 'three';
+import { ACESFilmicToneMapping, Color, Fog, Light, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type LightShadow, type Object3D } from 'three';
 import type { Aids } from '../aids.ts';
 import { easePose, focusOn, FULL_VIEW, HALF_ASPECT, sideOf, turnPose, widen, type Side, type View } from '../follow.ts';
 import type { CameraPose, CorePlayerView, CourtScene, GameEvent, GameScene, GameView, OwnScene, Sky, SoundCue } from '../game.ts';
+import { drawer, withoutCard } from '../graphics.ts';
 import { reducedMotion } from '../motion.ts';
 import { REPLAY, type ReplayView } from '../replay.ts';
 import { Shake } from '../shake.ts';
@@ -10,7 +11,7 @@ import { lowAt, lowPose, type Low } from './again.ts';
 import { AidsMesh } from './aids.ts';
 import { disposeTree } from './dispose.ts';
 import { Effects } from './effects.ts';
-import { Pace, sharpness } from './pace.ts';
+import { bare, Pace, sharpness, simpler } from './pace.ts';
 import { CourtPlayer } from './person/courtPlayer.ts';
 import { moodAfter, nextHit } from './player.ts';
 import { SkyLights } from './skyLight.ts';
@@ -63,10 +64,17 @@ export class GameRenderer {
   private readonly scratch = new Vector3();
   private readonly pace = new Pace();
   private drawnAt = 0;
+  /** How many pixels the screen has for it. */
+  private had = 0;
+  /** The shadows are left out. */
+  private flat = false;
+  /** The processor draws, and not a graphics card. */
+  readonly withoutCard: boolean;
   private near: number = NEAR;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
+    this.withoutCard = withoutCard(drawer(this.renderer.getContext()));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.develop(null);
@@ -76,12 +84,12 @@ export class GameRenderer {
     this.setViews(FULL_VIEW);
   }
 
-  /** On a weaker computer with a fine screen the picture gets fewer pixels, until the next sport is picked: nothing else has been found to help much. */
+  /** On a weaker computer the picture gets fewer pixels and at last no shadows, until the next sport is picked: nothing else has been found to help much. */
   private keepPace(): void {
     const now = performance.now();
     const ms = now - this.drawnAt;
     this.drawnAt = now;
-    if (this.pace.next(ms, this.sharp(1) < this.sharp())) this.resize();
+    if (this.pace.next(ms, !this.given(bare))) this.resize();
   }
 
   private size(): [w: number, h: number] { return [this.canvas.clientWidth || 1280, this.canvas.clientHeight || 720]; }
@@ -90,6 +98,27 @@ export class GameRenderer {
   private sharp(more = 0): number {
     const [w, h] = this.size();
     return sharpness(window.devicePixelRatio, this.pace.steps + more, w * h);
+  }
+
+  private given(what: typeof bare): boolean {
+    const [w, h] = this.size();
+    return what(window.devicePixelRatio, this.pace.steps, w * h);
+  }
+
+  /** The picture is simpler than it would be on a quicker computer: so that it may be seen, and it helps. */
+  get simpler(): boolean { return this.pace.helped && this.given(simpler); }
+
+  /** With or without shadows. They are only drawn no more, and have no strength: a light that casts none would have every material made anew, in the middle of a match. */
+  private shade(): void {
+    const flat = this.given(bare);
+    if (flat === this.flat) return;
+    this.flat = flat;
+    this.scene.traverse((o) => {
+      const { shadow } = o as { shadow?: LightShadow };
+      if (!(o instanceof Light) || !o.castShadow || !shadow) return;
+      shadow.autoUpdate = !flat;
+      shadow.intensity = flat ? 0 : 1;
+    });
   }
 
   /** How the pictures of that scene are taken. */
@@ -115,6 +144,7 @@ export class GameRenderer {
     this.game = scene;
     this.scene.environmentRotation.y = 0;
     this.pace.begin();
+    this.flat = false; // its lights are new
     this.develop(scene);
     this.scene.add(scene.root);
     this.lightUp(scene);
@@ -392,6 +422,10 @@ export class GameRenderer {
 
   resize(): void {
     const [w, h] = this.size();
+    const has = window.devicePixelRatio ** 2 * w * h;
+    if (has !== this.had) this.pace.begin(); // another window, another try
+    this.had = has;
+    this.shade();
     this.renderer.setPixelRatio(this.sharp());
     this.renderer.setSize(w, h, false);
     const n = this.panes.length;

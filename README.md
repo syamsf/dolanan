@@ -71,6 +71,13 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
 
   ![Measuring the screen delay: swing each time the rings meet](docs/screenshots/screen-delay.jpg)
 
+- **Stand still for swings**, for tennis and badminton against someone, on the public site or with another screen. A swing needs a moment to
+  come over the internet. **Off** (as it is at first): the ball never stops for it, but may jump a little after a late swing, and the other player then has less time.
+  **On**: the ball stops until the swing is here. It is kept in this browser.
+- **Show fps and ping**, on at first: small labels in the corner of every match. **Fps** is how many pictures a second this screen draws: 50 or more
+  is smooth (green), under 30 is not (red). **Ping** is how long a message takes to a player's phone and back: under 60 ms is good, 150 and more is laggy.
+  Look at the fps first: a computer that draws only a few pictures a second also answers its phones late, so the pings go up with it.
+  It is kept in this browser; a friend at another screen has their own switch in their lobby.
 - The keys for playing without a phone, the address for another screen, and **Play online**.
 
 **In a match** two people on opposite sides of the net, or with swords, each see it from their own side:
@@ -78,6 +85,14 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
 ![A tennis match on a split screen, each half from behind its player](docs/screenshots/split-screen.jpg)
 
 At the end stands who won. **Play again** leads back to the lobby.
+
+**On a slow computer** the lobby says so, beside the filters, with a button to what helps:
+
+- **The browser does not use the graphics card.** Then every game runs in slow motion. The card shows step by step how to turn it on. It opens by
+  itself once, at the first **Start match**; **Play anyway** goes on to the match.
+- **The last match ran below 25 pictures a second**, though the graphics card is used. Then it says what helps, also by itself once.
+
+In a match that is slow the picture gets simpler by itself: first fewer pixels, then no shadows. If that does not help, it is taken back.
 
 ![The results of a bowling match, with Play again](docs/screenshots/results.jpg)
 
@@ -526,8 +541,8 @@ Up to three more screens can join.
   sit, and shows your side of the court there. All games work.
 - **One laptop runs the match.** Pick the game and press Start match there. The other screens show the
   match 0.1 to 0.3 s later, and their players are judged by what they saw.
-- **The ball waits.** When someone at another screen has to hit, the ball stands still for a moment on the
-  laptop, until their swing has had time to arrive.
+- **The ball can wait.** With **Stand still for swings** on (under **More**), the ball stands still for a moment on the
+  laptop when someone at another screen has to hit, until their swing has had time to arrive.
 - **Lost a screen?** It comes back by itself, also after a reload. After 3 s without it the match waits for its players,
   and then the AI takes over, as with a lost phone.
 
@@ -553,7 +568,8 @@ This needs the free program `cloudflared` on the laptop, and no account:
 - **What the internet can reach:** the game's page, the app, and a seat in this one game. Not your files, not the database, and not
   other games. Cloudflare carries the traffic and could read it: names, swings and positions.
 - **What is kept:** the match goes into your own database as always, with your friend's name and phone model.
-- **A slow line:** the ball stands still for a moment while your friend's swing is on its way, and their picture is up to 0.3 s late.
+- **A slow line:** the ball may jump a little when your friend's swing comes late, and their picture is up to 0.3 s late. If you would rather have the
+  ball stop until the swing is here, turn on **Stand still for swings** under **More**.
   A cable or a place near the Wi-Fi helps, on both ends.
 
 ### Your own address
@@ -594,8 +610,7 @@ How it is run stands in `.env`; without a line, what is said here holds:
 - **What is kept of a match** says nothing of who played it: no names, no phone IDs, no learned aim, no recordings. Every shot still stands with its match, the player's seat and the phone's
   model. The page `/kept` says so to visitors. `npm run report -- --site` reports on everyone together.
 - **When the connection is gone** the match stands still, and goes on three seconds after it is back. After a minute it has ended.
-- **After tennis or badminton** the results say how long the swings were on their way, and how many came too late. `?still=on` in the address makes the ball always wait for a swing
-  that is on its way, `?still=off` never. Without it, it waits only when a person is on the other side.
+- **After tennis or badminton** the results say how long the swings were on their way, and how many came too late.
 - **How much it can take:** `node --experimental-transform-types --no-warnings scripts/site-load.ts` plays 200 games at once.
 
 ### Your own public server
@@ -759,7 +774,7 @@ Pick one:
   pick the wrong one. Disconnect the extra network, or type the right address into the browser.
 - **No sound.** Browsers start muted until you click: press Start (or click the page in demo
   mode).
-- **Choppy graphics.** Close other heavy tabs. Make sure the browser has hardware acceleration
+- **Choppy graphics.** See "On a slow computer" above, and the fps in the corner of the match. Close other heavy tabs. Make sure the browser has hardware acceleration
   turned on.
 - **"Lost the connection to the server."** The dev server stopped. Restart `npm run dev` and
   reload the page.

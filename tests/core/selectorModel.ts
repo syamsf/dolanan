@@ -22,6 +22,6 @@ export function model(game: Game, lobby: Lobby, more: Partial<SelectorModel> = {
     slots: slotCards(lobby, () => 20), bench: lobby.bench().map((p) => p.name), canStart: mayStart(lobby, game),
     calibrate: cal && (cal.ok ? { ok: true, who: cal.who.name, keys: cal.who.clientId.startsWith('kb-') } : { ok: false, reason: cal.reason }), settingUp: false,
     pair: game.soloPair === true, each: game.each === true, two: game.two === true,
-    untimed: false, note: null, screenDelay: 40, screenUrl: 'http://10.0.0.2/?room=ABCD', screens: 0, online: { state: 'off' }, ...more,
+    untimed: false, note: null, screenDelay: 40, standStill: false, showStats: true, slow: null, screenUrl: 'http://10.0.0.2/?room=ABCD', screens: 0, online: { state: 'off' }, ...more,
   };
 }

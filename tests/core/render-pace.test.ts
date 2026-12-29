@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Pace, sharpness } from '../../src/core/render/pace.ts';
+import { bare, Pace, sharpness, simpler } from '../../src/core/render/pace.ts';
 
 /** `sec` s of pictures that take `ms(steps)` each, on a screen with room for `most` steps: how many steps there were after each change. */
 function run(p: Pace, ms: (steps: number, i: number) => number, sec: number, most = 2): number[] {
@@ -51,8 +51,30 @@ describe('the pace of the pictures', () => {
     expect(run(new Pace(), () => 33, 60, 0)).toEqual([]);
   });
 
+  it('gives up after two steps that did nothing, however many are left', () => {
+    expect(run(new Pace(), () => 33.3, 120, 6)).toEqual([1, 2, 0]);
+  });
+
+  it('helps the slowest computers too, with less than four pictures a second', () => {
+    expect(run(new Pace(), (n) => 600 * 0.6 ** n, 60, 4)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('says that it has helped only when it has', () => {
+    const [weak, held, fine] = [new Pace(), new Pace(), new Pace()];
+    run(weak, (n) => 33 * 0.6 ** n, 3.5);
+    expect([weak.steps, weak.helped], 'not known yet').toEqual([1, false]);
+    run(weak, (n) => 33 * 0.6 ** n, 10);
+    expect([weak.steps, weak.helped]).toEqual([1, true]);
+    run(held, () => 33.3, 60);
+    run(fine, () => 16.7, 60);
+    expect([held.helped, fine.helped]).toEqual([false, false]);
+    weak.begin();
+    expect(weak.helped).toBe(false);
+  });
+
   it('does not mind a page that was not looked at', () => {
     expect(run(new Pace(), () => 1000, 60)).toEqual([]);
+    expect(run(new Pace(), (_, i) => (i % 40 === 0 ? 700 : 16.7), 60), 'something that is loaded now and then').toEqual([]);
     expect(new Pace().next(0, true)).toBe(false);
   });
 });
@@ -64,9 +86,23 @@ describe('the sharpness', () => {
     expect(sharpness(3, 0, HD)).toBe(2);
     expect(sharpness(0, 0, HD)).toBe(1);
   });
-  it('goes down to what a screen of 1920 x 1080 has, and never up', () => {
-    expect([1, 2, 3, 9].map((n) => sharpness(2, n, HD))).toEqual([1.5, 1.125, 1, 1]);
-    expect([1, 2, 3, 9].map((n) => sharpness(1, n, UHD))).toEqual([0.75, 0.5625, 0.5, 0.5]);
-    for (const s of [0.5, 0.8, 1]) expect(sharpness(s, 9, HD)).toBe(s);
+  it('goes down to a quarter of what a screen of 1920 x 1080 has, and never up', () => {
+    expect([1, 2, 3, 9].map((n) => sharpness(2, n, HD))).toEqual([1.5, 1.125, 0.84375, 0.5]);
+    expect([1, 2, 3, 9].map((n) => sharpness(1, n, HD))).toEqual([0.75, 0.5625, 0.5, 0.5]);
+    expect([1, 2, 9].map((n) => sharpness(1, n, UHD))).toEqual([0.75, 0.5625, 0.25]);
+    for (const s of [0.5, 0.8, 1]) expect(sharpness(s, 9, 960 * 540)).toBe(s);
+  });
+});
+
+describe('what goes after the pixels', () => {
+  const HD = 1920 * 1080;
+  it('are the shadows, one step after the last pixels', () => {
+    expect([0, 1, 2, 3, 4, 5].map((n) => bare(1, n, HD))).toEqual([false, false, false, false, true, true]);
+    expect([0, 1].map((n) => bare(1, n, 960 * 540)), 'a small window has only those to give').toEqual([false, true]);
+  });
+  it('is told to the players only when they may see it: below 1920 x 1080', () => {
+    expect([0, 1, 2, 3].map((n) => simpler(2, n, HD))).toEqual([false, false, false, true]);
+    expect([0, 1].map((n) => simpler(1, n, HD))).toEqual([false, true]);
+    expect([0, 1].map((n) => simpler(1, n, 1366 * 768))).toEqual([false, true]);
   });
 });

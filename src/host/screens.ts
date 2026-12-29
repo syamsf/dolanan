@@ -61,9 +61,9 @@ export class Screens {
     }
   }
 
-  /** How far a player in front of `id` is; `rtt`: to their phone and back, ms. */
-  reach(id: string, rtt: number | null): Reach {
-    return farReach(this.all.get(id)?.link.late ?? PAST.least, rtt);
+  /** How far a player in front of `id` is; `rtt`: to their phone and back, ms; `stands`: whether the match waits for their swings. */
+  reach(id: string, rtt: number | null, stands: boolean): Reach {
+    return farReach(this.all.get(id)?.link.late ?? PAST.least, rtt, stands);
   }
 
   about(of: (screen: string) => About): void {

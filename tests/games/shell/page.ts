@@ -23,8 +23,12 @@ export class Box {
   };
   get textContent(): string { return this.own + this.children.map((c) => c.textContent).join(''); }
   set textContent(s: string) { this.own = s; this.children = []; }
-  append(...kids: Box[]): void { this.children.push(...kids); }
-  replaceChildren(...kids: Box[]): void { this.own = ''; this.children = kids; }
+  private parent: Box | null = null;
+  private adopt(kids: Box[]): Box[] { for (const k of kids) k.parent = this; return kids; }
+  append(...kids: Box[]): void { this.children.push(...this.adopt(kids)); }
+  prepend(...kids: Box[]): void { this.children.unshift(...this.adopt(kids)); }
+  replaceChildren(...kids: Box[]): void { this.own = ''; this.children = this.adopt(kids); }
+  remove(): void { const { parent } = this; if (parent) parent.children = parent.children.filter((c) => c !== this); this.parent = null; }
   setAttribute(k: string, v: string): void { this.attributes[k] = v; }
   addEventListener(name: string, f: (e: unknown) => void): void { (this.heard[name] ??= []).push(f); }
   /** Nothing can be drawn here. */

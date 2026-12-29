@@ -6,6 +6,8 @@ import { namesOf, sayOf, seatsOf, waysOf, type SlotCard, type Sport } from './he
 import { tongue, type Lang, type Say, type Tongue } from './lang.ts';
 import type { Mode, Special } from './lobby.ts';
 import { moreCard, type MoreCard } from './moreCard.ts';
+import type { OverCard } from './overCard.ts';
+import { slowCard, type Slow } from './slowCard.ts';
 import { wordmark } from './title.ts';
 import type { Difficulty } from './types.ts';
 import { appLink, button, copied, el, keptLink, switcher, thanks } from './ui.ts';
@@ -59,6 +61,11 @@ export interface SelectorModel {
   note: Say | null;
   /** The screen delay setting, ms. */
   screenDelay: number;
+  /** Whether the match stands still for swings on their way, and whether fps and ping are shown (core/switches.ts). */
+  standStill: boolean;
+  showStats: boolean;
+  /** Matches are slow at this screen. */
+  slow: Slow | null;
   /** What to open for another screen, and how many there are. */
   screenUrl: string | null;
   screens: number;
@@ -77,6 +84,10 @@ export interface SelectorHandlers {
   onLength(n: number): void;
   onSpecial(on: Special): void;
   onScreenDelay(ms: number): void;
+  onStandStill(on: boolean): void;
+  onShowStats(on: boolean): void;
+  /** The help for a slow computer has opened by itself. */
+  onSlowTold(): void;
   onMeasure(): void;
   onStart(): void;
   onOnline(on: boolean): void;
@@ -139,9 +150,13 @@ interface At { filter: Filter; guide: boolean }
 interface Part { root: HTMLElement; update(m: SelectorModel): void }
 
 /** The games to choose from, and what they are filtered by. */
-function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At): Part & { /** Of that game, or the first where the filter leaves it out. */ tile(id: string): HTMLButtonElement | undefined; readonly wall: HTMLElement } {
+function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, help: () => void): Part & { /** Of that game, or the first where the filter leaves it out. */ tile(id: string): HTMLButtonElement | undefined; readonly wall: HTMLElement } {
   const filters = el('div', 'filters');
   const wall = el('div', 'wall');
+  const slowText = el('span', 'slow-text');
+  const slowFix = button('', help, 'slow-fix');
+  const slow = el('div', 'slow-note', '', [el('span', 'slow-sign'), slowText, slowFix]);
+  slow.setAttribute('role', 'status');
   const [filtersNew, tilesNew] = [when(), when()];
   let marks: { f: Filter; b: HTMLButtonElement }[] = [];
   let tiles: { id: string; b: HTMLButtonElement }[] = [];
@@ -165,6 +180,14 @@ function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At): P
       filters.replaceChildren(...marks.map((x) => x.b));
     });
     for (const { f, b } of marks) b.setAttribute('aria-pressed', String(f === at.filter));
+    slow.hidden = m.slow === null;
+    if (m.slow) {
+      const card = m.slow.why === 'card';
+      const full = offered.length > 4; // with all the filters there is only room for the button
+      slowText.hidden = full;
+      slowText.textContent = full ? '' : t.say(card ? 'slowNote' : 'slowMatchNote');
+      slowFix.textContent = t.say(full ? 'slowShort' : card ? 'slowFix' : 'slowMatchFix');
+    }
     const shown = shownIn(at.filter, m.games, m.lately);
     tilesNew(shown.map((g) => g.id), () => {
       wall.className = `wall cols-${columnsFor(m.games.length)}`;
@@ -183,7 +206,7 @@ function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At): P
       b.tabIndex = (chosen ? id === m.sport.id : i === 0) ? 0 : -1;
     });
   }
-  return { root: el('div', 'wall-side', '', [filters, wall]), wall, update, tile: (id) => (tiles.find((x) => x.id === id) ?? tiles[0])?.b };
+  return { root: el('div', 'wall-side', '', [el('div', 'wall-top', '', [filters, slow]), wall]), wall, update, tile: (id) => (tiles.find((x) => x.id === id) ?? tiles[0])?.b };
 }
 
 /** What a length is called where its row already says what it counts: its number. */
@@ -303,7 +326,9 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
   link.addEventListener('focus', () => link.select());
   const other = switcher(t, () => { if (last) update(last); });
   let last: SelectorModel | null = null;
-  let made: { lang: Lang; wall: ReturnType<typeof wallPart>; choice: Part; bar: Part; more: MoreCard } | null = null;
+  let made: { lang: Lang; wall: ReturnType<typeof wallPart>; choice: Part; bar: Part; more: MoreCard; main: HTMLElement } | null = null;
+  /** The help for a slow computer, while it is open. `go`: it came between Start and the match. */
+  let help: { card: OverCard; go: boolean } | null = null;
 
   /** `b`: says for a moment that it was done. Otherwise the link is there to be copied by hand. */
   function copyLink(b: HTMLButtonElement): void {
@@ -315,9 +340,27 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
     });
   }
 
+  /** Opens it. `go`: from there one can still go on to the match. */
+  function openHelp(go: boolean): void {
+    if (!made || !last?.slow) return;
+    const { main, bar } = made;
+    const back = document.activeElement as HTMLElement | null;
+    const card = slowCard(t, last.slow, {
+      onPlay: go ? h.onStart : null,
+      closed: () => { main.inert = bar.root.inert = false; card.root.remove(); help = null; back?.focus(); },
+    });
+    help = { card, go };
+    main.inert = bar.root.inert = true;
+    root.append(card.root);
+    card.open();
+    if (last.slow.ask) h.onSlowTold();
+  }
+
   function make(): NonNullable<typeof made> {
-    const wall = wallPart(t, h, pictures, at);
-    const choice = choicePart(t, h, pictures, at, guide);
+    const wall = wallPart(t, h, pictures, at, () => openHelp(false));
+    // Once, whoever begins a match on a computer without its graphics card is told before it.
+    const onStart = (): void => { if (last?.slow?.why === 'card' && last.slow.ask) openHelp(true); else h.onStart(); };
+    const choice = choicePart(t, { ...h, onStart }, pictures, at, guide);
     const more = button(t.say('more'), () => { main.inert = bar.root.inert = true; card.open(); }, 'btn more-btn');
     const copy = button(t.say('copyFriends'), () => copyLink(copy), 'btn copy');
     const bar = barPart(t, qr, link, copy, [more, other.root, wordmark()]);
@@ -332,18 +375,20 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
     });
     const main = el('div', 'selector-main', '', [wall.root, choice.root]);
     root.replaceChildren(main, bar.root, card.root);
-    return { lang: t.lang, wall, choice, bar, more: { ...card, get isOpen() { return card.isOpen; }, update(m) { kept.hidden = !m.kept; card.update(m); } } };
+    return { lang: t.lang, main, wall, choice, bar, more: { ...card, get isOpen() { return card.isOpen; }, update(m) { kept.hidden = !m.kept; card.update(m); } } };
   }
 
   function update(m: SelectorModel): void {
     last = m;
     if (made?.lang !== t.lang) { // also when it was changed elsewhere, on the board of a game
-      const before = made && { top: made.wall.wall.scrollTop, more: made.more.isOpen };
+      const before = made && { top: made.wall.wall.scrollTop, more: made.more.isOpen, help: help && { go: help.go } };
+      help?.card.close(); // it is made anew
       made = make();
       other.say();
       for (const p of [made.wall, made.choice, made.bar, made.more]) p.update(m);
       if (before) made.wall.wall.scrollTop = before.top;
       if (before?.more) made.more.open();
+      if (before?.help) openHelp(before.help.go);
       return;
     }
     for (const p of [made.wall, made.choice, made.bar, made.more]) p.update(m);
@@ -356,6 +401,7 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
       tile?.scrollIntoView({ block: 'nearest' });
       tile?.focus({ preventScroll: true });
       if (last && made) made.choice.update(last); // its moving pictures begin anew
+      if (last?.slow?.why === 'match' && last.slow.ask) openHelp(false);
     },
   };
 }

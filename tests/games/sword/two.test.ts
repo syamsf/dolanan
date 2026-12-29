@@ -44,7 +44,7 @@ function duel(people: readonly [Person, Person], sec: number, each: (m: SwordMat
   return { m, events, strikes };
 }
 const home = (over: Partial<Person> = {}): Person => ({ reach: near(0.02), age: 0.03, holds: () => null, ...over });
-const far = (over: Partial<Person> = {}): Person => ({ reach: { ...farReach(200, 200), transit: 0.3 }, age: 0.25, holds: () => null, ...over });
+const far = (over: Partial<Person> = {}): Person => ({ reach: { ...farReach(200, 200, true), transit: 0.3 }, age: 0.25, holds: () => null, ...over });
 const came = (r: { strikes: StrikeFacts[] }): string[] => r.strikes.map((s) => `${s.slot} ${s.came}`);
 
 describe.each([['at home', home, home], ['the one who swings far away', far, home], ['the one who guards far away', home, far], ['both far away', far, far]] as const)('two phones, %s', (_, a, b) => {

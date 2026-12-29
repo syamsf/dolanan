@@ -11,6 +11,7 @@
   --orange: #d1430b; /* team A, dark enough for white text; likewise blue for team B */
   --blue: #1c6ad6;
   --warn: #a84300;
+  --slow-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%231d2b45' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 3.2 22 20.4H2Z' fill='%23ffd21f' stroke-width='2'/%3E%3Cpath d='M12 9.6v4.6M12 17.4v.1' stroke-width='2.6'/%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
@@ -116,6 +117,14 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .chips { position: absolute; top: 1em; left: 1em; display: flex; flex-direction: column; align-items: flex-start; gap: 0.35em; font-size: 0.6em; }
 .chip { display: flex; align-items: center; gap: 0.4em; background: var(--paper); border: 2px solid; border-radius: 999px; padding: 0.15em 0.7em; }
 .chip.gone { color: var(--soft); text-decoration: line-through; }
+/* With fps and ping, in all sports: large enough to read them. */
+.stats .chips { font-size: max(14px, 0.76em); font-variant-numeric: tabular-nums; }
+.stats .chip { display: flex; }
+.stats .chip-name { max-width: 7.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fps { border-color: var(--ink); }
+/* Something to know that has nothing to do with the match. */
+.notice { position: absolute; bottom: 1.4em; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 0.6em; width: max-content; max-width: 94%; padding: 0.5em 1.2em 0.6em 0.9em; border-radius: 999px; background: var(--paper); font-size: 0.9em; font-weight: 700; box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); }
+.slow-sign { flex: none; width: 1.35em; height: 1.35em; background: var(--slow-sign) center / contain no-repeat; }
 .labels { position: absolute; inset: 0; overflow: hidden; }
 .label { position: absolute; padding: 0.22em 0.7em 0.27em; border-radius: 999px; background: var(--paper); font-size: 0.85em; font-weight: 900; line-height: 1.1; white-space: nowrap; box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.3); animation: rise 0.9s ease-out forwards; }
 .label.perfect { background: var(--yellow); }
@@ -145,7 +154,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .split .chance.blue { left: 75%; }
 .split .chance:not([hidden]) ~ .rally:not(:empty) { display: block; }
 /* A sport's own scoreboard. Bowling: a score sheet, and the pins still standing. */
-.own-board .chip:not(.noted) { display: none; }
+.own-board:not(.stats) .chip:not(.noted) { display: none; }
 .own-board .toast { top: 64%; font-size: 3em; }
 .bowl-board { position: relative; display: flex; align-items: flex-start; gap: 0.6em; font-size: 0.86em; }
 .bowl-sheet { display: grid; gap: 0.3em; }
@@ -434,6 +443,12 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 /* Only the screen the game runs on has a lobby to go back to. */
 .friend .shell-esc { display: none; }
 .own-board:has(.shell-board) .chips { top: 6em; }
+/* With fps and ping they are always there: in the colours of the night, and below its rules. */
+.stats.own-board:has(.shell-board) .chips { left: 1.8em; }
+.stats.own-board:has(.shell-mask:not([hidden]) > *) .chips { top: 9.6em; }
+.stats.own-board:has(.shell-mask:not([hidden]) > :nth-child(2)) .chips { top: 14.4em; }
+.stats:has(.shell-board) .chip { background: #1a1438; color: #fbf3e4; }
+.stats:has(.shell-board) .fps { border-color: #6b6390; }
 @media (prefers-reduced-motion: reduce) {
   .shell-burnt::before, .shell-call, .shell-first, .shell-total, .jump-0, .jump-1 { animation: none; }
   .shell-count.flies { transform: none; transition: none; }

@@ -2,6 +2,7 @@ import type { Game, GameEvent, GameView } from '../core/game.ts';
 import { aidsFor } from '../core/aids.ts';
 import { Sfx } from '../core/audio.ts';
 import { calloutFor, Callouts } from '../core/callouts.ts';
+import { Fps, WholeFps } from '../core/fps.ts';
 import { FULL_VIEW, sideOf, type View } from '../core/follow.ts';
 import { labelLook, labelPlace, labelSide, labelText, labelX } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
@@ -19,6 +20,8 @@ export interface Around {
   /** Whether a person at this screen plays `slot`. */
   here: (slot: number) => boolean;
   chips: readonly Chip[];
+  /** Whether fps and ping are shown. */
+  stats: boolean;
   /** Why the match stands still. */
   waiting: string | null;
 }
@@ -42,6 +45,13 @@ export class Display {
   private views: readonly View[] = FULL_VIEW;
   /** Without a crowd. */
   private quiet = false;
+  private readonly fps = new Fps();
+  private drawnAt = performance.now();
+  /** Of the match on screen, or of the last one that was. */
+  private match = new WholeFps();
+  private playing = false;
+  /** The picture was simpler already. */
+  private simpler = false;
   /** Labels in flight, each kept beside its player, in the view from their side if the screen is split. `width`: in px. */
   private labels: { node: HTMLElement; slot: number; side: 'left' | 'right'; view: number; width: number }[] = [];
 
@@ -57,6 +67,12 @@ export class Display {
     new ResizeObserver(() => this.renderer.resize()).observe(document.getElementById('stage')!);
     document.getElementById('hud')!.append(this.hud.root);
   }
+
+  /** The processor draws, and not a graphics card. */
+  get withoutCard(): boolean { return this.renderer.withoutCard; }
+
+  /** How many pictures a second there were in the match on screen or the last one, null if it was too short to say. */
+  get matchFps(): number | null { return this.match.fps; }
 
   setGame(game: Game): void {
     this.renderer.setGame(game.createScene());
@@ -80,12 +96,15 @@ export class Display {
   begin(views: readonly View[]): void {
     this.callouts = new Callouts();
     this.cutTo(views); // also to the same views: nothing of the match before may be left in the picture
+    this.match = new WholeFps();
+    this.playing = true;
     this.hud.show();
     if (!this.quiet) this.sfx.startCrowd();
   }
 
   /** It is over: its picture and score stay. */
   over(): void {
+    this.playing = false;
     this.sfx.stopCrowd();
     this.hud.setWaiting(null);
     this.hud.clearToast();
@@ -93,6 +112,7 @@ export class Display {
 
   /** Nothing is played any more. */
   end(): void {
+    this.playing = false;
     this.showViews(FULL_VIEW);
     this.sfx.stopCrowd();
     this.hud.hide();
@@ -100,11 +120,23 @@ export class Display {
 
   /** `here`: whom to help with rings and marks; null for nobody. */
   draw(view: GameView, dt: number, here: ((slot: number) => boolean) | null): void {
+    this.count();
     const again = this.renderer.render(view, dt, here ? this.views.map((v) => aidsFor(view, here, this.views.length > 1 ? v.side : 'both')) : []);
     for (const e of again) this.hear(e); // of a replay
     const noises = this.renderer.noises(); // asked also when nobody listens: they are not kept for later
     if (here) for (const n of noises) this.sfx.cue(n);
     this.hud.setReplay(this.renderer.replaying);
+  }
+
+  /** One more picture. */
+  private count(): void {
+    const now = performance.now();
+    this.fps.next(now - this.drawnAt);
+    if (this.playing) this.match.next(now - this.drawnAt);
+    this.drawnAt = now;
+    const { simpler } = this.renderer;
+    if (simpler && !this.simpler && this.playing) this.hud.notice(tongue().say('simpler'));
+    this.simpler = simpler;
   }
 
   /** What a hit, a landing or the net sounds like. */
@@ -154,6 +186,7 @@ export class Display {
     if (!hud.updateBoard(view.scene, a.names)) hud.setScore(a.teams, view.hudScore);
     hud.setRally(this.callouts.rally);
     hud.setChance(!view.paused && view.chance != null && a.here(view.chance) ? sideOf(view.chance) : null);
+    hud.setFps(a.stats ? this.fps.shown : null);
     hud.setChips(a.chips);
     hud.setWaiting(a.waiting);
   }

@@ -6,6 +6,7 @@ import { ScreenNet, tabSecret } from '../core/net.ts';
 import type { About, ToScreen } from '../core/online/messages.ts';
 import { Playback } from '../core/online/playback.ts';
 import { loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
+import { loadSwitch, saveSwitch } from '../core/switches.ts';
 import { endingView, friendView, messageView, resultsView } from '../core/ui.ts';
 import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
@@ -48,12 +49,17 @@ let fetching = 0;
 let panel: 'title' | 'lobby' | 'results' | 'message' | null = 'title';
 let lost = false;
 let screenDelay = loadScreenDelay(() => localStorage);
+let showStats = loadSwitch(() => localStorage, 'showStats');
 const key = params.get('key');
 const code = new JoinCode(lobby, key);
 
 const lobbyUi = friendView((ms) => {
   screenDelay = screenDelayMs(ms);
   saveScreenDelay(() => localStorage, screenDelay);
+  lobby();
+}, (on) => {
+  showStats = on;
+  saveSwitch(() => localStorage, 'showStats', on);
   lobby();
 });
 
@@ -87,7 +93,7 @@ function message(what: Say): void {
 
 function lobby(): void {
   // The address with the key is too long to type: the picture is enough.
-  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], sport: GAMES.find((g) => g.id === about?.game) ?? null, mode: about?.mode ?? null, screenDelay, lost });
+  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], sport: GAMES.find((g) => g.id === about?.game) ?? null, mode: about?.mode ?? null, screenDelay, showStats, lost });
 }
 
 function tell(): void {
@@ -231,7 +237,7 @@ function frame(t: number): void {
   display.draw(view, dt, a.stage === 'match' ? here : null);
   display.happened(events, view, a.solo);
   const waiting = lost ? say('lost') : a.waiting ?? (stalled && a.stage === 'match' ? say('hostWaits') : null);
-  display.around(view, { names: new Map(a.names), teams: a.teams, here, chips: a.chips, waiting: waiting && words.say(waiting) });
+  display.around(view, { names: new Map(a.names), teams: a.teams, here, chips: a.chips, stats: showStats, waiting: waiting && words.say(waiting) });
   if (a.stage === 'results' && view.winner !== null) results(a);
 }
 

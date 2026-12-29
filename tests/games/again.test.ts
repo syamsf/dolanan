@@ -17,6 +17,7 @@ const card = vi.hoisted(() => ({ drawn: [] as { x: number; w: number }[], at: { 
 vi.mock('three', async (load) => ({
   ...(await load<typeof import('three')>()),
   WebGLRenderer: class {
+    getContext(): unknown { return { getExtension: () => null, getParameter: () => 'a graphics card' }; }
     shadowMap = {};
     setPixelRatio(): void {}
     setSize(): void {}

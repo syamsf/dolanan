@@ -18,7 +18,7 @@ const SIZES = [[1280, 720], [1600, 900], [1920, 1080], [3840, 2160], [900, 700]]
 const WAYS = [
   'games=6&people=0&site', 'games=6&people=2&game=bowling&mode=friends', 'games=6&people=2&game=badminton&mode=versus&bench&long&site', 'games=6&people=4&game=badminton&mode=doubles&long&bench',
   'games=6&people=4&game=archery&mode=friends&long&site', 'games=6&people=1&game=shell&site', 'games=6&people=1&game=sword&setup', 'games=32&people=2&game=pretend-20&mode=friends&site', 'games=32&people=4&game=tennis&mode=doubles',
-  'games=12&people=1&game=pretend-5', 'more&people=2&mode=versus&site&long', 'more&people=0&game=shell', 'ready&game=bowling', 'ready=guide&game=tennis', 'ready=guide&game=sword',
+  'games=12&people=1&game=pretend-5', 'more&people=2&mode=versus&site&long', 'more&people=2&mode=versus&site&game=badminton', 'more&people=0&game=shell', 'slow=card&people=2&game=bowling&mode=friends', 'slow=match&games=32&people=2&game=pretend-20&mode=friends&site', 'slow=card&go&people=2&game=bowling&mode=friends&site', 'slow=match&help&people=2', 'ready&game=bowling', 'ready=guide&game=tennis', 'ready=guide&game=sword',
 ];
 
 /** In the page: everything that is wrong with it. */
@@ -51,6 +51,8 @@ const FAULTS = `(() => {
     if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) out.push('on top of each other: ' + name(a) + ' and ' + name(b));
   }
   for (const s of top.querySelectorAll('.seat-name')) if (s.clientWidth < 40) out.push('no room for a name: ' + s.clientWidth + ' px');
+  const [side, note] = [box('.wall-side'), box('.slow-note')];
+  if (side && note && note.right > side.right + 1) out.push('the word on a slow computer sticks out by ' + Math.round(note.right - side.right));
   const [tile, wall] = [box('.tile[aria-pressed=true]'), box('.wall')];
   if (tile && wall && !narrow && (tile.top < wall.top - 1 || tile.bottom > wall.bottom + 1)) out.push('the chosen tile is out of sight');
   const pic = box('.choice-pic'), choice = box('.choice');

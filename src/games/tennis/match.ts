@@ -977,15 +977,14 @@ export class Match {
   }
 
   /**
-   * The ball is down at `t`, but on a late screen a human still sees it in play: a swing in time may be on its way.
-   * With no delay the point ends at once, as a swing in time has always arrived by then; and so it does for a player
-   * whose swing the match has stood still for.
+   * The ball is down at `t`, but a swing in time may be on its way, and on a late screen a human still sees it in play.
+   * The point ends at once for a player whose swing the match has stood still for.
    */
   private canStillHit(t: number): boolean {
     const o = this.owner;
     if (!o || this.isAi(o.slot)) return false;
-    const { delay, stands } = this.reachOf(o.slot);
-    return delay > 0 && !stands && o.contactTime <= t && t <= o.contactTime + HIT.window + delay
+    const { delay, transit, stands } = this.reachOf(o.slot);
+    return !stands && o.contactTime <= t && t <= o.contactTime + HIT.window + delay + transit
       && (this.pendingHuman !== null || !this.attempted.has(o.slot));
   }
 

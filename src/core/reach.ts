@@ -22,17 +22,17 @@ export const near = (delay: number, slow = 0): Reach => ({ delay, transit: Math.
 
 /**
  * Of a player here whose phone comes by the internet; `rtt`: to it and back, ms. More at once than for one at another screen: there is no
- * telling yet how slow the line will be, and a swing that was in time and is not counted is worse than a wait. Only a `person` on the other
- * side would lose time by a late hit, so only for them the match stands still.
+ * telling yet how slow the line will be, and a swing that was in time and is not counted is worse than a wait. `stands`: see Reach. Only a person
+ * on the other side would lose time by a late hit, so it is only ever for them.
  */
-export const lineReach = (delay: number, rtt: number | null, slow: number, person: boolean): Reach =>
-  ({ delay, transit: Math.min(TRANSIT.far, Math.max(TRANSIT.line, TRANSIT.phone + (rtt ?? 0) / 1000, slow)), waits: false, stands: person });
+export const lineReach = (delay: number, rtt: number | null, slow: number, stands: boolean): Reach =>
+  ({ delay, transit: Math.min(TRANSIT.far, Math.max(TRANSIT.line, TRANSIT.phone + (rtt ?? 0) / 1000, slow)), waits: false, stands });
 
 /** How long to hold a swing of theirs that may be a wind-up. Those for whom the match goes on see that: for them it is no longer on a slow line. */
 export const holdOf = (r: Reach, least: number): number => (r.stands ? Math.max(least, r.transit) : least);
 
 /** Of a player at another screen: how late they see the match and how long a message to their phone and back takes, ms. */
-export function farReach(late: number, rtt: number | null): Reach {
+export function farReach(late: number, rtt: number | null, stands: boolean): Reach {
   const delay = Math.min(PAST.most + SCREEN_DELAY.max, Math.max(0, late)) / 1000;
-  return { delay, transit: Math.min(TRANSIT.far, Math.max(TRANSIT.near, TRANSIT.phone + (rtt ?? 0) / 1000)), waits: true, stands: true };
+  return { delay, transit: Math.min(TRANSIT.far, Math.max(TRANSIT.near, TRANSIT.phone + (rtt ?? 0) / 1000)), waits: true, stands };
 }

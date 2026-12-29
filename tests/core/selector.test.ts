@@ -220,9 +220,40 @@ describe('More', () => {
   const opened = (m: SelectorModel) => { const s = open(m); s.one('more-btn').click(); return s; };
   const about = (root: Box): string[] => root.all('more-row').filter((r) => !r.hidden).map((r) => r.all('more-title')[0]!.textContent);
   it('has what is needed rarely, as far as the game has it', () => {
-    expect(about(opened(model(tennis, lobbyOf('Ann'))).root)).toEqual(['Calibrate', 'Screen delay', 'How to hold your phone', 'No phone?', 'Another screen', 'Play online']);
-    expect(about(opened(model(bowling, lobbyOf('Ann'), { untimed: true })).root)).toEqual(['How to hold your phone', 'No phone?', 'Another screen', 'Play online']);
+    expect(about(opened(model(tennis, lobbyOf('Ann'))).root)).toEqual(['Calibrate', 'Screen delay', 'Show fps and ping', 'How to hold your phone', 'No phone?', 'Another screen', 'Play online']);
+    expect(about(opened(model(bowling, lobbyOf('Ann'), { untimed: true })).root)).toEqual(['Show fps and ping', 'How to hold your phone', 'No phone?', 'Another screen', 'Play online']);
     expect(about(opened(model(tennis, lobbyOf('Ann'), { link: 'https://a.example/?room=ABCD&key=K' })).root)).not.toContain('Play online');
+  });
+  it('lets the ball wait for swings or not, and says what that is, where they come by the internet or from another screen', () => {
+    const title = 'Stand still for swings';
+    for (const more of [{ link: 'https://a.example/?room=ABCD&key=K' }, { screens: 1 }]) {
+      const s = opened(model(tennis, lobbyOf('Ann', 'Ben'), more));
+      const row = s.root.all('more-row').find((r) => r.all('more-title')[0]!.textContent === title)!;
+      const pressed = (): string[] => ['Off', 'On'].filter((n) => row.button(n).attributes['aria-pressed'] === 'true');
+      expect(row.hidden).toBe(false);
+      expect(row.texts().join(' ')).toMatch(/On: the ball stops.*Off: the ball never stops/);
+      expect(pressed()).toEqual(['Off']);
+      row.button('On').click();
+      expect(s.h.onStandStill).toHaveBeenLastCalledWith(true);
+      s.update({ ...more, standStill: true });
+      expect(pressed()).toEqual(['On']);
+      row.button('Off').click();
+      expect(s.h.onStandStill).toHaveBeenLastCalledWith(false);
+    }
+    expect(about(opened(model(tennis, lobbyOf('Ann', 'Ben'))).root), 'everyone at home, at one screen').not.toContain(title);
+    expect(about(opened(model(bowling, lobbyOf('Ann', 'Ben'), { untimed: true, screens: 1 })).root)).not.toContain(title);
+  });
+  it('shows fps and ping or not, in every game', () => {
+    for (const game of [tennis, bowling, shell]) {
+      const s = opened(model(game, lobbyOf('Ann')));
+      const row = s.root.all('more-row').find((r) => r.all('more-title')[0]!.textContent === 'Show fps and ping')!;
+      const pressed = (): string[] => ['Off', 'On'].filter((n) => row.button(n).attributes['aria-pressed'] === 'true');
+      expect([row.hidden, pressed()]).toEqual([false, ['On']]);
+      row.button('Off').click();
+      expect(s.h.onShowStats).toHaveBeenLastCalledWith(false);
+      s.update({ showStats: false });
+      expect(pressed()).toEqual(['Off']);
+    }
   });
   it('closes by its button, by Esc and by a click beside it', () => {
     const s = open(model(tennis, lobbyOf('Ann')));
@@ -322,5 +353,81 @@ describe('while a game is made ready', () => {
     root.button('Go').click();
     root.button('Go').click();
     expect(onGo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a slow computer', () => {
+  const agent = (more: string) => vi.stubGlobal('navigator', { userAgent: `Mozilla/5.0 (Windows NT 10.0) ${more}` });
+  const slow = (why: SelectorModel['slow'], lang: 'en' | 'id' = 'en') => open(model(tennis, lobbyOf('Ann'), { slow: why }), lang);
+  const cards = (root: Box): Box[] => root.all('more-over').filter((c) => !c.hidden);
+  beforeEach(() => agent('Chrome/159.0.0.0 Safari/537.36'));
+
+  it('is told beside the filters, and others hear nothing of it', () => {
+    const s = slow(null);
+    expect(s.one('slow-note').hidden).toBe(true);
+    s.update({ slow: { why: 'card', ask: true } });
+    expect([s.one('slow-note').hidden, s.one('slow-text').textContent, s.one('slow-fix').textContent]).toEqual([false, 'Games will run slowly on this computer', 'How to fix it']);
+    s.update({ slow: { why: 'match', fps: 14, ask: false } });
+    expect([s.one('slow-text').textContent, s.one('slow-fix').textContent]).toEqual(['The last match ran slowly', 'What helps']);
+    expect(cards(s.root)).toHaveLength(0);
+  });
+
+  it('has short words where all the filters are', () => {
+    const s = open(model(tennis, lobbyOf('Ann'), { slow: { why: 'card', ask: false }, games: [...GAMES, ...pretend(4)], lately: ['tennis'] }));
+    expect([s.root.all('filter').length, s.one('slow-text').hidden, s.one('slow-fix').textContent]).toEqual([5, true, 'Slow computer']);
+  });
+
+  it('gets the steps for its browser', () => {
+    const steps = (more: string): string => { agent(more); const s = slow({ why: 'card', ask: false }); s.one('slow-fix').click(); return [...s.root.all('slow-address').map((x) => x.value), ...cards(s.root)[0]!.texts()].join('|'); };
+    expect(steps('Chrome/159.0.0.0 Safari/537.36')).toMatch(/^chrome:\/\/settings\/system\|.*Chrome is not using.*Use graphics acceleration when available.*Press Relaunch.*another computer/);
+    expect(steps('Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0')).toMatch(/^edge:\/\/settings\/system\|.*Edge is not using.*Close Edge completely/);
+    expect(steps('Gecko/20100101 Firefox/153.0')).toMatch(/^about:preferences\|.*Under Performance.*recommended.*Close Firefox completely/);
+    expect(steps('Version/26.0 Safari/605.1.15')).toMatch(/^Games will run.*This browser is not using.*open Dolanan in Chrome/);
+  });
+
+  it('is asked about once between Start and the match, and may play all the same', () => {
+    const s = slow({ why: 'card', ask: true });
+    const start = s.root.all('start')[0]!;
+    start.click();
+    expect([cards(s.root).length, s.h.onStart.mock.calls.length, s.h.onSlowTold.mock.calls.length]).toEqual([1, 0, 1]);
+    s.root.button('Play anyway').click();
+    expect([cards(s.root).length, s.h.onStart.mock.calls.length]).toEqual([0, 1]);
+    s.update({ slow: { why: 'card', ask: false } });
+    start.click();
+    expect([cards(s.root).length, s.h.onStart.mock.calls.length]).toEqual([0, 2]);
+  });
+
+  it('may also go back to the lobby from there, and has no such button when it was only looked up', () => {
+    const s = slow({ why: 'card', ask: true });
+    s.root.all('start')[0]!.click();
+    window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    expect([cards(s.root).length, s.h.onStart.mock.calls.length]).toEqual([0, 0]);
+    s.one('slow-fix').click();
+    expect(cards(s.root)[0]!.texts()).not.toContain('Play anyway');
+  });
+
+  it('hears what helps once it is back from a slow match, by itself only the first time', () => {
+    const s = slow({ why: 'match', fps: 14, ask: true });
+    expect(cards(s.root)).toHaveLength(0);
+    s.ui.shown();
+    expect(cards(s.root)[0]!.texts().join(' ')).toMatch(/That match ran slowly.*managed 14 pictures a second.*Plug in the charger/);
+    expect(s.h.onSlowTold).toHaveBeenCalledTimes(1);
+    cards(s.root)[0]!.button('Close').click();
+    s.update({ slow: { why: 'match', fps: 14, ask: false } });
+    s.ui.shown();
+    expect(cards(s.root)).toHaveLength(0);
+    s.root.all('start')[0]!.click();
+    expect(s.h.onStart, 'a weak computer is not asked before a match').toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open in the other language, and can still go on from there', () => {
+    const s = slow({ why: 'card', ask: true });
+    s.root.all('start')[0]!.click();
+    s.t.set('id');
+    s.update({ slow: { why: 'card', ask: false } });
+    expect(cards(s.root)).toHaveLength(1);
+    expect(cards(s.root)[0]!.texts()).toContain('Nyalakan \u201cGunakan akselerasi grafis jika tersedia\u201d');
+    s.root.button('Tetap main').click();
+    expect(s.h.onStart).toHaveBeenCalledTimes(1);
   });
 });

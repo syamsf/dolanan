@@ -913,9 +913,9 @@ export class BadmintonMatch implements GameMatch {
       } else {
         const o = this.owner;
         const lastChance = o ? o.contactTime + BHIT.window : 0; // of the shuttle as they see it
-        const { delay, stands } = this.reachOf(o?.slot ?? 0);
+        const { stands } = this.reachOf(o?.slot ?? 0);
         // The match may have stood still for them already.
-        const canStillHit = o && !this.isAi(o.slot) && !(stands && o.contactTime <= t) && t <= lastChance + delay
+        const canStillHit = o && !this.isAi(o.slot) && !(stands && o.contactTime <= t) && t <= lastChance + this.lagOf(o.slot)
           && (this.pendingHuman || !this.attempted.has(o.slot));
         if (canStillHit) this.landed = { at: t, until: Math.min(t, lastChance) + this.lagOf(o.slot), pos: e.pos };
         else this.ruleLanding(e.pos, ev, t);

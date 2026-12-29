@@ -65,14 +65,14 @@ function rally(game: GameRules, people: Record<number, Person>, hits: number, o:
   return { hits: out, events, stood, view: m.view };
 }
 
-const far = (delay: number, age: number, off = 0): Person => ({ reach: { ...farReach(delay * 1000, age * 1000), transit: 0.3 }, age, off: () => off });
+const far = (delay: number, age: number, off = 0, stands = true): Person => ({ reach: { ...farReach(delay * 1000, age * 1000, stands), transit: 0.3 }, age, off: () => off });
 
 describe('how far a player is', () => {
   it('is never more than half a second late, and allows 0.15 to 0.3 s for the way', () => {
-    expect(farReach(130, 20)).toEqual({ delay: 0.13, transit: 0.15, waits: true, stands: true });
-    expect(farReach(900, 900)).toEqual({ delay: 0.5, transit: 0.3, waits: true, stands: true });
-    expect(farReach(-5, null).delay).toBe(0);
-    expect(farReach(100, 120).transit).toBeCloseTo(0.2);
+    expect(farReach(130, 20, true)).toEqual({ delay: 0.13, transit: 0.15, waits: true, stands: true });
+    expect(farReach(900, 900, false)).toEqual({ delay: 0.5, transit: 0.3, waits: true, stands: false });
+    expect(farReach(-5, null, true).delay).toBe(0);
+    expect(farReach(100, 120, true).transit).toBeCloseTo(0.2);
   });
   it('gives a phone that comes by the internet a quarter of a second at once, and 0.3 at most', () => {
     expect(lineReach(0.02, null, 0, false)).toEqual({ delay: 0.02, transit: 0.25, waits: false, stands: false });
@@ -156,6 +156,18 @@ describe.each([badmintonRules, tennisRules])('a player at another screen ($id)',
     });
     expect(done).toBe(true);
     expect(events.some((e) => e.type === 'point' || (e.type === 'hit' && e.slot === 2))).toBe(true);
+  });
+
+  it.each([0.1, 0.3, 0.5])('is not waited for when that is turned off, and what they swing counts the same, %f s late', (delay) => {
+    for (const age of [0.12, 0.29]) {
+      for (const off of [-0.2, -0.05, 0, 0.05, 0.2]) {
+        const home = rally(game, { 0: athome(), 2: athome(off) }, 2).hits;
+        const there = rally(game, { 0: athome(), 2: far(delay, age, off, false) }, 2);
+        expect(there.hits.map((h) => [h.slot, h.quality]), `off ${off}, ${age} on its way`).toEqual(home.map((h) => [h.slot, h.quality]));
+        expect(there.events.some((e) => e.type === 'swingMissed')).toBe(false);
+        if (delay + off + age < 0.5) expect(Math.max(...there.stood), `off ${off}, ${age} on its way`).toBeLessThan(0.02); // later than that it may lie on the ground
+      }
+    }
   });
 
   it('changes nothing for people who are all at the laptop', () => {

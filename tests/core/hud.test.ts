@@ -1,0 +1,59 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Hud, type Chip } from '../../src/core/ui.ts';
+import { Box, page } from '../games/shell/page.ts';
+
+beforeEach(() => { page(); vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const chips: Chip[] = [
+  { name: 'Ann', team: 0, latency: 'green', connected: true, ping: 48 },
+  { name: 'Budi', team: 1, latency: 'yellow', connected: true, ping: 112, note: 'Slow Wi-Fi' },
+  { name: 'Keyboard', team: 1, latency: 'none', connected: true },
+];
+const read = (h: Hud): string[] => (h.root as unknown as Box).all('chips')[0]!.children.map((c) => c.texts().join(' '));
+
+describe('the names in the corner of a match', () => {
+  it('stand there with fps and ping', () => {
+    const h = new Hud();
+    h.setFps(59);
+    h.setChips(chips);
+    expect(read(h)).toEqual(['59 fps', 'Ann 48 ms', 'Budi 112 ms \u00b7 Slow Wi-Fi', 'Keyboard']);
+    h.setFps(8);
+    expect(read(h)[0]).toBe('8 fps');
+    expect((h.root as unknown as Box).all('dot-red')).toHaveLength(1);
+  });
+
+  it('stand there without them when they are turned off, and before there is a count', () => {
+    const h = new Hud();
+    h.setFps(null);
+    h.setChips(chips);
+    expect(read(h)).toEqual(['Ann', 'Budi \u00b7 Slow Wi-Fi', 'Keyboard']);
+    h.setFps(59);
+    h.setChips(chips);
+    expect(read(h)).toHaveLength(4);
+    h.setFps(null);
+    h.setChips(chips);
+    expect(read(h)).toHaveLength(3);
+  });
+
+  it('are left alone as long as nothing changes', () => {
+    const h = new Hud();
+    const row = (): Box => (h.root as unknown as Box).all('chips')[0]!;
+    h.setChips(chips);
+    const [one] = row().children;
+    h.setChips(chips.map((c) => ({ ...c, ping: 200 })));
+    expect(row().children[0], 'a ping that nobody sees').toBe(one);
+  });
+});
+
+it('says something at the bottom for four seconds', () => {
+  const h = new Hud();
+  const box = (h.root as unknown as Box).all('notice')[0]!;
+  expect(box.hidden).toBe(true);
+  h.notice('The picture is now simpler');
+  expect([box.hidden, box.texts()]).toEqual([false, ['The picture is now simpler']]);
+  vi.advanceTimersByTime(3900);
+  expect(box.hidden).toBe(false);
+  vi.advanceTimersByTime(200);
+  expect(box.hidden).toBe(true);
+});

@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Group, NeutralToneMapping, PMREMGenerator, Vector3, WebGLCubeRenderTarget, type PerspectiveCamera } from 'three';
+import { ACESFilmicToneMapping, DirectionalLight, Group, NeutralToneMapping, PMREMGenerator, Vector3, WebGLCubeRenderTarget, type PerspectiveCamera } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameScene, GameView, OwnScene } from '../../src/core/game.ts';
 import { GameRenderer } from '../../src/core/render/scene.ts';
@@ -7,13 +7,14 @@ import { createArcheryScene } from '../../src/games/archery/render/scene.ts';
 import { tennis } from '../../src/games/tennis/index.ts';
 
 /** A graphics card that only remembers what it was asked. */
-const card = vi.hoisted(() => ({ ratio: 0, drawn: [] as { environment: unknown; turned: number; tone: number; exposure: number; near: number; up: number[] }[] }));
+const card = vi.hoisted(() => ({ name: 'ANGLE (Intel, UHD Graphics)', ratio: 0, drawn: [] as { environment: unknown; turned: number; tone: number; exposure: number; near: number; up: number[] }[] }));
 vi.mock('three', async (load) => ({
   ...(await load<typeof import('three')>()),
   WebGLRenderer: class {
     shadowMap = {};
     toneMapping = 0;
     toneMappingExposure = 1;
+    getContext(): unknown { return { RENDERER: 1, getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }), getParameter: (n: number) => (n === 2 ? card.name : 'WebKit WebGL') }; }
     setPixelRatio(r: number): void { card.ratio = r; }
     getPixelRatio(): number { return card.ratio; }
     setSize(): void {}
@@ -96,6 +97,39 @@ describe('a slow computer', () => {
     vi.stubGlobal('window', { devicePixelRatio: 0.8 });
     r.resize();
     expect(card.ratio).toBe(0.8);
+  });
+
+  it('gets fewer pixels than an ordinary screen has, and at last no shadows; the next sport has them again', () => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    const scene = tennis.createScene();
+    const suns: DirectionalLight[] = [];
+    scene.root.traverse((o) => { if (o instanceof DirectionalLight && o.castShadow) suns.push(o); });
+    expect(suns.length).toBeGreaterThan(0);
+    const shadows = (): unknown[] => suns.map((l) => [l.castShadow, l.shadow.intensity, l.shadow.autoUpdate]);
+    const r = start(scene);
+    expect(r.simpler).toBe(false);
+    show(r, court, 40, () => 60 * card.ratio + (suns[0]!.shadow.autoUpdate ? 25 : 0));
+    expect(card.ratio).toBe(0.5);
+    expect(shadows(), 'the light casts them still, or all materials would be made anew').toEqual(suns.map(() => [true, 0, false]));
+    expect(r.simpler).toBe(true);
+    const next = createArcheryScene();
+    r.setGame(next);
+    expect([card.ratio, r.simpler]).toEqual([1, false]);
+    next.root.traverse((o) => { if (o instanceof DirectionalLight && o.castShadow) expect([o.shadow.intensity, o.shadow.autoUpdate]).toEqual([1, true]); });
+  });
+
+  it('gets the shadows back too when nothing helps, and says nothing of it', () => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    const r = start(tennis.createScene());
+    show(r, court, 60, () => 33.3);
+    expect([card.ratio, r.simpler]).toEqual([1, false]);
+  });
+
+  it('knows whether it has a graphics card', () => {
+    expect(new GameRenderer(canvas).withoutCard).toBe(false);
+    card.name = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)';
+    expect(new GameRenderer(canvas).withoutCard).toBe(true);
+    card.name = '';
   });
 });
 

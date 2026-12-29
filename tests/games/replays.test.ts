@@ -165,7 +165,7 @@ describe.each(COURTS)('a replay in %s', (id, court) => {
 
   it('goes by what someone at another screen sees', () => {
     const { m } = started(0.4);
-    m.setReach!(2, farReach(300, 40));
+    m.setReach!(2, farReach(300, 40, true));
     m.input(2, swing()); // they have seen a tenth of a second of it
     m.step(STEP);
     expect(again(m.view)).toBe(true);

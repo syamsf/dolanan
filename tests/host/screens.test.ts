@@ -54,9 +54,9 @@ describe('the other screens', () => {
   it('say how late their players see the match', () => {
     const { s } = setup();
     s.joined('tv', 0);
-    expect(s.reach('tv', 40)).toMatchObject({ delay: 0.1, waits: true });
+    expect(s.reach('tv', 40, false)).toMatchObject({ delay: 0.1, waits: true, stands: false });
     s.got('tv', got(null, 260), 0);
-    expect(s.reach('tv', 40).delay).toBe(0.26);
+    expect(s.reach('tv', 40, true).delay).toBe(0.26);
   });
 
   it('do not hold each other up', () => {

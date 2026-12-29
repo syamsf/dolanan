@@ -33,6 +33,9 @@ import { SwingSense } from '../core/steer.ts';
 import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
 import { ActRecorder } from '../core/actRecorder.ts';
+import { SLOW_FPS } from '../core/fps.ts';
+import type { Slow } from '../core/slowCard.ts';
+import { loadSwitch, saveSwitch, type Switch } from '../core/switches.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { MatchSession, type PhoneState } from '../core/session.ts';
 import { StrikeRecorder } from '../core/strikeRecorder.ts';
@@ -96,9 +99,8 @@ const comeBack = new ComeBack();
 const phoneLine = new Map<string, number>();
 /** On the public site: which phone of the room each one is. That is all its server hears about whose match it was. */
 const phoneNo = new Map<string, number>();
-/** For trying it out, on the public site: the numbers of this match, and whether it stands still for swings always or never, whoever is on the other side. */
+/** For trying it out, on the public site: the numbers of this match. */
 let onTheWay = new OnTheWay();
-const STILL = params.get('still');
 
 let screen: ScreenName = 'title';
 /** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
@@ -125,6 +127,12 @@ const code = new JoinCode(changed);
 let online: OnlineState = { state: 'off' };
 /** How late this screen shows the picture, ms (kept in this browser). */
 let screenDelay = loadScreenDelay(() => localStorage);
+const isOn = (name: Switch): boolean => loadSwitch(() => localStorage, name);
+let [standStill, showStats] = [isOn('standStill'), isOn('showStats')];
+/** The help for a slow computer has opened by itself. */
+const slowTold = { card: isOn('slowCard'), match: isOn('slowMatch') };
+/** How many pictures a second there were in the last match, if they were too few. */
+let slowFps: number | null = null;
 /** The measurement on screen 'measure'. */
 let measuring: { test: ScreenDelayTest; ui: ReturnType<typeof screenDelayView>; over: boolean } | null = null;
 let lobbyUi: ReturnType<typeof selectorView> | null = null;
@@ -209,7 +217,11 @@ function showLobby(): void {
   measuring = null;
   screen = 'lobby';
   for (const p of lobby.players()) if (!p.connected) forget(p.clientId);
-  if (live) matchOver();
+  if (live) {
+    matchOver();
+    const fps = display.matchFps;
+    if (fps !== null) slowFps = fps < SLOW_FPS ? fps : null;
+  }
   live = false;
   readying = null;
   picker.letGo();
@@ -222,6 +234,14 @@ function showLobby(): void {
     onLength: (g) => { lobby.length = g; changed(); },
     onSpecial: (on) => { lobby.special = on; changed(); },
     onScreenDelay: setScreenDelay,
+    onStandStill: (on) => { standStill = on; turned('standStill', on); },
+    onShowStats: (on) => { showStats = on; turned('showStats', on); },
+    onSlowTold: () => {
+      const why = slowNow()?.why;
+      if (!why) return;
+      slowTold[why] = true;
+      turned(why === 'card' ? 'slowCard' : 'slowMatch', true);
+    },
     onMeasure: startMeasuring,
     onStart: startMatch,
     onOnline: (on) => net.send({ type: 'online', on }),
@@ -236,6 +256,17 @@ function setScreenDelay(ms: number): void {
   screenDelay = screenDelayMs(ms);
   saveScreenDelay(() => localStorage, screenDelay);
   changed();
+}
+
+function turned(name: Switch, on: boolean): void {
+  saveSwitch(() => localStorage, name, on);
+  changed();
+}
+
+/** Why matches are slow at this screen, if they are. */
+function slowNow(): Slow | null {
+  if (display.withoutCard) return { why: 'card', ask: !slowTold.card };
+  return slowFps === null ? null : { why: 'match', fps: slowFps, ask: !slowTold.match };
 }
 
 /** Measure how late this screen is. As in a calibration, the court behind stands still. */
@@ -372,7 +403,7 @@ function lobbyModel(): SelectorModel {
     calibrate: !game.calibration ? null : calibrates.ok ? { ok: true, who: calibrates.who.name, keys: isKeyboard(calibrates.who.clientId) } : { ok: false, reason: calibrates.reason },
     settingUp: lobby.players().some((p) => p.connected && !p.ready && p.screen === undefined),
     pair: game.soloPair === true,
-    screenDelay,
+    screenDelay, standStill, showStats, slow: slowNow(),
     screenUrl: code.url && screenUrl(code.url), screens: screens.count,
     online,
     ...(site ? { kept: true } : {}),
@@ -1085,11 +1116,17 @@ function waiting(): Say | null {
   return wait && say('waitFor', { name: wait.name, n: wait.secondsLeft });
 }
 
+/** Whole ms: nobody reads more. */
+function pingOf(clientId: string): { ping?: number } {
+  const rtt = isKeyboard(clientId) ? null : clocks.rtt(clientId);
+  return rtt === null ? {} : { ping: Math.round(rtt) };
+}
+
 /** Everyone who plays, with how good their phone's connection is. */
 function chips(): Chip[] {
   return lobby.players()
     .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
-    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, latency: latencyColor(isKeyboard(p.clientId) ? null : clocks.rtt(p.clientId)), connected: p.connected, ...(live && game.sword && blades.slow(p.clientId, performance.now()) ? { note: 'Slow Wi-Fi: move closer to the router' } : {}) }));
+    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, ...(game.colors?.[p.slot] ? { color: game.colors[p.slot]! } : {}), ...pingOf(p.clientId), latency: latencyColor(isKeyboard(p.clientId) ? null : clocks.rtt(p.clientId)), connected: p.connected, ...(live && game.sword && blades.slow(p.clientId, performance.now()) ? { note: 'Slow Wi-Fi: move closer to the router' } : {}) }));
 }
 
 /** A person plays `slot` in front of this screen. */
@@ -1101,15 +1138,14 @@ function reachHere(p: LobbyPlayer): Reach {
   const slow = game.sword ? 0 : clocks.slow(p.clientId);
   if (!site || untimed() || isKeyboard(p.clientId)) return near(delay, slow);
   const people = [0, 1, 2, 3].filter((s) => session.inMatch(s) && session.isHuman(s)); // now: the computer may have taken over from someone
-  const stands = STILL === 'on' || (STILL !== 'off' && personAcross(p.slot, people));
-  return lineReach(delay, clocks.rtt(p.clientId), slow, stands);
+  return lineReach(delay, clocks.rtt(p.clientId), slow, standStill && personAcross(p.slot, people));
 }
 
 /** Players at another screen see the match later than those here, and are judged by what they saw. */
 function setReaches(note: boolean): void {
   for (const p of lobby.players()) {
     if (p.slot < 0) continue;
-    const reach = p.screen === undefined ? reachHere(p) : screens.reach(p.screen, clocks.rtt(p.clientId));
+    const reach = p.screen === undefined ? reachHere(p) : screens.reach(p.screen, clocks.rtt(p.clientId), standStill);
     session.setReach(p.slot, reach);
     if (note && reach.waits) record?.recorder.seenLate(p.slot, reach.delay * 1000);
   }
@@ -1156,7 +1192,7 @@ function frame(t: number): void {
     screens.frame(t, () => session.view, events); // before what follows from them: a match's end comes last
     onEvents(events);
     const why = screen === 'match' && leaving.asking(t) ? say('leaveAsk') : waiting();
-    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, chips: chips(), waiting: why && words.say(why) });
+    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, chips: chips(), stats: showStats && !DEMO, waiting: why && words.say(why) });
     pushStates();
     if (t - toldAt >= TELL_MS) {
       toldAt = t;
