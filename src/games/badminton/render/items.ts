@@ -1,9 +1,13 @@
-import { AdditiveBlending, BoxGeometry, Group, Mesh, MeshBasicMaterial, Sprite, SpriteMaterial, type CanvasTexture } from 'three';
+import { AdditiveBlending, BoxGeometry, CircleGeometry, Group, Mesh, MeshBasicMaterial, Sprite, SpriteMaterial, type CanvasTexture } from 'three';
 import { reducedMotion } from '../../../core/motion.ts';
 import { canvasTexture, drawIcon, EXACT } from '../../../core/render/kit.ts';
 import { Sparks } from '../../../core/render/sparks.ts';
+import type { ItemKind } from '../../../core/game.ts';
 import type { Vec3 } from '../../../core/vec.ts';
-import type { Box } from '../items.ts';
+import type { BPlayer } from '../players.ts';
+import type { BadmintonSceneView } from '../match.ts';
+import type { Shuttle } from '../shuttle.ts';
+import { ShuttleMesh } from './shuttle.ts';
 
 /** The box as it is drawn, m: smaller than what counts as through it. While it is shut it is this large a part of that, and this much is seen of it. */
 const SIDE = 0.7;
@@ -14,6 +18,13 @@ const SWAY = { up: 0.05, turn: 0.45 } as const;
 /** The ring where one was taken: how large it grows, m, and for how long, s. */
 const RING = { size: 2.6, sec: 0.45 } as const;
 const FIRE = { size: 0.62, colors: ['#ffd23f', '#ff7a1a', '#e8321a'], perSec: 70 } as const;
+const WIND = { colors: ['#9ff3ee', '#ffffff', '#3cc9c2'], perSec: 55 } as const;
+/** So much of the floor, m. */
+const GLUE = { size: 0.85, color: '#7cc52e' } as const;
+const PUFF: Record<ItemKind, string> = { fire: '#ff7a1a', wind: '#9ff3ee', twin: '#b98cf0', glue: '#7cc52e' };
+/** How many false shuttles there can be. */
+const DECOYS = 2;
+
 
 const face = (): CanvasTexture | null => canvasTexture(256, 256, (g) => {
   g.fillStyle = '#e0a800';
@@ -39,7 +50,10 @@ export class ItemsLook {
   private readonly skin = new MeshBasicMaterial({ map: face(), transparent: true, ...EXACT });
   private readonly halo = sprite(glow([[0, 'rgba(255,214,60,.75)'], [0.55, 'rgba(255,200,40,.25)'], [1, 'rgba(255,200,40,0)']]));
   private readonly ring = sprite(glow([[0, 'rgba(255,210,31,0)'], [0.78, 'rgba(255,210,31,0)'], [0.86, 'rgba(255,210,31,1)'], [0.93, 'rgba(255,210,31,1)'], [1, 'rgba(255,210,31,0)']]));
-  private readonly flame = sprite(glow([[0, '#fff3b0'], [0.3, '#ffab2e'], [0.65, 'rgba(240,70,20,.55)'], [1, 'rgba(220,40,10,0)']]), { blending: AdditiveBlending });
+  private readonly flames = ((map) => Array.from({ length: 1 + DECOYS }, () => sprite(map, { blending: AdditiveBlending })))(
+    glow([[0, '#fff3b0'], [0.3, '#ffab2e'], [0.65, 'rgba(240,70,20,.55)'], [1, 'rgba(220,40,10,0)']]));
+  private readonly decoys = Array.from({ length: DECOYS }, () => new ShuttleMesh());
+  private readonly glue = [0, 1].map(() => new Mesh(new CircleGeometry(GLUE.size, 9), new MeshBasicMaterial({ color: GLUE.color, transparent: true, opacity: 0.75, depthWrite: false })));
   private readonly bits = new Sparks(0.13);
   private size = 0;
   private ringAge: number = RING.sec;
@@ -52,15 +66,21 @@ export class ItemsLook {
     this.halo.scale.setScalar(1.9);
     this.box.add(this.halo, cube);
     this.box.name = 'item';
-    this.flame.name = 'flame';
+    this.flames[0]!.name = 'flame';
+    this.decoys.forEach((d, i) => { d.group.name = `decoy-${i}`; });
+    for (const g of this.glue) {
+      g.name = 'glue';
+      g.rotation.x = -Math.PI / 2;
+      g.visible = false;
+    }
     this.ring.name = 'taken';
-    this.box.visible = this.ring.visible = this.flame.visible = this.group.visible = false;
+    for (const o of [this.box, this.ring, this.group, ...this.flames]) o.visible = false;
     this.group.name = 'items';
-    this.group.add(this.box, this.ring, this.flame, this.bits.points);
+    this.group.add(this.box, this.ring, ...this.flames, ...this.glue, ...this.decoys.map((d) => d.group), this.bits.points);
   }
 
-  /** `burning`: where the shuttle on fire is, while there is one. */
-  update(box: Box | null, burning: Vec3 | null, dt: number): void {
+  /** `shuttle`: the real one as it is drawn, while it flies. */
+  update({ box = null, decoys = [], glued, players }: Pick<BadmintonSceneView, 'box' | 'decoys' | 'glued'> & { players: readonly BPlayer[] }, shuttle: Shuttle | null, dt: number): void {
     this.time += dt;
     const still = reducedMotion();
     const want = box ? (box.shut ? SHUT.size : 1) : 0;
@@ -80,13 +100,36 @@ export class ItemsLook {
       this.ring.scale.setScalar(0.6 + (RING.size - 0.6) * (1 - (1 - k) ** 2));
       this.ring.material.opacity = 1 - k;
     }
-    this.flame.visible = burning !== null;
-    if (burning) {
-      this.flame.position.set(burning.x, burning.y, burning.z);
-      this.flame.scale.setScalar(FIRE.size * (still ? 1 : 1 + 0.14 * Math.sin(this.time * 41)));
-      for (this.due += dt * FIRE.perSec; this.due >= 1; this.due--) this.bits.burst(burning, 1, 0.7, FIRE.colors[Math.floor(this.time * 97) % 3]!, 1.1);
+    // Whatever is seen of the real one is seen of the false ones too.
+    const all = shuttle ? [shuttle, ...decoys.slice(0, DECOYS)] : [];
+    this.decoys.forEach((d, n) => {
+      const at = all[n + 1] ?? null;
+      d.group.visible = at !== null;
+      d.update(at, false, dt);
+    });
+    const [burns, swerves] = [shuttle?.pace !== undefined, shuttle?.swerve !== undefined];
+    this.flames.forEach((f, n) => {
+      const at = burns ? all[n]?.pos : undefined;
+      f.visible = at !== undefined;
+      if (at) f.position.set(at.x, at.y, at.z);
+      f.scale.setScalar(FIRE.size * (still ? 1 : 1 + 0.14 * Math.sin(this.time * 41 + n)));
+    });
+    if (burns || swerves) {
+      const { colors, perSec } = burns ? FIRE : WIND;
+      for (this.due += dt * perSec; this.due >= 1; this.due--) for (const { pos } of all) this.bits.burst(pos, 1, 0.7, colors[Math.floor(this.time * 97) % 3]!, burns ? 1.1 : 0);
     }
+    const stuck = players.filter((p) => p.team === glued);
+    this.glue.forEach((g, n) => {
+      const p = stuck[n];
+      g.visible = p !== undefined;
+      if (p) g.position.set(p.pos.x, 0.016, p.pos.z);
+    });
     this.bits.update(dt);
+  }
+
+  /** A hit with items: a puff of its colour. */
+  used(at: Vec3, items: readonly ItemKind[]): void {
+    for (const i of new Set(items)) this.bits.burst(at, 14, 3.5, PUFF[i], 0.5);
   }
 
   taken(at: Vec3): void {

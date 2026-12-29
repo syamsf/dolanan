@@ -1,5 +1,5 @@
 import type { Desk } from './audio.ts';
-import type { BallKind, Blade, HitKind, SwordKind, TableKind, TableState } from '../shared/protocol.ts';
+import type { BallKind, Blade, HitKind, ItemBuzz, SwordKind, TableKind, TableState } from '../shared/protocol.ts';
 import type { Lane } from './aim.ts';
 import type { View } from './follow.ts';
 import type { Object3D } from 'three';
@@ -66,6 +66,8 @@ export type CourtInput =
     point?: number; head?: number; way?: number;
   }
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
+/** In a match with items: the next hit uses what their side holds; once more, and it does not. */
+export interface ItemInput { kind: 'use'; ageSec?: number; arrivedMs?: number }
 
 /** What a sport of aiming first and then throwing is played with. */
 export type LaneInput =
@@ -117,7 +119,7 @@ export type TableInput =
   | { kind: 'key'; key: 'left' | 'right' | 'act' | 'back' | 'tab'; down: boolean };
 
 /** A sport ignores what it has no use for. */
-export type PlayerInput = CourtInput | LaneInput | BowInput | SwordInput | TableInput;
+export type PlayerInput = CourtInput | ItemInput | LaneInput | BowInput | SwordInput | TableInput;
 
 /** `stumble`: how much of a stumble is left, 1 just after an off-balance hit down to 0. */
 /** `goal`: where the player is running to. */
@@ -129,14 +131,17 @@ export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging
  * `planned`: when and where the racket will really meet the ball, once that is settled: for the computer from
  * the start, unless it has to wait for the ball to be playable; for a person once their swing is made. With `miss`
  * that is where the computer swings in vain; `seen`: it has been hit there, and this is a replay. `fooled`: the computer still stands there, taken in by the last shot.
+ * `hidden`: whoever plays it is not to be told when and where yet.
  */
-export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSec: number; swung: boolean; planned?: { inSec: number; pos: Vec3; miss?: true; seen?: true } | null; fooled?: true }
+export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSec: number; swung: boolean; planned?: { inSec: number; pos: Vec3; miss?: true; seen?: true } | null; fooled?: true; hidden?: true }
 
 /** Something won in a match with items (badminton's Game.special). Its name is a word: WORDS. */
-export type ItemKind = 'fire';
+export type ItemKind = 'fire' | 'wind' | 'twin' | 'glue';
+/** What a side holds, the older one first, at most two. `set`: the next hit uses it. */
+export interface SideItems { held: readonly ItemKind[]; set?: true }
 
 /** The scoreboard, team A first. `games` is null in a sport without them. `items`: what each team holds, in a match with items. */
-export interface HudScore { games: [number, number] | null; points: [string, string]; serving: 0 | 1; items?: [ItemKind | null, ItemKind | null] }
+export interface HudScore { games: [number, number] | null; points: [string, string]; serving: 0 | 1; items?: [SideItems, SideItems] }
 
 export interface GameView {
   phase: string;
@@ -238,7 +243,7 @@ export interface RunFacts { slot: number; nights: number | null; points: number;
 
 export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
-  | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind; /** what was used for it */ item?: ItemKind }
+  | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind; /** what was used for it: one, or a mix of two */ items?: readonly ItemKind[] }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   /** `team`: whose good news it is, if anyone's. `other`: what the other team reads at a screen of its own. */
   | { type: 'toast'; text: string; team?: 0 | 1; other?: string; /** smaller, below it */ note?: string; /** a great moment */ big?: boolean }
@@ -255,7 +260,7 @@ export type GameEvent =
   | { type: 'run'; run: RunFacts }
   | { type: 'round' }
   /** What a player feels in their phone, apart from hits. */
-  | { type: 'buzz'; slot: number; kind: BallKind | SwordKind | TableKind; quality?: 'perfect' | 'good' | 'weak' }
+  | { type: 'buzz'; slot: number; kind: BallKind | SwordKind | TableKind | ItemBuzz; quality?: 'perfect' | 'good' | 'weak' }
   | { type: 'fx'; name: string; pos?: Vec3; data?: unknown };
 
 export interface GameMatch {
@@ -266,6 +271,8 @@ export interface GameMatch {
   setController(slot: number, c: 'human' | 'ai'): void;
   /** What lies between the player in `slot` and the match; until it is said, `screenDelay` and nothing else. */
   setReach?(slot: number, r: Reach): void;
+  /** In a match with items: who has no button to use them with, so that theirs go off by themselves. */
+  setButtonless?(slots: readonly number[]): void;
   /** The match is over or dropped: let go of what it holds outside JavaScript's own memory. */
   dispose?(): void;
 }

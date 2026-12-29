@@ -39,6 +39,8 @@ export interface SimMatch {
   log?: MatchLog;
   /** The sport's other way to play it. */
   special?: boolean;
+  /** ... whose items this player uses at once, or saves for a mix; 'none' leaves them; an item for every hit of both sides, to see what it is worth. */
+  uses?: 'once' | 'mix' | 'none';
 }
 export interface SimResult { view: GameView; hits: number; points: [number, number]; kinds: Record<string, number> }
 
@@ -67,8 +69,12 @@ export function simulateMatch(s: SimMatch): SimResult | null {
   let slot = 0;
   let tossAt: number | null = null;
   let warned = false;
+  /** With no ring to go by people are less sure of the moment: a guess, until real matches tell. */
+  const blind = (c: GameView['contact']): number => (c?.hidden ? who.error * 0.6 : 0);
   for (let t = 0; out.view.winner === null && t < LONGEST; t += STEP) {
     const { serveWaitSlot, contact } = out.view;
+    const mineHeld = out.view.hudScore.items?.[0];
+    if (mineHeld && !mineHeld.set && s.uses !== 'none' && mineHeld.held.length >= (s.uses === 'mix' ? 2 : 1)) m.input(0, { kind: 'use' });
     if (mine(serveWaitSlot)) {
       slot = serveWaitSlot;
       if (s.game.serve === 'swing') plan ??= swing(t + 0.6);
@@ -102,7 +108,7 @@ export function simulateMatch(s: SimMatch): SimResult | null {
       slot = next!.slot;
       if (who.skips > 0 && random() < who.skips) continue;
       const { mean, warned: quick, spread } = who.reaction;
-      plan = swing(t + STEP + seen + Math.max(around(next!.inSec + who.late, who.error), around(warned ? quick : mean, spread)));
+      plan = swing(t + STEP + seen + Math.max(around(next!.inSec + who.late, who.error + blind(next)), around(warned ? quick : mean, spread)));
     }
     warned = out.view.threat !== null;
   }

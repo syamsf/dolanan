@@ -4,6 +4,7 @@ import { Sfx } from '../core/audio.ts';
 import { calloutFor, Callouts } from '../core/callouts.ts';
 import { Fps, WholeFps } from '../core/fps.ts';
 import { FULL_VIEW, sideOf, type View } from '../core/follow.ts';
+import { usedSay } from '../core/items.ts';
 import { labelLook, labelPlace, labelSide, labelText, labelX } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
 import { tongue } from '../core/lang.ts';
@@ -161,7 +162,7 @@ export class Display {
     for (const e of events) {
       this.renderer.onEvent(e);
       this.hear(e);
-      if (e.type === 'hit' && e.item) this.addLabel(tongue().say({ key: 'usedItem', parts: { item: e.item } }), e.item, e.slot, view);
+      if (e.type === 'hit' && e.items) this.addLabel(tongue().say(usedSay(e.items)), `used ${e.items.at(-1)}`, e.slot, view);
       else if (e.type === 'hit') this.addLabel(labelText(e.label), labelLook(e), e.slot, view);
       else if (e.type === 'fx' && e.name === 'box') {
         const { slot, item } = e.data as { slot: number; item: ItemKind };

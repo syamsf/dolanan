@@ -18,11 +18,11 @@ Everything here is only there with Items on. Every text in English and Indonesia
 |---|---|---|---|
 | Fire | up to 1.6 times as fast, down in no less than 0.5 s | less time | less time, timing twice as far off |
 | Wind | swerves to both sides, and still lands where it was sent | cannot see where it will be; no mark on the floor | timing 1.6 times as far off |
-| Twin | a second one flies beside it and comes 0.2 s sooner, until the net | no ring and no mark until the real one is over the net | is taken in as often as by a drop (`fooled`), and sets off late |
-| Glue | as ever | counts as 1.4 m more of a run: off balance unless the timing is perfect; green at the feet | the same, and runs at 0.6 of its speed |
+| Twin | a second one flies beside it and comes 0.2 s sooner, until 1 m past the net (until the net it was hardly seen) | no ring and no mark until then | is taken in as often as by a drop (`fooled`), and sets off late |
+| Glue | as ever | counts as 1.6 m more of a run: off balance unless the timing is perfect; green at the feet | the same, and runs at 0.8 of its speed |
 
-**Mixes.** Fire and Fire: **Meteor**, up to 2 times as fast, down in no less than 0.42 s, and a smash if it is met high enough. Twin and Wind: **Storm**, three that
-swerve, one real. Glue and Fire: **Trap**, both. Twin and Twin: **Mirage**, the false one stays until 1.5 m past the net. Any other pair does both; two of
+**Mixes.** Fire and Fire: **Meteor**, up to 1.9 times as fast, down in no less than 0.46 s, and a smash if it is met high enough. Twin and Wind: **Storm**, three that
+swerve, one real. Glue and Fire: **Trap**, both. Twin and Twin: **Mirage**, two false ones, until 2.5 m past the net. Any other pair does both; two of
 the same (Wind, Glue) do it 1.5 times as much.
 
 ## What the box gives

@@ -71,7 +71,16 @@ describe('badminton scene', () => {
     own.update({ shuttle: { ...s, pace: 1.4 }, players: [], phase: 'rally', box: null }, 0.016);
     expect([seen('item'), seen('flame')]).toEqual([false, true]);
     expect(own.sound({ type: 'fx', name: 'box' })).toHaveProperty('own');
-    expect(own.sound({ type: 'fx', name: 'burns' })).toHaveProperty('own');
+    own.update({ shuttle: { ...s, swerve: { size: 1, at: 0, sec: 2 } }, players: [{ slot: 2, team: 1, pos: { x: 0, y: 0, z: -4 }, target: { x: 0, y: 0, z: -4 }, swinging: 0, owner: true }], phase: 'rally', box: null, decoys: [s, s], glued: 1 }, 0.016);
+    expect([seen('decoy-0'), seen('decoy-1'), seen('glue'), seen('flame')]).toEqual([true, true, true, false]);
+    expect(own.ball, 'a trail would tell which is real').toBeNull();
+    own.update({ shuttle: s, players: [], phase: 'rally', box: null }, 0.016);
+    expect([seen('decoy-0'), seen('glue')]).toEqual([false, false]);
+    for (const k of ['fire', 'wind', 'twin', 'glue']) {
+      const e = { type: 'fx', name: 'used', pos: s.pos, data: { items: [k] } } as const;
+      own.onEvent(e);
+      expect(own.sound(e)).toHaveProperty('own');
+    }
     own.cut();
   });
 

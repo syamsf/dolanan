@@ -29,7 +29,7 @@ export function aidsFor(view: GameView, isHuman: (slot: number) => boolean, side
   const helps = (team: Side): boolean => (side === 'both' || side === team) && view.players.some((p) => p.team === team && isHuman(p.slot));
 
   const c = view.contact;
-  if (c && !c.swung && helps(sideOf(c.slot)) && isHuman(c.slot) && c.inSec <= RING.lead && c.inSec >= -RING.linger) {
+  if (c && !c.swung && !c.hidden && helps(sideOf(c.slot)) && isHuman(c.slot) && c.inSec <= RING.lead && c.inSec >= -RING.linger) {
     const off = Math.abs(c.inSec);
     aids.ring = {
       pos: c.pos,

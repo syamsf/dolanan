@@ -38,7 +38,7 @@ let played = 0;
 let hits = 0;
 const points = [0, 0];
 for (let seed = 1; seed <= Number(matches); seed++) {
-  const r = simulateMatch({ game: rules, length, difficulty: level as Difficulty, pair, player, drops: Number(drops), seed, special });
+  const r = simulateMatch({ game: rules, length, difficulty: level as Difficulty, pair, player, drops: Number(drops), seed, special, ...(special ? { uses: 'mix' as const } : {}) });
   if (!r) continue;
   played++;
   if (r.view.winner === 0) won++;

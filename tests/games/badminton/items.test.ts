@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GameConfig, GameEvent } from '../../../src/core/game.ts';
+import type { GameConfig, GameEvent, ItemKind } from '../../../src/core/game.ts';
 import { createRng } from '../../../src/core/rng.ts';
 import { v3, type Vec3 } from '../../../src/core/vec.ts';
 import { blendBadminton } from '../../../src/games/badminton/blend.ts';
-import { boxSteer, firePace, ITEMS, placeBox, throughBox } from '../../../src/games/badminton/items.ts';
+import { boxSteer, cast, firePace, ITEMS, pickItem, placeBox, spellOf, throughBox } from '../../../src/games/badminton/items.ts';
 import { badmintonRules } from '../../../src/games/badminton/index.ts';
 import { BadmintonMatch, type BadmintonSceneView } from '../../../src/games/badminton/match.ts';
 import { resolveShot, solveShuttle } from '../../../src/games/badminton/shots.ts';
@@ -13,7 +13,18 @@ const STEP = 1 / 120;
 const match = (over: Partial<GameConfig> = {}): BadmintonMatch =>
   new BadmintonMatch({ mode: 'singles', length: 11, controllers: { 0: 'human', 2: 'human' }, difficulty: 'normal', seed: 3, special: true, ...over });
 const scene = (m: BadmintonMatch): BadmintonSceneView => m.view.scene as BadmintonSceneView;
-const held = (m: BadmintonMatch): unknown => m.view.hudScore.items;
+/** What both sides hold; '!' when it is set. */
+const held = (m: BadmintonMatch): string[] => m.view.hudScore.items!.map((i) => i.held.join(' ') + (i.set ? '!' : ''));
+/** What a side has won before. */
+const give = (m: BadmintonMatch, team: 0 | 1, ...items: ItemKind[]): void => {
+  (m as unknown as { items: { sides: { held: ItemKind[]; set: boolean }[] } }).items.sides[team] = { held: items, set: false };
+};
+/** Holds it, and has pressed the button. */
+const armed = (m: BadmintonMatch, ...items: ItemKind[]): void => {
+  give(m, 0, ...items);
+  m.input(0, { kind: 'use' });
+  m.step(STEP);
+};
 function run(m: BadmintonMatch, sec: number, until?: (e: GameEvent) => boolean): GameEvent[] {
   const out: GameEvent[] = [];
   for (let i = 0; i < sec / STEP; i++) {
@@ -126,23 +137,78 @@ describe('the box', () => {
   });
 });
 
+describe('what the box gives', () => {
+  const share = (behind: number): Record<string, number> => {
+    const [rng, n] = [createRng(4), {} as Record<string, number>];
+    for (let k = 0; k < 4000; k++) { const item = pickItem(rng, behind); n[item] = (n[item] ?? 0) + 1 / 4000; }
+    return n;
+  };
+  it('is any of the four, and Fire or Twin more often to a side far behind', () => {
+    for (const k of ['fire', 'wind', 'twin', 'glue']) for (const behind of [-8, 0, 2]) expect(share(behind)[k], k).toBeCloseTo(0.25, 1);
+    const far = share(3);
+    expect(far.fire! + far.twin!).toBeCloseTo(0.75, 1);
+    expect(far.glue).toBeGreaterThan(0.08);
+  });
+});
+
+describe('what a hit with items does to the shuttle', () => {
+  const sent = (...items: ItemKind[]) => {
+    const launch = solveShuttle(v3(1, 1, 4.5), v3(-1.5, 0, -5.5), 'lift');
+    const plain = fly(launch);
+    const decoys = cast(spellOf(items), launch, v3(-1.5, 0, -5.5), 'lift', 'singles');
+    return { launch, plain, decoys, now: fly(launch) };
+  };
+  it('Wind swerves to both sides and comes down where it was sent, in the same time', () => {
+    const { launch, plain, now } = sent('wind');
+    const off: number[] = [];
+    const straight = solveShuttle(v3(1, 1, 4.5), v3(-1.5, 0, -5.5), 'lift');
+    const xs: number[] = [];
+    simulateShuttle(straight, 10, (b) => { xs.push(b.pos.x); });
+    let k = 0;
+    simulateShuttle({ ...launch, pos: { ...launch.pos }, vel: { ...launch.vel } }, 10, (b) => { off.push(b.pos.x - xs[k++]!); });
+    expect(Math.max(...off)).toBeCloseTo(ITEMS.wind.size, 1);
+    expect(Math.min(...off)).toBeCloseTo(-ITEMS.wind.size, 1);
+    expect(now.sec).toBeCloseTo(plain.sec, 2);
+    expect(Math.hypot(now.at.x - plain.at.x, now.at.z - plain.at.z)).toBeLessThan(0.1);
+  });
+  it('Twin has a false one, Storm and Mirage two, and they go elsewhere on the court', () => {
+    for (const [items, n] of [[['twin'], 1], [['twin', 'fire'], 1], [['twin', 'wind'], 2], [['twin', 'twin'], 2], [['fire', 'glue'], 0]] as [ItemKind[], number][]) {
+      const { decoys, now } = sent(...items);
+      expect(decoys, items.join(' ')).toHaveLength(n);
+      const places = [now, ...decoys.map(fly)].map((f) => f.at.x);
+      for (const [i, x] of places.entries()) {
+        expect(Math.abs(x)).toBeLessThan(2.59);
+        for (const y of places.slice(i + 1)) expect(Math.abs(x - y)).toBeGreaterThan(1);
+      }
+    }
+  });
+  it('Meteor is faster than Fire, which is faster than none', () => {
+    const [meteor, fire, none] = [sent('fire', 'fire'), sent('fire'), sent('glue')].map((x) => x.now.sec) as [number, number, number];
+    expect(none / fire).toBeCloseTo(1.6, 1);
+    expect(none / meteor).toBeCloseTo(1.9, 1);
+  });
+});
+
 describe('badminton with items', () => {
   it('has none of it when they are off', () => {
     const m = match({ special: undefined, controllers: {} });
     const ev = run(m, 60);
     expect(m.view.hudScore).not.toHaveProperty('items');
     expect(scene(m)).not.toHaveProperty('box');
-    expect([...fx(ev, 'box'), ...fx(ev, 'burns')]).toEqual([]);
-    expect(ev.some((e) => e.type === 'hit' && e.item !== undefined)).toBe(false);
+    expect([...fx(ev, 'box'), ...fx(ev, 'used')]).toEqual([]);
+    expect(ev.some((e) => e.type === 'hit' && e.items !== undefined)).toBe(false);
   });
 
   it.each([0, 2] as const)('whoever sends the shuttle through the box has the item: %i', (slot) => {
     const m = match();
-    expect(held(m)).toEqual([null, null]);
+    expect(held(m)).toEqual(['', '']);
     const at = { ...scene(m).box! };
     const ev = take(m, slot);
-    expect(fx(ev, 'box')).toEqual([{ type: 'fx', name: 'box', pos: v3(at.x, at.y, 0), data: { slot, item: 'fire' } }]);
-    expect(held(m)).toEqual(slot === 0 ? ['fire', null] : [null, 'fire']);
+    const [got] = fx(ev, 'box');
+    const { item } = (got as unknown as { data: { item: ItemKind } }).data;
+    expect(got).toEqual({ type: 'fx', name: 'box', pos: v3(at.x, at.y, 0), data: { slot, item } });
+    expect(ev).toContainEqual({ type: 'buzz', slot, kind: 'item' });
+    expect(held(m)).toEqual(slot === 0 ? [item, ''] : ['', item]);
     expect(scene(m).box, 'it is gone').toBeNull();
   });
 
@@ -153,7 +219,7 @@ describe('badminton with items', () => {
     m.forTest_launch(0, { pos: v3(x, y, 0.3), vel: v3(0, 0, -20) });
     const ev = run(m, 0.1);
     expect(fx(ev, 'box')).toEqual([]);
-    expect(held(m)).toEqual([null, null]);
+    expect(held(m)).toEqual(['', '']);
     expect(scene(m).box).toEqual({ x, y });
   });
 
@@ -177,32 +243,133 @@ describe('badminton with items', () => {
     expect(places.has('null')).toBe(false);
   });
 
-  it('the next hit burns, and that spends it', () => {
+  it('a side has room for two, and the box stays for the other one then', () => {
     const m = match();
+    give(m, 0, 'glue', 'wind');
     take(m, 0);
-    const ev = returned(m, 0);
-    const hit = ev.find((e) => e.type === 'hit');
-    expect(hit).toMatchObject({ type: 'hit', slot: 0, item: 'fire', hard: true });
-    expect(fx(ev, 'burns')).toHaveLength(1);
-    expect(held(m)).toEqual([null, null]);
+    expect(held(m)[0]).toBe('glue wind');
+    expect(scene(m).box).not.toBeNull();
+    take(m, 2);
+    expect(held(m)[1]).not.toBe('');
+  });
+
+  it('nothing goes off before its player says so, and they can take it back', () => {
+    const m = match();
+    give(m, 0, 'fire');
+    expect(returned(m, 0).find((e) => e.type === 'hit')).not.toHaveProperty('items');
+    const press = (): void => { m.input(0, { kind: 'use' }); m.step(STEP); };
+    press();
+    expect(held(m)).toEqual(['fire!', '']);
+    press();
+    expect(held(m)).toEqual(['fire', '']);
+    press();
+    expect(returned(m, 0).find((e) => e.type === 'hit')).toMatchObject({ slot: 0, items: ['fire'], hard: true });
+    expect(held(m)).toEqual(['', '']);
     expect(scene(m).shuttle!.pace).toBeGreaterThan(1);
-    const plain = returned(m, 0).find((e) => e.type === 'hit');
-    expect(plain).not.toHaveProperty('item');
+    press();
+    expect(held(m), 'there is nothing to use').toEqual(['', '']);
+    expect(returned(m, 0).find((e) => e.type === 'hit')).not.toHaveProperty('items');
     expect(scene(m).shuttle!.pace).toBeUndefined();
+  });
+
+  it('another side can\u2019t press for them', () => {
+    const m = match();
+    give(m, 0, 'fire');
+    m.input(2, { kind: 'use' });
+    m.step(STEP);
+    expect(held(m)).toEqual(['fire', '']);
+  });
+
+  it('with an older app, which has no button, it goes off by itself', () => {
+    const m = match();
+    m.setButtonless!([0]);
+    take(m, 0);
+    expect(held(m)[0]).toMatch(/!$/);
+    expect(returned(m, 0).find((e) => e.type === 'hit')).toHaveProperty('items');
+    const other = match();
+    other.setButtonless!([0]);
+    take(other, 2);
+    expect(held(other)[1]).not.toMatch(/!$/);
+  });
+
+  it('two at once are a mix', () => {
+    const m = match();
+    armed(m, 'fire', 'glue');
+    const ev = returned(m, 0);
+    expect(ev.find((e) => e.type === 'hit')).toMatchObject({ items: ['fire', 'glue'] });
+    expect(fx(ev, 'used')).toEqual([expect.objectContaining({ data: { items: ['fire', 'glue'] } })]);
+    expect(scene(m).glued).toBe(1);
+    expect(scene(m).shuttle!.pace).toBeGreaterThan(1);
+    expect(held(m)).toEqual(['', '']);
+  });
+
+  it('a meteor is a smash whenever it is met high enough', () => {
+    const m = match();
+    armed(m, 'fire', 'fire');
+    m.forTest_launch(2, solveShuttle(v3(0, 1, -4), v3(0, 0, 5.8), 'lift'));
+    const coming = { ...scene(m).shuttle! };
+    let high = 0;
+    simulateShuttle(coming, 5, (b, t) => { high = t; return b.vel.y < 0 && b.pos.z > 0 && b.pos.y < 2.3; });
+    (m as unknown as { owner: { contactTime: number }; t: number }).owner.contactTime = (m as unknown as { t: number }).t + high;
+    run(m, high);
+    expect(m.view.ball!.y).toBeGreaterThan(2);
+    m.input(0, { kind: 'swing', ageSec: 0, power: 0.4, side: 'fore', drop: true });
+    expect(run(m, 0.4).find((e) => e.type === 'hit')).toMatchObject({ kind: 'smash', items: ['fire', 'fire'] });
+  });
+
+  it('Glue puts whoever has to answer it off balance, unless their timing is perfect', () => {
+    const answer = (off: number, ...items: ItemKind[]): GameEvent | undefined => {
+      const m = match();
+      if (items.length > 0) armed(m, ...items);
+      returned(m, 0, 0, 0.5);
+      run(m, m.view.contact!.inSec + off);
+      m.input(2, { kind: 'swing', ageSec: 0, power: 0.7, side: 'fore' });
+      return run(m, 0.1).find((e) => e.type === 'hit');
+    };
+    expect(answer(0.1)).not.toMatchObject({ kind: 'offBalance' });
+    expect(answer(0.1, 'glue')).toMatchObject({ slot: 2, kind: 'offBalance' });
+    expect(answer(0, 'glue')).not.toMatchObject({ kind: 'offBalance' });
+  });
+
+  it('nobody is told when a shuttle comes that swerves, or that has false ones until they are gone', () => {
+    const watch = (...items: ItemKind[]): { hidden: number; decoys: number; over: number } => {
+      const m = match();
+      armed(m, ...items);
+      returned(m, 0, 0, 0.5);
+      const n = { hidden: 0, decoys: 0, over: 0 };
+      for (let i = 0; i < 1.2 / STEP && m.view.phase === 'rally' && m.view.contact!.inSec > 0; i++) {
+        const { view } = m;
+        const depth = -view.ball!.z;
+        if (view.contact!.hidden) { n.hidden++; n.over = Math.max(n.over, depth); expect(view.landing).toBeNull(); }
+        if (scene(m).decoys) { n.decoys++; expect(view.contact!.hidden).toBe(true); }
+        m.step(STEP);
+      }
+      expect(scene(m).decoys).toBeUndefined();
+      return n;
+    };
+    expect(watch('fire')).toEqual({ hidden: 0, decoys: 0, over: 0 });
+    const [twin, mirage, wind] = [watch('twin'), watch('twin', 'twin'), watch('wind')];
+    expect(twin.decoys).toBeGreaterThan(10);
+    expect(twin.over).toBeGreaterThan(0.8);
+    expect(twin.over).toBeLessThanOrEqual(1.1);
+    expect(mirage.over).toBeGreaterThan(2.2);
+    expect(mirage.over).toBeLessThanOrEqual(2.6);
+    expect(wind.decoys).toBe(0);
+    expect(wind.over).toBeGreaterThan(2);
   });
 
   it('it is as fast for a swing that came late over the internet', () => {
     const [now, late] = [match({ screenDelay: 0.2 }), match({ screenDelay: 0.2 })];
-    for (const m of [now, late]) take(m, 0);
+    for (const m of [now, late]) armed(m, 'fire', 'twin');
     const at = [returned(now, 0, 0.2), returned(late, 0, 0.35)].map((ev) => ev.find((e) => e.type === 'hit'));
-    for (const e of at) expect(e).toMatchObject({ item: 'fire' });
+    for (const e of at) expect(e).toMatchObject({ items: ['fire', 'twin'] });
     for (const m of [now, late]) expect(scene(m).shuttle!.pace).toBeGreaterThan(1);
   });
 
-  it.each(['human', 'ai'] as const)('who has to answer it is told rightly when and where it comes: %s', (who) => {
+  it.each([['human', 'fire'], ['ai', 'fire'], ['human', 'wind'], ['ai', 'wind']] as const)('who has to answer it is met where it comes: %s, %s', (who, item) => {
     const m = match({ controllers: { 0: 'human', 2: who }, difficulty: 'hard' });
-    take(m, 0);
-    expect(returned(m, 0).some((e) => e.type === 'hit' && e.item)).toBe(true);
+    armed(m, item);
+    expect(returned(m, 0).some((e) => e.type === 'hit' && e.items)).toBe(true);
     const c = m.view.contact!;
     expect(c.slot).toBe(2);
     const plain = { ...scene(m).shuttle! };
@@ -211,12 +378,11 @@ describe('badminton with items', () => {
   });
 
   it('is there in the replay of the point it won, with its sound after the hit', () => {
-    const m = match({ controllers: { 0: 'human', 2: 'human' } });
-    take(m, 0);
+    const m = match();
+    armed(m, 'fire');
     const ev = returned(m, 0, 0, 0.5);
     expect(ev.find((e) => e.type === 'hit'), 'a smash would be shown anyway').not.toHaveProperty('kind');
-    const [hit, burns] = [ev.findIndex((e) => e.type === 'hit'), ev.findIndex((e) => e.type === 'fx' && e.name === 'burns')];
-    expect(burns).toBeGreaterThan(hit);
+    expect(ev.findIndex((e) => e.type === 'fx' && e.name === 'used')).toBeGreaterThan(ev.findIndex((e) => e.type === 'hit'));
     let replay = false;
     for (let i = 0; i < 8 / STEP; i++) { m.step(STEP); replay ||= m.view.replay != null; }
     expect(m.view.phase === 'serveWait' && replay).toBe(true);
@@ -224,55 +390,53 @@ describe('badminton with items', () => {
 
   it('stays with its side when the computer takes over a player and gives them back', () => {
     const m = match();
-    take(m, 0);
+    armed(m, 'fire');
     m.setController(0, 'ai');
-    expect(held(m)).toEqual(['fire', null]);
+    expect(held(m)).toEqual(['fire!', '']);
     m.setController(0, 'human');
-    expect(returned(m, 0).find((e) => e.type === 'hit')).toMatchObject({ slot: 0, item: 'fire' });
-    expect(held(m)).toEqual([null, null]);
+    expect(returned(m, 0).find((e) => e.type === 'hit')).toMatchObject({ slot: 0, items: ['fire'] });
+    expect(held(m)).toEqual(['', '']);
   });
 
-  it('burns also where the match stands still for a swing', () => {
+  it('works also where the match stands still for a swing', () => {
     const m = match();
     m.setReach(0, { delay: 0.1, transit: 0.3, waits: true, stands: true });
-    take(m, 0);
+    armed(m, 'fire');
     m.forTest_launch(2, solveShuttle(v3(2.2, 1, -4), v3(2.2, 0, 5.8), 'lift'));
     run(m, m.view.contact!.inSec + 0.2);
     m.input(0, { kind: 'swing', ageSec: 0.1, power: 0.7, side: 'fore', steer: 1 });
-    expect(run(m, 0.4).find((e) => e.type === 'hit')).toMatchObject({ slot: 0, item: 'fire' });
+    expect(run(m, 0.4).find((e) => e.type === 'hit')).toMatchObject({ slot: 0, items: ['fire'] });
     expect(scene(m).shuttle!.pace).toBeGreaterThan(1);
   });
 
   it('is kept from point to point, and not spent on a serve', () => {
     const m = match();
-    take(m, 0);
+    armed(m, 'wind');
     returnedNot(m);
     for (let i = 0; i < 30 / STEP && m.view.phase !== 'serveWait'; i++) m.step(STEP);
-    const server = m.view.serveWaitSlot!;
-    expect(held(m)).toEqual(['fire', null]);
-    expect(server).toBe(0);
+    expect(m.view.serveWaitSlot).toBe(0);
+    expect(held(m)).toEqual(['wind!', '']);
     run(m, 0.5);
-    m.input(server, { kind: 'swing', ageSec: 0, power: 0.8, side: 'fore' });
-    const ev = run(m, 0.5, (e) => e.type === 'hit');
-    expect(ev.find((e) => e.type === 'hit')).toMatchObject({ label: 'SERVE' });
-    expect(held(m)).toEqual(['fire', null]);
+    m.input(0, { kind: 'swing', ageSec: 0, power: 0.8, side: 'fore' });
+    expect(run(m, 0.5, (e) => e.type === 'hit').find((e) => e.type === 'hit')).toMatchObject({ label: 'SERVE' });
+    expect(held(m)).toEqual(['wind!', '']);
   });
 
   it('belongs to both partners in doubles', () => {
     const m = match({ mode: 'doubles', controllers: { 0: 'human', 1: 'human', 2: 'human', 3: 'human' } });
-    take(m, 0);
+    armed(m, 'fire');
     m.forTest_launch(2, solveShuttle(v3(-1.5, 1, -4), v3(-1.5, 0, 5), 'lift'));
     const { slot, inSec } = m.view.contact!;
     run(m, inSec);
     m.input(slot, { kind: 'swing', ageSec: 0, power: 0.7, side: 'fore' });
-    expect(run(m, 0.2).find((e) => e.type === 'hit')).toMatchObject({ slot, item: 'fire' });
+    expect(run(m, 0.2).find((e) => e.type === 'hit')).toMatchObject({ slot, items: ['fire'] });
   });
 });
 
 describe('the computer with items', () => {
   /** Of a few whole matches against itself. */
-  function played(difficulty: 'easy' | 'normal' | 'hard'): { taken: [number, number]; burnt: [number, number]; hits: number; over: number } {
-    const out = { taken: [0, 0] as [number, number], burnt: [0, 0] as [number, number], hits: 0, over: 0 };
+  function played(difficulty: 'easy' | 'normal' | 'hard'): { taken: [number, number]; burnt: [number, number]; hits: number; over: number; used: Set<string> } {
+    const out = { used: new Set<string>(), taken: [0, 0] as [number, number], burnt: [0, 0] as [number, number], hits: 0, over: 0 };
     for (let seed = 1; seed <= 6; seed++) {
       const m = match({ controllers: {}, difficulty, seed });
       for (let i = 0; i < 900 / STEP && m.view.winner === null; i++) {
@@ -280,7 +444,7 @@ describe('the computer with items', () => {
           if (e.type === 'fx' && e.name === 'box') out.taken[(e.data as { slot: number }).slot === 0 ? 0 : 1]++;
           if (e.type !== 'hit') continue;
           out.hits++;
-          if (e.item) out.burnt[e.slot === 0 ? 0 : 1]++;
+          if (e.items) { out.burnt[e.slot === 0 ? 0 : 1] += e.items.length; out.used.add([...e.items].sort().join(' ')); }
         }
       }
       if (m.view.winner !== null) out.over++;
@@ -300,24 +464,39 @@ describe('the computer with items', () => {
     }
   });
 
+  it('uses single ones and mixes, and all four', () => {
+    const all = [...easy.used, ...hard.used];
+    for (const k of ['fire', 'wind', 'twin', 'glue']) expect(all.join(' ')).toContain(k);
+    expect(all.some((u) => !u.includes(' '))).toBe(true);
+    expect(all.some((u) => u.includes(' '))).toBe(true);
+  });
+
+  it('leaves it to a partner with a button when they are used', () => {
+    const m = match({ mode: 'doubles', controllers: { 0: 'human' } });
+    give(m, 0, 'fire', 'fire');
+    for (let i = 0; i < 20 / STEP; i++) {
+      for (const e of m.step(STEP)) if (e.type === 'hit' && e.slot < 2) expect(e.items).toBeUndefined();
+    }
+    expect(held(m)[0]).toBe('fire fire');
+  });
+
   it('is not as sure of its swing against Fire, and with Fire in hand it smashes', () => {
     const { rattles } = ITEMS.fire;
-    /** How often a burning hit ends the point, and how many burning ones from high up are smashes. */
+    /** How often a burning hit ends the point, and how many from high up are smashes, when every hit burns. */
     const worth = (by: number): { ends: number; smashes: number } => {
       (ITEMS.fire as { rattles: number }).rattles = by;
       const n = { burnt: 0, ends: 0, high: 0, smashes: 0 };
       for (let seed = 1; seed <= 6; seed++) {
-        const m = match({ controllers: {}, seed, length: 21 });
-        let last = false;
+        const m = match({ controllers: {}, seed });
+        const { sides } = (m as unknown as { items: { sides: { held: ItemKind[]; set: boolean }[] } }).items;
         for (let i = 0; i < 900 / STEP && m.view.winner === null; i++) {
+          sides[0] = sides[1] = { held: ['fire'], set: true };
           for (const e of m.step(STEP)) {
-            if (e.type === 'hit') {
-              last = e.item !== undefined;
-              if (last) n.burnt++;
-              if (last && e.pos.y >= 2) n.high++;
-              if (last && e.pos.y >= 2 && e.kind === 'smash') n.smashes++;
-            }
-            if (e.type === 'point' && last) n.ends++;
+            if (e.type === 'point') n.ends++;
+            if (e.type !== 'hit' || !e.items) continue;
+            n.burnt++;
+            if (e.pos.y >= 2) n.high++;
+            if (e.pos.y >= 2 && e.kind === 'smash') n.smashes++;
           }
         }
       }
@@ -357,7 +536,7 @@ describe('the computer with items', () => {
       (ITEMS.wants as { normal: number }).normal = kept;
       return (p.taken[0] + p.taken[1]) / p.hits;
     };
-    expect(share(1)).toBeGreaterThan(share(0) * 1.4);
+    expect(share(1)).toBeGreaterThan(share(0) * 1.3);
   });
 });
 

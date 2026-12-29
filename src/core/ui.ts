@@ -418,9 +418,9 @@ export interface Chip {
   note?: string;
 }
 
-/** What a side holds, or the empty place for it. `fresh`: it was won just now. */
-function itemPlace(item: ItemKind | null, fresh: boolean): HTMLElement {
-  const place = el('span', item ? `item item-${item}${fresh ? ' fresh' : ''}` : 'item');
+/** What a side holds, or an empty place for it. `fresh`: it was won just now; `set`: the next hit uses it. */
+function itemPlace(item: ItemKind | undefined, fresh: boolean, set = false): HTMLElement {
+  const place = el('span', item ? `item item-${item}${fresh ? ' fresh' : ''}${set ? ' set' : ''}` : 'item');
   if (item) {
     place.setAttribute('role', 'img');
     place.setAttribute('aria-label', tongue().say(item));
@@ -449,8 +449,8 @@ export class Hud {
   /** The sport's own scoreboard, if it has one. */
   private own: GameBoard | null = null;
   private boardKey = '';
-  /** What each side held on the board as it stands. */
-  private held: readonly [ItemKind | null, ItemKind | null] = [null, null];
+  /** How many items each side held on the board as it stands. */
+  private held: readonly [number, number] = [0, 0];
   private chipKey = '';
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -503,11 +503,11 @@ export class Hud {
           el('span', 'name', names[team]),
           el('span', 'games', score.games ? String(score.games[team]) : ''),
           el('span', 'points', score.points[team]),
-          ...(score.items ? [itemPlace(score.items[team], this.held[team] !== score.items[team])] : []),
+          ...(score.items ? [0, 1].map((i) => itemPlace(score.items![team].held[i], i >= this.held[team], score.items![team].set)) : []),
         ]);
       }),
     );
-    this.held = score.items ?? [null, null];
+    this.held = [score.items?.[0].held.length ?? 0, score.items?.[1].held.length ?? 0];
   }
 
   /** Whether the screen shows two halves: a line between them, and what is for one side goes in its half. */

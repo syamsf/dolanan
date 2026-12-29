@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SideItems } from '../../src/core/game.ts';
 import { Hud, type Chip } from '../../src/core/ui.ts';
 import { Box, page } from '../games/shell/page.ts';
 
@@ -57,18 +58,21 @@ describe('the names in the corner of a match', () => {
 });
 
 describe('the place for an item beside the points', () => {
-  const score = (items?: ['fire' | null, 'fire' | null]) => ({ games: null, points: ['3', '4'] as [string, string], serving: 0 as const, ...(items ? { items } : {}) });
+  const score = (items?: [SideItems, SideItems]) => ({ games: null, points: ['3', '4'] as [string, string], serving: 0 as const, ...(items ? { items } : {}) });
   const places = (h: Hud): string[] => (h.root as unknown as Box).all('item').map((e) => `${e.className}|${e.attributes['aria-label'] ?? ''}`);
   it('is there only in a match with items, and shows what a side holds', () => {
     const h = new Hud();
     h.setScore(['Ann', 'Ben'], score());
     expect(places(h)).toEqual([]);
-    h.setScore(['Ann', 'Ben'], score([null, null]));
-    expect(places(h)).toEqual(['item|', 'item|']);
-    h.setScore(['Ann', 'Ben'], score(['fire', null]));
-    expect(places(h)).toEqual(['item item-fire fresh|Fire', 'item|']);
-    h.setScore(['Ann', 'Ben'], { ...score(['fire', null]), points: ['4', '4'] });
-    expect(places(h), 'it is still the same one').toEqual(['item item-fire|Fire', 'item|']);
+    const none = { held: [] };
+    h.setScore(['Ann', 'Ben'], score([none, none]));
+    expect(places(h)).toEqual(['item|', 'item|', 'item|', 'item|']);
+    h.setScore(['Ann', 'Ben'], score([{ held: ['fire'] }, none]));
+    expect(places(h)).toEqual(['item item-fire fresh|Fire', 'item|', 'item|', 'item|']);
+    h.setScore(['Ann', 'Ben'], { ...score([{ held: ['fire'] }, none]), points: ['4', '4'] });
+    expect(places(h).slice(0, 2), 'it is still the same one').toEqual(['item item-fire|Fire', 'item|']);
+    h.setScore(['Ann', 'Ben'], score([{ held: ['fire', 'glue'], set: true }, none]));
+    expect(places(h).slice(0, 2), 'set for the next hit').toEqual(['item item-fire set|Fire', 'item item-glue fresh set|Glue']);
   });
 });
 

@@ -1,6 +1,6 @@
 import { Group } from 'three';
 import type { Desk } from '../../../core/audio.ts';
-import type { CourtScene } from '../../../core/game.ts';
+import type { CourtScene, ItemKind } from '../../../core/game.ts';
 import type { SceneBlend } from '../../../core/online/blend.ts';
 import { mix } from '../../../core/render/ease.ts';
 import { outBy } from '../../../core/render/fans.ts';
@@ -35,6 +35,13 @@ function burns(d: Desk): void {
   d.noise(0.5, 500, 0.5, 0.8, 0, 2600);
   d.tone(130, 60, 0.4, 0.4);
 }
+
+const SOUND: Record<ItemKind, (d: Desk) => void> = {
+  fire: burns,
+  wind: (d) => { d.noise(0.8, 700, 0.45, 2.5, 0, 1500); d.noise(0.6, 1500, 0.3, 2.5, 0.35, 600); },
+  twin: (d) => { d.tone(520, 1040, 0.16, 0.25, 0, 'triangle'); d.tone(520, 1040, 0.16, 0.25, 0.11, 'triangle'); },
+  glue: (d) => { d.tone(260, 70, 0.3, 0.45); d.noise(0.18, 380, 0.4, 1.5, 0.05, 160); },
+};
 
 export function createBadmintonScene(): CourtScene {
   const root = new Group();
@@ -105,11 +112,11 @@ export function createBadmintonScene(): CourtScene {
       players = v.players.length;
       const s = v.shuttle && (inHand || !waiting) ? drawn(v.shuttle, waiting, dt) : null;
       if (waiting && !inHand) serve = null;
-      trailed = serve ? (serve.age < CATCH_UP ? null : s?.pos ?? null) : undefined;
+      // A trail would tell the real one from the false ones.
+      trailed = v.decoys ? null : serve ? (serve.age < CATCH_UP ? null : s?.pos ?? null) : undefined;
       shuttle.update(s, v.phase === 'pointOver' || v.phase === 'matchOver', dt);
       items.group.visible = v.box !== undefined;
-      const burning = s?.pace !== undefined && !waiting && s.pos.y > 0.05 && v.phase !== 'matchOver' ? s.pos : null;
-      items.update(v.box ?? null, burning, dt);
+      items.update(v, s && !waiting && s.pos.y > 0.05 && v.phase !== 'matchOver' ? { ...v.shuttle!, pos: s.pos } : null, dt);
       feathers.update(dt);
       hall.update(v.phase, dt);
     },
@@ -122,6 +129,7 @@ export function createBadmintonScene(): CourtScene {
     onEvent(e) {
       if (e.type === 'hit' && e.hard) feathers.at(e.pos);
       if (e.type === 'fx' && e.name === 'box' && e.pos) items.taken(e.pos);
+      if (e.type === 'fx' && e.name === 'used' && e.pos) items.used(e.pos, (e.data as { items: readonly ItemKind[] }).items);
       if (e.type === 'fx' && e.name === 'floor' && e.pos) {
         shuttle.showFloorMark(e.pos);
         const out = (e.data as { inside?: boolean } | undefined)?.inside === false;
@@ -132,7 +140,7 @@ export function createBadmintonScene(): CourtScene {
     sound(e) {
       if (e.type !== 'fx') return null;
       if (e.name === 'box') return { own: got };
-      if (e.name === 'burns') return { own: burns };
+      if (e.name === 'used') return { own: SOUND[(e.data as { items: readonly ItemKind[] }).items.at(-1)!] };
       return e.name === 'floor' ? 'bounce' : e.name === 'net' ? 'net' : null;
     },
   };

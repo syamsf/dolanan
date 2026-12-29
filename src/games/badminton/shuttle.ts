@@ -6,6 +6,8 @@ export interface Shuttle {
   vel: Vec3;
   /** It flies its way this many times as fast; absent = 1. */
   pace?: number;
+  /** It swerves: up to `size` to the right and then as far to the left, m, over `sec` of its way, of which `at` is behind it. Never changed, only replaced. */
+  swerve?: { size: number; at: number; sec: number };
 }
 
 /** A real shuttle's fall: gravity, m/s², and its terminal velocity, m/s. */
@@ -43,6 +45,8 @@ export function stepShuttle(s: Shuttle, dt: number): ShuttleEvent[] {
   return events;
 }
 
+const swerved = ({ size, sec }: NonNullable<Shuttle['swerve']>, at: number): number => (at >= sec ? 0 : size * Math.sin((2 * Math.PI * at) / sec));
+
 /** One step of semi-implicit Euler. */
 function stepOnce(s: Shuttle, dt: number): ShuttleEvent[] {
   const events: ShuttleEvent[] = [];
@@ -54,10 +58,13 @@ function stepOnce(s: Shuttle, dt: number): ShuttleEvent[] {
   vel.y -= (SHUTTLE.g + drag * vel.y) * dt;
   vel.z -= drag * vel.z * dt;
 
+  const w = s.swerve;
+  const aside = w ? swerved(w, w.at + dt) - swerved(w, w.at) : 0;
+  if (w) s.swerve = { ...w, at: w.at + dt };
   const prevX = pos.x;
   const prevY = pos.y;
   const prevZ = pos.z;
-  pos.x += vel.x * dt;
+  pos.x += vel.x * dt + aside;
   pos.y += vel.y * dt;
   pos.z += vel.z * dt;
 
@@ -75,6 +82,7 @@ function stepOnce(s: Shuttle, dt: number): ShuttleEvent[] {
       vel.z *= -0.1;
       vel.x *= 0.3;
       vel.y = Math.min(vel.y, 0);
+      delete s.swerve;
       events.push({ type: 'net' });
     } else if (cy < top) {
       vel.x *= 0.4;

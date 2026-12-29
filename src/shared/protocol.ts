@@ -9,6 +9,8 @@ export type HitKind = 'smash' | 'drop' | 'save' | 'offBalance';
 export type BallKind = 'pins' | 'strike' | 'arrow' | 'ten';
 /** What a sword did, for the phone that is one: hit, was hit, stopped a swing, was stopped, fell into the water. */
 export type SwordKind = 'cut' | 'struck' | 'block' | 'blocked' | 'splash';
+/** An item was won. */
+export type ItemBuzz = 'item';
 /** At a table with a gun: it points at this player; it was fired without a bang, or with one; something small, such as a stroke of the saw. */
 export type TableKind = 'beat' | 'click' | 'bang' | 'tick';
 /** What a phone shows in a sport of throwing: the buttons to aim and throw, one to skip the computer's turn, or nothing to do. */
@@ -169,7 +171,7 @@ export type HostToPhone =
       ask?: true;
     }
   /** `kind`: what was special about it, for the vibration; absent for an ordinary hit */
-  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind | BallKind | SwordKind | TableKind }
+  | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind | BallKind | SwordKind | TableKind | ItemBuzz }
   /** `ok`, on a direct line only: the phone was heard there lately, so what it says there arrives. */
   | { type: 'ping'; id: number; h0: number; ok?: true }
   | Direct;
@@ -266,7 +268,7 @@ const SIDES: readonly string[] = ['fore', 'back', 'auto'];
 const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
-const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten', 'cut', 'struck', 'block', 'blocked', 'splash', 'beat', 'click', 'bang', 'tick'];
+const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten', 'cut', 'struck', 'block', 'blocked', 'splash', 'beat', 'click', 'bang', 'tick', 'item'];
 const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
 const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
 const SWORD_TURNS: readonly unknown[] = ['fight', 'watch'];
@@ -408,7 +410,7 @@ function hostToPhone(v: unknown): (HostToPhone & Numbered) | null {
         ? {
           type: 'hit', quality: m.quality as 'perfect' | 'good' | 'weak',
           // Lenient: an unknown kind is dropped, the hit still buzzes.
-          ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind | BallKind | SwordKind | TableKind } : {}),
+          ...(str(m.kind) && KINDS.includes(m.kind) ? { kind: m.kind as HitKind | BallKind | SwordKind | TableKind | ItemBuzz } : {}),
           ...numbered(m),
         }
         : null;
