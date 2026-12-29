@@ -42,8 +42,26 @@ export interface LiveOptions {
   pingIntervalMs?: number;
   /** A socket with no pong for this long is terminated (ms). */
   pongTimeoutMs?: number;
-  /** How many messages a second a connection may send, and how many it may have saved up. */
-  rate?: { perSecond: number; saved: number };
+  /** How many messages a second a connection may send, and how many it may have saved up; the same for their size in all. */
+  rate?: Budget & { bytes?: Budget };
+  /** A connection that has not become a page, a phone or a screen after this long is closed (ms). */
+  firstMs?: number;
+}
+
+interface Budget { perSecond: number; saved: number }
+
+/** What may be spent: so much a second, and what was not spent before, up to a point. */
+class Purse {
+  private left: number;
+  private at = Date.now();
+  constructor(private readonly o: Budget) { this.left = o.saved; }
+  /** False when there is not enough left. */
+  spend(n: number): boolean {
+    const now = Date.now();
+    this.left = Math.min(this.o.saved, this.left + ((now - this.at) / 1000) * this.o.perSecond) - n;
+    this.at = now;
+    return this.left >= 0;
+  }
 }
 
 let nextId = 0;
@@ -71,8 +89,9 @@ export class Live {
     return this.wss.clients.size;
   }
 
-  /** `guest`: see Conn. */
-  accept(req: IncomingMessage, socket: Duplex, head: Buffer, guest?: string): void {
+  /** `guest`, `from`: see Conn. `left`: called when it has gone, also when it never came about. */
+  accept(req: IncomingMessage, socket: Duplex, head: Buffer, guest?: string, more?: { from: string; left(): void }): void {
+    if (more) socket.once('close', more.left);
     const own = guest === undefined && req.socket.remoteAddress !== undefined && req.socket.remoteAddress === req.socket.localAddress;
     this.wss.handleUpgrade(req, socket, head, (ws) => {
       this.lastPong.set(ws, Date.now());
@@ -82,18 +101,14 @@ export class Live {
         send: (data) => { if (ws.readyState === ws.OPEN) ws.send(data); },
         close: () => ws.close(),
         ...(guest !== undefined ? { guest } : { own }),
+        ...(more ? { from: more.from } : {}),
       };
-      const { rate } = this.opts;
-      let left = rate?.saved ?? 0;
-      let at = Date.now();
+      const { rate, firstMs } = this.opts;
+      const [count, bytes] = [rate && new Purse(rate), rate?.bytes && new Purse(rate.bytes)];
+      if (firstMs !== undefined) setTimeout(() => { if (!this.relay.isMember(conn.id)) ws.terminate(); }, firstMs).unref();
       this.relay.onConnect(conn);
       ws.on('message', (data) => {
-        if (rate) {
-          const now = Date.now();
-          left = Math.min(rate.saved, left + ((now - at) / 1000) * rate.perSecond) - 1;
-          at = now;
-          if (left < 0) return ws.terminate();
-        }
+        if (count?.spend(1) === false || bytes?.spend((data as Buffer).length) === false) return ws.terminate();
         this.relay.onMessage(conn, data.toString());
       });
       ws.on('close', () => this.relay.onClose(conn));

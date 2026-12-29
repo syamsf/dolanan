@@ -7,6 +7,7 @@ describe('protocol', () => {
     expect(host({ key: 'a-secret-of-this-page', back: true, pass: 'mine' })).toEqual({ type: 'host', key: 'a-secret-of-this-page', back: true, pass: 'mine' });
     expect(host({ back: 1, pass: 'x'.repeat(65) })).toEqual({ type: 'host' });
     expect(host({ back: false, pass: 7 })).toEqual({ type: 'host' });
+    expect(parseHostMsg('{"type":"playing","x":1}')).toEqual({ type: 'playing' });
   });
   it('accepts a valid swing', () => {
     expect(parsePhoneMsg('{"type":"swing","t":12.5,"power":0.7,"side":"fore","shot":"lob"}'))

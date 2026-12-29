@@ -95,6 +95,9 @@ export const WORDS = {
   notSaved: ['This match was not saved: the game\u2019s database is not running.', 'Permainan ini tidak tersimpan: basis data game tidak berjalan.'],
   noServer: ['Lost the connection to the server \u2014 reload the page', 'Sambungan ke server terputus \u2014 muat ulang halaman ini'],
   hostGone: ['The connection was gone for too long, so this game has ended.', 'Sambungannya terputus terlalu lama, jadi permainan ini sudah berakhir.'],
+  busy: ['Many people are playing right now. Try again in a few minutes.', 'Sedang banyak yang main. Coba lagi beberapa menit lagi.'],
+  idle: ['Nobody has played here for a while, so this room was closed.', 'Sudah lama tidak ada yang main di sini, jadi ruang ini ditutup.'],
+  tryAgain: ['Try again', 'Coba lagi'],
   newGame: ['New game', 'Main baru'],
   hostTwice: ['This game was opened again in another tab. Go on there.', 'Permainan ini dibuka lagi di tab lain. Lanjutkan di sana.'],
   no3d: [

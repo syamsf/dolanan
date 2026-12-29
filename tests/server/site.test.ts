@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openSite, SITE, sitePass } from '../../server/site.ts';
+import { siteSettings } from '../../server/settings.ts';
 import { save } from '../shared/matchData.ts';
 import { gameFolder, getFrom, NOTHING } from './folder.ts';
 import { talk, type Talk } from './ws.ts';
@@ -11,9 +12,9 @@ const TAB = 'a-secret-of-this-page';
 const undo: (() => void)[] = [];
 afterEach(() => { for (const f of undo.splice(0).reverse()) f(); });
 
-async function setup(o: { apk?: boolean; beatMs?: number } = {}) {
+async function setup(o: { apk?: boolean; beatMs?: number; firstMs?: number; env?: Record<string, string> } = {}) {
   const root = gameFolder(undo, o.apk);
-  const site = await openSite({ dist: join(root, 'dist'), apk: join(root, 'dist-apk', 'dolanan.apk'), port: 0, pass: PASS, ...(o.beatMs ? { beatMs: o.beatMs } : {}) });
+  const site = await openSite({ dist: join(root, 'dist'), apk: join(root, 'dist-apk', 'dolanan.apk'), port: 0, settings: siteSettings(o.env ?? {}, PASS), ...(o.beatMs ? { beatMs: o.beatMs } : {}), ...(o.firstMs ? { firstMs: o.firstMs } : {}) });
   undo.push(site.close);
   const at = `127.0.0.1:${site.port}`;
   const ws = async (key?: string, headers = {}): Promise<Talk> => {
@@ -104,7 +105,7 @@ describe('the public site', () => {
     for (const path of ['/join', `/join?room=${h.room}`, `/join?room=${h.room}&key=`, `/join?room=${h.room}&key=wrong`]) expect((await get(path)).status, path).toBe(404);
   });
 
-  it('takes 64 KB from a host and 4 KB from a guest', async () => {
+  it('takes 128 KB from a host and 4 KB from a guest', async () => {
     const { host, ws } = await setup();
     const h = await host();
     const tv = await ws(h.key);
@@ -118,13 +119,64 @@ describe('the public site', () => {
     expect(await h.closed).toBe(1009);
   });
 
-  it('takes 40 connections, and another one once one has gone', async () => {
+  it('takes 40 connections from one address, and another one once one has gone', async () => {
     const { ws } = await setup();
-    const all = await Promise.all(Array.from({ length: SITE.connections }, () => ws()));
-    await expect(ws()).rejects.toThrow('503');
+    const home = { 'cf-connecting-ip': '203.0.113.7' };
+    const all = await Promise.all(Array.from({ length: 40 }, () => ws(undefined, home)));
+    await expect(ws(undefined, home)).rejects.toThrow('503');
+    await ws(undefined, { 'cf-connecting-ip': '203.0.113.8' });
     all[0]!.ws.close();
     await all[0]!.closed;
-    await ws();
+    await ws(undefined, home);
+  });
+
+  it('and only so many in all', async () => {
+    const { ws } = await setup({ env: { SITE_CONNECTIONS: '2' } });
+    await ws(undefined, { 'cf-connecting-ip': '203.0.113.1' });
+    await ws(undefined, { 'cf-connecting-ip': '203.0.113.2' });
+    await expect(ws(undefined, { 'cf-connecting-ip': '203.0.113.3' })).rejects.toThrow('503');
+  });
+
+  it('does not wait for someone who says nothing, but for a phone that holds still', async () => {
+    const { ws, host, phone } = await setup({ firstMs: 150 });
+    const h = await host();
+    const p = await phone(h.key, h.room);
+    expect((await p.next()).type).toBe('joined');
+    const [silent, guest] = [await ws(), await ws(h.key)];
+    await Promise.all([silent.closed, guest.closed]);
+    await new Promise((r) => { setTimeout(r, 300); });
+    expect([p.ws.readyState, h.ws.readyState]).toEqual([1, 1]);
+  });
+
+  it('cuts off a page that sends more than any match does', async () => {
+    const { host } = await setup();
+    const h = await host();
+    const big = JSON.stringify({ type: 'toScreen', screen: 'tv', msg: { x: 'x'.repeat(60_000) } });
+    for (let i = 0; i < 60; i++) h.ws.send(big);
+    h.ws.send(JSON.stringify({ type: 'online', on: 7 }));
+    expect(await h.next(), '3.6 MB at once are allowed').toEqual({ type: 'error', reason: 'badMessage' });
+    for (let i = 0; i < 40; i++) h.ws.send(big);
+    expect(await h.closed).toBe(1006);
+  });
+
+  it('gives anyone a room once it is open', async () => {
+    const { ws } = await setup({ env: { SITE_OPEN: 'yes' } });
+    const c = await ws();
+    c.ws.send(JSON.stringify({ type: 'host', key: TAB }));
+    expect(await c.next()).toMatchObject({ type: 'roomCreated' });
+  });
+
+  it('gives five to one address, and says so when that is all', async () => {
+    const { ws } = await setup({ env: { SITE_OPEN: 'yes' } });
+    const room = async (i: number, address: string): Promise<string> => {
+      const c = await ws(undefined, { 'cf-connecting-ip': address });
+      c.ws.send(JSON.stringify({ type: 'host', key: `the-secret-of-page-${i}` }));
+      const m = await c.next();
+      return m.why ?? m.type;
+    };
+    for (let i = 0; i < 5; i++) expect(await room(i, '203.0.113.7')).toBe('roomCreated');
+    expect(await room(5, '203.0.113.7')).toBe('busy');
+    expect(await room(6, '203.0.113.8')).toBe('roomCreated');
   });
 
   it('says to a host now and then that the line is there', async () => {

@@ -561,7 +561,7 @@ function lineBack(here: readonly string[]): void {
   }
 }
 
-const ENDS = { gone: 'hostGone', replaced: 'hostTwice', closed: 'closed', noServer: 'noServer' } as const satisfies Record<LineEnd, Word>;
+const ENDS = { gone: 'hostGone', replaced: 'hostTwice', closed: 'closed', busy: 'busy', idle: 'idle', noServer: 'noServer' } as const satisfies Record<LineEnd, Word>;
 
 /** There is no room any more, and no way back into one. */
 function lineEnded(why: LineEnd): void {
@@ -574,7 +574,8 @@ function lineEnded(why: LineEnd): void {
     play(attract(game));
     display.end();
   }
-  show(messageView(words.say(ENDS[why]), why === 'gone' ? { label: words.say('newGame'), onClick: () => location.reload() } : undefined));
+  const next = why === 'gone' || why === 'idle' ? 'newGame' : why === 'busy' ? 'tryAgain' : undefined;
+  show(messageView(words.say(ENDS[why]), next && { label: words.say(next), onClick: () => location.reload() }));
 }
 
 /** Another screen has gone, with all who look at it, or is back. */

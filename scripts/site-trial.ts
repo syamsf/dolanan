@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
+import { siteSettings } from '../server/settings.ts';
 import { openSite } from '../server/site.ts';
 import { openPage, type Page } from './browser.ts';
 
@@ -96,7 +97,7 @@ const TRIES: Try[] = [
   { game: 'Last Shell', mode: 'Friends', special: 'With the stall', way: 'silent', sec: 8 },
   { game: 'Tennis', mode: 'Versus', way: 'cut', sec: 70 },
 ];
-const PASS = 'trial-secret';
+const PASS = 'trial-secret-0001';
 const LOST = 'Lost the connection';
 
 async function attempt(site: number, o: Try): Promise<string> {
@@ -162,7 +163,7 @@ async function attempt(site: number, o: Try): Promise<string> {
 }
 
 const none = mkdtempSync(join(tmpdir(), 'dolanan-trial-'));
-const site = await openSite({ dist: join(root, 'dist'), apk: join(none, 'none.apk'), port: 0, pass: PASS });
+const site = await openSite({ dist: join(root, 'dist'), apk: join(none, 'none.apk'), port: 0, settings: siteSettings({ SITE_ROOMS_EACH: '20', SITE_CONNECTIONS_EACH: '200' }, PASS) });
 let bad = 0;
 const queue = TRIES.filter((t) => !only || t.game === only).sort((a, b) => b.sec - a.sec);
 // Four at a time: each one draws with the processor.

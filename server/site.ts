@@ -8,10 +8,16 @@ import { parseEnv } from './db.ts';
 import { Live, originAllowed, refuse } from './live.ts';
 import { MAX_PHONE_MSG, Relay } from './relay.ts';
 import { sendApk, sendJoinPage } from './routes.ts';
+import type { SiteSettings } from './settings.ts';
+import { addressOf, Visitors } from './visitors.ts';
 
-/** What one connection may send, and how many there may be: of guests, and of pages that run a game. `beatMs`: how often they hear that the line is there. */
+/**
+ * What one connection may send: a guest, and a page that runs a game, the largest of whose messages is a record of a long round. `beatMs`: how often
+ * they hear that the line is there; `firstMs`: how long one may take to say who it is.
+ */
 export const SITE = {
-  connections: 40, rate: { perSecond: 200, saved: 400 }, hostRate: { perSecond: 600, saved: 1200 }, hostMessage: 64 * 1024, beatMs: 2000,
+  rate: { perSecond: 200, saved: 400 }, hostRate: { perSecond: 450, saved: 900, bytes: { perSecond: 1_000_000, saved: 4_000_000 } }, hostMessage: 128 * 1024,
+  beatMs: 2000, firstMs: 10_000, sweepMs: 60_000,
 } as const;
 
 const secret = (bytes: number): string => randomBytes(bytes).toString('base64url');
@@ -37,13 +43,19 @@ export function sitePass(root: string): string {
  * The public site: the built page, the app, and a live connection for each game's page, screens and phones. It has no list of what it hides;
  * what is not named here does not exist. It keeps nothing: neither matches nor calibrations nor who was there.
  */
-export async function openSite(o: { dist: string; apk: string; port: number; address?: string; pass: string; beatMs?: number }): Promise<{ port: number; close(): void }> {
+export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; beatMs?: number; firstMs?: number }): Promise<{ port: number; close(): void }> {
   const pages = await builtPages(o.dist);
-  const pass = digest(o.pass);
-  const relay = new Relay({ links: { makeKey: () => secret(18), mayHost: (said) => timingSafeEqual(digest(said ?? ''), pass) } });
-  const guests = new Live(relay, { maxPayload: MAX_PHONE_MSG, rate: SITE.rate });
-  const hosts = new Live(relay, { maxPayload: SITE.hostMessage, rate: SITE.hostRate });
+  const { open, header, rooms, roomsEach, idleMinutes } = o.settings;
+  const pass = digest(o.settings.pass);
+  const relay = new Relay({
+    links: { makeKey: () => secret(18), mayHost: (said) => open || timingSafeEqual(digest(said ?? ''), pass), rooms, roomsEach, idleMs: idleMinutes * 60_000 },
+  });
+  const firstMs = o.firstMs ?? SITE.firstMs;
+  const guests = new Live(relay, { maxPayload: MAX_PHONE_MSG, rate: SITE.rate, firstMs });
+  const hosts = new Live(relay, { maxPayload: SITE.hostMessage, rate: SITE.hostRate, firstMs });
+  const visitors = new Visitors(o.settings.connections, o.settings.connectionsEach);
   const beat = setInterval(() => relay.beat(), o.beatMs ?? SITE.beatMs);
+  const sweep = setInterval(() => relay.sweep(), SITE.sweepMs);
   const keyOf = (url = ''): string | null => new URLSearchParams(url.split('?')[1] ?? '').get('key');
 
   const server = createServer((req, res) => {
@@ -63,9 +75,11 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
     if ((req.url ?? '').split('?')[0] !== '/ws') return refuse(socket, '404 Not Found');
     const key = keyOf(req.url);
     if ((key !== null && relay.roomByKey(key) === null) || !originAllowed(req.headers.origin, req.headers.host)) return refuse(socket, '403 Forbidden');
-    if (guests.count + hosts.count >= SITE.connections) return refuse(socket, '503 Service Unavailable');
-    if (key === null) hosts.accept(req, socket, head);
-    else guests.accept(req, socket, head, key);
+    const from = addressOf(req, header);
+    const left = visitors.enter(from);
+    if (!left) return refuse(socket, '503 Service Unavailable');
+    if (key === null) hosts.accept(req, socket, head, undefined, { from, left });
+    else guests.accept(req, socket, head, key, { from, left });
   });
   server.on('clientError', (_err, socket) => { if (socket.writable) refuse(socket, '400 Bad Request'); else socket.destroy(); });
 
@@ -77,6 +91,7 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
     port: (server.address() as AddressInfo).port,
     close(): void {
       clearInterval(beat);
+      clearInterval(sweep);
       guests.close();
       hosts.close();
       server.close();

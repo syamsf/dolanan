@@ -6,6 +6,7 @@ import type { Store } from '../../server/db';
 class FakeConn implements Conn {
   guest?: string;
   own = true;
+  from?: string;
   sent: any[] = [];
   closed = false;
   constructor(public id: string) {}
@@ -862,9 +863,12 @@ describe('rooms with a key of their own', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   /** The first room is ROOA, with the key 'key-of-room-0-0000'. */
-  function site() {
+  function site(limits: { rooms?: number; roomsEach?: number } = {}) {
     let keys = 0;
-    const relay = new Relay({ makeCode: makeCodes('ROOA', 'ROOB', 'ROOC', 'ROOD', 'ROOE'), links: { makeKey: () => `key-of-room-${keys++}-0000`, mayHost: (p) => p === 'mine' } });
+    const relay = new Relay({
+      makeCode: makeCodes('ROOA', 'ROOB', 'ROOC', 'ROOD', 'ROOE'),
+      links: { makeKey: () => `key-of-room-${keys++}-0000`, mayHost: (p) => p === 'mine', rooms: 100, roomsEach: 100, idleMs: 60_000, ...limits },
+    });
     const says = (c: Conn, m: object): void => relay.onMessage(c, JSON.stringify(m));
     let n = 0;
     const conn = (guest?: string): FakeConn => { const c = new FakeConn(`n${++n}`); if (guest) c.guest = guest; c.own = false; return c; };
@@ -990,6 +994,49 @@ describe('rooms with a key of their own', () => {
     const tv = screen(A, 'ROOA');
     relay.beat();
     expect([h.last(), tv.last(), p.last()]).toEqual([{ type: 'beat' }, { type: 'beat' }, { type: 'joined', room: 'ROOA' }]);
+  });
+
+  it('are only so many, in all and for one address, until one has ended', () => {
+    const { relay, says, conn } = site({ rooms: 3, roomsEach: 2 });
+    const from = (address: string, key: string): FakeConn => { const c = conn(); c.from = address; says(c, { type: 'host', key: `the-secret-of-page-${key}`, pass: 'mine' }); return c; };
+    const [one] = [from('a', '1'), from('a', '2')];
+    const third = from('a', '3');
+    expect(third.sent).toEqual([{ type: 'refused', why: 'busy' }]);
+    expect(third.closed).toBe(true);
+    expect(from('b', '4').last().type).toBe('roomCreated');
+    expect(from('c', '5').last(), 'full').toEqual({ type: 'refused', why: 'busy' });
+    expect(from('c', '1').last(), 'its own room, from anywhere').toMatchObject({ type: 'roomCreated', room: 'ROOA' });
+    expect(one!.last()).toEqual({ type: 'refused', why: 'replaced' });
+    says(from('c', '2'), { type: 'playing' });
+    expect(relay.roomCount()).toBe(3);
+    const back = from('b', '4');
+    relay.onClose(back);
+    vi.advanceTimersByTime(HOST_BACK_MS + 1);
+    expect(from('c', '5').last().type).toBe('roomCreated');
+  });
+
+  it('end when nobody is there but their page, and no match is on', () => {
+    const { relay, says, host, phone, screen } = site();
+    const h = host();
+    const wait = (ms: number): void => { for (let i = 0; i < ms; i += 10_000) { vi.advanceTimersByTime(10_000); relay.sweep(); } };
+    wait(50_000);
+    expect(relay.roomByKey(A)).toBe('ROOA');
+    says(h, { type: 'playing' }); // two at the keyboard
+    wait(50_000);
+    const p = phone(A, 'ROOA', 'c1');
+    wait(200_000);
+    relay.onClose(p);
+    wait(50_000);
+    const tv = screen(A, 'ROOA');
+    wait(200_000);
+    relay.onClose(tv);
+    wait(50_000);
+    expect(relay.roomByKey(A)).toBe('ROOA');
+    wait(20_000);
+    expect(h.last()).toEqual({ type: 'refused', why: 'idle' });
+    expect(h.closed).toBe(true);
+    expect(relay.roomByKey(A)).toBeNull();
+    expect(relay.isMember(h.id)).toBe(false);
   });
 
   it('are nothing that a server at home knows of', () => {

@@ -194,6 +194,8 @@ export type OnlineState =
 export type HostMsg =
   /** `key`: a secret of this page; with it, a page that was reloaded gets its room back if other screens were there. */
   | { type: 'host'; key?: string; /** it was here before, and only wants its own room */ back?: true; /** the owner's secret, for a site that is not open to everyone */ pass?: string }
+  /** Once a minute on the public site: a match is on, also when nobody has a phone. */
+  | { type: 'playing' }
   /** `msg`: see ToScreen in src/core/online/messages.ts */
   | { type: 'toScreen'; screen: string; msg: object }
   | { type: 'toPhone'; clientId: string | '*'; msg: HostToPhone }
@@ -212,8 +214,8 @@ export type ServerToHost =
   /** `key`: on the public site, for the links into this room; `here`: the phones that are there, when the page is back */
   | { type: 'roomCreated'; room: string; key?: string; here?: string[] }
   | { type: 'beat' }
-  /** `closed`: this page may not make a room; `gone`: its room has ended; `replaced`: another page with its secret goes on */
-  | { type: 'refused'; why: 'closed' | 'gone' | 'replaced' }
+  /** `closed`: this page may not make a room; `gone`: its room has ended; `replaced`: another page with its secret goes on; `busy`: there are as many rooms as there may be; `idle`: nobody has played in its room for long */
+  | { type: 'refused'; why: 'closed' | 'gone' | 'replaced' | 'busy' | 'idle' }
   /** `app`: the version of the phone's app, when it says so; `screen`: the other screen whose code it used; `ready`: it was so before the page was reloaded */
   | { type: 'phoneJoined'; clientId: string; name: string; app?: string; screen?: string; ready?: true }
   /** Another screen is there, with this code for its phones; or not any more. */
@@ -500,6 +502,7 @@ export function parseHostMsg(raw: string): HostMsg | null {
   if (m.type === 'host') {
     return { type: 'host', ...(str(m.key) && HOST_KEY.test(m.key) ? { key: m.key } : {}), ...(m.back === true ? { back: true } : {}), ...(str(m.pass) && m.pass.length <= MAX_PASS ? { pass: m.pass } : {}) };
   }
+  if (m.type === 'playing') return { type: 'playing' };
   if (m.type === 'online') return typeof m.on === 'boolean' ? { type: 'online', on: m.on } : null;
   if (m.type === 'toScreen') {
     if (!str(m.screen) || !CLIENT_ID.test(m.screen) || raw.length > MAX_SCREEN_MSG) return null;

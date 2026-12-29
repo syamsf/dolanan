@@ -29,13 +29,24 @@ export interface Conn {
   guest?: string;
   /** Came from the computer that this runs on. */
   own?: boolean;
+  /** On the public site: the internet address it came from, for counting only. */
+  from?: string;
 }
 
 /** Opens a room to the internet and says how that goes, until it is stopped. After telling `off` it is stopped too. */
 export type GoOnline = (room: string, tell: (s: OnlineState) => void) => { stop(): void };
 
-/** The public site: every room has a key of its own, which the links into it carry. `mayHost`: whether whoever says this may make one. */
-export interface Links { makeKey(): string; mayHost(pass: string | undefined): boolean }
+/** The public site: every room has a key of its own, which the links into it carry. */
+export interface Links {
+  makeKey(): string;
+  /** Whether whoever says this may make a room. */
+  mayHost(pass: string | undefined): boolean;
+  /** So many rooms at once, and made from one address. */
+  rooms: number;
+  roomsEach: number;
+  /** A room ends after so long with nobody there but its page, and no match on. */
+  idleMs: number;
+}
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -57,6 +68,9 @@ interface Room {
   key?: string;
   /** On the public site: whoever comes in has this key. */
   link?: string;
+  /** ... where the page that made it came from, and when somebody was last there or played. */
+  from?: string;
+  alive: number;
   /** Ends the room when the host does not come back. */
   ending?: ReturnType<typeof setTimeout>;
   phones: Map<string, Phone>;
@@ -141,6 +155,26 @@ export class Relay {
   /** The code of the room with this key, on the public site. */
   roomByKey(key: string): string | null { return this.linked.get(key)?.code ?? null; }
 
+  /** Whether this connection has become a page, a phone or a screen. */
+  isMember(id: string): boolean { return this.members.has(id); }
+
+  private isFull(l: Links, from: string | undefined): boolean {
+    return this.rooms.size >= l.rooms || [...this.rooms.values()].filter((r) => r.from === from).length >= l.roomsEach;
+  }
+
+  /** Now and then, on the public site: ends the rooms that were left standing open. */
+  sweep(): void {
+    if (!this.links) return;
+    const now = this.now();
+    for (const room of [...this.linked.values()]) {
+      if (room.phones.size > 0 || [...room.screens.values()].some((s) => s.conn)) room.alive = now;
+      if (!room.host || now - room.alive <= this.links.idleMs) continue;
+      this.members.delete(room.host.id);
+      this.refuse(room.host, 'idle');
+      this.end(room);
+    }
+  }
+
   /** Tells everyone who looks at a match on the public site that their line is still there: a browser says nothing of one that has died. */
   beat(): void {
     for (const room of this.linked.values()) {
@@ -183,6 +217,7 @@ export class Relay {
       else if (m?.type === 'toPhone') this.toPhone(member.room, m.clientId, m.msg);
       else if (m?.type === 'toScreen') this.toScreen(member.room, m.screen, m.msg);
       else if (m?.type === 'online') this.online(conn, member.room, m.on);
+      else if (m?.type === 'playing') member.room.alive = this.now();
       else if (m?.type === 'saveCalibration') this.saveCalibration(conn, member.room, m.game, m.data, m.phoneId);
       else if (m?.type === 'loadAim') void this.loadAim(conn, member.room, m.game, m.phoneId);
       else if (m?.type === 'saveAim') void this.saveAim(conn, member.room, m.game, m.phoneId, m.profile);
@@ -209,6 +244,7 @@ export class Relay {
       if (this.takeBack(conn, h.key)) return;
       if (this.links && h.back) return this.refuse(conn, 'gone');
       if (this.links && !this.links.mayHost(h.pass)) return this.refuse(conn, 'closed');
+      if (this.links && this.isFull(this.links, conn.from)) return this.refuse(conn, 'busy');
       return this.createRoom(conn, h.key);
     }
     const obj = parseJson<{ type?: unknown; v?: unknown } | null>(raw);
@@ -329,7 +365,7 @@ export class Relay {
   private createRoom(conn: Conn, key?: string): void {
     const code = this.newCode();
     const link = this.links?.makeKey();
-    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link } : {}) };
+    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
     this.rooms.set(code, room);
     if (link !== undefined) this.linked.set(link, room);
     this.members.set(conn.id, { room, role: 'host' });
