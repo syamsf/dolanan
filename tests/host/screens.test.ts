@@ -18,26 +18,42 @@ describe('a screen with a direct line', () => {
   const view = { phase: 'x' } as never;
   function two() {
     const [server, direct]: [ToScreen[], ToScreen[]] = [[], []];
-    let up = true;
-    const s = new Screens((_, m) => server.push(m), () => {}, (_, m) => { if (up) direct.push(m); return up; });
+    const s = new Screens((_, m) => server.push(m), () => {}, (_, m) => { direct.push(m); });
     s.joined('tv', 0);
-    return { s, server, direct, cut: () => { up = false; } };
+    return { s, server, direct };
   }
-  const run = (s: Screens, from: number, to: number): void => { for (let t = from; t < to; t += 1000 / 60) { s.frame(t, () => view, []); if (Math.round(t) % 200 < 17) { s.got('tv', got(t), t); s.got('tv', got(t), t, true); } } };
+  /** `near`: the newest moment that the screen says it has by the direct line, or that it says nothing there. */
+  const run = ({ s, server }: ReturnType<typeof two>, from: number, to: number, near: ((t: number) => number | null) | null): void => {
+    for (let t = from; t < to; t += 1000 / 60) {
+      s.frame(t, () => view, []);
+      if (Math.round(t) % 200 >= 17) continue;
+      s.got('tv', got(server.findLast((m) => m.type === 'moment')?.at ?? null), t);
+      if (near) s.got('tv', got(near(t)), t, true);
+    }
+  };
   const moments = (all: ToScreen[]): number => all.filter((m) => m.type === 'moment').length;
 
   it('gets the picture that way, and a third of it by the server too', () => {
-    const { s, server, direct } = two();
-    run(s, 0, 3000);
+    const at = two();
+    const { server, direct } = at;
+    run(at, 0, 3000, (t) => t);
     expect(moments(direct)).toBeGreaterThan(80);
     expect(moments(server)).toBeGreaterThan(25);
     expect(moments(server)).toBeLessThan(40);
   });
-  it('gets all of it by the server again once the line is gone', () => {
-    const { s, server, cut } = two();
-    cut();
-    run(s, 0, 3000);
-    expect(moments(server)).toBeGreaterThan(80);
+  it('gets all of it by the server as long as nothing arrives directly, also when it can be heard there', () => {
+    for (const near of [null, () => null, () => 40]) {
+      const at = two();
+      run(at, 0, 3000, near);
+      expect(moments(at.server)).toBeGreaterThan(80);
+    }
+  });
+  it('gets all of it by the server again within half a second', () => {
+    const at = two();
+    run(at, 0, 3000, (t) => t);
+    const before = moments(at.server);
+    run(at, 3000, 4000, null);
+    expect(moments(at.server) - before).toBeGreaterThan(18); // 10 a second at first, then 30
   });
   it('gets every event both ways, what stands around the match by the server only, and each clock where it asked', () => {
     const { s, server, direct } = two();

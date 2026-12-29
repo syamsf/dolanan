@@ -4,6 +4,7 @@ import { ScreenLines } from '../../src/host/screenLines.ts';
 import type { RtcEvents } from '../../src/host/lines.ts';
 import type { Got } from '../../src/shared/protocol.ts';
 
+const ASKS = { type: 'direct', id: 0, sdp: 'again' } as const;
 const settle = async (): Promise<void> => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 
 describe('the lines to the other screens', () => {
@@ -21,7 +22,10 @@ describe('the lines to the other screens', () => {
 
   it('are offered to each, and take nothing but what a screen says', async () => {
     const { s, lines, offers, heard } = set();
-    s.joined('tv', 0);
+    s.joined('tv');
+    await settle();
+    expect(offers, 'nobody is told an address who has not asked').toEqual([]);
+    s.said('tv', ASKS, 0);
     await settle();
     expect(offers.map((o) => o.screen)).toEqual(['tv']);
     expect(s.send('tv', { type: 'clock', s: 1, h: 2 }), 'not open yet').toBe(false);
@@ -32,14 +36,14 @@ describe('the lines to the other screens', () => {
     expect(s.send('tv', { type: 'clock', s: 1, h: 2 })).toBe(true);
     expect(lines[0]!.sent.at(-1)).toBe('{"type":"clock","s":1,"h":2}');
     vi.spyOn(performance, 'now').mockReturnValue(1700);
-    expect(s.send('tv', { type: 'clock', s: 1, h: 2 }), 'silent for 1.6 s: it counts as gone, but is still tried').toBe(false);
-    expect(lines[0]!.sent).toHaveLength(2);
     vi.restoreAllMocks();
   });
 
   it('are none when they are turned off, end when that happens, and come when they are turned on', async () => {
     const { s, lines } = set(false);
-    s.joined('tv', 0);
+    s.joined('tv');
+    s.joined('silent');
+    s.said('tv', ASKS, 1);
     await settle();
     expect(lines).toHaveLength(0);
     s.turn(true, 10);
@@ -54,10 +58,24 @@ describe('the lines to the other screens', () => {
 
   it('are offered anew when the screen asks, but not all the time', async () => {
     const { s, lines } = set();
-    s.joined('tv', 0);
-    for (const t of [1000, 2000, 6000, 6100, 7000]) s.said('tv', { type: 'direct', id: 0, sdp: 'again' }, t);
+    s.joined('tv');
+    for (const t of [0, 1000, 2000, 6000, 6100, 7000]) s.said('tv', ASKS, t);
     await settle();
     expect(lines).toHaveLength(2);
+  });
+
+  it('end, and are offered no more, when the screen turns them off', async () => {
+    const { s, lines } = set();
+    s.joined('tv');
+    s.said('tv', ASKS, 0);
+    await settle();
+    s.said('tv', { type: 'direct', id: 0, sdp: 'off' }, 10);
+    expect(lines[0]!.shut).toBe(true);
+    for (let t = 0; t < 200_000; t += 500) s.tick(t);
+    s.turn(false, 1);
+    s.turn(true, 2);
+    await settle();
+    expect(lines).toHaveLength(1);
   });
 });
 
@@ -112,8 +130,20 @@ describe('the other end, at the friend\u2019s screen', () => {
     vi.restoreAllMocks();
   });
 
-  it('answers nothing while it is turned off, and asks for a line when it is turned on', async () => {
+  it('asks for a line once a match is on: by then its people have seen the lobby, where it can be turned off', () => {
+    const { f, said } = set();
+    expect(said).toEqual([]);
+    f.want();
+    f.want();
+    expect(said).toEqual([{ id: 0, sdp: 'again' }]);
+    f.anew(); // the page of the match was reloaded
+    f.want();
+    expect(said).toHaveLength(2);
+  });
+
+  it('asks and answers nothing while it is turned off, and says so to the page of the match', async () => {
     const { f, ends, said } = set(false);
+    f.want();
     f.offered({ type: 'direct', id: 3, sdp: 'a' });
     await settle();
     expect([ends.length, said.length]).toEqual([0, 0]);
@@ -123,6 +153,19 @@ describe('the other end, at the friend\u2019s screen', () => {
     f.turn(false);
     await settle();
     expect(ends[0]!.shut).toBe(true);
-    expect(said, 'and what was being answered is not said any more').toHaveLength(1);
+    expect(said.slice(1), 'and what was being answered is not said any more').toEqual([{ id: 0, sdp: 'off' }]);
+  });
+
+  it('turned on in the lobby it waits for the match', () => {
+    const { f, said } = set(false);
+    f.turn(true);
+    expect(said).toEqual([]);
+  });
+
+  it('does not send an answer that the server would refuse', async () => {
+    const { f, ends, said } = set();
+    f.offered({ type: 'direct', id: 3, sdp: 'x'.repeat(3500) }); // answered with some more
+    await settle();
+    expect([said.length, ends[0]!.shut]).toEqual([0, true]);
   });
 });

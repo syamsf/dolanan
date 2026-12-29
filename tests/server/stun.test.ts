@@ -28,6 +28,17 @@ describe('the helper by which two homes find each other', () => {
     expect(reply(request(), '2001:db8::1', 1)).toBeNull();
     expect(reply(request(), '192.0.2.1', 1)!.length).toBe(32);
   });
+  it('stays up whatever comes, also from a port that nobody can have', async () => {
+    open = await openStun(0, '127.0.0.1');
+    for (const from of [{ address: '192.0.2.1', port: 0 }, { address: 'nonsense', port: 5 }, { address: '192.0.2.1', port: 70_000 }, {}]) {
+      expect(() => open!.socket.emit('message', request(), from), JSON.stringify(from)).not.toThrow();
+    }
+    const s = createSocket('udp4');
+    const answer = new Promise<Buffer>((r) => { s.once('message', r); });
+    s.send(request(), open.port, '127.0.0.1');
+    expect((await answer).length).toBe(32);
+    await new Promise<void>((r) => { s.close(() => r()); });
+  });
   it('does so over the network, and not without end', async () => {
     open = await openStun(0, '127.0.0.1', 5);
     const s = createSocket('udp4');

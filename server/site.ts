@@ -71,8 +71,9 @@ export interface SiteHandle { port: number; counts(): SiteCounts; drain(): void;
  */
 export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; store?: Store; tallies?: Tallies; beatMs?: number; firstMs?: number; version?: () => Promise<string | null> }): Promise<SiteHandle> {
   const { open, header, rooms, roomsEach, idleMinutes } = o.settings;
-  // On every address, as the browsers come to it themselves: whoever stands in front of the site only passes the web on.
-  const stun = o.settings.stun === null ? null : await openStun(o.settings.stun, o.address ?? '127.0.0.1');
+  // The browsers come to it themselves: whoever stands in front of the site only passes the web on. Without it all goes by the server, so it is never a reason not to start.
+  const stun = o.settings.stun === null ? null : await openStun(o.settings.stun, o.address ?? '127.0.0.1')
+    .catch((err: NodeJS.ErrnoException) => { console.warn(`[site] no helper for direct lines: UDP ${o.settings.stun} ${err.code ?? 'cannot be used'}`); return null; });
   const pages = await builtPages(o.dist, `data-site="${open ? 'open' : 'closed'}" data-keeps="${o.store ? 'yes' : 'no'}"${stun ? ` data-helper="${stun.port}"` : ''}`); // src/host/where.ts
   const pass = digest(o.settings.pass);
   const [matches, stored] = [new Purses(SITE.matches), new Purses(SITE.stored)];

@@ -6,11 +6,17 @@ import { Lines, type Rtc, type RtcEvents } from './lines.ts';
 /** A screen may ask for a line again after this long, ms: each one is work for this page. */
 const ASK_AGAIN = 5000;
 
-/** The direct lines to the other screens of this match, wherever they are. They speak five times a second by themselves. */
+/** What a screen says with the id 0: that it wants a line, or none any more. */
+export const [WANTED, UNWANTED] = ['again', 'off'];
+
+/**
+ * The direct lines to the other screens of this match, wherever they are. They speak five times a second by themselves. An offer has this computer's
+ * internet address in it: it only goes to a screen that has asked for a line.
+ */
 export class ScreenLines {
   private readonly lines: Lines;
-  /** The screens that are there, and when a line was last begun to each. */
-  private readonly there = new Map<string, number>();
+  /** The screens that are there: whether each wants a line, and when one was last begun. */
+  private readonly there = new Map<string, { wants: boolean; began: number }>();
 
   constructor(
     o: { open(on: RtcEvents): Rtc; offer(screen: string, m: Direct): void; got(screen: string, m: Got): void },
@@ -27,9 +33,9 @@ export class ScreenLines {
     });
   }
 
-  joined(screen: string, now: number): void {
-    this.there.set(screen, now);
-    if (this.on) this.lines.joined(screen, now);
+  joined(screen: string): void {
+    this.left(screen);
+    this.there.set(screen, { wants: false, began: -Infinity });
   }
 
   left(screen: string): void {
@@ -40,20 +46,26 @@ export class ScreenLines {
   turn(on: boolean, now: number): void {
     if (on === this.on) return;
     this.on = on;
-    for (const screen of this.there.keys()) if (on) this.joined(screen, now); else this.lines.left(screen);
+    for (const [screen, s] of this.there) if (!on) this.lines.left(screen); else if (s.wants) this.begin(screen, s, now);
   }
 
-  /** Its answer; or it has just been turned on there, and asks for an offer: `id` 0. */
+  /** Its answer to an offer, or with the id 0 whether it wants one. */
   said(screen: string, m: Direct, now: number): void {
     if (m.id !== 0) return this.lines.answered(screen, m);
-    const began = this.there.get(screen);
-    if (began !== undefined && now - began >= ASK_AGAIN && !this.lines.alive(screen, now)) this.joined(screen, now);
+    const s = this.there.get(screen);
+    if (!s) return;
+    s.wants = m.sdp === WANTED;
+    if (!s.wants) this.lines.left(screen);
+    else if (this.on && now - s.began >= ASK_AGAIN && !this.lines.alive(screen, now)) this.begin(screen, s, now);
   }
 
   tick(now: number): void { this.lines.tick(now); }
 
-  /** Whether the line lives. It is tried also while it is silent. */
-  send(screen: string, m: ToScreen): boolean {
-    return this.lines.send(screen, pack(m)) && this.lines.alive(screen, performance.now());
+  /** False when there is no line; whether it arrives, only the screen can say. */
+  send(screen: string, m: ToScreen): boolean { return this.lines.send(screen, pack(m)); }
+
+  private begin(screen: string, s: { began: number }, now: number): void {
+    s.began = now;
+    this.lines.joined(screen, now);
   }
 }

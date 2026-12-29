@@ -130,7 +130,7 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
       lost = false;
       clock = new ClockSync();
       playback.clear();
-      line.close(); // of the page as it was before
+      line.anew(); // of the page as it was before
       newest = { server: null, direct: null };
       about = null;
       playing = null;
@@ -223,6 +223,7 @@ async function follow(): Promise<void> {
   }
   display.showViews(about.views);
   if (about.stage === 'match') {
+    if (where.site) line.want();
     if (panel !== null) show(null);
     panel = null;
   }

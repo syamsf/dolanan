@@ -1,3 +1,4 @@
+import { createSocket } from 'node:dgram';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -62,6 +63,19 @@ describe('the public site', () => {
       const { get } = await setup({ env, page });
       for (const path of ['/', '/index.html']) expect((await get(path)).body).toBe(page.replace('lang="en"', `lang="en" ${mark} data-keeps="no"`));
     }
+  });
+
+  it('has a helper for direct lines when it is told to, and does without when its port is taken', async () => {
+    const page = '<html lang="en">';
+    const other = createSocket('udp4');
+    await new Promise<void>((r) => { other.bind(0, '127.0.0.1', r); });
+    const { port } = other.address();
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await (await setup({ env: { SITE_STUN: String(port) }, page })).get('/')).body).not.toContain('data-helper');
+    expect(warned.mock.calls[0]![0]).toContain('EADDRINUSE');
+    warned.mockRestore();
+    await new Promise<void>((r) => { other.close(() => r()); });
+    expect((await (await setup({ env: { SITE_STUN: String(port) }, page })).get('/')).body).toContain(`data-helper="${port}"`);
   });
 
   it('says so when it keeps matches, and what a failing database says stays here', async () => {

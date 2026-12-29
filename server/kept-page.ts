@@ -12,7 +12,7 @@ const EN = {
   always: [
     'During a game your name and your swings pass through this site to the screens of that game. They are gone from here when the game ends.',
     'Your phone tells the screen its address on your Wi-Fi, to try whether both are on the same one: then they also talk to each other directly. That address passes through this site and is not kept.',
-    'When a friend plays at another screen, your two computers talk to each other directly where they can, so that the picture comes sooner. Each then learns the internet address of the other, as in many video calls. It passes through this site and is not kept. You can turn this off, under More or in the lobby of the other screen.',
+    'When a friend plays at another screen, your two computers talk to each other directly where they can, so that the picture comes sooner. Each then learns the internet address of the other, as in many video calls. It passes through this site and is not kept. It only happens when neither of you has turned it off, under More or in the lobby of the other screen, and not before a match begins.',
     'Internet addresses are only counted, in memory, so that nobody can take all the room.',
     'Your best results, the setting of your screen, which games you played lately and what was learned about your aim stay in your browser. They go when you clear its data.',
   ],
@@ -28,7 +28,7 @@ const ID: typeof EN = {
   always: [
     'Selama bermain, nama dan ayunanmu lewat situs ini ke layar-layar permainan itu. Semuanya hilang dari sini begitu permainannya berakhir.',
     'Ponselmu memberi tahu layar alamatnya di Wi-Fi-mu, untuk mencoba apakah keduanya ada di Wi-Fi yang sama: kalau ya, keduanya juga berbicara langsung. Alamat itu lewat situs ini dan tidak disimpan.',
-    'Kalau temanmu main di layar lain, komputer kalian berbicara langsung kalau bisa, supaya gambarnya lebih cepat sampai. Masing-masing jadi tahu alamat internet yang lain, seperti pada banyak panggilan video. Alamat itu lewat situs ini dan tidak disimpan. Ini bisa dimatikan, di Lainnya atau di lobi layar yang lain.',
+    'Kalau temanmu main di layar lain, komputer kalian berbicara langsung kalau bisa, supaya gambarnya lebih cepat sampai. Masing-masing jadi tahu alamat internet yang lain, seperti pada banyak panggilan video. Alamat itu lewat situs ini dan tidak disimpan. Ini hanya terjadi kalau tidak ada yang mematikannya, di Lainnya atau di lobi layar yang lain, dan tidak sebelum pertandingan dimulai.',
     'Alamat internet hanya dihitung, di memori, supaya tidak ada yang menghabiskan semua tempat.',
     'Hasil terbaikmu, setelan layarmu, game yang terakhir kamu mainkan, dan yang dipelajari tentang arah pukulanmu tersimpan di browsermu. Semuanya hilang kalau data browser dihapus.',
   ],

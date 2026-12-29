@@ -78,6 +78,16 @@ front_free() {
   return 1
 }
 
+# Whether the helper's UDP port (SITE_STUN) is ours already, or free: else the game could not start, nor the one before it.
+stun_free() {
+  local port; port=$(sed -n 's/^SITE_STUN=//p' site.env)
+  [ -n "$port" ] || return 0
+  [ -z "$(docker port dolanan-game-1 "$port/udp" 2>/dev/null || true)" ] || return 0
+  [ -n "$(ss -Hlnu "sport = :$port" 2>/dev/null || true)" ] || return 0
+  say "UDP port $port is taken on this server. Put another into .env (SITE_STUN). Nothing was changed."
+  return 1
+}
+
 let_finish() {
   asks health >/dev/null || return 0
   asks drain >/dev/null || return 0
@@ -119,6 +129,7 @@ database() {
 change_to() {
   local version=$1 old; old=$(now)
   front_free || return 1
+  stun_free || return 1
   fetch "$version" || return 1
   let_finish
   say "starting $version"

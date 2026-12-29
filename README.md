@@ -629,7 +629,7 @@ How it is run stands in `.env`; without a line, what is said here holds:
 The public site can run on a small rented server, so that people can play while your laptop is off. All of it is done from the laptop, with these commands.
 
 **What to rent:** Debian 13 or Ubuntu 24.04, 2 cores, 2 GB of memory and 40 GB of disk, near the people who play. Give the provider your public SSH key when you order; if you have
-none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where there is one, has to let in TCP 22, 80 and 443.
+none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where there is one, has to let in TCP 22, 80 and 443, and with `SITE_STUN` that UDP port.
 
 1. `npm run deploy -- setup root@<address>` makes the server ready, in some minutes. When it stops on the way, the same command goes on from there. (Some providers give another name than
    `root`, such as `ubuntu`; then use that one.) From then on one gets in as `dolanan`, with your key only, and never as root: **keep that key safe, and a copy of it. Without it nobody gets
@@ -661,7 +661,7 @@ none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where
 
 - **By itself** the server makes a copy of the matches each night and keeps the last 7, gets its security updates, and starts all of it again after a crash or a restart of the server. When an update asks for
   a restart, that happens at 4:30 in the morning in Jakarta.
-- **What is open to the internet:** 80 and 443 for visitors, and 22 for you, with your key only. The database has no door to the outside.
+- **What is open to the internet:** 80 and 443 for visitors, and 22 for you, with your key only. With `SITE_STUN` also that UDP port, for the helper of the direct lines: Docker opens it, past the server's own firewall. The database has no door to the outside.
 - **Secrets** are made on the server and stay there. Nothing of a visitor's address is written down.
 - **To try all of this without a server:** `npm run practice -- up` starts a virtual machine on this computer that is like a rented one (it needs Docker and KVM), and says how to use it.
 
@@ -672,7 +672,7 @@ BEHIND=nginx-proxy-manager_default
 ```
 
 `npm run deploy -- setup <you>@<address>` then only makes the folder `/srv/dolanan`, the secrets and the nightly copy. It installs nothing, and leaves the firewall, SSH and everything else as they are. The game and its
-database get no port. Let the web server lead the name of the site to `http://dolanan:5180`, with **websockets**; it has to write the visitor's address into `X-Real-IP` itself, as Nginx Proxy Manager does. All other
+database get no port, but for the UDP port `SITE_STUN` if you set it. Let the web server lead the name of the site to `http://dolanan:5180`, with **websockets**; it has to write the visitor's address into `X-Real-IP` itself, as Nginx Proxy Manager does. All other
 commands are the same. `DEPLOY_TO` is then `<you>@<address>`.
 
 Do not put `npm start` or `npm run dev` on the internet yourself, for example with a tunnel of your own to port 5173. They are for

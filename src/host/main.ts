@@ -689,7 +689,7 @@ function onServer(m: ServerToHost): void {
       break;
     case 'screenJoined':
       screens.joined(m.screen, performance.now());
-      if (site) screenLines.joined(m.screen, performance.now());
+      if (site) screenLines.joined(m.screen);
       changed();
       break;
     case 'screenLeft':

@@ -288,7 +288,7 @@ const ROOM = /^[A-Z]{4}$/;
 const HOST_KEY = /^[A-Za-z0-9-]{16,64}$/;
 const MAX_PASS = 64;
 /** What a line with a dozen addresses needs, and less than a phone may send. */
-const MAX_SDP = 3500;
+export const MAX_SDP = 3500;
 
 type Obj = Record<string, unknown>;
 

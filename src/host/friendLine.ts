@@ -1,7 +1,8 @@
 import type { ToScreen } from '../core/online/messages.ts';
 import { unpack } from '../core/online/wire.ts';
-import type { Direct, Got } from '../shared/protocol.ts';
+import { MAX_SDP, type Direct, type Got } from '../shared/protocol.ts';
 import { ALIVE, type RtcEvents } from './lines.ts';
+import { UNWANTED, WANTED } from './screenLines.ts';
 
 /** The other end of a line: it answers. */
 export interface RtcAnswer { answer: Promise<string>; send(raw: string): void; close(): void }
@@ -15,12 +16,27 @@ export class FriendLine {
   private line: RtcAnswer | null = null;
   private open = false;
   private heardAt = -Infinity;
+  /** A match is on, or was. */
+  private wants = false;
 
   constructor(
     private readonly o: { answer(offer: string, on: RtcEvents): RtcAnswer; say(m: Direct): void; heard(m: Near): void },
     /** Turned off, the computers do not learn each other's address. */
     private on: boolean,
   ) {}
+
+  /** From the first match on. Not before: in the lobby its people can still turn it off, before anybody learns an address. */
+  want(): void {
+    if (this.wants) return;
+    this.wants = true;
+    if (this.on) this.o.say({ type: 'direct', id: 0, sdp: WANTED! });
+  }
+
+  /** The page of the match knows nothing of this screen any more, or not yet. */
+  anew(): void {
+    this.close();
+    this.wants = false;
+  }
 
   /** The page only offers a new one when it has given up the last. */
   offered(m: Direct): void {
@@ -39,14 +55,18 @@ export class FriendLine {
       return; // a browser without them
     }
     this.line = line;
-    line.answer.then((sdp) => { if (now()) this.o.say({ type: 'direct', id: m.id, sdp }); }, () => { if (now()) this.close(); });
+    line.answer.then((sdp) => {
+      if (!now()) return;
+      if (sdp.length <= MAX_SDP) this.o.say({ type: 'direct', id: m.id, sdp });
+      else this.close(); // the server would not take it
+    }, () => { if (now()) this.close(); });
   }
 
   turn(on: boolean): void {
     if (on === this.on) return;
     this.on = on;
-    if (on) this.o.say({ type: 'direct', id: 0, sdp: 'again' });
-    else this.close();
+    if (!on) this.close();
+    if (this.wants) this.o.say({ type: 'direct', id: 0, sdp: (on ? WANTED : UNWANTED)! });
   }
 
   close(): void {

@@ -588,6 +588,14 @@ describe('other screens', () => {
     expect(tv.last()).toEqual({ type: 'moment', at: 5, view: { a: { $map: [[0, 1]] } } });
   });
 
+  it('lose nothing by a bad answer to a line they could do without', () => {
+    const { host, says, screen } = room();
+    const tv = screen('tv');
+    const [before, there] = [host.sent.length, tv.sent.length];
+    for (const msg of [{ type: 'direct', id: 2, sdp: 'v'.repeat(3501) }, { type: 'direct' }]) says(tv, msg);
+    expect([host.sent.length, tv.sent.length]).toEqual([before, there]);
+  });
+
   it('may say what they have got, answer the offer of a line, and nothing else', () => {
     const { host, says, screen } = room();
     const tv = screen('tv');

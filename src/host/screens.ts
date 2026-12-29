@@ -5,7 +5,7 @@ import { farReach, PAST, type Reach } from '../core/reach.ts';
 import type { Got } from '../shared/protocol.ts';
 
 /** `there`: it has a line to the relay; `dark`: nothing has been heard of it for a while, so its players cannot see. */
-interface Screen { link: ScreenLink; /** The same by the direct line (screenLines.ts), and whether that lives. */ near: ScreenLink; direct: boolean; there: boolean; dark: boolean; /** How late its people see the match, ms; null until it has said so. */ late: number | null }
+interface Screen { link: ScreenLink; /** The same by the direct line (screenLines.ts). */ near: ScreenLink; there: boolean; dark: boolean; /** How late its people see the match, ms; null until it has said so. */ late: number | null }
 
 /** For the record only, and the phones' business: not to be shown elsewhere. */
 const UNSEEN: ReadonlySet<GameEvent['type']> = new Set(['thrown', 'arrow', 'strike', 'buzz', 'act', 'run', 'round']);
@@ -21,8 +21,8 @@ export class Screens {
     private readonly send: (screen: string, m: ToScreen) => void,
     /** A screen has been gone for a while (true), or is there again. */
     private readonly onDark: (screen: string, dark: boolean) => void,
-    /** Sends it by the direct line too; false while there is none that lives. */
-    private readonly sendNear: (screen: string, m: ToScreen) => boolean = () => false,
+    /** Sends it by the direct line, if there is one. */
+    private readonly sendNear: (screen: string, m: ToScreen) => void = () => {},
   ) {}
 
   /** How many are there. */
@@ -36,7 +36,7 @@ export class Screens {
 
   joined(id: string, now: number): void {
     const dark = this.all.get(id)?.dark === true;
-    const s: Screen = { link: new ScreenLink((m) => this.send(id, m), now), near: new ScreenLink((m) => { s.direct = this.sendNear(id, m); }, now), direct: false, there: true, dark: false, late: null };
+    const s: Screen = { link: new ScreenLink((m) => this.send(id, m), now), near: new ScreenLink((m) => this.sendNear(id, m), now), there: true, dark: false, late: null };
     this.all.set(id, s);
     if (dark) this.onDark(id, false);
   }
@@ -81,7 +81,7 @@ export class Screens {
     for (const s of this.all.values()) {
       if (!s.there) continue;
       s.near.frame(at, () => abroad(view()), seen);
-      s.link.frame(at, () => abroad(view()), seen, s.direct);
+      s.link.frame(at, () => abroad(view()), seen, s.near.current(at));
     }
   }
 }

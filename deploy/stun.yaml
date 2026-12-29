@@ -2,4 +2,5 @@
 # The browsers come to it themselves, by UDP: it is the one port of the game that is open to the internet. Very little goes over it.
 services:
   game:
-    ports: ["${SITE_STUN:?}:${SITE_STUN}/udp"]
+    # By IPv4 only: what came by IPv6 would reach the game through a program of Docker's, and seem to come from there.
+    ports: ["0.0.0.0:${SITE_STUN:?}:${SITE_STUN}/udp"]
