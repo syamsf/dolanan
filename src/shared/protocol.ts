@@ -184,7 +184,8 @@ export const MAX_SCREEN_MSG = 64 * 1024;
  * From another screen to the host, a few times a second. `s`: the time there. `at`: the newest moment of the match it has, and
  * `late`: how late its people see the match, its own screen's delay included. Times in ms, `at` on the host's clock.
  */
-export interface Got { type: 'got'; s: number; at: number | null; late: number }
+/** `z`, on a direct line: this screen can take moments that were made small (core/online/squeeze.ts). */
+export interface Got { type: 'got'; s: number; at: number | null; late: number; z?: true }
 
 // another screen -> server; all it says after joining is `got`, and `direct` to answer the offer of a line, or, with id 0, to ask for one
 /** `id`: its own, so that it keeps its room code when it comes back. `slow`: pretend that it is far away, for a trial. */
@@ -452,7 +453,7 @@ export function parsePhoneSay(raw: string): PhoneSay | null {
 export function parseGot(raw: string): Got | null {
   const m = parseObj(raw);
   if (m?.type !== 'got' || !num(m.s) || !(m.at === null || num(m.at)) || !num(m.late)) return null;
-  return { type: 'got', s: m.s, at: m.at, late: m.late };
+  return { type: 'got', s: m.s, at: m.at, late: m.late, ...(m.z === true ? { z: true } : {}) };
 }
 
 export function parsePhoneMsg(raw: string): (PhoneMsg & Numbered) | null {

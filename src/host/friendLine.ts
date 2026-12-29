@@ -1,4 +1,5 @@
 import type { ToScreen } from '../core/online/messages.ts';
+import { unsqueeze } from '../core/online/squeeze.ts';
 import { unpack } from '../core/online/wire.ts';
 import { MAX_SDP, type Direct, type Got, type PhoneSay } from '../shared/protocol.ts';
 import { ALIVE, type RtcEvents } from './lines.ts';
@@ -49,6 +50,7 @@ export class FriendLine {
       line = this.o.answer(m.sdp, {
         open: () => { if (now()) this.open = true; },
         message: (raw) => { if (now()) this.take(raw); },
+        packed: (data) => { if (now()) this.unpack(data); },
         closed: () => { if (now()) this.close(); },
       });
     } catch {
@@ -82,7 +84,13 @@ export class FriendLine {
   alive(now: number): boolean { return this.open && now - this.heardAt <= ALIVE; }
 
   send(m: Got | PhoneSay): void {
-    if (this.open) this.line?.send(JSON.stringify(m));
+    if (this.open) this.line?.send(JSON.stringify(m.type === 'got' ? { ...m, z: true } : m));
+  }
+
+  private unpack(data: ArrayBuffer): void {
+    let raw: string;
+    try { raw = unsqueeze(data); } catch { return; } // as if it had been lost
+    this.take(raw);
   }
 
   private take(raw: string): void {

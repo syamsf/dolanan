@@ -28,7 +28,7 @@ export class FarPhones {
         tell({ do: 'open' });
       }),
       answer: (sdp) => { tell({ do: 'answer', sdp }); return Promise.resolve(); },
-      send: (raw) => this.o.say(screen, { type: 'phoneSay', phone, raw }),
+      send: (raw) => { if (typeof raw === 'string') this.o.say(screen, { type: 'phoneSay', phone, raw }); }, // phones are told nothing else
       close: () => { if (this.all.delete(phone)) tell({ do: 'close' }); },
     };
   }

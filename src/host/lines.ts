@@ -5,10 +5,11 @@ export interface Rtc {
   /** What the other end needs to know to answer. */
   offer(): Promise<string>;
   answer(sdp: string): Promise<void>;
-  send(raw: string): void;
+  send(raw: string | ArrayBuffer): void;
   close(): void;
 }
-export interface RtcEvents { open(): void; message(raw: string): void; closed(): void }
+/** `packed`: something came that is no text; without it that is not taken. */
+export interface RtcEvents { open(): void; message(raw: string): void; packed?(data: ArrayBuffer): void; closed(): void }
 
 /** All times in ms. A line lives as long as something was heard on it so lately. */
 export const ALIVE = 1500;
@@ -109,7 +110,7 @@ export class Lines {
   }
 
   /** False when there is no line; whether it arrives nobody knows. */
-  send(id: string, raw: string): boolean {
+  send(id: string, raw: string | ArrayBuffer): boolean {
     const p = this.ends.get(id);
     if (!p?.line || !p.open) return false;
     p.line.send(raw);

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FriendLine } from '../../src/host/friendLine.ts';
 import { ScreenLines } from '../../src/host/screenLines.ts';
 import type { RtcEvents } from '../../src/host/lines.ts';
+import { squeeze, unsqueeze } from '../../src/core/online/squeeze.ts';
 import type { Got } from '../../src/shared/protocol.ts';
 
 const ASKS = { type: 'direct', id: 0, sdp: 'again' } as const;
@@ -9,11 +10,11 @@ const settle = async (): Promise<void> => { for (let i = 0; i < 6; i++) await Pr
 
 describe('the lines to the other screens', () => {
   function set(on = true) {
-    const lines: { on: RtcEvents; sent: string[]; shut: boolean }[] = [];
+    const lines: { on: RtcEvents; sent: (string | ArrayBuffer)[]; shut: boolean }[] = [];
     const offers: { screen: string; id: number }[] = [];
     const heard: [string, Got][] = [];
     const s = new ScreenLines({
-      open: (e) => { const l = { on: e, sent: [] as string[], shut: false }; lines.push(l); return { offer: () => Promise.resolve('sdp'), answer: () => Promise.resolve(), send: (r) => { l.sent.push(r); }, close: () => { l.shut = true; } }; },
+      open: (e) => { const l = { on: e, sent: [] as (string | ArrayBuffer)[], shut: false }; lines.push(l); return { offer: () => Promise.resolve('sdp'), answer: () => Promise.resolve(), send: (r) => { l.sent.push(r); }, close: () => { l.shut = true; } }; },
       offer: (screen, m) => { offers.push({ screen, id: m.id }); },
       got: (screen, m) => { heard.push([screen, m]); },
     }, on);
@@ -37,6 +38,24 @@ describe('the lines to the other screens', () => {
     expect(lines[0]!.sent.at(-1)).toBe('{"type":"clock","s":1,"h":2}');
     vi.spyOn(performance, 'now').mockReturnValue(1700);
     vi.restoreAllMocks();
+  });
+
+  it('carry small moments to a screen that can take them, and all else as it is', () => {
+    const { s, lines } = set();
+    const moment = { type: 'moment', at: 5.123456, view: { x: 1.23456789, y: 'z'.repeat(1200) } } as never;
+    s.joined('tv');
+    s.said('tv', ASKS, 0);
+    const { on, sent } = lines[0]!;
+    on.open();
+    on.message('{"type":"got","s":5,"at":null,"late":100}');
+    s.send('tv', moment);
+    expect(typeof sent.at(-1), 'it has not said that it can').toBe('string');
+    on.message('{"type":"got","s":5,"at":null,"late":100,"z":true}');
+    s.send('tv', moment);
+    expect(JSON.parse(unsqueeze(sent.at(-1) as ArrayBuffer))).toEqual({ type: 'moment', at: 5.123456, view: { x: 1.2346, y: 'z'.repeat(1200) } });
+    s.send('tv', { type: 'clock', s: 1, h: 2 });
+    s.send('tv', { type: 'moment', at: 6, view: {} } as never);
+    expect(sent.slice(-2)).toEqual(['{"type":"clock","s":1,"h":2}', '{"type":"moment","at":6,"view":{}}']);
   });
 
   it('are none when they are turned off, end when that happens, and come when they are turned on', async () => {
@@ -113,6 +132,20 @@ describe('the other end, at the friend\u2019s screen', () => {
     say({ type: 'clock', s: 1, h: 2 });
     ends[0]!.on.message('nonsense');
     expect(heard).toEqual([{ type: 'moment', at: 1, view: { names: new Map([[1, 2]]) } }, { type: 'clock', s: 1, h: 2 }]);
+  });
+
+  it('unpacks a small moment, and says in its first word that it can', () => {
+    const { f, ends, heard } = set();
+    f.offered({ type: 'direct', id: 3, sdp: 'a' });
+    ends[0]!.on.open();
+    f.send({ type: 'got', s: 1, at: null, late: 100 });
+    expect(JSON.parse(ends[0]!.sent[0]!)).toEqual({ type: 'got', s: 1, at: null, late: 100, z: true });
+    for (const data of [squeeze('{"type":"moment","at":1,"view":{}}').buffer, new ArrayBuffer(9), squeeze('{"type":"ended"}').buffer]) ends[0]!.on.packed!(data);
+    expect(heard).toEqual([{ type: 'moment', at: 1, view: {} }]);
+    expect(f.alive(performance.now())).toBe(true);
+    f.close();
+    ends[0]!.on.packed!(squeeze('{"type":"moment","at":2,"view":{}}').buffer);
+    expect(heard, 'of a line that is gone').toHaveLength(1);
   });
 
   it('lives while something is heard, and speaks once it is open', () => {

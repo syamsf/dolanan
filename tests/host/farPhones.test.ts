@@ -18,7 +18,7 @@ function set() {
   const toTv: ToScreen[] = [];
   let direct = true;
   const pipes: PhonePipes = new PhonePipes({
-    open: (on) => { const r = { on, answers: [] as string[], sent: [] as string[], shut: false }; rtcs.push(r); return { offer: () => Promise.resolve(`offer ${rtcs.length}`), answer: (s) => { r.answers.push(s); return Promise.resolve(); }, send: (x) => { r.sent.push(x); }, close: () => { r.shut = true; } }; },
+    open: (on) => { const r = { on, answers: [] as string[], sent: [] as string[], shut: false }; rtcs.push(r); return { offer: () => Promise.resolve(`offer ${rtcs.length}`), answer: (s) => { r.answers.push(s); return Promise.resolve(); }, send: (x) => { r.sent.push(x as string); }, close: () => { r.shut = true; } }; },
     tell: (m) => { far.told('tv', parseScreenMsg(JSON.stringify(m)) as PhoneLine); },
     say: (m) => { if (direct) far.said('tv', m); },
   });

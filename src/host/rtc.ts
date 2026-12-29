@@ -24,11 +24,12 @@ function listen(pc: RTCPeerConnection, on: RtcEvents): void {
 }
 function attach(ch: RTCDataChannel, on: RtcEvents): void {
   ch.onopen = () => on.open();
-  ch.onmessage = (e) => { if (typeof e.data === 'string') on.message(e.data); };
+  ch.binaryType = 'arraybuffer';
+  ch.onmessage = (e: MessageEvent<unknown>) => { if (typeof e.data === 'string') on.message(e.data); else if (e.data instanceof ArrayBuffer) on.packed?.(e.data); };
   ch.onclose = () => on.closed();
 }
-function say(ch: RTCDataChannel | null, raw: string): void {
-  try { ch?.send(raw); } catch { /* it has just closed */ }
+function say(ch: RTCDataChannel | null, raw: string | ArrayBuffer): void {
+  try { if (typeof raw === 'string') ch?.send(raw); else ch?.send(raw); } catch { /* it has just closed */ }
 }
 
 /** Opens one from this side. What is lost on the way is not said again: it would come too late, and what matters goes by the server too. */

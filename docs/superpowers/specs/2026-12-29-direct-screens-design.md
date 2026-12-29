@@ -10,6 +10,8 @@ Asked for 2026-12-29. Follows `2026-12-29-direct-line-design.md` (phones on the 
   (`{ type: 'direct', id, sdp }`), and the screen answers. So no address goes to a screen that has not asked, and its people have seen the lobby, where the switch is. Tries, waits and limits are those of the phones' lines (one class for both).
 - Everything goes on by the server. Beside that, moments, events and clocks go directly: whichever copy is first counts. A moment is known by its time, and so are the events of one picture.
   When the line breaks there is no gap. While the screen confirms moments that came directly (the newest at most 0.5 s old) the server gets a third of them, as a reserve.
+- On the direct line a moment is made small (`fflate`, which three.js brings, in the same step: the browser's own CompressionStream came a picture late on a busy page; numbers to a tenth of a millimetre) when the screen's `got` says that it can take that (`z`): 0.5 to 0.8 KB in every game instead of 1.1 to 2.4,
+  so it needs one packet and not two, and is lost half as often. Everything else, and the server's line, stay as they were.
 - Each way has its own `got`, so a slow server does not hold back the direct line, nor the other way round.
 - Two homes find each other by a small helper of our own (STUN: "from where do you see me?"), in the game's server, on UDP `SITE_STUN` (3478). No service of anybody else. No TURN: where two networks
   cannot reach each other the server's line does it, as now. Without `SITE_STUN` only screens on one network find each other.

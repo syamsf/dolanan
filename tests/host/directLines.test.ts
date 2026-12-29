@@ -9,7 +9,7 @@ function set(more: { quick?(id: string): boolean } = {}) {
   const heard: [string, PhoneMsg][] = [];
   const d = new DirectLines({
     open: (on) => {
-      const l: Line = { on, sent: [], answers: [], shut: false, offer: () => Promise.resolve(`offer ${lines.length}`), answer: (s) => { l.answers.push(s); return Promise.resolve(); }, send: (r) => { l.sent.push(r); }, close: () => { l.shut = true; } };
+      const l: Line = { on, sent: [], answers: [], shut: false, offer: () => Promise.resolve(`offer ${lines.length}`), answer: (s) => { l.answers.push(s); return Promise.resolve(); }, send: (r) => { l.sent.push(r as string); }, close: () => { l.shut = true; } };
       lines.push(l);
       return l;
     },

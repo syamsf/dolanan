@@ -47,7 +47,7 @@ try {
   await friend.run('location.reload()');
   await sleep(1500);
   await front(friend);
-  await friend.run("(() => { const send = WebSocket.prototype.send; window.late = []; WebSocket.prototype.send = function (d) { try { const m = JSON.parse(d); if (m.type === 'got') late.push(m.late); } catch {} return send.call(this, d); }; document.querySelector('.front-go').click(); })()");
+  await friend.run("(() => { const send = WebSocket.prototype.send; window.late = []; WebSocket.prototype.send = function (d) { try { const m = JSON.parse(d); if (m.type === 'got') late.push(m.late); } catch {} return send.call(this, d); }; window.small = 0; const RTC = RTCPeerConnection; window.RTCPeerConnection = class extends RTC { constructor(...a) { super(...a); this.addEventListener('datachannel', ({ channel }) => channel.addEventListener('message', (e) => { if (e.data instanceof ArrayBuffer) window.small++; })); } }; document.querySelector('.front-go').click(); })()");
   await until('its lobby', () => friend!.run("!!document.querySelector('.direct-line')"));
   if (process.env.OUT) await friend.shot(`${process.env.OUT}/friend-lobby2.png`);
   // The friend's own phone, by the code on their screen: its way by the server is as slow.
@@ -81,6 +81,8 @@ try {
   const now = await chip('Cici');
   const ms = (x: string): number => Number(/(\d+) ms/.exec(x)?.[1] ?? 0);
   check('the friend\u2019s phone comes by their screen', ms(now) < ms(before) - 50, now);
+  const small = await friend.run<number>('window.small');
+  check('the moments come small on the direct line', small > 50, `${small} of them`);
   check('no errors', ![...host.said, ...friend.said].some((s) => s.startsWith('ERROR')), [...host.said, ...friend.said].filter((s) => s.startsWith('ERROR'))[0] ?? '');
   if (process.env.OUT) await friend.shot(`${process.env.OUT}/friend-direct.png`);
 } catch (e) {

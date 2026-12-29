@@ -1,10 +1,13 @@
 import type { ToScreen } from '../core/online/messages.ts';
-import { pack } from '../core/online/wire.ts';
+import { squeeze } from '../core/online/squeeze.ts';
+import { pack, packShort } from '../core/online/wire.ts';
 import { parseGot, parsePhoneSay, type Direct, type Got, type PhoneSay } from '../shared/protocol.ts';
 import { Lines, type Rtc, type RtcEvents } from './lines.ts';
 
 /** A screen may ask for a line again after this long, ms: each one is work for this page. */
 const ASK_AGAIN = 5000;
+/** A text of this length fits into one packet as it is. */
+const SHORT = 1000;
 
 /** What a screen says with the id 0: that it wants a line, or none any more. */
 export const [WANTED, UNWANTED] = ['again', 'off'];
@@ -16,7 +19,7 @@ export const [WANTED, UNWANTED] = ['again', 'off'];
 export class ScreenLines {
   private readonly lines: Lines;
   /** The screens that are there: whether each wants a line, and when one was last begun. */
-  private readonly there = new Map<string, { wants: boolean; began: number }>();
+  private readonly there = new Map<string, { wants: boolean; began: number; /** It can take small moments. */ small: boolean }>();
 
   constructor(
     o: { open(on: RtcEvents): Rtc; offer(screen: string, m: Direct): void; got(screen: string, m: Got): void; /** A phone in front of it has said something. */ said?(screen: string, m: PhoneSay): void },
@@ -25,9 +28,13 @@ export class ScreenLines {
   ) {
     this.lines = new Lines({
       open: o.open, offer: o.offer,
-      take(screen, raw) {
+      take: (screen, raw) => {
         const m = parseGot(raw);
-        if (m) o.got(screen, m);
+        if (m) {
+          const s = this.there.get(screen);
+          if (s) s.small = m.z === true;
+          o.got(screen, m);
+        }
         const say = m ? null : parsePhoneSay(raw);
         if (say) o.said?.(screen, say);
         return m !== null || say !== null;
@@ -37,7 +44,7 @@ export class ScreenLines {
 
   joined(screen: string): void {
     this.left(screen);
-    this.there.set(screen, { wants: false, began: -Infinity });
+    this.there.set(screen, { wants: false, began: -Infinity, small: false });
   }
 
   left(screen: string): void {
@@ -65,7 +72,11 @@ export class ScreenLines {
   tick(now: number): void { this.lines.tick(now); }
 
   /** False when there is no line; whether it arrives, only the screen can say. */
-  send(screen: string, m: ToScreen): boolean { return this.lines.send(screen, pack(m)); }
+  send(screen: string, m: ToScreen): boolean {
+    const raw = pack(m);
+    const small = m.type === 'moment' && raw.length > SHORT && this.there.get(screen)?.small === true;
+    return this.lines.send(screen, small ? squeeze(packShort(m)).buffer : raw);
+  }
 
   private begin(screen: string, s: { began: number }, now: number): void {
     s.began = now;
