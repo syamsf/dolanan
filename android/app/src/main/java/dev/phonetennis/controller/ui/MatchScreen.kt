@@ -85,7 +85,7 @@ private fun DropButton(hold: DropHold, shown: Boolean, modifier: Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         if (shown) Text(
-            if (down) "Drop shot" else "Hold for drop shot",
+            tell(if (down) "dropping" else "drop", emptyMap(), LocalIndonesian.current, ITEM_WORDS).orEmpty(),
             style = MaterialTheme.typography.headlineSmall, color = if (down) Court else Ball, textAlign = TextAlign.Center,
         )
     }

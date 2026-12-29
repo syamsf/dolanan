@@ -9,7 +9,7 @@ import org.junit.Test
 class ItemWordsTest {
     @Test fun `every sentence is there twice`() {
         for ((key, both) in ITEM_WORDS) assertTrue(key, both.first.isNotBlank() && both.second.isNotBlank())
-        assertEquals("only the meteor has one name", listOf("meteor"), ITEM_WORDS.filterValues { it.first == it.second }.keys.toList())
+        assertEquals("only these are called the same", listOf("meteor", "dropping"), ITEM_WORDS.filterValues { it.first == it.second }.keys.toList())
     }
 
     @Test fun `they are called as on the big screen`() {

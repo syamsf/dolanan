@@ -39,6 +39,8 @@ internal val ITEM_WORDS: Map<String, Pair<String, String>> = mapOf(
     "tap" to ("Tap here or a volume key: your next hit uses it" to "Ketuk di sini atau tombol volume: dipakai pukulan berikutnya"),
     "set" to ("Your next hit uses it. Tap to keep it." to "Dipakai pukulan berikutnya. Ketuk untuk menyimpannya."),
     "serve" to ("Swing to serve" to "Ayunkan untuk servis"),
+    "drop" to ("Hold for drop shot" to "Tahan untuk drop shot"),
+    "dropping" to ("Drop shot" to "Drop shot"),
     "full" to ("Full power!" to "Tenaga penuh!"),
     "raise" to ("Hold it straight up until it buzzes" to "Angkat tegak lurus sampai bergetar"),
     "great" to ("Great shot: swing!" to "Pukulan dahsyat: ayunkan!"),
