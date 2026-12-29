@@ -2,7 +2,6 @@ import { loadFont } from './font.ts';
 import { CHALLENGE, recordNo, SPECIAL, type SaveMatch } from '../shared/matchData.ts';
 import type { HostMsg, HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
-import { untilFetched } from '../core/fetching.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
 import { PhoneClocks } from '../core/clocks.ts';
 import { AimCache, aimToSave } from '../core/aim.ts';
@@ -31,7 +30,7 @@ import type { About } from '../core/online/messages.ts';
 import { OnTheWay } from '../core/onTheWay.ts';
 import { lineReach, near, type Reach } from '../core/reach.ts';
 import { SwingSense } from '../core/steer.ts';
-import { OldPicker } from '../core/picker.ts';
+import { GamePicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
 import { ActRecorder } from '../core/actRecorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
@@ -41,18 +40,19 @@ import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
 import { calibrationView, endingView, messageView, resultsView, screenDelayView, warningView, type Chip } from '../core/ui.ts';
-import { selectorView, type SelectorModel } from '../core/selector.ts';
+import { heldIn, readyView, selectorView, type SelectorModel } from '../core/selector.ts';
 import { AimBox } from './aimBox.ts';
 import { pictureOf } from './pictures.ts';
 import { attract, Display, show } from './display.ts';
 import { onPhone, whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
+import { Known } from './known.ts';
 import { Lately } from './lately.ts';
 import { Twice } from './twice.ts';
 import { firstGame } from '../core/wall.ts';
 
-type ScreenName = 'title' | 'lobby' | 'match' | 'results' | 'calibrate' | 'measure';
+type ScreenName = 'title' | 'lobby' | 'ready' | 'match' | 'results' | 'calibrate' | 'measure';
 
 const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo');
@@ -64,19 +64,19 @@ const DEMO_RESTART_MS = 4000;
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, `${KEYBOARD_NAME}Space`], [`${KEYBOARD_PREFIX}2`, `${KEYBOARD_NAME}Enter`]];
 
 const lately = new Lately(() => localStorage);
-/** The game on screen: the lobby's pick, or in demo mode `?demo=badminton` (anything else is tennis). */
+const known = new Known(() => localStorage);
+/** The chosen game: the lobby's pick, or in demo mode `?demo=badminton` (anything else is tennis). */
 let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) ?? GAMES[0]! : firstGame(GAMES, lately.ids));
 await loadFont(); // the scenes draw words with it, once, when they are built
 const display = new Display();
 const { hud, sfx } = display;
-/** The court of `game` is there. Until the first one is, the title and the lobby stand before the sky. */
-let open = false;
-/** What to tell the players while it is not. */
-let openNote = say('getting', { game: game.name });
+/** The game whose scene stands in `display`, and which `session` is a match of: another than the chosen one until Start. Null until the first is there: then there is only the sky. */
+let built: Game | null = null;
 
 /** What this screen speaks. */
 const words = tongue();
 const lobby = new Lobby();
+lobby.setGame(game.id, game.defaultLength);
 const clocks = new PhoneClocks();
 /** On the public site every phone comes over the internet. */
 const where = whereIs(document.documentElement.dataset);
@@ -102,7 +102,7 @@ const STILL = params.get('still');
 
 let screen: ScreenName = 'title';
 /** The match on screen. Not `live`: an AI attract match behind the title and lobby (no HUD, no sound). */
-let session = attract(game);
+let session = attract(GAMES[0]!); // which needs nothing to be fetched
 let live = false;
 /** The record of the match a player is in, or of the last one until the next begins. */
 let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder | StrikeRecorder | ActRecorder; saver: MatchSaver } | null = null;
@@ -211,7 +211,9 @@ function showLobby(): void {
   for (const p of lobby.players()) if (!p.connected) forget(p.clientId);
   if (live) matchOver();
   live = false;
-  play(attract(game));
+  readying = null;
+  picker.letGo();
+  play(attract(built ?? GAMES[0]!));
   display.end();
   lobbyUi ??= selectorView({
     onMode: (m) => { lobby.setMode(m); changed(); },
@@ -223,7 +225,7 @@ function showLobby(): void {
     onMeasure: startMeasuring,
     onStart: startMatch,
     onOnline: (on) => net.send({ type: 'online', on }),
-    onCalibrate: startCalibration,
+    onCalibrate: calibrate,
   }, pictureOf);
   show(lobbyUi.root);
   changed();
@@ -256,54 +258,79 @@ function measureFrame(now: number): void {
   else changed();
 }
 
-const picker = new OldPicker<Game>(switchGame, changed);
+/** Its files are fetched when nobody clicks on; its scene is built only for a match. */
+const picker = new GamePicker<Game>(game, changed);
 
 /** The games whose warning was read. */
 const warned = new Set<string>();
+/** Another game is chosen. It counts at once: players, seats, mode and difficulty stay, as far as it has them. */
 function pickGame(id: string): void {
   const next = GAMES.find((g) => g.id === id);
-  if (!next || next.id === (picker.loading ?? game).id) return;
+  if (!next || next.id === game.id) return;
   if (site && next.warning && !warned.has(id)) {
-    const back = (): void => { if (lobbyUi && screen === 'lobby') show(lobbyUi.root); };
-    return show(warningView({ game: next, onBack: back, onGo: () => { warned.add(id); back(); pickGame(id); } }));
-  }
-  if (!open && next.id === game.id) picker.drop(); // it is on its way already, by itself
-  else picker.pick(next);
-}
-
-/** The lobby picked another game: swap the scene and attract match, keep players, slots, mode and difficulty. */
-function switchGame(next: Game): void {
-  if (open && next.id === game.id) { // back to it while another was loading
-    changed();
-    return;
+    const back = (): void => {
+      if (!lobbyUi || screen !== 'lobby') return;
+      show(lobbyUi.root);
+      lobbyUi.shown();
+    };
+    return show(warningView({ game: next, onBack: back, onGo: () => { warned.add(id); pickGame(id); back(); } }));
   }
   game = next;
-  open = true;
   lobby.setGame(next.id, next.defaultLength);
   lobby.fit((wanted) => modeForGame(wanted, next.soloPair === true, next.each === true, next.two === true));
-  display.setGame(next);
-  play(attract(game));
   loadAims();
-  changed();
+  picker.pick(next);
 }
 
-/** Get the first sport on screen. The lobby can be used meanwhile, but no match can start. */
+/** The chosen game comes on screen, played by the computer. Its files have to be here. */
+function build(): void {
+  if (built?.id !== game.id) {
+    built = game;
+    display.setGame(game);
+  }
+  play(attract(game));
+}
+
+/** Something to see behind the title. */
 async function openFirst(): Promise<void> {
-  const first = game;
-  const still = await untilFetched(first, () => !open, () => {
-    openNote = say('retrying', { game: first.name });
-    if (screen === 'lobby') changed();
-  });
-  if (!still) return; // another was picked, and is there already
-  open = true;
-  display.setGame(first);
+  if (!(await picker.whenHere()) || screen !== 'title') return; // in the lobby nothing is seen of it
+  build();
   if (DEMO) startDemo();
-  else play(attract(first));
-  if (screen === 'lobby') changed();
 }
 
-/** The sport that is not there yet, if any. */
-const awaited = (): Game | null => picker.loading ?? (open ? null : game);
+/** Between Start and the match, or the calibration: the game is fetched and built. `may`: whether it is still to begin. */
+let readying: { ui: ReturnType<typeof readyView>; may(): boolean; there: boolean } | null = null;
+
+/** `guide`: first shows how to hold the phone, until somebody says Go. */
+function makeReady(guide: boolean, may: () => boolean, begin: () => void): void {
+  let gone = !guide;
+  const go = (): void => {
+    if (readying !== mine || !mine.there || !gone) return;
+    readying = null;
+    begin();
+  };
+  const ui = readyView({ game, picture: pictureOf(game.id, 'panel'), guide, onBack: showLobby, onGo: () => { gone = true; go(); } });
+  const mine: NonNullable<typeof readying> = { ui, may, there: false };
+  readying = mine;
+  screen = 'ready';
+  show(ui.root);
+  changed();
+  void picker.whenHere().then(async (here) => {
+    if (!here || readying !== mine) return;
+    await drawn(); // building holds the page up for a moment: what it is about is to be seen by then
+    if (readying !== mine) return;
+    build();
+    mine.there = true;
+    changed();
+    go();
+  });
+}
+
+/** What is on the page now has been drawn. In a hidden tab nothing is. */
+const drawn = (): Promise<void> => new Promise((r) => {
+  requestAnimationFrame(() => requestAnimationFrame(() => r()));
+  setTimeout(r, 300);
+});
 
 /** Ask the relay for the aim of each connected phone in this game that the host does not know yet. */
 function loadAims(): void {
@@ -329,13 +356,13 @@ function lobbyModel(): SelectorModel {
     lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && way.offered ? { special: { chosen: way.chosen } } : {}),
     bench: lobby.bench().map((p) => p.name),
-    canStart: lost || updating ? { ok: false } : mayStart(lobby, game, awaited()),
+    canStart: lost || updating ? { ok: false } : mayStart(lobby, game),
     each: game.each === true,
     two: game.two === true,
     untimed: untimed(),
     ...(game.table && lobby.mode === 'friends' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
-    note: lost ? say('lost') : updating ? say('updating') : picker.note ?? (open ? null : openNote),
+    note: lost ? say('lost') : updating ? say('updating') : picker.note,
     calibrate: !game.calibration ? null : calibrates.ok ? { ok: true, who: calibrates.who.name } : { ok: false, reason: calibrates.reason },
     settingUp: lobby.players().some((p) => p.connected && !p.ready && p.screen === undefined),
     pair: game.soloPair === true,
@@ -350,14 +377,25 @@ function lobbyModel(): SelectorModel {
 /** Something in the lobby changed: redraw it and tell the phones. */
 function changed(): void {
   if (screen === 'lobby') lobbyUi?.update(lobbyModel());
+  if (screen === 'ready' && readying) {
+    if (!readying.may()) return showLobby(); // where it says why
+    readying.ui.note(readying.there ? null : picker.note ?? say('getting', { game: game.name }));
+  }
   if (screen === 'calibrate') calibrationChanged();
   if (screen === 'match') display.showViews(viewsAt()); // someone may have moved to another screen
   pushStates();
   tellScreens();
 }
 
+const mayBegin = (): boolean => !lost && !updating && mayStart(lobby, game).ok;
+
 function startMatch(): void {
-  if (lost || updating || !mayStart(lobby, game, awaited()).ok) return;
+  if (screen !== 'lobby' || !mayBegin()) return;
+  const phoneHere = lobby.players().some((p) => p.slot >= 0 && p.screen === undefined && !isKeyboard(p.clientId));
+  makeReady(phoneHere && !known.has(game.id) && heldIn(game, words.lang).steps.length > 0, mayBegin, startNow);
+}
+
+function startNow(): void {
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   const swords = phonesPlaying();
@@ -369,6 +407,8 @@ function startMatch(): void {
   record = site && !where.keeps ? null : startRecord(cfg);
   onTheWay = new OnTheWay();
   play(new MatchSession(game, { ...cfg, ...(record?.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
+  lately.played(game.id);
+  known.add(game.id);
   beginMatch();
 }
 
@@ -479,13 +519,22 @@ function startDemo(): void {
 
 // ---- calibration ----------------------------------------------------------------
 
+/** Calibrate whoever is first in front of this screen, wherever they sit. */
+function calibrate(): void {
+  const m = mayCalibrate(lobby);
+  if (screen !== 'lobby' || lost || updating || !game.calibration || !m.ok) return;
+  const { clientId } = m.who;
+  const may = (): boolean => !lost && !updating && findPlayer(clientId)?.connected === true && findPlayer(clientId)?.ready === true;
+  makeReady(false, may, () => startCalibration(clientId));
+}
+
 /**
- * Calibrate the phone in P1. The court stays on screen behind the panel with a fresh attract match
+ * Calibrate this player's phone. The court stays on screen behind the panel with a fresh attract match
  * that is not stepped (frame() skips it), so no ball or shuttle is in play. The HUD stays hidden.
  */
-function startCalibration(): void {
+function startCalibration(clientId: string): void {
   const calibration = game.calibration;
-  const p = lobby.players().find((q) => q.slot === 0);
+  const p = findPlayer(clientId);
   if (!calibration || !p) return;
   const run = new CalibrationRun(game.id, calibration, p.name, new Date(), { readyMs: CAL_READY_MS, now: () => performance.now() });
   const ui = calibrationView({
@@ -498,7 +547,7 @@ function startCalibration(): void {
   const phone = isKeyboard(p.clientId) ? {} : { phoneId: p.clientId };
   const save = new CalibrationSave(run, () => keep({ type: 'saveCalibration', game: gameId, data: run.toFile(), ...phone }), changed);
   cal = { run, game, ui, save, clientId: p.clientId, aimKept: false, aimNote: null };
-  play(attract(game)); // a new match has no ball in play yet; it stays frozen there
+  // The match that build() began has no ball in play yet: it stays frozen there.
   screen = 'calibrate';
   show(ui.root);
   changed();
@@ -534,9 +583,9 @@ function endCalibration(): void {
   cal = null;
 }
 
-/** A swing, toss or follow-through from the phone or keyboard player in P1; anyone else is ignored. */
+/** A swing, toss or follow-through from the one who calibrates; anyone else is ignored. */
 function calibrationInput(clientId: string, act: (r: CalibrationRun) => void): void {
-  if (slotOf(clientId) === 0) calibrationAct(act);
+  if (cal?.clientId === clientId) calibrationAct(act);
 }
 
 // ---- network ------------------------------------------------------------------
@@ -640,7 +689,8 @@ function lineEnded(why: LineEnd): void {
     measuring = null;
     screen = 'title';
     live = false;
-    play(attract(game));
+    readying = null;
+    play(attract(built ?? GAMES[0]!));
     display.end();
   }
   const next = why === 'gone' || why === 'idle' ? 'newGame' : why === 'busy' || why === 'noSite' || why === 'updating' ? 'tryAgain' : undefined;
@@ -667,7 +717,7 @@ function about(id: string): About {
   const wait = live ? waiting() : null;
   const standings = screen === 'results' ? session.standings() : [];
   return {
-    game: (live ? game : (picker.loading ?? game)).id,
+    game: game.id,
     match: matchNo,
     stage: screen === 'match' || screen === 'results' ? screen : 'lobby',
     views: live ? viewsAt(id) : FULL_VIEW,
@@ -713,12 +763,12 @@ function readyUp(clientId: string): void {
   lobby.setReady(clientId, true);
   const p = findPlayer(clientId);
   if (screen === 'match' && p && p.slot >= 0 && !p.dark) session.joined(p.slot, p.name);
-  if (screen === 'calibrate' && p?.slot === 0) cal?.run.setPaused(false);
+  if (screen === 'calibrate' && cal?.clientId === clientId) cal.run.setPaused(false);
 }
 
 function phoneLeft(clientId: string): void {
   sentState.delete(clientId);
-  if (screen === 'lobby') {
+  if (screen === 'lobby' || screen === 'ready') {
     forget(clientId);
   } else {
     lobby.leave(clientId);
@@ -727,7 +777,7 @@ function phoneLeft(clientId: string): void {
       session.left(slot);
       record?.recorder.left(slot);
     }
-    if (screen === 'calibrate' && slot === 0) cal?.run.setPaused(true);
+    if (screen === 'calibrate' && cal?.clientId === clientId) cal.run.setPaused(true);
   }
   changed();
 }
@@ -866,9 +916,9 @@ function pushStates(): void {
   for (const p of lobby.players()) {
     if (!p.connected || isKeyboard(p.clientId)) continue;
     const slot = p.slot >= 0 ? p.slot : null;
-    const state = screen === 'lobby' ? lobbyState(slot, game.each)
+    const state = screen === 'lobby' || screen === 'ready' ? lobbyState(slot, game.each)
       : screen === 'measure' ? (measuring?.over ? lobbyState(slot) : measuringState(slot))
-      : screen === 'calibrate' && cal ? calPhoneState(cal.run, p.slot === 0)
+      : screen === 'calibrate' && cal ? calPhoneState(cal.run, p.clientId === cal.clientId)
       : swordState(p.clientId, session.phoneState(slot));
     if (site && !where.keeps && state.type === 'state') delete state.ask; // nobody would keep the answer
     const json = JSON.stringify(state);
@@ -912,7 +962,7 @@ bindKeyboard(
 const leaving = new Twice(3000);
 /** Calibration keys, while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. Esc also ends a measurement, and a match at a table when it is pressed twice. */
 window.addEventListener('keydown', (e) => {
-  if (screen === 'measure' && e.code === 'Escape') return showLobby();
+  if ((screen === 'measure' || screen === 'ready') && e.code === 'Escape') return showLobby();
   if (screen === 'match' && game.table && !DEMO && e.code === 'Escape') {
     if (!e.repeat && leaving.press(performance.now())) { // not by a key that is only held down
       keepRun(session.view);
@@ -1079,7 +1129,8 @@ function frame(t: number): void {
   const made = screen === 'calibrate' ? null : atTable.log.next(t);
   if (made) keep({ type: 'saveCalibration', game: 'shell', data: made.data });
   // While calibrating or measuring, the attract match is frozen: the court is drawn, nothing moves.
-  const events = screen === 'calibrate' || screen === 'measure' ? [] : session.step(dt, stepStart);
+  const covered = screen === 'lobby' || screen === 'ready'; // nothing is to be seen of a match, so none is played
+  const events = covered || screen === 'calibrate' || screen === 'measure' ? [] : session.step(dt, stepStart);
   if (screen === 'calibrate' && cal && cal.run.ready() !== calShownReady) changed(); // the get-ready pause ran out
   measureFrame(t);
   const view = session.view;
@@ -1087,7 +1138,7 @@ function frame(t: number): void {
     const point = record.recorder.frame(view, dt, frameMs, (slot) => session.isHuman(slot));
     if (point) record.saver.save(point);
   }
-  if (open) display.draw(view, dt, live && screen === 'match' ? isHere : null);
+  if (built && !covered) display.draw(view, dt, live && screen === 'match' ? isHere : null);
   if (live) {
     screens.frame(t, () => session.view, events); // before what follows from them: a match's end comes last
     onEvents(events);
@@ -1100,7 +1151,7 @@ function frame(t: number): void {
     }
   } else {
     display.quietly(events);
-    if (session.view.winner !== null) play(attract(game));
+    if (built && session.view.winner !== null) play(attract(built));
   }
 }
 

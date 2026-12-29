@@ -31,7 +31,7 @@ const RIGHT_KEYS: Record<string, TableKey> = { ArrowLeft: 'left', ArrowRight: 'r
  * throw a curve; these go to both keyboard players, as the match knows whose turn it is. With a `bow` the arrows aim
  * and a held swing key pulls that player's string. With a `sword` the arrows hold it, for both, a swing key swings it
  * along the way it is held, and S stabs for the first. At a `table`, which says who of them plays, there are only TABLE_KEYS, or, for two, LEFT_KEYS for 0 and RIGHT_KEYS for 2. "K" calls onAddPlayer.
- * Keys pressed on a focused button are left to the button. Returns an unbind function.
+ * Keys pressed on a focused button are left to the button, but for K. Returns an unbind function.
  */
 export function bindKeyboard(
   onInput: (slot: number, i: PlayerInput) => void,
@@ -88,7 +88,10 @@ export function bindKeyboard(
   const toBoth = (i: PlayerInput): void => { for (const slot of new Set(Object.values(SWING_KEYS))) onInput(slot, i); };
 
   const down = (e: KeyboardEvent): void => {
-    if (e.target instanceof HTMLButtonElement) return;
+    if (e.target instanceof HTMLButtonElement) {
+      if (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) onAddPlayer(); // it means nothing to a button
+      return;
+    }
     const at = table();
     if (at) {
       const pair = at.length > 1;

@@ -15,6 +15,7 @@ import type { ServerToScreen } from '../shared/protocol.ts';
 import { attract, Display, show } from './display.ts';
 import { loadFont } from './font.ts';
 import { whenFresh } from './fresh.ts';
+import { FriendPause } from './friendPause.ts';
 import { JoinCode } from './joinCode.ts';
 import { onPhone, whereIs } from './where.ts';
 
@@ -140,7 +141,7 @@ async function fetched(next: Game): Promise<boolean> {
   const mine = ++fetching;
   const wanted = (): boolean => mine === fetching && about?.game === next.id;
   loading = next.id;
-  const still = await untilFetched(next, wanted, () => message(say('retrying', { game: next.name })));
+  const still = await untilFetched(next, wanted, () => { if (about?.stage !== 'lobby') message(say('retrying', { game: next.name })); });
   if (mine === fetching) loading = null;
   return still;
 }
@@ -154,18 +155,26 @@ function use(next: Game): void {
   behind = attract(game);
 }
 
-/** Show what the match is about now: the sport, the lobby, the match or the results. */
+/** The sport that the host has chosen, once they have stopped going past others. */
+const pause = new FriendPause((id) => { void ready(id); });
+async function ready(id: string): Promise<void> {
+  const next = GAMES.find((g) => g.id === id);
+  if (!next || loading === id || !(await fetched(next))) return;
+  use(next);
+  void follow(); // the match may have begun meanwhile
+}
+
+/** Show what the match is about now: the lobby, the match or the results. */
 async function follow(): Promise<void> {
   if (!about) return;
-  if (open && about.game === game.id) { // perhaps back to it while another was being fetched
+  const here = open && about.game === game.id;
+  if (here) { // perhaps back to it while another was being fetched
+    pause.drop();
     fetching++;
     loading = null;
-  } else {
-    const next = GAMES.find((g) => g.id === about!.game);
-    if (!next || loading === next.id || !(await fetched(next)) || !about) return;
-    use(next);
   }
-  if (about.stage === 'lobby') {
+  if (about.stage === 'lobby') { // which names the sport at once; behind it stands the one from before
+    if (!here) pause.told(about.game);
     if (playing !== null || panel !== 'lobby') {
       playing = null;
       display.end();
@@ -174,6 +183,10 @@ async function follow(): Promise<void> {
     }
     lobby();
     return;
+  }
+  if (!here) {
+    pause.drop();
+    return ready(about.game);
   }
   if (playing !== about.match) {
     playback.clear(); // of the match before

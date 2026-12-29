@@ -290,16 +290,13 @@ describe('mayStart', () => {
     return l;
   };
   it('is as the lobby says for the usual sports', () => {
-    expect(read(mayStart(lobby('Ann'), {}, null))).toEqual({ ok: true });
-    expect(mayStart(lobby('Ann', 'Ben'), {}, null)).toEqual(lobby('Ann', 'Ben').canStart());
-  });
-  it('waits for a sport that is loading', () => {
-    expect(mayStart(lobby('Ann'), {}, { id: 'bowling' })).toEqual({ ok: false });
+    expect(read(mayStart(lobby('Ann'), {}))).toEqual({ ok: true });
+    expect(mayStart(lobby('Ann', 'Ben'), {})).toEqual(lobby('Ann', 'Ben').canStart());
   });
   it('does not send two players to a mode this sport does not have', () => {
-    expect(read(mayStart(lobby('Ann', 'Ben'), { each: true }, null))).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Friends' });
-    expect(read(mayStart(lobby(), { each: true }, null)).reason).toBe('Scan the QR code to join');
-    expect(read(mayStart(lobby('Ann', 'Ben'), { two: true }, null))).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Versus' });
+    expect(read(mayStart(lobby('Ann', 'Ben'), { each: true }))).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Friends' });
+    expect(read(mayStart(lobby(), { each: true })).reason).toBe('Scan the QR code to join');
+    expect(read(mayStart(lobby('Ann', 'Ben'), { two: true }))).toEqual({ ok: false, reason: 'Solo is for one player \u2014 pick Versus' });
   });
 });
 
@@ -312,46 +309,46 @@ describe('an app too old to throw with', () => {
   };
   it('keeps a sport of throwing from starting, and says whose it is', () => {
     const old = { ok: false, reason: 'Ann needs the new app (1.4 or later) for this one' };
-    for (const app of ['1.3', '1.0', '0.9', undefined]) expect(read(mayStart(lobby('c1', app), { throws: true }, null)), app).toEqual(old);
-    expect(read(mayStart(lobby('c1', '1.3'), {}, null))).toEqual({ ok: true });
+    for (const app of ['1.3', '1.0', '0.9', undefined]) expect(read(mayStart(lobby('c1', app), { throws: true })), app).toEqual(old);
+    expect(read(mayStart(lobby('c1', '1.3'), {}))).toEqual({ ok: true });
   });
   it('is not one of 1.4 or later, nor a keyboard', () => {
-    for (const app of ['1.4', '1.4.1', '1.10', '2.0']) expect(read(mayStart(lobby('c1', app), { throws: true }, null)), app).toEqual({ ok: true });
-    expect(read(mayStart(lobby('kb-0'), { throws: true }, null))).toEqual({ ok: true });
+    for (const app of ['1.4', '1.4.1', '1.10', '2.0']) expect(read(mayStart(lobby('c1', app), { throws: true })), app).toEqual({ ok: true });
+    expect(read(mayStart(lobby('kb-0'), { throws: true }))).toEqual({ ok: true });
   });
   it('needs a newer one still for a bow', () => {
-    expect(read(mayStart(lobby('c1', '1.5'), { each: true, bow: true }, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.6 or later) for this one' });
-    expect(read(mayStart(lobby('c1', '1.6'), { each: true, bow: true }, null))).toEqual({ ok: true });
-    expect(read(mayStart(lobby('kb-0'), { each: true, bow: true }, null))).toEqual({ ok: true });
+    expect(read(mayStart(lobby('c1', '1.5'), { each: true, bow: true }))).toEqual({ ok: false, reason: 'Ann needs the new app (1.6 or later) for this one' });
+    expect(read(mayStart(lobby('c1', '1.6'), { each: true, bow: true }))).toEqual({ ok: true });
+    expect(read(mayStart(lobby('kb-0'), { each: true, bow: true }))).toEqual({ ok: true });
   });
   it('needs the newest for a sword', () => {
-    expect(read(mayStart(lobby('c1', '1.7'), { two: true, sword: true }, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.8 or later) for this one' });
-    expect(read(mayStart(lobby('c1', '1.8'), { two: true, sword: true }, null))).toEqual({ ok: true });
-    expect(read(mayStart(lobby('kb-0'), { two: true, sword: true }, null))).toEqual({ ok: true });
+    expect(read(mayStart(lobby('c1', '1.7'), { two: true, sword: true }))).toEqual({ ok: false, reason: 'Ann needs the new app (1.8 or later) for this one' });
+    expect(read(mayStart(lobby('c1', '1.8'), { two: true, sword: true }))).toEqual({ ok: true });
+    expect(read(mayStart(lobby('kb-0'), { two: true, sword: true }))).toEqual({ ok: true });
   });
   it('needs 1.16 for a run, and 1.11 is enough for the rest of that sport', () => {
     const game = { table: {}, special: { title: 'Play', off: 'Three rounds', on: 'Last round only', more: 'Challenge', solo: true } } as never;
     const l = lobby('c1', '1.11');
-    expect(mayStart(l, game, null)).toEqual({ ok: true });
+    expect(mayStart(l, game)).toEqual({ ok: true });
     l.special = true;
-    expect(mayStart(l, game, null)).toEqual({ ok: true });
+    expect(mayStart(l, game)).toEqual({ ok: true });
     l.special = 'more';
-    expect(read(mayStart(l, game, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.16 or later) for this one' });
+    expect(read(mayStart(l, game))).toEqual({ ok: false, reason: 'Ann needs the new app (1.16 or later) for this one' });
     const m = lobby('c1', '1.16');
     m.special = 'more';
-    expect(mayStart(m, game, null)).toEqual({ ok: true });
+    expect(mayStart(m, game)).toEqual({ ok: true });
   });
   it('needs the newest for a table, and 1.11 is later than 1.9', () => {
     const table = shellRules.table;
-    for (const app of ['1.8', '1.9', '1.9.9', '1.10']) expect(read(mayStart(lobby('c1', app), { table }, null)), app).toEqual({ ok: false, reason: 'Ann needs the new app (1.11 or later) for this one' });
-    for (const app of ['1.11', '1.11.2', '2.0']) expect(read(mayStart(lobby('c1', app), { table }, null)), app).toEqual({ ok: true });
-    expect(read(mayStart(lobby('kb-0'), { table }, null))).toEqual({ ok: true });
+    for (const app of ['1.8', '1.9', '1.9.9', '1.10']) expect(read(mayStart(lobby('c1', app), { table })), app).toEqual({ ok: false, reason: 'Ann needs the new app (1.11 or later) for this one' });
+    for (const app of ['1.11', '1.11.2', '2.0']) expect(read(mayStart(lobby('c1', app), { table })), app).toEqual({ ok: true });
+    expect(read(mayStart(lobby('kb-0'), { table }))).toEqual({ ok: true });
   });
   it('is asked about again when the phone comes back with a newer one', () => {
     const l = lobby('c1', '1.3');
     l.join('c1', 'Ann', '1.4');
     l.setReady('c1', true);
-    expect(read(mayStart(l, { throws: true }, null))).toEqual({ ok: true });
+    expect(read(mayStart(l, { throws: true }))).toEqual({ ok: true });
   });
 });
 
@@ -362,24 +359,24 @@ describe('a game at a table', () => {
     return l;
   };
   it('starts for one with an app that is older than for two, and for two with one that is older than for more', () => {
-    expect(read(mayStart(lobby(['Ann', '1.11']), shellRules, null))).toEqual({ ok: true });
+    expect(read(mayStart(lobby(['Ann', '1.11']), shellRules))).toEqual({ ok: true });
     const l = lobby(['Ann', '1.17'], ['Ben', '1.16']);
-    expect(read(mayStart(l, shellRules, null)).reason).toBe('Solo is for one player \u2014 pick Friends');
+    expect(read(mayStart(l, shellRules)).reason).toBe('Solo is for one player \u2014 pick Friends');
     l.setMode('friends');
-    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: false, reason: 'Ben needs the new app (1.17 or later) for this one' });
+    expect(read(mayStart(l, shellRules))).toEqual({ ok: false, reason: 'Ben needs the new app (1.17 or later) for this one' });
     l.join('Ben', 'Ben', '1.17');
     l.setReady('Ben', true);
-    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: true });
+    expect(read(mayStart(l, shellRules))).toEqual({ ok: true });
     l.join('Cat', 'Cat', '1.18');
     l.setReady('Cat', true);
-    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: false, reason: 'Ann needs the new app (1.18 or later) for this one' });
+    expect(read(mayStart(l, shellRules))).toEqual({ ok: false, reason: 'Ann needs the new app (1.18 or later) for this one' });
     for (const id of ['Ann', 'Ben', 'Dan', 'Eve']) { l.join(id, id, '1.18'); l.setReady(id, true); }
-    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: true });
+    expect(read(mayStart(l, shellRules))).toEqual({ ok: true });
     expect(l.bench().map((p) => p.name)).toEqual(['Eve']);
     l.special = 'friends'; // the stall is not in that app
-    expect(read(mayStart(l, shellRules, null)).reason).toBe('Ann needs the new app (1.19 or later) for this one');
+    expect(read(mayStart(l, shellRules)).reason).toBe('Ann needs the new app (1.19 or later) for this one');
     for (const id of ['Ann', 'Ben', 'Cat', 'Dan']) { l.join(id, id, '1.19'); l.setReady(id, true); }
-    expect(read(mayStart(l, shellRules, null))).toEqual({ ok: true });
+    expect(read(mayStart(l, shellRules))).toEqual({ ok: true });
     expect(gameConfigFrom(l, 1, 0)).toMatchObject({ slots: [0, 1, 2, 3], controllers: { 0: 'human', 1: 'human', 2: 'human', 3: 'human' } });
   });
   it('offers Friends, from every mode it may come from', () => {

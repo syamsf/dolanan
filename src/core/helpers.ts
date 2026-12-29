@@ -152,9 +152,8 @@ function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
   return major > least[0] || (major === least[0] && minor >= least[1]);
 }
 
-/** Whether the match may begin. `loading`: the sport that is being loaded. */
-export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'special'>>, loading: unknown): { ok: boolean; reason?: Say } {
-  if (loading) return { ok: false };
+/** Whether the match may begin. */
+export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'special'>>): { ok: boolean; reason?: Say } {
   const may = lobby.canStart();
   const several = lobby.players().filter((p) => p.connected).length > 1;
   const other = game.each ? 'friends' : game.two ? 'versus' : null;

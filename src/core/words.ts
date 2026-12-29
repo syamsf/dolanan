@@ -86,7 +86,6 @@ export const WORDS = {
   holdPhone: ['How to hold your phone', 'Cara memegang ponsel'],
   mirror: ['Left-handed? Mirror it.', 'Kidal? Balikkan saja.'],
   getting: ['Getting {game} ready\u2026', 'Menyiapkan {game}\u2026'],
-  notLoaded: ['{game} could not be loaded. Pick it again to try once more.', '{game} gagal dimuat. Pilih lagi untuk mencoba sekali lagi.'],
   retrying: ['{game} could not be loaded.\nTrying again\u2026', '{game} gagal dimuat.\nMencoba lagi\u2026'],
   // The players
   seat: ['{team} \u00b7 P{n}', '{team} \u00b7 P{n}'],

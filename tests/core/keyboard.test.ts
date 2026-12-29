@@ -225,3 +225,24 @@ it('keeps a held trigger from firing when the page loses the keyboard', () => {
   run(3);
   expect(m.view.phase).toBe('turn');
 });
+
+describe('a key pressed on a button', () => {
+  const on = (code: string, more = {}): void => {
+    const e = Object.assign(new Event('keydown', { cancelable: true }), { code, repeat: false, shiftKey: false, ...more });
+    Object.defineProperty(e, 'target', { value: new HTMLButtonElement() });
+    window.dispatchEvent(e);
+  };
+  it('is the button\u2019s, but K adds a player there too', () => {
+    unbind();
+    const add = vi.fn();
+    unbind = bindKeyboard((slot, i) => sent.push([slot, i]), add);
+    on('Space');
+    on('ArrowLeft');
+    expect(sent).toEqual([]);
+    on('KeyK');
+    expect(add).toHaveBeenCalledTimes(1);
+    on('KeyK', { repeat: true });
+    on('KeyK', { ctrlKey: true });
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+});

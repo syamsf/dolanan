@@ -4,49 +4,8 @@ import { say } from './words.ts';
 
 interface Loadable { id: string; name: string; load?: () => Promise<void> }
 
-/** The way until the page builds only what is started (docs/superpowers/plans/2026-12-29-title-and-selector.md, task 7). */
-export class OldPicker<G extends Loadable> {
-  /** The one being loaded. */
-  loading: G | null = null;
-  /** What to tell the players about it: that it is loading, or that it could not be. */
-  note: Say | null = null;
-
-  /** `use`: play this one from now on. `changed`: `loading` or `note` is another. */
-  constructor(private readonly use: (g: G) => void, private readonly changed: () => void) {}
-
-  pick(g: G): void {
-    this.note = null;
-    if (!g.load) {
-      this.loading = null;
-      this.use(g);
-      return;
-    }
-    this.loading = g;
-    this.note = say('getting', { game: g.name });
-    void g.load().then(() => this.done(g, null), (err: unknown) => {
-      console.error(`${g.name} could not be loaded`, err);
-      this.done(g, say('notLoaded', { game: g.name }));
-    });
-    this.changed();
-  }
-
-  /** None of them after all: the one from before stays. */
-  drop(): void {
-    this.loading = this.note = null;
-    this.changed();
-  }
-
-  private done(g: G, failed: Say | null): void {
-    if (this.loading !== g) return; // another was picked meanwhile
-    this.loading = null;
-    this.note = failed;
-    if (failed === null) this.use(g);
-    else this.changed();
-  }
-}
-
 /** So long nobody clicks on until the files of a game are fetched, ms, and so long after a failure until the next try. */
-const SETTLE_MS = 600;
+export const SETTLE_MS = 600;
 const RETRY_MS = 3000;
 
 /** Which game is chosen. It is at once; its files, which may be many, are fetched when nobody clicks on. */

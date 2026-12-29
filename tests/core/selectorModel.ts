@@ -19,7 +19,7 @@ export function model(game: Game, lobby: Lobby, more: Partial<SelectorModel> = {
     room: 'ABCD', url: 'http://10.0.0.2/join?room=ABCD', qr: 'data:', mode: lobby.mode, difficulty: lobby.difficulty,
     games: GAMES, sport: game, lately: [], lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && specialNow(lobby, game.special).offered ? { special: { chosen: lobby.special } } : {}),
-    slots: slotCards(lobby, () => 20), bench: lobby.bench().map((p) => p.name), canStart: mayStart(lobby, game, null),
+    slots: slotCards(lobby, () => 20), bench: lobby.bench().map((p) => p.name), canStart: mayStart(lobby, game),
     calibrate: cal && (cal.ok ? { ok: true, who: cal.who.name } : { ok: false, reason: cal.reason }), settingUp: false,
     pair: game.soloPair === true, each: game.each === true, two: game.two === true,
     untimed: false, note: null, screenDelay: 40, screenUrl: 'http://10.0.0.2/?room=ABCD', screens: 0, online: { state: 'off' }, ...more,
