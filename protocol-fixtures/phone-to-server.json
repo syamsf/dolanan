@@ -437,6 +437,13 @@
       }
     },
     {
+      "name": "the great shot",
+      "json": {
+        "type": "choose",
+        "what": "power"
+      }
+    },
+    {
       "name": "use the items",
       "json": {
         "type": "choose",

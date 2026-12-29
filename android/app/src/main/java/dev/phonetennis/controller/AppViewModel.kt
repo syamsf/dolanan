@@ -17,6 +17,7 @@ import dev.phonetennis.controller.motion.Calibrator
 import dev.phonetennis.controller.motion.ForehandWindow
 import dev.phonetennis.controller.motion.MotionPipeline
 import dev.phonetennis.controller.motion.MotionSample
+import dev.phonetennis.controller.motion.RaiseDetector
 import dev.phonetennis.controller.motion.ThrowDetector
 import dev.phonetennis.controller.motion.ThrowEvent
 import dev.phonetennis.controller.motion.steadyUpright
@@ -71,6 +72,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         RtcDirect(app),
     )
     val ui: StateFlow<UiState> = session.ui
+
+    /** Held straight up with a full meter: the great shot. Only used on the sensor thread. */
+    private val raise = RaiseDetector()
 
     /** The match screen's drop-shot button. */
     val dropHold = DropHold { SystemClock.elapsedRealtimeNanos() / 1e6 }
@@ -291,6 +295,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (u !is UiState.Match) return
             p.push(s, prompt, (u as? UiState.Match)?.state?.debug == true)
+        }
+        val items = (u as? UiState.Match)?.state?.items
+        if (raise.update(s, items != null && items.full && !items.great)) {
+            session.send(PhoneMsg.Choose("power"))
+            haptics.ready()
         }
         val dropShown = (u as? UiState.Match)?.state?.drop == true
         for (m in out) {

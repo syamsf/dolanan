@@ -115,6 +115,7 @@ one.
 | Shift + swing | Topspin (tennis only) |
 | D + swing | Drop shot (badminton only) |
 | E, P | Use your items (badminton with items; first and second player) |
+| R, O | The great shot, when the bar is full (the same) |
 
 - **Tennis serve.** The same key tosses the ball and then hits it.
 - **Badminton.** One press serves, and it is always a long serve (the keyboard swing has a fixed
@@ -295,6 +296,9 @@ in Versus, and a fall is seen from the side in both halves.
     by themselves.
   - **Two at once are a mix.** Fire and Fire is a Meteor, Twin and Wind a Storm, Glue and Fire a Trap, Twin and Twin a
     Mirage. Any other two do both.
+  - **The great shot.** Good hits, the box and lost points fill the yellow bar under your name. When it is full, hold the
+    phone straight up and still until it buzzes (keyboard: **R** and **O**), then swing: the shuttle flies in slow motion, and
+    only perfect timing answers it. An answer comes back as a Meteor.
   - Three or more points behind, the box gives you Fire or Twin more often. The computer plays by the same rules.
 
 ### Bowling

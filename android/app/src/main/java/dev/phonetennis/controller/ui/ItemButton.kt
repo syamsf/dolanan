@@ -39,6 +39,9 @@ internal val ITEM_WORDS: Map<String, Pair<String, String>> = mapOf(
     "tap" to ("Tap here or a volume key: your next hit uses it" to "Ketuk di sini atau tombol volume: dipakai pukulan berikutnya"),
     "set" to ("Your next hit uses it. Tap to keep it." to "Dipakai pukulan berikutnya. Ketuk untuk menyimpannya."),
     "serve" to ("Swing to serve" to "Ayunkan untuk servis"),
+    "full" to ("Full power!" to "Tenaga penuh!"),
+    "raise" to ("Hold it straight up until it buzzes" to "Angkat tegak lurus sampai bergetar"),
+    "great" to ("Great shot: swing!" to "Pukulan dahsyat: ayunkan!"),
 )
 
 private val COLORS = mapOf("fire" to Color(0xFFC2320F), "wind" to Color(0xFF0F7F7B), "twin" to Color(0xFF6B3FA0), "glue" to Color(0xFF47701A))
@@ -54,21 +57,23 @@ internal fun itemsName(items: Items, indonesian: Boolean): String {
 fun ItemButton(items: Items, state: ToPhone.State, onPress: () -> Unit, modifier: Modifier) {
     val indonesian = LocalIndonesian.current
     fun word(key: String): String = tell(key, emptyMap<String, JsonPrimitive>(), indonesian, ITEM_WORDS) ?: key
-    val colors = items.held.map { COLORS[it] ?: CourtLight }.ifEmpty { listOf(CourtLight) }
+    val gold = items.full
+    val ink = if (gold) Court else Color.White
+    val colors = if (gold) listOf(Color(0xFFFFD21F), Color(0xFFFFB800)) else items.held.map { COLORS[it] ?: CourtLight }.ifEmpty { listOf(CourtLight) }
     val shape = RoundedCornerShape(28.dp)
     Box(modifier.fillMaxWidth().fillMaxHeight(0.5f).systemBarsPadding().padding(24.dp)) {
         Column(
             Modifier.fillMaxSize()
                 .background(Brush.horizontalGradient(if (colors.size > 1) colors else colors + colors), shape)
-                .then(if (items.set) Modifier.border(8.dp, Ball, shape) else Modifier)
+                .then(if (items.set || items.great) Modifier.border(8.dp, Ball, shape) else Modifier)
                 .held(items.held.isEmpty(), onPress, {}).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly,
         ) {
-            Text(state.score, style = MaterialTheme.typography.titleLarge, color = Color.White, textAlign = TextAlign.Center)
-            Text(itemsName(items, indonesian), style = MaterialTheme.typography.displaySmall, color = Color.White, textAlign = TextAlign.Center)
+            Text(state.score, style = MaterialTheme.typography.titleLarge, color = ink, textAlign = TextAlign.Center)
+            Text(if (gold) word("full") else itemsName(items, indonesian), style = MaterialTheme.typography.displaySmall, color = ink, textAlign = TextAlign.Center)
             Text(
-                state.banner ?: word(if (state.prompt != null) "serve" else if (items.held.isEmpty()) "noneMore" else if (items.set) "set" else "tap"),
-                style = MaterialTheme.typography.titleMedium, color = Color.White, textAlign = TextAlign.Center,
+                state.banner ?: word(if (state.prompt != null) "serve" else if (items.great) "great" else if (gold) "raise" else if (items.held.isEmpty()) "noneMore" else if (items.set) "set" else "tap"),
+                style = MaterialTheme.typography.titleMedium, color = ink, textAlign = TextAlign.Center,
             )
         }
     }

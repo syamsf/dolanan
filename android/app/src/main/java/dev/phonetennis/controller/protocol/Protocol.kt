@@ -282,7 +282,7 @@ sealed interface ToPhone {
     @Serializable @SerialName("hit")
     data class Hit(
         val quality: String,
-        /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten, cut, struck, block, blocked, splash, beat, click, bang, tick, item), for the vibration. */
+        /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten, cut, struck, block, blocked, splash, beat, click, bang, tick, item, full), for the vibration. */
         val kind: String? = null,
         /** Its number, when it comes by the direct line and by the server. */
         val n: Int? = null,
@@ -297,9 +297,9 @@ sealed interface ToPhone {
     data class Ping(val id: Double, val h0: Double, val ok: Boolean = false) : ToPhone
 }
 
-/** [held]: fire, wind, twin or glue, the older one first. [set]: the next hit uses them. [mix]: what the two are together (meteor, storm, trap, mirage), if that has a name. */
+/** [held]: fire, wind, twin or glue, the older one first. [set]: the next hit uses them. [mix]: what the two are together (meteor, storm, trap, mirage), if that has a name. [full]: so is the meter, and holding the phone straight up makes the next hit the great shot; [great]: that was done. */
 @Serializable
-data class Items(val held: List<String> = emptyList(), val set: Boolean = false, val mix: String? = null)
+data class Items(val held: List<String> = emptyList(), val set: Boolean = false, val mix: String? = null, val full: Boolean = false, val great: Boolean = false)
 
 fun decodeToPhone(raw: String): ToPhone? {
     val m = try { json.decodeFromString(ToPhone.serializer(), raw) } catch (_: IllegalArgumentException) { return null }

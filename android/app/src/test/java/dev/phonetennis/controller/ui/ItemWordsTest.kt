@@ -14,6 +14,7 @@ class ItemWordsTest {
 
     @Test fun `they are called as on the big screen`() {
         val page = File("../../src/core/words.ts").readText()
+        assertTrue("fullPower: ['${ITEM_WORDS.getValue("full").first}', '${ITEM_WORDS.getValue("full").second}']" in page)
         for (key in listOf("fire", "wind", "twin", "glue", "meteor", "storm", "trap", "mirage")) {
             val (en, id) = ITEM_WORDS.getValue(key)
             assertTrue(key, "  $key: ['$en', '$id']," in page)

@@ -19,14 +19,14 @@ Aim: about once a match to 11 for each side, a little sooner for whoever is behi
 ## Using it
 
 - **Full:** the bar glows, "Full power!" is said once, the phone buzzes long and says "Hold it straight up".
-- **Phone (app 1.21):** hold it upright (its top edge at least 60 degrees up) and still for half a second. It buzzes: the next hit of that player's side, but not a
+- **Phone (app 1.21):** hold it upright (its top edge at least 70 degrees up, steeper than a racket is held between shots) and still for half a second. It buzzes: the next hit of that player's side, but not a
   serve, is the great shot. Lowering it afterwards changes nothing. **Keyboard:** R for the player with Space, O for the one with Enter.
 - **An older app:** it is set as soon as the meter is full.
 - Items that are set stay for the hit after it.
 
 ## The shot
 
-- A smash, from any height, at the place it was aimed at. It flies its way at **0.55 of the speed**, so that everybody sees it coming: the hall goes darker, the shuttle glows gold
+- The hardest shot that lands in the court from there (a smash if it can be), at the place it was aimed at. It flies its way at **0.45 of the speed**, and is met no sooner than 1.1 s after it was hit, so that everybody sees it coming: the hall goes darker, the shuttle glows gold
   with a long trail. That is the "slow motion": only the shuttle is slower, not the match's clock, so late swings and other screens stay right by themselves.
 - **One chance:** whoever answers needs perfect timing, for this shot within 0.1 s instead of 0.06 s. Anything else, or no swing, loses the point. A run too long does not matter:
   they stand in the right place.
