@@ -75,7 +75,7 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
   come over the internet. **Off** (as it is at first): the ball never stops for it, but may jump a little after a late swing, and the other player then has less time.
   **On**: the ball stops until the swing is here. It is kept in this browser.
 - **Show fps and ping**, on at first: small labels in the corner of every match. **Fps** is how many pictures a second this screen draws: 50 or more
-  is smooth (green), under 30 is not (red). **Ping** is how long a message takes to a player's phone and back: under 60 ms is good, 150 and more is laggy.
+  is smooth (green), under 30 is not (red). **Ping** is how long a message takes to a player's phone and back, `direct` when it need not go by the server: under 60 ms is good, 150 and more is laggy.
   Look at the fps first: a computer that draws only a few pictures a second also answers its phones late, so the pings go up with it.
   It is kept in this browser; a friend at another screen has their own switch in their lobby.
 - The keys for playing without a phone, the address for another screen, and **Play online**.
@@ -593,6 +593,11 @@ port 5180, where the tunnel of [your own address](#your-own-address) leads. Whil
 1. Start it, and open the address it prints. As long as the site is closed, that one ends with a secret of yours (`SITE_PASS`, kept in `.env`): without it nobody can start a
    game there.
 2. Scan the code with your phone, wherever it is. The link below it is for a friend elsewhere.
+
+**The direct line.** With app 1.20 or later, a phone on the same Wi-Fi as the screen of the match also talks to it directly, and its swings need not go to the server and back. It happens by itself: the ping
+in the corner of the match then says `direct`. The server stays: a swing goes both ways and counts once, and when the direct line is gone the server does it all. There is none for a friend elsewhere,
+for a phone at another screen, on a guest network that keeps devices apart, or at home with `npm start`, where the laptop is the server. Chrome may ask one day whether the site may reach devices on your
+network: that is for this. `scripts/direct-check.ts` tries it with a pretend phone.
 
 How it is run stands in `.env`; without a line, what is said here holds:
 
