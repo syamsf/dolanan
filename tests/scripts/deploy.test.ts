@@ -1,0 +1,29 @@
+import { expect, it } from 'vitest';
+import { asked, siteEnv, Stop } from '../../scripts/deployPlan.ts';
+
+const env = { DEPLOY_TO: 'dolanan@203.0.113.7', SITE_NAMES: 'play.example.com' };
+
+it('knows what it is asked for', () => {
+  expect(asked([], env)).toEqual({ what: 'deploy', to: env.DEPLOY_TO, wait: 600 });
+  expect(asked(['now'], env)).toEqual({ what: 'deploy', to: env.DEPLOY_TO, wait: 0 });
+  expect(asked(['back'], env)).toEqual({ what: 'back', to: env.DEPLOY_TO, wait: 600 });
+  expect(asked(['back', 'now'], env)).toEqual({ what: 'back', to: env.DEPLOY_TO, wait: 0 });
+  expect(asked(['setup', 'root@203.0.113.7'], {})).toEqual({ what: 'setup', to: 'root@203.0.113.7', wait: 0 });
+  expect(asked(['restore', 'copies/x.dump'], env)).toMatchObject({ what: 'restore', file: 'copies/x.dump' });
+  expect(() => asked(['restore'], env)).toThrow(/copies/);
+  for (const what of ['status', 'open', 'close', 'link', 'copy'] as const) expect(asked([what], env).what).toBe(what);
+});
+
+it('stops with a sentence for what it cannot do', () => {
+  expect(() => asked(['setup'], env)).toThrow(/root@/);
+  expect(() => asked(['fly'], env)).toThrow(/status/);
+  expect(() => asked([], {})).toThrow(/DEPLOY_TO/);
+  for (const to of ['203.0.113.7', 'dolanan@x y', 'dolanan@x;rm', '-oProxyCommand=x@y']) expect(() => asked([], { DEPLOY_TO: to }), to).toThrow(Stop);
+});
+
+it('sends the site\u2019s settings, and no secret', () => {
+  expect(siteEnv({ ...env, SITE_ROOMS: '50', SITE_PASS: 'mine', SITE_OPEN: 'yes', SITE_DB: 'x', PATH: '/bin', POSTGRES_PASSWORD: 'p' })).toBe('SITE_NAMES=play.example.com\nSITE_ROOMS=50\n');
+  expect(siteEnv({ SITE_NAMES: 'a.example.com,  b.example.com' })).toBe('SITE_NAMES=a.example.com, b.example.com\n');
+  for (const names of [undefined, '', 'https://a.example.com', 'a b', 'a.example.com { }', 'a.example.com\nX=1', 'localhost']) expect(() => siteEnv({ SITE_NAMES: names }), String(names)).toThrow(Stop);
+  expect(() => siteEnv({ ...env, SITE_ROOMS: '5; x' })).toThrow('SITE_ROOMS');
+});

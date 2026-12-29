@@ -58,7 +58,7 @@ const until = async (ok: () => Promise<boolean>, sec = 60): Promise<boolean> => 
 const inspect = (name: string): any => JSON.parse(docker('inspect', `${PROJECT}-${name}-1`))[0];
 
 try {
-  for (const f of ['compose.yaml', 'Caddyfile', 'soon.html']) cpSync(join(root, 'deploy', f), join(here, f));
+  for (const f of ['compose.yaml', 'caddy']) cpSync(join(root, 'deploy', f), join(here, f), { recursive: true });
   docker('build', '-q', '-t', 'dolanan:check', '-f', join(root, 'deploy', 'Dockerfile'), join(root, 'dist-site'));
   compose('up', '-d');
   await holds('the page is there over HTTPS', () => until(async () => (await page('/')).body.includes('data-site="open" data-keeps="yes"')));

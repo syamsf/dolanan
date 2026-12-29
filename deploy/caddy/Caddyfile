@@ -34,7 +34,7 @@
 	}
 	# While a new version starts.
 	handle_errors 502 503 504 {
-		root * /srv
+		root * /etc/caddy
 		rewrite * /soon.html
 		header Cache-Control no-store
 		header Retry-After 30

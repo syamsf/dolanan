@@ -1,0 +1,85 @@
+import { spawnSync } from 'node:child_process';
+import { lookup } from 'node:dns/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { get } from 'node:http';
+import { request } from 'node:https';
+import { connect } from 'node:net';
+import { dirname, join } from 'node:path';
+import { connect as tls } from 'node:tls';
+import { fileURLToPath } from 'node:url';
+import { WebSocket } from 'ws';
+import { parseEnv } from '../server/db.ts';
+import { NOTHING } from '../tests/server/folder.ts';
+
+/**
+ * `npm run site:check [name]`: the public site as a stranger sees it, from here. For the practice server SITE_AT is its address, and SITE_CERT=any takes
+ * a certificate that nobody vouches for.
+ */
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const env: Record<string, string | undefined> = { ...(existsSync(join(root, '.env')) ? parseEnv(readFileSync(join(root, '.env'), 'utf8')) : {}), ...process.env };
+const name = process.argv[2] ?? env.SITE_NAMES?.split(',')[0]?.trim();
+if (!name) {
+  console.error('Which site? npm run site:check play.example.com');
+  process.exit(1);
+}
+const at = env.SITE_AT || (await lookup(name, 4).then((r) => r.address, () => ''));
+if (!at) {
+  console.error(`${name} leads nowhere yet.`);
+  process.exit(1);
+}
+const any = env.SITE_CERT === 'any';
+const to = { host: at, servername: name, rejectUnauthorized: !any };
+
+let bad = 0;
+async function holds(what: string, ok: () => Promise<boolean | string>): Promise<void> {
+  const said = await ok().catch((err: Error) => err.message.split('\n')[0]!);
+  if (said !== true) bad++;
+  console.log(`${said === true ? 'ok    ' : 'WRONG '} ${what}${typeof said === 'string' ? `: ${said}` : ''}`);
+}
+const answers = (port: number): Promise<boolean> => new Promise((done) => {
+  const s = connect({ host: at, port, timeout: 4000 });
+  s.on('connect', () => { s.destroy(); done(true); }).on('error', () => done(false)).on('timeout', () => { s.destroy(); done(false); });
+});
+const page = (path: string): Promise<{ status: number; body: string }> => new Promise((done, fail) => {
+  request({ ...to, path, headers: { host: name }, timeout: 15_000 }, (r) => { let body = ''; r.on('data', (d) => { body += d; }).on('end', () => done({ status: r.statusCode!, body })); }).on('error', fail).on('timeout', function (this: any) { this.destroy(new Error('no answer')); }).end();
+});
+const line = (headers: Record<string, string> = {}): Promise<WebSocket | number> => new Promise((done, fail) => {
+  const ws = new WebSocket(`wss://${at}/ws`, { ...to, headers: { host: name, ...headers } } as object);
+  ws.on('open', () => done(ws)).on('unexpected-response', (_q, r) => { done(r.statusCode!); ws.terminate(); }).on('error', fail);
+});
+
+const PORTS = { open: [22, 80, 443], closed: [2019, 2375, 2376, 3000, 5180, 5181, 5432, 8080, 55432] };
+await holds('the ports for visitors and for you answer', async () => { const no = (await Promise.all(PORTS.open.map(async (p) => [p, await answers(p)] as const))).filter(([, y]) => !y); return no.length === 0 || `${no.map(([p]) => p).join(', ')} do not`; });
+await holds('no other one does', async () => { const yes = (await Promise.all(PORTS.closed.map(async (p) => [p, await answers(p)] as const))).filter(([, y]) => y); return yes.length === 0 || `${yes.map(([p]) => p).join(', ')} are open to everyone`; });
+await holds('without HTTPS one is led to it', () => new Promise((done, fail) => { get({ host: at, port: 80, path: '/', headers: { host: name }, timeout: 8000 }, (r) => { r.resume(); done((r.statusCode === 308 || r.statusCode === 301) && (r.headers.location ?? '').startsWith('https://') || `it answers ${r.statusCode}`); }).on('error', fail); }));
+await holds('the certificate is good, and for 14 days at least', () => new Promise((done, fail) => {
+  const s = tls({ ...to, port: 443 }, () => { const days = (Date.parse(s.getPeerCertificate().valid_to) - Date.now()) / 864e5; s.destroy(); done(any || days >= 14 || `it ends in ${days.toFixed(0)} days`); }).on('error', fail);
+}));
+const front = await page('/').catch(() => ({ status: 0, body: '' }));
+const [open, keeps] = [/data-site="open"/.test(front.body), /data-keeps="yes"/.test(front.body)];
+await holds(`the page is there; the site is ${open ? 'OPEN TO EVERYONE' : 'closed'}, and ${keeps ? 'keeps matches without names' : 'keeps nothing'}`, async () => front.status === 200 && /data-site=/.test(front.body) || `it answers ${front.status}`);
+await holds('what is private is not there', async () => { const seen = []; for (const p of NOTHING) if ((await page(p)).status !== 404) seen.push(p); return seen.length === 0 || seen.join(' '); });
+await holds('"What is kept" says what is true', async () => (await page('/kept')).body.includes('Nothing about you or your matches is stored') === !keeps);
+await holds(open ? 'anyone gets a room' : 'without your link there is no room', async () => {
+  const ws = await line();
+  if (typeof ws === 'number') return `it answers ${ws}`;
+  const said: any = await new Promise((r) => { ws.once('message', (d) => r(JSON.parse(d.toString()))); ws.send(JSON.stringify({ type: 'host', key: 'a-page-that-only-looks' })); });
+  ws.terminate();
+  return open ? said.type === 'roomCreated' || String(said.why) : said.why === 'closed' || 'there is one';
+});
+await holds('nobody gets round the limits by saying that they come from elsewhere', async () => {
+  const most = Number(env.SITE_CONNECTIONS_EACH || 40);
+  const all: (WebSocket | number)[] = [];
+  for (let i = 0; i < most + 1; i += 8) all.push(...await Promise.all(Array.from({ length: Math.min(8, most + 1 - i) }, (_, k) => { const a = `198.51.100.${i + k + 1}`; return line({ 'x-real-ip': a, 'x-forwarded-for': a, 'cf-connecting-ip': a, forwarded: `for=${a}` }); })));
+  for (const ws of all) if (typeof ws !== 'number') ws.terminate();
+  return all.includes(503) || `${all.length} connections at once were taken`;
+});
+if (env.DEPLOY_TO) {
+  const ssh = (user: string, ...o: string[]): string => { const r = spawnSync('ssh', [...(env.DEPLOY_SSH_CONFIG ? ['-F', env.DEPLOY_SSH_CONFIG] : []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', ...o, env.DEPLOY_TO!.replace(/^[^@]+/, user), 'echo in'], { encoding: 'utf8' }); return r.stdout + r.stderr; };
+  await holds('SSH takes keys only, and never root', async () => {
+    const [root_, word] = [ssh('root'), ssh('dolanan', '-o', 'PubkeyAuthentication=no')];
+    return (/denied/i.test(root_) && !/^in$/m.test(root_) || 'root gets in') && (/Permission denied \(publickey\)/.test(word) || 'it takes passwords');
+  });
+}
+console.log(bad ? `${bad} WRONG` : 'All of it is as it should be.');
+process.exit(bad ? 1 : 0);

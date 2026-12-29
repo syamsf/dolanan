@@ -560,6 +560,42 @@ How it is run stands in `.env`; without a line, what is said here holds:
   that is on its way, `?still=off` never. Without it, it waits only when a person is on the other side.
 - **How much it can take:** `node --experimental-transform-types --no-warnings scripts/site-load.ts` plays 200 games at once.
 
+### Your own public server
+
+The public site can run on a small rented server, so that people can play while your laptop is off. All of it is done from the laptop, with these commands.
+
+**What to rent:** Debian 13 or Ubuntu 24.04, 2 cores, 2 GB of memory and 40 GB of disk, near the people who play. Give the provider your public SSH key when you order; if you have
+none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where there is one, has to let in TCP 22, 80 and 443.
+
+1. `npm run deploy -- setup root@<address>` makes the server ready, in some two minutes. (Some providers give another name than `root`, such as `ubuntu`; then use that one.) From then on
+   only `dolanan` gets in, with your key: **keep that key safe, and a copy of it. Without it nobody gets in.**
+2. Let the name of the site lead to the server: an **A** record with its address. At Cloudflare choose **DNS only**, the grey cloud: the server gets its own HTTPS certificate.
+3. Write into `.env` here:
+   ```
+   DEPLOY_TO=dolanan@<address>
+   SITE_NAMES=play.example.com
+   ```
+   `SITE_ROOMS` and the other limits [above](#the-public-site) can stand there too.
+4. `npm run deploy` builds what is committed, sends it and starts it. The app has to be built first (`npm run apk`).
+5. `npm run deploy -- link` says your own link, with which you can play there while it is closed. `npm run deploy -- open` opens it to everyone.
+
+| Command | |
+|---|---|
+| `npm run deploy` | The newest version. No new game begins from then on, and those that are on may finish, for 10 minutes at most. When the new version does not come up, the one before is put back by itself |
+| `npm run deploy -- now` | The same without waiting |
+| `npm run deploy -- back` | The version before |
+| `npm run deploy -- status` | Which version runs, how many play, the last hours, the disk and the last copy |
+| `npm run deploy -- open`, `-- close` | Whether anyone may start a game |
+| `npm run deploy -- copy` | A copy of the matches now, brought to `copies/` here |
+| `npm run deploy -- restore <file>` | Puts such a copy back |
+| `npm run site:check` | Looks at the site from outside: open ports, HTTPS, what must not be seen, the limits, SSH |
+
+- **By itself** the server makes a copy of the matches each night and keeps the last 7, gets its security updates, and starts all of it again after a crash or a restart. When an update asks for
+  a restart, that happens at 4:30 in the morning in Jakarta.
+- **What is open to the internet:** 80 and 443 for visitors, and 22 for you, with your key only. The database has no door to the outside.
+- **Secrets** are made on the server and stay there. Nothing of a visitor's address is written down.
+- **To try all of this without a server:** `npm run practice -- up` starts a virtual machine on this computer that is like a rented one (it needs Docker and KVM), and says how to use it.
+
 Do not put `npm start` or `npm run dev` on the internet yourself, for example with a tunnel of your own to port 5173. They are for
 your home: whoever reaches them has the rights of the host, and `npm run dev` can show the files of this folder.
 

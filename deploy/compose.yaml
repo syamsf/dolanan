@@ -72,8 +72,7 @@ services:
       CADDY_EXTRA: ${CADDY_EXTRA:-}
     tmpfs: ["/tmp"]
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./soon.html:/srv/soon.html:ro
+      - ./caddy:/etc/caddy:ro
       - caddy_data:/data
       - caddy_config:/config
 

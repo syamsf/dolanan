@@ -1,0 +1,203 @@
+#!/bin/bash
+# What a deploy does on the server, as the user `dolanan`. Sent and run by `npm run deploy` (scripts/deploy.ts).
+#   start <word...>   runs one of these by itself, so that it goes on when the laptop is gone; `follow` shows how it goes
+#   update <version>  a version that was sent to releases/; back: the one before; renew: the same one, with new settings
+#   copy: the matches, into copies/, of which the last 7 stay; restore: puts copies/in.dump back
+#   status, link, set-open yes|no
+# WAIT: how long matches may go on, s.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+cd /srv/dolanan
+WAIT=${WAIT:-600}
+KEEP=3
+COPIES=7
+say() { echo "$*"; }
+now() { cat current 2>/dev/null || true; }
+
+box() {
+  local version=$1; shift
+  VERSION=$version docker compose --progress quiet --env-file secrets.env --env-file site.env --env-file open.env -f "${BOX:-box}/compose.yaml" "$@"
+}
+asks() { docker exec dolanan-game-1 node site.js ask "$1" 2>/dev/null; }
+# Not well within a minute, or fallen over three times.
+well() {
+  local i
+  for i in $(seq 30); do
+    asks health >/dev/null && return 0
+    [ "$(docker inspect -f '{{.RestartCount}}' dolanan-game-1 2>/dev/null || echo 0)" -lt 3 ] || return 1
+    sleep 2
+  done
+  return 1
+}
+
+# The files beside the game: where Caddy looks, and always at the same place.
+lay_out() {
+  local before after
+  before=$(cat box/caddy/* 2>/dev/null | md5sum); mkdir -p box
+  rsync -a --delete "releases/$1/deploy/" box/
+  after=$(cat box/caddy/* | md5sum)
+  [ "$before" = "$after" ] || echo changed
+}
+
+# The database and Caddy, before anything is stopped: a line may be slow, or break.
+fetch() {
+  local i
+  for i in 1 2 3 4; do
+    BOX="releases/$1/deploy" box "$1" pull --quiet --policy missing db caddy && return 0
+    say "they could not be fetched; again in 10 s"; sleep 10
+  done
+  say "The images cannot be fetched. Nothing was changed."; return 1
+}
+
+let_finish() {
+  asks health >/dev/null || return 0
+  asks drain >/dev/null || return 0
+  local end=$((SECONDS + WAIT)) n told=-1
+  while :; do
+    n=$(asks counts | sed -nE 's/.*"matches":([0-9]+).*/\1/p'); n=${n:-0}
+    [ "$n" = 0 ] && break
+    if [ $SECONDS -ge $end ]; then say "$n still play; that was long enough"; break; fi
+    if [ "$n" != "$told" ] || [ $((SECONDS % 30)) -lt 2 ]; then say "waiting for $n matches, $((end - SECONDS)) s at most"; told=$n; fi
+    sleep 2
+  done
+  asks finish >/dev/null || true
+  sleep 1
+}
+
+start_version() {
+  local changed; changed=$(lay_out "$1")
+  box "$1" up -d --remove-orphans || return 1
+  [ -z "$changed" ] || docker exec dolanan-caddy-1 caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
+  well
+}
+
+# $1: version. Leaves the one before running when this one does not come up.
+change_to() {
+  local version=$1 old; old=$(now)
+  fetch "$version" || return 1
+  let_finish
+  say "starting $version"
+  if start_version "$version"; then
+    if [ "$old" != "$version" ]; then [ -z "$old" ] || echo "$old" > before; echo "$version" > current; fi
+    say "$version runs"
+    return 0
+  fi
+  say "$version does not come up. The end of its log:"
+  docker logs --tail 8 dolanan-game-1 2>&1 | cut -c1-300 || true
+  if [ -n "$old" ] && [ "$old" != "$version" ]; then
+    say "going back to $old"
+    if start_version "$old"; then say "$old runs again"; else say "$old does not come up either"; fi
+  fi
+  return 1
+}
+
+tidy() {
+  local v n=0 stay; stay=" $(now) $(cat before 2>/dev/null || true) "
+  # The newest first; what runs and the one before stay in any case.
+  for v in $(ls -t releases); do
+    n=$((n + 1))
+    if [ $n -le $KEEP ] || [[ "$stay" == *" $v "* ]]; then continue; fi
+    rm -rf "releases/${v:?}"
+    docker image rm "dolanan:$v" >/dev/null 2>&1 || true
+  done
+  docker image prune -f >/dev/null; docker builder prune -f --keep-storage 500MB >/dev/null 2>&1 || true
+}
+
+# Whole or not at all: it has its name only once it can be read to its end. $1: name.
+copy_to() {
+  local part="copies/.$1.part"
+  if (umask 077; docker exec dolanan-db-1 sh -c 'pg_dump -U "$POSTGRES_USER" -Fc site' > "$part") && docker exec -i dolanan-db-1 pg_restore --list < "$part" >/dev/null 2>&1; then
+    mv "$part" "copies/$1"
+  else
+    rm -f "$part"; say "The copy did not come about. The ones before are as they were."; return 1
+  fi
+}
+
+copy() {
+  copy_to "$(date -u +%F).dump" || return 1
+  ls -t copies/20*.dump | tail -n +$((COPIES + 1)) | xargs -r rm -f
+  say "a copy of $(matches) matches: copies/$(date -u +%F).dump, $(du -h "copies/$(date -u +%F).dump" | cut -f1)"
+}
+matches() { docker exec dolanan-db-1 sh -c 'psql -U "$POSTGRES_USER" site -Atc "SELECT count(*) FROM matches"'; }
+
+restore() {
+  [ -s copies/in.dump ] || { say "nothing was sent"; return 1; }
+  docker exec -i dolanan-db-1 pg_restore --list < copies/in.dump >/dev/null 2>&1 || { say "That is no copy that can be read. Nothing was changed."; rm -f copies/in.dump; return 1; }
+  say "first a copy of what is there now: copies/before-restore.dump"
+  copy_to before-restore.dump || return 1
+  # All of it or nothing.
+  if docker exec -i dolanan-db-1 sh -c 'pg_restore -U "$POSTGRES_USER" -d site --clean --if-exists --single-transaction' < copies/in.dump; then
+    say "there are $(matches) matches now"; rm -f copies/in.dump
+  else
+    say "It could not be put back. What was there is still there."; rm -f copies/in.dump; return 1
+  fi
+}
+
+# How old the last copy is, in words that cannot be overlooked when it is too old.
+last_copy() {
+  local last; last=$(ls -t copies/20*.dump 2>/dev/null | sed -n 1p)
+  if [ -z "$last" ]; then echo "none yet"; return; fi
+  local hours=$((($(date +%s) - $(stat -c %Y "$last")) / 3600))
+  if [ $hours -gt 26 ]; then echo "$last, $hours HOURS OLD: the nightly copy does not work"; else echo "$last, $hours hours old"; fi
+}
+
+name_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$ ]] || { say "\"$1\" is no version" >&2; exit 1; }; }
+
+work() {
+  local word=$1; shift
+  case "$word" in
+    update)
+      name_ok "$1"; [ -f "releases/$1/site.js" ] || { say "$1 was not sent here"; return 1; }
+      touch "releases/$1"
+      say "making the image of $1"
+      docker build -q -t "dolanan:$1" -f "releases/$1/deploy/Dockerfile" "releases/$1" >/dev/null
+      change_to "$1" && tidy ;;
+    back)
+      local v; v=$(cat before 2>/dev/null || true)
+      [ -n "$v" ] && [ -f "releases/$v/site.js" ] || { say "there is no version before this one"; return 1; }
+      docker image inspect "dolanan:$v" >/dev/null 2>&1 || docker build -q -t "dolanan:$v" -f "releases/$v/deploy/Dockerfile" "releases/$v" >/dev/null
+      change_to "$v" ;;
+    copy) copy ;;
+    restore) restore ;;
+    renew) [ -n "$(now)" ] || { say "nothing runs yet"; return 1; }; change_to "$(now)" ;;
+    *) say "unknown: $word"; return 1 ;;
+  esac
+}
+
+case "${1:-}" in
+  start)
+    shift; mkdir -p log
+    exec 9> lock
+    flock -n 9 || { echo "Another update is under way." >&2; exit 3; }
+    rm -f log/code; : > log/last
+    # A session of its own, which holds the lock until it is done.
+    WAIT=$WAIT setsid nohup bash -c 'bash bin/on-server.sh work "$@"; echo $? > log/code' - "$@" > log/last 2>&1 < /dev/null &
+    disown ;;
+  work) shift; work "$@" ;;
+  follow)
+    shown=0
+    while :; do
+      done_=$(cat log/code 2>/dev/null || true)
+      size=$(stat -c %s log/last); [ "$size" -gt "$shown" ] && { tail -c +$((shown + 1)) log/last | head -c $((size - shown)) || true; shown=$size; }
+      [ -z "$done_" ] || exit "$done_"
+      flock -n lock true && [ ! -f log/code ] && { sleep 1; [ -f log/code ] || { echo "It ended without a word."; exit 1; }; }
+      sleep 1
+    done ;;
+  set-open)
+    case "${2:-}" in yes|no) ;; *) echo "yes or no" >&2; exit 1 ;; esac
+    printf 'SITE_OPEN=%s\n' "$2" > open.env ;;
+  link)
+    of() { sed -n "s/^$2=//p" "$1"; }
+    names=$(of site.env SITE_NAMES)
+    echo "https://${names%%,*}/#try=$(of secrets.env SITE_PASS)" ;;
+  status)
+    echo "version: $(now) (before: $(cat before 2>/dev/null || echo none))"
+    echo "open to everyone: $(sed -n 's/^SITE_OPEN=//p' open.env)"
+    echo "health: $(asks health || echo 'NOT WELL')"
+    echo "now: $(asks counts || echo '-')"
+    docker ps -a --filter name=dolanan- --format '{{.Names}}: {{.Status}}' | sort
+    echo "last copy: $(last_copy)"
+    echo "disk: $(df -h --output=used,size,pcent / | tail -1 | xargs)"
+    docker logs dolanan-game-1 2>&1 | grep '^\[site\] rooms' | tail -3 || true ;;
+  *) sed -n '2,7p' "$0" >&2; exit 1 ;;
+esac
