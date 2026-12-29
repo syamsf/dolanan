@@ -7,8 +7,8 @@ import { writeMatch } from './matches.ts';
 
 const GAMES: ReadonlySet<string> = new Set(['tennis', 'badminton', 'bowling', 'archery', 'sword', 'shell']);
 const LEVELS: ReadonlySet<string> = new Set(['easy', 'normal', 'hard']);
-/** Points, games and rounds as the sports write them. */
-const SCORE = /^(?:[0-9 \u2013\u00b7:.,\/-]|of|A[Dd]|\b[AB]\b)*$/;
+/** Points, games and rounds as the sports write them, with no other words. */
+const SCORE = /^(?:[0-9 \u2013\u00b7:.,\/-]|\b(?:of|beaten|AD|A|B)\b)*$/;
 const MODEL = /^[A-Za-z0-9 _.()+-]{1,40}$/;
 
 const score = (s: string): string => (SCORE.test(s) ? s : '');
