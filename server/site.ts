@@ -24,7 +24,7 @@ export const SITE = {
   maxBehind: 1_000_000,
   /** What one address may store: new matches, and bytes of them. Five homes at one address that play without a pause need a third of it. */
   matches: { perSecond: 1 / 60, saved: 20 }, stored: { perSecond: 20_000, saved: 2_000_000 },
-  beatMs: 2000, firstMs: 10_000, sweepMs: 60_000,
+  beatMs: 2000, firstMs: 15_000, sweepMs: 60_000,
 } as const;
 
 const secret = (bytes: number): string => randomBytes(bytes).toString('base64url');

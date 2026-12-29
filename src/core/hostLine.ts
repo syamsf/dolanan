@@ -3,6 +3,8 @@ import { pack } from './online/wire.ts';
 
 /** ms. On the public site something is heard every 2 s: after `quietMs` without it the line is dead. A room is kept a little shorter than `giveUpMs` (server/relay.ts). */
 export const LINE = { quietMs: 5000, againMs: 1000, giveUpMs: 75_000 } as const;
+/** Until it has its first room it is more patient: a slow computer stands still for seconds while it makes the first pictures. So long for an answer, so many tries. */
+const FIRST = { ms: 12_000, tries: 4 } as const;
 
 /** Looked at less often than this, it was the page that stood still: what has come meanwhile gets a moment to be read. */
 const ASLEEP = { ms: 2500, spare: 1000 } as const;
@@ -38,7 +40,10 @@ const OPEN = 1;
  */
 export class HostLine {
   private ws: Socket | null = null;
+  /** What was sent before the first room: it is said again on each line until there is one. */
   private queue: string[] | null = [];
+  private tries = 0;
+  private triedAt = 0;
   /** It has had a room. */
   private hadRoom = false;
   private over = false;
@@ -63,12 +68,13 @@ export class HostLine {
     if (this.ws || this.over) return;
     const ws = this.o.open();
     this.ws = ws;
-    this.quiet = new Quiet(this.o.now());
+    this.tries++;
+    this.triedAt = this.o.now();
+    this.quiet = new Quiet(this.triedAt);
     ws.addEventListener('open', () => {
       if (ws !== this.ws) return;
       ws.send(pack(this.o.hello(this.o.site && this.hadRoom)));
       for (const raw of this.queue ?? []) ws.send(raw);
-      this.queue = null;
     });
     ws.addEventListener('message', (e) => {
       if (ws !== this.ws) return; // of a line that was given up
@@ -84,6 +90,7 @@ export class HostLine {
     if (m.type === 'refused') return this.end(m.why);
     if (m.type === 'roomCreated') {
       this.hadRoom = true;
+      this.queue = null;
       this.lostAt = null;
     }
     this.o.onMsg(m);
@@ -94,9 +101,9 @@ export class HostLine {
     this.ws = null;
     old?.close();
     if (!this.o.site) return this.end('noServer');
-    if (!this.hadRoom) return this.end('noSite');
+    if (!this.hadRoom && this.tries >= FIRST.tries) return this.end('noSite');
     this.againAt = this.o.now() + LINE.againMs;
-    if (this.lostAt !== null) return;
+    if (!this.hadRoom || this.lostAt !== null) return;
     this.lostAt = this.o.now();
     this.o.onLost();
   }
@@ -115,13 +122,14 @@ export class HostLine {
     const now = this.o.now();
     if (this.lostAt !== null && now - this.lostAt > LINE.giveUpMs) return this.end('gone');
     if (this.ws) {
-      if (this.quiet.over(now)) this.lost();
+      if (this.hadRoom ? this.quiet.over(now) : now - this.triedAt > FIRST.ms) this.lost();
     } else if (now >= this.againAt) this.connect();
   }
 
   send(m: HostMsg): void {
     if (this.over) return;
-    if (this.queue) this.queue.push(pack(m));
-    else if (this.ws?.readyState === OPEN) this.ws.send(pack(m));
+    const raw = pack(m);
+    this.queue?.push(raw);
+    if (this.ws?.readyState === OPEN) this.ws.send(raw);
   }
 }

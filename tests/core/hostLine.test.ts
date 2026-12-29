@@ -65,18 +65,43 @@ describe('the line of the page that runs the match', () => {
     expect(wires.length).toBe(1);
   });
 
-  it.each([[false, 'noServer'], [true, 'noSite']] as const)('that never came about is no line either (on the site: %s)', (site, why) => {
-    const { told, wires, wait, last } = line(site);
+  it('that never came about is no line either: at home it is told at once', () => {
+    const { told, wires, wait, last } = line();
     last().drops();
     wait(5000);
-    expect([told, wires.length]).toEqual([[`END ${why}`], 1]);
+    expect([told, wires.length]).toEqual([['END noServer'], 1]);
   });
 
-  it('nor one on the site that opens and then says nothing', () => {
-    const { told, wait, last } = line(true);
+  it('on the site it is tried four times first', () => {
+    const { told, wires, wait, last } = line(true);
+    for (let i = 0; i < 3; i++) {
+      last().drops();
+      expect(told).toEqual([]);
+      wait(1250);
+      expect(wires.length).toBe(i + 2);
+    }
     last().opens();
-    wait(6000);
-    expect(told).toEqual(['END noSite']);
+    expect(last().sent, 'it has no room to come back to').toEqual([{ type: 'host', key: 'secret' }]);
+    last().says(SITE);
+    expect(told).toEqual(['roomCreated']);
+    const never = line(true);
+    for (let i = 0; i < 4; i++) { never.last().drops(); never.wait(1250); }
+    never.wait(5000);
+    expect([never.told, never.wires.length]).toEqual([['END noSite'], 4]);
+  });
+
+  it('gets its time for the first answer, also on a computer that is slow to begin', () => {
+    const { l, told, wires, wait, last } = line(true);
+    l.send(online);
+    last().opens();
+    wait(9000);
+    expect([told, wires.length]).toEqual([[], 1]);
+    last().says(SITE);
+    expect(told).toEqual(['roomCreated']);
+    const deaf = line(true);
+    deaf.last().opens();
+    deaf.wait(60_000);
+    expect(deaf.told, 'but not for ever').toEqual(['END noSite']);
   });
 
   it('on the site it is opened again after a second, and nothing is saved up meanwhile', () => {

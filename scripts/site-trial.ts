@@ -29,7 +29,7 @@ async function until(what: string, ok: () => boolean | Promise<boolean>, ms = 30
 }
 
 /** Something on the way to the site that can be cut, or fall silent without a word. */
-async function road(to: number): Promise<{ port: number; way: 'open' | 'cut' | 'silent'; set(way: 'open' | 'cut' | 'silent'): void; close(): void }> {
+async function road(to: number, at = '127.0.0.1'): Promise<{ port: number; way: 'open' | 'cut' | 'silent'; set(way: 'open' | 'cut' | 'silent'): void; close(): void }> {
   const pairs = new Set<[Socket, Socket]>();
   const self = {
     port: 0, way: 'open' as 'open' | 'cut' | 'silent',
@@ -41,7 +41,7 @@ async function road(to: number): Promise<{ port: number; way: 'open' | 'cut' | '
   };
   const server = createServer((a) => {
     if (self.way !== 'open') return void (self.way === 'cut' ? a.destroy() : a.on('error', () => {}));
-    const b = connect(to, '127.0.0.1');
+    const b = connect(to, at);
     const pair: [Socket, Socket] = [a, b];
     pairs.add(pair);
     for (const [x, y] of [[a, b], [b, a]] as const) {
@@ -55,8 +55,8 @@ async function road(to: number): Promise<{ port: number; way: 'open' | 'cut' | '
 }
 
 /** A phone with app 1.19 that answers, holds still, and knows what it was told last. */
-function phone(url: string, room: string, name: string, blade: boolean): { state: any; ended: string | null; swings: boolean; close(): void } {
-  const ws = new WebSocket(url);
+function phone(open: () => WebSocket, room: string, name: string, blade: boolean): { state: any; ended: string | null; swings: boolean; close(): void } {
+  const ws = open();
   const self = { state: null as any, ended: null as string | null, swings: false, close: () => { clearInterval(moves); clearInterval(plays); ws.close(); } };
   const say = (m: object): void => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
   ws.on('open', () => say({ type: 'join', v: 4, room, name, clientId: `phone-${name}`, device: { model: 'Pretend', android: '16', app: '1.19' } }));
@@ -78,8 +78,8 @@ function phone(url: string, room: string, name: string, blade: boolean): { state
 }
 
 /** Another screen, which confirms what it gets and counts it. */
-function friend(url: string, room: string, id = 'friend-tv'): { moments: number; about: any; ended: boolean; close(): void } {
-  const ws = new WebSocket(url);
+function friend(open: () => WebSocket, room: string, id = 'friend-tv'): { moments: number; about: any; ended: boolean; close(): void } {
+  const ws = open();
   let at: number | null = null;
   const self = { moments: 0, about: null as any, ended: false, close: () => { clearInterval(tells); ws.close(); } };
   ws.on('open', () => ws.send(JSON.stringify({ type: 'screen', v: 4, room, id })));
@@ -108,14 +108,18 @@ const TRIES: Try[] = [
 ];
 const PASS = 'trial-secret-0001';
 const GPU = process.env.TRIAL_GPU === '1';
+/** `TRIAL_AT=<address> TRIAL_NAME=<name> TRIAL_PASS=<pass>`: against a site that runs elsewhere, such as on the practice server. */
+const THERE = process.env.TRIAL_AT ? { at: process.env.TRIAL_AT, name: process.env.TRIAL_NAME!, pass: process.env.TRIAL_PASS! } : null;
 const LOST = 'Lost the connection';
 
 async function attempt(site: number, o: Try): Promise<string> {
-  const line = await road(site);
+  const line = await (THERE ? road(443, THERE.at) : road(site));
+  const secure = { servername: THERE?.name, rejectUnauthorized: false, headers: { host: THERE?.name } };
+  const url = THERE ? `https://${THERE.name}:${line.port}` : `http://127.0.0.1:${line.port}`;
   const undo: (() => void)[] = [() => line.close()];
   let page: Page | null = null;
   try {
-    page = await openPage(`http://127.0.0.1:${line.port}/#try=${PASS}`, { width: 480, height: 270, gpu: GPU });
+    page = await openPage(`${url}/#try=${THERE?.pass ?? PASS}`, { width: 480, height: 270, gpu: GPU, flags: THERE ? [`--host-resolver-rules=MAP ${THERE.name} 127.0.0.1`, '--ignore-certificate-errors'] : [] });
     undo.push(page.close);
     const p = page;
     const text = (): Promise<string> => p.run<string>('document.body.innerText');
@@ -127,7 +131,7 @@ async function attempt(site: number, o: Try): Promise<string> {
     await until('the link', () => p.run("!!document.querySelector('input.link')?.value"));
     const link = new URL(await p.run<string>("document.querySelector('input.link').value"));
     const [room, key] = [link.searchParams.get('room')!, link.searchParams.get('key')!];
-    const ws = `ws://127.0.0.1:${site}/ws?key=${key}`;
+    const ws = () => new WebSocket(THERE ? `wss://${THERE.at}/ws?key=${key}` : `ws://127.0.0.1:${site}/ws?key=${key}`, (THERE ? secure : {}) as object);
     const phones = ['Ann', 'Budi'].map((name) => phone(ws, room, name, o.game === 'Sword duel'));
     const tv = friend(ws, room);
     undo.push(...phones.map((x) => x.close), tv.close, ...(GPU ? ['friend-2', 'friend-3'].map((id) => friend(ws, room, id).close) : []));

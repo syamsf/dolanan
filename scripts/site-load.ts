@@ -37,16 +37,20 @@ async function serve(rooms: number): Promise<void> {
 
 // ---- the visitors ---------------------------------------------------------------
 const VIEW = { type: 'moment', at: 0, view: { x: 'x'.repeat(3000) } };
+/** `LOAD_AT=<address> LOAD_NAME=<name> LOAD_PASS=<pass>`: a site that runs elsewhere, whose limits for one address have been raised for this. */
+const THERE = process.env.LOAD_AT ? { at: process.env.LOAD_AT, name: process.env.LOAD_NAME!, pass: process.env.LOAD_PASS! } : null;
 /** One connection, open. */
 const line = (port: number, address: string, key?: string): Promise<WebSocket> => new Promise((done, fail) => {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws${key ? `?key=${key}` : ''}`, { headers: { 'cf-connecting-ip': address } });
+  const ask = key ? `?key=${key}` : '';
+  const ws = THERE ? new WebSocket(`wss://${THERE.at}/ws${ask}`, { servername: THERE.name, rejectUnauthorized: false, headers: { host: THERE.name } } as object)
+    : new WebSocket(`ws://127.0.0.1:${port}/ws${ask}`, { headers: { 'cf-connecting-ip': address } });
   ws.on('unexpected-response', (_q, r) => { fail(new Error(String(r.statusCode))); ws.terminate(); }).on('error', fail).on('open', () => done(ws));
 });
 const addressOf = (n: number): string => `10.${n >> 16}.${(n >> 8) & 255}.${n & 255}`;
 const page = (port: number, n: number, heard: (m: any) => void): Promise<{ ws: WebSocket; first: any }> => line(port, addressOf(n)).then((ws) => new Promise((done) => {
   let first: any = null;
   ws.on('message', (d) => { const m = JSON.parse(d.toString()); if (first) heard(m); else done({ ws, first: first = m }); });
-  ws.send(JSON.stringify({ type: 'host', key: `the-secret-of-page-${n}` }));
+  ws.send(JSON.stringify({ type: 'host', key: `the-secret-of-page-${n}`, ...(THERE ? { pass: THERE.pass } : {}) }));
 }));
 
 async function visit(port: number, from: number, to: number, screens: number): Promise<void> {
@@ -117,7 +121,7 @@ else if (role === 'deaf') await deaf();
 else if (role === 'visit') await visit(...(args.map(Number) as [number, number, number, number]));
 else {
   const [rooms = 200, screens = 50, seconds = 40] = process.argv.slice(2).map(Number);
-  const server = child('serve', rooms);
+  const server = child('serve', rooms); // also when the site is elsewhere: then it only stands by
   const { port } = await told(server);
   const WORKERS = 4;
   const visitors = Array.from({ length: WORKERS }, (_, i) => child('visit', port, Math.floor((rooms * i) / WORKERS), Math.floor((rooms * (i + 1)) / WORKERS), screens));
@@ -131,11 +135,12 @@ else {
     for (const c of [server, ...visitors]) c.send(last ? 'end' : 'tell');
     const [s, ...v] = await Promise.all(answers);
     const took = v.flatMap((x) => x.took as number[]);
-    console.log(`${what}: processor ${s.cpu.toFixed(0)}% of one core, memory ${s.mb.toFixed(0)} MB, timers late by ${s.late[0].toFixed(1)} ms, 99% ${s.late[1].toFixed(1)} ms (5 of it are how it is measured)`);
+    if (!THERE) console.log(`${what}: processor ${s.cpu.toFixed(0)}% of one core, memory ${s.mb.toFixed(0)} MB, timers late by ${s.late[0].toFixed(1)} ms, 99% ${s.late[1].toFixed(1)} ms (5 of it are how it is measured)`);
     console.log(`  phone to page: ${took.length} messages, middle ${at(took, 0.5).toFixed(1)} ms, 99% ${at(took, 0.99).toFixed(1)} ms, longest ${at(took, 1).toFixed(0)} ms; ${Math.round(v.reduce((n, x) => n + x.moments, 0) / sec)} pictures a second to other screens`);
   };
   await measure('Everyone plays', seconds);
 
+  if (THERE) process.exit();
   const late = await page(port, 60_000, () => {});
   console.log(`One room more: ${late.first.why ?? late.first.type}`);
   // Somebody sends as fast as it can, again and again.
