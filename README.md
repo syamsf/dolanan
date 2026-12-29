@@ -27,30 +27,38 @@ browser on the laptop. It is plain http, so there is no certificate warning.
 
 ## The lobby
 
-Press Start on the title screen to reach the lobby:
+Behind the title plays the game you played last. Press Start to reach the lobby: a wall of games, the chosen one at the right, and a bar for joining.
 
-- **ID or EN.** The title, the lobby and Last Shell are in Indonesian or English, at first in the language of your browser. Every
-  screen and every phone has its own switch. The other five games are in English, apart from their names.
-- **QR code and room code.** Players join by scanning the code (see Phones below).
-- **How to hold your phone.** Small moving pictures for the chosen game, on a window at least 1180 pixels wide.
-- **Game.** Tennis, Badminton, Bowling, Archery, Sword duel or Last Shell. The court behind the lobby changes with your pick.
+**The wall.** Click a game, or go from one to the next with the arrow keys and press Enter. Above it you can show only those **played lately**, the **sports** or the games for the
+**table**. Going past a game changes nothing for good: back at one that has your mode, everybody sits where they sat.
+
+**The chosen game:**
+
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
-  whichever one the ball goes to), Versus (one player per side) or Doubles (up to four).
-  Calibrate runs a guided swing check instead of a match (see Calibrate below). Bowling, archery and Last Shell have
+  whichever one the ball goes to), Versus (one player per side) or Doubles (up to four). Bowling, archery and Last Shell have
   Solo and Friends: two to four people, everyone for themselves. The sword duel has Solo and Versus.
-- **AI level.** Easy, Normal or Hard. It plays any side without a human.
-- **Match length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
+- **AI.** Easy, Normal or Hard. It plays any side without a human.
+- **Length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
 - **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
 - **Play.** Sword duel, Solo only: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
   Last Shell, Solo: three rounds, only the last one, or the Challenge: night after night (see "The Challenge" under Last Shell below).
   Last Shell, Friends: three rounds, or with the stall (see "With the stall" there).
-- **Screen.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
+- **How to hold your phone.** Moving pictures, also while somebody sets up their phone and before a game is started for the first time in this browser.
+
+**The bar** has the QR code and the room code for joining (see Phones below), and who is here, each with a dot: green is good, red is laggy.
+
+**More** has what is needed rarely:
+
+- **Calibrate**, a guided swing check (see Calibrate below).
+- **Screen delay.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
+- The keys for playing without a phone, the address for another screen, and **Play online**.
 
-Each player card shows who is connected and a latency dot (green is good, red is laggy).
+**ID or EN.** The title, the lobby and Last Shell are in Indonesian or English, at first in the language of your browser. Every
+screen and every phone has its own switch. The other five games are in English, apart from their names.
 
 ## Keyboard fallback
 
@@ -161,8 +169,8 @@ after each one. Click once on the page to enable sound.
 
 ## Calibrate
 
-Calibrate is a lobby mode for tuning the swing reads, not a match. Pick it in **Mode** (it appears
-for games that support it) and seat one phone in P1. There is no AI and no ball. The laptop shows
+Calibrate tunes the swing reads; it is not a match. Pick tennis or badminton, open **More** and press **Start calibration**. It is
+with the first player in front of this screen, whom it names. There is no AI and no ball. The laptop shows
 one instruction at a time, such as "OVERHEAD · HARD", "SERVE · toss then swing" or "Forehand
 aimed LEFT", with the last swing's readout and whether the game read it as asked. Each step moves
 on after its swings. Redo, Skip and Finish are buttons on the panel and keys:
@@ -480,8 +488,8 @@ Besides the nine things of the match there are twelve more:
 
 ## A second screen
 
-Two rooms, or two people who each want their own picture: open the address that stands under the room code in
-the lobby (`http://192.168.1.20:5173/?room=ABCD`) on another computer or TV in the same Wi-Fi network, and press Start.
+Two rooms, or two people who each want their own picture: open the address that stands in the lobby
+under **More** (`http://192.168.1.20:5173/?room=ABCD`) on another computer or TV in the same Wi-Fi network, and press Start.
 Up to three more screens can join.
 
 - **Each screen has its own code.** Scan the one on the screen you look at. The game then knows where you
@@ -501,7 +509,7 @@ makes that screen and its phones as late as a real internet line.
 A friend can play from their own home, on their own computer or TV, with their own Android phone.
 
 1. Start the game with `npm start` and open the lobby **on the laptop itself**.
-2. Press **Play online**. After about 20 seconds there is a link. Send it to your friend.
+2. Open **More** and press **Play online**. After about 20 seconds there is a link. Send it to your friend.
 3. Your friend opens the link in a browser and presses Start. Their screen shows a code of its own.
 4. They scan that code with their phone (the app can also be downloaded from the big screen's page) and tap **Open Dolanan**, then **Join** in the app. The page also offers the app to
    download; it must be version 1.7 or newer.
@@ -744,6 +752,7 @@ Pick one:
 ```
 npm test           # unit tests
 npm run typecheck  # TypeScript
+npm run wall:check # looks at the lobby in a real browser, with few games and many, in windows of all sizes
 npm run balance    # how often a simulated player beats the AI, in badminton or tennis (options in the script);
                    # `npm run balance -- normal usual` plays like the people whose matches were stored
 npm run balance:bowling -- normal 100   # the computer's average in bowling, over 100 games
@@ -752,4 +761,13 @@ npm run balance:archery -- normal       # the computer's average in archery, ove
 npm run balance:sword -- normal 600     # how often a player like the first one recorded beats the computer with a sword
                    # add '{}' 'like the user' challenge for how far they get in the Challenge
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
+```
+
+**A new game** stands in `src/games/<id>/` and in the list in `src/games/index.ts`. For the wall it brings its `kind` (`sports`, `traditional` or `table`: a filter shows up once there is a game for it),
+a `line` about it in both languages, and two pictures of itself, `tile.jpg` and `panel.jpg`:
+
+```
+npm run build
+npm run pictures -- <id>                                     # 8 pictures of it playing by itself, into .pictures/<id>/
+npm run pictures -- <id> .pictures/<id>/3.png .5 .5 2 .5 .5 1   # cuts both out of the third: the middle and the zoom of the tile, then of the panel
 ```
