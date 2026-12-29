@@ -144,7 +144,7 @@ export const visitor = (first: object, key?: string): Promise<Visitor> => new Pr
 export const until = async (ok: () => unknown, sec = 60): Promise<boolean> => { for (const end = Date.now() + sec * 1000; Date.now() < end; await sleep(300)) if (await ok()) return true; return false; };
 
 /** A version of the site that says which it is. */
-type Broken = false | true | 'compose' | 'db';
+type Broken = false | true | 'unread' | 'compose' | 'db';
 function release(n: number, broken: Broken = false): string {
   const folder = join(HOME, 'versions', String(n));
   rmSync(folder, { recursive: true, force: true });
@@ -152,7 +152,8 @@ function release(n: number, broken: Broken = false): string {
   const index = join(folder, 'dist', 'index.html');
   writeFileSync(index, readFileSync(index, 'utf8').replace('</title>', ` v${n}</title>`));
   const compose = join(folder, 'deploy', 'compose.yaml');
-  if (broken === 'compose') writeFileSync(compose, `${readFileSync(compose, 'utf8')}\nnonsense: true\n`);
+  if (broken === 'unread') writeFileSync(compose, `${readFileSync(compose, 'utf8')}\nnonsense: true\n`);
+  else if (broken === 'compose') writeFileSync(compose, readFileSync(compose, 'utf8').replace('cap_add: [NET_BIND_SERVICE]', 'cap_add: [NOT_A_RIGHT]'));
   else if (broken === 'db') writeFileSync(compose, readFileSync(compose, 'utf8').replace('    image: postgres:19.0-trixie\n', '    image: postgres:19.0-trixie\n    command: ["false"]\n'));
   else if (broken) writeFileSync(join(folder, 'site.js'), 'throw new Error("this version is broken");\n');
   return folder;
@@ -247,8 +248,10 @@ async function deployCheck(): Promise<void> {
 
   const mine = async (n: number): Promise<boolean> => (await visitor({ type: 'host', key: `a-page-with-the-pass-1${n}`, pass })).heard[0].type === 'roomCreated';
   await holds('the same version once more: and there are rooms', async () => (await deploying([], 7).done) === 0 && mine(1));
+  const unread = deploying([], 10, {}, 'unread');
+  await holds('one that nobody can read stops nothing', async () => (await unread.done) === 1 && !unread.said().includes('starting') && (await shows(7)) && mine(4));
   const odd = deploying([], 8, {}, 'compose');
-  await holds('a version that cannot even be begun: the one before takes rooms again', async () => (await odd.done) === 1 && odd.said().includes('v7 runs again') && (await shows(7)) && mine(2));
+  await holds('one that fails before the game is replaced: the one before takes rooms again', async () => (await odd.done) === 1 && odd.said().includes('v7 runs again') && (await shows(7)) && mine(2));
   const noDb = deploying([], 9, {}, 'db');
   await holds('a database that does not come up is said loudly', async () => { await noDb.done; const ok = /THE DATABASE/.test(noDb.said()); return ok && (await deploying(['back', 'now']).done) === 0 && (await shows(7)); });
   await holds('it is opened by a word, and closed again', async () => {

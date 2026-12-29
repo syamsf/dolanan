@@ -45,6 +45,7 @@ lay_out() {
 # The database and Caddy, before anything is stopped: a line may be slow, or break.
 fetch() {
   local i
+  BOX="releases/$1/deploy" box "$1" config --quiet || { say "Its compose.yaml cannot be read. Nothing was changed."; return 1; }
   for i in 1 2 3 4; do
     BOX="releases/$1/deploy" box "$1" pull --quiet --policy missing db caddy && return 0
     say "they could not be fetched; again in 10 s"; sleep 10
