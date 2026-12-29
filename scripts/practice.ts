@@ -21,6 +21,8 @@ const SYSTEMS = {
   ubuntu: { at: 'https://cloud-images.ubuntu.com/releases/noble/release/', file: 'ubuntu-24.04-server-cloudimg-amd64.img', sums: 'SHA256SUMS', by: 'sha256' },
 } as const;
 type System = keyof typeof SYSTEMS;
+/** What .env says of the real server is not for this one. */
+const NOT_MINE = Object.fromEntries(['BEHIND', 'FRONT', 'SITE_ROOMS', 'SITE_ROOMS_EACH', 'SITE_CONNECTIONS', 'SITE_CONNECTIONS_EACH', 'SITE_IDLE_MINUTES', 'SITE_MATCHES', 'SITE_DB_MB'].map((k) => [k, '']));
 const docker = (...a: string[]): string => execFileSync('docker', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 /** In it, as root. */
@@ -81,7 +83,7 @@ const ssh = (user: string, script: string, ...o: string[]) => spawnSync('ssh', [
 export const login = (user: string): boolean => ssh(user, 'echo in').stdout?.trim() === 'in';
 /** `npm run deploy -- ...` against it. */
 export const deploy = (...a: string[]): { status: number; out: string } => {
-  const r = spawnSync(process.execPath, ['--experimental-transform-types', '--no-warnings', join(root, 'scripts', 'deploy.ts'), ...a], { cwd: root, encoding: 'utf8', env: { ...process.env, DEPLOY_SSH_CONFIG: CONFIG, DEPLOY_TO: 'dolanan@practice' }, maxBuffer: 1 << 26 });
+  const r = spawnSync(process.execPath, ['--experimental-transform-types', '--no-warnings', join(root, 'scripts', 'deploy.ts'), ...a], { cwd: root, encoding: 'utf8', env: { ...process.env, ...NOT_MINE, DEPLOY_SSH_CONFIG: CONFIG, DEPLOY_TO: 'dolanan@practice' }, maxBuffer: 1 << 26 });
   return { status: r.status ?? 1, out: r.stdout + r.stderr };
 };
 
@@ -159,7 +161,7 @@ function release(n: number, broken: Broken = false): string {
   return folder;
 }
 const settings = (n: number, more: Record<string, string> = {}, broken: Broken = false): NodeJS.ProcessEnv => ({
-  ...process.env, DEPLOY_SSH_CONFIG: CONFIG, DEPLOY_TO: 'dolanan@practice', SITE_NAMES: SITE, CADDY_EXTRA: 'local_certs', DEPLOY_YES: '1', SITE_AT: '10.78.0.2', SITE_CERT: 'any', ...(n ? { DEPLOY_FROM: release(n, broken), DEPLOY_VERSION: `v${n}` } : {}), ...more,
+  ...process.env, ...NOT_MINE, DEPLOY_SSH_CONFIG: CONFIG, DEPLOY_TO: 'dolanan@practice', SITE_NAMES: SITE, CADDY_EXTRA: 'local_certs', DEPLOY_YES: '1', SITE_AT: '10.78.0.2', SITE_CERT: 'any', ...(n ? { DEPLOY_FROM: release(n, broken), DEPLOY_VERSION: `v${n}` } : {}), ...more,
 });
 let allSaid = '';
 /** `npm run deploy -- <args>`, with version `n`, not waited for. */
