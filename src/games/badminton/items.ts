@@ -38,6 +38,19 @@ export function throughBox(a: Vec3, b: Vec3, box: Pick<Box, 'x' | 'y'>): boolean
 
 const copy = (s: Shuttle): Shuttle => ({ ...s, pos: { ...s.pos }, vel: { ...s.vel } });
 
+/** Whether `s`, on its way over the net, goes through the box. */
+export function takesBox(s: Shuttle, box: Box): boolean {
+  const from = Math.sign(s.pos.z);
+  let hit = false;
+  let last = { ...s.pos };
+  simulateShuttle(copy(s), 5, (now) => {
+    hit = throughBox(last, now.pos, box);
+    last = { ...now.pos };
+    return hit || Math.sign(now.pos.z) !== from;
+  });
+  return hit;
+}
+
 /** How much faster a burning `launch` flies. */
 export function firePace(launch: Shuttle): number {
   let sec = 0;
@@ -58,12 +71,5 @@ export function boxSteer(from: Vec3, shot: BShot, power: number, team: 0 | 1, mo
   const x = from.x + (box.x - from.x) * (1 + depth / Math.abs(from.z));
   if (Math.abs(x) > wide) return null;
   const s = solveShuttle(from, v3(x, 0, team === 0 ? -depth : depth), shot);
-  let hit = false;
-  let last = { ...s.pos };
-  simulateShuttle(s, 5, (now) => {
-    hit = throughBox(last, now.pos, box);
-    last = { ...now.pos };
-    return hit || Math.sign(now.pos.z) !== Math.sign(from.z);
-  });
-  return hit ? (team === 0 ? x : -x) / wide : null;
+  return takesBox(s, box) ? (team === 0 ? x : -x) / wide : null;
 }

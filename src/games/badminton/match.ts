@@ -8,7 +8,7 @@ import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
 import { B_AI, planAiServe, planAiShot, type BAiProfile } from './ai.ts';
 import { BCOURT, courtSign, isInCourt, isInServiceCourt, type BadmintonMode } from './court.ts';
-import { boxSteer, firePace, ITEMS, placeBox, shotsTo, throughBox, type Box } from './items.ts';
+import { boxSteer, firePace, ITEMS, placeBox, shotsTo, takesBox, throughBox, type Box } from './items.ts';
 import {
   BMOVE,
   chooseOwner,
@@ -774,12 +774,12 @@ export class BadmintonMatch implements GameMatch {
     if (item) {
       this.items!.held[p.team] = null;
       res.launch.pace = firePace(res.launch);
-      ev.push({ type: 'fx', name: 'burns', pos: { ...res.launch.pos } });
     }
     ev.push({
       type: 'hit', slot: p.slot, quality: res.quality, label: hitLabel(res.quality, dt, kind),
       hard: kind === 'smash' || item !== null, pos: { ...res.launch.pos }, ...(kind ? { kind } : {}), ...(item ? { item } : {}),
     });
+    if (item) ev.push({ type: 'fx', name: 'burns', pos: { ...res.launch.pos } }); // after the hit: a replay begins with that
     this.log?.struck({ slot: p.slot, ai: this.isAi(p.slot), at: hitTime, serve: false, shot: res.shot, quality: res.quality, timing: dt, target: res.target, ...(kind ? { kind } : {}) });
     this.lastKind = kind;
     if (kind === 'drop') this.drops[p.team]++;
@@ -888,6 +888,7 @@ export class BadmintonMatch implements GameMatch {
       return;
     }
     if (!box || rng() >= ITEMS.wants[this.difficulty]) return;
+    if (!box.shut && takesBox(this.shuttle!, box)) return; // the other side is about to have it
     // The shot it had in mind, or else the one that goes where the box hangs.
     for (const shot of new Set<BShot>([a.shot, ...shotsTo(box, high)])) {
       const steer = boxSteer(a.pos, shot, a.power, p.team, this.mode, box);

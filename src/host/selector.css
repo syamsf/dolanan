@@ -53,7 +53,7 @@
 .start:disabled { background: var(--mist); color: var(--soft); cursor: not-allowed; }
 .start:hover:not(:disabled) { filter: brightness(1.1); }
 .choice .reason { min-height: 1.3em; padding-top: calc(8 * var(--s)); font-size: max(14px, 17 * var(--s)); line-height: 1.25; white-space: pre-line; }
-.reason.hint { color: var(--soft); }
+.choice .reason.hint { color: var(--soft); }
 
 .joinbar { flex: none; display: flex; align-items: center; gap: calc(24 * var(--s)); height: calc(132 * var(--s)); padding: 0 calc(32 * var(--s)) 0 calc(16 * var(--s)); background: var(--yellow); }
 .joinbar .qr { flex: none; width: calc(112 * var(--s)); height: calc(112 * var(--s)); border-radius: calc(10 * var(--s)); }

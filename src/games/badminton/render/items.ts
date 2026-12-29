@@ -53,7 +53,9 @@ export class ItemsLook {
     this.box.add(this.halo, cube);
     this.box.name = 'item';
     this.flame.name = 'flame';
-    this.box.visible = this.ring.visible = this.flame.visible = false;
+    this.ring.name = 'taken';
+    this.box.visible = this.ring.visible = this.flame.visible = this.group.visible = false;
+    this.group.name = 'items';
     this.group.add(this.box, this.ring, this.flame, this.bits.points);
   }
 

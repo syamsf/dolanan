@@ -59,9 +59,15 @@ describe('badminton scene', () => {
     const s = { pos: { x: 0, y: 2, z: 1 }, vel: { x: 0, y: -3, z: -4 } };
     const seen = (name: string): boolean => own.root.getObjectByName(name)?.visible === true;
     own.update({ shuttle: s, players: [], phase: 'rally' }, 0.016);
-    expect(own.root.getObjectByName('item')).toBeUndefined();
+    expect(own.root.getObjectByName('items')!.visible).toBe(false);
     own.update({ shuttle: s, players: [], phase: 'rally', box: { x: 1, y: 2.15 } }, 0.016);
-    expect([seen('item'), seen('flame')]).toEqual([true, false]);
+    expect([seen('items'), seen('item'), seen('flame')]).toEqual([true, true, false]);
+    own.onEvent({ type: 'fx', name: 'box', pos: { x: 1, y: 2.15, z: 0 } });
+    own.update({ shuttle: s, players: [], phase: 'rally', box: null }, 0.016);
+    expect(seen('taken')).toBe(true);
+    own.cut();
+    own.update({ shuttle: s, players: [], phase: 'rally', box: null }, 0.016);
+    expect(seen('taken'), 'nothing of it in the next match').toBe(false);
     own.update({ shuttle: { ...s, pace: 1.4 }, players: [], phase: 'rally', box: null }, 0.016);
     expect([seen('item'), seen('flame')]).toEqual([false, true]);
     expect(own.sound({ type: 'fx', name: 'box' })).toHaveProperty('own');

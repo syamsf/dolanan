@@ -41,8 +41,9 @@ export function createBadmintonScene(): CourtScene {
   const hall = new Hall();
   const shuttle = new ShuttleMesh();
   const feathers = new Feathers();
-  /** Only in a match with items. */
-  let items: ItemsLook | null = null;
+  /** Seen only in a match with items, but there from the start: what is not there before a match is made ready in the middle of it, and that can be seen. */
+  const items = new ItemsLook();
+  root.add(items.group);
   root.add(hall.group, buildCourt(), shuttle.group, feathers.mesh);
   /** The serve in the picture: from which hand, where it is met, and how long ago it went, s. The match has it go from the server's middle. */
   let serve: { hand: Vec3; met: Vec3; age: number } | null = null;
@@ -106,21 +107,21 @@ export function createBadmintonScene(): CourtScene {
       if (waiting && !inHand) serve = null;
       trailed = serve ? (serve.age < CATCH_UP ? null : s?.pos ?? null) : undefined;
       shuttle.update(s, v.phase === 'pointOver' || v.phase === 'matchOver', dt);
-      if (v.box !== undefined && !items) root.add((items = new ItemsLook()).group);
+      items.group.visible = v.box !== undefined;
       const burning = s?.pace !== undefined && !waiting && s.pos.y > 0.05 && v.phase !== 'matchOver' ? s.pos : null;
-      items?.update(v.box ?? null, burning, dt);
+      items.update(v.box ?? null, burning, dt);
       feathers.update(dt);
       hall.update(v.phase, dt);
     },
     cut() {
       serve = null;
       feathers.clear();
-      items?.cut();
+      items.cut();
       hall.fans.cut();
     },
     onEvent(e) {
       if (e.type === 'hit' && e.hard) feathers.at(e.pos);
-      if (e.type === 'fx' && e.name === 'box' && e.pos) items?.taken(e.pos);
+      if (e.type === 'fx' && e.name === 'box' && e.pos) items.taken(e.pos);
       if (e.type === 'fx' && e.name === 'floor' && e.pos) {
         shuttle.showFloorMark(e.pos);
         const out = (e.data as { inside?: boolean } | undefined)?.inside === false;

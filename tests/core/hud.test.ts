@@ -66,7 +66,9 @@ describe('the place for an item beside the points', () => {
     h.setScore(['Ann', 'Ben'], score([null, null]));
     expect(places(h)).toEqual(['item|', 'item|']);
     h.setScore(['Ann', 'Ben'], score(['fire', null]));
-    expect(places(h)).toEqual(['item item-fire|Fire', 'item|']);
+    expect(places(h)).toEqual(['item item-fire fresh|Fire', 'item|']);
+    h.setScore(['Ann', 'Ben'], { ...score(['fire', null]), points: ['4', '4'] });
+    expect(places(h), 'it is still the same one').toEqual(['item item-fire|Fire', 'item|']);
   });
 });
 

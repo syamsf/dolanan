@@ -175,6 +175,8 @@ export class Display {
   private addLabel(text: string, look: string, slot: number, match: GameView): void {
     const x = match.players.find((p) => p.slot === slot)?.pos.x ?? 0;
     const view = Math.max(0, this.views.findIndex((v) => v.side === sideOf(slot)));
+    // It says more than the label of the hit it came from, which hangs in the same place.
+    if (look === 'got') for (const l of this.labels) if (l.slot === slot) l.node.remove();
     const node = this.hud.label(text, look);
     this.labels.push({ node, slot, side: labelSide(slot, x, this.views[view]!.side), view, width: node.offsetWidth });
   }

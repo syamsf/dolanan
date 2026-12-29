@@ -35,12 +35,12 @@ function take(m: BadmintonMatch, slot: 0 | 2): GameEvent[] {
   return run(m, 0.1);
 }
 /** A lift that comes down deep on the side of `to`, who swings at the best moment. */
-function returned(m: BadmintonMatch, to: 0 | 2, ageSec = 0): GameEvent[] {
+function returned(m: BadmintonMatch, to: 0 | 2, ageSec = 0, power = 0.7): GameEvent[] {
   const z = to === 0 ? 1 : -1;
   m.forTest_launch(to === 0 ? 2 : 0, solveShuttle(v3(2.2, 1, -4 * z), v3(2.2, 0, 5.8 * z), 'lift'));
   const { inSec } = m.view.contact!;
   const ev = run(m, inSec + ageSec);
-  m.input(to, { kind: 'swing', ageSec, power: 0.7, side: 'fore', steer: 1 });
+  m.input(to, { kind: 'swing', ageSec, power, side: 'fore', steer: 1 });
   return [...ev, ...run(m, 0.3)];
 }
 /** Team 0 wins the point: what they send comes down where nobody swings. */
@@ -196,6 +196,51 @@ describe('badminton with items', () => {
     for (const m of [now, late]) take(m, 0);
     const at = [returned(now, 0, 0.2), returned(late, 0, 0.35)].map((ev) => ev.find((e) => e.type === 'hit'));
     for (const e of at) expect(e).toMatchObject({ item: 'fire' });
+    for (const m of [now, late]) expect(scene(m).shuttle!.pace).toBeGreaterThan(1);
+  });
+
+  it.each(['human', 'ai'] as const)('who has to answer it is told rightly when and where it comes: %s', (who) => {
+    const m = match({ controllers: { 0: 'human', 2: who }, difficulty: 'hard' });
+    take(m, 0);
+    expect(returned(m, 0).some((e) => e.type === 'hit' && e.item)).toBe(true);
+    const c = m.view.contact!;
+    expect(c.slot).toBe(2);
+    const plain = { ...scene(m).shuttle! };
+    simulateShuttle(plain, c.inSec, () => {});
+    expect(Math.hypot(plain.pos.x - c.pos.x, plain.pos.y - c.pos.y, plain.pos.z - c.pos.z)).toBeLessThan(0.25);
+  });
+
+  it('is there in the replay of the point it won, with its sound after the hit', () => {
+    const m = match({ controllers: { 0: 'human', 2: 'human' } });
+    take(m, 0);
+    const ev = returned(m, 0, 0, 0.5);
+    expect(ev.find((e) => e.type === 'hit'), 'a smash would be shown anyway').not.toHaveProperty('kind');
+    const [hit, burns] = [ev.findIndex((e) => e.type === 'hit'), ev.findIndex((e) => e.type === 'fx' && e.name === 'burns')];
+    expect(burns).toBeGreaterThan(hit);
+    let replay = false;
+    for (let i = 0; i < 8 / STEP; i++) { m.step(STEP); replay ||= m.view.replay != null; }
+    expect(m.view.phase === 'serveWait' && replay).toBe(true);
+  });
+
+  it('stays with its side when the computer takes over a player and gives them back', () => {
+    const m = match();
+    take(m, 0);
+    m.setController(0, 'ai');
+    expect(held(m)).toEqual(['fire', null]);
+    m.setController(0, 'human');
+    expect(returned(m, 0).find((e) => e.type === 'hit')).toMatchObject({ slot: 0, item: 'fire' });
+    expect(held(m)).toEqual([null, null]);
+  });
+
+  it('burns also where the match stands still for a swing', () => {
+    const m = match();
+    m.setReach(0, { delay: 0.1, transit: 0.3, waits: true, stands: true });
+    take(m, 0);
+    m.forTest_launch(2, solveShuttle(v3(2.2, 1, -4), v3(2.2, 0, 5.8), 'lift'));
+    run(m, m.view.contact!.inSec + 0.2);
+    m.input(0, { kind: 'swing', ageSec: 0.1, power: 0.7, side: 'fore', steer: 1 });
+    expect(run(m, 0.4).find((e) => e.type === 'hit')).toMatchObject({ slot: 0, item: 'fire' });
+    expect(scene(m).shuttle!.pace).toBeGreaterThan(1);
   });
 
   it('is kept from point to point, and not spent on a serve', () => {
@@ -253,6 +298,55 @@ describe('the computer with items', () => {
         expect(p.burnt[team]).toBeLessThanOrEqual(p.taken[team]);
       }
     }
+  });
+
+  it('is not as sure of its swing against Fire, and with Fire in hand it smashes', () => {
+    const { rattles } = ITEMS.fire;
+    /** How often a burning hit ends the point, and how many burning ones from high up are smashes. */
+    const worth = (by: number): { ends: number; smashes: number } => {
+      (ITEMS.fire as { rattles: number }).rattles = by;
+      const n = { burnt: 0, ends: 0, high: 0, smashes: 0 };
+      for (let seed = 1; seed <= 6; seed++) {
+        const m = match({ controllers: {}, seed, length: 21 });
+        let last = false;
+        for (let i = 0; i < 900 / STEP && m.view.winner === null; i++) {
+          for (const e of m.step(STEP)) {
+            if (e.type === 'hit') {
+              last = e.item !== undefined;
+              if (last) n.burnt++;
+              if (last && e.pos.y >= 2) n.high++;
+              if (last && e.pos.y >= 2 && e.kind === 'smash') n.smashes++;
+            }
+            if (e.type === 'point' && last) n.ends++;
+          }
+        }
+      }
+      (ITEMS.fire as { rattles: number }).rattles = rattles;
+      return { ends: n.ends / n.burnt, smashes: n.smashes / n.high };
+    };
+    const [plain, off] = [worth(1), worth(rattles)];
+    expect(off.ends).toBeGreaterThan(plain.ends + 0.1);
+    expect(off.smashes, 'without an item one in five').toBeGreaterThan(0.45);
+  }, 30_000);
+
+  it('does not aim at a box that the other side is about to have', () => {
+    let aimed = 0;
+    let gone = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const m = match({ controllers: {}, difficulty: 'hard', seed });
+      const inside = m as unknown as { aiSwing: { steer?: number } | null };
+      let plan: { steer?: number } | null = null;
+      for (let i = 0; i < 900 / STEP && m.view.winner === null; i++) {
+        plan = inside.aiSwing ?? plan;
+        const { box } = scene(m);
+        const [hit] = m.step(STEP).filter((e) => e.type === 'hit');
+        if (!hit) continue;
+        if (plan?.steer !== undefined) { aimed++; if (!box) gone++; }
+        plan = null;
+      }
+    }
+    expect(aimed).toBeGreaterThan(30);
+    expect(gone / aimed).toBeLessThan(0.03);
   });
 
   it('goes for the box: it has it far more often than one that does not', () => {
