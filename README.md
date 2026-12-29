@@ -701,7 +701,7 @@ git tag v1.8
 git push origin v1.8
 ```
 
-GitHub builds `dolanan.apk`, signs it and publishes it. It stops if the tag is not the app's version, a test
+Or make the release with its tag on GitHub's own page. GitHub builds `dolanan.apk`, signs it and publishes it. It stops if the tag is not the app's version, a test
 fails, or the key is not the one on the players' phones.
 
 The key and its passwords are secrets of the `release` environment on GitHub (`KEYSTORE_BASE64`,
