@@ -53,6 +53,9 @@ export interface Links {
   idleMs: number;
   /** Whether a room made from there may store this much more; `begins`: a match of which nothing is stored yet. */
   mayKeep?(from: string | undefined, begins: boolean, bytes: number): boolean;
+  /** A room was made; there was no place for one. For counting. */
+  made?(): void;
+  busy?(): void;
 }
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -289,7 +292,10 @@ export class Relay {
       if (this.links && h.back) return this.refuse(conn, 'gone');
       if (this.links && !this.links.mayHost(h.pass)) return this.refuse(conn, 'closed');
       if (this.draining) return this.refuse(conn, 'updating');
-      if (this.links && this.isFull(this.links, conn.from)) return this.refuse(conn, 'busy');
+      if (this.links && this.isFull(this.links, conn.from)) {
+        this.links.busy?.();
+        return this.refuse(conn, 'busy');
+      }
       return this.createRoom(conn, h.key);
     }
     const obj = parseJson<{ type?: unknown; v?: unknown } | null>(raw);
@@ -413,6 +419,7 @@ export class Relay {
     const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), playing: null, known: 0, lines: 0, begun: new Set(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
     this.rooms.set(code, room);
     if (link !== undefined) this.linked.set(link, room);
+    this.links?.made?.();
     this.members.set(conn.id, { room, role: 'host' });
     this.send(conn, { type: 'roomCreated', room: code, ...(link !== undefined ? { key: link } : {}) } satisfies ServerToHost);
   }

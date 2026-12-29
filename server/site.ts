@@ -7,6 +7,7 @@ import { builtPages, notFound, safeHeaders } from './built.ts';
 import { parseEnv, type Store } from './db.ts';
 import { keptPageHtml } from './kept-page.ts';
 import { Live, originAllowed, refuse } from './live.ts';
+import type { Tallies } from './ops.ts';
 import { Purses } from './purse.ts';
 import { MAX_PHONE_MSG, Relay, type SiteCounts } from './relay.ts';
 import { sendApk, sendJoinPage } from './routes.ts';
@@ -45,6 +46,21 @@ export function sitePass(root: string): string {
   return pass;
 }
 
+/** `store`, that says once of each match that it is kept. */
+function counting(store: Store, kept: () => void): Store {
+  const known = new Set<string>();
+  return {
+    ...store,
+    async saveMatch(m, seen, version) {
+      await store.saveMatch(m, seen, version);
+      if (known.has(m.id)) return;
+      known.add(m.id);
+      if (known.size > 1000) known.delete(known.values().next().value!);
+      kept();
+    },
+  };
+}
+
 /** The running site. `drain`, `finish`: see Relay. */
 export interface SiteHandle { port: number; counts(): SiteCounts; drain(): void; finish(): void; close(): void }
 
@@ -52,14 +68,16 @@ export interface SiteHandle { port: number; counts(): SiteCounts; drain(): void;
  * The public site: the built page, the app, and a live connection for each game's page, screens and phones. It has no list of what it hides;
  * what is not named here does not exist. With a `store` it keeps matches (siteStore.ts); never calibrations, nor who was there.
  */
-export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; store?: Store; beatMs?: number; firstMs?: number; version?: () => Promise<string | null> }): Promise<SiteHandle> {
+export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; store?: Store; tallies?: Tallies; beatMs?: number; firstMs?: number; version?: () => Promise<string | null> }): Promise<SiteHandle> {
   const { open, header, rooms, roomsEach, idleMinutes } = o.settings;
   const pages = await builtPages(o.dist, `data-site="${open ? 'open' : 'closed'}" data-keeps="${o.store ? 'yes' : 'no'}"`); // src/host/where.ts
   const pass = digest(o.settings.pass);
   const [matches, stored] = [new Purses(SITE.matches), new Purses(SITE.stored)];
-  const relay = new Relay({
-    ...(o.store ? { store: o.store } : {}), ...(o.version ? { version: o.version } : {}),
+  const relay: Relay = new Relay({
+    ...(o.store ? { store: counting(o.store, () => o.tallies?.kept()) } : {}), ...(o.version ? { version: o.version } : {}),
     links: { makeKey: () => secret(18), mayHost: (said) => open || timingSafeEqual(digest(said ?? ''), pass), rooms, roomsEach, idleMs: idleMinutes * 60_000,
+      made: () => o.tallies?.saw(relay.counts()),
+      busy: () => o.tallies?.refused('busy'),
       // Also one without anything new in it is work for the database.
       mayKeep: (from = '', begins, bytes) => stored.spend(from, Math.max(4000, bytes)) && (!begins || matches.spend(from, 1)),
     },
@@ -96,8 +114,11 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
     if ((key !== null && relay.roomByKey(key) === null) || !originAllowed(req.headers.origin, req.headers.host)) return refuse(socket, '403 Forbidden');
     const from = addressOf(req, header);
     const left = visitors.enter(from);
-    if (!left) return refuse(socket, '503 Service Unavailable');
-    const who = { from, left, cut: () => visitors.shut(from) };
+    if (!left) {
+      o.tallies?.refused('full');
+      return refuse(socket, '503 Service Unavailable');
+    }
+    const who = { from, left, cut: () => { visitors.shut(from); o.tallies?.refused('flood'); } };
     if (key === null) hosts.accept(req, socket, head, undefined, who);
     else guests.accept(req, socket, head, key, who);
   });

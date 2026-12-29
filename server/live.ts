@@ -103,6 +103,7 @@ export class Live {
       ws.on('message', (data) => {
         if (over) return;
         if (count?.spend('', 1) === false || bytes?.spend('', (data as Buffer).length) === false) {
+          over = true;
           more?.cut();
           return ws.terminate();
         }
