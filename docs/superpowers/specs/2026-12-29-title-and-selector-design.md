@@ -1,6 +1,6 @@
 # A new title screen and a game selector for many games
 
-Date: 2026-12-29. Status: waiting for the user's yes. Branch `feat/title-selector`, from `master` 752785c.
+Date: 2026-12-29. Status: approved by the user on 2026-12-29. Branch `feat/title-selector`, from `master` 752785c.
 Mockups: https://claude.ai/artifact/C7x7LMkNtzfa5Fn75RryP8 (private). Their source and the pictures: `.superpowers/sdd/2026-12-29-title-selector/` in the main folder (not in git).
 
 ## Intent
