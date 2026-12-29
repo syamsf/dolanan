@@ -53,6 +53,19 @@ fetch() {
   say "The images cannot be fetched. Nothing was changed."; return 1
 }
 
+# Whether the inner network is ours already, or free. Docker says it only once the game has stopped, and of a network of the server itself not at all.
+front_free() {
+  local front is taken
+  front=$(sed -n 's/^FRONT=//p' site.env); front=${front:-10.213.77}
+  is=$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' dolanan_front 2>/dev/null || true)
+  [ "$is" != "$front.0/24" ] || return 0
+  # What lies in it, and what it lies in.
+  taken=$({ ip -4 route show to root "$front.0/24"; ip -4 route show to match "$front.0/24"; } | grep -v '^default' | sed -n 1p || true)
+  [ -n "$taken" ] || return 0
+  say "The inner network $front.x is taken on this server (${taken%% *}). Put another into .env, such as FRONT=10.99.5. Nothing was changed."
+  return 1
+}
+
 let_finish() {
   asks health >/dev/null || return 0
   asks drain >/dev/null || return 0
@@ -93,6 +106,7 @@ database() {
 # $1: version. Leaves the one before running when this one does not come up.
 change_to() {
   local version=$1 old; old=$(now)
+  front_free || return 1
   fetch "$version" || return 1
   let_finish
   say "starting $version"

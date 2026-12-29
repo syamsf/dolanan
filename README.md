@@ -579,6 +579,8 @@ none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where
    SITE_NAMES=play.example.com
    ```
    `SITE_ROOMS` and the other limits [above](#the-public-site) can stand there too.
+   So can `FRONT=10.99.5`: the first three numbers of the network inside the server through which Caddy reaches the game. It is `10.213.77`, and only a server whose own network uses
+   those needs another. It has to be a private one (`10.…`, `172.16` to `172.31`, `192.168.…`); one that is taken on the server is refused before anything is stopped.
 4. `npm run deploy` builds what is committed, sends it and starts it. The app has to be built first (`npm run apk`).
 5. `npm run deploy -- link` says your own link, with which you can play there while it is closed. `npm run deploy -- open` opens it to everyone.
 

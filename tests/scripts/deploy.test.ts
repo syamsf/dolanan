@@ -27,3 +27,9 @@ it('sends the site\u2019s settings, and no secret', () => {
   for (const names of [undefined, '', 'https://a.example.com', 'a b', 'a.example.com { }', 'a.example.com\nX=1', 'localhost']) expect(() => siteEnv({ SITE_NAMES: names }), String(names)).toThrow(Stop);
   expect(() => siteEnv({ ...env, SITE_ROOMS: '5; x' })).toThrow('SITE_ROOMS');
 });
+
+it('sends the inner network of the server, if it is a private one', () => {
+  for (const front of ['10.99.5', '10.0.0', '172.16.0', '172.31.255', '192.168.77']) expect(siteEnv({ ...env, FRONT: front }), front).toBe(`SITE_NAMES=play.example.com\nFRONT=${front}\n`);
+  for (const front of ['8.8.8', '172.15.0', '172.32.0', '192.169.1', '10.256.1', '10.1.999', '10.01.1', '10.99', '10.99.5.0', '10.99.5.0/24', '10.99.5\nX=1', '10.99.5\n', ' 10.99.5', 'x']) expect(() => siteEnv({ ...env, FRONT: front }), front).toThrow(/FRONT/);
+  expect(siteEnv({ ...env, FRONT: '' })).toBe('SITE_NAMES=play.example.com\n');
+});

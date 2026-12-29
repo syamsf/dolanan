@@ -260,6 +260,12 @@ async function deployCheck(): Promise<void> {
     return anyone && (await deploying(['close', 'now']).done) === 0 && (await visitor({ type: 'host', key: 'a-page-of-anyone-0002' })).heard[0].why === 'closed';
   });
   await holds('closed once more: your link still gets a room', async () => (await deploying(['close', 'now']).done) === 0 && mine(3));
+  const front = (): string => inside(`docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' dolanan_front`).out;
+  for (const [whose, taken, room] of [['Docker', '172.17.0', 5], ['the server', '10.77.0', 6]] as const) {
+    const clash = deploying([], 7, { FRONT: taken });
+    await holds(`an inner network that is one of ${whose} already stops nothing`, async () => (await clash.done) === 1 && clash.said().includes('FRONT') && !clash.said().includes('starting') && front() === '10.213.77.0/24' && (await shows(7)) && mine(room));
+  }
+  await holds('one that is free is taken, and the usual one again', async () => (await deploying([], 7, { FRONT: '10.99.5' }).done) === 0 && front() === '10.99.5.0/24' && (await shows(7)) && (await deploying([], 7).done) === 0 && front() === '10.213.77.0/24' && (await shows(7)) && mine(7));
   await holds('the look from outside after a deploy finds nothing wrong', () => { const said = deploying7.said(); if (!said.includes('as it should be')) throw new Error(said.split('\n').filter((l) => l.startsWith('WRONG')).join(' | ')); return true; });
   await copyCheck(pass);
   const status = deploying(['status']);

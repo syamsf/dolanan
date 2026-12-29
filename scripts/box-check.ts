@@ -105,6 +105,16 @@ try {
   compose('start', 'game');
   await holds('and then it does', () => until(async () => (await page('/')).status === 200));
 
+  const stored = (): string => docker('exec', `${PROJECT}-db-1`, 'psql', '-U', 'site', 'site', '-Atc', 'SELECT count(*) FROM matches').trim();
+  const before = stored();
+  env.FRONT = '10.213.79';
+  compose('up', '-d');
+  await holds('another inner network, while it runs: the page and the matches are there', () => until(async () => {
+    const at = Object.values(inspect('game').NetworkSettings.Networks).map((n: any) => n.IPAddress);
+    return at.includes('10.213.79.10') && (await page('/')).body.includes('data-site="open" data-keeps="yes"')
+      && Number(before) > 0 && stored() === before;
+  }));
+
   const logs = `${spawnSync('docker', ['compose', '-f', 'compose.yaml', 'logs', '--no-color'], { env, cwd: here, encoding: 'utf8', maxBuffer: 1 << 26 }).stdout}`;
   for (const [what, text] of [['address', /127\.0\.0\.[23]\b|198\.51\.100/], ['key', /a-key-|the-secret-of-page/], ['secret', new RegExp(`${env.SITE_PASS}|${env.POSTGRES_PASSWORD}`)]] as const) {
     await holds(`no ${what} is in the logs (${logs.split('\n').length} lines)`, () => { const m = text.exec(logs); if (m) throw new Error(logs.split('\n').find((l) => text.test(l))!.slice(0, 300)); return logs.length > 500; });

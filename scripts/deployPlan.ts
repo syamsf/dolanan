@@ -31,6 +31,9 @@ export function asked(args: readonly string[], env: Env): Asked {
 
 const NAME = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*$/;
 const NUMBERS = ['SITE_ROOMS', 'SITE_ROOMS_EACH', 'SITE_CONNECTIONS', 'SITE_CONNECTIONS_EACH', 'SITE_IDLE_MINUTES', 'SITE_MATCHES', 'SITE_DB_MB'];
+const PART = '(?:0|[1-9]\\d?|1\\d\\d|2[0-4]\\d|25[0-5])';
+/** The first three numbers of a private network: 10, 172.16 to 172.31, 192.168. */
+const PRIVATE = new RegExp(`^(?:10\\.${PART}|172\\.(?:1[6-9]|2\\d|3[01])|192\\.168)\\.${PART}$`);
 
 /** The lines of `.env` that the server gets. Passwords are its own, and whether it is open is said by a word of its own. */
 export function siteEnv(env: Env): string {
@@ -42,6 +45,10 @@ export function siteEnv(env: Env): string {
     if (!said) continue;
     if (!/^[1-9]\d{0,8}$/.test(said)) throw new Stop(`${line} has to be a whole number above 0`);
     lines.push(`${line}=${said}`);
+  }
+  if (env.FRONT) {
+    if (!PRIVATE.test(env.FRONT)) throw new Stop('FRONT has to be the first three numbers of a private network, such as 10.99.5');
+    lines.push(`FRONT=${env.FRONT}`);
   }
   if (env.CADDY_EXTRA === 'local_certs') lines.push('CADDY_EXTRA=local_certs'); // for the practice server, which nobody would give a certificate
   return `${lines.join('\n')}\n`;
