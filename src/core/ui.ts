@@ -7,7 +7,7 @@ import { fpsColor } from './fps.ts';
 import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, waysOf, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
 import type { Mode, Special } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
-import type { Game, GameBoard, GameView, HudScore, ItemKind } from './game.ts';
+import type { Game, GameBoard, GameView, HudScore, ItemKind, SideItems } from './game.ts';
 import { tongue, type Lang, type Say, type Tongue, type Words } from './lang.ts';
 import type { Standing } from './session.ts';
 import { demoView } from './demo/view.ts';
@@ -428,6 +428,13 @@ function itemPlace(item: ItemKind | undefined, fresh: boolean, set = false): HTM
   return place;
 }
 
+/** How near a side is to its great shot: a bar along the foot of its pill. */
+function meter({ power, great }: SideItems): HTMLElement {
+  const bar = el('span', `meter${power >= 100 ? ' full' : ''}${great ? ' set' : ''}`);
+  bar.style.width = `${power}%`;
+  return bar;
+}
+
 export class Hud {
   readonly root = el('div', 'hud');
   private readonly scoreboard = el('div', 'scoreboard');
@@ -503,6 +510,7 @@ export class Hud {
           el('span', 'name', names[team]),
           el('span', 'games', score.games ? String(score.games[team]) : ''),
           el('span', 'points', score.points[team]),
+          ...(score.items ? [meter(score.items[team])] : []),
           ...(score.items ? [0, 1].map((i) => itemPlace(score.items![team].held[i], i >= this.held[team], score.items![team].set)) : []),
         ]);
       }),

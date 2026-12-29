@@ -9,8 +9,8 @@ export type HitKind = 'smash' | 'drop' | 'save' | 'offBalance';
 export type BallKind = 'pins' | 'strike' | 'arrow' | 'ten';
 /** What a sword did, for the phone that is one: hit, was hit, stopped a swing, was stopped, fell into the water. */
 export type SwordKind = 'cut' | 'struck' | 'block' | 'blocked' | 'splash';
-/** An item was won. */
-export type ItemBuzz = 'item';
+/** An item was won; the meter is full. */
+export type ItemBuzz = 'item' | 'full';
 /** At a table with a gun: it points at this player; it was fired without a bang, or with one; something small, such as a stroke of the saw. */
 export type TableKind = 'beat' | 'click' | 'bang' | 'tick';
 /** What a phone shows in a sport of throwing: the buttons to aim and throw, one to skip the computer's turn, or nothing to do. */
@@ -165,8 +165,8 @@ export type HostToPhone =
       sword?: SwordTurn;
       /** a game at a table: what this phone shows now */
       table?: TableState;
-      /** a match with items: what this player's side holds, the older one first, and whether their next hit uses it; `mix`: what those two are together, if that has a name. Pressed: `choose` with 'use' */
-      items?: { held: string[]; set?: true; mix?: string };
+      /** a match with items: what this player's side holds, the older one first, and whether their next hit uses it; `mix`: what those two are together, if that has a name. Pressed: `choose` with 'use'. `full`: so is their meter, and held straight up it says `choose` with 'power'; `great`: that was done */
+      items?: { held: string[]; set?: true; mix?: string; full?: true; great?: true };
       /** show the drop-shot button */
       drop?: true;
       /** on the results: ask how hard the match felt */
@@ -270,7 +270,7 @@ const SIDES: readonly string[] = ['fore', 'back', 'auto'];
 const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
-const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten', 'cut', 'struck', 'block', 'blocked', 'splash', 'beat', 'click', 'bang', 'tick', 'item'];
+const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten', 'cut', 'struck', 'block', 'blocked', 'splash', 'beat', 'click', 'bang', 'tick', 'item', 'full'];
 const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
 const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
 const SWORD_TURNS: readonly unknown[] = ['fight', 'watch'];
@@ -383,8 +383,9 @@ function isTable(v: unknown): v is TableState {
     && (say === undefined || (obj(say) && str(say.key) && parts(say.parts)));
 }
 
-const isItems = (v: unknown): v is { held: string[]; set?: true; mix?: string } =>
-  obj(v) && Array.isArray(v.held) && v.held.length <= 2 && v.held.every(str) && (v.set === undefined || v.set === true) && (v.mix === undefined || str(v.mix));
+const isItems = (v: unknown): v is { held: string[]; set?: true; mix?: string; full?: true; great?: true } =>
+  obj(v) && Array.isArray(v.held) && v.held.length <= 2 && v.held.every(str) && (v.set === undefined || v.set === true) && (v.mix === undefined || str(v.mix))
+  && (v.full === undefined || v.full === true) && (v.great === undefined || v.great === true);
 
 function hostToPhone(v: unknown): (HostToPhone & Numbered) | null {
   if (v === null || typeof v !== 'object') return null;

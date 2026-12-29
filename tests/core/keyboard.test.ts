@@ -248,6 +248,6 @@ describe('a key pressed on a button', () => {
 });
 
 it('E and P say that the next hit uses the items of the first and the second', () => {
-  for (const code of ['KeyE', 'KeyP']) { key('keydown', code); key('keydown', code, true); key('keyup', code); }
-  expect(sent).toEqual([[0, { kind: 'use' }], [2, { kind: 'use' }]]);
+  for (const code of ['KeyE', 'KeyP', 'KeyR', 'KeyO']) { key('keydown', code); key('keydown', code, true); key('keyup', code); }
+  expect(sent).toEqual([[0, { kind: 'use' }], [2, { kind: 'use' }], [0, { kind: 'power' }], [2, { kind: 'power' }]]);
 });

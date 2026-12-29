@@ -67,7 +67,7 @@ export type CourtInput =
   }
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
 /** In a match with items: the next hit uses what their side holds; once more, and it does not. */
-export interface ItemInput { kind: 'use'; ageSec?: number; arrivedMs?: number }
+export interface ItemInput { /** `power`: with a full meter, the next hit is the great shot */ kind: 'use' | 'power'; ageSec?: number; arrivedMs?: number }
 
 /** What a sport of aiming first and then throwing is played with. */
 export type LaneInput =
@@ -138,7 +138,13 @@ export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSe
 /** Something won in a match with items (badminton's Game.special). Its name is a word: WORDS. */
 export type ItemKind = 'fire' | 'wind' | 'twin' | 'glue';
 /** What a side holds, the older one first, at most two. `set`: the next hit uses it. */
-export interface SideItems { held: readonly ItemKind[]; set?: true }
+export interface SideItems {
+  held: readonly ItemKind[];
+  set?: true;
+  /** How full its meter is, 0 to 100; and `great`: the next hit is the great shot. */
+  power: number;
+  great?: true;
+}
 
 /** The scoreboard, team A first. `games` is null in a sport without them. `items`: what each team holds, in a match with items. */
 export interface HudScore { games: [number, number] | null; points: [string, string]; serving: 0 | 1; items?: [SideItems, SideItems] }
@@ -243,7 +249,7 @@ export interface RunFacts { slot: number; nights: number | null; points: number;
 
 export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
-  | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind; /** what was used for it: one, or a mix of two */ items?: readonly ItemKind[] }
+  | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind; /** what was used for it: one, or a mix of two */ items?: readonly ItemKind[]; /** the great shot, or one that was answered */ great?: 'shot' | 'back' }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   /** `team`: whose good news it is, if anyone's. `other`: what the other team reads at a screen of its own. */
   | { type: 'toast'; text: string; team?: 0 | 1; other?: string; /** smaller, below it */ note?: string; /** a great moment */ big?: boolean }

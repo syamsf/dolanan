@@ -394,7 +394,7 @@ describe('a match with items', () => {
   const items = (special: boolean): MatchSession =>
     new MatchSession(badmintonRules, { mode: 'singles', length: 5, controllers: { 0: 'human', 2: 'human' }, difficulty: 'normal', seed: 1, ...(special ? { special } : {}) }, { 0: 'Ann', 2: 'Ben' });
   const give = (s: MatchSession, team: 0 | 1, held: string[]): void => {
-    (s as unknown as { match: { items: { sides: unknown[] } } }).match.items.sides[team] = { held, set: false };
+    (s as unknown as { match: { items: { sides: unknown[] } } }).match.items.sides[team] = { held, set: false, power: 0, great: false };
     s.step(DT);
   };
 
@@ -409,6 +409,12 @@ describe('a match with items', () => {
     expect(s.phoneState(0).items).toEqual({ held: ['fire', 'glue'], set: true, mix: 'trap' });
     expect(s.phoneState(2).items).toEqual({ held: ['wind'] });
     expect(s.phoneState(null)).not.toHaveProperty('items');
+    (s as unknown as { match: { items: { sides: { power: number }[] } } }).match.items.sides[1]!.power = 100;
+    s.step(DT);
+    expect(s.phoneState(2).items).toEqual({ held: ['wind'], full: true });
+    s.input(2, { kind: 'power' });
+    s.step(DT);
+    expect(s.phoneState(2).items).toEqual({ held: ['wind'], full: true, great: true });
     s.left(2);
     s.step(DT);
     expect(s.phoneState(0), 'while the match waits for someone').not.toHaveProperty('items');

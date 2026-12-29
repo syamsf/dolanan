@@ -102,7 +102,7 @@ export function predictContact(shuttle: Shuttle, p: BPlayer): BContact | null {
  * after a smash, a drive or a serve: too soon to react to. So the shuttle is let come: the first
  * reachable point on its way down that meets COMFORT, or the last one before it falls too low.
  */
-export function humanContact(shuttle: Shuttle, p: BPlayer): BContact | null {
+export function humanContact(shuttle: Shuttle, p: BPlayer, soonest: number = COMFORT.time): BContact | null {
   const sim: Shuttle = { ...shuttle, pos: { ...shuttle.pos }, vel: { ...shuttle.vel } };
   let found: BContact | null = null;
   simulateShuttle(sim, LOOKAHEAD, (s, t) => {
@@ -111,7 +111,7 @@ export function humanContact(shuttle: Shuttle, p: BPlayer): BContact | null {
     if (dist2D(s.pos, p.pos) > BMOVE.speed * t + BMOVE.reach) return;
     if (found && s.pos.y < COMFORT.height) return true;
     found = { time: t, pos: { ...s.pos } };
-    return s.vel.y <= 0 && depth >= COMFORT.net && t >= COMFORT.time;
+    return s.vel.y <= 0 && depth >= COMFORT.net && t >= soonest;
   });
   return found;
 }

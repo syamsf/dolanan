@@ -13,8 +13,8 @@ const CURVE_POWER = 0.5;
 /** How hard the keys swing and stab a sword: about as people do. */
 const SWORD_STRENGTH = 0.55;
 
-/** ... and the one that says that the next hit uses their items. */
-const ITEM_KEYS: Record<string, number> = { KeyE: 0, KeyP: 2 };
+/** ... and the ones that say that the next hit uses their items, or is their great shot. */
+const ITEM_KEYS: Record<string, readonly [slot: number, kind: 'use' | 'power']> = { KeyE: [0, 'use'], KeyP: [2, 'use'], KeyR: [0, 'power'], KeyO: [2, 'power'] };
 
 /** Keyboard slot for each swing key: Space plays for keyboard player 0, Enter for keyboard player 2. */
 const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 };
@@ -30,7 +30,7 @@ const RIGHT_KEYS: Record<string, TableKey> = { ArrowLeft: 'left', ArrowRight: 'r
 /**
  * Dev keyboard controls. A swing key swings (or tosses and serves) with the shot from a held
  * modifier: ArrowUp = lob, ArrowDown = slice, Shift = topspin, none = flat. Holding D makes it a
- * drop shot. E and P use the items of the first and the second. In a sport of aiming and throwing the left and right arrows step aside, A and D turn, and Z and X
+ * drop shot. E and P use the items of the first and the second, R and O their great shot. In a sport of aiming and throwing the left and right arrows step aside, A and D turn, and Z and X
  * throw a curve; these go to both keyboard players, as the match knows whose turn it is. With a `bow` the arrows aim
  * and a held swing key pulls that player's string. With a `sword` the arrows hold it, for both, a swing key swings it
  * along the way it is held, and S stabs for the first. At a `table`, which says who of them plays, there are only TABLE_KEYS, or, for two, LEFT_KEYS for 0 and RIGHT_KEYS for 2. "K" calls onAddPlayer.
@@ -127,7 +127,7 @@ export function bindKeyboard(
     } else if (e.code === 'KeyS' && sword()) {
       if (!e.repeat) onInput(0, { kind: 'stab', strength: SWORD_STRENGTH });
     } else if (ITEM_KEYS[e.code] !== undefined) {
-      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) onInput(ITEM_KEYS[e.code]!, { kind: 'use' });
+      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) onInput(ITEM_KEYS[e.code]![0], { kind: ITEM_KEYS[e.code]![1] });
     } else if (e.code === 'KeyK' && !e.repeat) {
       onAddPlayer();
     }

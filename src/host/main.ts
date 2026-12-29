@@ -903,7 +903,7 @@ function fromPhone(clientId: string, msg: PhoneMsg & Numbered, direct = false): 
     if (along !== null) matchInput(clientId, { kind: 'reach', along });
     return;
   }
-  if (msg.type === 'choose' && !game.table) return msg.what === 'use' ? matchInput(clientId, { kind: 'use' }) : undefined;
+  if (msg.type === 'choose' && !game.table) return msg.what === 'use' || msg.what === 'power' ? matchInput(clientId, { kind: msg.what }) : undefined;
   if (msg.type === 'choose') return matchInput(clientId, { kind: 'choose', what: msg.what });
   if (msg.type === 'blade') {
     if (screen !== 'match' || !game.sword) return;

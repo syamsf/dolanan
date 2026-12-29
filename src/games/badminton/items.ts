@@ -31,6 +31,12 @@ export const ITEMS = {
   twin: { sooner: 0.2, until: 1, mirage: 2.5, last: 0.25, rattles: 1.2, twice: 1.8 },
   /** It counts as so much more of a run, m, and slows the computer to this share of its speed. */
   glue: { run: 1.6, slow: 0.8 },
+  /**
+   * The great shot. `gains`: what fills the meter up to 100: a hit with perfect timing, any other in a rally, the box, a point lost. It flies its way at
+   * `pace` of the usual speed, which is the slow motion: the clock goes on as ever, so that late swings stay right. It is answered only within `window` s
+   * of the ideal moment, which for people is no sooner than `wait` s after it was hit, if it flies that long.
+   */
+  great: { gains: { perfect: 7, hit: 3, box: 6, lost: 9 }, pace: 0.45, window: 0.1, wait: 1.1 },
   /** Two of Wind or of Glue do so much more. */
   twice: 1.5,
   /** How often the computer goes for the box when it could. With these Normal stays as even a match as without items (`npm run balance -- items normal usual`). */
@@ -94,7 +100,12 @@ export interface Spell {
   run: number;
   slow: number;
   rattles: number;
+  /** The great shot. */
+  great?: true;
 }
+
+/** The great shot as a spell: slow, and nothing else. */
+export const GREAT: Spell = { items: [], fire: 0, decoys: 0, until: null, swerve: 0, run: 0, slow: 1, rattles: 1, great: true };
 
 export function spellOf(items: readonly ItemKind[]): Spell {
   const n = (k: ItemKind): number => items.filter((i) => i === k).length;

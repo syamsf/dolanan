@@ -110,7 +110,7 @@ export class MatchSession {
 
   input(slot: number, i: PlayerInput): void {
     if (this.turnTaken && (i.kind === 'skip' || i.kind === 'swing')) return;
-    if (i.kind === 'use' && !this.current.hudScore.items) return; // no other match knows what that is
+    if ((i.kind === 'use' || i.kind === 'power') && !this.current.hudScore.items) return; // no other match knows what that is
     if (this.inMatch(slot)) this.match.input(this.cfg.pair && slot === 0 ? this.acting : slot, i);
   }
 
@@ -218,7 +218,7 @@ export class MatchSession {
       ...(this.game.bow ? { bow } : {}),
       ...(this.game.sword ? { sword } : {}),
       ...(table ? { table } : {}),
-      ...(holds && !wait && this.isHuman(mine!) ? { items: { held: [...holds.held], ...(holds.set ? { set: true as const } : {}), ...(mix ? { mix } : {}) } } : {}),
+      ...(holds && !wait && this.isHuman(mine!) ? { items: { held: [...holds.held], ...(holds.set ? { set: true as const } : {}), ...(mix ? { mix } : {}), ...(holds.power >= 100 ? { full: true as const } : {}), ...(holds.great ? { great: true as const } : {}) } } : {}),
       ...(this.game.dropShot && !wait && mine !== null && this.isHuman(mine) ? { drop: true } : {}),
     };
   }

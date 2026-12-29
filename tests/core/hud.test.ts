@@ -64,15 +64,20 @@ describe('the place for an item beside the points', () => {
     const h = new Hud();
     h.setScore(['Ann', 'Ben'], score());
     expect(places(h)).toEqual([]);
-    const none = { held: [] };
+    const none = { held: [], power: 0 };
     h.setScore(['Ann', 'Ben'], score([none, none]));
     expect(places(h)).toEqual(['item|', 'item|', 'item|', 'item|']);
-    h.setScore(['Ann', 'Ben'], score([{ held: ['fire'] }, none]));
+    h.setScore(['Ann', 'Ben'], score([{ held: ['fire'], power: 0 }, none]));
     expect(places(h)).toEqual(['item item-fire fresh|Fire', 'item|', 'item|', 'item|']);
-    h.setScore(['Ann', 'Ben'], { ...score([{ held: ['fire'] }, none]), points: ['4', '4'] });
+    h.setScore(['Ann', 'Ben'], { ...score([{ held: ['fire'], power: 0 }, none]), points: ['4', '4'] });
     expect(places(h).slice(0, 2), 'it is still the same one').toEqual(['item item-fire|Fire', 'item|']);
-    h.setScore(['Ann', 'Ben'], score([{ held: ['fire', 'glue'], set: true }, none]));
+    h.setScore(['Ann', 'Ben'], score([{ held: ['fire', 'glue'], set: true, power: 0 }, none]));
     expect(places(h).slice(0, 2), 'set for the next hit').toEqual(['item item-fire set|Fire', 'item item-glue fresh set|Glue']);
+    const meters = (): string[] => (h.root as unknown as Box).all('meter').map((e) => `${e.className} ${(e.style as unknown as { width: string }).width}`);
+    h.setScore(['Ann', 'Ben'], score([{ held: [], power: 40 }, { held: [], power: 100, great: true }]));
+    expect(meters()).toEqual(['meter 40%', 'meter full set 100%']);
+    h.setScore(['Ann', 'Ben'], score());
+    expect(meters()).toEqual([]);
   });
 });
 

@@ -162,8 +162,10 @@ export class Display {
     for (const e of events) {
       this.renderer.onEvent(e);
       this.hear(e);
-      if (e.type === 'hit' && e.items) this.addLabel(tongue().say(usedSay(e.items)), `used ${e.items.at(-1)}`, e.slot, view);
+      if (e.type === 'hit' && e.great) this.addLabel(tongue().say(e.great === 'back' ? 'sentBack' : 'greatShot'), 'used great', e.slot, view);
+      else if (e.type === 'hit' && e.items) this.addLabel(tongue().say(usedSay(e.items)), `used ${e.items.at(-1)}`, e.slot, view);
       else if (e.type === 'hit') this.addLabel(labelText(e.label), labelLook(e), e.slot, view);
+      else if (e.type === 'fx' && e.name === 'full') this.addLabel(tongue().say('fullPower'), 'got', (e.data as { slot: number }).slot, view);
       else if (e.type === 'fx' && e.name === 'box') {
         const { slot, item } = e.data as { slot: number; item: ItemKind };
         this.addLabel(tongue().say({ key: 'gotItem', parts: { item } }), 'got', slot, view);

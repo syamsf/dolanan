@@ -15,9 +15,11 @@ const match = (over: Partial<GameConfig> = {}): BadmintonMatch =>
 const scene = (m: BadmintonMatch): BadmintonSceneView => m.view.scene as BadmintonSceneView;
 /** What both sides hold; '!' when it is set. */
 const held = (m: BadmintonMatch): string[] => m.view.hudScore.items!.map((i) => i.held.join(' ') + (i.set ? '!' : ''));
+interface Inside { held: ItemKind[]; set: boolean; power: number; great: boolean }
+const sidesOf = (m: BadmintonMatch): Inside[] => (m as unknown as { items: { sides: Inside[] } }).items.sides;
 /** What a side has won before. */
 const give = (m: BadmintonMatch, team: 0 | 1, ...items: ItemKind[]): void => {
-  (m as unknown as { items: { sides: { held: ItemKind[]; set: boolean }[] } }).items.sides[team] = { held: items, set: false };
+  Object.assign(sidesOf(m)[team]!, { held: items, set: false });
 };
 /** Holds it, and has pressed the button. */
 const armed = (m: BadmintonMatch, ...items: ItemKind[]): void => {
@@ -458,6 +460,120 @@ describe('badminton with items', () => {
   });
 });
 
+describe('the great shot', () => {
+  /** Slot 0 has a full meter and has said so. */
+  const ready = (over: Partial<GameConfig> = {}): BadmintonMatch => {
+    const m = match(over);
+    sidesOf(m)[0]!.power = 100;
+    m.input(0, { kind: 'power' });
+    m.step(STEP);
+    return m;
+  };
+  const hit = (ev: readonly GameEvent[]) => ev.find((e) => e.type === 'hit');
+  /** The great shot flies to slot 2, who swings `off` s from the ideal moment. */
+  const answered = (off: number, m = ready()): { m: BadmintonMatch; ev: GameEvent[] } => {
+    returned(m, 0);
+    run(m, m.view.contact!.inSec + off);
+    m.input(2, { kind: 'swing', ageSec: 0, power: 0.7, side: 'fore' });
+    return { m, ev: run(m, 0.5) };
+  };
+
+  it('has to be filled: by hits, more by perfect ones, by the box, and by points lost', () => {
+    const m = match();
+    const power = (): number[] => m.view.hudScore.items!.map((i) => i.power);
+    returned(m, 0);
+    expect(power()).toEqual([ITEMS.great.gains.perfect, 0]);
+    take(m, 0);
+    expect(power()).toEqual([13, 0]);
+    returnedNot(m);
+    run(m, 2, (e) => e.type === 'point');
+    expect(power()).toEqual([13, ITEMS.great.gains.lost]);
+    m.input(0, { kind: 'power' });
+    m.step(STEP);
+    expect(m.view.hudScore.items![0], 'not before it is full').not.toHaveProperty('great');
+  });
+
+  it('is told once when it is full, and it stays full', () => {
+    const m = match();
+    sidesOf(m)[0]!.power = 98;
+    const ev = [...returned(m, 0), ...returned(m, 0)];
+    expect(fx(ev, 'full')).toEqual([{ type: 'fx', name: 'full', data: { slot: 0 } }]);
+    expect(ev.filter((e) => e.type === 'buzz')).toEqual([{ type: 'buzz', slot: 0, kind: 'full' }]);
+    expect(m.view.hudScore.items![0]).toEqual({ held: [], power: 100 });
+  });
+
+  it('flies slowly, in the court, and empties the meter; items are kept', () => {
+    const m = ready();
+    give(m, 0, 'fire');
+    m.input(0, { kind: 'use' });
+    const ev = returned(m, 0, 0, 0.3);
+    expect(hit(ev)).toMatchObject({ slot: 0, great: 'shot', kind: 'smash', hard: true });
+    expect(hit(ev)).not.toHaveProperty('items');
+    expect(scene(m)).toMatchObject({ great: true, shuttle: { pace: ITEMS.great.pace } });
+    expect(m.view.hudScore.items![0]).toEqual({ held: ['fire'], set: true, power: 0 });
+    expect(m.view.contact!.perfectSec).toBe(ITEMS.great.window);
+    expect(m.view.contact!.inSec, 'there is time to see it, 0.3 s after it was hit').toBeGreaterThan(0.6);
+    const end = run(m, 6, (e) => e.type === 'point');
+    expect(end).toContainEqual({ type: 'point', team: 0 });
+    expect(fx(end, 'floor')).toEqual([expect.objectContaining({ data: { inside: true } })]);
+    expect(scene(m)).not.toHaveProperty('great');
+  });
+
+  it('is won wherever it is met, high or low', () => {
+    for (const [y, z] of [[2.6, 5], [1.7, 4], [0.6, 5.5], [0.6, 1.5], [1.4, 1.2]] as const) {
+      const m = ready();
+      m.forTest_launch(2, { pos: v3(0.5, y, z), vel: v3(0, 0, 0.001) });
+      const inside = m as unknown as { strike(...a: unknown[]): void; players: { pos: Vec3 }[]; shuttle: Shuttle; t: number };
+      const ev: GameEvent[] = [];
+      inside.strike(inside.players[0], { t: inside.t, shuttle: inside.shuttle, pos: inside.players.map(() => v3(0.5, 0, z)) }, 0.02, 0.7, undefined, undefined, 2, ev);
+      expect(hit(ev), `${y} ${z}`).toMatchObject({ great: 'shot' });
+      expect(run(m, 8, (e) => e.type === 'point'), `${y} ${z}`).toContainEqual({ type: 'point', team: 0 });
+    }
+  });
+
+  it('is answered only with perfect timing, and then goes back as a meteor', () => {
+    for (const off of [-0.2, 0.17]) {
+      const { m, ev } = answered(off);
+      expect(hit(ev), String(off)).toBeUndefined();
+      expect(ev).toContainEqual({ type: 'swingMissed', slot: 2, why: off < 0 ? 'early' : 'late' });
+      expect([...ev, ...run(m, 6, (e) => e.type === 'point')]).toContainEqual({ type: 'point', team: 0 });
+    }
+    const { m, ev } = answered(0.07);
+    expect(hit(ev)).toMatchObject({ slot: 2, great: 'back', kind: 'smash' });
+    expect(scene(m).shuttle!.pace ?? 0).toBeGreaterThanOrEqual(1);
+    expect(scene(m)).not.toHaveProperty('great');
+  });
+
+  it('does not use up the answerer\u2019s own, or what they hold', () => {
+    const m = ready();
+    Object.assign(sidesOf(m)[1]!, { power: 100, great: true, held: ['glue'], set: true });
+    answered(0, m);
+    expect(m.view.hudScore.items![1]).toMatchObject({ held: ['glue'], set: true, power: 100, great: true });
+  });
+
+  it('goes off by itself for an older app, and for the computer', () => {
+    const m = match();
+    sidesOf(m)[0]!.power = 100;
+    m.setButtonless!([0]);
+    expect(m.view.hudScore.items![0].great).toBe(true);
+    const all = match({ controllers: {}, length: 21 });
+    const n = { shots: 0, back: 0, won: 0, points: 0 };
+    let last = false;
+    for (let seed = 1; seed <= 1; seed++) {
+      for (let i = 0; i < 900 / STEP && all.view.winner === null; i++) {
+        for (const s of sidesOf(all)) if (s.power < 100) s.power = 99;
+        for (const e of all.step(STEP)) {
+          if (e.type === 'hit') { last = e.great === 'shot'; if (last) n.shots++; if (e.great === 'back') n.back++; }
+          if (e.type === 'point') { n.points++; if (last) n.won++; }
+        }
+      }
+    }
+    expect(n.shots).toBeGreaterThan(20);
+    expect(n.back).toBeGreaterThan(3);
+    expect(n.won + n.back, 'it is won, or sent back').toBe(n.shots);
+  });
+});
+
 describe('the computer with items', () => {
   /** Of a few whole matches against itself. */
   function played(difficulty: 'easy' | 'normal' | 'hard'): { taken: [number, number]; burnt: [number, number]; hits: number; over: number; used: Set<string> } {
@@ -501,8 +617,7 @@ describe('the computer with items', () => {
     for (let seed = 1; seed <= 4; seed++) {
       const m = match({ controllers: { 0: 'human' }, difficulty: 'easy', seed });
       for (let i = 0; i < 200 / STEP && m.view.winner === null; i++) {
-        const { sides } = (m as unknown as { items: { sides: { held: ItemKind[]; set: boolean }[] } }).items;
-        sides[1] = { held: ['fire', 'fire'], set: true };
+        Object.assign(sidesOf(m)[1]!, { held: ['fire', 'fire'], set: true, power: 0 });
         const { threat, contact, serveWaitSlot } = m.view;
         if (serveWaitSlot === 0 || (contact?.slot === 0 && !contact.swung && contact.inSec < 0.01)) m.input(0, { kind: 'swing', ageSec: 0, power: 0.8, side: 'fore' });
         for (const e of m.step(STEP)) if (e.type === 'hit' && e.kind === 'smash' && e.slot === 2) { smashes++; if (threat?.slot === 2) warned++; }
@@ -529,9 +644,8 @@ describe('the computer with items', () => {
       const n = { burnt: 0, ends: 0, high: 0, smashes: 0 };
       for (let seed = 1; seed <= 6; seed++) {
         const m = match({ controllers: {}, seed });
-        const { sides } = (m as unknown as { items: { sides: { held: ItemKind[]; set: boolean }[] } }).items;
         for (let i = 0; i < 900 / STEP && m.view.winner === null; i++) {
-          sides[0] = sides[1] = { held: ['fire'], set: true };
+          for (const side of sidesOf(m)) Object.assign(side, { held: ['fire'], set: true, power: 0 });
           for (const e of m.step(STEP)) {
             if (e.type === 'point') n.ends++;
             if (e.type !== 'hit' || !e.items) continue;

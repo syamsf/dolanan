@@ -8,7 +8,7 @@ import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
 import { B_AI, planAiServe, planAiShot, type BAiProfile } from './ai.ts';
 import { BCOURT, courtSign, isInCourt, isInServiceCourt, type BadmintonMode } from './court.ts';
-import { boxSteer, cast, ITEMS, pickItem, placeBox, shotsTo, spellOf, takesBox, throughBox, type Box, type Spell } from './items.ts';
+import { boxSteer, cast, GREAT, ITEMS, pickItem, placeBox, shotsTo, spellOf, takesBox, throughBox, type Box, type Spell } from './items.ts';
 import {
   BMOVE,
   chooseOwner,
@@ -37,6 +37,8 @@ export interface BadmintonSceneView {
   decoys?: Shuttle[];
   /** The team with glue at its feet. */
   glued?: 0 | 1;
+  /** The great shot is on its way. */
+  great?: true;
 }
 
 const POINT_PAUSE = 1.5;
@@ -108,7 +110,7 @@ interface HumanSwing {
 }
 
 /** What a team holds, and whether its next hit uses it. */
-interface Side { held: readonly ItemKind[]; set: boolean }
+interface Side { held: readonly ItemKind[]; set: boolean; /** its meter, 0 to 100 */ power: number; /** the next hit is the great shot */ great: boolean }
 
 /** Shuttle and player positions at sim time `t`. */
 interface Snapshot {
@@ -299,7 +301,7 @@ export class BadmintonMatch implements GameMatch {
     this.players = createBPlayers(cfg.mode);
     const target = LENGTHS.find((l) => l === cfg.length) ?? 21;
     this.score = createBScore(target, cfg.mode);
-    this.items = cfg.special ? { rng: createRng(cfg.seed ^ 0x17e35), box: null, next: 0, sides: [{ held: [], set: false }, { held: [], set: false }], decoys: [] } : null;
+    this.items = cfg.special ? { rng: createRng(cfg.seed ^ 0x17e35), box: null, next: 0, sides: [{ held: [], set: false, power: 0, great: false }, { held: [], set: false, power: 0, great: false }], decoys: [] } : null;
     this.enterServeWait();
   }
 
@@ -333,7 +335,7 @@ export class BadmintonMatch implements GameMatch {
       paused: this.paused,
       players: players.map((p) => ({ slot: p.slot, team: p.team, pos: p.pos, swinging: p.swinging, owner: p.owner, stumble: p.stumble, goal: p.target })),
       scoreLabel: label,
-      hudScore: { games: null, points: [`${points[0]}`, `${points[1]}`], serving: s.servingTeam, ...(this.items ? { items: this.items.sides.map(({ held, set }) => ({ held: [...held], ...(set ? { set } : {}) })) as unknown as [SideItems, SideItems] } : {}) },
+      hudScore: { games: null, points: [`${points[0]}`, `${points[1]}`], serving: s.servingTeam, ...(this.items ? { items: this.items.sides.map(({ held, set, power, great }) => ({ held: [...held], ...(set ? { set } : {}), power, ...(great ? { great } : {}) })) as unknown as [SideItems, SideItems] } : {}) },
       resultLabel: `${s.points[0]}\u2013${s.points[1]}`,
       winner: s.winner,
       ball: this.shuttle ? { ...this.shuttle.pos } : null,
@@ -347,7 +349,7 @@ export class BadmintonMatch implements GameMatch {
 
   private contactView(): ContactView | null {
     const o = this.owner;
-    return o && { slot: o.slot, inSec: o.contactTime - this.t, pos: { ...o.pos }, perfectSec: BHIT.perfect, swung: this.attempted.has(o.slot), planned: this.plannedHit(o), ...(this.fooled && this.pendingMove ? { fooled: true } : {}), ...(this.hidden ? { hidden: true } : {}) };
+    return o && { slot: o.slot, inSec: o.contactTime - this.t, pos: { ...o.pos }, perfectSec: this.flight?.spell?.great ? ITEMS.great.window : BHIT.perfect, swung: this.attempted.has(o.slot), planned: this.plannedHit(o), ...(this.fooled && this.pendingMove ? { fooled: true } : {}), ...(this.hidden ? { hidden: true } : {}) };
   }
 
   /** How far the shuttle in flight is over the net, m. */
@@ -366,13 +368,14 @@ export class BadmintonMatch implements GameMatch {
     return s.until !== null && this.over < s.until && (!this.owner || this.owner.contactTime - this.t > ITEMS.twin.last);
   }
 
-  private itemsScene(): Pick<BadmintonSceneView, 'box' | 'decoys' | 'glued'> {
+  private itemsScene(): Pick<BadmintonSceneView, 'box' | 'decoys' | 'glued' | 'great'> {
     const { items: i, flight: f } = this;
     if (!i) return {};
     return {
       box: i.box && { ...i.box },
       ...(i.decoys.length > 0 ? { decoys: i.decoys.map(({ pos, vel }) => ({ pos: { ...pos }, vel: { ...vel } })) } : {}),
       ...(this.phase === 'rally' && f?.spell?.run ? { glued: other(f.hitterTeam) } : {}),
+      ...(this.phase === 'rally' && f?.spell?.great ? { great: true } : {}),
     };
   }
 
@@ -395,7 +398,7 @@ export class BadmintonMatch implements GameMatch {
 
   /** Whether the computer's swing is lost already: mistimed, beaten after a weak shot, or too far a run. */
   private willMiss(a: AiSwing, o: Latch): boolean {
-    if (Math.abs(a.dt) > BHIT.window || (this.weak.has(a.slot) && o.strain > OFF_BALANCE.run)) return true;
+    if (Math.abs(a.dt) > (this.flight?.spell?.great ? ITEMS.great.window : BHIT.window) || (this.weak.has(a.slot) && o.strain > OFF_BALANCE.run)) return true;
     // Step for step what is to come, so that it holds to the last centimetre.
     const p = this.player(a.slot)!;
     let { pos, target } = p;
@@ -409,7 +412,7 @@ export class BadmintonMatch implements GameMatch {
   }
 
   input(slot: number, i: PlayerInput): void {
-    if (i.kind !== 'swing' && i.kind !== 'serveReady' && i.kind !== 'use') return;
+    if (i.kind !== 'swing' && i.kind !== 'serveReady' && i.kind !== 'use' && i.kind !== 'power') return;
     this.queue.push({ slot, i });
   }
 
@@ -435,7 +438,9 @@ export class BadmintonMatch implements GameMatch {
     // Also what somebody with a button has kept until now: nobody could say any more when to use it.
     this.items?.sides.forEach((side, team) => {
       const people = this.players.filter((p) => p.team === team && !this.isAi(p.slot));
-      if (side.held.length > 0 && people.length > 0 && !this.decides(team as 0 | 1)) side.set = true;
+      if (people.length === 0 || this.decides(team as 0 | 1)) return;
+      side.set = side.held.length > 0;
+      side.great = side.power >= 100;
     });
   }
 
@@ -553,6 +558,10 @@ export class BadmintonMatch implements GameMatch {
     if (p && !this.isAi(slot) && i.kind === 'use' && this.items) {
       const side = this.items.sides[p.team];
       side.set = side.held.length > 0 && !side.set;
+    }
+    if (p && !this.isAi(slot) && i.kind === 'power' && this.items) {
+      const side = this.items.sides[p.team];
+      side.great = side.power >= 100;
     }
     if (!p || this.isAi(slot) || i.kind !== 'swing') return;
     const { delay, waits } = this.reachOf(slot);
@@ -804,6 +813,7 @@ export class BadmintonMatch implements GameMatch {
     if (!onSide(at.z, p.team)) return; // not over the net yet: a miss
     if (!inReach(s.pos[this.players.indexOf(p)]!, at, slack)) return; // nowhere near: a miss
     const used = this.items?.sides[p.team];
+    if (this.flight?.spell?.great || used?.great) return this.strikeGreat(p, s, dt, power, steer, ev);
     // A meteor is a smash, whatever it was going to be.
     if (used?.set && spellOf(used.held).fire > 1 && at.y >= HEIGHT.smashMin) shot = 'smash';
     const res = resolveShot({ dt, power, tip, hitPos: { ...at }, team: p.team, mode: this.mode, shot, steer }, this.rng);
@@ -825,16 +835,56 @@ export class BadmintonMatch implements GameMatch {
     }
   }
 
-  private hit(p: BPlayer, res: ShotResult, dt: number, hitTime: number, kind: HitKind | undefined, ev: GameEvent[]): void {
+  /** The great shot, or the only answer to one. Neither can go astray, nor does a long run matter. */
+  private strikeGreat(p: BPlayer, s: Snapshot, dt: number, power: number, steer: number | undefined, ev: GameEvent[]): void {
+    const { window } = ITEMS.great;
+    const back = this.flight?.spell?.great === true;
+    if (back && Math.abs(dt) > window) {
+      ev.push({ type: 'swingMissed', slot: p.slot, why: dt < 0 ? 'early' : 'late' });
+      return;
+    }
+    this.weak.delete(p.slot);
+    const at = s.shuttle.pos;
+    const off = Math.max(-window, Math.min(window, dt));
+    // The hardest shot that comes down in the court from there, flown to the end: one that touches the net would be a poor great shot.
+    const pace = back ? ITEMS.fire.meteor.pace : ITEMS.great.pace;
+    const lands = ({ launch }: ShotResult): boolean => {
+      const down = this.findLanding({ ...launch, pace }, 0, other(p.team));
+      return down !== null && isInCourt(down.pos, other(p.team), this.mode);
+    };
+    const sent = (['smash', 'drive', 'lift', 'clear'] as const).map((shot) => () => resolveShot({ dt: off, power: Math.max(power, 0.7), hitPos: { ...at }, team: p.team, mode: this.mode, shot, steer }, this.rng)!);
+    let res = sent[0]!();
+    for (const next of sent.slice(1)) if (!lands(res)) res = next();
+    // An answer goes back as a meteor. If its player had a great shot of their own ready, that is kept for later.
+    this.hit(p, res, dt, s.t, 'smash', ev, back ? 'back' : 'shot');
+  }
+
+  /** The meter of `team` gets `by` more. */
+  private charge(team: 0 | 1, by: number, slot: number, ev: GameEvent[]): void {
+    const side = this.items!.sides[team];
+    if (side.power >= 100) return;
+    side.power = Math.min(100, side.power + by);
+    if (side.power < 100) return;
+    side.great = !this.decides(team);
+    ev.push({ type: 'fx', name: 'full', data: { slot } });
+    for (const q of this.players) if (q.team === team && !this.isAi(q.slot)) ev.push({ type: 'buzz', slot: q.slot, kind: 'full' });
+  }
+
+  private hit(p: BPlayer, res: ShotResult, dt: number, hitTime: number, kind: HitKind | undefined, ev: GameEvent[], great?: 'shot' | 'back'): void {
     const side = this.items?.sides[p.team];
-    const spell = side?.set ? spellOf(side.held) : undefined;
+    const uses = side?.set && !great;
+    const spell = great === 'shot' ? GREAT : great ? spellOf(['fire', 'fire']) : uses ? spellOf(side.held) : undefined;
+    if (great === 'shot') Object.assign(side!, { power: 0, great: false });
     const decoys = spell ? cast(spell, res.launch, res.target, res.shot, this.mode) : [];
-    if (spell) this.items!.sides[p.team] = { held: [], set: false };
+    if (great === 'shot') res.launch.pace = ITEMS.great.pace;
+    if (uses) Object.assign(side, { held: [], set: false });
     ev.push({
       type: 'hit', slot: p.slot, quality: res.quality, label: hitLabel(res.quality, dt, kind),
-      hard: kind === 'smash' || (spell?.fire ?? 0) > 0, pos: { ...res.launch.pos }, ...(kind ? { kind } : {}), ...(spell ? { items: spell.items } : {}),
+      hard: kind === 'smash' || (spell?.fire ?? 0) > 0, pos: { ...res.launch.pos }, ...(kind ? { kind } : {}), ...(uses ? { items: spell!.items } : {}), ...(great ? { great } : {}),
     });
-    if (spell) ev.push({ type: 'fx', name: 'used', pos: { ...res.launch.pos }, data: { items: spell.items } }); // after the hit: a replay begins with that
+    if (great) ev.push({ type: 'fx', name: 'used', pos: { ...res.launch.pos }, data: { items: [], great } });
+    if (side && !great) this.charge(p.team, res.quality === 'perfect' ? ITEMS.great.gains.perfect : ITEMS.great.gains.hit, p.slot, ev);
+    if (uses) ev.push({ type: 'fx', name: 'used', pos: { ...res.launch.pos }, data: { items: spell!.items } }); // after the hit: a replay begins with that
     this.log?.struck({ slot: p.slot, ai: this.isAi(p.slot), at: hitTime, serve: false, shot: res.shot, quality: res.quality, timing: dt, target: res.target, ...(kind ? { kind } : {}) });
     this.lastKind = kind;
     if (kind === 'drop') this.drops[p.team]++;
@@ -896,7 +946,7 @@ export class BadmintonMatch implements GameMatch {
     if (pick.team === f.hitterTeam) return;
     const c = this.isAi(pick.slot)
       ? aiContact(this.shuttle!, pick, this.aiProfile()) ?? predictContact(this.shuttle!, pick)
-      : humanContact(this.shuttle!, pick);
+      : humanContact(this.shuttle!, pick, f.spell?.great ? ITEMS.great.wait : undefined);
     if (c) this.latch(pick, at, c); // else nobody can reach it: it just lands
   }
 
@@ -912,7 +962,7 @@ export class BadmintonMatch implements GameMatch {
   private latch(p: BPlayer, at: number, contact: BContact): void {
     const o: Latch = {
       slot: p.slot, contactTime: at + contact.time, pos: contact.pos,
-      strain: this.flight?.serve ? 0 : strain(dist2D(p.pos, contact.pos), this.lastKind === 'smash') + (this.flight?.spell?.run ?? 0),
+      strain: this.flight?.serve || this.flight?.spell?.great ? 0 : strain(dist2D(p.pos, contact.pos), this.lastKind === 'smash') + (this.flight?.spell?.run ?? 0),
     };
     this.owner = o;
     this.lastLatch = o;
@@ -951,6 +1001,10 @@ export class BadmintonMatch implements GameMatch {
     const side = sides[p.team];
     const high = a.pos.y >= HEIGHT.smashMin;
     if (side.held.length === ITEMS.room && !this.decides(p.team)) side.set = true;
+    if (side.great || this.flight?.spell?.great) { // and people are warned of it
+      a.shot = 'smash';
+      return;
+    }
     if (side.set) {
       // A meteor will be one anyway: it has to be known in time, for the warning.
       const fire = spellOf(side.held).fire;
@@ -984,7 +1038,7 @@ export class BadmintonMatch implements GameMatch {
     const plan = planAiShot(this.difficulty, this.rng, o.pos.y, Math.abs(o.pos.z), this.lastKind === 'offBalance');
     const aim = this.rng() < AI_AIM.prob[this.difficulty] ? (this.rng() < 0.5 ? -AI_AIM.offset : AI_AIM.offset) : 0;
     const late = plan.timingOffset * (this.flight?.spell?.rattles ?? 1);
-    const at = Math.max(o.contactTime + aim + late, this.t);
+    const at = Math.max(o.contactTime + (this.flight?.spell?.great ? 0 : aim) + late, this.t);
     this.aiSwing = { slot: o.slot, at, dt: at - o.contactTime, power: plan.power, shot: plan.shot, pos: shuttleAfter(this.shuttle!, at - now), deferred: false };
     return this.aiSwing;
   }
@@ -1054,6 +1108,7 @@ export class BadmintonMatch implements GameMatch {
     const item = pickItem(i.rng, points[other(f.hitterTeam)] - points[f.hitterTeam]);
     ev.push({ type: 'fx', name: 'box', pos: v3(i.box!.x, i.box!.y, 0), data: { slot: f.slot, item } }, { type: 'buzz', slot: f.slot, kind: 'item' });
     side.held = [...side.held, item];
+    this.charge(f.hitterTeam, ITEMS.great.gains.box, f.slot, ev);
     // The computer uses one at once every other time, else it waits for a second; a person without a button has it used at once.
     // What was said before it was won holds: then both are used.
     if (!this.decides(f.hitterTeam)) side.set = side.held.length === ITEMS.room || this.buttonless.includes(f.slot) || i.rng() < 0.5;
@@ -1078,6 +1133,7 @@ export class BadmintonMatch implements GameMatch {
 
   private endPoint(team: 0 | 1, ev: GameEvent[]): void {
     ev.push({ type: 'point', team });
+    if (this.items) this.charge(other(team), ITEMS.great.gains.lost, team === 0 ? 2 : 0, ev);
     this.phase = 'pointOver';
     this.pointAt = this.t;
     this.pointTeam = team;

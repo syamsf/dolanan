@@ -36,6 +36,20 @@ function burns(d: Desk): void {
   d.tone(130, 60, 0.4, 0.4);
 }
 
+/** Of the event `used`. */
+interface Used { items: readonly ItemKind[]; great?: 'shot' | 'back' }
+const full = (d: Desk): void => [523, 659, 784, 1047].forEach((hz, i) => d.tone(hz, hz, 0.3 + i * 0.1, 0.22, i * 0.09, 'triangle'));
+/** A deep blow, and then the air held back. */
+function greatShot(d: Desk): void {
+  d.tone(110, 38, 0.9, 0.7);
+  d.noise(0.12, 1800, 0.5);
+  d.noise(1.1, 240, 0.35, 1.2, 0.1, 900);
+}
+function sentBack(d: Desk): void {
+  d.tone(1400, 1250, 0.7, 0.3, 0, 'triangle');
+  d.tone(2100, 1950, 0.5, 0.15);
+  burns(d);
+}
 const SOUND: Record<ItemKind, (d: Desk) => void> = {
   fire: burns,
   wind: (d) => { d.noise(0.8, 700, 0.45, 2.5, 0, 1500); d.noise(0.6, 1500, 0.3, 2.5, 0.35, 600); },
@@ -130,7 +144,7 @@ export function createBadmintonScene(): CourtScene {
     onEvent(e) {
       if (e.type === 'hit' && e.hard) feathers.at(e.pos);
       if (e.type === 'fx' && e.name === 'box' && e.pos) items.taken(e.pos);
-      if (e.type === 'fx' && e.name === 'used' && e.pos) items.used(e.pos, (e.data as { items: readonly ItemKind[] }).items);
+      if (e.type === 'fx' && e.name === 'used' && e.pos) items.used(e.pos, (e.data as Used).items, (e.data as Used).great !== undefined);
       if (e.type === 'fx' && e.name === 'floor' && e.pos) {
         shuttle.showFloorMark(e.pos);
         const out = (e.data as { inside?: boolean } | undefined)?.inside === false;
@@ -141,7 +155,11 @@ export function createBadmintonScene(): CourtScene {
     sound(e) {
       if (e.type !== 'fx') return null;
       if (e.name === 'box') return { own: got };
-      if (e.name === 'used') return { own: SOUND[(e.data as { items: readonly ItemKind[] }).items.at(-1)!] };
+      if (e.name === 'full') return { own: full };
+      if (e.name === 'used') {
+        const { items: used, great } = e.data as Used;
+        return { own: great === 'back' ? sentBack : great ? greatShot : SOUND[used.at(-1)!] };
+      }
       return e.name === 'floor' ? 'bounce' : e.name === 'net' ? 'net' : null;
     },
   };
