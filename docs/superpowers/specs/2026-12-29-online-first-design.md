@@ -149,7 +149,7 @@ Starting values, all settable without a new build *(my call)*:
 | In one room | 4 phones, 3 other screens, as today |
 | Messages from a guest | 4 KB, 200 a second, as today |
 | Messages from a host | As much as the busiest real match needs, measured, and half as much again |
-| Room with nobody connected but its page, and no match for 30 min | Ends; the page offers a new game |
+| Room with nobody connected but its page, and no match for 30 min (its page says once a minute when one is on) | Ends; the page offers a new game |
 
 IPv6 addresses count by their /64. Addresses are kept in memory only.
 
