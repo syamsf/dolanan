@@ -78,6 +78,7 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
   is smooth (green), under 30 is not (red). **Ping** is how long a message takes to a player's phone and back, `direct` when it need not go by the server: under 60 ms is good, 150 and more is laggy.
   Look at the fps first: a computer that draws only a few pictures a second also answers its phones late, so the pings go up with it.
   It is kept in this browser; a friend at another screen has their own switch in their lobby.
+- **Direct line to friends**, on at first, on the public site: see [The public site](#the-public-site).
 - The keys for playing without a phone, the address for another screen, and **Play online**.
 
 **In a match** two people on opposite sides of the net, or with swords, each see it from their own side:
@@ -595,9 +596,13 @@ port 5180, where the tunnel of [your own address](#your-own-address) leads. Whil
 2. Scan the code with your phone, wherever it is. The link below it is for a friend elsewhere.
 
 **The direct line.** With app 1.20 or later, a phone on the same Wi-Fi as the screen of the match also talks to it directly, and its swings need not go to the server and back. It happens by itself: the ping
-in the corner of the match then says `direct`. The server stays: a swing goes both ways and counts once, and when the direct line is gone the server does it all. There is none for a friend elsewhere,
-for a phone at another screen, on a guest network that keeps devices apart, or at home with `npm start`, where the laptop is the server. Chrome may ask one day whether the site may reach devices on your
+in the corner of the match then says `direct`. The server stays: a swing goes both ways and counts once, and when the direct line is gone the server does it all. There is none for a phone at another screen, on a guest network that keeps devices apart, or at home with `npm start`, where the laptop is the server. Chrome may ask one day whether the site may reach devices on your
 network: that is for this. `scripts/direct-check.ts` tries it with a pretend phone.
+
+**The direct line to a friend's screen.** The match comes to another screen by the server, and beside that directly from the computer it runs on, where the two can reach each other. Whichever is first counts, so nothing
+stops when the direct line does, but the picture comes sooner: it need not wait for what was lost on the way. The fps in the corner of the friend's screen then say `direct`. The two computers learn each other's internet
+address by it, as in many video calls. **Direct line to friends** under **More**, or **Direct line** in the friend's lobby, turns it off. Two homes find each other by a small helper in the game's server, on the UDP port
+`SITE_STUN`; without that line only screens on one network do. Some networks do not let it through: then all goes by the server, as before. `scripts/friend-check.ts` measures it.
 
 How it is run stands in `.env`; without a line, what is said here holds:
 
@@ -609,6 +614,7 @@ How it is run stands in `.env`; without a line, what is said here holds:
 | `SITE_CONNECTIONS=2000`, `SITE_CONNECTIONS_EACH=40` | Phones and screens at once, in the same way |
 | `SITE_IDLE_MINUTES=30` | A game ends when nobody is there but its page, and no match is on |
 | `SITE_MATCHES=50000` | So many matches are kept; the oldest go first |
+| `SITE_STUN=3478` | Screens in two homes find each other by this UDP port, which has to be open to the internet: also in the firewall of whoever rents you the server. Without it there is no helper |
 | `SITE_DB_MB=5000` | Once the database is this large, no new match is taken |
 | `SITE_ADDRESS_HEADER=cf-connecting-ip` | The header in which whoever stands in front of the site says where a visitor comes from; this one is Cloudflare's, `none` is for nobody in front. It has to be one that is always written over there: every limit goes by it. `SITE_OPEN` does not work without this line |
 

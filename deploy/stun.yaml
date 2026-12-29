@@ -1,0 +1,5 @@
+# With SITE_STUN: the helper by which the screens of friends in two homes find each other (server/stun.ts). Added to compose.yaml.
+# The browsers come to it themselves, by UDP: it is the one port of the game that is open to the internet. Very little goes over it.
+services:
+  game:
+    ports: ["${SITE_STUN:?}:${SITE_STUN}/udp"]

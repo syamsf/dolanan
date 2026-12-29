@@ -64,6 +64,7 @@ export interface SelectorModel {
   /** Whether the match stands still for swings on their way, and whether fps and ping are shown (core/switches.ts). */
   standStill: boolean;
   showStats: boolean;
+  friendDirect: boolean;
   /** Matches are slow at this screen. */
   slow: Slow | null;
   /** What to open for another screen, and how many there are. */
@@ -86,6 +87,7 @@ export interface SelectorHandlers {
   onScreenDelay(ms: number): void;
   onStandStill(on: boolean): void;
   onShowStats(on: boolean): void;
+  onFriendDirect(on: boolean): void;
   /** The help for a slow computer has opened by itself. */
   onSlowTold(): void;
   onMeasure(): void;

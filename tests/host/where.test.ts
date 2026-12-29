@@ -1,10 +1,15 @@
 import { expect, it } from 'vitest';
-import { onPhone, whereIs } from '../../src/host/where.ts';
+import { helperUrl, onPhone, whereIs } from '../../src/host/where.ts';
 
 it('knows by the page itself whether this is the public site, and how that is run', () => {
-  expect(whereIs({})).toEqual({ site: false, open: false, keeps: false });
-  expect(whereIs({ site: 'open', keeps: 'yes' })).toEqual({ site: true, open: true, keeps: true });
-  expect(whereIs({ site: 'closed', keeps: 'no' })).toEqual({ site: true, open: false, keeps: false });
+  expect(whereIs({})).toEqual({ site: false, open: false, keeps: false, helper: null });
+  expect(whereIs({ site: 'open', keeps: 'yes' })).toEqual({ site: true, open: true, keeps: true, helper: null });
+  expect(whereIs({ site: 'closed', keeps: 'no' })).toEqual({ site: true, open: false, keeps: false, helper: null });
+});
+
+it('knows the helper by which two homes find each other, if there is one', () => {
+  const w = whereIs({ site: 'open', keeps: 'yes', helper: '3478' });
+  expect([w.helper, helperUrl(w, 'play.example.com'), helperUrl(whereIs({ site: 'open' }), 'x')]).toEqual([3478, 'stun:play.example.com:3478', null]);
 });
 
 it('knows a phone, on which nothing can be played, from everything else', () => {

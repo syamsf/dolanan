@@ -138,6 +138,16 @@ export const WORDS = {
     'Di pojok setiap game. Fps: seberapa mulus komputer ini menggambar. Ping: berapa lama pesan sampai ke ponsel dan kembali.',
   ],
   direct: ['direct', 'langsung'],
+  friendDirect: ['Direct line to friends', 'Sambungan langsung ke teman'],
+  friendDirectWhy: [
+    'A friend at another screen sees the match sooner. Your two computers then learn each other\u2019s internet address, as in many video calls.',
+    'Teman di layar lain melihat pertandingan lebih cepat. Kedua komputer jadi tahu alamat internet masing-masing, seperti pada banyak panggilan video.',
+  ],
+  friendDirectShort: ['Direct line', 'Langsung'],
+  friendDirectHere: [
+    'On: you see the match sooner, and the host\u2019s computer and yours learn each other\u2019s internet address, as in many video calls.',
+    'Nyala: pertandingan terlihat lebih cepat, dan komputer tuan rumah dan komputermu jadi tahu alamat internet masing-masing, seperti pada banyak panggilan video.',
+  ],
   // A slow computer
   slowNote: ['Games will run slowly on this computer', 'Game akan lambat di sini'],
   slowFix: ['How to fix it', 'Cara mengatasinya'],

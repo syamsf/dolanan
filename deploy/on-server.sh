@@ -21,6 +21,7 @@ box() {
   local version=$1; shift
   local files=(-f "${BOX:-box}/compose.yaml")
   [ -z "$(behind)" ] || files+=(-f "${BOX:-box}/beside.yaml")
+  ! grep -q '^SITE_STUN=' site.env || [ ! -f "${BOX:-box}/stun.yaml" ] || files+=(-f "${BOX:-box}/stun.yaml") # an older version has none
   VERSION=$version docker compose --progress quiet --env-file secrets.env --env-file site.env --env-file open.env "${files[@]}" "$@"
 }
 asks() { docker exec dolanan-game-1 node site.js ask "$1" 2>/dev/null; }

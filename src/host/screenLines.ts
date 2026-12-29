@@ -1,0 +1,59 @@
+import type { ToScreen } from '../core/online/messages.ts';
+import { pack } from '../core/online/wire.ts';
+import { parseGot, type Direct, type Got } from '../shared/protocol.ts';
+import { Lines, type Rtc, type RtcEvents } from './lines.ts';
+
+/** A screen may ask for a line again after this long, ms: each one is work for this page. */
+const ASK_AGAIN = 5000;
+
+/** The direct lines to the other screens of this match, wherever they are. They speak five times a second by themselves. */
+export class ScreenLines {
+  private readonly lines: Lines;
+  /** The screens that are there, and when a line was last begun to each. */
+  private readonly there = new Map<string, number>();
+
+  constructor(
+    o: { open(on: RtcEvents): Rtc; offer(screen: string, m: Direct): void; got(screen: string, m: Got): void },
+    /** Turned off, the computers do not learn each other's address. */
+    private on: boolean,
+  ) {
+    this.lines = new Lines({
+      open: o.open, offer: o.offer,
+      take(screen, raw) {
+        const m = parseGot(raw);
+        if (m) o.got(screen, m);
+        return m !== null;
+      },
+    });
+  }
+
+  joined(screen: string, now: number): void {
+    this.there.set(screen, now);
+    if (this.on) this.lines.joined(screen, now);
+  }
+
+  left(screen: string): void {
+    this.there.delete(screen);
+    this.lines.left(screen);
+  }
+
+  turn(on: boolean, now: number): void {
+    if (on === this.on) return;
+    this.on = on;
+    for (const screen of this.there.keys()) if (on) this.joined(screen, now); else this.lines.left(screen);
+  }
+
+  /** Its answer; or it has just been turned on there, and asks for an offer: `id` 0. */
+  said(screen: string, m: Direct, now: number): void {
+    if (m.id !== 0) return this.lines.answered(screen, m);
+    const began = this.there.get(screen);
+    if (began !== undefined && now - began >= ASK_AGAIN && !this.lines.alive(screen, now)) this.joined(screen, now);
+  }
+
+  tick(now: number): void { this.lines.tick(now); }
+
+  /** Whether the line lives. It is tried also while it is silent. */
+  send(screen: string, m: ToScreen): boolean {
+    return this.lines.send(screen, pack(m)) && this.lines.alive(screen, performance.now());
+  }
+}

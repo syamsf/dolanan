@@ -180,11 +180,11 @@ it('a dark game has a word before it, in either language', () => {
 
 describe('the lobby at another screen', () => {
   const at = (more: Partial<FriendModel> = {}): FriendModel => ({
-    room: 'ABCD', url: null, qr: 'data:', players: [{ name: 'Ann', slot: 0, here: true }, { name: 'Ben', slot: 2, here: false }], sport: shell, mode: 'solo', screenDelay: 0, showStats: true, lost: false, ...more,
+    room: 'ABCD', url: null, qr: 'data:', players: [{ name: 'Ann', slot: 0, here: true }, { name: 'Ben', slot: 2, here: false }], sport: shell, mode: 'solo', screenDelay: 0, showStats: true, direct: true, lost: false, ...more,
   });
   it('is in its own language', () => {
     for (const g of GAMES) for (const mode of MODES) for (const lost of [true, false]) {
-      const ui = friendView(() => {}, () => {}, new Tongue('id'));
+      const ui = friendView(() => {}, () => {}, () => {}, new Tongue('id'));
       ui.update(at({ sport: g, mode, lost }));
       const line = `${g.indonesian.name}, ${WORDS[mode][1]}`;
       expect(foreign(box(ui.root), [g]).filter((x) => x !== line), g.id + mode).toEqual([]);
@@ -193,7 +193,7 @@ describe('the lobby at another screen', () => {
   });
   it('says nothing of a sport it does not know of yet, and changes its language where it stands', () => {
     const t = new Tongue('en');
-    const ui = friendView(() => {}, () => {}, t);
+    const ui = friendView(() => {}, () => {}, () => {}, t);
     ui.update(at({ sport: null, mode: null }));
     expect(box(ui.root).read('line')).toBe('');
     ui.update(at());

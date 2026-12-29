@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type Got, type HostMsg, type HostToPhone, type Numbered, type ServerToHost, type ServerToScreen } from '../shared/protocol.ts';
+import { PROTOCOL_VERSION, type Direct, type Got, type HostMsg, type HostToPhone, type Numbered, type ServerToHost, type ServerToScreen } from '../shared/protocol.ts';
 import { HostLine, Quiet, type LineEnd } from './hostLine.ts';
 import type { ToScreen } from './online/messages.ts';
 import { unpack } from './online/wire.ts';
@@ -69,7 +69,7 @@ export class ScreenNet {
   constructor(
     /** `key`: of the link, when it came over the internet. */
     private readonly join: { room: string; id: string; slow: boolean; key: string | null },
-    private readonly onMsg: (m: ServerToScreen | ToScreen) => void,
+    private readonly onMsg: (m: ServerToScreen | ToScreen | Direct) => void,
     /** Once for each try that failed; `end`: there will be no more, as it was in before (`gone`) or never was (`noEntry`). */
     private readonly onLost: (end: 'gone' | 'noEntry' | null) => void,
   ) {}
@@ -89,7 +89,7 @@ export class ScreenNet {
     ws.addEventListener('message', (e) => {
       if (ws !== this.ws) return;
       quiet.heard(performance.now());
-      const m = unpack<ServerToScreen | ToScreen>(String(e.data));
+      const m = unpack<ServerToScreen | ToScreen | Direct>(String(e.data));
       if (!m || typeof m !== 'object') return;
       if (this.over) return;
       this.wasIn = performance.now();
@@ -115,7 +115,7 @@ export class ScreenNet {
     ws.addEventListener('close', lost);
   }
 
-  send(m: Got): void {
+  send(m: Got | Direct): void {
     if (!this.over && this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
   }
 }

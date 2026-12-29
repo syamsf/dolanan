@@ -22,6 +22,8 @@ export interface Around {
   chips: readonly Chip[];
   /** Whether fps and ping are shown. */
   stats: boolean;
+  /** At another screen: the match comes by a direct line. */
+  direct?: boolean;
   /** Why the match stands still. */
   waiting: string | null;
 }
@@ -186,7 +188,7 @@ export class Display {
     if (!hud.updateBoard(view.scene, a.names)) hud.setScore(a.teams, view.hudScore);
     hud.setRally(this.callouts.rally);
     hud.setChance(!view.paused && view.chance != null && a.here(view.chance) ? sideOf(view.chance) : null);
-    hud.setFps(a.stats ? this.fps.shown : null);
+    hud.setFps(a.stats ? this.fps.shown : null, a.direct);
     hud.setChips(a.chips);
     hud.setWaiting(a.waiting);
   }

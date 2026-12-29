@@ -14,6 +14,49 @@ function setup() {
 }
 const got = (at: number | null, late = 120) => ({ type: 'got' as const, s: 1, at, late });
 
+describe('a screen with a direct line', () => {
+  const view = { phase: 'x' } as never;
+  function two() {
+    const [server, direct]: [ToScreen[], ToScreen[]] = [[], []];
+    let up = true;
+    const s = new Screens((_, m) => server.push(m), () => {}, (_, m) => { if (up) direct.push(m); return up; });
+    s.joined('tv', 0);
+    return { s, server, direct, cut: () => { up = false; } };
+  }
+  const run = (s: Screens, from: number, to: number): void => { for (let t = from; t < to; t += 1000 / 60) { s.frame(t, () => view, []); if (Math.round(t) % 200 < 17) { s.got('tv', got(t), t); s.got('tv', got(t), t, true); } } };
+  const moments = (all: ToScreen[]): number => all.filter((m) => m.type === 'moment').length;
+
+  it('gets the picture that way, and a third of it by the server too', () => {
+    const { s, server, direct } = two();
+    run(s, 0, 3000);
+    expect(moments(direct)).toBeGreaterThan(80);
+    expect(moments(server)).toBeGreaterThan(25);
+    expect(moments(server)).toBeLessThan(40);
+  });
+  it('gets all of it by the server again once the line is gone', () => {
+    const { s, server, cut } = two();
+    cut();
+    run(s, 0, 3000);
+    expect(moments(server)).toBeGreaterThan(80);
+  });
+  it('gets every event both ways, what stands around the match by the server only, and each clock where it asked', () => {
+    const { s, server, direct } = two();
+    s.frame(0, () => view, [{ type: 'toast', text: 'a' }]);
+    s.about(() => ({ game: 'x' }) as never);
+    s.got('tv', { type: 'got', s: 7, at: null, late: 100 }, 5, true);
+    const kinds = (all: ToScreen[]): string[] => all.map((m) => m.type).sort();
+    expect([kinds(server), kinds(direct)]).toEqual([['about', 'events', 'moment'], ['clock', 'events', 'moment']]);
+    expect(s.reach('tv', null, false).delay).toBe(0.1);
+  });
+  it('is not given up while it is heard there', () => {
+    const { s } = two();
+    for (let t = 0; t <= 9000; t += 200) { s.got('tv', got(null), t, true); s.tick(t); }
+    expect(s.isDark('tv')).toBe(false);
+    s.tick(12_500);
+    expect(s.isDark('tv')).toBe(true);
+  });
+});
+
 describe('the other screens', () => {
   it('are given up after 3 s, and welcome again', () => {
     const { s, dark } = setup();

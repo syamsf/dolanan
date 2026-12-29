@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from 'vitest';
+import { FriendLine } from '../../src/host/friendLine.ts';
+import { ScreenLines } from '../../src/host/screenLines.ts';
+import type { RtcEvents } from '../../src/host/lines.ts';
+import type { Got } from '../../src/shared/protocol.ts';
+
+const settle = async (): Promise<void> => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+describe('the lines to the other screens', () => {
+  function set(on = true) {
+    const lines: { on: RtcEvents; sent: string[]; shut: boolean }[] = [];
+    const offers: { screen: string; id: number }[] = [];
+    const heard: [string, Got][] = [];
+    const s = new ScreenLines({
+      open: (e) => { const l = { on: e, sent: [] as string[], shut: false }; lines.push(l); return { offer: () => Promise.resolve('sdp'), answer: () => Promise.resolve(), send: (r) => { l.sent.push(r); }, close: () => { l.shut = true; } }; },
+      offer: (screen, m) => { offers.push({ screen, id: m.id }); },
+      got: (screen, m) => { heard.push([screen, m]); },
+    }, on);
+    return { s, lines, offers, heard };
+  }
+
+  it('are offered to each, and take nothing but what a screen says', async () => {
+    const { s, lines, offers, heard } = set();
+    s.joined('tv', 0);
+    await settle();
+    expect(offers.map((o) => o.screen)).toEqual(['tv']);
+    expect(s.send('tv', { type: 'clock', s: 1, h: 2 }), 'not open yet').toBe(false);
+    lines[0]!.on.open();
+    vi.spyOn(performance, 'now').mockReturnValue(100);
+    for (const raw of ['nonsense', '{"type":"swing"}', '{"type":"got","s":5,"at":null,"late":100}']) lines[0]!.on.message(raw);
+    expect(heard).toEqual([['tv', { type: 'got', s: 5, at: null, late: 100 }]]);
+    expect(s.send('tv', { type: 'clock', s: 1, h: 2 })).toBe(true);
+    expect(lines[0]!.sent.at(-1)).toBe('{"type":"clock","s":1,"h":2}');
+    vi.spyOn(performance, 'now').mockReturnValue(1700);
+    expect(s.send('tv', { type: 'clock', s: 1, h: 2 }), 'silent for 1.6 s: it counts as gone, but is still tried').toBe(false);
+    expect(lines[0]!.sent).toHaveLength(2);
+    vi.restoreAllMocks();
+  });
+
+  it('are none when they are turned off, end when that happens, and come when they are turned on', async () => {
+    const { s, lines } = set(false);
+    s.joined('tv', 0);
+    await settle();
+    expect(lines).toHaveLength(0);
+    s.turn(true, 10);
+    await settle();
+    expect(lines).toHaveLength(1);
+    s.turn(false, 20);
+    expect(lines[0]!.shut).toBe(true);
+    s.left('tv');
+    s.turn(true, 30);
+    expect(lines).toHaveLength(1);
+  });
+
+  it('are offered anew when the screen asks, but not all the time', async () => {
+    const { s, lines } = set();
+    s.joined('tv', 0);
+    for (const t of [1000, 2000, 6000, 6100, 7000]) s.said('tv', { type: 'direct', id: 0, sdp: 'again' }, t);
+    await settle();
+    expect(lines).toHaveLength(2);
+  });
+});
+
+describe('the other end, at the friend\u2019s screen', () => {
+  function set(on = true) {
+    const ends: { offer: string; on: RtcEvents; sent: string[]; shut: boolean }[] = [];
+    const said: { id: number; sdp: string }[] = [];
+    const heard: unknown[] = [];
+    const f = new FriendLine({
+      answer: (offer, e) => { const l = { offer, on: e, sent: [] as string[], shut: false }; ends.push(l); return { answer: Promise.resolve(`to ${offer}`), send: (r) => { l.sent.push(r); }, close: () => { l.shut = true; } }; },
+      say: (m) => { said.push({ id: m.id, sdp: m.sdp }); },
+      heard: (m) => { heard.push(m); },
+    }, on);
+    return { f, ends, said, heard };
+  }
+
+  it('answers each offer, and a new one takes the place of the last', async () => {
+    const { f, ends, said } = set();
+    f.offered({ type: 'direct', id: 3, sdp: 'a' });
+    await settle();
+    f.offered({ type: 'direct', id: 4, sdp: 'b' });
+    await settle();
+    expect(said).toEqual([{ id: 3, sdp: 'to a' }, { id: 4, sdp: 'to b' }]);
+    expect(ends.map((e) => e.shut)).toEqual([true, false]);
+  });
+
+  it('hears moments, events and clocks there, and nothing else', () => {
+    const { f, ends, heard } = set();
+    f.offered({ type: 'direct', id: 3, sdp: 'a' });
+    const say = (m: object): void => ends[0]!.on.message(JSON.stringify(m));
+    say({ type: 'ended' });
+    say({ type: 'about', about: {} });
+    say({ type: 'moment', at: 1, view: { names: { $map: [[1, 2]] } } });
+    say({ type: 'clock', s: 1, h: 2 });
+    ends[0]!.on.message('nonsense');
+    expect(heard).toEqual([{ type: 'moment', at: 1, view: { names: new Map([[1, 2]]) } }, { type: 'clock', s: 1, h: 2 }]);
+  });
+
+  it('lives while something is heard, and speaks once it is open', () => {
+    const { f, ends } = set();
+    f.offered({ type: 'direct', id: 3, sdp: 'a' });
+    f.send({ type: 'got', s: 1, at: null, late: 100 });
+    expect(ends[0]!.sent).toHaveLength(0);
+    ends[0]!.on.open();
+    f.send({ type: 'got', s: 1, at: null, late: 100 });
+    expect(ends[0]!.sent).toHaveLength(1);
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    ends[0]!.on.message('{"type":"clock","s":1,"h":2}');
+    expect([f.alive(1000), f.alive(2500), f.alive(2501)]).toEqual([true, true, false]);
+    ends[0]!.on.closed();
+    expect(f.alive(1000)).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it('answers nothing while it is turned off, and asks for a line when it is turned on', async () => {
+    const { f, ends, said } = set(false);
+    f.offered({ type: 'direct', id: 3, sdp: 'a' });
+    await settle();
+    expect([ends.length, said.length]).toEqual([0, 0]);
+    f.turn(true);
+    expect(said).toEqual([{ id: 0, sdp: 'again' }]);
+    f.offered({ type: 'direct', id: 4, sdp: 'b' });
+    f.turn(false);
+    await settle();
+    expect(ends[0]!.shut).toBe(true);
+    expect(said, 'and what was being answered is not said any more').toHaveLength(1);
+  });
+});

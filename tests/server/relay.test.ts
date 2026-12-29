@@ -588,11 +588,13 @@ describe('other screens', () => {
     expect(tv.last()).toEqual({ type: 'moment', at: 5, view: { a: { $map: [[0, 1]] } } });
   });
 
-  it('may say what they have got, and nothing else', () => {
+  it('may say what they have got, answer the offer of a line, and nothing else', () => {
     const { host, says, screen } = room();
     const tv = screen('tv');
     says(tv, { type: 'got', s: 1, at: null, late: 120 });
     expect(host.last()).toEqual({ type: 'fromScreen', screen: 'tv', msg: { type: 'got', s: 1, at: null, late: 120 } });
+    says(tv, { type: 'direct', id: 2, sdp: 'v=0' });
+    expect(host.last()).toEqual({ type: 'fromScreen', screen: 'tv', msg: { type: 'direct', id: 2, sdp: 'v=0' } });
     const n = host.sent.length;
     for (const m of [
       { type: 'host' }, { type: 'toPhone', clientId: '*', msg: { type: 'ping', id: 1, h0: 1 } }, { type: 'loadAim', game: 'tennis', phoneId: 'c1' },

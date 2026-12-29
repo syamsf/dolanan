@@ -20,6 +20,8 @@ interface Moment { at: number; view: GameView; arrived: number }
 export class Playback {
   private moments: Moment[] = [];
   private queue: { at: number; events: readonly GameEvent[] }[] = [];
+  /** The times of the events that have come lately. */
+  private readonly had = new Set<number>();
   /** How old the newest moment had become each time another one came. */
   private ages: { at: number; age: number }[] = [];
   private shown = -Infinity;
@@ -39,6 +41,7 @@ export class Playback {
   clear(): void {
     this.moments = [];
     this.queue = [];
+    this.had.clear();
     this.ages = [];
     this.shown = -Infinity;
     this.last = null;
@@ -56,9 +59,19 @@ export class Playback {
     while (this.ages.length > 0 && now - this.ages[0]!.at >= ARRIVALS.ms) this.ages.shift();
   }
 
+  /** All events of one picture come together, so their time tells a copy that came by the other way. In any order: what was lost directly comes later by the server. */
   events(at: number, events: readonly GameEvent[]): void {
-    this.queue.push({ at, events });
-    while (this.queue[0]!.at < at - KEPT) this.queue.shift();
+    if (this.had.has(at)) return;
+    this.had.add(at);
+    let i = this.queue.length;
+    while (i > 0 && this.queue[i - 1]!.at > at) i--;
+    this.queue.splice(i, 0, { at, events });
+    const old = Math.max(at, this.newest ?? at) - KEPT;
+    while (this.queue.length > 0 && this.queue[0]!.at < old) this.queue.shift();
+    for (const t of this.had) {
+      if (t >= old) break; // about in their order
+      this.had.delete(t);
+    }
   }
 
   /** How far back it takes for all but a few moments to be there in time. */

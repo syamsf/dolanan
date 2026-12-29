@@ -90,6 +90,42 @@ describe('a match shown at another screen', () => {
   });
 });
 
+describe('a match that comes by two ways', () => {
+  it('shows each moment and each event once, whichever copy was first', () => {
+    const play = new Playback();
+    const heard: string[] = [];
+    let last = -1;
+    for (let t = 0; t <= 6000; t += 10) {
+      const at = t - (t % 30);
+      if (t % 30 === 0) {
+        if (t % 90 !== 0) play.moment(at, view(at), t); // one of three is lost on the direct line
+        if (t % 300 === 0 && t % 600 !== 0) play.events(at, [toast(t)]);
+      }
+      const old = at - 120; // by the server
+      if (t % 30 === 0 && old >= 0) { play.moment(old, view(old), t); if (old % 300 === 0) play.events(old, [toast(old)]); }
+      const f = play.frame(t);
+      const x = f.view?.ball?.x ?? -1;
+      expect(x).toBeGreaterThanOrEqual(last);
+      last = x;
+      for (const e of f.events) if (e.type === 'toast') heard.push(e.text);
+    }
+    expect(heard).toEqual(Array.from({ length: 20 }, (_, i) => String(i * 300)).slice(0, heard.length));
+    expect(heard.length).toBeGreaterThan(18);
+    expect(play.past, 'the server\u2019s late copies do not hold it back').toBe(100);
+  });
+
+  it('puts events in their order, and plays none that is long gone', () => {
+    const play = new Playback();
+    for (let t = 0; t <= 300; t += 30) play.moment(t, view(t), t);
+    play.events(200, [toast(2)]);
+    play.events(100, [toast(1)]);
+    play.events(200, [toast(2)]);
+    expect(play.frame(400).events).toEqual([toast(1), toast(2)]);
+    play.events(200, [toast(2)]);
+    expect(play.frame(410).events).toEqual([]);
+  });
+});
+
 describe('a screen behind another tab', () => {
   it('keeps only what it may still show', () => {
     const play = new Playback();
@@ -137,6 +173,13 @@ describe('sending to another screen', () => {
     expect(moments(out).at(-1)).toBe(3000);
   });
 
+  it('sends fewer moments when it is only the reserve', () => {
+    const { out, l } = link();
+    for (let t = 0; t < 3000; t += 1000 / 60) { l.frame(t, () => view(t), [], true); if (moments(out).length > 0) l.got({ type: 'got', s: 0, at: moments(out).at(-1)!, late: 100 }, t); }
+    expect(moments(out).length).toBeGreaterThan(25);
+    expect(moments(out).length).toBeLessThan(35);
+  });
+
   it('gets going again when what it sent was never confirmed', () => {
     const { out, l } = link();
     run(l, 0, 3000);
@@ -174,6 +217,5 @@ describe('sending to another screen', () => {
     expect(l.quiet(3001)).toBe(true);
     l.got({ type: 'got', s: 0, at: null, late: 120 }, 3001);
     expect(l.quiet(6001)).toBe(false);
-    expect(l.late).toBe(120);
   });
 });

@@ -197,6 +197,8 @@ export interface FriendModel {
   mode: Mode | null;
   screenDelay: number;
   showStats: boolean;
+  /** Whether it may have a direct line to the page of the match; null where there is none. */
+  direct: boolean | null;
   /** The line to the host is broken for now. */
   lost: boolean;
 }
@@ -236,7 +238,7 @@ function lobbyPanel<M extends { qr: string | null }>(t: Tongue, make: (k: Kept) 
 const NO_GUIDE: NonNullable<Sport['guide']> = [];
 
 /** The lobby at another screen: its own code to scan, and what is about to be played. The rest is up to the host. */
-export function friendView(onScreenDelay: (ms: number) => void, onShowStats: (on: boolean) => void, t: Tongue = tongue()): { root: HTMLElement; update(m: FriendModel): void } {
+export function friendView(onScreenDelay: (ms: number) => void, onShowStats: (on: boolean) => void, onDirect: (on: boolean) => void, t: Tongue = tongue()): { root: HTMLElement; update(m: FriendModel): void } {
   return lobbyPanel<FriendModel>(t, (kept) => {
     const code = el('div', 'room-code', '\u2026');
     const url = el('div', 'url');
@@ -244,11 +246,14 @@ export function friendView(onScreenDelay: (ms: number) => void, onShowStats: (on
     const line = el('div', 'line');
     const delay = delayField(t, onScreenDelay);
     const stats = segmented(t.say('statsShort'), [[false, t.say('turnedOff')], [true, t.say('turnedOn')]], onShowStats);
+    const near = segmented(t.say('friendDirectShort'), [[false, t.say('turnedOff')], [true, t.say('turnedOn')]], onDirect);
+    near.node.classList.add('direct-line');
+    const nearWhy = el('div', 'others direct-why', t.say('friendDirectHere'));
     const reason = el('div', 'reason');
     return {
       nodes: [
         el('div', 'join', '', [el('div', 'field-title', t.say('scanHere')), kept.qr, url, el('div', 'field-title', t.say('room')), code, kept.app.node, kept.other]),
-        el('div', 'setup', '', [line, players, delay.node, stats.node, reason]),
+        el('div', 'setup', '', [line, players, delay.node, stats.node, near.node, nearWhy, reason]),
       ],
       update(m) {
         code.textContent = m.room ?? '\u2026';
@@ -261,6 +266,8 @@ export function friendView(onScreenDelay: (ms: number) => void, onShowStats: (on
         }));
         delay.set(m.screenDelay);
         stats.set(m.showStats);
+        near.node.hidden = nearWhy.hidden = m.direct === null;
+        if (m.direct !== null) near.set(m.direct);
         reason.textContent = t.say(m.lost ? 'lost' : 'hostStarts');
       },
     };
@@ -520,15 +527,15 @@ export class Hud {
     if (this.rally.textContent !== text) this.rally.textContent = text;
   }
 
-  /** How many pictures a second there are, and with it everyone's ping: null for neither. */
-  setFps(fps: number | null | undefined): void {
+  /** How many pictures a second there are, and with it everyone's ping: null for neither. `direct`: what they show comes by a direct line. */
+  setFps(fps: number | null | undefined, direct = false): void {
     const on = fps != null;
     if (on !== this.stats) {
       this.stats = on;
       this.root.classList.toggle('stats', on);
       this.chipKey = '';
     }
-    const text = `${fps} fps`;
+    const text = `${fps} fps${direct ? ` ${tongue().say('direct')}` : ''}`;
     if (!on || this.fpsText.textContent === text) return;
     this.fpsText.textContent = text;
     this.fpsDot.className = `dot dot-${fpsColor(fps)}`;

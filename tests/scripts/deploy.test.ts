@@ -23,6 +23,8 @@ it('stops with a sentence for what it cannot do', () => {
 
 it('sends the site\u2019s settings, and no secret', () => {
   expect(siteEnv({ ...env, SITE_ROOMS: '50', SITE_PASS: 'mine', SITE_OPEN: 'yes', SITE_DB: 'x', PATH: '/bin', POSTGRES_PASSWORD: 'p' })).toBe('SITE_NAMES=play.example.com\nSITE_ROOMS=50\n');
+  expect(siteEnv({ ...env, SITE_STUN: '3478' })).toBe('SITE_NAMES=play.example.com\nSITE_STUN=3478\n');
+  for (const v of ['80', '70000', '3478/tcp', 'yes']) expect(() => siteEnv({ ...env, SITE_STUN: v }), v).toThrow(Stop);
   expect(siteEnv({ SITE_NAMES: 'a.example.com,  b.example.com' })).toBe('SITE_NAMES=a.example.com, b.example.com\n');
   for (const names of [undefined, '', 'https://a.example.com', 'a b', 'a.example.com { }', 'a.example.com\nX=1', 'localhost']) expect(() => siteEnv({ SITE_NAMES: names }), String(names)).toThrow(Stop);
   expect(() => siteEnv({ ...env, SITE_ROOMS: '5; x' })).toThrow('SITE_ROOMS');

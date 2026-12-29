@@ -17,6 +17,8 @@ export interface SiteSettings {
   matches: number;
   /** Once the database is this large no new match is taken: the disk is the whole server's. */
   dbMb: number;
+  /** The UDP port of the helper by which screens in two homes find each other (stun.ts); null for none. */
+  stun: number | null;
 }
 
 const USUAL = { SITE_ROOMS: 200, SITE_ROOMS_EACH: 5, SITE_CONNECTIONS: 2000, SITE_CONNECTIONS_EACH: 40, SITE_IDLE_MINUTES: 30, SITE_MATCHES: 50_000, SITE_DB_MB: 5000 } as const;
@@ -39,7 +41,10 @@ export function siteSettings(env: Record<string, string | undefined>, pass: stri
   if (open && !env.SITE_ADDRESS_HEADER) throw new Error('SITE_OPEN needs SITE_ADDRESS_HEADER: the header in which whoever stands in front of the site says where a visitor comes from (Cloudflare: cf-connecting-ip), or none');
   const header = (env.SITE_ADDRESS_HEADER || 'cf-connecting-ip').toLowerCase();
   if (!/^[a-z0-9-]+$/.test(header)) throw new Error('SITE_ADDRESS_HEADER has to be the name of a header, or none');
+  const stun = env.SITE_STUN || null;
+  if (stun !== null && !(/^[1-9]\d{3,4}$/.test(stun) && Number(stun) >= 1024 && Number(stun) <= 65_535)) throw new Error('SITE_STUN has to be a UDP port from 1024 to 65535, usually 3478');
   return {
+    stun: stun === null ? null : Number(stun),
     open, pass, db, header: header === 'none' ? null : header,
     rooms: count('SITE_ROOMS'), roomsEach: count('SITE_ROOMS_EACH'), connections: count('SITE_CONNECTIONS'), connectionsEach: count('SITE_CONNECTIONS_EACH'),
     idleMinutes: count('SITE_IDLE_MINUTES'), matches: count('SITE_MATCHES'), dbMb: count('SITE_DB_MB'),

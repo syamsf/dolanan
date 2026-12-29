@@ -12,13 +12,15 @@ import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
 import { say, type Word } from '../core/words.ts';
 import { GAME_NAMES, GAMES } from '../games/index.ts';
-import type { ServerToScreen } from '../shared/protocol.ts';
+import type { Direct, ServerToScreen } from '../shared/protocol.ts';
 import { attract, Display, show } from './display.ts';
 import { loadFont } from './font.ts';
 import { whenFresh } from './fresh.ts';
 import { FriendPause } from './friendPause.ts';
+import { FriendLine, type Near } from './friendLine.ts';
 import { JoinCode } from './joinCode.ts';
-import { onPhone, whereIs } from './where.ts';
+import { answerRtc } from './rtc.ts';
+import { helperUrl, onPhone, whereIs } from './where.ts';
 
 /** One more screen for a match that runs on another computer: it shows what it is sent, from its own people's side. */
 
@@ -50,6 +52,9 @@ let panel: 'title' | 'lobby' | 'results' | 'message' | null = 'title';
 let lost = false;
 let screenDelay = loadScreenDelay(() => localStorage);
 let showStats = loadSwitch(() => localStorage, 'showStats');
+let direct = loadSwitch(() => localStorage, 'friendDirect');
+/** The newest moment that came by each way: each is confirmed by itself. */
+let newest: Record<'server' | 'direct', number | null> = { server: null, direct: null };
 const key = params.get('key');
 const code = new JoinCode(lobby, key);
 
@@ -60,6 +65,11 @@ const lobbyUi = friendView((ms) => {
 }, (on) => {
   showStats = on;
   saveSwitch(() => localStorage, 'showStats', on);
+  lobby();
+}, (on) => {
+  direct = on;
+  saveSwitch(() => localStorage, 'friendDirect', on);
+  line.turn(on);
   lobby();
 });
 
@@ -76,6 +86,8 @@ const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('scree
 });
 
 const where = whereIs(document.documentElement.dataset);
+/** The direct line to the page of the match, which offers it. */
+const line = new FriendLine({ answer: (offer, on) => answerRtc(offer, on, helperUrl(where, location.hostname)), say: (m) => net.send(m), heard: (m) => near(m, performance.now(), 'direct') }, direct);
 const onlyTells = where.site && onPhone(navigator.userAgent); // opened on a phone, it only says where to play
 show(titleView(() => {
   display.sfx.unlock();
@@ -93,38 +105,47 @@ function message(what: Say): void {
 
 function lobby(): void {
   // The address with the key is too long to type: the picture is enough.
-  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], sport: GAMES.find((g) => g.id === about?.game) ?? null, mode: about?.mode ?? null, screenDelay, showStats, lost });
+  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], sport: GAMES.find((g) => g.id === about?.game) ?? null, mode: about?.mode ?? null, screenDelay, showStats, direct: where.site ? direct : null, lost });
 }
 
 function tell(): void {
-  net.send({ type: 'got', s: performance.now(), at: playback.newest, late: playback.past + screenDelay });
+  const got = { type: 'got', s: performance.now(), late: playback.past + screenDelay } as const;
+  net.send({ ...got, at: newest.server });
+  line.send({ ...got, at: newest.direct });
 }
 
-function onMessage(m: ServerToScreen | ToScreen): void {
-  const now = performance.now();
+/** What comes by both ways. */
+function near(m: Near, now: number, way: 'server' | 'direct'): void {
+  if (m.type === 'clock') return clock.addSample(m.s, m.h, now);
+  if (m.type === 'moment') newest[way] = Math.max(newest[way] ?? -Infinity, m.at);
   const at = hostNow(now);
+  if (at === null) return;
+  if (m.type === 'moment') playback.moment(m.at, m.view, at);
+  else playback.events(m.at, m.events);
+}
+
+function onMessage(m: ServerToScreen | ToScreen | Direct): void {
   switch (m.type) { // a `beat` ends in ScreenNet
     case 'screenJoined': // also after the laptop's page was reloaded: its clock begins anew
       lost = false;
       clock = new ClockSync();
       playback.clear();
+      line.close(); // of the page as it was before
+      newest = { server: null, direct: null };
       about = null;
       playing = null;
       code.set(m.room);
       tell();
       break;
-    case 'clock':
-      clock.addSample(m.s, m.h, now);
+    case 'clock': case 'moment': case 'events':
+      near(m, performance.now(), 'server');
+      break;
+    case 'direct':
+      line.offered(m);
       break;
     case 'about':
       about = m.about;
       void follow();
-      break;
-    case 'moment':
-      if (at !== null) playback.moment(m.at, m.view, at);
-      break;
-    case 'events':
-      if (at !== null) playback.events(m.at, m.events);
       break;
     case 'ended':
       stop('ended');
@@ -136,6 +157,7 @@ function onMessage(m: ServerToScreen | ToScreen): void {
 }
 
 function stop(why: Word): void {
+  line.close();
   about = null;
   playing = null;
   display.end();
@@ -237,7 +259,7 @@ function frame(t: number): void {
   display.draw(view, dt, a.stage === 'match' ? here : null);
   display.happened(events, view, a.solo);
   const waiting = lost ? say('lost') : a.waiting ?? (stalled && a.stage === 'match' ? say('hostWaits') : null);
-  display.around(view, { names: new Map(a.names), teams: a.teams, here, chips: a.chips, stats: showStats, waiting: waiting && words.say(waiting) });
+  display.around(view, { names: new Map(a.names), teams: a.teams, here, chips: a.chips, stats: showStats, direct: line.alive(t), waiting: waiting && words.say(waiting) });
   if (a.stage === 'results' && view.winner !== null) results(a);
 }
 

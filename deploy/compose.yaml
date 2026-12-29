@@ -38,6 +38,7 @@ services:
       SITE_IDLE_MINUTES: ${SITE_IDLE_MINUTES:-}
       SITE_MATCHES: ${SITE_MATCHES:-}
       SITE_DB_MB: ${SITE_DB_MB:-}
+      SITE_STUN: ${SITE_STUN:-}
 
   db:
     <<: *small

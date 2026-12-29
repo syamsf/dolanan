@@ -46,6 +46,10 @@ export function siteEnv(env: Env): string {
     if (!/^[1-9]\d{0,8}$/.test(said)) throw new Stop(`${line} has to be a whole number above 0`);
     lines.push(`${line}=${said}`);
   }
+  if (env.SITE_STUN) {
+    if (!/^[1-9]\d{3,4}$/.test(env.SITE_STUN) || Number(env.SITE_STUN) < 1024 || Number(env.SITE_STUN) > 65_535) throw new Stop('SITE_STUN has to be a UDP port from 1024 to 65535, usually 3478');
+    lines.push(`SITE_STUN=${env.SITE_STUN}`);
+  }
   if (env.BEHIND) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(env.BEHIND) || ['host', 'none', 'bridge'].includes(env.BEHIND)) throw new Stop('BEHIND has to be the Docker network of the web server that stands in front, such as nginx-proxy-manager_default');
     lines.push(`BEHIND=${env.BEHIND}`);

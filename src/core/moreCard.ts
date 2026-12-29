@@ -21,6 +21,8 @@ export function moreCard(t: Tongue, h: SelectorHandlers, also: { hold(): void; c
   const stand = row(t.say('stand'), el('div', 'more-text', t.say('standWhy')), standing.node);
   const counting = segmented(t.say('stats'), [[false, t.say('turnedOff')], [true, t.say('turnedOn')]], h.onShowStats);
   const stats = row(t.say('stats'), words(t.say('statsWhy')), counting.node);
+  const lines = segmented(t.say('friendDirect'), [[false, t.say('turnedOff')], [true, t.say('turnedOn')]], h.onFriendDirect);
+  const near = row(t.say('friendDirect'), words(t.say('friendDirectWhy')), lines.node);
   const hold = row(t.say('holdPhone'), holdText, button(t.say('showMe'), () => { close(); also.hold(); }));
   const keys = row(t.say('noPhone'), keysText);
   const copy = button(t.say('copy'), () => also.copy(copy));
@@ -28,7 +30,7 @@ export function moreCard(t: Tongue, h: SelectorHandlers, also: { hold(): void; c
   const line = onlineField(t, h.onOnline);
   const online = row(t.say('online'), line.node);
 
-  const card = overCard(t, t.say('more'), [calibrate, delay, stand, stats, hold, keys, screen, online, also.links], also.closed);
+  const card = overCard(t, t.say('more'), [calibrate, delay, stand, stats, hold, keys, screen, near, online, also.links], also.closed);
   const { root, open, close } = card;
 
   return {
@@ -45,6 +47,8 @@ export function moreCard(t: Tongue, h: SelectorHandlers, also: { hold(): void; c
       stand.hidden = m.untimed || (m.link === undefined && m.screens === 0); // at one screen at home nothing is waited for
       standing.set(m.standStill);
       counting.set(m.showStats);
+      near.hidden = m.link === undefined; // at home both are on one network, and nobody learns anything new
+      lines.set(m.friendDirect);
       holdText.textContent = heldIn(m.sport, t.lang).texts[0] ?? '';
       keysText.textContent = t.say({ key: 'keyboard', parts: { keys: sport.keys ?? t.say('swingKeys') } }) + (m.open ? ` ${t.say('keysSecret')}` : '');
       screenText.textContent = m.screens > 0 ? (m.screens === 1 ? t.say('screenOne') : t.say({ key: 'screenSome', parts: { n: m.screens } })) : m.link !== undefined ? t.say('farFriend') : m.screenUrl ? t.say({ key: 'screenOpen', parts: { url: m.screenUrl } }) : t.say('making');

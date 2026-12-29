@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, parseGot, parseHostMsg, parseJson, parsePhoneMsg, parseScreenJoin } from '../src/shared/protocol.ts';
+import { PROTOCOL_VERSION, parseHostMsg, parseJson, parsePhoneMsg, parseScreenJoin, parseScreenMsg } from '../src/shared/protocol.ts';
 import { recordNo, type SaveMatch } from '../src/shared/matchData.ts';
 import type { AimAngles, Device, HostToPhone, OnlineState, ScreenJoin, ServerToHost, ServerToPhone, ServerToScreen } from '../src/shared/protocol.ts';
 import type { SeenPhone, Store } from './db.ts';
@@ -282,7 +282,7 @@ export class Relay {
       return;
     }
     if (member?.role === 'screen') {
-      const m = parseGot(raw);
+      const m = parseScreenMsg(raw);
       if (!m) return this.bad(conn);
       return this.sendHost(member.room, { type: 'fromScreen', screen: member.id, msg: m });
     }

@@ -178,7 +178,7 @@ export const MAX_SCREEN_MSG = 64 * 1024;
  */
 export interface Got { type: 'got'; s: number; at: number | null; late: number }
 
-// another screen -> server; all it says after joining is `got`
+// another screen -> server; all it says after joining is `got`, and `direct` to answer the offer of a line, or, with id 0, to ask for one
 /** `id`: its own, so that it keeps its room code when it comes back. `slow`: pretend that it is far away, for a trial. */
 export interface ScreenJoin { type: 'screen'; v: number; room: string; id: string; slow?: true }
 
@@ -234,7 +234,7 @@ export type ServerToHost =
   /** Another screen is there, with this code for its phones; or not any more. */
   | { type: 'screenJoined'; screen: string; room: string }
   | { type: 'screenLeft'; screen: string }
-  | { type: 'fromScreen'; screen: string; msg: Got }
+  | { type: 'fromScreen'; screen: string; msg: Got | Direct }
   | ({ type: 'online' } & OnlineState)
   | { type: 'phoneLeft'; clientId: string }
   | { type: 'fromPhone'; clientId: string; msg: PhoneMsg & Numbered }
@@ -418,6 +418,12 @@ export function parseScreenJoin(raw: string): ScreenJoin | null {
   const room = m.room.trim().toUpperCase();
   if (!ROOM.test(room) || !CLIENT_ID.test(m.id)) return null;
   return { type: 'screen', v: m.v, room, id: m.id, ...(m.slow === true ? { slow: true } : {}) };
+}
+
+/** What another screen may say. */
+export function parseScreenMsg(raw: string): Got | Direct | null {
+  const m = parseObj(raw);
+  return m?.type === 'direct' ? direct(m) : parseGot(raw);
 }
 
 export function parseGot(raw: string): Got | null {

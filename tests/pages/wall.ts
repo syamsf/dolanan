@@ -23,7 +23,7 @@ const pretend = (i: number): Game => {
   return { ...GAMES[2]!, id: `pretend-${i}`, name, kind, line: 'A game that is not there.', indonesian: { name, line: 'Permainan yang tidak ada.' } };
 };
 const games = [...GAMES, ...Array.from({ length: Math.max(0, Number(q.get('games') ?? 6) - GAMES.length) }, (_, i) => pretend(i))];
-let [standStill, showStats] = [false, true];
+let [standStill, showStats, friendDirect] = [false, true, true];
 const slow: Slow | null = q.get('slow') === 'card' ? { why: 'card', ask: q.has('go') } : q.get('slow') === 'match' ? { why: 'match', fps: 14, ask: false } : null;
 let game = games.find((g) => g.id === q.get('game')) ?? games[0]!;
 const lobby = lobbyOf(...names.slice(0, Number(q.get('people') ?? 2) + (q.has('bench') ? 2 : 0)));
@@ -34,14 +34,14 @@ const qr = await QRCode.toDataURL('https://play.example.com/join?room=KTRN&key=a
 const url = 'http://192.168.100.122:5173/join?room=KTRN';
 const link = 'https://play.example.com/?room=KTRN&key=a-key-that-is-long-enough';
 const now = () => model(game, lobby, {
-  games, standStill, showStats, slow, room: 'KTRN', qr, url, lately: ['bowling', 'tennis', 'shell'], screenUrl: url.replace('/join', '/'), settingUp: q.has('setup'), untimed: game.each === true || game.sword === true,
+  games, standStill, showStats, friendDirect, slow, room: 'KTRN', qr, url, lately: ['bowling', 'tennis', 'shell'], screenUrl: url.replace('/join', '/'), settingUp: q.has('setup'), untimed: game.each === true || game.sword === true,
   ...(game.colors ? { colors: game.colors } : {}), ...(q.has('site') ? { url: link, link, kept: true } : {}), ...(game.table ? { open: true } : {}),
 });
 const change = (f: () => void) => (): void => { f(); ui.update(now()); };
 const none = (): void => {};
 const ui = selectorView({
   onGame: (id) => change(() => { game = games.find((g) => g.id === id)!; })(), onMode: (m) => change(() => lobby.setMode(m))(), onDifficulty: (d) => change(() => { lobby.difficulty = d; })(),
-  onLength: none, onSpecial: none, onScreenDelay: none, onStandStill: (on) => change(() => { standStill = on; })(), onShowStats: (on) => change(() => { showStats = on; })(), onSlowTold: none, onMeasure: none, onStart: none, onOnline: none, onCalibrate: none,
+  onLength: none, onSpecial: none, onScreenDelay: none, onStandStill: (on) => change(() => { standStill = on; })(), onShowStats: (on) => change(() => { showStats = on; })(), onFriendDirect: (on) => change(() => { friendDirect = on; })(), onSlowTold: none, onMeasure: none, onStart: none, onOnline: none, onCalibrate: none,
 }, pictureOf, tongue);
 const screen = document.getElementById('screen')!;
 if (q.has('ready')) {

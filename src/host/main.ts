@@ -48,9 +48,10 @@ import { heldIn, readyView, selectorView, type SelectorModel } from '../core/sel
 import { AimBox } from './aimBox.ts';
 import { pictureOf } from './pictures.ts';
 import { openRtc } from './rtc.ts';
+import { ScreenLines } from './screenLines.ts';
 import { attract, Display, show } from './display.ts';
 import { DirectLines } from './directLines.ts';
-import { onPhone, whereIs } from './where.ts';
+import { helperUrl, onPhone, whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
 import { Known } from './known.ts';
@@ -87,7 +88,7 @@ const clocks = new PhoneClocks();
 /** By phone: what came by both ways counts once. */
 const onces = new Map<string, Once>();
 /** To the phones that are on the same Wi-Fi as this page. */
-const directLines = new DirectLines({ open: openRtc, offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true) });
+const directLines = new DirectLines({ open: (on) => openRtc(on), offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true) });
 /** The messages to the phones that go both ways are counted, all together; from anywhere, as the phones still know the numbers of this page before it was reloaded. */
 let toldNo = Math.floor(Math.random() * 1e9);
 /** On the public site every phone comes over the internet. */
@@ -137,7 +138,11 @@ let online: OnlineState = { state: 'off' };
 /** How late this screen shows the picture, ms (kept in this browser). */
 let screenDelay = loadScreenDelay(() => localStorage);
 const isOn = (name: Switch): boolean => loadSwitch(() => localStorage, name);
-let [standStill, showStats] = [isOn('standStill'), isOn('showStats')];
+let [standStill, showStats, friendDirect] = [isOn('standStill'), isOn('showStats'), isOn('friendDirect')];
+/** To the other screens, wherever they are. */
+const screenLines = new ScreenLines({
+  open: (on) => openRtc(on, helperUrl(where, location.hostname)), offer: (id, m) => net.send({ type: 'toScreen', screen: id, msg: m }), got: (id, m) => screens.got(id, m, performance.now(), true),
+}, friendDirect);
 /** The help for a slow computer has opened by itself. */
 const slowTold = { card: isOn('slowCard'), match: isOn('slowMatch') };
 /** How many pictures a second there were in the last match, if they were too few. */
@@ -149,7 +154,7 @@ const sentState = new Map<string, string>(); // last state JSON sent to each pho
 let pingId = 0;
 /** Counts the matches, so that another screen knows one from the next. */
 let matchNo = 0;
-const screens = new Screens((screen, msg) => net.send({ type: 'toScreen', screen, msg }), screenDark);
+const screens = new Screens((screen, msg) => net.send({ type: 'toScreen', screen, msg }), screenDark, (screen, msg) => screenLines.send(screen, msg));
 /** The calibration on screen 'calibrate': its run, panel and save. */
 /** Each phone's learned aim per game: asked of the database (through the relay) when it joins, and set by calibration. */
 const aims = new AimCache();
@@ -245,6 +250,7 @@ function showLobby(): void {
     onScreenDelay: setScreenDelay,
     onStandStill: (on) => { standStill = on; turned('standStill', on); },
     onShowStats: (on) => { showStats = on; turned('showStats', on); },
+    onFriendDirect: (on) => { friendDirect = on; screenLines.turn(on, performance.now()); turned('friendDirect', on); },
     onSlowTold: () => {
       const why = slowNow()?.why;
       if (!why) return;
@@ -412,7 +418,7 @@ function lobbyModel(): SelectorModel {
     calibrate: !game.calibration ? null : calibrates.ok ? { ok: true, who: calibrates.who.name, keys: isKeyboard(calibrates.who.clientId) } : { ok: false, reason: calibrates.reason },
     settingUp: lobby.players().some((p) => p.connected && !p.ready && p.screen === undefined),
     pair: game.soloPair === true,
-    screenDelay, standStill, showStats, slow: slowNow(),
+    screenDelay, standStill, showStats, friendDirect, slow: slowNow(),
     screenUrl: code.url && screenUrl(code.url), screens: screens.count,
     online,
     ...(site ? { kept: true } : {}),
@@ -683,14 +689,17 @@ function onServer(m: ServerToHost): void {
       break;
     case 'screenJoined':
       screens.joined(m.screen, performance.now());
+      if (site) screenLines.joined(m.screen, performance.now());
       changed();
       break;
     case 'screenLeft':
       screens.left(m.screen);
+      screenLines.left(m.screen);
       changed();
       break;
     case 'fromScreen':
-      screens.got(m.screen, m.msg, performance.now());
+      if (m.msg.type === 'direct') screenLines.said(m.screen, m.msg, performance.now());
+      else screens.got(m.screen, m.msg, performance.now());
       break;
     case 'calibrationSaved':
     case 'calibrationError':
@@ -1194,6 +1203,7 @@ function frame(t: number): void {
   if (!lost && comeBack.left(t) === 0) session.hold(false, 'line');
   if (!deaf(t)) screens.tick(t);
   directLines.tick(t);
+  screenLines.tick(t);
   if (live) { // also with nobody elsewhere: someone may have just come over to this screen
     const note = screen === 'match' && t - notedAt >= NOTE_MS;
     if (note) notedAt = t;

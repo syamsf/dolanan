@@ -255,6 +255,16 @@ describe('More', () => {
       expect(pressed()).toEqual(['Off']);
     }
   });
+  it('has the direct line to friends only where they may be elsewhere, and says what it tells them', () => {
+    const title = 'Direct line to friends';
+    expect(about(opened(model(tennis, lobbyOf('Ann'), { screens: 1 })).root)).not.toContain(title);
+    const s = opened(model(tennis, lobbyOf('Ann'), { link: 'https://a.example/?room=ABCD&key=K' }));
+    const row = s.root.all('more-row').find((r) => r.all('more-title')[0]!.textContent === title)!;
+    expect([row.hidden, row.button('On').attributes['aria-pressed']]).toEqual([false, 'true']);
+    expect(row.texts().join(' ')).toContain('internet address');
+    row.button('Off').click();
+    expect(s.h.onFriendDirect).toHaveBeenLastCalledWith(false);
+  });
   it('closes by its button, by Esc and by a click beside it', () => {
     const s = open(model(tennis, lobbyOf('Ann')));
     expect(s.one('more-over').hidden).toBe(true);
