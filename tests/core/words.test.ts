@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Game } from '../../src/core/game.ts';
-import { mayStart, modeForGame, slotCards, specialNow } from '../../src/core/helpers.ts';
+import { modeForGame } from '../../src/core/helpers.ts';
 import { Tongue, type Say, type Words } from '../../src/core/lang.ts';
-import { Lobby, type Mode } from '../../src/core/lobby.ts';
-import { friendView, lobbyView, messageView, resultsView, warningView, type FriendModel, type LobbyModel } from '../../src/core/ui.ts';
+import type { Lobby, Mode } from '../../src/core/lobby.ts';
+import { readyView, selectorView, type SelectorModel } from '../../src/core/selector.ts';
+import { friendView, messageView, resultsView, warningView, type FriendModel } from '../../src/core/ui.ts';
 import { titleView } from '../../src/core/title.ts';
 import { WORDS } from '../../src/core/words.ts';
 import { GAME_NAMES, GAMES, shell, tennis } from '../../src/games/index.ts';
 import type { OnlineState } from '../../src/shared/protocol.ts';
 import { Box, page } from '../games/shell/page.ts';
+import { handlers } from './selectorHandlers.ts';
+import { lobbyOf, model } from './selectorModel.ts';
 
 const fetched = vi.fn(() => Promise.resolve({ ok: true }));
 beforeEach(() => {
@@ -34,7 +37,7 @@ it('every sentence is there twice, with the same parts', () => {
 function own(g: Game): string[] {
   const { indonesian: i } = g;
   const special = i.special ?? g.special;
-  return [i.name, g.lengthTitle ?? '', ...g.lengths.map((l) => l.label), ...(special ? [special.title, special.off, special.on, ...(special.more ? [special.more] : []), ...(special.friends ? [special.friends] : [])] : []), ...(i.guide ?? g.guide?.map((s) => s.text) ?? [])];
+  return [i.name, i.line, g.lengthTitle ?? '', ...g.lengths.map((l) => l.label), ...(special ? [special.title, special.off, special.on, ...(special.more ? [special.more] : []), ...(special.friends ? [special.friends] : [])] : []), ...(i.guide ?? g.guide?.map((s) => s.text) ?? [])];
 }
 const names = GAMES.map((g) => g.name);
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -44,29 +47,17 @@ const NO_WORDS = new Set(['Ann', 'Ben', 'Cy', 'ABCD', 'http://10.0.0.2/join?room
 
 /** The texts of `root` that are not in Indonesian. An English name of a sport in the middle of a sentence is one too. */
 function foreign(root: Box, sports: readonly Game[]): string[] {
-  const said = new Set([...NO_WORDS, ...GAMES.map((g) => g.indonesian.name), ...sports.flatMap(own)]);
-  return root.texts().filter((t) => !said.has(t) && (!INDONESIAN.some((r) => r.test(t)) || names.some((n) => t.includes(n))));
+  const said = new Set([...NO_WORDS, 'Dolanan', ...GAMES.map((g) => g.indonesian.name), ...sports.flatMap(own)]);
+  return root.texts().filter((t) => !said.has(t) && !/^\d+$/.test(t) && (!INDONESIAN.some((r) => r.test(t)) || names.some((n) => t.includes(n))));
 }
 
-const handlers = () => ({ onMode: vi.fn(), onDifficulty: vi.fn(), onGame: vi.fn(), onLength: vi.fn(), onSpecial: vi.fn(), onScreenDelay: vi.fn(), onMeasure: vi.fn(), onStart: vi.fn(), onOnline: vi.fn() });
-
-function lobbyOf(...people: string[]): Lobby {
-  const l = new Lobby();
-  for (const n of people) { l.join(n, n, '1.11'); l.setReady(n, true); }
-  return l;
-}
-
-function model(game: Game, lobby: Lobby, more: Partial<LobbyModel> = {}): LobbyModel {
-  lobby.setGame(game.id, game.defaultLength);
-  lobby.setMode(modeForGame(lobby.mode, game.soloPair === true, game.each === true, game.two === true));
-  return {
-    room: 'ABCD', url: 'http://10.0.0.2/join?room=ABCD', qr: 'data:', mode: lobby.mode, difficulty: lobby.difficulty,
-    games: GAMES, gameId: game.id, sport: game, lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
-    ...(game.special && specialNow(lobby, game.special).offered ? { special: { chosen: lobby.special } } : {}),
-    slots: slotCards(lobby, () => 20), bench: lobby.bench().map((p) => p.name), canStart: mayStart(lobby, game, null),
-    calibrate: game.calibration !== undefined, pair: game.soloPair === true, each: game.each === true, two: game.two === true,
-    untimed: false, note: null, screenDelay: 40, screenUrl: 'http://10.0.0.2/?room=ABCD', screens: 0, online: { state: 'off' }, ...more,
-  };
+const picture = (id: string): string => `/${id}.jpg`;
+/** All of it, with More open. */
+function shownIn(lang: 'en' | 'id', m: SelectorModel, h = handlers()): { root: Box; update(m: SelectorModel): void } {
+  const ui = selectorView(h, picture, new Tongue(lang));
+  ui.update(m);
+  box(ui.root).all('more-btn')[0]!.click();
+  return { root: box(ui.root), update: ui.update };
 }
 
 const MODES: Mode[] = ['solo', 'solo2', 'versus', 'doubles', 'friends'];
@@ -76,11 +67,7 @@ const ONLINE: OnlineState[] = [
 ];
 
 describe('the lobby in Indonesian', () => {
-  const shown = (m: LobbyModel): Box => {
-    const ui = lobbyView(handlers(), new Tongue('id'));
-    ui.update(m);
-    return box(ui.root);
-  };
+  const shown = (m: SelectorModel): Box => shownIn('id', m).root;
   it('has no English in it but the sports\u2019 own words, whichever is chosen, however it is played', () => {
     for (const g of GAMES) {
       for (const mode of MODES) {
@@ -106,8 +93,8 @@ describe('the lobby in Indonesian', () => {
   });
   it('nor while a sport loads or cannot be loaded, without a room, with other screens, or for a link', () => {
     const say = (key: string): Say => ({ key, parts: { game: 'Bowling' } });
-    const more: Partial<LobbyModel>[] = [
-      ...['getting', 'notLoaded', 'retrying'].map((k) => ({ note: say(k) })), { room: null, url: null, qr: null, screenUrl: null }, { screens: 1 }, { screens: 2 }, ...ONLINE.map((online) => ({ online })),
+    const more: Partial<SelectorModel>[] = [
+      ...['getting', 'retrying'].map((k) => ({ note: say(k) })), { room: null, url: null, qr: null, screenUrl: null }, { screens: 1 }, { screens: 2 }, ...ONLINE.map((online) => ({ online })),
     ];
     for (const m of more) expect(foreign(shown(model(tennis, lobbyOf('Ann'), m)), [tennis]), JSON.stringify(m)).toEqual([]);
   });
@@ -116,19 +103,26 @@ describe('the lobby in Indonesian', () => {
     for (const screens of [0, 1]) {
       const root = shown(model(tennis, lobbyOf('Ann'), { url, link, screenUrl: link, screens }));
       expect(foreign(root, [tennis])).toEqual([]);
-      expect(root.texts()).toContain(WORDS.farFriend[1]);
+      expect(root.texts()).toContain(WORDS.copyFriends[1]);
+      if (screens === 0) expect(root.texts()).toContain(WORDS.farFriend[1]);
       expect(root.texts().filter((t) => t.includes('a.example'))).toEqual([]);
-      expect(root.all('link')[0]!.value).toBe(link);
-      expect([root.button(WORDS.online[1]).hidden, root.button(WORDS.stop[1]).hidden, root.button(WORDS.copy[1]).hidden]).toEqual([true, true, false]);
+      expect(root.all('bar-link')[0]!.value).toBe(link);
     }
-    expect(shown(model(tennis, lobbyOf('Ann'), { url, link, kept: true })).texts()).toContain(WORDS.whatKept[1]);
-    expect(shown(model(tennis, lobbyOf('Ann'))).texts(), 'at home there is no such page').not.toContain(WORDS.whatKept[1]);
+    expect(shown(model(tennis, lobbyOf('Ann'), { url, link, kept: true })).all('kept')[0]!.hidden).toBe(false);
+    expect(shown(model(tennis, lobbyOf('Ann'))).all('kept')[0]!.hidden, 'at home there is no such page').toBe(true);
     expect(shown(model(tennis, lobbyOf('Ann'), { url, link, qr: null })).texts(), 'without a picture the address is all there is').toContain(url);
   });
+  it('nor while a game is made ready', () => {
+    for (const g of GAMES) for (const guide of [true, false]) {
+      const ui = readyView({ game: g, picture: picture(g.id), guide, onGo: () => {}, onBack: () => {} }, new Tongue('id'));
+      for (const key of ['getting', 'retrying']) {
+        ui.note({ key, parts: { game: g.name } });
+        expect(foreign(box(ui.root), [g]), g.id).toEqual([]);
+      }
+    }
+  });
   it('would find some', () => {
-    const ui = lobbyView(handlers(), new Tongue('en'));
-    ui.update(model(shell, lobbyOf('Ann')));
-    expect(foreign(box(ui.root), [shell])).toEqual(expect.arrayContaining(['Scan to join', 'Start match', 'Last Shell', 'Play', 'Three rounds']));
+    expect(foreign(shownIn('en', model(shell, lobbyOf('Ann'))).root, [shell])).toEqual(expect.arrayContaining(['Scan with your phone', 'Start match', 'Last Shell', 'Play', 'Three rounds', 'Show me']));
   });
 });
 
@@ -213,12 +207,9 @@ describe('the lobby at another screen', () => {
 
 describe('the ways to play', () => {
   const ways = (g: Game, lang: 'en' | 'id'): string[] => {
-    const ui = lobbyView(handlers(), new Tongue(lang));
-    ui.update(model(g, lobbyOf('Ann')));
+    const { root } = shownIn(lang, model(g, lobbyOf('Ann')));
     const s = lang === 'id' ? g.indonesian.special ?? g.special! : g.special!;
-    const all = box(ui.root).texts();
-    const from = all.indexOf(s.title) + 1;
-    return all.slice(from, from + 4).filter((t) => [s.off, s.on, s.more, s.friends].includes(t));
+    return root.all('rows')[0]!.children.at(-1)!.texts().filter((t) => [s.off, s.on, s.more, s.friends].includes(t));
   };
   it('are three for Last Shell and two for the others, in both languages', () => {
     expect(ways(shell, 'en')).toEqual(['Three rounds', 'Last round only', 'Challenge']);
@@ -230,8 +221,7 @@ describe('the ways to play', () => {
     l.setMode('friends');
     for (const [lang, texts] of [['en', ['Three rounds', 'With the stall']], ['id', ['Tiga babak', 'Dengan warung']]] as const) {
       const h = handlers();
-      const ui = lobbyView(h, new Tongue(lang));
-      ui.update(model(shell, lobbyOf('Ann')));
+      const ui = shownIn(lang, model(shell, lobbyOf('Ann')), h);
       ui.update(model(shell, l)); // the choice changes with the number of players
       const all = box(ui.root).texts();
       for (const t of texts) expect(all).toContain(t);
@@ -242,28 +232,22 @@ describe('the ways to play', () => {
   });
   it('the third one tells that it was picked', () => {
     const h = handlers();
-    const ui = lobbyView(h, new Tongue('en'));
-    ui.update(model(shell, lobbyOf('Ann')));
+    const ui = shownIn('en', model(shell, lobbyOf('Ann')), h);
     box(ui.root).button('Challenge').click();
     expect(h.onSpecial.mock.calls).toEqual([['more']]);
   });
 });
 
 describe('the button for the other language', () => {
-  const pressed = (root: Box): string[] => root.all('on').filter((b) => b.tag === 'button').map((b) => b.textContent);
+  const pressed = (root: Box): string[] => [...root.all('tile'), ...root.all('choice-btn')].filter((b) => b.attributes['aria-pressed'] === 'true').map((b) => b.textContent);
   it('changes every word at once, keeps all that was chosen, and does nothing else', () => {
-    const t = new Tongue('en');
     const h = handlers();
     const l = lobbyOf('Ann');
     l.difficulty = 'hard';
-    const ui = lobbyView(h, t);
-    const m = { ...model(shell, l), special: { chosen: true }, difficulty: 'hard' as const, screens: 1, online: { state: 'starting' } as const, note: { key: 'getting', parts: { game: 'Bowling' } } };
-    ui.update(m);
-    const root = box(ui.root);
+    const { root } = shownIn('en', { ...model(shell, l), special: { chosen: true }, difficulty: 'hard' as const, screens: 1, online: { state: 'starting' } as const, note: { key: 'getting', parts: { game: 'Bowling' } } }, h);
     expect(pressed(root)).toEqual(['Last Shell', 'Solo', 'Hard', 'Last round only']);
     fetched.mockClear();
     root.all('lang')[0]!.click();
-    expect(t.lang).toBe('id');
     expect(pressed(root)).toEqual(['Peluru Terakhir', 'Solo', 'Sulit', 'Babak terakhir saja']);
     expect(foreign(root, [shell])).toEqual([]);
     expect(root.read('reason')).toBe('Menyiapkan Boling\u2026');
@@ -274,11 +258,10 @@ describe('the button for the other language', () => {
   });
   it('leaves buttons that work', () => {
     const h = handlers();
-    const ui = lobbyView(h, new Tongue('en'));
-    ui.update(model(tennis, lobbyOf('Ann')));
-    box(ui.root).all('lang')[0]!.click();
-    box(ui.root).button('Bulu tangkis').click();
-    box(ui.root).button('Mulai main').click();
+    const { root } = shownIn('en', model(tennis, lobbyOf('Ann')), h);
+    root.all('lang')[0]!.click();
+    root.button('Bulu tangkis').click();
+    root.button('Mulai main').click();
     expect([h.onGame.mock.calls, h.onStart.mock.calls.length]).toEqual([[['badminton']], 1]);
   });
   it('is on the title as well', () => {
@@ -292,12 +275,8 @@ describe('the button for the other language', () => {
   });
 });
 
-it('Last Shell is for one, or for up to four against each other, and says what a keyboard gives away', () => {
-  const ui = lobbyView(handlers(), new Tongue('en'));
-  const text = (m: LobbyModel): string => { ui.update(m); return JSON.stringify(box(ui.root).all('hint').map((h) => h.textContent)); };
+it('Last Shell is for one, or for up to four against each other', () => {
   expect(modeForGame('versus', false, shell.each === true, shell.two === true)).toBe('friends');
-  expect(text(model(shell, lobbyOf('Ann')))).not.toContain('for all to see');
-  expect(text(model(shell, lobbyOf('Ann', 'Ben'), { open: true }))).toContain('what you look at is on the screen for all to see');
 });
 
 it('the names of the sports are known where a sentence has one in it', () => {

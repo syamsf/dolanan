@@ -11,6 +11,7 @@ import { teamPoints } from './scoring.ts';
 import { OFF_BALANCE, SMASH_POWER } from './pressure.ts';
 import { MOVE, SERVE_RUN } from './players.ts';
 import { AIM, HIT, SERVE, SERVE_TIERS, SPEED_CAP, type Quality, type Timing } from './shot.ts';
+import { WORDS } from '../../core/words.ts';
 
 /** A rally shot leaving the racket at least this fast is hard, m/s: about 2% of the AI’s on Normal, 14% on Hard, and a third or more of a human's full-power swings. */
 export const HARD_HIT = 30;
@@ -125,7 +126,7 @@ export const tennisRules: GameRules = {
   serve: 'toss',
   soloPair: true,
   guide: [
-    { clip: 'still', text: 'To set up: top edge up, its screen to this screen, its camera to you. Keep still until it buzzes, then do what it says.' },
+    { clip: 'still', text: WORDS.setUp[0] },
     { clip: 'grip', text: 'The bottom end is the handle. The top edge, by the camera, is the racket\u2019s head.' },
     { clip: 'sides', text: 'A racket has two sides: the screen or the back may face the ball.' },
     { clip: 'forehand', text: 'Swing as the ball reaches you. The side that hits it faces where it will go.' },

@@ -9,7 +9,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
@@ -40,8 +40,10 @@ import { StrikeRecorder } from '../core/strikeRecorder.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
-import { calibrationView, endingView, lobbyView, messageView, resultsView, screenDelayView, warningView, type Chip, type LobbyModel } from '../core/ui.ts';
+import { calibrationView, endingView, messageView, resultsView, screenDelayView, warningView, type Chip } from '../core/ui.ts';
+import { selectorView, type SelectorModel } from '../core/selector.ts';
 import { AimBox } from './aimBox.ts';
+import { pictureOf } from './pictures.ts';
 import { attract, Display, show } from './display.ts';
 import { onPhone, whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
@@ -125,7 +127,7 @@ let online: OnlineState = { state: 'off' };
 let screenDelay = loadScreenDelay(() => localStorage);
 /** The measurement on screen 'measure'. */
 let measuring: { test: ScreenDelayTest; ui: ReturnType<typeof screenDelayView>; over: boolean } | null = null;
-let lobbyUi: ReturnType<typeof lobbyView> | null = null;
+let lobbyUi: ReturnType<typeof selectorView> | null = null;
 const sentState = new Map<string, string>(); // last state JSON sent to each phone
 let pingId = 0;
 /** Counts the matches, so that another screen knows one from the next. */
@@ -211,7 +213,7 @@ function showLobby(): void {
   live = false;
   play(attract(game));
   display.end();
-  lobbyUi = lobbyView({
+  lobbyUi ??= selectorView({
     onMode: (m) => { lobby.setMode(m); changed(); },
     onDifficulty: (d) => { lobby.difficulty = d; changed(); },
     onGame: pickGame,
@@ -221,9 +223,11 @@ function showLobby(): void {
     onMeasure: startMeasuring,
     onStart: startMatch,
     onOnline: (on) => net.send({ type: 'online', on }),
-  });
+    onCalibrate: startCalibration,
+  }, pictureOf);
   show(lobbyUi.root);
   changed();
+  lobbyUi.shown();
 }
 
 function setScreenDelay(ms: number): void {
@@ -314,13 +318,14 @@ function loadAims(): void {
 /** When the picture is seen, and how late a swing comes, does not matter for how it is played, or the sport sees to that itself. */
 const untimed = (): boolean => game.each === true || game.sword === true || game.table !== undefined;
 
-function lobbyModel(): LobbyModel {
+function lobbyModel(): SelectorModel {
   const way = specialNow(lobby, game.special);
+  const calibrates = mayCalibrate(lobby);
   const slots = slotCards(lobby, (id) => (isKeyboard(id) ? null : clocks.rtt(id)));
   return {
     room: code.room, url: code.url, qr: code.qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
-    games: GAMES, gameId: (picker.loading ?? game).id, sport: game,
+    games: GAMES, sport: game, lately: lately.ids,
     lengths: way.on && game.special?.length !== undefined ? [] : game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && way.offered ? { special: { chosen: way.chosen } } : {}),
     bench: lobby.bench().map((p) => p.name),
@@ -331,7 +336,8 @@ function lobbyModel(): LobbyModel {
     ...(game.table && lobby.mode === 'friends' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
     note: lost ? say('lost') : updating ? say('updating') : picker.note ?? (open ? null : openNote),
-    calibrate: game.calibration !== undefined,
+    calibrate: !game.calibration ? null : calibrates.ok ? { ok: true, who: calibrates.who.name } : { ok: false, reason: calibrates.reason },
+    settingUp: lobby.players().some((p) => p.connected && !p.ready && p.screen === undefined),
     pair: game.soloPair === true,
     screenDelay,
     screenUrl: code.url && screenUrl(code.url), screens: screens.count,

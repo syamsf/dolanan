@@ -9,6 +9,7 @@
     "build:site": "node scripts/build-site.mjs",
     "deploy": "node --experimental-transform-types --no-warnings scripts/deploy.ts",
     "site:check": "node --experimental-transform-types --no-warnings scripts/site-check.ts",
+    "wall:check": "node --experimental-transform-types --no-warnings scripts/wall-check.ts",
     "pictures": "node --experimental-transform-types --no-warnings scripts/pictures.ts",
     "practice": "node --experimental-transform-types --no-warnings scripts/practice.ts",
     "dev": "vite",

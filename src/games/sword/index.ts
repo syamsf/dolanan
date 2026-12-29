@@ -19,7 +19,7 @@ export const swordRules: GameRules = {
   indonesian: { name: 'Duel pedang', line: 'Satu lawan satu, di panggung di atas air.' },
   lengths: [{ value: 2, label: 'First to 2' }, { value: 3, label: 'First to 3' }],
   defaultLength: 2,
-  lengthTitle: 'Rounds',
+  lengthTitle: 'First to',
   special: { title: 'Play', off: 'One duel', on: 'Challenge', solo: true, length: RIVALS.length },
   serve: 'swing',
   sword: true,

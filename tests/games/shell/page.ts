@@ -31,8 +31,24 @@ export class Box {
   getContext(): null { return null; }
   blur(): void { this.blurred++; }
   focused = 0;
-  focus(): void { this.focused++; }
-  click(): void { for (const f of this.heard.click ?? []) f({ preventDefault: () => {} }); }
+  focus(): void { this.focused++; Box.active = this; }
+  static active: Box | null = null;
+  scrolled = 0;
+  scrollIntoView(): void { this.scrolled++; }
+  scrollTop = 0;
+  disabled = false;
+  type = '';
+  src = '';
+  readOnly = false;
+  inert = false;
+  select(): void {}
+  /** What is heard here is heard by none of the others, unless the test says so. */
+  fire(name: string, e: object = {}): { prevented: boolean; stopped: boolean } {
+    const did = { prevented: false, stopped: false };
+    for (const f of this.heard[name] ?? []) f({ target: this, preventDefault: () => { did.prevented = true; }, stopPropagation: () => { did.stopped = true; }, ...e });
+    return did;
+  }
+  click(): void { if (!this.disabled) for (const f of this.heard.click ?? []) f({ target: this, preventDefault: () => {} }); }
 
   all(cls: string): Box[] { return [...(this.classList.contains(cls) ? [this] : []), ...this.children.flatMap((c) => c.all(cls))]; }
   /** Every text in it, also what is hidden or only read aloud. */

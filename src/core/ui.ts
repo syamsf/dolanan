@@ -114,77 +114,30 @@ export function warningView({ game, onGo, onBack }: { game: Sport & Pick<Game, '
 
 // ---- lobby ------------------------------------------------------------------
 
-const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
-const MODES: readonly Mode[] = ['solo', 'solo2', 'versus', 'doubles', 'friends'];
-
-/** What the lobby shows. In no language yet: what is to be read in it comes as sentences, or in both. */
-export interface LobbyModel {
-  room: string | null;
-  url: string | null;
-  qr: string | null;
-  mode: Mode;
-  difficulty: Difficulty;
-  games: readonly Sport[];
-  /** The one that was picked. */
-  gameId: string;
-  /** The one that is there: another until the picked one has loaded. The rest is about it. */
-  sport: Sport;
-  lengths: { value: number; label: string }[];
-  lengthTitle?: string;
-  length: number;
-  /** Whether the sport's other way to play it is chosen, or its third one, if there is one now. */
-  special?: { chosen: Special };
-  slots: SlotCard[];
-  bench: string[];
-  canStart: { ok: boolean; reason?: Say };
-  /** The selected game has calibration, so the mode picker offers Calibrate. */
-  calibrate: boolean;
-  /** ... and this one Solo 2v2. */
-  pair: boolean;
-  /** Everyone plays for themselves: no teams. */
-  each: boolean;
-  /** One against one only. */
-  two: boolean;
-  /** Somebody without a phone will have their secrets on the screen. */
-  open?: true;
-  /** When the picture is seen does not matter for how it is played. */
-  untimed: boolean;
-  /** Each player's colour, by slot, where they do not have their team's. */
-  colors?: readonly string[];
-  /** About the sport just picked: it is loading, or could not be. */
-  note: Say | null;
-  /** The screen delay setting, ms. */
-  screenDelay: number;
-  /** What to open for another screen, and how many there are. */
-  screenUrl: string | null;
-  screens: number;
-  /** Whether friends elsewhere can join, and how. */
-  online: OnlineState;
-  /** On the public site, where everyone comes over the internet: the link for a friend elsewhere. */
-  link?: string;
-  /** ... which has a page about what it keeps. */
-  kept?: boolean;
-}
-
-export interface LobbyHandlers {
-  onMode(m: Mode): void;
-  onDifficulty(d: Difficulty): void;
-  onGame(id: string): void;
-  onLength(n: number): void;
-  onSpecial(on: Special): void;
-  onScreenDelay(ms: number): void;
-  onMeasure(): void;
-  onStart(): void;
-  onOnline(on: boolean): void;
-}
-
 /** Why friends elsewhere cannot join, when they could or should. */
 const OFFLINE = {
   missing: 'off_missing', failed: 'off_failed', slow: 'off_slow', address: 'off_address', ended: 'off_ended', elsewhere: 'off_elsewhere', dev: 'off_dev',
 } as const satisfies Record<NonNullable<Extract<OnlineState, { state: 'off' }>['why']>, Word>;
 
-/** A way in for friends elsewhere: a button, and then the link to send them. `ready`: it is there without any button. */
-function onlineField(t: Tongue, onOnline: (on: boolean) => void): { node: HTMLElement; set(s: OnlineState, ready?: string): void } {
+/** Copies what stands in `link`, which is to be on the page and seen. The clipboard is for safe addresses only, such as localhost; the older way works on the others. */
+export async function copied(link: HTMLInputElement): Promise<boolean> {
+  try {
+    if (navigator.clipboard) return await navigator.clipboard.writeText(link.value).then(() => true);
+    link.select();
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  }
+}
+/** Something else on a button for a moment. */
+export function thanks(b: HTMLButtonElement, text: string): void {
+  const was = b.textContent;
+  b.textContent = text;
+  setTimeout(() => { if (b.textContent === text) b.textContent = was; }, 1500);
+}
+
+/** A way in for friends elsewhere at home: a button, and then the link to send them. */
+export function onlineField(t: Tongue, onOnline: (on: boolean) => void): { node: HTMLElement; set(s: OnlineState): void } {
   const go = button(t.say('online'), () => onOnline(true));
   const say = el('div', 'others');
   const link = el('input', 'link');
@@ -193,29 +146,26 @@ function onlineField(t: Tongue, onOnline: (on: boolean) => void): { node: HTMLEl
   link.addEventListener('focus', () => link.select());
   const copy = button(t.say('copy'), () => {
     link.select();
-    const done = (): void => { copy.textContent = t.say('copied'); setTimeout(() => { copy.textContent = t.say('copy'); }, 1500); };
-    // The clipboard is for safe addresses only, such as localhost; the older way works on the others.
-    if (navigator.clipboard) void navigator.clipboard.writeText(link.value).then(done, () => {});
-    else if (document.execCommand('copy')) done();
+    void copied(link).then((ok) => { if (ok) thanks(copy, t.say('copied')); });
   });
   const stop = button(t.say('stop'), () => onOnline(false));
   const node = el('div', 'online', '', [go, say, link, el('div', 'seg', '', [copy, stop])]);
   return {
     node,
-    set(s, ready) {
-      go.hidden = ready !== undefined || s.state !== 'off';
-      stop.hidden = ready !== undefined || s.state === 'off';
-      const url = ready ?? (s.state === 'on' ? s.url : '');
+    set(s) {
+      go.hidden = s.state !== 'off';
+      stop.hidden = s.state === 'off';
+      const url = s.state === 'on' ? s.url : '';
       copy.hidden = link.hidden = url === '';
       if (link.value !== url) link.value = url;
-      say.textContent = ready !== undefined ? t.say('farFriend') : s.state === 'on' ? t.say('sendLink') : s.state === 'starting' ? t.say('linkMaking') : s.why ? t.say(OFFLINE[s.why]) : '';
+      say.textContent = s.state === 'on' ? t.say('sendLink') : s.state === 'starting' ? t.say('linkMaking') : s.why ? t.say(OFFLINE[s.why]) : '';
       say.hidden = say.textContent === '';
     },
   };
 }
 
 /** How late the screen shows the picture, with buttons to change it. */
-function delayField(t: Tongue, onChange: (ms: number) => void, also: HTMLElement[] = []): { node: HTMLElement; set(ms: number): void } {
+export function delayField(t: Tongue, onChange: (ms: number) => void, also: HTMLElement[] = []): { node: HTMLElement; set(ms: number): void } {
   let now = 0;
   const less = button('\u2212', () => onChange(now - SCREEN_DELAY.step));
   const more = button('+', () => onChange(now + SCREEN_DELAY.step));
@@ -310,114 +260,6 @@ export function friendView(onScreenDelay: (ms: number) => void, t: Tongue = tong
       },
     };
   }, (m) => m.sport);
-}
-
-export const lobbyView = (h: LobbyHandlers, t: Tongue = tongue()): { root: HTMLElement; update(m: LobbyModel): void } =>
-  lobbyPanel<LobbyModel>(t, (kept) => lobbyControls(h, t, kept), (m) => m.games.find((g) => g.id === m.gameId) ?? null);
-
-/**
- * The lobby. Its controls are built once in a language and updated in place, so a click is never lost to a
- * rebuild; only the slot cards (which hold no buttons) are re-created, and only when they change.
- */
-function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel> {
-  const code = el('div', 'room-code', '\u2026');
-  const url = el('div', 'url');
-  const others = el('div', 'others');
-  const online = onlineField(t, h.onOnline);
-  const more = el('div', 'more');
-  const join = el('div', 'join', '', [el('div', 'field-title', t.say('scan')), kept.qr, url, el('div', 'field-title', t.say('room')), code, kept.app.node, others, online.node, more, kept.other]);
-
-  const cards = el('div', 'slots');
-  const bench = el('div', 'bench');
-  const mode = segmented<Mode>(t.say('mode'), MODES.map((m) => [m, t.say(m)]), h.onMode);
-  const ai = segmented<Difficulty>(t.say('ai'), DIFFICULTIES.map((d) => [d, t.say(d)]), h.onDifficulty);
-  const game = el('div', 'seg-slot');
-  const lengthSlot = el('div', 'seg-slot');
-  const specialSlot = el('div', 'seg-slot');
-  const delay = delayField(t, h.onScreenDelay, [button(t.say('measure'), h.onMeasure)]);
-  const start = button('', h.onStart, 'btn primary big');
-  const reason = el('div', 'reason');
-  const hint = el('div', 'hint');
-  const setup = el('div', 'setup', '', [
-    game, cards, bench, mode.node, ai.node, lengthSlot, specialSlot, delay.node, start, reason,
-    hint,
-  ]);
-  let cardsKey = '';
-  let gameKey = '';
-  let lengthKey = '';
-  let gameSeg: ReturnType<typeof segmented<string>> | null = null;
-  let specialKey = '';
-  let specialSeg: ReturnType<typeof segmented<Special>> | null = null;
-  let lengthSeg: ReturnType<typeof segmented<number>> | null = null;
-
-  function update(m: LobbyModel): void {
-    const names = namesOf(m.games);
-    const sport = sayOf(m.sport, t.lang);
-    code.textContent = m.room ?? '\u2026';
-    // With the key in it the address is too long to type: the picture is enough.
-    url.textContent = m.link !== undefined && m.qr !== null ? '' : m.url ?? t.say('making');
-    others.textContent = m.screens > 0 ? (m.screens === 1 ? t.say('screenOne') : t.say({ key: 'screenSome', parts: { n: m.screens } })) : m.screenUrl && m.link === undefined ? t.say({ key: 'screenOpen', parts: { url: m.screenUrl } }) : '';
-    online.set(m.online, m.link);
-    if (m.kept && more.children.length === 0) more.replaceChildren(keptLink(t));
-
-    const key = JSON.stringify([m.slots, m.each, m.two, m.colors]);
-    if (key !== cardsKey) {
-      cardsKey = key;
-      const slots = m.each || m.two ? m.slots.filter((s) => s.kind !== 'off') : m.slots;
-      cards.replaceChildren(...slots.map((s, i) => {
-        const card = el('div', `slot slot-${s.kind}${s.connected ? '' : ' gone'}`, '', [
-          el('div', 'slot-team', t.say(m.each || m.two ? { key: 'player', parts: { n: i + 1 } } : { key: 'seat', parts: { team: s.team === 0 ? 'A' : 'B', n: s.slot + 1 } })),
-          el('div', 'slot-name', typeof s.label === 'string' ? s.label : t.say(s.label), s.kind === 'human' ? [dot(s.latency)] : []),
-          ...(s.kind === 'human' && !s.ready ? [el('div', 'slot-setup', t.say('settingUp'))] : s.elsewhere ? [el('div', 'slot-setup', t.say(s.elsewhere))] : []),
-        ]);
-        card.style.borderColor = m.colors?.[s.slot] ?? TEAM_COLORS[s.team];
-        return card;
-      }));
-    }
-    // The game and length controls are rebuilt only when their options change, never per update.
-    const nextGameKey = JSON.stringify(m.games.map((g) => g.id));
-    if (nextGameKey !== gameKey || !gameSeg) {
-      gameKey = nextGameKey;
-      gameSeg = segmented<string>(t.say('game'), m.games.map((g): [string, string] => [g.id, sayOf(g, t.lang).name]), h.onGame);
-      gameSeg.node.classList.add('sports');
-      game.replaceChildren(gameSeg.node);
-    }
-    gameSeg.set(m.gameId);
-    const nextLengthKey = JSON.stringify([m.gameId, m.lengthTitle, m.lengths]);
-    if (nextLengthKey !== lengthKey || !lengthSeg) {
-      lengthKey = nextLengthKey;
-      lengthSeg = segmented<number>(m.lengthTitle ?? t.say('length'), m.lengths.map((l): [number, string] => [l.value, l.label]), h.onLength);
-      lengthSlot.replaceChildren(lengthSeg.node);
-    }
-    lengthSeg.set(m.length);
-    lengthSlot.hidden = m.lengths.length === 0;
-    const ways = m.special ? waysOf(m.mode, sport.special) : [];
-    const nextSpecialKey = m.special ? `${m.sport.id} ${ways.map(([w]) => w).join()}` : '';
-    if (nextSpecialKey !== specialKey) {
-      specialKey = nextSpecialKey;
-      specialSeg = m.special && sport.special ? segmented<Special>(sport.special.title, ways, h.onSpecial) : null;
-      specialSlot.replaceChildren(...(specialSeg ? [specialSeg.node] : []));
-    }
-    specialSlot.hidden = !m.special;
-    if (m.special) specialSeg?.set(m.special.chosen);
-    ai.node.hidden = m.mode === 'friends'; // no AI plays there
-    bench.textContent = m.bench.length ? t.say({ key: 'bench', parts: { name: m.bench.join(', ') } }) : '';
-    mode.show('solo2', m.pair);
-    mode.show('versus', !m.each);
-    mode.show('doubles', !m.each && !m.two);
-    mode.show('friends', m.each);
-    mode.set(m.mode);
-    ai.set(m.difficulty);
-    delay.set(m.screenDelay);
-    delay.node.hidden = m.untimed; // it is about timing in a match only
-    start.textContent = t.say('startMatch');
-    start.disabled = !m.canStart.ok;
-    const why = m.note ?? (m.canStart.ok ? undefined : m.canStart.reason);
-    reason.textContent = why ? t.say(why, names) : '';
-    hint.textContent = t.say({ key: 'keyboard', parts: { keys: sport.keys ?? t.say('swingKeys') } }) + (m.open ? ` ${t.say('keysSecret')}` : '');
-  }
-
-  return { nodes: [join, setup], update };
 }
 
 // ---- screen delay --------------------------------------------------------------

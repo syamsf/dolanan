@@ -47,7 +47,7 @@ export function drawClip(canvas: HTMLCanvasElement, id: ClipId, t: number, colou
 /** `texts`: of each step, in the language of the page; `title` and `mirror` stand above and below. */
 export interface GuideWords { title: string; mirror: string; texts: readonly string[] }
 
-/** How to hold the phone, in moving pictures. They end when they are taken off the page. */
+/** How to hold the phone, in moving pictures. They end when they are taken off the page, and begin anew when they are `set` once more. */
 export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[], words: GuideWords): void } {
   const root = document.createElement('div');
   root.className = 'guide';
@@ -65,10 +65,14 @@ export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[
   let frame = 0;
 
   let shown = false;
+  let runs = false;
   let drawn = '';
 
   function tick(now: number): void {
-    if (shown && !root.isConnected) return; // taken off the page: it does not come back
+    if (shown && !root.isConnected) { // taken off the page: until it is set again
+      runs = shown = false;
+      return;
+    }
     frame = requestAnimationFrame(tick);
     shown = root.isConnected;
     if (!canvas.offsetParent) return; // not on the page yet, or no room for it
@@ -93,13 +97,14 @@ export function guideView(): { root: HTMLElement; set(steps: readonly GuideStep[
       title.textContent = words.title;
       left.textContent = words.mirror;
       texts = words.texts;
-      if (next === steps) return;
+      if (next === steps && runs) return;
       steps = next;
       index = 0;
       from = performance.now();
       root.hidden = steps.length === 0;
       cancelAnimationFrame(frame);
-      if (steps.length > 0) frame = requestAnimationFrame(tick);
+      runs = steps.length > 0;
+      if (runs) frame = requestAnimationFrame(tick);
     },
   };
 }
