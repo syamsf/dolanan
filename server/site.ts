@@ -85,8 +85,9 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
     const from = addressOf(req, header);
     const left = visitors.enter(from);
     if (!left) return refuse(socket, '503 Service Unavailable');
-    if (key === null) hosts.accept(req, socket, head, undefined, { from, left });
-    else guests.accept(req, socket, head, key, { from, left });
+    const who = { from, left, cut: () => visitors.shut(from) };
+    if (key === null) hosts.accept(req, socket, head, undefined, who);
+    else guests.accept(req, socket, head, key, who);
   });
   server.on('clientError', (_err, socket) => { if (socket.writable) refuse(socket, '400 Bad Request'); else socket.destroy(); });
 

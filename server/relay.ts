@@ -582,6 +582,7 @@ export class Relay {
 
   private bad(conn: Conn): void {
     this.send(conn, { type: 'error', reason: 'badMessage' });
+    if (this.links && !this.members.has(conn.id)) conn.close(); // a stranger who does not even say who it is
   }
 
   private send(conn: Conn, msg: ServerToHost | ServerToPhone | ServerToScreen): void {

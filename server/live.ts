@@ -89,17 +89,19 @@ export class Live {
     return this.wss.clients.size;
   }
 
-  /** `guest`, `from`: see Conn. `left`: called when it has gone, also when it never came about. */
-  accept(req: IncomingMessage, socket: Duplex, head: Buffer, guest?: string, more?: { from: string; left(): void }): void {
+  /** `guest`, `from`: see Conn. `left`: called when it has gone, also when it never came about; `cut`: when it is cut off for sending too much. */
+  accept(req: IncomingMessage, socket: Duplex, head: Buffer, guest?: string, more?: { from: string; left(): void; cut(): void }): void {
     if (more) socket.once('close', more.left);
     const own = guest === undefined && req.socket.remoteAddress !== undefined && req.socket.remoteAddress === req.socket.localAddress;
     this.wss.handleUpgrade(req, socket, head, (ws) => {
       this.lastPong.set(ws, Date.now());
       ws.on('pong', () => this.lastPong.set(ws, Date.now()));
+      /** The relay is done with it: what still comes is not even read. */
+      let over = false;
       const conn: Conn = {
         id: String(++nextId),
         send: (data) => { if (ws.readyState === ws.OPEN) ws.send(data); },
-        close: () => ws.close(),
+        close: () => { over = true; ws.close(); },
         ...(guest !== undefined ? { guest } : { own }),
         ...(more ? { from: more.from } : {}),
       };
@@ -108,7 +110,11 @@ export class Live {
       if (firstMs !== undefined) setTimeout(() => { if (!this.relay.isMember(conn.id)) ws.terminate(); }, firstMs).unref();
       this.relay.onConnect(conn);
       ws.on('message', (data) => {
-        if (count?.spend(1) === false || bytes?.spend((data as Buffer).length) === false) return ws.terminate();
+        if (over) return;
+        if (count?.spend(1) === false || bytes?.spend((data as Buffer).length) === false) {
+          more?.cut();
+          return ws.terminate();
+        }
         this.relay.onMessage(conn, data.toString());
       });
       ws.on('close', () => this.relay.onClose(conn));

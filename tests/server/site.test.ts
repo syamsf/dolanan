@@ -183,8 +183,20 @@ describe('the public site', () => {
     expect([p.ws.readyState, h.ws.readyState]).toEqual([1, 1]);
   });
 
+  it('hears one message of someone it does not know, and no second one when that was nonsense', async () => {
+    const { ws, host } = await setup();
+    for (const c of [await ws(), await ws((await host()).key)]) {
+      for (let i = 0; i < 100; i++) c.ws.send('nonsense');
+      let heard = 0;
+      c.ws.on('message', () => { heard++; });
+      expect(await c.next()).toEqual({ type: 'error', reason: 'badMessage' });
+      await c.closed;
+      expect(heard, 'it is not answered again and again').toBe(1);
+    }
+  });
+
   it('cuts off a page that sends more than any match does', async () => {
-    const { host } = await setup();
+    const { host, ws } = await setup();
     const h = await host();
     const big = JSON.stringify({ type: 'toScreen', screen: 'tv', msg: { x: 'x'.repeat(60_000) } });
     for (let i = 0; i < 60; i++) h.ws.send(big);
@@ -192,6 +204,8 @@ describe('the public site', () => {
     expect(await h.next(), '3.6 MB at once are allowed').toEqual({ type: 'error', reason: 'badMessage' });
     for (let i = 0; i < 40; i++) h.ws.send(big);
     expect(await h.closed).toBe(1006);
+    await expect(ws(undefined), 'and does not come back at once').rejects.toThrow('503');
+    await ws(undefined, { 'cf-connecting-ip': '203.0.113.9' });
   });
 
   it('gives anyone a room once it is open', async () => {

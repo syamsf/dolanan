@@ -64,7 +64,7 @@ function phone(url: string, room: string, name: string, blade: boolean): { state
     if (m.type === 'error') self.ended = m.reason;
   });
   ws.on('error', () => {});
-  const moves = setInterval(() => { if (blade && self.state?.screen === 'match') say({ type: 'blade', t: performance.now(), q: [1, 0, 0, 0], step: 10, g: [0, 0, 0] }); }, 40);
+  const moves = setInterval(() => { if (blade && self.state?.screen === 'match') say({ type: 'blade', t: performance.now(), q: [1, 0, 0, 0], step: 10, g: [0, 0, 0, 0, 0, 0] }); }, 40);
   return self;
 }
 

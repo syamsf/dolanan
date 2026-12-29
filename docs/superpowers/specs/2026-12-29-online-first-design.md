@@ -156,6 +156,11 @@ IPv6 addresses count by their /64. Addresses are kept in memory only.
 A test with 200 pretend rooms, 50 of them with a friend's screen, shows what size of server is needed. By the known sizes (1.7 KB, 30 times a second)
 that is about 20 Mbit/s each way, and up to twice that if they all play Last Shell with four (3.1 KB).
 
+Measured on 2026-12-29 on the user's laptop with `scripts/site-load.ts` (200 rooms, 400 phones with 20 messages a second each, 50 other screens): 43% of one processor core, 130 MB of
+memory, 99% of a phone's messages at the page within 2 ms of the server's part of the way. One who sends as fast as it can, and comes back each time, changes nothing of that: it is cut off, shut
+out for 10 s, and may make only 4 new connections a second. So the smallest rented server will do (1 or 2 slower cores, 2 GB with the database); the line is what to look at: about 40 Mbit/s each way
+when all is full.
+
 ### Data
 
 Kept for each match on the public site: sport, mode, level, scores, timing and shots, screen delay, frame rate, the phone's model and the

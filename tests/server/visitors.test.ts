@@ -34,3 +34,28 @@ it('counts them, in all and for each address', () => {
   b!();
   expect(v.enter('a')).not.toBeNull();
 });
+
+it('lets nobody new in from where someone was cut off, for a while', () => {
+  let now = 0;
+  const v = new Visitors(9, 9, () => now);
+  const before = v.enter('a');
+  v.shut('a');
+  expect([v.enter('a'), v.enter('b') !== null]).toEqual([null, true]);
+  now = 9999;
+  expect(v.enter('a')).toBeNull();
+  now = 10_000;
+  expect(v.enter('a')).not.toBeNull();
+  before!();
+});
+
+it('lets someone come and go, but not a hundred times a second', () => {
+  let now = 0;
+  const v = new Visitors(100, 5, () => now);
+  const visit = (a: string): boolean => { const left = v.enter(a); left?.(); return left !== null; };
+  expect(Array.from({ length: 12 }, () => visit('a')).filter(Boolean).length, 'twice as many as may be there at once').toBe(10);
+  expect(visit('b')).toBe(true);
+  now = 1000;
+  expect(Array.from({ length: 9 }, () => visit('a')).filter(Boolean).length, 'and then four a second').toBe(4);
+  now = 60_000;
+  expect(Array.from({ length: 12 }, () => visit('a')).filter(Boolean).length).toBe(10);
+});
