@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { createSocket } from 'node:dgram';
 import { lookup } from 'node:dns/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { get } from 'node:http';
@@ -48,6 +50,20 @@ const line = (headers: Record<string, string> = {}): Promise<WebSocket | number>
   ws.on('open', () => done(ws)).on('unexpected-response', (_q, r) => { done(r.statusCode!); ws.terminate(); }).on('error', fail);
 });
 
+/** From where the helper for direct lines sees this computer (server/stun.ts); asked three times, as a packet may be lost. */
+const seenFrom = (port: number): Promise<string> => new Promise((done, fail) => {
+  const s = createSocket('udp4');
+  const [head, id] = [Buffer.from('000100002112a442', 'hex'), randomBytes(12)];
+  const asks = [0, 700, 1400].map((ms) => setTimeout(() => s.send(Buffer.concat([head, id]), port, at), ms));
+  const end = (): void => { [...asks, late].forEach(clearTimeout); s.close(); };
+  const late = setTimeout(() => { end(); fail(new Error(`UDP ${port} does not answer: it has to be open in the firewall of whoever rents you the server`)); }, 4000);
+  s.on('error', () => {}).on('message', (m) => {
+    if (m.length < 32 || !m.subarray(8, 20).equals(id)) return;
+    end();
+    done([0, 1, 2, 3].map((i) => m[28 + i]! ^ m[4 + i]!).join('.'));
+  });
+});
+
 /** On a server with other things on it (BEHIND) only what is ours is looked at: the rest is somebody else's. */
 const beside = Boolean(env.BEHIND);
 const PORTS = { open: [22, 80, 443], closed: beside ? [5180, 5181] : [2019, 2375, 2376, 3000, 5180, 5181, 5432, 8080, 55432] };
@@ -60,6 +76,14 @@ await holds('the certificate is good, and for 14 days at least', () => new Promi
 const front = await page('/').catch(() => ({ status: 0, body: '' }));
 const [open, keeps] = [/data-site="open"/.test(front.body), /data-keeps="yes"/.test(front.body)];
 await holds(`the page is there; the site is ${open ? 'OPEN TO EVERYONE' : 'closed'}, and ${keeps ? 'keeps matches without names' : 'keeps nothing'}`, async () => front.status === 200 && /data-site=/.test(front.body) || `it answers ${front.status}`);
+const helper = /data-helper="(\d+)"/.exec(front.body)?.[1] ?? env.SITE_STUN;
+if (helper) {
+  await holds('the helper for direct lines answers, and sees where one comes from', async () => {
+    const from = await seenFrom(Number(helper));
+    if (/^(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(from) && at !== '127.0.0.1') return `it sees ${from}: that is an address inside the server`;
+    return front.body.includes('data-helper=') || 'but the page does not know of it: deploy once more';
+  });
+}
 // 400: some web servers refuse an odd path themselves.
 await holds('what is private is not there', async () => { const seen = []; for (const p of NOTHING) if (![404, 400].includes((await page(p)).status)) seen.push(p); return seen.length === 0 || seen.join(' '); });
 await holds('"What is kept" says what is true', async () => (await page('/kept')).body.includes('Nothing about you or your matches is stored') === !keeps);
