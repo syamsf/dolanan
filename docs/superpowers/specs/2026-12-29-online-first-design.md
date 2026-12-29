@@ -185,7 +185,7 @@ game), and Caddy, which gets and renews the HTTPS certificate.
 - **Address:** `play.example.com` leads straight to the server, not through Cloudflare's proxy *(my call)*: from Indonesia the proxy goes by way of
   Singapore, a detour for a server in Jakarta. Files whose names change with each build are kept by browsers for a year, so a visitor downloads the game once. If downloads or
   attacks become a problem, Cloudflare can be put in front later.
-- **Place:** chosen by the user when renting. If most players are in Indonesia, compare Jakarta and Singapore first with the delay test this project includes.
+- **Place:** Jakarta is assumed (measured from the user's laptop on 2026-12-29: best 18 ms, Singapore 30 ms). The user wants no delay test on the real server.
 - **How the game gets there** *(my call)*: `npm run deploy` on the user's laptop builds the page, and sends it over SSH with the server's code, the signed app and the
   version. Nothing has to be pushed to the public repository, and GitHub holds no key to the server. The version before is kept, and one command goes back to it.
 - **Updating** is that same command. The server takes no new rooms, tells open lobbies, waits for running matches at most 10 minutes, then restarts. Meanwhile the
