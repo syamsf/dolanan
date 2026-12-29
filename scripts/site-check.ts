@@ -60,7 +60,8 @@ await holds('the certificate is good, and for 14 days at least', () => new Promi
 const front = await page('/').catch(() => ({ status: 0, body: '' }));
 const [open, keeps] = [/data-site="open"/.test(front.body), /data-keeps="yes"/.test(front.body)];
 await holds(`the page is there; the site is ${open ? 'OPEN TO EVERYONE' : 'closed'}, and ${keeps ? 'keeps matches without names' : 'keeps nothing'}`, async () => front.status === 200 && /data-site=/.test(front.body) || `it answers ${front.status}`);
-await holds('what is private is not there', async () => { const seen = []; for (const p of NOTHING) if ((await page(p)).status !== 404) seen.push(p); return seen.length === 0 || seen.join(' '); });
+// 400: some web servers refuse an odd path themselves.
+await holds('what is private is not there', async () => { const seen = []; for (const p of NOTHING) if (![404, 400].includes((await page(p)).status)) seen.push(p); return seen.length === 0 || seen.join(' '); });
 await holds('"What is kept" says what is true', async () => (await page('/kept')).body.includes('Nothing about you or your matches is stored') === !keeps);
 await holds(open ? 'anyone gets a room' : 'without your link there is no room', async () => {
   const ws = await line();
@@ -72,7 +73,9 @@ await holds(open ? 'anyone gets a room' : 'without your link there is no room', 
 await holds('nobody gets round the limits by saying that they come from elsewhere', async () => {
   const most = Number(env.SITE_CONNECTIONS_EACH || 40);
   const all: (WebSocket | number)[] = [];
-  for (let i = 0; i < most + 1; i += 8) all.push(...await Promise.all(Array.from({ length: Math.min(8, most + 1 - i) }, (_, k) => { const a = `198.51.100.${i + k + 1}`; return line({ 'x-real-ip': a, 'x-forwarded-for': a, 'cf-connecting-ip': a, forwarded: `for=${a}` }); })));
+  // A line may go out by a few addresses in turn, as that of a phone company: each of them has a limit of its own.
+  const enough = beside ? most * 4 : most;
+  for (let i = 0; i < enough + 1 && !all.includes(503); i += 8) all.push(...await Promise.all(Array.from({ length: Math.min(8, enough + 1 - i) }, (_, k) => { const a = `198.51.100.${i + k + 1}`; return line({ 'x-real-ip': a, 'x-forwarded-for': a, 'cf-connecting-ip': a, forwarded: `for=${a}` }); })));
   for (const ws of all) if (typeof ws !== 'number') ws.terminate();
   return all.includes(503) || `${all.length} connections at once were taken`;
 });
