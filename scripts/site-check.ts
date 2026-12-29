@@ -78,7 +78,8 @@ if (env.DEPLOY_TO) {
   const ssh = (user: string, ...o: string[]): string => { const r = spawnSync('ssh', [...(env.DEPLOY_SSH_CONFIG ? ['-F', env.DEPLOY_SSH_CONFIG] : []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', ...o, env.DEPLOY_TO!.replace(/^[^@]+/, user), 'echo in'], { encoding: 'utf8' }); return r.stdout + r.stderr; };
   await holds('SSH takes keys only, and never root', async () => {
     const [root_, word] = [ssh('root'), ssh('dolanan', '-o', 'PubkeyAuthentication=no')];
-    return (/denied/i.test(root_) && !/^in$/m.test(root_) || 'root gets in') && (/Permission denied \(publickey\)/.test(word) || 'it takes passwords');
+    const wrong = [...(/denied/i.test(root_) && !/^in$/m.test(root_) ? [] : ['root gets in']), ...(/Permission denied \(publickey\)/.test(word) ? [] : ['it takes passwords'])];
+    return wrong.length === 0 || wrong.join(', and ');
   });
 }
 console.log(bad ? `${bad} WRONG` : 'All of it is as it should be.');
