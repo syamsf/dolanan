@@ -30,7 +30,7 @@ import type { About } from '../core/online/messages.ts';
 import { OnTheWay } from '../core/onTheWay.ts';
 import { lineReach, near, type Reach } from '../core/reach.ts';
 import { SwingSense } from '../core/steer.ts';
-import { GamePicker } from '../core/picker.ts';
+import { OldPicker } from '../core/picker.ts';
 import { MatchRecorder } from '../core/recorder.ts';
 import { ActRecorder } from '../core/actRecorder.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
@@ -248,7 +248,7 @@ function measureFrame(now: number): void {
   else changed();
 }
 
-const picker = new GamePicker<Game>(switchGame, changed);
+const picker = new OldPicker<Game>(switchGame, changed);
 
 /** The games whose warning was read. */
 const warned = new Set<string>();
