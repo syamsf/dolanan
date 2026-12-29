@@ -56,7 +56,7 @@ export function makeRoomCode(rand: () => number = Math.random): string {
   return s;
 }
 
-interface Phone { conn: Conn; name: string; app?: string; screen?: string; ready?: true }
+interface Phone { conn: Conn; name: string; line?: number; app?: string; screen?: string; ready?: true }
 
 /** Another screen; it keeps its code while it is away. */
 interface Screen { id: string; code: string; conn: Conn | null; slow: boolean; guest: boolean }
@@ -73,6 +73,7 @@ interface Room {
   alive: number;
   /** ... how many phones it has known, and the matches it has begun to store, with when. */
   known: number;
+  lines: number;
   begun: Map<string, number>;
   /** Ends the room when the host does not come back. */
   ending?: ReturnType<typeof setTimeout>;
@@ -372,7 +373,7 @@ export class Relay {
   private createRoom(conn: Conn, key?: string): void {
     const code = this.newCode();
     const link = this.links?.makeKey();
-    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), known: 0, begun: new Map(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
+    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), known: 0, lines: 0, begun: new Map(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
     this.rooms.set(code, room);
     if (link !== undefined) this.linked.set(link, room);
     this.members.set(conn.id, { room, role: 'host' });
@@ -453,7 +454,7 @@ export class Relay {
       this.members.delete(existing.conn.id);
       existing.conn.close();
     }
-    const phone: Phone = { conn, name, ...(device ? { app: device.app } : {}), ...(at ? { screen: at.screen.id } : {}) };
+    const phone: Phone = { conn, name, ...(room.link !== undefined ? { line: ++room.lines } : {}), ...(device ? { app: device.app } : {}), ...(at ? { screen: at.screen.id } : {}) };
     room.phones.set(clientId, phone);
     const no = room.link === undefined ? undefined : room.seen.get(clientId)?.no ?? ++room.known;
     room.seen.delete(clientId); // to the end: the oldest go first
@@ -465,9 +466,9 @@ export class Relay {
     this.tellPhone(room, clientId, phone);
   }
 
-  private tellPhone(room: Room, clientId: string, { name, app, screen, ready }: Phone): void {
+  private tellPhone(room: Room, clientId: string, { name, line, app, screen, ready }: Phone): void {
     const no = room.seen.get(clientId)?.no;
-    this.sendHost(room, { type: 'phoneJoined', clientId, name, ...(no !== undefined ? { no } : {}), ...(app !== undefined ? { app } : {}), ...(screen !== undefined ? { screen } : {}), ...(ready ? { ready } : {}) });
+    this.sendHost(room, { type: 'phoneJoined', clientId, name, ...(no !== undefined ? { no } : {}), ...(line !== undefined ? { line } : {}), ...(app !== undefined ? { app } : {}), ...(screen !== undefined ? { screen } : {}), ...(ready ? { ready } : {}) });
   }
 
   /** Writes the run's file and, with a database, a row linked to the calibrated phone when it is in the room. */

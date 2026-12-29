@@ -91,7 +91,7 @@ describe('the public site', () => {
     expect((await h.next()).type).toBe('screenJoined');
     const p = await phone(h.key, room);
     expect(await p.next()).toEqual({ type: 'joined', room });
-    expect(await h.next()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Budi', no: 1, screen: 'tv' });
+    expect(await h.next()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Budi', no: 1, line: 1, screen: 'tv' });
   });
 
   it('gives nobody else a room', async () => {

@@ -956,8 +956,8 @@ describe('rooms with a key of their own', () => {
     phone(A, 'ROOA', 'c3');
     expect(host({ back: true, pass: undefined }).sent).toEqual([
       { type: 'roomCreated', room: 'ROOA', key: A, here: ['c2', 'c3'] },
-      { type: 'phoneJoined', clientId: 'c2', name: 'Ann', no: 2 },
-      { type: 'phoneJoined', clientId: 'c3', name: 'Ann', no: 3 },
+      { type: 'phoneJoined', clientId: 'c2', name: 'Ann', no: 2, line: 2 },
+      { type: 'phoneJoined', clientId: 'c3', name: 'Ann', no: 3, line: 3 },
     ]);
     vi.advanceTimersByTime(HOST_BACK_MS * 2);
     expect(relay.roomByKey(A)).toBe('ROOA');
@@ -1037,6 +1037,18 @@ describe('rooms with a key of their own', () => {
     expect(h.closed).toBe(true);
     expect(relay.roomByKey(A)).toBeNull();
     expect(relay.isMember(h.id)).toBe(false);
+  });
+
+  it('tell a page by which line each phone is there, so that it knows who never went, also when nobody noticed that it was gone', () => {
+    const { relay, host, phone } = site();
+    const h = host();
+    phone(A, 'ROOA', 'c1');
+    const p = phone(A, 'ROOA', 'c2');
+    const told = (c: FakeConn) => c.sent.filter((m) => m.type === 'phoneJoined').map((m) => [m.clientId, m.line]);
+    expect(told(h)).toEqual([['c1', 1], ['c2', 2]]);
+    relay.onClose(p); // the page does not hear this any more, though its line still seems to be there
+    phone(A, 'ROOA', 'c2');
+    expect(told(host({ back: true }))).toEqual([['c1', 1], ['c2', 3]]);
   });
 
   it('know their phones by a number, the same when one comes back', () => {

@@ -112,6 +112,7 @@ export const WORDS = {
     'This browser has turned 3D graphics off, so the game can\u2019t start. Quit the browser completely, open it again, then come back to this page.',
     'Browser ini mematikan grafis 3D, jadi game tidak bisa mulai. Tutup browsernya sepenuhnya, buka lagi, lalu kembali ke halaman ini.',
   ],
+  backIn: ['Back in {n}\u2026', 'Lanjut dalam {n}\u2026'],
   // Another screen
   joining: ['Joining\u2026', 'Bergabung\u2026'],
   hostStarts: ['Waiting for the host to start\u2026', 'Menunggu tuan rumah memulai\u2026'],

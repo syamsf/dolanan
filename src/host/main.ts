@@ -23,6 +23,7 @@ import { ThrowLog } from './throwLog.ts';
 import { best, bestLine, bestRun } from './best.ts';
 import { bindKeyboard, KEYBOARD_NAME } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
+import { ComeBack } from '../core/comeBack.ts';
 import type { LineEnd } from '../core/hostLine.ts';
 import { HostNet, KEYBOARD_PREFIX, tabSecret } from '../core/net.ts';
 import type { About } from '../core/online/messages.ts';
@@ -79,9 +80,12 @@ const onlyTells = site && onPhone(navigator.userAgent);
 const net = new HostNet({ site, hello, onMsg: onServer, onLost: lineLost, onEnd: lineEnded });
 /** The line of this page is gone, and is being tried again. */
 let lost = false;
-/** When it was back, and the phones that were still there: each is told of once more. */
+/** When it was back, and the phones that were still there: each is told of once more. Whoever plays gets a moment to be ready. */
 let backAt = -Infinity;
 const stillHere = new Set<string>();
+const comeBack = new ComeBack();
+/** On the public site: by which connection each phone is there. The same one after the line was lost: that phone never went. */
+const phoneLine = new Map<string, number>();
 /** On the public site: which phone of the room each one is. That is all its server hears about whose match it was. */
 const phoneNo = new Map<string, number>();
 /** For trying it out, on the public site: the numbers of this match, and whether it stands still for swings always or never, whoever is on the other side. */
@@ -536,6 +540,13 @@ function onServer(m: ServerToHost): void {
     case 'phoneJoined':
       if (isKeyboard(m.clientId)) break; // keyboard ids are the host's own; a phone can't claim one
       if (m.no !== undefined) phoneNo.set(m.clientId, m.no);
+      if (stillHere.has(m.clientId) && m.ready && m.line !== undefined && m.line === phoneLine.get(m.clientId)) { // it never went: its sword, its compass and all it does go on
+        stillHere.delete(m.clientId);
+        sentState.delete(m.clientId);
+        pushStates();
+        break;
+      }
+      if (m.line !== undefined) phoneLine.set(m.clientId, m.line);
       phoneJoined(m.clientId, m.name, m.app, m.screen);
       if (stillHere.delete(m.clientId) && !m.ready && screen === 'match') session.left(slotOf(m.clientId)); // it went and came while nobody here could hear it
       if (!m.ready) break;
@@ -590,7 +601,8 @@ function lineLost(): void {
 function lineBack(here: readonly string[]): void {
   lost = false;
   backAt = performance.now();
-  session.hold(false, 'line');
+  if (screen === 'match') comeBack.begin(backAt); // and then frame() lets it go on
+  else session.hold(false, 'line');
   stillHere.clear();
   for (const p of [...lobby.players()]) {
     if (!p.connected || isKeyboard(p.clientId)) continue;
@@ -983,6 +995,8 @@ const deaf = (now: number): boolean => lost || now - backAt < 1000;
 
 function waiting(): Say | null {
   if (lost) return say('lost');
+  const n = screen === 'match' ? comeBack.left(performance.now()) : 0;
+  if (n > 0) return say('backIn', { n });
   const wait = session.waitingFor();
   if (!wait && swordWait && screen === 'match') return say(swordWait.for === 'aim' ? 'waitAim' : 'waitPhone', { name: swordWait.name });
   if (wait && session.cfg.challenge) return say('waitOnly', { name: wait.name }); // nobody plays a run for somebody else
@@ -1033,6 +1047,7 @@ function frame(t: number): void {
   const frameMs = t - last;
   const stepStart = last; // the host-clock time the sim is currently at
   last = t;
+  if (!lost && comeBack.left(t) === 0) session.hold(false, 'line');
   if (!deaf(t)) screens.tick(t);
   if (live) { // also with nobody elsewhere: someone may have just come over to this screen
     const note = screen === 'match' && t - notedAt >= NOTE_MS;
