@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Store } from '../../server/db.ts';
 import { openSite, SITE, sitePass } from '../../server/site.ts';
 import { siteSettings } from '../../server/settings.ts';
 import { save } from '../shared/matchData.ts';
@@ -58,6 +59,25 @@ describe('the public site', () => {
     }
   });
 
+  it('says so when it keeps matches, and what a failing database says stays here', async () => {
+    const root = gameFolder(undo);
+    writeFileSync(join(root, 'dist', 'index.html'), '<html lang="en">');
+    const store = { ready: async () => {}, saveMatch: async () => { throw Object.assign(new Error('value of Ann Secretname is too long'), { code: '22001' }); } } as unknown as Store;
+    const site = await openSite({ dist: join(root, 'dist'), apk: 'none', port: 0, settings: siteSettings({ SITE_OPEN: 'yes' }, PASS), store });
+    undo.push(site.close);
+    expect((await getFrom(site.port)('/')).body).toBe('<html lang="en" data-site="open" data-keeps="yes">');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    undo.push(() => warn.mockRestore());
+    const h = await talk(`ws://127.0.0.1:${site.port}/ws`);
+    undo.push(() => h.ws.terminate());
+    h.ws.send(JSON.stringify({ type: 'host', key: TAB }));
+    await h.next();
+    h.ws.send(JSON.stringify({ type: 'saveMatch', ...save() }));
+    expect(await h.next()).toMatchObject({ type: 'matchSaved', ok: false });
+    expect(JSON.stringify(warn.mock.calls)).toContain('22001');
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('Secretname');
+  });
+
   it('gives the owner a room with a key, and lets a screen and a phone in with it', async () => {
     const { host, ws, phone } = await setup();
     const h = await host();
@@ -69,7 +89,7 @@ describe('the public site', () => {
     expect((await h.next()).type).toBe('screenJoined');
     const p = await phone(h.key, room);
     expect(await p.next()).toEqual({ type: 'joined', room });
-    expect(await h.next()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Budi', screen: 'tv' });
+    expect(await h.next()).toEqual({ type: 'phoneJoined', clientId: 'c1', name: 'Budi', no: 1, screen: 'tv' });
   });
 
   it('gives nobody else a room', async () => {

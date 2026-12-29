@@ -1,4 +1,4 @@
-import { ACT, ARROW, MATCH, PLAYER, POINT, RUN, SHOT, STRIKE, THROW, type Columns, type SaveMatch } from '../src/shared/matchData.ts';
+import { ACT, ARROW, MATCH, PLAYER, POINT, RUN, SHOT, STRIKE, THROW, type Columns, type MatchHead, type SaveMatch } from '../src/shared/matchData.ts';
 import type { Queryable } from './db.ts';
 
 /** The match tables, made from the column lists in src/shared/matchData.ts, and how a match is written and removed. */
@@ -30,7 +30,8 @@ ${columns(PLAYER)},
   PRIMARY KEY (match_id, slot),
   FOREIGN KEY (phone_id) REFERENCES players ON DELETE SET NULL
 );
-ALTER TABLE match_players ADD COLUMN IF NOT EXISTS total integer, ADD COLUMN IF NOT EXISTS seen_late_ms double precision;
+-- The phone's model stands here only on the public site, which knows no players; at home it is with the player.
+ALTER TABLE match_players ADD COLUMN IF NOT EXISTS model text, ADD COLUMN IF NOT EXISTS total integer, ADD COLUMN IF NOT EXISTS seen_late_ms double precision;
 CREATE INDEX IF NOT EXISTS match_players_phone ON match_players (phone_id);
 CREATE TABLE IF NOT EXISTS points (
   match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,
@@ -101,9 +102,9 @@ const SAVE_MATCH = `INSERT INTO matches (id, started_at, ended_at, game_version,
 SELECT $1, now() - make_interval(secs => $4), now(), $3, ${names(MATCH)} FROM jsonb_populate_record(null::matches, $2::jsonb) r
 ON CONFLICT (id) DO UPDATE SET ended_at = CASE matches.ended WHEN 'finished' THEN matches.ended_at ELSE now() END, ${updates(MATCH)}
 RETURNING (xmax = 0) AS added`;
-const SAVE_PLAYERS = `INSERT INTO match_players (match_id, app_version, ${names(PLAYER)})
-SELECT $1, app_version, ${names(PLAYER)} FROM jsonb_populate_recordset(null::match_players, $2::jsonb)
-ON CONFLICT (match_id, slot) DO UPDATE SET app_version = COALESCE(EXCLUDED.app_version, match_players.app_version), ${updates(PLAYER)}`;
+const SAVE_PLAYERS = `INSERT INTO match_players (match_id, app_version, model, ${names(PLAYER)})
+SELECT $1, app_version, model, ${names(PLAYER)} FROM jsonb_populate_recordset(null::match_players, $2::jsonb)
+ON CONFLICT (match_id, slot) DO UPDATE SET app_version = COALESCE(EXCLUDED.app_version, match_players.app_version), model = COALESCE(EXCLUDED.model, match_players.model), ${updates(PLAYER)}`;
 const SAVE_SHOTS = `INSERT INTO shots (match_id, point_no, ${names(SHOT)})
 SELECT $1, $2, ${names(SHOT)} FROM jsonb_populate_recordset(null::shots, $3::jsonb) ON CONFLICT DO NOTHING`;
 const saveOne = (table: string, cols: Columns): string => `INSERT INTO ${table} (match_id, ${names(cols)})
@@ -121,13 +122,16 @@ const DROP_OLDEST = 'DELETE FROM matches WHERE id IN (SELECT id FROM matches ORD
 
 /**
  * Writes the match as it stands, then the new point and its shots, the new throw or arrow, or the strikes, or the shots and things, of a round. Not one transaction: each step can be
- * repeated, and the host sends a point again until every step has worked.
+ * repeated, and the host sends a point again until every step has worked. `about`: what is known of a player's phone.
  */
-export async function writeMatch(db: Queryable, m: SaveMatch, version: string | null, app: (phoneId: string) => string | null, maxMatches: number): Promise<void> {
+export async function writeMatch(db: Queryable, m: SaveMatch, version: string | null, about: (p: MatchHead['players'][number]) => { app: string | null; model: string | null }, maxMatches: number): Promise<void> {
   const { players, runs, ...head } = m.head;
   const saved = await db.query<{ added: boolean }>(SAVE_MATCH, [m.id, JSON.stringify(head), version, m.age]);
   if (saved.rows[0]?.added) await db.query(DROP_OLDEST, [maxMatches]);
-  const rows = players.map((p) => ({ ...p, app_version: p.phone_id === null ? null : app(p.phone_id) }));
+  const rows = players.map((p) => {
+    const { app, model } = about(p);
+    return { ...p, app_version: app, model };
+  });
   await db.query(SAVE_PLAYERS, [m.id, JSON.stringify(rows)]);
   if (runs) await db.query(SAVE_RUNS, [m.id, JSON.stringify(runs)]);
   if (!m.record) return;

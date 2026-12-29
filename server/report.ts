@@ -27,8 +27,8 @@ const ENDS: Record<string, string> = {
 /** The other ways to play Last Shell. */
 const SHELL: Record<string, string> = { [`solo${SPECIAL}`]: 'the last round only', [`solo${CHALLENGE}`]: 'the Challenge', [`friends${SPECIAL}`]: 'with the stall' };
 
-/** Everything stored about how people play, as text: one part for each player, game and AI level. */
-export async function report(db: Queryable): Promise<string> {
+/** Everything stored about how people play, as text: one part for each player, game and AI level. `everyone`: of the public site, which knows no players. */
+export async function report(db: Queryable, { everyone = false } = {}): Promise<string> {
   const all = async (sql: string, args: unknown[] = []): Promise<Rec[]> => (await db.query<Rec>(sql, args)).rows;
   const out: string[] = [];
   const line = (label: string, value: string): void => { out.push(`  ${label.padEnd(26)}${value}`); };
@@ -46,7 +46,7 @@ export async function report(db: Queryable): Promise<string> {
     const phone = phones.get(g.who);
     const who = phone
       ? `${phone.name} \u00b7 ${phone.model ?? 'unknown phone'} \u00b7 ID ${String(g.who).slice(0, 8)}`
-      : g.who === 'keyboard' ? 'Keyboard' : 'Removed phones';
+      : g.who === 'keyboard' ? 'Keyboard' : everyone ? 'Everyone with a phone' : 'Removed phones';
     const [ai, online] = String(g.level).split(' ');
     const against = `against ${ai === 'people' ? 'people' : `${title(ai)} AI${online ? ', online' : ''}`}`;
     const mode = String(g.mode).replace(SPECIAL, '').replace(CHALLENGE, '');

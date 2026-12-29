@@ -956,8 +956,8 @@ describe('rooms with a key of their own', () => {
     phone(A, 'ROOA', 'c3');
     expect(host({ back: true, pass: undefined }).sent).toEqual([
       { type: 'roomCreated', room: 'ROOA', key: A, here: ['c2', 'c3'] },
-      { type: 'phoneJoined', clientId: 'c2', name: 'Ann' },
-      { type: 'phoneJoined', clientId: 'c3', name: 'Ann' },
+      { type: 'phoneJoined', clientId: 'c2', name: 'Ann', no: 2 },
+      { type: 'phoneJoined', clientId: 'c3', name: 'Ann', no: 3 },
     ]);
     vi.advanceTimersByTime(HOST_BACK_MS * 2);
     expect(relay.roomByKey(A)).toBe('ROOA');
@@ -1037,6 +1037,37 @@ describe('rooms with a key of their own', () => {
     expect(h.closed).toBe(true);
     expect(relay.roomByKey(A)).toBeNull();
     expect(relay.isMember(h.id)).toBe(false);
+  });
+
+  it('know their phones by a number, the same when one comes back', () => {
+    const { relay, host, phone } = site();
+    const h = host();
+    const p = phone(A, 'ROOA', 'c1');
+    phone(A, 'ROOA', 'c2');
+    relay.onClose(p);
+    phone(A, 'ROOA', 'c1');
+    expect(h.sent.filter((m) => m.type === 'phoneJoined').map((m) => [m.clientId, m.no])).toEqual([['c1', 1], ['c2', 2], ['c1', 1]]);
+  });
+
+  it('may begin one match in 20 s, and go on with those they have begun', async () => {
+    vi.useRealTimers();
+    let now = 0;
+    const saved: string[] = [];
+    const relay = new Relay({
+      now: () => now, store: { saveMatch: async (m: { id: string }) => { saved.push(m.id.slice(-1)); } } as unknown as Store,
+      links: { makeKey: () => A, mayHost: () => true, rooms: 9, roomsEach: 9, idleMs: 1e9 },
+    });
+    const h = new FakeConn('h');
+    relay.onMessage(h, JSON.stringify({ type: 'host', key: TAB }));
+    const keep = async (n: number): Promise<boolean> => {
+      relay.onMessage(h, JSON.stringify({ type: 'saveMatch', ...save({ id: MATCH_ID.slice(0, -1) + n }) }));
+      await new Promise((r) => { setTimeout(r, 0); });
+      return h.last().ok;
+    };
+    expect([await keep(1), await keep(2), await keep(1)]).toEqual([true, false, true]);
+    now = 20_000;
+    expect([await keep(2), await keep(1), await keep(3)]).toEqual([true, true, false]);
+    expect(saved.join('')).toBe('1121');
   });
 
   it('are nothing that a server at home knows of', () => {

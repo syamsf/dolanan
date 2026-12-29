@@ -1,5 +1,5 @@
 import { loadFont } from './font.ts';
-import { CHALLENGE, SPECIAL } from '../shared/matchData.ts';
+import { CHALLENGE, recordNo, SPECIAL, type SaveMatch } from '../shared/matchData.ts';
 import type { HostMsg, HostToPhone, OnlineState, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { untilFetched } from '../core/fetching.ts';
@@ -79,6 +79,8 @@ let lost = false;
 /** When it was back, and the phones that were still there: each is told of once more. */
 let backAt = -Infinity;
 const stillHere = new Set<string>();
+/** On the public site: which phone of the room each one is. That is all its server hears about whose match it was. */
+const phoneNo = new Map<string, number>();
 /** For trying it out, on the public site: the numbers of this match, and whether it stands still for swings always or never, whoever is on the other side. */
 let onTheWay = new OnTheWay();
 const STILL = params.get('still');
@@ -333,7 +335,7 @@ function startMatch(): void {
   blades.begin(swords, performance.now());
   senses.clear();
   for (const id of swords) atTable.forget(id);
-  record = site ? null : startRecord(cfg);
+  record = site && !where.keeps ? null : startRecord(cfg);
   onTheWay = new OnTheWay();
   play(new MatchSession(game, { ...cfg, ...(record?.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   beginMatch();
@@ -342,6 +344,13 @@ function startMatch(): void {
 /** The phones that play. */
 const phonesPlaying = (): string[] => lobby.players().filter((p) => p.slot >= 0 && !isKeyboard(p.clientId)).map((p) => p.clientId);
 
+/** The public site takes no message above 128 KB (server/site.ts), which no round of a real match comes near. */
+const LARGEST_RECORD = 120_000;
+function sendMatch(m: SaveMatch): void {
+  if (site && JSON.stringify(m).length > LARGEST_RECORD) return void queueMicrotask(() => savers.get(m.id)?.reply(true, recordNo(m.record))); // let go of, for the ones after it
+  net.send({ type: 'saveMatch', ...m });
+}
+
 /** Keep a record of the match about to begin (what is in it: src/shared/matchData.ts). */
 function startRecord(cfg: GameConfig): NonNullable<typeof record> {
   const players = Object.keys(cfg.controllers).map(Number).sort((a, b) => a - b).map((slot): RecordedPlayer => {
@@ -349,7 +358,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     if (!p) return { slot, kind: 'ai', phoneId: null, name: 'AI', aim: null };
     if (isKeyboard(p.clientId)) return { slot, kind: 'keyboard', phoneId: null, name: p.name, aim: null };
     return { slot, kind: 'phone', phoneId: p.clientId, name: p.name, aim: aims.get(game.id, p.clientId) };
-  });
+  }).map((p): RecordedPlayer => (site ? { ...p, phoneId: p.phoneId && String(phoneNo.get(p.phoneId) ?? ''), name: p.kind === 'ai' ? p.name : `Player ${p.slot + 1}`, aim: null } : p));
   const { mode, length, difficulty, seed } = cfg;
   const apart = { ...(cfg.gentle ? { gentle: true } : {}), ...(cfg.special ? { special: true } : {}) };
   const rules = Object.keys(apart).length > 0 ? { ...(game.tuning?.(difficulty, cfg.special) as object), ...apart } : game.tuning?.(difficulty) ?? null;
@@ -358,7 +367,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
   const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new StrikeRecorder(match) : game.table ? new ActRecorder(match) : new MatchRecorder(match);
-  const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), (m) => net.send({ type: 'saveMatch', ...m }), showSaved);
+  const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), sendMatch, showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };
 }
@@ -370,7 +379,7 @@ let ending: GameView['ending'];
 
 /** On the results: say so when the match could not be stored. */
 function showSaved(): void {
-  if (screen === 'results') resultsUi?.note([bestText, record?.saver.failed ? words.say('notSaved') : '', site ? onTheWay.text() : ''].filter((t) => t !== '').join('\n'));
+  if (screen === 'results') resultsUi?.note([bestText, record?.saver.failed && !site ? words.say('notSaved') : '', site ? onTheWay.text() : ''].filter((t) => t !== '').join('\n'));
 }
 
 function beginMatch(): void {
@@ -507,6 +516,7 @@ function onServer(m: ServerToHost): void {
       break;
     case 'phoneJoined':
       if (isKeyboard(m.clientId)) break; // keyboard ids are the host's own; a phone can't claim one
+      if (m.no !== undefined) phoneNo.set(m.clientId, m.no);
       phoneJoined(m.clientId, m.name, m.app, m.screen);
       if (stillHere.delete(m.clientId) && !m.ready && screen === 'match') session.left(slotOf(m.clientId)); // it went and came while nobody here could hear it
       if (!m.ready) break;
@@ -810,7 +820,7 @@ function pushStates(): void {
       : screen === 'measure' ? (measuring?.over ? lobbyState(slot) : measuringState(slot))
       : screen === 'calibrate' && cal ? calPhoneState(cal.run, p.slot === 0)
       : swordState(p.clientId, session.phoneState(slot));
-    if (site && state.type === 'state') delete state.ask; // nobody would keep the answer
+    if (site && !where.keeps && state.type === 'state') delete state.ask; // nobody would keep the answer
     const json = JSON.stringify(state);
     if (sentState.get(p.clientId) === json) continue;
     sentState.set(p.clientId, json);

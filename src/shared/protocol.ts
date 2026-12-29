@@ -216,8 +216,8 @@ export type ServerToHost =
   | { type: 'beat' }
   /** `closed`: this page may not make a room; `gone`: its room has ended; `replaced`: another page with its secret goes on; `busy`: there are as many rooms as there may be; `idle`: nobody has played in its room for long */
   | { type: 'refused'; why: 'closed' | 'gone' | 'replaced' | 'busy' | 'idle' }
-  /** `app`: the version of the phone's app, when it says so; `screen`: the other screen whose code it used; `ready`: it was so before the page was reloaded */
-  | { type: 'phoneJoined'; clientId: string; name: string; app?: string; screen?: string; ready?: true }
+  /** `app`: the version of the phone's app, when it says so; `screen`: the other screen whose code it used; `ready`: it was so before the page was reloaded; `no`: on the public site, which phone of the room it is, from 1 */
+  | { type: 'phoneJoined'; clientId: string; name: string; no?: number; app?: string; screen?: string; ready?: true }
   /** Another screen is there, with this code for its phones; or not any more. */
   | { type: 'screenJoined'; screen: string; room: string }
   | { type: 'screenLeft'; screen: string }

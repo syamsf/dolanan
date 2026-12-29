@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { builtPages, notFound, safeHeaders } from './built.ts';
-import { parseEnv } from './db.ts';
+import { parseEnv, type Store } from './db.ts';
 import { Live, originAllowed, refuse } from './live.ts';
 import { MAX_PHONE_MSG, Relay } from './relay.ts';
 import { sendApk, sendJoinPage } from './routes.ts';
@@ -41,13 +41,14 @@ export function sitePass(root: string): string {
 
 /**
  * The public site: the built page, the app, and a live connection for each game's page, screens and phones. It has no list of what it hides;
- * what is not named here does not exist. It keeps nothing: neither matches nor calibrations nor who was there.
+ * what is not named here does not exist. With a `store` it keeps matches (siteStore.ts); never calibrations, nor who was there.
  */
-export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; beatMs?: number; firstMs?: number }): Promise<{ port: number; close(): void }> {
+export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; store?: Store; beatMs?: number; firstMs?: number; version?: () => Promise<string | null> }): Promise<{ port: number; close(): void }> {
   const { open, header, rooms, roomsEach, idleMinutes } = o.settings;
-  const pages = await builtPages(o.dist, `data-site="${open ? 'open' : 'closed'}" data-keeps="no"`); // src/host/where.ts
+  const pages = await builtPages(o.dist, `data-site="${open ? 'open' : 'closed'}" data-keeps="${o.store ? 'yes' : 'no'}"`); // src/host/where.ts
   const pass = digest(o.settings.pass);
   const relay = new Relay({
+    ...(o.store ? { store: o.store } : {}), ...(o.version ? { version: o.version } : {}),
     links: { makeKey: () => secret(18), mayHost: (said) => open || timingSafeEqual(digest(said ?? ''), pass), rooms, roomsEach, idleMs: idleMinutes * 60_000 },
   });
   const firstMs = o.firstMs ?? SITE.firstMs;

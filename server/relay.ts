@@ -71,6 +71,9 @@ interface Room {
   /** ... where the page that made it came from, and when somebody was last there or played. */
   from?: string;
   alive: number;
+  /** ... how many phones it has known, and the matches it has begun to store, with when. */
+  known: number;
+  begun: Map<string, number>;
   /** Ends the room when the host does not come back. */
   ending?: ReturnType<typeof setTimeout>;
   phones: Map<string, Phone>;
@@ -81,6 +84,9 @@ interface Room {
 
 /** Phones a room remembers. */
 const MAX_SEEN = 64;
+/** On the public site: between two matches that a room begins to store, and how many it may go on with. */
+const NEXT_MATCH_MS = 20_000;
+const MAX_BEGUN = 8;
 
 type Member = { room: Room; role: 'host' } | { room: Room; role: 'phone'; clientId: string } | { room: Room; role: 'screen'; id: string };
 
@@ -89,10 +95,11 @@ const mayCome = (conn: Conn, room: Room): boolean => (room.link !== undefined ? 
 
 /** A database failure is logged once in a while, not per request. */
 let lastDbWarn = 0;
-function dbWarn(err: unknown): void {
+function dbWarn(err: unknown, strangers = false): void {
   const now = Date.now();
   if (now - lastDbWarn < 30_000) return;
   lastDbWarn = now;
+  if (strangers) return console.warn(`[db] unavailable: ${(err as { code?: unknown } | null)?.code ?? 'no code'}`); // more could be something of theirs
   console.warn(`[db] unavailable: ${err instanceof Error ? err.message : String(err)} (files still save; aim uses timing)`);
 }
 
@@ -365,7 +372,7 @@ export class Relay {
   private createRoom(conn: Conn, key?: string): void {
     const code = this.newCode();
     const link = this.links?.makeKey();
-    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
+    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), known: 0, begun: new Map(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
     this.rooms.set(code, room);
     if (link !== undefined) this.linked.set(link, room);
     this.members.set(conn.id, { room, role: 'host' });
@@ -448,8 +455,9 @@ export class Relay {
     }
     const phone: Phone = { conn, name, ...(device ? { app: device.app } : {}), ...(at ? { screen: at.screen.id } : {}) };
     room.phones.set(clientId, phone);
+    const no = room.link === undefined ? undefined : room.seen.get(clientId)?.no ?? ++room.known;
     room.seen.delete(clientId); // to the end: the oldest go first
-    room.seen.set(clientId, { name, ...(device ? { device } : {}) });
+    room.seen.set(clientId, { name, ...(device ? { device } : {}), ...(no !== undefined ? { no } : {}) });
     if (room.seen.size > MAX_SEEN) room.seen.delete(room.seen.keys().next().value!);
     this.members.set(conn.id, { room, role: 'phone', clientId });
     if (at?.screen.slow) this.slowDown(conn);
@@ -458,7 +466,8 @@ export class Relay {
   }
 
   private tellPhone(room: Room, clientId: string, { name, app, screen, ready }: Phone): void {
-    this.sendHost(room, { type: 'phoneJoined', clientId, name, ...(app !== undefined ? { app } : {}), ...(screen !== undefined ? { screen } : {}), ...(ready ? { ready } : {}) });
+    const no = room.seen.get(clientId)?.no;
+    this.sendHost(room, { type: 'phoneJoined', clientId, name, ...(no !== undefined ? { no } : {}), ...(app !== undefined ? { app } : {}), ...(screen !== undefined ? { screen } : {}), ...(ready ? { ready } : {}) });
   }
 
   /** Writes the run's file and, with a database, a row linked to the calibrated phone when it is in the room. */
@@ -523,10 +532,20 @@ export class Relay {
     this.send(conn, { type: 'aimSaved', game, phoneId, ok });
   }
 
+  /** Whether a room may store this match: on the public site it begins only one in a while. */
+  private mayBegin(room: Room, id: string): boolean {
+    if (room.link === undefined || room.begun.has(id)) return true;
+    const now = this.now();
+    if ([...room.begun.values()].some((at) => now - at < NEXT_MATCH_MS)) return false;
+    room.begun.set(id, now);
+    if (room.begun.size > MAX_BEGUN) room.begun.delete(room.begun.keys().next().value!);
+    return true;
+  }
+
   /** Writes a match as it stands. One at a time for each host; the host sends again what was not saved. */
   private async saveMatch(conn: Conn, room: Room, m: SaveMatch): Promise<void> {
     let ok = false;
-    if (this.store && !this.savingMatch.has(conn.id)) {
+    if (this.store && !this.savingMatch.has(conn.id) && this.mayBegin(room, m.id)) {
       this.savingMatch.add(conn.id);
       try {
         let known = this.matchVersion.get(conn.id);
@@ -534,7 +553,7 @@ export class Relay {
         await this.store.saveMatch(m, room.seen, known.version);
         ok = true;
       } catch (err) {
-        dbWarn(err);
+        dbWarn(err, this.links !== undefined);
       } finally {
         this.savingMatch.delete(conn.id);
       }

@@ -83,7 +83,7 @@ CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.step->'swings'
 ${MATCH_SCHEMA}`;
 
 /** A phone that joined the room. */
-export interface SeenPhone { name: string; device?: Device }
+export interface SeenPhone { name: string; device?: Device; /** on the public site: which phone of the room it is, from 1 */ no?: number }
 
 export interface Store {
   /** Applies the schema once (retried after a failure). */
@@ -140,7 +140,7 @@ export function pgStore(pool: Queryable, caps: typeof STORE_CAPS = STORE_CAPS): 
     async saveMatch(m, seen, version) {
       await ready();
       const apps = new Map([...seen].map(([id, p]) => [id, p.device?.app ?? null]));
-      await writeMatch(pool, await withPlayers(m, seen), version, (id) => apps.get(id) ?? null, caps.maxMatches);
+      await writeMatch(pool, await withPlayers(m, seen), version, (p) => ({ app: p.phone_id === null ? null : apps.get(p.phone_id) ?? null, model: null }), caps.maxMatches);
     },
     async saveRun({ game, phoneId, name, file, data }) {
       await ready();
