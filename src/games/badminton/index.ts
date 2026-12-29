@@ -15,7 +15,9 @@ import { createBadmintonScene } from './render/scene.ts';
 export const badmintonRules: GameRules = {
   id: 'badminton',
   name: 'Badminton',
-  indonesian: { name: 'Bulu tangkis' },
+  kind: 'sports',
+  line: 'Hard smashes and soft drops.',
+  indonesian: { name: 'Bulu tangkis', line: 'Smes keras dan drop shot halus.' },
   lengths: [{ value: 5, label: '5 points' }, { value: 11, label: '11 points' }, { value: 15, label: '15 points' }, { value: 21, label: '21 points' }],
   defaultLength: 21,
   lengthTitle: 'Points',

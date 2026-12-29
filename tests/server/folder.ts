@@ -14,6 +14,7 @@ export function gameFolder(undo: (() => void)[], apk = false): string {
   put('dist/assets/main-1a2b.js', 'console.log("game")');
   put('dist/fonts/f.ttf', 'font');
   put('dist/assets/archer-0-1a2b.bin', 'a player');
+  put('dist/assets/tile-1a2b.jpg', 'a picture');
   put('dist/notes.map', 'not for anyone');
   put('package.json', '{"secret":1}');
   put('docker/.env', 'POSTGRES_PASSWORD=secret');

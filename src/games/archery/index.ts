@@ -13,7 +13,9 @@ import { createArcheryScene } from './render/scene.ts';
 export const archeryRules: GameRules = {
   id: 'archery',
   name: 'Archery',
-  indonesian: { name: 'Panahan' },
+  kind: 'sports',
+  line: 'Pull the string and mind the wind.',
+  indonesian: { name: 'Panahan', line: 'Tarik talinya dan perhatikan anginnya.' },
   lengths: [{ value: 2, label: '2 targets' }, { value: 3, label: '3 targets' }, { value: 4, label: '4 targets' }],
   defaultLength: 3,
   lengthTitle: 'Targets',

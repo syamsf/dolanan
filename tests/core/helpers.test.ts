@@ -412,11 +412,11 @@ describe('a game at a table', () => {
 });
 
 describe('what the lobby says of a sport', () => {
-  const sport = { id: 'x', name: 'Skittles', keys: 'Space', guide: [{ clip: 'grip' as const, text: 'Hold it.' }], special: { title: 'Lane', off: 'Normal', on: 'Mad' }, indonesian: { name: 'Boling' } };
+  const sport = { id: 'x', name: 'Skittles', line: 'Knock them down.', keys: 'Space', guide: [{ clip: 'grip' as const, text: 'Hold it.' }], special: { title: 'Lane', off: 'Normal', on: 'Mad' }, indonesian: { name: 'Boling', line: 'Jatuhkan semua.' } };
   it('is in the language of the screen, as far as there are words for it', () => {
-    expect(sayOf(sport, 'en')).toEqual({ name: 'Skittles', keys: 'Space', guide: ['Hold it.'], special: { title: 'Lane', off: 'Normal', on: 'Mad' } });
-    expect(sayOf(sport, 'id')).toEqual({ name: 'Boling', keys: 'Space', guide: ['Hold it.'], special: { title: 'Lane', off: 'Normal', on: 'Mad' } });
-    const all = { name: 'Boling', keys: 'Spasi', guide: ['Pegang.'], special: { title: 'Jalur', off: 'Biasa', on: 'Gila' } };
+    expect(sayOf(sport, 'en')).toEqual({ name: 'Skittles', line: 'Knock them down.', keys: 'Space', guide: ['Hold it.'], special: { title: 'Lane', off: 'Normal', on: 'Mad' } });
+    expect(sayOf(sport, 'id')).toEqual({ name: 'Boling', line: 'Jatuhkan semua.', keys: 'Space', guide: ['Hold it.'], special: { title: 'Lane', off: 'Normal', on: 'Mad' } });
+    const all = { name: 'Boling', line: 'Jatuhkan semua.', keys: 'Spasi', guide: ['Pegang.'], special: { title: 'Jalur', off: 'Biasa', on: 'Gila' } };
     expect(sayOf({ ...sport, indonesian: all }, 'id')).toEqual(all);
   });
 });

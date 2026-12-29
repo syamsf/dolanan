@@ -14,6 +14,8 @@ import { WORDS } from './words.ts';
 export const shellRules: GameRules = {
   id: 'shell',
   name: 'Last Shell',
+  kind: 'table',
+  line: 'A dark game of chance. Not for children.',
   lengths: [],
   defaultLength: 1,
   serve: 'swing',
@@ -33,6 +35,7 @@ export const shellRules: GameRules = {
   ],
   indonesian: {
     name: 'Peluru Terakhir',
+    line: 'Permainan nasib yang kelam. Bukan untuk anak-anak.',
     special: { title: 'Main', off: 'Tiga babak', on: 'Babak terakhir saja', more: 'Tantangan', friends: 'Dengan warung' },
     keys: 'panah untuk memilih, Tab ke senapan dan kembali, Spasi memakai barang, tahan untuk menembak, Backspace menaruh lagi; berdua di satu papan ketik: A, D, W, Spasi dan Q, serta panah, Enter dan Backspace',
     guide: [

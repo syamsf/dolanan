@@ -13,3 +13,4 @@ docker/.env
 dist-site/
 copies/
 .practice/
+.pictures/

@@ -14,7 +14,9 @@ import { createSwordScene } from './render/scene.ts';
 export const swordRules: GameRules = {
   id: 'sword',
   name: 'Sword duel',
-  indonesian: { name: 'Duel pedang' },
+  kind: 'sports',
+  line: 'One against one, on a platform in the water.',
+  indonesian: { name: 'Duel pedang', line: 'Satu lawan satu, di panggung di atas air.' },
   lengths: [{ value: 2, label: 'First to 2' }, { value: 3, label: 'First to 3' }],
   defaultLength: 2,
   lengthTitle: 'Rounds',

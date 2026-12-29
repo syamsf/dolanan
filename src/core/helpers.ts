@@ -174,13 +174,16 @@ export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolea
   return (mode === 'calibrate' && !hasCalibration) || (mode === 'solo2' && !hasPair) ? 'solo' : mode;
 }
 
+/** How many can play it at once. */
+export const seatsOf = (g: Pick<Game, 'two'>): 2 | 4 => (g.two ? 2 : 4);
+
 /** What the lobby says about a sport, by language. */
-export type Sport = Pick<Game, 'id' | 'name' | 'keys' | 'guide' | 'special' | 'indonesian'>;
+export type Sport = Pick<Game, 'id' | 'name' | 'line' | 'keys' | 'guide' | 'special' | 'indonesian'>;
 
 /** ... in this one. What it has no Indonesian for stays English. */
-export function sayOf(g: Sport, lang: Lang): { name: string; keys?: string; guide: readonly string[]; special?: NonNullable<Game['indonesian']['special']> } {
-  const { name, keys, guide, special } = { ...g, guide: g.guide?.map((s) => s.text) ?? [], ...(lang === 'id' ? g.indonesian : {}) };
-  return { name, guide, ...(keys === undefined ? {} : { keys }), ...(special ? { special } : {}) };
+export function sayOf(g: Sport, lang: Lang): { name: string; line: string; keys?: string; guide: readonly string[]; special?: NonNullable<Game['indonesian']['special']> } {
+  const { name, line, keys, guide, special } = { ...g, guide: g.guide?.map((s) => s.text) ?? [], ...(lang === 'id' ? g.indonesian : {}) };
+  return { name, line, guide, ...(keys === undefined ? {} : { keys }), ...(special ? { special } : {}) };
 }
 
 /** The names of these sports as words, by the English one, for sentences with a `game` in them. */

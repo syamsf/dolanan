@@ -338,9 +338,15 @@ export type GameScene = CourtScene | OwnScene;
 /** `from`: as for OwnScene. */
 export interface GameBoard { readonly root: HTMLElement; from?(view: View): void; update(scene: unknown, names: ReadonlyMap<number, string>): void }
 
+/** What a game is, for finding it among many. */
+export type Kind = 'sports' | 'traditional' | 'table';
+
 export interface Game {
   id: string;
   name: string;
+  kind: Kind;
+  /** What one does in it, in one short line. Its pictures stand beside its code: tile.jpg and panel.jpg (`npm run pictures`). */
+  line: string;
   lengths: { value: number; label: string }[];
   defaultLength: number;
   lengthTitle?: string;
@@ -387,7 +393,7 @@ export interface Game {
   /** How to hold the phone, in moving pictures, for the lobby. */
   guide?: readonly GuideStep[];
   /** The lobby's words about it in Indonesian; what is left out stays English. `guide`: the text of each step. */
-  indonesian: { name: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on: string; more?: string; friends?: string } };
+  indonesian: { name: string; line: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on: string; more?: string; friends?: string } };
   /** Guided calibration for this game, if it has one. */
   calibration?: Calibration;
 }

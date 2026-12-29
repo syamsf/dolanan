@@ -45,6 +45,9 @@ describe('the public site', () => {
     const { get } = await setup({ apk: true });
     for (const path of ['/', '/index.html', '/?room=HOST&key=x']) expect(await get(path)).toMatchObject({ status: 200, body: '<!doctype html>the game' });
     expect(await get('/assets/main-1a2b.js')).toMatchObject({ status: 200, body: 'console.log("game")', headers: { 'content-type': 'text/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } });
+    const picture = await get('/assets/tile-1a2b.jpg', 'GET', { 'accept-encoding': 'gzip' });
+    expect(picture).toMatchObject({ status: 200, body: 'a picture', headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable' } });
+    expect(picture.headers['content-encoding']).toBeUndefined();
     expect(await get('/dolanan.apk')).toMatchObject({ status: 200, body: 'PK' });
     expect(await get('/dolanan.apk', 'HEAD')).toMatchObject({ status: 200, body: '' });
     expect(await get('/kept')).toMatchObject({ status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
