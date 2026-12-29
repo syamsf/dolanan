@@ -162,13 +162,13 @@ async function attempt(site: number, o: Try): Promise<string> {
       if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error(`was ${JSON.stringify(before)}, is ${JSON.stringify(after)}`);
       if (/Waiting for/.test(await text())) throw new Error(`still waits: ${await text()}`);
     }
-    if (GPU && pool && o.sec < 60 && ['Tennis', 'Badminton'].includes(o.game)) {
+    if (GPU && pool && o.game === 'Badminton') { // whoever swings blindly gets a rally there; a toss in tennis they never meet
       for (const x of phones) x.swings = true;
       const kept = async (): Promise<number> => (await pool.query("SELECT count(*)::int AS n FROM shots JOIN matches m ON m.id = match_id WHERE m.game_version = 'trial' AND game = $1", [o.game.toLowerCase()])).rows[0].n;
       await until('a point is kept', async () => (await kept()) > 0, 40_000);
     }
     const sent = await p.run<{ most: number; busiest: number } | undefined>('window.mine');
-    const wrong = p.said.filter((s) => s.startsWith('ERROR'));
+    const wrong = p.said.filter((s) => s.startsWith('ERROR') || s.includes('Context Lost'));
     if (wrong.length > 0) throw new Error(wrong.join('\n'));
     return `ok     ${sent ? `largest message ${sent.most} B, at most ${sent.busiest} a second` : 'ended everywhere, and a new game can begin'}`;
   } catch (err) {
