@@ -123,13 +123,13 @@ async function attempt(site: number, o: Try): Promise<string> {
     undo.push(page.close);
     const p = page;
     const text = (): Promise<string> => p.run<string>('document.body.innerText');
-    const press = (label: string): Promise<boolean> => p.run(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(label)} && !x.disabled && x.offsetParent); b?.click(); return !!b; })()`);
+    const press = (label: string): Promise<boolean> => p.run(`(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.querySelector('.tile-name') ?? x).textContent === ${JSON.stringify(label)} && !x.disabled && x.checkVisibility()); b?.click(); return !!b; })()`);
     await until('the title', () => p.run("!!document.querySelector('button')"));
     // What the page sends, and that it is the same page all the time.
     await p.run(`(() => { window.mine = { most: 0, busiest: 0, second: 0 }; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { mine.most = Math.max(mine.most, d.length); mine.second++; return send.call(this, d); }; setInterval(() => { mine.busiest = Math.max(mine.busiest, mine.second); mine.second = 0; }, 1000); })()`);
-    await p.run("document.querySelector('.panel button').click()");
-    await until('the link', () => p.run("!!document.querySelector('input.link')?.value"));
-    const link = new URL(await p.run<string>("document.querySelector('input.link').value"));
+    await p.run("document.querySelector('.go').click()");
+    await until('the link', () => p.run("!!document.querySelector('.bar-link')?.value"));
+    const link = new URL(await p.run<string>("document.querySelector('.bar-link').value"));
     const [room, key] = [link.searchParams.get('room')!, link.searchParams.get('key')!];
     const ws = () => new WebSocket(THERE ? `wss://${THERE.at}/ws?key=${key}` : `ws://127.0.0.1:${site}/ws?key=${key}`, (THERE ? secure : {}) as object);
     const phones = ['Ann', 'Budi'].map((name) => phone(ws, room, name, o.game === 'Sword duel'));
@@ -140,6 +140,7 @@ async function attempt(site: number, o: Try): Promise<string> {
     await until(`${o.mode} to choose`, () => press(o.mode));
     if (o.special) await until(o.special, () => press(o.special!));
     await until('the match may start', () => press('Start match'), 45_000);
+    await until('how to hold the phone, the first time', () => press('Go'));
     const playing = (): boolean => phones.every((x) => x.state?.screen === 'match');
     await until('both phones play', playing);
     await sleep(4000);
@@ -156,7 +157,7 @@ async function attempt(site: number, o: Try): Promise<string> {
       if (!phones.every((x) => x.ended === 'hostLeft') || !tv.ended) throw new Error('phones or screen were not told');
       if (pictures) await p.shot(join(pictures, 'ended.png'));
       if (!await press('New game')) throw new Error('no new game');
-      await until('the title again', () => p.run("!!document.querySelector('.panel button') && !window.mine"));
+      await until('the title again', () => p.run("!!document.querySelector('.go') && !window.mine"));
     } else {
       await until('it says when it goes on', async () => (await text()).includes('Back in'), 12_000);
       await until('the line is back', async () => !(await text()).includes(LOST), 12_000); // a try that hangs is given 5 s, and then a second goes by

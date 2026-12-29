@@ -206,6 +206,7 @@ New words, exactly (English / Indonesian): `all` All / Semua; `lately` Played la
   at its middle (`elementFromPoint`) or outside the window, a page that scrolls sideways, a chosen tile out of sight after `shown()`; and writes a picture of each into a folder.
 - [ ] **Step 2:** Run it, fix what it finds, look at the pictures of 6 and 32 games in both languages at 1280x720 and 1920x1080, and compare with the mockup.
 - [ ] **Step 3: Quick clicks,** on the graphics card with the real page: click through all six within 2 s; `longtask` over 50 ms → none; one game's files fetched after the last click; and from Start to the first picture for each game. Write the numbers into this plan.
+  Measured 2026-12-29 (graphics card, 1600 by 900): going past nine games in 2 s, no halt over 50 ms and one game fetched. From Start to the first picture: Tennis 87 ms (built already), Sword duel 245, Badminton 372, Archery 430, Bowling 506, Last Shell 532.
 - [ ] **Step 4:** Commit `test: the wall in a real browser, with few games and many`.
 
 ### Task 9: The trials, the words about it, and everything once more
