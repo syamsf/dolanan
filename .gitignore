@@ -10,3 +10,5 @@ android/app/build/
 calibration/
 docker/.env
 .env
+dist-site/
+copies/

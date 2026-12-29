@@ -40,6 +40,9 @@ describe('dbConfig', () => {
       connectionTimeoutMillis: 2000, max: 4, query_timeout: 3000, statement_timeout: 3000, lock_timeout: 2000,
     });
     expect(dbConfig(env, 'game_test')?.database).toBe('game_test');
+    const { DB_PORT: _, ...box } = env;
+    expect(dbConfig({ ...box, DB_HOST: 'db' }), 'in a container beside it').toMatchObject({ host: 'db', port: 5432 });
+    expect(dbConfig({ ...env, DB_HOST: 'db' })).toMatchObject({ host: 'db', port: 55432 });
   });
 
   it('is none without a password or user', () => {

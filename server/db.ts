@@ -22,16 +22,16 @@ export function parseEnv(text: string): Record<string, string> {
   return out;
 }
 
-/** Pool settings for the container on this laptop, or null when docker/.env lacks a user or password. */
-export function dbConfig(env: Record<string, string>, database?: string): PoolConfig | null {
+/** Pool settings for the container on this laptop, or with DB_HOST for the one beside this one; null when a user or password is missing. */
+export function dbConfig(env: Record<string, string | undefined>, database?: string): PoolConfig | null {
   const user = env.POSTGRES_USER;
   const password = env.POSTGRES_PASSWORD;
   if (!user || !password) return null;
-  const port = Number(env.DB_PORT) || DEFAULT_DB_PORT;
+  const port = Number(env.DB_PORT) || (env.DB_HOST ? 5432 : DEFAULT_DB_PORT);
   // Fail fast when the container is not running, and give up on a stuck query (a paused container, a
   // lock held by an open psql session) well inside the host's 10 s wait, so no pool client is held for good.
   return {
-    host: '127.0.0.1', port, user, password, database: database ?? env.POSTGRES_DB ?? user,
+    host: env.DB_HOST || '127.0.0.1', port, user, password, database: database ?? env.POSTGRES_DB ?? user,
     connectionTimeoutMillis: 2000, max: 4, query_timeout: 3000, statement_timeout: 3000, lock_timeout: 2000,
   };
 }

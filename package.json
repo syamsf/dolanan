@@ -6,6 +6,7 @@
   "scripts": {
     "start": "vite build && vite preview",
     "site": "vite build && node --experimental-transform-types --no-warnings server/site-main.ts",
+    "build:site": "node scripts/build-site.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
