@@ -39,6 +39,7 @@ import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
 import { calibrationView, endingView, lobbyView, messageView, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
+import { AimBox } from './aimBox.ts';
 import { attract, Display, show } from './display.ts';
 import { whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
@@ -124,7 +125,7 @@ const aims = new AimCache();
 
 /** The panel's last-drawn get-ready state, so frame() redraws it once when the pause runs out. */
 let calShownReady = false;
-let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; save: CalibrationSave; clientId: string; aimKept: boolean; aimNote: string | null } | null = null;
+let cal: { run: CalibrationRun; game: Game; ui: ReturnType<typeof calibrationView>; save: CalibrationSave; clientId: string; aimKept: boolean; aimNote: string | null; /** on the public site: where its aim is */ kept?: Word } | null = null;
 
 /** Another match on screen: the one before is let go of. */
 function play(next: MatchSession): void {
@@ -132,27 +133,33 @@ function play(next: MatchSession): void {
   session = next;
 }
 
+let pass: string | null = null;
 /** What the owner's own link to a site that is not open yet ends with. Kept for this tab, and taken out of the address: it may be on a TV for all to see. */
 function takePass(): void {
   const said = new URLSearchParams(location.hash.slice(1)).get('try');
   if (!said) return;
-  sessionStorage.setItem('try', said);
+  pass = said;
+  try { sessionStorage.setItem('try', said); } catch { /* forbidden: then until the page is loaded again */ }
   history.replaceState(null, '', location.pathname + location.search);
 }
 if (site) {
+  try { pass = sessionStorage.getItem('try'); } catch { /* forbidden */ }
   takePass();
   addEventListener('hashchange', () => { if (location.hash.startsWith('#try=')) location.reload(); });
 }
 
 /** `back`: only this page's own room will do, on the public site. */
 function hello(back: boolean): HostMsg {
-  const pass = site ? sessionStorage.getItem('try') : null;
   return { type: 'host', key: tabSecret('host'), ...(back ? { back } : {}), ...(pass ? { pass } : {}) };
 }
 
-/** Sends what is to be stored; on the public site nothing is. */
+/** Learned aim on the public site, whose server knows nothing of it. */
+const aimBox = new AimBox(() => localStorage);
+/** Sends what is to be stored. On the public site an aim stays in this browser, and how people moved nowhere. */
 function keep(m: Extract<HostMsg, { type: 'saveCalibration' | 'saveAim' }>): void {
-  if (!site) net.send(m);
+  if (!site) return net.send(m);
+  if (m.type === 'saveAim' && cal) cal.kept = aimBox.keep(m.game, m.phoneId, m.profile) ? 'aimHere' : 'aimNow';
+  if (m.type === 'saveCalibration' && screen === 'calibrate') queueMicrotask(() => cal?.save.reply(words.say(cal.kept ?? 'calibrated'))); // once it counts as sent
 }
 
 const isKeyboard = (clientId: string): boolean => clientId.startsWith(KEYBOARD_PREFIX);
@@ -279,7 +286,10 @@ const awaited = (): Game | null => picker.loading ?? (open ? null : game);
 /** Ask the relay for the aim of each connected phone in this game that the host does not know yet. */
 function loadAims(): void {
   for (const p of lobby.players()) {
-    if (p.connected && !isKeyboard(p.clientId) && !aims.known(game.id, p.clientId)) net.send({ type: 'loadAim', game: game.id, phoneId: p.clientId });
+    if (p.connected && !isKeyboard(p.clientId) && !aims.known(game.id, p.clientId)) {
+      if (site) aims.loaded(game.id, p.clientId, aimBox.load(game.id, p.clientId));
+      else net.send({ type: 'loadAim', game: game.id, phoneId: p.clientId });
+    }
   }
 }
 
@@ -303,7 +313,7 @@ function lobbyModel(): LobbyModel {
     ...(game.table && lobby.mode === 'friends' && peopleOf(lobby).keys.length > 0 ? { open: true } : {}),
     ...(game.colors ? { colors: game.colors } : {}),
     note: lost ? say('lost') : picker.note ?? (open ? null : openNote),
-    calibrate: game.calibration !== undefined && !site, // it is there to be kept
+    calibrate: game.calibration !== undefined,
     pair: game.soloPair === true,
     screenDelay,
     screenUrl: code.url && screenUrl(code.url), screens: screens.count,

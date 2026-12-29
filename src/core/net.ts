@@ -13,13 +13,16 @@ function socket(key: string | null = null): WebSocket {
   return ws;
 }
 
-/** Something of this browser tab's own that outlives a reload. */
+const secrets = new Map<string, string>();
+/** Something of this browser tab's own that outlives a reload, or at least a lost line where a browser forbids to keep anything. */
 export function tabSecret(name: string): string {
-  let id = sessionStorage.getItem(name);
+  let id = secrets.get(name) ?? null;
+  try { id ??= sessionStorage.getItem(name); } catch { /* forbidden */ }
   if (!id) {
     id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-    sessionStorage.setItem(name, id);
+    try { sessionStorage.setItem(name, id); } catch { /* then for as long as the page is there */ }
   }
+  secrets.set(name, id);
   return id;
 }
 
