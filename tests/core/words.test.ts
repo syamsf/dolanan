@@ -3,7 +3,7 @@ import type { Game } from '../../src/core/game.ts';
 import { mayStart, modeForGame, slotCards, specialNow } from '../../src/core/helpers.ts';
 import { Tongue, type Say, type Words } from '../../src/core/lang.ts';
 import { Lobby, type Mode } from '../../src/core/lobby.ts';
-import { friendView, lobbyView, messageView, resultsView, titleView, type FriendModel, type LobbyModel } from '../../src/core/ui.ts';
+import { friendView, lobbyView, messageView, resultsView, titleView, warningView, type FriendModel, type LobbyModel } from '../../src/core/ui.ts';
 import { WORDS } from '../../src/core/words.ts';
 import { GAME_NAMES, GAMES, shell, tennis } from '../../src/games/index.ts';
 import type { OnlineState } from '../../src/shared/protocol.ts';
@@ -148,6 +148,21 @@ it('the title, the messages and the button below the results are in Indonesian t
   ended.button(WORDS.newGame[1]).click();
   expect(next).toHaveBeenCalledTimes(1);
   expect(box(resultsView('Ann', '3 - 1', () => {}, undefined, t).root).button('Main lagi').hidden).toBe(false);
+});
+
+it('a dark game has a word before it, in either language', () => {
+  expect(GAMES.filter((g) => g.warning).map((g) => g.id)).toEqual(['shell']);
+  for (const [lang, i] of [['en', 0], ['id', 1]] as const) {
+    const [go, back] = [vi.fn(), vi.fn()];
+    const t = new Tongue(lang);
+    const root = box(warningView({ game: shell, onGo: go, onBack: back }, t));
+    expect(root.texts()).toContain(shell.warning![i]);
+    if (lang === 'id') expect(foreign(root, [shell]).filter((x) => x !== shell.warning![1])).toEqual([]);
+    root.button(WORDS.playIt[i]).click();
+    expect([go.mock.calls.length, back.mock.calls.length]).toEqual([1, 0]);
+    root.button(WORDS.otherGame[i]).click();
+    expect([go.mock.calls.length, back.mock.calls.length]).toEqual([1, 1]);
+  }
 });
 
 describe('the lobby at another screen', () => {

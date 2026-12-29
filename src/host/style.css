@@ -39,6 +39,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .app-link { color: var(--ink); font-size: 0.95rem; font-weight: 700; }
 .app-note { font-size: 0.85rem; color: var(--soft); }
 .join .app { flex-direction: row; gap: 8px; }
+.warning { max-width: 34rem; }
 .kept { font-size: 0.85rem; color: var(--soft); }
 
 .btn { min-height: 40px; padding: 0 18px; font: inherit; font-size: 1.1rem; font-weight: 700; border: 0; border-radius: 999px; background: var(--mist); color: inherit; cursor: pointer; }

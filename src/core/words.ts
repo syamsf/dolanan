@@ -85,6 +85,8 @@ export const WORDS = {
   notReady: ['Waiting for {name} to finish setup', 'Menunggu {name} selesai bersiap'],
   screenGoneOf: ['{name}\u2019s screen is gone: open it again, or let {name} scan the code here', 'Layar {name} terputus: buka lagi, atau minta {name} memindai kode di sini'],
   oldApp: ['{name} needs the new app ({app} or later) for this one', '{name} perlu aplikasi baru ({app} ke atas) untuk yang ini'],
+  playIt: ['Play it', 'Mainkan'],
+  otherGame: ['Another game', 'Game lain'],
   // In a match, and after it
   waitFor: ['Waiting for {name}\u2026\nAI takes over in {n} s', 'Menunggu {name}\u2026\nAI menggantikan dalam {n} detik'],
   waitOnly: ['Waiting for {name}\u2026', 'Menunggu {name}\u2026'],

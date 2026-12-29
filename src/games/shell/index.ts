@@ -19,6 +19,10 @@ export const shellRules: GameRules = {
   serve: 'swing',
   table: { hand: () => new TableHand() },
   quiet: true,
+  warning: [
+    'A dark game of chance about a shotgun, at the table of an invented puppet master. Players aim it at each other and at themselves. No wounds are shown. It is not for children.',
+    'Permainan nasib yang kelam tentang senapan, di meja seorang dalang rekaan. Pemain mengarahkannya ke satu sama lain dan ke diri sendiri. Tidak ada luka yang ditampilkan. Bukan untuk anak-anak.',
+  ],
   each: true,
   whole: true,
   special: { title: 'Play', off: 'Three rounds', on: 'Last round only', more: 'Challenge', friends: 'With the stall', solo: true },

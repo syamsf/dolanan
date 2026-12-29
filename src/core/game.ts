@@ -372,6 +372,8 @@ export interface Game {
   table?: { hand(): { feed(m: Blade, job: string | null): number | null } };
   /** Two in front of one screen see one picture of it all, not half of the screen each. */
   whole?: true;
+  /** Said before it is played on the public site, where anyone may come by. */
+  warning?: readonly [en: string, id: string];
   /** No crowd to be heard. */
   quiet?: true;
   /** One against one only. */

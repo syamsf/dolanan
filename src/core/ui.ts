@@ -6,7 +6,7 @@ import type { Difficulty } from './types.ts';
 import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, waysOf, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
 import type { Mode, Special } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
-import type { GameBoard, GameView, HudScore } from './game.ts';
+import type { Game, GameBoard, GameView, HudScore } from './game.ts';
 import { tongue, type Lang, type Say, type Tongue, type Words } from './lang.ts';
 import type { Standing } from './session.ts';
 import { demoView } from './demo/view.ts';
@@ -122,6 +122,14 @@ export function titleView(onStart: () => void, o: { kept?: boolean; phone?: bool
 
 export function messageView(text: string, next?: { label: string; onClick(): void }): HTMLElement {
   return el('div', 'panel title', '', [el('p', 'big', text), ...(next ? [button(next.label, next.onClick, 'btn primary big')] : [])]);
+}
+
+/** Before a game that is not for everyone. */
+export function warningView({ game, onGo, onBack }: { game: Sport & Pick<Game, 'warning'>; onGo(): void; onBack(): void }, t: Tongue = tongue()): HTMLElement {
+  return el('div', 'panel title', '', [
+    el('p', 'big', sayOf(game, t.lang).name), el('p', 'note warning', game.warning?.[t.lang === 'id' ? 1 : 0] ?? ''),
+    el('div', 'seg', '', [button(t.say('otherGame'), onBack), button(t.say('playIt'), onGo, 'btn primary big')]),
+  ]);
 }
 
 // ---- lobby ------------------------------------------------------------------

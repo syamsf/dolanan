@@ -38,7 +38,7 @@ import { StrikeRecorder } from '../core/strikeRecorder.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
-import { calibrationView, endingView, lobbyView, messageView, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
+import { calibrationView, endingView, lobbyView, messageView, resultsView, screenDelayView, titleView, warningView, type Chip, type LobbyModel } from '../core/ui.ts';
 import { AimBox } from './aimBox.ts';
 import { attract, Display, show } from './display.ts';
 import { onPhone, whereIs } from './where.ts';
@@ -243,9 +243,15 @@ function measureFrame(now: number): void {
 
 const picker = new GamePicker<Game>(switchGame, changed);
 
+/** The games whose warning was read. */
+const warned = new Set<string>();
 function pickGame(id: string): void {
   const next = GAMES.find((g) => g.id === id);
   if (!next || next.id === (picker.loading ?? game).id) return;
+  if (site && next.warning && !warned.has(id)) {
+    const back = (): void => { if (lobbyUi && screen === 'lobby') show(lobbyUi.root); };
+    return show(warningView({ game: next, onBack: back, onGo: () => { warned.add(id); back(); pickGame(id); } }));
+  }
   if (!open && next.id === game.id) picker.drop(); // it is on its way already, by itself
   else picker.pick(next);
 }
