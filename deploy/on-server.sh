@@ -23,7 +23,10 @@ asks() { docker exec dolanan-game-1 node site.js ask "$1" 2>/dev/null; }
 well() {
   local i
   for i in $(seq 30); do
-    asks health >/dev/null && return 0
+    if asks health >/dev/null; then
+      # One that was told to make ready for an update takes no rooms any more, though it answers.
+      case "$(asks counts)" in *'"draining"'*) ;; *) return 0 ;; esac
+    fi
     [ "$(docker inspect -f '{{.RestartCount}}' dolanan-game-1 2>/dev/null || echo 0)" -lt 3 ] || return 1
     sleep 2
   done
@@ -66,9 +69,24 @@ let_finish() {
 
 start_version() {
   local changed; changed=$(lay_out "$1")
+  local old new; old=$(docker inspect -f '{{.Id}}' dolanan-game-1 2>/dev/null || true)
   box "$1" up -d --remove-orphans || return 1
+  # What is the same is left as it is by Docker. But the game that ran has been told to end: it has to begin anew in any case.
+  new=$(docker inspect -f '{{.Id}}' dolanan-game-1 2>/dev/null || true)
+  if [ -n "$old" ] && [ "$old" = "$new" ]; then box "$1" up -d --no-deps --force-recreate game || return 1; fi
   [ -z "$changed" ] || docker exec dolanan-caddy-1 caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
   well
+}
+
+# Whole or not at all. $1: file, $2: what it says.
+note() { echo "$2" > "$1.new" && mv "$1.new" "$1"; }
+
+# The game goes on without its database, and nobody would notice.
+database() {
+  local i
+  for i in $(seq 20); do [ "$(docker inspect -f '{{.State.Health.Status}}' dolanan-db-1 2>/dev/null)" = healthy ] && return 0; sleep 3; done
+  say "THE DATABASE IS NOT WELL: people can play, but no match is kept. Its log:"
+  docker logs --tail 5 dolanan-db-1 2>&1 | cut -c1-200 || true
 }
 
 # $1: version. Leaves the one before running when this one does not come up.
@@ -78,8 +96,9 @@ change_to() {
   let_finish
   say "starting $version"
   if start_version "$version"; then
-    if [ "$old" != "$version" ]; then [ -z "$old" ] || echo "$old" > before; echo "$version" > current; fi
+    if [ "$old" != "$version" ]; then [ -z "$old" ] || note before "$old"; note current "$version"; fi
     say "$version runs"
+    database
     return 0
   fi
   say "$version does not come up. The end of its log:"
@@ -100,12 +119,19 @@ tidy() {
     rm -rf "releases/${v:?}"
     docker image rm "dolanan:$v" >/dev/null 2>&1 || true
   done
-  docker image prune -f >/dev/null; docker builder prune -f --keep-storage 500MB >/dev/null 2>&1 || true
+  # The database, Caddy and Node of versions that are gone.
+  local needed; needed=$(grep -rhoE '(postgres|caddy|node):[A-Za-z0-9._-]+' releases/*/deploy/compose.yaml releases/*/deploy/Dockerfile | sort -u)
+  for v in $(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^(postgres|caddy|node):' || true); do
+    grep -qxF "$v" <<< "$needed" || docker image rm "$v" >/dev/null 2>&1 || true
+  done
+  docker image prune -f >/dev/null || say "old images could not be taken away"
+  docker builder prune -f --filter until=168h >/dev/null || say "what was left of building could not be taken away"
 }
 
 # Whole or not at all: it has its name only once it can be read to its end. $1: name.
 copy_to() {
   local part="copies/.$1.part"
+  rm -f copies/.*.part # of one that was cut off
   if (umask 077; docker exec dolanan-db-1 sh -c 'pg_dump -U "$POSTGRES_USER" -Fc site' > "$part") && docker exec -i dolanan-db-1 pg_restore --list < "$part" >/dev/null 2>&1; then
     mv "$part" "copies/$1"
   else
@@ -185,13 +211,15 @@ case "${1:-}" in
     done ;;
   set-open)
     case "${2:-}" in yes|no) ;; *) echo "yes or no" >&2; exit 1 ;; esac
-    printf 'SITE_OPEN=%s\n' "$2" > open.env ;;
+    note open.env "SITE_OPEN=$2" ;;
   link)
     of() { sed -n "s/^$2=//p" "$1"; }
     names=$(of site.env SITE_NAMES)
     echo "https://${names%%,*}/#try=$(of secrets.env SITE_PASS)" ;;
   status)
     echo "version: $(now) (before: $(cat before 2>/dev/null || echo none))"
+    is=$(docker inspect -f '{{.Config.Image}}' dolanan-game-1 2>/dev/null || true)
+    [ "$is" = "dolanan:$(now)" ] || echo "BUT WHAT RUNS IS ${is:-NOTHING}: deploy once more"
     echo "open to everyone: $(sed -n 's/^SITE_OPEN=//p' open.env)"
     echo "health: $(asks health || echo 'NOT WELL')"
     echo "now: $(asks counts || echo '-')"

@@ -14,20 +14,19 @@ const env: Record<string, string | undefined> = { ...file, ...process.env };
 const HERE = '/srv/dolanan';
 
 /** Makes a fresh server ready, and shuts the door behind itself only once the new key works. */
-function setup(to: string): void {
+async function setup(to: string): Promise<void> {
   const server = remote(to);
   const script = readFileSync(join(root, 'deploy', 'setup.sh'), 'utf8');
-  const half = (s: Remote, which: string): void => {
-    const { status, stdout, stderr } = s.run(`${s.to.startsWith('root@') ? '' : 'sudo -n '}bash -s ${which}`, { input: script, sec: 900 });
-    process.stdout.write(stdout);
-    if (status !== 0) throw new Stop(`${stderr.trim().split('\n').slice(-5).join('\n')}\nThe server is not ready.`);
+  const half = async (s: Remote, which: string): Promise<void> => {
+    if (await s.show(`${s.to.startsWith('root@') ? '' : 'sudo -n '}bash -s ${which}`, script) !== 0) throw new Stop('The server is not ready. The same command can be given again: it goes on from where it stopped.');
   };
-  half(server, 'first');
+  // The port that we came by stays open too, whatever the server says of itself.
+  await half(server, 'first "${SSH_CONNECTION##* }"');
   const mine = remote(to.replace(/^[^@]+/, 'dolanan'));
   if (mine.run('docker version >/dev/null && echo in').stdout.trim() !== 'in') {
     throw new Stop(`${mine.to} does not let this laptop in yet, so SSH stays as it was, and ${to} still works.`);
   }
-  half(mine, 'second');
+  await half(mine, 'second');
   console.log(`\nNow write into .env here:\n  DEPLOY_TO=${mine.to}\n  SITE_NAMES=<the name of the site, such as play.example.com>\nand then: npm run deploy`);
 }
 
@@ -35,7 +34,7 @@ function setup(to: string): void {
 function built(): { folder: string; version: string } {
   if (env.DEPLOY_FROM && env.DEPLOY_VERSION) return { folder: env.DEPLOY_FROM, version: env.DEPLOY_VERSION };
   const git = (...a: string[]): string => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
-  if (git('status', '--porcelain', '--untracked-files=no')) throw new Stop('There are changes that are not committed: nobody could say later what runs there.');
+  if (git('status', '--porcelain').split('\n').some((l) => l && !/^\?\? (dist-apk|node_modules)\/?$/.test(l))) throw new Stop('There are changes or new files that are not committed: nobody could say later what runs there.');
   if (spawnSync('npx', ['tsc', '--noEmit'], { cwd: root, stdio: 'inherit' }).status !== 0) throw new Stop('The type check failed.');
   if (spawnSync('node', ['scripts/build-site.mjs'], { cwd: root, stdio: 'inherit' }).status !== 0) throw new Stop('The build failed.');
   const folder = join(root, 'dist-site');
@@ -77,7 +76,7 @@ async function sure(question: string): Promise<boolean> {
 try {
   const { what, to, wait, file: copy } = asked(process.argv.slice(2), env);
   const server = remote(to);
-  if (what === 'setup') setup(to);
+  if (what === 'setup') await setup(to);
   else if (what === 'deploy') {
     siteEnv(env); // before all the work
     const { folder, version } = built();
@@ -108,7 +107,8 @@ try {
     else if (what === 'open' || what === 'close') {
       if (what === 'open' && !(await sure('Anyone who finds the site can then start a game there. Open it?'))) throw new Stop('It stays closed.');
       sendWords(server);
-      server.run(`bash ${HERE}/bin/on-server.sh set-open ${what === 'open' ? 'yes' : 'no'}`);
+      const set = server.run(`bash ${HERE}/bin/on-server.sh set-open ${what === 'open' ? 'yes' : 'no'}`);
+      if (set.status !== 0) throw new Stop(`Nothing was changed: ${set.stderr.trim()}`);
       await work(server, wait, 'renew');
       console.log(what === 'open' ? 'The site is open to everyone.' : 'The site is closed: only who has your link can start a game.');
     } else process.exitCode = await server.show(`bash ${HERE}/bin/on-server.sh ${what}`);

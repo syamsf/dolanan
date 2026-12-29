@@ -17,7 +17,7 @@ run('npx', 'vite', 'build', '--config', 'vite.site.config.ts', '--logLevel', 'wa
 cpSync(at('dist'), at('dist-site', 'dist'), { recursive: true });
 mkdirSync(at('dist-site', 'dist-apk'));
 copyFileSync(apk, at('dist-site', 'dist-apk', 'dolanan.apk'));
-cpSync(at('deploy'), at('dist-site', 'deploy'), { recursive: true, filter: (f) => !f.includes('practice') });
+cpSync(at('deploy'), at('dist-site', 'deploy'), { recursive: true, filter: (f) => f !== at('deploy', 'practice') });
 writeFileSync(at('dist-site', '.dockerignore'), 'deploy\n.dockerignore\n');
 writeFileSync(at('dist-site', 'package.json'), '{"type":"module"}\n');
 const version = execFileSync('git', ['describe', '--always', '--dirty'], { cwd: root, encoding: 'utf8' }).trim();

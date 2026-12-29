@@ -20,9 +20,14 @@ put() {
 . /etc/os-release
 case "$ID" in debian|ubuntu) ;; *) echo "This is $PRETTY_NAME. The setup knows Debian and Ubuntu." >&2; exit 1 ;; esac
 
+# $1: the port by which the laptop is here.
 first() {
-  say "$PRETTY_NAME: getting the latest updates"
-  "${APT[@]}" update >/dev/null
+  # A server that was made a minute ago is still busy with itself, and one that was cut off in the middle has something to finish.
+  if command -v cloud-init >/dev/null; then say "waiting until the server has made itself ready"; timeout 300 cloud-init status --wait >/dev/null 2>&1 || true; fi
+  dpkg --configure -a >/dev/null
+  if [ "$(timedatectl show -p Timezone --value 2>/dev/null)" != UTC ]; then timedatectl set-timezone UTC 2>/dev/null || true; fi # the hours below go by it
+  say "$PRETTY_NAME: getting the latest updates, which can take some minutes"
+  local i; for i in 1 2 3 4 5 6; do "${APT[@]}" update >/dev/null 2>&1 && break; [ $i -lt 6 ] || "${APT[@]}" update >/dev/null; sleep 10; done
   "${APT[@]}" upgrade >/dev/null
   "${APT[@]}" install ca-certificates curl gpg rsync ufw unattended-upgrades sudo >/dev/null
 
@@ -51,7 +56,8 @@ first() {
   if [ "${SUDO_USER:-root}" != "$WHO" ]; then
     grep -qE '^[^#]*(ssh-|ecdsa-|sk-)' "$from" 2>/dev/null || { echo "There is no key in $from. Give the server your public key first." >&2; exit 1; }
     # Some providers put a command before root's key that only says to use another name.
-    sed -nE 's/^[^#]*((ssh-(ed25519|rsa)|ecdsa-sha2-[a-z0-9-]+|sk-[a-z0-9@.-]+) [A-Za-z0-9+\/=]+.*)$/\1/p' "$from" | put "/home/$WHO/.ssh/authorized_keys" 600 || true
+    # A key that was added by hand stays.
+    { cat "/home/$WHO/.ssh/authorized_keys" 2>/dev/null || true; sed -nE 's/^[^#]*((ssh-(ed25519|rsa)|ecdsa-sha2-[a-z0-9-]+|sk-[a-z0-9@.-]+) [A-Za-z0-9+\/=]+.*)$/\1/p' "$from"; } | awk '!seen[$0]++' | put "/home/$WHO/.ssh/authorized_keys" 600 || true
     chown -R "$WHO:$WHO" "/home/$WHO/.ssh"; chmod 700 "/home/$WHO/.ssh"
   fi
 
@@ -62,14 +68,15 @@ first() {
   fi
 
   local ssh_port; ssh_port=$(sshd -T 2>/dev/null | awk '$1 == "port" && !n++ { print $2 }') || true
+  local came=${1:-}; [[ "$came" =~ ^[0-9]+$ ]] || came=
   if ! ufw status | grep >/dev/null '^Status: active' || ! ufw status | grep >/dev/null '^443/tcp'; then
     say "the firewall: only ${ssh_port:-22}, 80 and 443"
     ufw default deny incoming >/dev/null; ufw default allow outgoing >/dev/null
-    for p in "${ssh_port:-22}" 80 443; do ufw allow "$p/tcp" >/dev/null; done
+    for p in "${ssh_port:-22}" $came 80 443; do ufw allow "$p/tcp" >/dev/null; done
     ufw --force enable >/dev/null
   fi
 
-  # Security updates by themselves, and a restart for them at 4:30 in Jakarta when one is needed.
+  # Security updates by themselves, and a restart for them at 4:30 in Jakarta (21:30 UTC, the server's clock) when one is needed.
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\nAPT::Periodic::AutocleanInterval "7";\n' | put /etc/apt/apt.conf.d/20auto-upgrades 644 && say "security updates by themselves" || true
   printf 'Unattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automatic-Reboot-Time "21:30";\nUnattended-Upgrade::Remove-Unused-Dependencies "true";\n' | put /etc/apt/apt.conf.d/60dolanan 644 || true
   systemctl enable --now unattended-upgrades >/dev/null 2>&1 || true
@@ -103,4 +110,4 @@ second() {
   say "done"
 }
 
-case "${1:-}" in first) first ;; second) second ;; *) echo "setup.sh first|second" >&2; exit 1 ;; esac
+case "${1:-}" in first) first "${2:-}" ;; second) second ;; *) echo "setup.sh first|second" >&2; exit 1 ;; esac

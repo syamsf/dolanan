@@ -65,7 +65,7 @@ await holds(open ? 'anyone gets a room' : 'without your link there is no room', 
   if (typeof ws === 'number') return `it answers ${ws}`;
   const said: any = await new Promise((r) => { ws.once('message', (d) => r(JSON.parse(d.toString()))); ws.send(JSON.stringify({ type: 'host', key: 'a-page-that-only-looks' })); });
   ws.terminate();
-  return open ? said.type === 'roomCreated' || String(said.why) : said.why === 'closed' || 'there is one';
+  return open ? said.type === 'roomCreated' || String(said.why) : said.why === 'closed' || (said.why === 'updating' ? 'it still waits for an update, and takes nobody: deploy once more' : 'there is one');
 });
 await holds('nobody gets round the limits by saying that they come from elsewhere', async () => {
   const most = Number(env.SITE_CONNECTIONS_EACH || 40);

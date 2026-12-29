@@ -1119,6 +1119,8 @@ describe('rooms with a key of their own', () => {
     const late = host({ key: 'the-secret-of-another-page' });
     expect(late.sent).toEqual([{ type: 'refused', why: 'updating' }]);
     expect(late.closed).toBe(true);
+    expect(host({ key: 'the-secret-of-page-three', pass: 'yours' }).last(), 'also to whoever may make none: or a look from outside would find nothing wrong').toEqual({ type: 'refused', why: 'updating' });
+    expect(relay.counts()).toMatchObject({ draining: true });
     relay.onClose(h);
     const back = host({ back: true });
     expect(back.sent.map((m) => m.type), 'its own room it gets back').toEqual(['roomCreated', 'updating', 'phoneJoined']);
@@ -1128,7 +1130,7 @@ describe('rooms with a key of their own', () => {
     expect(back.last()).toEqual({ type: 'refused', why: 'updating' });
     expect(back.closed).toBe(true);
     expect(p.last()).toEqual({ type: 'error', reason: 'hostLeft' });
-    expect(relay.counts()).toEqual({ rooms: 0, matches: 0, phones: 0, screens: 0 });
+    expect(relay.counts()).toEqual({ rooms: 0, matches: 0, phones: 0, screens: 0, draining: true });
   });
 
   it('are nothing that a server at home knows of', () => {

@@ -34,7 +34,7 @@ export interface Conn {
 }
 
 /** What there is on the public site now. */
-export interface SiteCounts { rooms: number; matches: number; phones: number; screens: number }
+export interface SiteCounts { rooms: number; matches: number; phones: number; screens: number; /** it waits for an update, and takes no new rooms */ draining?: true }
 /** A page says once a minute that a match is on. */
 const PLAYING_MS = 90_000;
 
@@ -184,6 +184,7 @@ export class Relay {
     return {
       rooms: rooms.length, matches: rooms.filter((r) => r.playing !== null && now - r.playing < PLAYING_MS).length,
       phones: rooms.reduce((n, r) => n + r.phones.size, 0), screens: rooms.reduce((n, r) => n + [...r.screens.values()].filter((s) => s.conn).length, 0),
+      ...(this.draining ? { draining: true } : {}),
     };
   }
 
@@ -290,8 +291,8 @@ export class Relay {
     if (h?.type === 'host' && conn.guest === undefined) {
       if (this.takeBack(conn, h.key, h.back)) return;
       if (this.links && h.back) return this.refuse(conn, 'gone');
+      if (this.draining) return this.refuse(conn, 'updating'); // to everyone: a look from outside has to find a site that stays like this
       if (this.links && !this.links.mayHost(h.pass)) return this.refuse(conn, 'closed');
-      if (this.draining) return this.refuse(conn, 'updating');
       if (this.links && this.isFull(this.links, conn.from)) {
         this.links.busy?.();
         return this.refuse(conn, 'busy');

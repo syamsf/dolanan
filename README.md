@@ -567,9 +567,12 @@ The public site can run on a small rented server, so that people can play while 
 **What to rent:** Debian 13 or Ubuntu 24.04, 2 cores, 2 GB of memory and 40 GB of disk, near the people who play. Give the provider your public SSH key when you order; if you have
 none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where there is one, has to let in TCP 22, 80 and 443.
 
-1. `npm run deploy -- setup root@<address>` makes the server ready, in some two minutes. (Some providers give another name than `root`, such as `ubuntu`; then use that one.) From then on
-   only `dolanan` gets in, with your key: **keep that key safe, and a copy of it. Without it nobody gets in.**
-2. Let the name of the site lead to the server: an **A** record with its address. At Cloudflare choose **DNS only**, the grey cloud: the server gets its own HTTPS certificate.
+1. `npm run deploy -- setup root@<address>` makes the server ready, in some minutes. When it stops on the way, the same command goes on from there. (Some providers give another name than
+   `root`, such as `ubuntu`; then use that one.) From then on one gets in as `dolanan`, with your key only, and never as root: **keep that key safe, and a copy of it. Without it nobody gets
+   in.** If the key has a passphrase, `ssh-add` it first. A port other than 22 has to stand in `~/.ssh/config`.
+2. Let the name of the site lead to the server: an **A** record with its address. At Cloudflare choose **DNS only**, the grey cloud: the server gets its own HTTPS certificate,
+   and has to see where visitors come from, as all limits go by that. Do this before step 4, and wait until `ping <name>` shows the server's address: a certificate that was asked for too early
+   can take an hour.
 3. Write into `.env` here:
    ```
    DEPLOY_TO=dolanan@<address>
@@ -590,7 +593,7 @@ none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where
 | `npm run deploy -- restore <file>` | Puts such a copy back |
 | `npm run site:check` | Looks at the site from outside: open ports, HTTPS, what must not be seen, the limits, SSH |
 
-- **By itself** the server makes a copy of the matches each night and keeps the last 7, gets its security updates, and starts all of it again after a crash or a restart. When an update asks for
+- **By itself** the server makes a copy of the matches each night and keeps the last 7, gets its security updates, and starts all of it again after a crash or a restart of the server. When an update asks for
   a restart, that happens at 4:30 in the morning in Jakarta.
 - **What is open to the internet:** 80 and 443 for visitors, and 22 for you, with your key only. The database has no door to the outside.
 - **Secrets** are made on the server and stay there. Nothing of a visitor's address is written down.

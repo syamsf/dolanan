@@ -5,7 +5,7 @@ export interface Remote {
   /** Runs a script there and gives what it said. */
   run(script: string, o?: { input?: string | Buffer; sec?: number }): SpawnSyncReturns<string>;
   /** The same, with all it says shown here at once; the number it ended with. */
-  show(script: string): Promise<number>;
+  show(script: string, input?: string): Promise<number>;
   /** Sends files there. */
   send(from: string[], to: string, ...options: string[]): boolean;
   fetch(from: string, to: string): boolean;
@@ -20,7 +20,11 @@ export function remote(to: string, config = process.env.DEPLOY_SSH_CONFIG): Remo
   return {
     to,
     run: (script, { input, sec = 60 } = {}) => spawnSync(ssh[0]!, [...ssh.slice(1), to, script], { encoding: 'utf8', input: input as string, timeout: sec * 1000, maxBuffer: 1 << 26 }),
-    show: (script) => new Promise((done) => { spawn(ssh[0]!, [...ssh.slice(1), to, script], { stdio: ['ignore', 'inherit', 'inherit'] }).on('exit', (n) => done(n ?? 1)); }),
+    show: (script, input) => new Promise((done) => {
+      const child = spawn(ssh[0]!, [...ssh.slice(1), to, script], { stdio: [input === undefined ? 'ignore' : 'pipe', 'inherit', 'inherit'] });
+      child.on('exit', (n) => done(n ?? 1));
+      child.stdin?.on('error', () => {}).end(input);
+    }),
     send: (from, end, ...options) => rsync(from, `${to}:${end}`, options),
     fetch: (from, end) => rsync([`${to}:${from}`], end, []),
   };

@@ -67,7 +67,7 @@ export async function up(system: System = 'debian'): Promise<void> {
   docker('run', '-d', '--name', NAME, '--network', NAME, '--device', '/dev/kvm', '--device', '/dev/net/tun', '--cap-add', 'NET_ADMIN', '--sysctl', 'net.ipv4.ip_forward=1',
     '-v', `${disk}:/images/base.qcow2:ro`, '-v', `${join(HOME, 'seed')}:/seed:ro`, '-v', '/vm', NAME);
   writeFileSync(CONFIG, `Host practice\n  HostName ${address()}\n  IdentityFile ${join(HOME, 'key')}\n  IdentitiesOnly yes\n  UserKnownHostsFile ${join(HOME, 'known_hosts')}\n  LogLevel ERROR\n`);
-  await back('root', 'cloud-init status --wait >/dev/null; echo in');
+  await back('root'); // in its first minute, when it is still busy with itself: so it is with a rented one too
 }
 /** Waits until somebody gets in. */
 export async function back(user: string, script = 'echo in'): Promise<void> {
@@ -98,6 +98,7 @@ export async function holds(what: string, ok: () => unknown): Promise<void> {
 async function setupCheck(base: System): Promise<void> {
   await up(base);
   console.log(`— ${base}`);
+  ssh('root', 'cloud-init status --wait; timedatectl set-timezone Asia/Jakarta');
   await holds('as it comes, root gets in with a key, and passwords are asked for', () => login('root') && /password/.test(ssh('root', 'true', '-o', 'PubkeyAuthentication=no').stderr));
   // As if something kept the new user out.
   inside("echo 'DenyUsers dolanan' > /etc/ssh/sshd_config.d/99-odd.conf && systemctl reload ssh");
@@ -114,6 +115,7 @@ async function setupCheck(base: System): Promise<void> {
   });
   await holds('security updates come by themselves', () => inside('systemctl is-enabled unattended-upgrades').out === 'enabled' && /Unattended-Upgrade "1"/.test(inside('apt-config dump | grep Periodic::Unattended').out) && inside('unattended-upgrade --dry-run 2>&1; echo $?').out.endsWith('0'));
   const secrets = inside('cat /srv/dolanan/secrets.env').out;
+  await holds('its clock is that of the plan, wherever it stands', () => inside('date +%Z').out === 'UTC');
   await holds('the secrets are there, for one user only', () => inside('stat -c "%a %U" /srv/dolanan/secrets.env').out === '600 dolanan' && /^POSTGRES_PASSWORD=[\w-]{32}$/m.test(secrets) && /^SITE_PASS=[\w-]{32}$/m.test(secrets));
   await holds('and were not said', () => [...secrets.matchAll(/=([\w-]{32})$/gm)].every((m) => !(first.out + second.out).includes(m[1]!)));
   const files = 'find /etc/ssh /etc/ufw /etc/apt /etc/sudoers.d /home/dolanan /srv/dolanan -type f -printf "%p %T@\\n" | sort | md5sum';
@@ -142,21 +144,25 @@ export const visitor = (first: object, key?: string): Promise<Visitor> => new Pr
 export const until = async (ok: () => unknown, sec = 60): Promise<boolean> => { for (const end = Date.now() + sec * 1000; Date.now() < end; await sleep(300)) if (await ok()) return true; return false; };
 
 /** A version of the site that says which it is. */
-function release(n: number, broken = false): string {
+type Broken = false | true | 'compose' | 'db';
+function release(n: number, broken: Broken = false): string {
   const folder = join(HOME, 'versions', String(n));
   rmSync(folder, { recursive: true, force: true });
   cpSync(join(root, 'dist-site'), folder, { recursive: true });
   const index = join(folder, 'dist', 'index.html');
   writeFileSync(index, readFileSync(index, 'utf8').replace('</title>', ` v${n}</title>`));
-  if (broken) writeFileSync(join(folder, 'site.js'), 'throw new Error("this version is broken");\n');
+  const compose = join(folder, 'deploy', 'compose.yaml');
+  if (broken === 'compose') writeFileSync(compose, `${readFileSync(compose, 'utf8')}\nnonsense: true\n`);
+  else if (broken === 'db') writeFileSync(compose, readFileSync(compose, 'utf8').replace('    image: postgres:19.0-trixie\n', '    image: postgres:19.0-trixie\n    command: ["false"]\n'));
+  else if (broken) writeFileSync(join(folder, 'site.js'), 'throw new Error("this version is broken");\n');
   return folder;
 }
-const settings = (n: number, more: Record<string, string> = {}, broken = false): NodeJS.ProcessEnv => ({
+const settings = (n: number, more: Record<string, string> = {}, broken: Broken = false): NodeJS.ProcessEnv => ({
   ...process.env, DEPLOY_SSH_CONFIG: CONFIG, DEPLOY_TO: 'dolanan@practice', SITE_NAMES: SITE, CADDY_EXTRA: 'local_certs', DEPLOY_YES: '1', SITE_AT: '10.78.0.2', SITE_CERT: 'any', ...(n ? { DEPLOY_FROM: release(n, broken), DEPLOY_VERSION: `v${n}` } : {}), ...more,
 });
 let allSaid = '';
 /** `npm run deploy -- <args>`, with version `n`, not waited for. */
-export function deploying(args: string[], n = 0, more: Record<string, string> = {}, broken = false): { child: ChildProcess; done: Promise<number>; said(): string } {
+export function deploying(args: string[], n = 0, more: Record<string, string> = {}, broken: Broken = false): { child: ChildProcess; done: Promise<number>; said(): string } {
   const child = spawn(process.execPath, ['--experimental-transform-types', '--no-warnings', join(root, 'scripts', 'deploy.ts'), ...args], { cwd: root, env: settings(n, more, broken), stdio: ['ignore', 'pipe', 'pipe'] });
   let said = '';
   for (const s of [child.stdout!, child.stderr!]) s.on('data', (d) => { said += d; if (args[0] !== 'link') allSaid += d; });
@@ -239,11 +245,18 @@ async function deployCheck(): Promise<void> {
   await holds('and forward again', async () => (await deploying7.done) === 0 && shows(7));
   await holds('only the last versions stay', () => { const there = inside('ls /srv/dolanan/releases').out.split('\n'); const images = inside('docker image ls dolanan --format "{{.Tag}}"').out.split('\n'); return there.length <= 4 && images.length <= 4 && there.includes('v7') && there.includes('v5'); });
 
+  const mine = async (n: number): Promise<boolean> => (await visitor({ type: 'host', key: `a-page-with-the-pass-1${n}`, pass })).heard[0].type === 'roomCreated';
+  await holds('the same version once more: and there are rooms', async () => (await deploying([], 7).done) === 0 && mine(1));
+  const odd = deploying([], 8, {}, 'compose');
+  await holds('a version that cannot even be begun: the one before takes rooms again', async () => (await odd.done) === 1 && odd.said().includes('v7 runs again') && (await shows(7)) && mine(2));
+  const noDb = deploying([], 9, {}, 'db');
+  await holds('a database that does not come up is said loudly', async () => { await noDb.done; const ok = /THE DATABASE/.test(noDb.said()); return ok && (await deploying(['back', 'now']).done) === 0 && (await shows(7)); });
   await holds('it is opened by a word, and closed again', async () => {
     if ((await deploying(['open', 'now']).done) !== 0) return false;
     const anyone = (await visitor({ type: 'host', key: 'a-page-of-anyone-0001' })).heard[0].type === 'roomCreated';
     return anyone && (await deploying(['close', 'now']).done) === 0 && (await visitor({ type: 'host', key: 'a-page-of-anyone-0002' })).heard[0].why === 'closed';
   });
+  await holds('closed once more: your link still gets a room', async () => (await deploying(['close', 'now']).done) === 0 && mine(3));
   await holds('the look from outside after a deploy finds nothing wrong', () => { const said = deploying7.said(); if (!said.includes('as it should be')) throw new Error(said.split('\n').filter((l) => l.startsWith('WRONG')).join(' | ')); return true; });
   await copyCheck(pass);
   const status = deploying(['status']);
