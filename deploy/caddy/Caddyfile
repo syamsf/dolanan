@@ -28,7 +28,7 @@
 
 {$SITE_NAMES} {
 	header -Server
-	reverse_proxy 127.0.0.1:{$GAME_PORT} {
+	reverse_proxy {$GAME_AT} {
 		# Whatever a visitor writes here themselves is written over.
 		header_up X-Real-IP {remote_host}
 	}

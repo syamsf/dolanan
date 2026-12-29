@@ -138,7 +138,7 @@ else {
     if (!THERE) console.log(`${what}: processor ${s.cpu.toFixed(0)}% of one core, memory ${s.mb.toFixed(0)} MB, timers late by ${s.late[0].toFixed(1)} ms, 99% ${s.late[1].toFixed(1)} ms (5 of it are how it is measured)`);
     console.log(`  phone to page: ${took.length} messages, middle ${at(took, 0.5).toFixed(1)} ms, 99% ${at(took, 0.99).toFixed(1)} ms, longest ${at(took, 1).toFixed(0)} ms; ${Math.round(v.reduce((n, x) => n + x.moments, 0) / sec)} pictures a second to other screens`);
   };
-  await measure('Everyone plays', seconds);
+  await measure('Everyone plays', seconds, THERE !== null);
 
   if (THERE) process.exit();
   const late = await page(port, 60_000, () => {});

@@ -16,9 +16,9 @@ import { save } from '../tests/shared/matchData.ts';
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = 'dolanan-check';
-const [HTTP, HTTPS, GAME, ADMIN] = [18080, 18443, 15180, 12019];
+const [HTTP, HTTPS, ADMIN] = [18080, 18443, 12019];
 const secret = (): string => randomBytes(18).toString('base64url');
-const env = { PATH: process.env.PATH!, HOME: process.env.HOME!, PROJECT, VERSION: 'check', SITE_NAMES: 'localhost', HTTP_PORT: String(HTTP), HTTPS_PORT: String(HTTPS), GAME_PORT: String(GAME), ADMIN_PORT: String(ADMIN), CADDY_EXTRA: 'local_certs', SITE_PASS: secret(), SITE_OPEN: 'yes', SITE_ROOMS_EACH: '2', POSTGRES_USER: 'site', POSTGRES_PASSWORD: secret() };
+const env = { PATH: process.env.PATH!, HOME: process.env.HOME!, PROJECT, VERSION: 'check', SITE_NAMES: 'localhost', HTTP_PORT: String(HTTP), HTTPS_PORT: String(HTTPS), FRONT: '10.213.78', ADMIN_PORT: String(ADMIN), CADDY_EXTRA: 'local_certs', SITE_PASS: secret(), SITE_OPEN: 'yes', SITE_ROOMS_EACH: '2', POSTGRES_USER: 'site', POSTGRES_PASSWORD: secret() };
 const here = mkdtempSync(join(tmpdir(), 'dolanan-box-'));
 const docker = (...a: string[]): string => execFileSync('docker', a, { env, cwd: here, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
 const compose = (...a: string[]): string => docker('compose', '-f', 'compose.yaml', ...a);
@@ -76,10 +76,10 @@ try {
   const kept = (age: number): Promise<boolean> => until(async () => { const ok = next(first.ws, 'matchSaved'); first.ws.send(JSON.stringify({ type: 'saveMatch', ...save({ age }) })); return (await ok).ok; });
   await holds('a match is kept', () => kept(20));
   const lan = Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal && !a.address.startsWith('172.'))?.address ?? '';
-  await holds('from outside only Caddy answers', async () => (await answers(lan, HTTPS)) && (await answers(lan, HTTP)) && !(await answers(lan, GAME)) && !(await answers(lan, ADMIN)) && !(await answers(lan, 5181)));
-  await holds('the database is out of the reach of anything but the game', () => {
+  await holds('from outside only Caddy answers', async () => (await answers(lan, HTTPS)) && (await answers(lan, HTTP)) && !(await answers(lan, ADMIN)) && !(await answers(lan, 5181)));
+  await holds('neither the game nor the database has a port, and the database is out of the reach of anything but the game', () => {
     const db = inspect('db');
-    return Object.keys(db.NetworkSettings.Ports ?? {}).every((p) => !db.NetworkSettings.Ports[p]) && JSON.parse(docker('network', 'inspect', `${PROJECT}_inner`))[0].Internal === true;
+    return !Object.values(inspect('game').NetworkSettings.Ports ?? {}).some(Boolean) && Object.keys(db.NetworkSettings.Ports ?? {}).every((p) => !db.NetworkSettings.Ports[p]) && JSON.parse(docker('network', 'inspect', `${PROJECT}_inner`))[0].Internal === true;
   });
   await holds('nobody has more rights or memory than it needs', () => {
     const [game, db, caddy] = ['game', 'db', 'caddy'].map(inspect);
