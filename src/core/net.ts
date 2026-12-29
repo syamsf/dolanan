@@ -30,7 +30,7 @@ const LOOK_MS = 500;
 export class HostNet {
   private readonly line: HostLine;
 
-  constructor(o: { hello(back: boolean): HostMsg; onMsg(m: ServerToHost): void; onLost(): void; onEnd(why: LineEnd): void }) {
+  constructor(o: { site: boolean; hello(back: boolean): HostMsg; onMsg(m: ServerToHost): void; onLost(): void; onEnd(why: LineEnd): void }) {
     this.line = new HostLine({ ...o, open: () => socket(), now: () => performance.now() });
   }
 

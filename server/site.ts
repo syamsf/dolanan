@@ -44,8 +44,8 @@ export function sitePass(root: string): string {
  * what is not named here does not exist. It keeps nothing: neither matches nor calibrations nor who was there.
  */
 export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; beatMs?: number; firstMs?: number }): Promise<{ port: number; close(): void }> {
-  const pages = await builtPages(o.dist);
   const { open, header, rooms, roomsEach, idleMinutes } = o.settings;
+  const pages = await builtPages(o.dist, `data-site="${open ? 'open' : 'closed'}" data-keeps="no"`); // src/host/where.ts
   const pass = digest(o.settings.pass);
   const relay = new Relay({
     links: { makeKey: () => secret(18), mayHost: (said) => open || timingSafeEqual(digest(said ?? ''), pass), rooms, roomsEach, idleMs: idleMinutes * 60_000 },

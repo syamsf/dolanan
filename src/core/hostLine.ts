@@ -27,8 +27,8 @@ export interface Socket {
   addEventListener(type: 'open' | 'message' | 'close', f: (e: any) => void): void;
 }
 
-/** `noServer`: at home, where the room is gone with its line. The others: see `refused` in ServerToHost. */
-export type LineEnd = Extract<ServerToHost, { type: 'refused' }>['why'] | 'noServer';
+/** `noServer`: at home, where the room is gone with its line; `noSite`: the public site was never reached. The others: see `refused` in ServerToHost. */
+export type LineEnd = Extract<ServerToHost, { type: 'refused' }>['why'] | 'noServer' | 'noSite';
 
 const OPEN = 1;
 
@@ -39,14 +39,16 @@ const OPEN = 1;
 export class HostLine {
   private ws: Socket | null = null;
   private queue: string[] | null = [];
-  /** It has a room on the public site. */
-  private site = false;
+  /** It has had a room. */
+  private hadRoom = false;
   private over = false;
   private lostAt: number | null = null;
   private againAt = 0;
   private quiet = new Quiet(0);
 
   constructor(private readonly o: {
+    /** This page is on the public site. */
+    site: boolean;
     open(): Socket;
     /** What to say first; `back`: only the room it had. */
     hello(back: boolean): HostMsg;
@@ -64,7 +66,7 @@ export class HostLine {
     this.quiet = new Quiet(this.o.now());
     ws.addEventListener('open', () => {
       if (ws !== this.ws) return;
-      ws.send(pack(this.o.hello(this.site)));
+      ws.send(pack(this.o.hello(this.o.site && this.hadRoom)));
       for (const raw of this.queue ?? []) ws.send(raw);
       this.queue = null;
     });
@@ -81,7 +83,7 @@ export class HostLine {
     if (m.type === 'beat') return;
     if (m.type === 'refused') return this.end(m.why);
     if (m.type === 'roomCreated') {
-      this.site = m.key !== undefined;
+      this.hadRoom = true;
       this.lostAt = null;
     }
     this.o.onMsg(m);
@@ -91,7 +93,8 @@ export class HostLine {
     const old = this.ws;
     this.ws = null;
     old?.close();
-    if (!this.site) return this.end('noServer');
+    if (!this.o.site) return this.end('noServer');
+    if (!this.hadRoom) return this.end('noSite');
     this.againAt = this.o.now() + LINE.againMs;
     if (this.lostAt !== null) return;
     this.lostAt = this.o.now();
@@ -108,7 +111,7 @@ export class HostLine {
 
   /** To be called about once a second. */
   tick(): void {
-    if (this.over || !this.site) return;
+    if (this.over || !this.o.site) return;
     const now = this.o.now();
     if (this.lostAt !== null && now - this.lostAt > LINE.giveUpMs) return this.end('gone');
     if (this.ws) {

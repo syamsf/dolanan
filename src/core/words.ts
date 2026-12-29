@@ -97,6 +97,7 @@ export const WORDS = {
   hostGone: ['The connection was gone for too long, so this game has ended.', 'Sambungannya terputus terlalu lama, jadi permainan ini sudah berakhir.'],
   busy: ['Many people are playing right now. Try again in a few minutes.', 'Sedang banyak yang main. Coba lagi beberapa menit lagi.'],
   idle: ['Nobody has played here for a while, so this room was closed.', 'Sudah lama tidak ada yang main di sini, jadi ruang ini ditutup.'],
+  noSite: ['The game cannot be reached right now. Try again in a few minutes.', 'Game-nya sedang tidak bisa dihubungi. Coba lagi beberapa menit lagi.'],
   tryAgain: ['Try again', 'Coba lagi'],
   newGame: ['New game', 'Main baru'],
   hostTwice: ['This game was opened again in another tab. Go on there.', 'Permainan ini dibuka lagi di tab lain. Lanjutkan di sana.'],

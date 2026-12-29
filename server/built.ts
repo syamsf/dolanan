@@ -14,8 +14,8 @@ const SMALLER = new Set(['.html', '.js', '.css', '.wasm', '.svg', '.ttf', '.bin'
 
 interface Page { body: Buffer; packed: Buffer | null; type: string; keep: boolean }
 
-/** Every file of the built page, by its path. */
-async function filesOf(dist: string): Promise<Map<string, Page>> {
+/** Every file of the built page, by its path. `mark`: see builtPages. */
+async function filesOf(dist: string, mark: string): Promise<Map<string, Page>> {
   const all = new Map<string, Page>();
   const found = await readdir(dist, { recursive: true, withFileTypes: true });
   await Promise.all(found.filter((f) => f.isFile()).map(async (f) => {
@@ -23,8 +23,9 @@ async function filesOf(dist: string): Promise<Map<string, Page>> {
     const ext = extname(f.name);
     const type = TYPES[ext];
     if (!type) return;
-    const body = await readFile(file);
     const path = file.slice(dist.length).replaceAll('\\', '/').replace(/^\/*/, '/');
+    const read = await readFile(file);
+    const body = path === '/index.html' && mark !== '' ? Buffer.from(read.toString('utf8').replace(/<html\b[^>]*/, (tag) => `${tag} ${mark}`)) : read;
     all.set(path, { body, packed: SMALLER.has(ext) ? await promisify(gzip)(body) : null, type, keep: path.startsWith('/assets/') });
   }));
   const index = all.get('/index.html');
@@ -41,9 +42,9 @@ export function safeHeaders(res: ServerResponse): void {
   res.setHeader('X-Frame-Options', 'DENY');
 }
 
-/** What is not in `dist` now does not exist for a stranger. `send`: true when it was one of its files, which is then on its way. */
-export async function builtPages(dist: string): Promise<{ send(req: IncomingMessage, res: ServerResponse): boolean }> {
-  const files = await filesOf(dist);
+/** What is not in `dist` now does not exist for a stranger. `mark`: something for the page to know, in its `html` tag. `send`: true when it was one of its files, which is then on its way. */
+export async function builtPages(dist: string, mark = ''): Promise<{ send(req: IncomingMessage, res: ServerResponse): boolean }> {
+  const files = await filesOf(dist, mark);
   return {
     send(req, res): boolean {
       const page = req.method === 'GET' || req.method === 'HEAD' ? files.get((req.url ?? '').split('?')[0]!) : undefined;

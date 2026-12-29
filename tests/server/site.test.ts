@@ -12,8 +12,9 @@ const TAB = 'a-secret-of-this-page';
 const undo: (() => void)[] = [];
 afterEach(() => { for (const f of undo.splice(0).reverse()) f(); });
 
-async function setup(o: { apk?: boolean; beatMs?: number; firstMs?: number; env?: Record<string, string> } = {}) {
+async function setup(o: { apk?: boolean; beatMs?: number; firstMs?: number; env?: Record<string, string>; page?: string } = {}) {
   const root = gameFolder(undo, o.apk);
+  if (o.page) writeFileSync(join(root, 'dist', 'index.html'), o.page);
   const site = await openSite({ dist: join(root, 'dist'), apk: join(root, 'dist-apk', 'dolanan.apk'), port: 0, settings: siteSettings(o.env ?? {}, PASS), ...(o.beatMs ? { beatMs: o.beatMs } : {}), ...(o.firstMs ? { firstMs: o.firstMs } : {}) });
   undo.push(site.close);
   const at = `127.0.0.1:${site.port}`;
@@ -47,6 +48,14 @@ describe('the public site', () => {
     expect(await get('/dolanan.apk', 'HEAD')).toMatchObject({ status: 200, body: '' });
     for (const path of NOTHING) expect(await get(path), path).toMatchObject({ status: 404, body: 'Not found' });
     for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) expect((await get('/', method)).status, method).toBe(404);
+  });
+
+  it('tells the page how it is run, and leaves the rest of it as it was built', async () => {
+    const page = '<!doctype html><html lang="en"><head></head>the game</html>';
+    for (const [env, mark] of [[{}, 'data-site="closed"'], [{ SITE_OPEN: 'yes' }, 'data-site="open"']] as const) {
+      const { get } = await setup({ env, page });
+      for (const path of ['/', '/index.html']) expect((await get(path)).body).toBe(page.replace('lang="en"', `lang="en" ${mark} data-keeps="no"`));
+    }
   });
 
   it('gives the owner a room with a key, and lets a screen and a phone in with it', async () => {

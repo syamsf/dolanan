@@ -16,11 +16,12 @@ class Wire implements Socket {
   drops(): void { this.readyState = 3; for (const f of this.heard.close ?? []) f({}); }
 }
 
-function line() {
+function line(site = false) {
   let now = 1000;
   const wires: Wire[] = [];
   const told: string[] = [];
   const l = new HostLine({
+    site,
     open: () => { const w = new Wire(); wires.push(w); return w; },
     hello: (back) => ({ type: 'host', key: 'secret', ...(back ? { back: true } : {}) }),
     onMsg: (m) => told.push(m.type), onLost: () => told.push('LOST'), onEnd: (why) => told.push(`END ${why}`), now: () => now,
@@ -36,7 +37,7 @@ const online: HostMsg = { type: 'online', on: true };
 
 /** On the site, in its room. */
 function there() {
-  const s = line();
+  const s = line(true);
   s.last().opens();
   s.last().says(SITE);
   return s;
@@ -64,11 +65,18 @@ describe('the line of the page that runs the match', () => {
     expect(wires.length).toBe(1);
   });
 
-  it('that never came about is no line either', () => {
-    const { told, wires, wait, last } = line();
+  it.each([[false, 'noServer'], [true, 'noSite']] as const)('that never came about is no line either (on the site: %s)', (site, why) => {
+    const { told, wires, wait, last } = line(site);
     last().drops();
     wait(5000);
-    expect([told, wires.length]).toEqual([['END noServer'], 1]);
+    expect([told, wires.length]).toEqual([[`END ${why}`], 1]);
+  });
+
+  it('nor one on the site that opens and then says nothing', () => {
+    const { told, wait, last } = line(true);
+    last().opens();
+    wait(6000);
+    expect(told).toEqual(['END noSite']);
   });
 
   it('on the site it is opened again after a second, and nothing is saved up meanwhile', () => {
@@ -124,8 +132,8 @@ describe('the line of the page that runs the match', () => {
     expect(wires.length).toBe(n);
   });
 
-  it.each(['closed', 'gone', 'replaced'] as const)('is over when it is refused: %s', (why) => {
-    const { wires, told, wait, last } = line();
+  it.each(['closed', 'gone', 'replaced', 'busy', 'idle'] as const)('is over when it is refused: %s', (why) => {
+    const { wires, told, wait, last } = line(true);
     last().opens();
     last().says({ type: 'refused', why });
     last().drops();

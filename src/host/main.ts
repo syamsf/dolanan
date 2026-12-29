@@ -40,6 +40,7 @@ import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
 import { calibrationView, endingView, lobbyView, messageView, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
 import { attract, Display, show } from './display.ts';
+import { whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
 import { Twice } from './twice.ts';
@@ -50,6 +51,8 @@ const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo');
 const MAX_DT = 0.05;
 const PING_MS = 1000;
+/** The public site ends a room in which nobody has been or played for long. */
+const PLAYING_MS = 60_000;
 const DEMO_RESTART_MS = 4000;
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, `${KEYBOARD_NAME}Space`], [`${KEYBOARD_PREFIX}2`, `${KEYBOARD_NAME}Enter`]];
 
@@ -67,9 +70,10 @@ let openNote = say('getting', { game: game.name });
 const words = tongue();
 const lobby = new Lobby();
 const clocks = new PhoneClocks();
-const net = new HostNet({ hello, onMsg: onServer, onLost: lineLost, onEnd: lineEnded });
-/** This page runs on the public site: every phone comes over the internet, and nothing is kept. */
-let site = false;
+/** On the public site every phone comes over the internet. */
+const where = whereIs(document.documentElement.dataset);
+const { site } = where;
+const net = new HostNet({ site, hello, onMsg: onServer, onLost: lineLost, onEnd: lineEnded });
 /** The line of this page is gone, and is being tried again. */
 let lost = false;
 /** When it was back, and the phones that were still there: each is told of once more. */
@@ -126,16 +130,21 @@ function play(next: MatchSession): void {
   session = next;
 }
 
-/** What the owner's own link to the public site ends with, also after a reload without it. */
-function sitePass(): string | null {
+/** What the owner's own link to a site that is not open yet ends with. Kept for this tab, and taken out of the address: it may be on a TV for all to see. */
+function takePass(): void {
   const said = new URLSearchParams(location.hash.slice(1)).get('try');
-  if (said) sessionStorage.setItem('try', said);
-  return said ?? sessionStorage.getItem('try');
+  if (!said) return;
+  sessionStorage.setItem('try', said);
+  history.replaceState(null, '', location.pathname + location.search);
+}
+if (site) {
+  takePass();
+  addEventListener('hashchange', () => { if (location.hash.startsWith('#try=')) location.reload(); });
 }
 
 /** `back`: only this page's own room will do, on the public site. */
 function hello(back: boolean): HostMsg {
-  const pass = sitePass();
+  const pass = site ? sessionStorage.getItem('try') : null;
   return { type: 'host', key: tabSecret('host'), ...(back ? { back } : {}), ...(pass ? { pass } : {}) };
 }
 
@@ -166,6 +175,7 @@ function showTitle(): void {
     void whenFresh(() => {
       net.connect();
       setInterval(pingAll, PING_MS);
+      if (site) setInterval(() => { if (screen === 'match') net.send({ type: 'playing' }); }, PLAYING_MS);
       showLobby();
     });
   }));
@@ -491,7 +501,6 @@ function onServer(m: ServerToHost): void {
       changed();
       break;
     case 'roomCreated':
-      site = m.key !== undefined;
       code.set(m.room, m.key);
       if (lost) lineBack(m.here ?? []);
       changed();
@@ -561,7 +570,7 @@ function lineBack(here: readonly string[]): void {
   }
 }
 
-const ENDS = { gone: 'hostGone', replaced: 'hostTwice', closed: 'closed', busy: 'busy', idle: 'idle', noServer: 'noServer' } as const satisfies Record<LineEnd, Word>;
+const ENDS = { gone: 'hostGone', replaced: 'hostTwice', closed: 'closed', busy: 'busy', idle: 'idle', noServer: 'noServer', noSite: 'noSite' } as const satisfies Record<LineEnd, Word>;
 
 /** There is no room any more, and no way back into one. */
 function lineEnded(why: LineEnd): void {
@@ -574,7 +583,7 @@ function lineEnded(why: LineEnd): void {
     play(attract(game));
     display.end();
   }
-  const next = why === 'gone' || why === 'idle' ? 'newGame' : why === 'busy' ? 'tryAgain' : undefined;
+  const next = why === 'gone' || why === 'idle' ? 'newGame' : why === 'busy' || why === 'noSite' ? 'tryAgain' : undefined;
   show(messageView(words.say(ENDS[why]), next && { label: words.say(next), onClick: () => location.reload() }));
 }
 
