@@ -550,7 +550,8 @@ How it is run stands in `.env`; without a line, what is said here holds:
 | `SITE_CONNECTIONS=2000`, `SITE_CONNECTIONS_EACH=40` | Phones and screens at once, in the same way |
 | `SITE_IDLE_MINUTES=30` | A game ends when nobody is there but its page, and no match is on |
 | `SITE_MATCHES=50000` | So many matches are kept; the oldest go first |
-| `SITE_ADDRESS_HEADER=cf-connecting-ip` | Where whoever passes visitors on says their address: this one is Cloudflare's |
+| `SITE_DB_MB=5000` | Once the database is this large, no new match is taken |
+| `SITE_ADDRESS_HEADER=cf-connecting-ip` | The header in which whoever stands in front of the site says where a visitor comes from; this one is Cloudflare's, `none` is for nobody in front. It has to be one that is always written over there: every limit goes by it. `SITE_OPEN` does not work without this line |
 
 - **What is kept of a match** says nothing of who played it: no names, no phone IDs, no learned aim, no recordings. Every shot still stands with its match, the player's seat and the phone's
   model. The page `/kept` says so to visitors. `npm run report -- --site` reports on everyone together.

@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
+import { Purses } from './purse.ts';
 
 /** The first four groups of an IPv6 address: a home gets all that begin so. */
 function network(address: string): string {
@@ -21,7 +22,7 @@ export function addressOf(req: IncomingMessage, header: string | null): string {
 const SHUT_MS = 10_000;
 /** New connections a second from one address, once it has made twice as many as it may have at once. */
 const AGAIN = 4;
-/** So many addresses are looked through for those of which nothing has to be known any more. */
+/** So many shut addresses are looked through for old ones. */
 const MANY = 1000;
 
 /** Who is there now, by address. In memory only. */
@@ -29,12 +30,14 @@ export class Visitors {
   private readonly each = new Map<string, number>();
   private count = 0;
 
-  /** How many connections an address may still make at once, and since when that is so, ms. */
-  private readonly tries = new Map<string, { left: number; at: number }>();
+  /** The new connections of each address. */
+  private readonly tries: Purses;
   /** Shut until then, ms. */
   private readonly shutUntil = new Map<string, number>();
 
-  constructor(private readonly most: number, private readonly mostEach: number, private readonly now: () => number = Date.now) {}
+  constructor(private readonly most: number, private readonly mostEach: number, private readonly now: () => number = Date.now) {
+    this.tries = new Purses({ perSecond: AGAIN, saved: 2 * mostEach }, now);
+  }
 
   /** Someone from there sent far too much. Whoever else is there from the same address stays. */
   shut(address: string): void {
@@ -43,21 +46,9 @@ export class Visitors {
     this.shutUntil.set(address, now + SHUT_MS);
   }
 
-  private mayTry(address: string): boolean {
-    const now = this.now();
-    const most = 2 * this.mostEach;
-    const left = (t: { left: number; at: number }): number => Math.min(most, t.left + ((now - t.at) / 1000) * AGAIN);
-    if (this.tries.size >= MANY) for (const [a, t] of this.tries) if (left(t) >= most) this.tries.delete(a);
-    const t = this.tries.get(address);
-    const n = t ? left(t) : most;
-    if (n < 1) return false;
-    this.tries.set(address, { left: n - 1, at: now });
-    return true;
-  }
-
   /** What to call once they have gone, or null when there is no place for them. */
   enter(address: string): (() => void) | null {
-    if ((this.shutUntil.get(address) ?? 0) > this.now() || !this.mayTry(address)) return null;
+    if ((this.shutUntil.get(address) ?? 0) > this.now() || !this.tries.spend(address, 1)) return null;
     const n = this.each.get(address) ?? 0;
     if (this.count >= this.most || n >= this.mostEach) return null;
     this.each.set(address, n + 1);

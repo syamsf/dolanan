@@ -41,6 +41,29 @@ describe('a match of the public site', () => {
     expect(said).toContain('"ok":"normal"');
   });
 
+  it('has no word in it that is not one of ours, wherever a word may stand', () => {
+    const words = ['AnnSecretname', 'Budi-0812345678', 'a1b2c3d4-e5f6-4711', 'phone-id-4711'];
+    for (const w of words) {
+      const h = head({ ended: w, mode: w, rules: { [w]: true, Ann_Secretname: 1, ok: [w] }, score: '0812 3456 7890' });
+      h.players = h.players.map((p) => ({ ...p, kind: w, felt: w }));
+      const r = record();
+      const shots = r.shots.map((x) => ({ ...x, faced: w, faced_kind: w, outcome: w, side: w, shot: w, kind: w, quality: w, lane: w, landed: w }));
+      const recs: MatchRecord[] = [
+        { point: { ...r.point, reason: w, score_after: '0812 345-678' }, shots }, { throw: thrown(1, { stood: w, remained: w }) }, { arrow: shot(1, { kind: w, hold: w }) },
+        { strikes: [strike(1, { kind: w, came: w })] }, { acts: [act(1, { what: w, sort: w, how: w })] },
+      ];
+      for (const rec of recs) {
+        const said = JSON.stringify(withoutIdentity(parseSaveMatch({ ...save({ head: h, record: rec }) } as unknown as Record<string, unknown>)!));
+        for (const x of [w, 'Secretname', '0812']) expect(said, `${w} ${Object.keys(rec)[0]}`).not.toContain(x);
+      }
+    }
+  });
+
+  it('is refused when its shots have numbers that no point has', () => {
+    const r = record();
+    for (const no of [0, -1, 601, 2_000_000_000]) expect(() => withoutIdentity(save({ record: { ...r, shots: [{ ...r.shots[0]!, no }] } })), String(no)).toThrow();
+  });
+
   it('calls everyone by their seat', () => {
     const m = withoutIdentity(save());
     expect(m.head.players.map((p) => [p.name, p.phone_id, p.aim])).toEqual([['Player 1', null, null], ['AI', null, null]]);
@@ -58,7 +81,7 @@ describe('a match of the public site', () => {
     const balls = playBowling({ seed: 2, record: true });
     const flown = playArchery({ seed: 2, record: true });
     const played: { head: SaveMatch['head']; records: MatchRecord[] }[] = [
-      play(tennisRules, 3), play(badmintonRules, 3), { head: rec.head(), records: shell.sent },
+      play(tennisRules, 3), play(tennisRules, 4, true, 'doubles'), play(badmintonRules, 3), play(badmintonRules, 5), { head: rec.head(), records: shell.sent },
       { head: balls.head, records: balls.throws.map((x) => ({ throw: x })) }, { head: flown.head, records: flown.arrows.map((x) => ({ arrow: x })) },
       ...[playSword({ seed: 2 }), playSword({ seed: 2, special: true })].map((s) => ({ head: s.head, records: [{ strikes: s.strikes }] })),
     ];
@@ -91,7 +114,7 @@ describe.runIf(process.env.DB_TESTS === '1')('the database of the public site (P
   const everything = async (): Promise<string> => (await Promise.all(TABLES.map(async (t) => (await pool.query(`SELECT row_to_json(t)::text AS row FROM ${t} t`)).rows.map((r) => r.row).join('\n')))).join('\n');
 
   it('has the model of each phone and nobody\u2019s name or ID, by way of the relay', async () => {
-    const relay = new Relay({ store: siteStore(pool, { matches: 10 }), links: { makeKey: () => 'key-of-the-room-01', mayHost: () => true, rooms: 9, roomsEach: 9, idleMs: 1e9 } });
+    const relay = new Relay({ store: siteStore(pool, { matches: 10, mb: 5000 }), links: { makeKey: () => 'key-of-the-room-01', mayHost: () => true, rooms: 9, roomsEach: 9, idleMs: 1e9 } });
     const talk = (guest?: string): Conn & { sent: any[] } => { const sent: any[] = []; return { id: String(Math.random()), sent, send: (d) => sent.push(JSON.parse(d)), close: () => {}, ...(guest ? { guest } : {}) }; };
     const host = talk();
     relay.onMessage(host, JSON.stringify({ type: 'host', key: 'a-secret-of-this-page' }));
@@ -110,7 +133,7 @@ describe.runIf(process.env.DB_TESTS === '1')('the database of the public site (P
   });
 
   it('still knows of every move in which match it was made, by which player, in what order and with what phone', async () => {
-    const store = siteStore(pool, { matches: 9 });
+    const store = siteStore(pool, { matches: 9, mb: 5000 });
     const seen = new Map<string, SeenPhone>([['c1', { name: 'Sam', device, no: 1 }], ['c2', { name: 'Kim', device: { ...device, model: 'Galaxy S24' }, no: 2 }]]);
     const between = (first: string, second: string) => head({ players: [{ ...head().players[0]!, phone_id: first }, { ...head().players[0]!, slot: 2, team: 1, phone_id: second }] });
     const swung = (no: number, slots: number[]) => { const r = record(no); return { ...r, shots: slots.map((slot, i) => ({ ...r.shots[0]!, no: i + 1, slot, timing_ms: 100 * no + slot })) }; };
@@ -127,7 +150,7 @@ describe.runIf(process.env.DB_TESTS === '1')('the database of the public site (P
   });
 
   it('keeps only so many, and reports on everyone together', async () => {
-    const store = siteStore(pool, { matches: 2 });
+    const store = siteStore(pool, { matches: 2, mb: 5000 });
     const seen = new Map<string, SeenPhone>([['c1', { name: 'Sam', device, no: 1 }]]);
     for (const n of [1, 2, 3]) await store.saveMatch(save({ id: id(n), age: 100 - n, head: head({ ended: 'finished', winner: 0, players: head().players.map((p) => ({ ...p, phone_id: p.phone_id && '1' })) }) }), seen, 'v');
     expect((await pool.query('SELECT id FROM matches ORDER BY id')).rows.map((r) => r.id)).toEqual([id(2), id(3)]);
@@ -137,8 +160,17 @@ describe.runIf(process.env.DB_TESTS === '1')('the database of the public site (P
     expect(await report(pool)).toContain('Removed phones');
   });
 
+  it('takes no new match once it is as large as it may be, and goes on with those it has', async () => {
+    const seen = new Map<string, SeenPhone>();
+    await siteStore(pool, { matches: 9, mb: 1000 }).saveMatch(save({ id: id(1) }), seen, 'v');
+    const full = siteStore(pool, { matches: 9, mb: 1 });
+    await full.saveMatch(save({ id: id(1), record: record(2) }), seen, 'v');
+    await expect(full.saveMatch(save({ id: id(2) }), seen, 'v')).rejects.toMatchObject({ code: 'full' });
+    expect((await pool.query('SELECT (SELECT count(*)::int FROM matches) AS m, (SELECT count(*)::int FROM points) AS p')).rows[0]).toEqual({ m: 1, p: 2 });
+  });
+
   it('keeps no aim and no recording', async () => {
-    const store = siteStore(pool, { matches: 2 });
+    const store = siteStore(pool, { matches: 2, mb: 5000 });
     expect(await store.saveAim('tennis', 'c1', 'Ann', { left: 1, middle: 2, right: 3 })).toBe(false);
     expect(await store.saveRun({ game: 'tennis', phoneId: 'c1', name: 'Ann', file: null, data: '{}' })).toBe(false);
     expect(await store.loadAim('tennis', 'c1')).toBeNull();

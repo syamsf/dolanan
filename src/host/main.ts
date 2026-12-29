@@ -415,6 +415,7 @@ function beginMatch(): void {
   display.begin(viewsAt());
   pushStates();
   tellScreens();
+  if (site) net.send({ type: 'playing' }); // and once a minute from now on
 }
 
 function showResults(): void {

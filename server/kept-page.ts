@@ -5,9 +5,9 @@ const EN = {
   title: 'What is kept',
   nothing: ['Nothing about you or your matches is stored on this site.'],
   match: [
-    'Of every match we keep what was played: the sport, how it was played and at which level, the scores, when each swing came and what became of it, how late the screen was and how many pictures a second it showed, the phone\u2019s model, the app\u2019s version, and whether the match felt easy, right or hard.',
-    'We use it to make the game fairer. There are no names in it, no number of your phone, no internet address, and no recording of how you moved.',
-    'Up to 50,000 matches are kept; the oldest go first. As nothing in them says whose they are, a single match cannot be found or deleted for anyone who asks.',
+    'Of every match we keep what was played: when it was played, the sport, how it was played and at which level, and the scores; of every swing, throw, arrow and shot when it came, how quickly and at what angle, and what became of it; how late the screen was and how many pictures a second it showed; how long messages from a phone took and how often a phone lost its connection; the phone\u2019s model and the versions of the app and the game; and whether the match felt easy, right or hard.',
+    'We use it to make the game fairer. There are no names in it, no number of your phone, no internet address, and no recording of the movement itself.',
+    'Up to {n} matches are kept; the oldest go first. As nothing in them says whose they are, a single match cannot be found or deleted for anyone who asks.',
   ],
   always: [
     'During a game your name and your swings pass through this site to the screens of that game. They are gone from here when the game ends.',
@@ -19,9 +19,9 @@ const ID: typeof EN = {
   title: 'Apa yang disimpan',
   nothing: ['Tidak ada yang disimpan tentang kamu atau permainanmu di situs ini.'],
   match: [
-    'Dari setiap permainan kami menyimpan apa yang dimainkan: olahraganya, cara dan tingkat mainnya, skornya, kapan tiap ayunan datang dan apa hasilnya, seberapa terlambat layarnya dan berapa gambar per detik, model ponsel, versi aplikasi, dan apakah permainannya terasa mudah, pas, atau sulit.',
-    'Kami memakainya supaya game ini lebih adil. Tanpa nama, tanpa nomor ponselmu, tanpa alamat internet, dan tanpa rekaman gerakanmu.',
-    'Paling banyak 50.000 permainan disimpan; yang paling lama dihapus lebih dulu. Karena tidak ada catatan milik siapa, satu permainan tidak bisa dicari atau dihapus atas permintaan.',
+    'Dari setiap permainan kami menyimpan apa yang dimainkan: kapan dimainkan, olahraganya, cara dan tingkat mainnya, dan skornya; dari setiap ayunan, lemparan, panah, dan tembakan: kapan datangnya, seberapa cepat dan sudutnya, dan apa hasilnya; seberapa terlambat layarnya dan berapa gambar per detik; berapa lama pesan dari ponsel di jalan dan berapa kali sambungan ponsel terputus; model ponsel serta versi aplikasi dan game; dan apakah permainannya terasa mudah, pas, atau sulit.',
+    'Kami memakainya supaya game ini lebih adil. Tanpa nama, tanpa nomor ponselmu, tanpa alamat internet, dan tanpa rekaman gerakannya sendiri.',
+    'Paling banyak {n} permainan disimpan; yang paling lama dihapus lebih dulu. Karena tidak ada catatan milik siapa, satu permainan tidak bisa dicari atau dihapus atas permintaan.',
   ],
   always: [
     'Selama bermain, nama dan ayunanmu lewat situs ini ke layar-layar permainan itu. Semuanya hilang dari sini begitu permainannya berakhir.',
@@ -30,11 +30,11 @@ const ID: typeof EN = {
   ],
 };
 
-const part = (lang: string, w: typeof EN, keeps: boolean): string =>
-  `<section lang="${lang}">\n<h2>${w.title}</h2>\n${[...(keeps ? w.match : w.nothing), ...w.always].map((p) => `<p>${p}</p>`).join('\n')}\n</section>`;
+const part = (lang: string, w: typeof EN, most: number | null): string =>
+  `<section lang="${lang}">\n<h2>${w.title}</h2>\n${[...(most !== null ? w.match.map((p) => p.replace('{n}', most.toLocaleString(lang))) : w.nothing), ...w.always].map((p) => `<p>${p}</p>`).join('\n')}\n</section>`;
 
-/** `keeps`: whether this site stores matches (siteStore.ts). What is said here has to be true of it. */
-export const keptPageHtml = (keeps: boolean): string => `<!doctype html>
+/** `most`: how many matches this site keeps (siteStore.ts), null for none. What is said here has to be true of it. */
+export const keptPageHtml = (most: number | null): string => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -50,8 +50,8 @@ export const keptPageHtml = (keeps: boolean): string => `<!doctype html>
 </head>
 <body>
 <h1 aria-label="Dolanan">${wordmarkHtml()}</h1>
-${part('en', EN, keeps)}
-${part('id', ID, keeps)}
+${part('en', EN, most)}
+${part('id', ID, most)}
 </body>
 </html>
 `;

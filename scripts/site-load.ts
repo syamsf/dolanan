@@ -11,6 +11,7 @@ import { openSite } from '../server/site.ts';
 /**
  * How the public site bears many games at once: `node --experimental-transform-types --no-warnings scripts/site-load.ts [rooms] [with a friend's screen] [seconds]`.
  * The server is one process, the visitors are others; each room comes from an address of its own.
+ * `scripts/site-load.ts deaf`: one page sends all it may to three screens that do not listen, for 25 s.
  */
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 const at = (all: number[], part: number): number => [...all].sort((a, b) => a - b)[Math.min(all.length - 1, Math.floor(all.length * part))] ?? NaN;
@@ -21,7 +22,7 @@ async function serve(rooms: number): Promise<void> {
   const dist = mkdtempSync(join(tmpdir(), 'dolanan-load-'));
   mkdirSync(join(dist, 'assets'));
   writeFileSync(join(dist, 'index.html'), '<html>');
-  const site = await openSite({ dist, apk: join(dist, 'none'), port: 0, settings: siteSettings({ SITE_OPEN: 'yes', SITE_ROOMS: String(rooms) }, 'the-secret-of-the-load') });
+  const site = await openSite({ dist, apk: join(dist, 'none'), port: 0, settings: siteSettings({ SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'cf-connecting-ip', SITE_ROOMS: String(rooms) }, 'the-secret-of-the-load') });
   const late = monitorEventLoopDelay({ resolution: 5 });
   let from = process.cpuUsage();
   let since = now();
@@ -81,13 +82,41 @@ async function visit(port: number, from: number, to: number, screens: number): P
   process.send!({ made, joined });
 }
 
+const child = (...a: (string | number)[]): ChildProcess => fork(fileURLToPath(import.meta.url), a.map(String), { execArgv: process.execArgv });
+const told = (c: ChildProcess): Promise<any> => new Promise((r) => { c.once('message', r); });
+
+async function deaf(): Promise<void> {
+  const server = child('serve', 5);
+  const { port } = await told(server);
+  const p = await page(port, 0, () => {});
+  let left = 0;
+  const come = async (id: string): Promise<void> => {
+    const tv = await line(port, addressOf(0), p.first.key).catch(() => null);
+    if (!tv) return;
+    tv.on('error', () => {}).on('close', () => { left++; void come(id); });
+    tv.send(JSON.stringify({ type: 'screen', v: 4, room: p.first.room, id }));
+    await sleep(50);
+    tv.pause();
+    const alive = setInterval(() => { if (tv.readyState === tv.OPEN) tv.pong(); else clearInterval(alive); }, 1000);
+  };
+  for (const id of ['a', 'b', 'c']) await come(id);
+  let sent = 0;
+  setInterval(() => { for (const screen of ['a', 'b', 'c']) { p.ws.send(JSON.stringify({ type: 'toScreen', screen, msg: { x: 'x'.repeat(60_000) } })); sent += 0.06; } }, 200);
+  for (let i = 0; i < 5; i++) {
+    await sleep(5000);
+    server.send('tell');
+    console.log(`after ${(i + 1) * 5} s: ${sent.toFixed(0)} MB sent, memory ${(await told(server)).mb.toFixed(0)} MB, left ${left} times; the page itself is ${p.ws.readyState === p.ws.OPEN ? 'still there' : 'gone'}`);
+  }
+  server.kill();
+  process.exit();
+}
+
 const [role, ...args] = process.argv.slice(2);
 if (role === 'serve') await serve(Number(args[0]));
+else if (role === 'deaf') await deaf();
 else if (role === 'visit') await visit(...(args.map(Number) as [number, number, number, number]));
 else {
   const [rooms = 200, screens = 50, seconds = 40] = process.argv.slice(2).map(Number);
-  const child = (...a: (string | number)[]): ChildProcess => fork(fileURLToPath(import.meta.url), a.map(String), { execArgv: process.execArgv });
-  const told = (c: ChildProcess): Promise<any> => new Promise((r) => { c.once('message', r); });
   const server = child('serve', rooms);
   const { port } = await told(server);
   const WORKERS = 4;

@@ -22,7 +22,7 @@ async function openStore(name: string): Promise<Store> {
   if (!cfg) throw new Error('SITE_DB is set, but the database is not: run npm run db:up first');
   const pool = new pg.Pool(cfg);
   pool.on('error', (err) => console.warn(`[db] ${(err as NodeJS.ErrnoException).code ?? 'lost'}`));
-  const store = siteStore(pool, { matches: settings.matches });
+  const store = siteStore(pool, { matches: settings.matches, mb: settings.dbMb });
   await store.ready().catch((err: NodeJS.ErrnoException) => {
     if (err.code === '3D000') throw new Error(`there is no database ${name} yet: docker compose -f docker/compose.yaml exec db sh -c 'createdb -U "$POSTGRES_USER" ${name}'`);
     console.warn(`[db] unavailable: ${err.code ?? 'no code'}. The site runs, and keeps matches once it is there.`);

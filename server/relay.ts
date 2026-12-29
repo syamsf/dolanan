@@ -46,6 +46,8 @@ export interface Links {
   roomsEach: number;
   /** A room ends after so long with nobody there but its page, and no match on. */
   idleMs: number;
+  /** Whether a room made from there may store this much more; `begins`: a match of which nothing is stored yet. */
+  mayKeep?(from: string | undefined, begins: boolean, bytes: number): boolean;
 }
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -71,10 +73,10 @@ interface Room {
   /** ... where the page that made it came from, and when somebody was last there or played. */
   from?: string;
   alive: number;
-  /** ... how many phones it has known, and the matches it has begun to store, with when. */
+  /** ... how many phones it has known, by how many connections, and the last matches it has begun to store. */
   known: number;
   lines: number;
-  begun: Map<string, number>;
+  begun: Set<string>;
   /** Ends the room when the host does not come back. */
   ending?: ReturnType<typeof setTimeout>;
   phones: Map<string, Phone>;
@@ -85,8 +87,7 @@ interface Room {
 
 /** Phones a room remembers. */
 const MAX_SEEN = 64;
-/** On the public site: between two matches that a room begins to store, and how many it may go on with. */
-const NEXT_MATCH_MS = 20_000;
+/** On the public site: matches a room may go on storing. */
 const MAX_BEGUN = 8;
 
 type Member = { room: Room; role: 'host' } | { room: Room; role: 'phone'; clientId: string } | { room: Room; role: 'screen'; id: string };
@@ -229,7 +230,7 @@ export class Relay {
       else if (m?.type === 'saveCalibration') this.saveCalibration(conn, member.room, m.game, m.data, m.phoneId);
       else if (m?.type === 'loadAim') void this.loadAim(conn, member.room, m.game, m.phoneId);
       else if (m?.type === 'saveAim') void this.saveAim(conn, member.room, m.game, m.phoneId, m.profile);
-      else if (m?.type === 'saveMatch') void this.saveMatch(conn, member.room, m);
+      else if (m?.type === 'saveMatch') void this.saveMatch(conn, member.room, m, raw.length);
       else this.bad(conn);
       return;
     }
@@ -373,7 +374,7 @@ export class Relay {
   private createRoom(conn: Conn, key?: string): void {
     const code = this.newCode();
     const link = this.links?.makeKey();
-    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), known: 0, lines: 0, begun: new Map(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
+    const room: Room = { code, host: conn, phones: new Map(), screens: new Map(), seen: new Map(), alive: this.now(), known: 0, lines: 0, begun: new Set(), ...(key !== undefined ? { key } : {}), ...(link !== undefined ? { link, from: conn.from } : {}) };
     this.rooms.set(code, room);
     if (link !== undefined) this.linked.set(link, room);
     this.members.set(conn.id, { room, role: 'host' });
@@ -533,20 +534,20 @@ export class Relay {
     this.send(conn, { type: 'aimSaved', game, phoneId, ok });
   }
 
-  /** Whether a room may store this match: on the public site it begins only one in a while. */
-  private mayBegin(room: Room, id: string): boolean {
-    if (room.link === undefined || room.begun.has(id)) return true;
-    const now = this.now();
-    if ([...room.begun.values()].some((at) => now - at < NEXT_MATCH_MS)) return false;
-    room.begun.set(id, now);
-    if (room.begun.size > MAX_BEGUN) room.begun.delete(room.begun.keys().next().value!);
+  /** Whether a room may store this now. At home always. */
+  private mayKeep(room: Room, id: string, bytes: number): boolean {
+    if (room.link === undefined || !this.links?.mayKeep) return true;
+    const begins = !room.begun.has(id);
+    if (!this.links.mayKeep(room.from, begins, bytes)) return false;
+    room.begun.add(id);
+    if (room.begun.size > MAX_BEGUN) room.begun.delete(room.begun.values().next().value!);
     return true;
   }
 
   /** Writes a match as it stands. One at a time for each host; the host sends again what was not saved. */
-  private async saveMatch(conn: Conn, room: Room, m: SaveMatch): Promise<void> {
+  private async saveMatch(conn: Conn, room: Room, m: SaveMatch, bytes: number): Promise<void> {
     let ok = false;
-    if (this.store && !this.savingMatch.has(conn.id) && this.mayBegin(room, m.id)) {
+    if (this.store && !this.savingMatch.has(conn.id) && this.mayKeep(room, m.id, bytes)) {
       this.savingMatch.add(conn.id);
       try {
         let known = this.matchVersion.get(conn.id);

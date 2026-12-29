@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { Purses, type Budget } from './purse.ts';
 import type { Conn, Relay } from './relay.ts';
 
 /**
@@ -44,24 +45,10 @@ export interface LiveOptions {
   pongTimeoutMs?: number;
   /** How many messages a second a connection may send, and how many it may have saved up; the same for their size in all. */
   rate?: Budget & { bytes?: Budget };
+  /** Someone who has not taken in this much of what was sent to them is left, bytes: it would all wait in the memory here. One who only had a bad line comes back by itself. */
+  maxBehind?: number;
   /** A connection that has not become a page, a phone or a screen after this long is closed (ms). */
   firstMs?: number;
-}
-
-interface Budget { perSecond: number; saved: number }
-
-/** What may be spent: so much a second, and what was not spent before, up to a point. */
-class Purse {
-  private left: number;
-  private at = Date.now();
-  constructor(private readonly o: Budget) { this.left = o.saved; }
-  /** False when there is not enough left. */
-  spend(n: number): boolean {
-    const now = Date.now();
-    this.left = Math.min(this.o.saved, this.left + ((now - this.at) / 1000) * this.o.perSecond) - n;
-    this.at = now;
-    return this.left >= 0;
-  }
 }
 
 let nextId = 0;
@@ -100,18 +87,22 @@ export class Live {
       let over = false;
       const conn: Conn = {
         id: String(++nextId),
-        send: (data) => { if (ws.readyState === ws.OPEN) ws.send(data); },
+        send: (data) => {
+          if (ws.readyState !== ws.OPEN) return;
+          if (ws.bufferedAmount > (this.opts.maxBehind ?? Infinity)) return ws.terminate();
+          ws.send(data);
+        },
         close: () => { over = true; ws.close(); },
         ...(guest !== undefined ? { guest } : { own }),
         ...(more ? { from: more.from } : {}),
       };
       const { rate, firstMs } = this.opts;
-      const [count, bytes] = [rate && new Purse(rate), rate?.bytes && new Purse(rate.bytes)];
+      const [count, bytes] = [rate && new Purses(rate), rate?.bytes && new Purses(rate.bytes)];
       if (firstMs !== undefined) setTimeout(() => { if (!this.relay.isMember(conn.id)) ws.terminate(); }, firstMs).unref();
       this.relay.onConnect(conn);
       ws.on('message', (data) => {
         if (over) return;
-        if (count?.spend(1) === false || bytes?.spend((data as Buffer).length) === false) {
+        if (count?.spend('', 1) === false || bytes?.spend('', (data as Buffer).length) === false) {
           more?.cut();
           return ws.terminate();
         }

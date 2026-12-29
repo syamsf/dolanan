@@ -181,8 +181,8 @@ async function attempt(site: number, o: Try): Promise<string> {
 
 const none = mkdtempSync(join(tmpdir(), 'dolanan-trial-'));
 const pool = process.env.TRIAL_DB ? new pg.Pool(dbConfig(parseEnv(readFileSync(process.env.TRIAL_DB, 'utf8')), 'game_test')!) : null;
-const settings = siteSettings({ SITE_OPEN: 'yes', SITE_ROOMS_EACH: '20', SITE_CONNECTIONS_EACH: '200' }, PASS);
-const site = await openSite({ dist: join(root, 'dist'), apk: join(none, 'none.apk'), port: 0, settings, ...(pool ? { store: siteStore(pool, { matches: 1000 }), version: async () => 'trial' } : {}) });
+const settings = siteSettings({ SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'none', SITE_ROOMS_EACH: '20', SITE_CONNECTIONS_EACH: '200' }, PASS);
+const site = await openSite({ dist: join(root, 'dist'), apk: join(none, 'none.apk'), port: 0, settings, ...(pool ? { store: siteStore(pool, { matches: 1000, mb: 5000 }), version: async () => 'trial' } : {}) });
 let bad = 0;
 const queue = TRIES.filter((t) => !only || t.game === only).sort((a, b) => b.sec - a.sec);
 // Four at a time: each one draws with the processor.

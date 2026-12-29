@@ -7,6 +7,7 @@ import { builtPages, notFound, safeHeaders } from './built.ts';
 import { parseEnv, type Store } from './db.ts';
 import { keptPageHtml } from './kept-page.ts';
 import { Live, originAllowed, refuse } from './live.ts';
+import { Purses } from './purse.ts';
 import { MAX_PHONE_MSG, Relay } from './relay.ts';
 import { sendApk, sendJoinPage } from './routes.ts';
 import type { SiteSettings } from './settings.ts';
@@ -18,6 +19,10 @@ import { addressOf, Visitors } from './visitors.ts';
  */
 export const SITE = {
   rate: { perSecond: 200, saved: 400 }, hostRate: { perSecond: 450, saved: 900, bytes: { perSecond: 1_000_000, saved: 4_000_000 } }, hostMessage: 128 * 1024,
+  /** What may wait for someone who does not listen. */
+  maxBehind: 1_000_000,
+  /** What one address may store: new matches, and bytes of them. Five homes at one address that play without a pause need a third of it. */
+  matches: { perSecond: 1 / 60, saved: 20 }, stored: { perSecond: 20_000, saved: 2_000_000 },
   beatMs: 2000, firstMs: 10_000, sweepMs: 60_000,
 } as const;
 
@@ -48,17 +53,21 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
   const { open, header, rooms, roomsEach, idleMinutes } = o.settings;
   const pages = await builtPages(o.dist, `data-site="${open ? 'open' : 'closed'}" data-keeps="${o.store ? 'yes' : 'no'}"`); // src/host/where.ts
   const pass = digest(o.settings.pass);
+  const [matches, stored] = [new Purses(SITE.matches), new Purses(SITE.stored)];
   const relay = new Relay({
     ...(o.store ? { store: o.store } : {}), ...(o.version ? { version: o.version } : {}),
-    links: { makeKey: () => secret(18), mayHost: (said) => open || timingSafeEqual(digest(said ?? ''), pass), rooms, roomsEach, idleMs: idleMinutes * 60_000 },
+    links: { makeKey: () => secret(18), mayHost: (said) => open || timingSafeEqual(digest(said ?? ''), pass), rooms, roomsEach, idleMs: idleMinutes * 60_000,
+      // Also one without anything new in it is work for the database.
+      mayKeep: (from = '', begins, bytes) => stored.spend(from, Math.max(4000, bytes)) && (!begins || matches.spend(from, 1)),
+    },
   });
   const firstMs = o.firstMs ?? SITE.firstMs;
-  const guests = new Live(relay, { maxPayload: MAX_PHONE_MSG, rate: SITE.rate, firstMs });
-  const hosts = new Live(relay, { maxPayload: SITE.hostMessage, rate: SITE.hostRate, firstMs });
+  const guests = new Live(relay, { maxPayload: MAX_PHONE_MSG, rate: SITE.rate, firstMs, maxBehind: SITE.maxBehind });
+  const hosts = new Live(relay, { maxPayload: SITE.hostMessage, rate: SITE.hostRate, firstMs, maxBehind: SITE.maxBehind });
   const visitors = new Visitors(o.settings.connections, o.settings.connectionsEach);
   const beat = setInterval(() => relay.beat(), o.beatMs ?? SITE.beatMs);
   const sweep = setInterval(() => relay.sweep(), SITE.sweepMs);
-  const kept = keptPageHtml(o.store !== undefined);
+  const kept = keptPageHtml(o.store ? o.settings.matches : null);
   const keyOf = (url = ''): string | null => new URLSearchParams(url.split('?')[1] ?? '').get('key');
 
   const server = createServer((req, res) => {

@@ -1061,25 +1061,30 @@ describe('rooms with a key of their own', () => {
     expect(h.sent.filter((m) => m.type === 'phoneJoined').map((m) => [m.clientId, m.no])).toEqual([['c1', 1], ['c2', 2], ['c1', 1]]);
   });
 
-  it('may begin one match in 20 s, and go on with those they have begun', async () => {
+  it('store matches as far as their address may, and are told so when it may not', async () => {
     vi.useRealTimers();
-    let now = 0;
+    const asked: [string | undefined, boolean, boolean][] = [];
+    let may = true;
     const saved: string[] = [];
     const relay = new Relay({
-      now: () => now, store: { saveMatch: async (m: { id: string }) => { saved.push(m.id.slice(-1)); } } as unknown as Store,
-      links: { makeKey: () => A, mayHost: () => true, rooms: 9, roomsEach: 9, idleMs: 1e9 },
+      store: { saveMatch: async (m: { id: string }) => { saved.push(m.id.slice(-1)); } } as unknown as Store,
+      links: { makeKey: () => A, mayHost: () => true, rooms: 9, roomsEach: 9, idleMs: 1e9, mayKeep: (from, begins, bytes) => { asked.push([from, begins, bytes > 500]); return may; } },
     });
     const h = new FakeConn('h');
+    h.from = '203.0.113.7';
     relay.onMessage(h, JSON.stringify({ type: 'host', key: TAB }));
     const keep = async (n: number): Promise<boolean> => {
       relay.onMessage(h, JSON.stringify({ type: 'saveMatch', ...save({ id: MATCH_ID.slice(0, -1) + n }) }));
       await new Promise((r) => { setTimeout(r, 0); });
       return h.last().ok;
     };
-    expect([await keep(1), await keep(2), await keep(1)]).toEqual([true, false, true]);
-    now = 20_000;
-    expect([await keep(2), await keep(1), await keep(3)]).toEqual([true, true, false]);
-    expect(saved.join('')).toBe('1121');
+    expect([await keep(1), await keep(1), await keep(2)]).toEqual([true, true, true]);
+    may = false;
+    expect(await keep(3)).toBe(false);
+    may = true;
+    expect(await keep(3)).toBe(true);
+    expect(saved.join('')).toBe('1123');
+    expect(asked).toEqual([true, false, true, true, true].map((begins) => ['203.0.113.7', begins, true]));
   });
 
   it('are nothing that a server at home knows of', () => {

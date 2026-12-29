@@ -5,15 +5,21 @@ const PASS = 'the-owners-own-secret';
 
 it('is closed, keeps nothing and has its usual limits when nothing is said', () => {
   expect(siteSettings({}, PASS)).toEqual({
-    open: false, pass: PASS, db: null, header: 'cf-connecting-ip', rooms: 200, roomsEach: 5, connections: 2000, connectionsEach: 40, idleMinutes: 30, matches: 50_000,
+    open: false, pass: PASS, db: null, header: 'cf-connecting-ip', rooms: 200, roomsEach: 5, connections: 2000, connectionsEach: 40, idleMinutes: 30, matches: 50_000, dbMb: 5000,
   });
 });
 
 it('goes by what is said', () => {
-  expect(siteSettings({ SITE_OPEN: 'yes', SITE_DB: 'site', SITE_ADDRESS_HEADER: 'X-Real-IP', SITE_ROOMS: '20', SITE_ROOMS_EACH: '2', SITE_CONNECTIONS: '100', SITE_CONNECTIONS_EACH: '9', SITE_IDLE_MINUTES: '5', SITE_MATCHES: '7' }, PASS))
-    .toEqual({ open: true, pass: PASS, db: 'site', header: 'x-real-ip', rooms: 20, roomsEach: 2, connections: 100, connectionsEach: 9, idleMinutes: 5, matches: 7 });
+  expect(siteSettings({ SITE_OPEN: 'yes', SITE_DB: 'site', SITE_ADDRESS_HEADER: 'X-Real-IP', SITE_ROOMS: '20', SITE_ROOMS_EACH: '2', SITE_CONNECTIONS: '100', SITE_CONNECTIONS_EACH: '9', SITE_IDLE_MINUTES: '5', SITE_MATCHES: '7', SITE_DB_MB: '9' }, PASS))
+    .toEqual({ open: true, pass: PASS, db: 'site', header: 'x-real-ip', rooms: 20, roomsEach: 2, connections: 100, connectionsEach: 9, idleMinutes: 5, matches: 7, dbMb: 9 });
   expect(siteSettings({ SITE_ADDRESS_HEADER: 'none' }, PASS).header).toBeNull();
   for (const v of ['', 'no', 'true', '1', 'Yes ']) expect(siteSettings({ SITE_OPEN: v }, PASS).open, v).toBe(false);
+});
+
+it('does not open to everyone before it is told where their addresses stand: all limits go by those', () => {
+  expect(() => siteSettings({ SITE_OPEN: 'yes' }, PASS)).toThrow('SITE_ADDRESS_HEADER');
+  expect(siteSettings({ SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'none' }, PASS)).toMatchObject({ open: true, header: null });
+  expect(siteSettings({ SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'cf-connecting-ip' }, PASS)).toMatchObject({ open: true, header: 'cf-connecting-ip' });
 });
 
 it('refuses what cannot be meant, and says which line it is', () => {

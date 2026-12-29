@@ -55,7 +55,7 @@ describe('the public site', () => {
 
   it('tells the page how it is run, and leaves the rest of it as it was built', async () => {
     const page = '<!doctype html><html lang="en"><head></head>the game</html>';
-    for (const [env, mark] of [[{}, 'data-site="closed"'], [{ SITE_OPEN: 'yes' }, 'data-site="open"']] as const) {
+    for (const [env, mark] of [[{}, 'data-site="closed"'], [{ SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'cf-connecting-ip' }, 'data-site="open"']] as const) {
       const { get } = await setup({ env, page });
       for (const path of ['/', '/index.html']) expect((await get(path)).body).toBe(page.replace('lang="en"', `lang="en" ${mark} data-keeps="no"`));
     }
@@ -65,7 +65,7 @@ describe('the public site', () => {
     const root = gameFolder(undo);
     writeFileSync(join(root, 'dist', 'index.html'), '<html lang="en">');
     const store = { ready: async () => {}, saveMatch: async () => { throw Object.assign(new Error('value of Ann Secretname is too long'), { code: '22001' }); } } as unknown as Store;
-    const site = await openSite({ dist: join(root, 'dist'), apk: 'none', port: 0, settings: siteSettings({ SITE_OPEN: 'yes' }, PASS), store });
+    const site = await openSite({ dist: join(root, 'dist'), apk: 'none', port: 0, settings: siteSettings({ SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'cf-connecting-ip' }, PASS), store });
     undo.push(site.close);
     expect((await getFrom(site.port)('/')).body).toBe('<html lang="en" data-site="open" data-keeps="yes">');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -209,14 +209,14 @@ describe('the public site', () => {
   });
 
   it('gives anyone a room once it is open', async () => {
-    const { ws } = await setup({ env: { SITE_OPEN: 'yes' } });
+    const { ws } = await setup({ env: { SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'cf-connecting-ip' } });
     const c = await ws();
     c.ws.send(JSON.stringify({ type: 'host', key: TAB }));
     expect(await c.next()).toMatchObject({ type: 'roomCreated' });
   });
 
   it('gives five to one address, and says so when that is all', async () => {
-    const { ws } = await setup({ env: { SITE_OPEN: 'yes' } });
+    const { ws } = await setup({ env: { SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'cf-connecting-ip' } });
     const room = async (i: number, address: string): Promise<string> => {
       const c = await ws(undefined, { 'cf-connecting-ip': address });
       c.ws.send(JSON.stringify({ type: 'host', key: `the-secret-of-page-${i}` }));
@@ -226,6 +226,30 @@ describe('the public site', () => {
     for (let i = 0; i < 5; i++) expect(await room(i, '203.0.113.7')).toBe('roomCreated');
     expect(await room(5, '203.0.113.7')).toBe('busy');
     expect(await room(6, '203.0.113.8')).toBe('roomCreated');
+  });
+
+  it('keeps so many matches of one address, and what is in them only so fast', async () => {
+    const root = gameFolder(undo);
+    let kept = 0;
+    const store = { ready: async () => {}, saveMatch: async () => { kept++; } } as unknown as Store;
+    const site = await openSite({ dist: join(root, 'dist'), apk: 'none', port: 0, settings: siteSettings({}, PASS), store });
+    undo.push(site.close);
+    const h = await talk(`ws://127.0.0.1:${site.port}/ws`);
+    undo.push(() => h.ws.terminate());
+    h.ws.send(JSON.stringify({ type: 'host', key: TAB, pass: PASS }));
+    await h.next();
+    const keep = async (n: number, big = ''): Promise<boolean> => {
+      h.ws.send(JSON.stringify({ type: 'saveMatch', ...save({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}` }), big }));
+      return (await h.next()).ok;
+    };
+    for (let i = 0; i < 20; i++) expect(await keep(i), `match ${i}`).toBe(true);
+    expect(await keep(20), 'no real address begins so many at once').toBe(false);
+    expect(await keep(19), 'the last it has begun go on').toBe(true);
+    let n = 0;
+    while (n < 40 && await keep(19, 'x'.repeat(100_000))) n++;
+    expect(n, 'some 2 MB at once').toBeGreaterThan(10);
+    expect(n).toBeLessThan(21);
+    expect(kept).toBe(21 + n);
   });
 
   it('says to a host now and then that the line is there', async () => {
