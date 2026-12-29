@@ -1,11 +1,18 @@
 # Dolanan
 
+![The title screen: a tennis match with the name and Start in a band below it](docs/screenshots/title.jpg)
+
 Tennis, badminton, bowling, archery, sword duel and Last Shell: games that run in the browser on your laptop. Phones are the rackets:
 swing your phone and the player on screen swings. In bowling you swing
 your arm and the ball goes. In archery your finger pulls the string and the phone
 is the bow. Up to four people can play, and the AI fills any empty spot (in bowling and archery you play either against the computer or against each other).
 In the sword duel, one against one, the phone is your sword. In Last Shell you sit at a table with a gun that may be loaded,
 and use the things before you, shoot and pump with the phone.
+
+| | | |
+| :---: | :---: | :---: |
+| [![A tennis rally, two against two](docs/screenshots/tennis.jpg)](#tennis)<br>**Tennis** | [![A badminton rally, two against two](docs/screenshots/badminton.jpg)](#badminton)<br>**Badminton** | [![A bowler lets go of the ball](docs/screenshots/bowling.jpg)](#bowling)<br>**Bowling** |
+| [![Four archers in front of the target](docs/screenshots/archery.jpg)](#archery)<br>**Archery** | [![Two fencers on a round platform in the water](docs/screenshots/sword-duel.jpg)](#sword-duel)<br>**Sword duel** | [![A table with a gun, and Dalang behind it](docs/screenshots/last-shell.jpg)](#last-shell)<br>**Last Shell** |
 
 ## Requirements
 
@@ -29,6 +36,8 @@ browser on the laptop. It is plain http, so there is no certificate warning.
 
 Behind the title plays the game you played last. Press Start to reach the lobby: a wall of games, the chosen one at the right, and a bar for joining.
 
+![The lobby: six games as pictures, bowling chosen, and a yellow bar with a QR code and two players](docs/screenshots/lobby.jpg)
+
 **The wall.** Click a game, or go from one to the next with the arrow keys and press Enter. Above it you can show only those **played lately**, the **sports** or the games for the
 **table**. Going past a game changes nothing for good: back at one that has your mode, everybody sits where they sat.
 
@@ -47,15 +56,30 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
   Last Shell, Friends: three rounds, or with the stall (see "With the stall" there).
 - **How to hold your phone.** Moving pictures, also while somebody sets up their phone and before a game is started for the first time in this browser.
 
+  ![How to hold the phone in tennis, with a button to go on](docs/screenshots/how-to-hold.jpg)
+
 **The bar** has the QR code and the room code for joining (see Phones below), and who is here, each with a dot: green is good, red is laggy.
 
 **More** has what is needed rarely:
+
+![More: calibrate, screen delay, how to hold the phone, the keyboard and another screen](docs/screenshots/more.jpg)
 
 - **Calibrate**, a guided swing check (see Calibrate below).
 - **Screen delay.** How late your screen shows the picture. Many TVs are 20 to 100 ms late, so you swing late too.
   Press **Measure** and swing in time with the closing ring ten times, or set it with − and +. Swings are
   then judged by what you saw. It is kept in this browser. Turning on the TV's game mode helps as well.
+
+  ![Measuring the screen delay: swing each time the rings meet](docs/screenshots/screen-delay.jpg)
+
 - The keys for playing without a phone, the address for another screen, and **Play online**.
+
+**In a match** two people on opposite sides of the net, or with swords, each see it from their own side:
+
+![A tennis match on a split screen, each half from behind its player](docs/screenshots/split-screen.jpg)
+
+At the end stands who won. **Play again** leads back to the lobby.
+
+![The results of a bowling match, with Play again](docs/screenshots/results.jpg)
 
 **ID or EN.** The title, the lobby and Last Shell are in Indonesian or English, at first in the language of your browser. Every
 screen and every phone has its own switch. The other five games are in English, apart from their names.
@@ -174,6 +198,8 @@ with the first player in front of this screen, whom it names. There is no AI and
 one instruction at a time, such as "OVERHEAD · HARD", "SERVE · toss then swing" or "Forehand
 aimed LEFT", with the last swing's readout and whether the game read it as asked. Each step moves
 on after its swings. Redo, Skip and Finish are buttons on the panel and keys:
+
+![The calibration panel for a forehand: Swing!](docs/screenshots/calibrate.jpg)
 
 | Key | Action |
 | --- | --- |
@@ -302,6 +328,10 @@ You need app 1.8 or later. **Hold on tight, and keep two big steps away from eve
 ### Last Shell
 
 You need app 1.11 or later, 1.16 for the Challenge, 1.17 for two players, 1.18 for three or four, and 1.19 for friends with the stall. You sit at a table across from Dalang, and one gun lies between you. A match takes 5 to 10 minutes.
+
+On the public site it says first what kind of game it is:
+
+![The words before Last Shell: a dark game of chance, not for children](docs/screenshots/warning.jpg)
 
 - **Know what is in it.** Before each load you see how many shells are live and how many are blank. Then he shakes them, so nobody
   knows the order. Remember what has been shot; on Easy the screen counts what is left.
@@ -771,3 +801,5 @@ npm run build
 npm run pictures -- <id>                                     # 8 pictures of it playing by itself, into .pictures/<id>/
 npm run pictures -- <id> .pictures/<id>/3.png .5 .5 2 .5 .5 1   # cuts both out of the third: the middle and the zoom of the tile, then of the panel
 ```
+
+The pictures of this README are in `docs/screenshots/`, 1280 by 720. When a panel changes, take a new one.
