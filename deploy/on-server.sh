@@ -14,9 +14,14 @@ COPIES=7
 say() { echo "$*"; }
 now() { cat current 2>/dev/null || true; }
 
+# The Docker network of the web server that stands in front, on a server that has other things on it. Nothing where the server is ours.
+behind() { sed -n 's/^BEHIND=//p' site.env 2>/dev/null || true; }
+
 box() {
   local version=$1; shift
-  VERSION=$version docker compose --progress quiet --env-file secrets.env --env-file site.env --env-file open.env -f "${BOX:-box}/compose.yaml" "$@"
+  local files=(-f "${BOX:-box}/compose.yaml")
+  [ -z "$(behind)" ] || files+=(-f "${BOX:-box}/beside.yaml")
+  VERSION=$version docker compose --progress quiet --env-file secrets.env --env-file site.env --env-file open.env "${files[@]}" "$@"
 }
 asks() { docker exec dolanan-game-1 node site.js ask "$1" 2>/dev/null; }
 # Not well within a minute, or fallen over three times.
@@ -46,8 +51,9 @@ lay_out() {
 fetch() {
   local i
   BOX="releases/$1/deploy" box "$1" config --quiet || { say "Its compose.yaml cannot be read. Nothing was changed."; return 1; }
+  local what=(db caddy); [ -z "$(behind)" ] || what=(db)
   for i in 1 2 3 4; do
-    BOX="releases/$1/deploy" box "$1" pull --quiet --policy missing db caddy && return 0
+    BOX="releases/$1/deploy" box "$1" pull --quiet --policy missing "${what[@]}" && return 0
     say "they could not be fetched; again in 10 s"; sleep 10
   done
   say "The images cannot be fetched. Nothing was changed."; return 1
@@ -56,6 +62,11 @@ fetch() {
 # Whether the inner network is ours already, or free. Docker says it only once the game has stopped, and of a network of the server itself not at all.
 front_free() {
   local front is taken
+  front=$(behind)
+  if [ -n "$front" ]; then
+    docker network inspect "$front" >/dev/null 2>&1 && return 0
+    say "There is no Docker network \"$front\" on this server (BEHIND in .env). Nothing was changed."; return 1
+  fi
   front=$(sed -n 's/^FRONT=//p' site.env); front=${front:-10.213.77}
   is=$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' dolanan_front 2>/dev/null || true)
   [ "$is" != "$front.0/24" ] || return 0
@@ -134,6 +145,8 @@ tidy() {
     rm -rf "releases/${v:?}"
     docker image rm "dolanan:$v" >/dev/null 2>&1 || true
   done
+  # What else lies here is somebody else's.
+  [ -z "$(behind)" ] || return 0
   # The database, Caddy and Node of versions that are gone.
   local needed; needed=$(grep -rhoE '(postgres|caddy|node):[A-Za-z0-9._-]+' releases/*/deploy/compose.yaml releases/*/deploy/Dockerfile | sort -u)
   for v in $(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^(postgres|caddy|node):' || true); do

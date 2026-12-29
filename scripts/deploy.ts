@@ -13,6 +13,14 @@ const file = existsSync(join(root, '.env')) ? parseEnv(readFileSync(join(root, '
 const env: Record<string, string | undefined> = { ...file, ...process.env };
 const HERE = '/srv/dolanan';
 
+/** A server that has other things on it gets a folder, secrets and a nightly copy. Its firewall, SSH, packages and Docker stay as they are. */
+async function setupBeside(to: string, behind: string): Promise<void> {
+  siteEnv({ ...env, SITE_NAMES: env.SITE_NAMES ?? 'play.example.com' });
+  const script = readFileSync(join(root, 'deploy', 'setup.sh'), 'utf8');
+  if (await remote(to).show(`sudo -n bash -s beside ${behind}`, script) !== 0) throw new Stop('The server is not ready. Nothing else there was changed.');
+  console.log(`\nNow write into .env here:\n  DEPLOY_TO=${to}\n  SITE_NAMES=<the name of the site, such as play.example.com>\nthen: npm run deploy\nand let the web server there lead that name to http://dolanan:5180, with websockets.`);
+}
+
 /** Makes a fresh server ready, and shuts the door behind itself only once the new key works. */
 async function setup(to: string): Promise<void> {
   const server = remote(to);
@@ -76,7 +84,7 @@ async function sure(question: string): Promise<boolean> {
 try {
   const { what, to, wait, file: copy } = asked(process.argv.slice(2), env);
   const server = remote(to);
-  if (what === 'setup') await setup(to);
+  if (what === 'setup') await (env.BEHIND ? setupBeside(to, env.BEHIND) : setup(to));
   else if (what === 'deploy') {
     siteEnv(env); // before all the work
     const { folder, version } = built();

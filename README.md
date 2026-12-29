@@ -639,6 +639,16 @@ none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where
 - **Secrets** are made on the server and stay there. Nothing of a visitor's address is written down.
 - **To try all of this without a server:** `npm run practice -- up` starts a virtual machine on this computer that is like a rented one (it needs Docker and KVM), and says how to use it.
 
+**On a server that has other things on it**, with a web server in front that has HTTPS, such as Nginx Proxy Manager: write the Docker network of that one into `.env`, before step 1.
+
+```
+BEHIND=nginx-proxy-manager_default
+```
+
+`npm run deploy -- setup <you>@<address>` then only makes the folder `/srv/dolanan`, the secrets and the nightly copy. It installs nothing, and leaves the firewall, SSH and everything else as they are. The game and its
+database get no port. Let the web server lead the name of the site to `http://dolanan:5180`, with **websockets**; it has to write the visitor's address into `X-Real-IP` itself, as Nginx Proxy Manager does. All other
+commands are the same. `DEPLOY_TO` is then `<you>@<address>`.
+
 Do not put `npm start` or `npm run dev` on the internet yourself, for example with a tunnel of your own to port 5173. They are for
 your home: whoever reaches them has the rights of the host, and `npm run dev` can show the files of this folder.
 

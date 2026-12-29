@@ -33,3 +33,10 @@ it('sends the inner network of the server, if it is a private one', () => {
   for (const front of ['8.8.8', '172.15.0', '172.32.0', '192.169.1', '10.256.1', '10.1.999', '10.01.1', '10.99', '10.99.5.0', '10.99.5.0/24', '10.99.5\nX=1', '10.99.5\n', ' 10.99.5', 'x']) expect(() => siteEnv({ ...env, FRONT: front }), front).toThrow(/FRONT/);
   expect(siteEnv({ ...env, FRONT: '' })).toBe('SITE_NAMES=play.example.com\n');
 });
+
+it('says behind whose web server it stands, on a server that has other things on it', () => {
+  expect(siteEnv({ ...env, BEHIND: 'nginx-proxy-manager_default' })).toBe('SITE_NAMES=play.example.com\nBEHIND=nginx-proxy-manager_default\n');
+  expect(siteEnv({ ...env, BEHIND: 'web', FRONT: '10.99.5' }), 'then it has no inner network of its own').toBe('SITE_NAMES=play.example.com\nBEHIND=web\n');
+  for (const name of ['a b', '-f', 'x;y', 'x\nY=1', 'host', 'none', 'bridge']) expect(() => siteEnv({ ...env, BEHIND: name }), name).toThrow(/BEHIND/);
+  expect(asked(['setup', 'ubuntu@lab-1'], {})).toMatchObject({ to: 'ubuntu@lab-1' });
+});

@@ -15,7 +15,7 @@ npm run deploy -- open      anyone may start a game; close: only who has your li
 npm run deploy -- link      your link
 npm run deploy -- copy      a copy of the matches, brought here
 npm run deploy -- restore <file>   puts one back
-npm run deploy -- setup root@<address>   a fresh server`;
+npm run deploy -- setup root@<address>   a fresh server; with BEHIND in .env, one that has other things on it`;
 
 export function asked(args: readonly string[], env: Env): Asked {
   const now = args.at(-1) === 'now';
@@ -46,7 +46,10 @@ export function siteEnv(env: Env): string {
     if (!/^[1-9]\d{0,8}$/.test(said)) throw new Stop(`${line} has to be a whole number above 0`);
     lines.push(`${line}=${said}`);
   }
-  if (env.FRONT) {
+  if (env.BEHIND) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(env.BEHIND) || ['host', 'none', 'bridge'].includes(env.BEHIND)) throw new Stop('BEHIND has to be the Docker network of the web server that stands in front, such as nginx-proxy-manager_default');
+    lines.push(`BEHIND=${env.BEHIND}`);
+  } else if (env.FRONT) {
     if (!PRIVATE.test(env.FRONT)) throw new Stop('FRONT has to be the first three numbers of a private network, such as 10.99.5');
     lines.push(`FRONT=${env.FRONT}`);
   }
