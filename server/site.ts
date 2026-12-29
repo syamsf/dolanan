@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { builtPages, notFound, safeHeaders } from './built.ts';
 import { parseEnv, type Store } from './db.ts';
+import { keptPageHtml } from './kept-page.ts';
 import { Live, originAllowed, refuse } from './live.ts';
 import { MAX_PHONE_MSG, Relay } from './relay.ts';
 import { sendApk, sendJoinPage } from './routes.ts';
@@ -57,6 +58,7 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
   const visitors = new Visitors(o.settings.connections, o.settings.connectionsEach);
   const beat = setInterval(() => relay.beat(), o.beatMs ?? SITE.beatMs);
   const sweep = setInterval(() => relay.sweep(), SITE.sweepMs);
+  const kept = keptPageHtml(o.store !== undefined);
   const keyOf = (url = ''): string | null => new URLSearchParams(url.split('?')[1] ?? '').get('key');
 
   const server = createServer((req, res) => {
@@ -66,7 +68,11 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
     const key = keyOf(req.url);
     if (req.method === 'GET' && path === '/join' && key !== null && relay.roomByKey(key) !== null) {
       res.setHeader('Cache-Control', 'no-store');
-      return sendJoinPage(req, res, o.apk, key, 'nothing');
+      return sendJoinPage(req, res, o.apk, key, o.store ? 'match' : 'nothing');
+    }
+    if (req.method === 'GET' && path === '/kept') {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return void res.end(kept);
     }
     if ((req.method === 'GET' || req.method === 'HEAD') && path === '/dolanan.apk') return sendApk(req, res, o.apk);
     notFound(res);

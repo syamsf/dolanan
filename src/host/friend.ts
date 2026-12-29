@@ -15,6 +15,7 @@ import { attract, Display, show } from './display.ts';
 import { loadFont } from './font.ts';
 import { whenFresh } from './fresh.ts';
 import { JoinCode } from './joinCode.ts';
+import { onPhone, whereIs } from './where.ts';
 
 /** One more screen for a match that runs on another computer: it shows what it is sent, from its own people's side. */
 
@@ -66,6 +67,8 @@ const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('scree
   else lobby();
 });
 
+const where = whereIs(document.documentElement.dataset);
+const onlyTells = where.site && onPhone(navigator.userAgent); // opened on a phone, it only says where to play
 show(titleView(() => {
   display.sfx.unlock();
   message(say('joining'));
@@ -73,7 +76,7 @@ show(titleView(() => {
     net.connect();
     setInterval(tell, GOT_MS);
   });
-}));
+}, { kept: where.site, phone: onlyTells }));
 
 function message(what: Say): void {
   panel = 'message';
@@ -220,7 +223,7 @@ function frame(t: number): void {
 
 display.showViews(FULL_VIEW);
 // Something to see behind the title, unless the laptop has said by then what it plays.
-void untilFetched(game, () => !open && about === null, () => {}).then((still) => {
+if (!onlyTells) void untilFetched(game, () => !open && about === null, () => {}).then((still) => {
   if (still) use(game);
 });
 requestAnimationFrame(frame);

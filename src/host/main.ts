@@ -41,7 +41,7 @@ import { ArrowRecorder } from '../core/arrowRecorder.ts';
 import { calibrationView, endingView, lobbyView, messageView, resultsView, screenDelayView, titleView, type Chip, type LobbyModel } from '../core/ui.ts';
 import { AimBox } from './aimBox.ts';
 import { attract, Display, show } from './display.ts';
-import { whereIs } from './where.ts';
+import { onPhone, whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
 import { Twice } from './twice.ts';
@@ -74,6 +74,8 @@ const clocks = new PhoneClocks();
 /** On the public site every phone comes over the internet. */
 const where = whereIs(document.documentElement.dataset);
 const { site } = where;
+/** Opened on a phone, it only says where to play. */
+const onlyTells = site && onPhone(navigator.userAgent);
 const net = new HostNet({ site, hello, onMsg: onServer, onLost: lineLost, onEnd: lineEnded });
 /** The line of this page is gone, and is being tried again. */
 let lost = false;
@@ -187,7 +189,7 @@ function showTitle(): void {
       if (site) setInterval(() => { if (screen === 'match') net.send({ type: 'playing' }); }, PLAYING_MS);
       showLobby();
     });
-  }));
+  }, { kept: site, phone: onlyTells }));
 }
 
 function showLobby(): void {
@@ -318,6 +320,7 @@ function lobbyModel(): LobbyModel {
     screenDelay,
     screenUrl: code.url && screenUrl(code.url), screens: screens.count,
     online,
+    ...(site ? { kept: true } : {}),
     ...(site && code.url ? { link: screenUrl(code.url) } : {}),
   };
 }
@@ -1066,5 +1069,5 @@ if (DEMO) {
 } else {
   showTitle();
 }
-void openFirst();
+if (!onlyTells) void openFirst(); // some MB, for nothing there
 requestAnimationFrame(frame);

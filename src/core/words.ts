@@ -5,6 +5,8 @@ export const WORDS = {
   // Title
   tagline: ['Your phone is the gear. Up to four players on one big screen.', 'Ponselmu alatnya. Sampai empat pemain di satu layar besar.'],
   start: ['Start', 'Mulai'],
+  needsScreen: ['Dolanan is played on a computer or TV, with your phone as the racket. Open this page there, then scan its code with this phone.', 'Dolanan dimainkan di komputer atau TV, dan ponselmu jadi raketnya. Buka halaman ini di sana, lalu pindai kodenya dengan ponsel ini.'],
+  whatKept: ['What is kept', 'Apa yang disimpan'],
   app: ['Download the app', 'Unduh aplikasinya'],
   appFor: ['For Android phones', 'Untuk ponsel Android'],
   toLang: ['Ganti ke bahasa Indonesia', 'Change to English'],

@@ -20,7 +20,10 @@ function text(res: ServerResponse, status: number, say: string): void {
   res.end(say);
 }
 
-/** The page a phone lands on from a QR code; with a `key` it is for one that comes over the internet. `kept`: see JoinPageOptions. */
+/** Of those we speak, the one a browser asks for first. */
+export const langOf = (accept: string | undefined): 'en' | 'id' => (/^\s*id\b/i.test(accept ?? '') ? 'id' : 'en');
+
+/** The page a phone lands on from a QR code; with a `key` it is for one that comes over the internet. `kept`: see JoinPageOptions; other than on a friend's computer, it is the public site. */
 export function sendJoinPage(req: IncomingMessage, res: ServerResponse, apk: string, key?: string, kept: JoinPageOptions['kept'] = 'friend'): void {
   const m = HOST_RE.exec(req.headers.host ?? '');
   if (!m) return text(res, 400, 'Bad Host header');
@@ -32,6 +35,7 @@ export function sendJoinPage(req: IncomingMessage, res: ServerResponse, apk: str
     room: /^[A-Z]{4}$/.test(raw) ? raw : null,
     apk: apkSize(apk) !== null,
     ...(key !== undefined ? { key, kept } : {}),
+    ...(kept !== 'friend' ? { lang: langOf(req.headers['accept-language']), apple: /\b(iPhone|iPad|iPod)\b/.test(req.headers['user-agent'] ?? '') } : {}),
   }));
 }
 

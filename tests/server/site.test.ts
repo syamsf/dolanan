@@ -47,6 +47,8 @@ describe('the public site', () => {
     expect(await get('/assets/main-1a2b.js')).toMatchObject({ status: 200, body: 'console.log("game")', headers: { 'content-type': 'text/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } });
     expect(await get('/dolanan.apk')).toMatchObject({ status: 200, body: 'PK' });
     expect(await get('/dolanan.apk', 'HEAD')).toMatchObject({ status: 200, body: '' });
+    expect(await get('/kept')).toMatchObject({ status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    expect((await get('/kept')).body).toContain('Nothing about you');
     for (const path of NOTHING) expect(await get(path), path).toMatchObject({ status: 404, body: 'Not found' });
     for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) expect((await get('/', method)).status, method).toBe(404);
   });
@@ -131,6 +133,10 @@ describe('the public site', () => {
     expect(page.body).toContain('version 1.7');
     expect(page.body).not.toContain('friend');
     expect(page.body).toContain('Nothing about you or the match is kept');
+    const as = async (headers: object): Promise<string> => (await get(`/join?room=${h.room}&key=${h.key}`, 'GET', { host: 'dolanan.example.id', ...headers })).body;
+    for (const l of ['id-ID,id;q=0.9,en;q=0.8', 'id']) expect(await as({ 'accept-language': l }), l).toContain('<html lang="id">');
+    for (const l of ['en-US,en;q=0.9,id;q=0.8', 'fr', '']) expect(await as({ 'accept-language': l }), l).toContain('<html lang="en">');
+    expect(await as({ 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' })).toContain('Android phones only');
     for (const path of ['/join', `/join?room=${h.room}`, `/join?room=${h.room}&key=`, `/join?room=${h.room}&key=wrong`]) expect((await get(path)).status, path).toBe(404);
   });
 

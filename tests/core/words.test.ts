@@ -120,6 +120,8 @@ describe('the lobby in Indonesian', () => {
       expect(root.all('link')[0]!.value).toBe(link);
       expect([root.button(WORDS.online[1]).hidden, root.button(WORDS.stop[1]).hidden, root.button(WORDS.copy[1]).hidden]).toEqual([true, true, false]);
     }
+    expect(shown(model(tennis, lobbyOf('Ann'), { url, link, kept: true })).texts()).toContain(WORDS.whatKept[1]);
+    expect(shown(model(tennis, lobbyOf('Ann'))).texts(), 'at home there is no such page').not.toContain(WORDS.whatKept[1]);
     expect(shown(model(tennis, lobbyOf('Ann'), { url, link, qr: null })).texts(), 'without a picture the address is all there is').toContain(url);
   });
   it('would find some', () => {
@@ -131,7 +133,14 @@ describe('the lobby in Indonesian', () => {
 
 it('the title, the messages and the button below the results are in Indonesian too', () => {
   const t = new Tongue('id');
-  expect(foreign(box(titleView(() => {}, t)), []).filter((x) => x !== 'Dolanan')).toEqual([]);
+  expect(foreign(box(titleView(() => {}, {}, t)), []).filter((x) => x !== 'Dolanan')).toEqual([]);
+  const site = box(titleView(() => {}, { kept: true }, t));
+  expect(site.button(WORDS.start[1]).hidden).toBe(false);
+  expect(site.texts()).toContain(WORDS.whatKept[1]);
+  const phone = box(titleView(() => {}, { kept: true, phone: true }, t));
+  expect(foreign(phone, []).filter((x) => x !== 'Dolanan')).toEqual([]);
+  expect(phone.texts()).toContain(WORDS.needsScreen[1]);
+  expect(phone.texts()).not.toContain(WORDS.start[1]);
   expect(foreign(box(messageView(t.say('gone'))), [])).toEqual([]);
   const next = vi.fn();
   const ended = box(messageView(t.say('hostGone'), { label: t.say('newGame'), onClick: next }));
@@ -242,7 +251,7 @@ describe('the button for the other language', () => {
   it('is on the title as well', () => {
     const t = new Tongue('en');
     const start = vi.fn();
-    const root = box(titleView(start, t));
+    const root = box(titleView(start, {}, t));
     root.button('Start');
     root.all('lang')[0]!.click();
     root.button('Mulai').click();

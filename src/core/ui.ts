@@ -91,22 +91,33 @@ function switcher(t: Tongue, again: () => void): { root: HTMLElement; say(): voi
   return { root: b.root, say: () => b.show(t.lang, t.say('toLang')) };
 }
 
-export function titleView(onStart: () => void, t: Tongue = tongue()): HTMLElement {
+/** The small link to the public site's page about what it keeps (server/kept-page.ts). */
+function keptLink(t: Tongue): HTMLAnchorElement {
+  const a = el('a', 'kept', t.say('whatKept'));
+  a.href = '/kept';
+  a.target = '_blank';
+  return a;
+}
+
+/** `kept`: on the public site, which has a page about what it keeps. `phone`: this is opened on one, where nothing can be played. */
+export function titleView(onStart: () => void, o: { kept?: boolean; phone?: boolean } = {}, t: Tongue = tongue()): HTMLElement {
   const name = el('h1', 'wordmark');
   name.ariaLabel = 'Dolanan';
   name.innerHTML = wordmarkHtml(); // our own constant, nothing from outside
   const line = el('p', 'note');
   const start = button('', onStart, 'btn primary big');
   const app = appLink('btn');
+  const more = keptLink(t);
   const other = switcher(t, draw);
   function draw(): void {
-    line.textContent = t.say('tagline');
-    start.textContent = t.say('start');
+    line.textContent = t.say(o.phone ? 'needsScreen' : 'tagline');
+    if (!o.phone) start.textContent = t.say('start');
     app.say(t);
+    more.textContent = t.say('whatKept');
     other.say();
   }
   draw();
-  return el('div', 'panel title', '', [name, line, start, app.node, other.root]);
+  return el('div', 'panel title', '', [name, line, ...(o.phone ? [] : [start]), app.node, ...(o.kept ? [more] : []), other.root]);
 }
 
 export function messageView(text: string, next?: { label: string; onClick(): void }): HTMLElement {
@@ -163,6 +174,8 @@ export interface LobbyModel {
   online: OnlineState;
   /** On the public site, where everyone comes over the internet: the link for a friend elsewhere. */
   link?: string;
+  /** ... which has a page about what it keeps. */
+  kept?: boolean;
 }
 
 export interface LobbyHandlers {
@@ -323,7 +336,8 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
   const url = el('div', 'url');
   const others = el('div', 'others');
   const online = onlineField(t, h.onOnline);
-  const join = el('div', 'join', '', [el('div', 'field-title', t.say('scan')), kept.qr, url, el('div', 'field-title', t.say('room')), code, kept.app.node, others, online.node, kept.other]);
+  const more = el('div', 'more');
+  const join = el('div', 'join', '', [el('div', 'field-title', t.say('scan')), kept.qr, url, el('div', 'field-title', t.say('room')), code, kept.app.node, others, online.node, more, kept.other]);
 
   const cards = el('div', 'slots');
   const bench = el('div', 'bench');
@@ -356,6 +370,7 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
     url.textContent = m.link !== undefined && m.qr !== null ? '' : m.url ?? t.say('making');
     others.textContent = m.screens > 0 ? (m.screens === 1 ? t.say('screenOne') : t.say({ key: 'screenSome', parts: { n: m.screens } })) : m.screenUrl && m.link === undefined ? t.say({ key: 'screenOpen', parts: { url: m.screenUrl } }) : '';
     online.set(m.online, m.link);
+    if (m.kept && more.children.length === 0) more.replaceChildren(keptLink(t));
 
     const key = JSON.stringify([m.slots, m.each, m.two, m.colors]);
     if (key !== cardsKey) {

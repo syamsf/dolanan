@@ -43,4 +43,29 @@ describe('joinPageHtml', () => {
     expect(html).toContain('Nothing about you or the match is kept');
     expect(html).not.toContain('friend');
   });
+
+  const site = { host: 'a.example', port: 443, room: 'ABCD', apk: true, key: 'KEY_1-x' } as const;
+  it('says on the public site what is kept there, and where to read more', () => {
+    const html = joinPageHtml({ ...site, kept: 'match' });
+    expect(html).toContain('The match is kept without your name.');
+    expect(html).toContain('<a href="/kept">What is kept</a>');
+    expect(joinPageHtml({ ...site, kept: 'nothing' })).toContain('<a href="/kept">');
+    expect(joinPageHtml(site), 'a friend\u2019s computer has no such page').not.toContain('/kept');
+  });
+  it('speaks Indonesian to whoever does', () => {
+    const html = joinPageHtml({ ...site, kept: 'match', lang: 'id' });
+    expect(html).toContain('<html lang="id">');
+    for (const s of ['Ruang', 'Buka Dolanan', 'Unduh aplikasinya', 'versi 1.7', 'Permainannya disimpan tanpa namamu.', 'Apa yang disimpan']) expect(html, s).toContain(s);
+    for (const s of ['Room', 'Open', 'Download', 'kept', 'need'].filter((x) => x !== 'kept')) expect(html, s).not.toContain(`>${s}`);
+    expect(joinPageHtml({ ...site, room: null, lang: 'id' })).toContain('Lihat kode ruang di layar besar');
+  });
+  it('tells an iPhone what there is for it', () => {
+    for (const [lang, says] of [['en', 'The app is for Android phones only for now.'], ['id', 'Untuk sekarang aplikasinya hanya untuk ponsel Android.']] as const) {
+      const html = joinPageHtml({ ...site, kept: 'match', lang, apple: true });
+      expect(html).toContain(says);
+      expect(html).not.toContain('intent:');
+      expect(html).not.toContain('dolanan.apk');
+      expect(html).toContain('ABCD');
+    }
+  });
 });
