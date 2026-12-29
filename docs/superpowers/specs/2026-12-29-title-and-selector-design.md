@@ -22,7 +22,7 @@ Everything else is the builder's proposal. *(my call)* marks what could well hav
 
 1. Any game is at most one filter, some scrolling and one click away, with 6 games as with 50.
 2. The QR code, the room code, who is here and the link for friends elsewhere stay in sight while a game is chosen.
-3. Going through the games is smooth: a click on a tile shows its picture, words and settings within one picture of the screen, whatever has to be loaded.
+3. Going through the games is smooth: a click on a tile shows its picture, words and settings within one picture of the screen, whatever has to be loaded. The picture may be the tile's, enlarged, until the large one is there.
 4. Everything the lobby can do today can still be done.
 5. English and Indonesian, as everywhere.
 
@@ -55,7 +55,8 @@ Everything else is the builder's proposal. *(my call)* marks what could well hav
 - Behind it plays the game last played in this browser, otherwise tennis as today. Never a game with a `warning`: then tennis *(my call)*.
 - The camera is as it is; the band may cover what is lowest in the picture.
 - Opened on a phone, on the public site, it says where to play, as today, without Start. In a narrow window the band's parts stand below each other.
-- Start does what it does today, and leads to the selector.
+- Start does what it does today, and leads to the selector, where the game that played behind the title is the chosen one. So a game with a `warning` is never chosen by itself.
+- A friend's screen uses the same title; behind it plays Tennis, as today.
 
 ## The selector
 
@@ -76,7 +77,11 @@ It covers the whole screen in blue. **Nothing is drawn or played behind it**, so
 - The settings are today's: Mode, AI, length, and the game's own choice, such as bowling's Lane (Normal, Obstacles). All stand there at once, up to four rows; the picture
   gives way to them. Each shows under the same conditions as today. Mode has no Calibrate any more: see More.
 - Under Start stands why it cannot start, or that the game is being fetched, as today. Then Start is grey.
-- While somebody at this screen is still setting up their phone, **"How to hold your phone" takes the picture's place**, with its moving picture and words *(my call)*. That is when it is needed.
+- **How to hold your phone** *(my call)*. Today it always stands beside the settings; now it comes when it is needed:
+  - while somebody at this screen is still setting up their phone, the moving picture of that takes the game's picture's place, in every game (setting up is the same in all of them; today only
+    Tennis and Badminton show it);
+  - the first time a game is started in this browser, Start first shows how to hold the phone in this game, with a button "Go". The game is made ready meanwhile;
+  - at any time by a button in the corner of the game's picture, and under More.
 - On the public site a game with a `warning` first shows it, as today, when its tile is clicked; "Another game" leaves the one before chosen.
 
 ### Joining, in the yellow bar
@@ -91,7 +96,8 @@ It covers the whole screen in blue. **Nothing is drawn or played behind it**, so
 
 A card over the wall with what is needed rarely. Esc, a click beside it or Close closes it. It holds:
 
-- **Calibrate**, for a game that has it. It begins at once, with the phone in the first seat; why it cannot is written beside it, as today.
+- **Calibrate**, for a game that has it. It begins at once, with the first player who has a phone at this screen. Nobody changes seats, and the mode stays as it was *(my call)*. When it cannot begin, the reason is
+  written beside it.
 - **Screen delay**, with less, more and Measure, for a game in which it matters.
 - **How to hold your phone.**
 - **Playing without a phone:** press K, and the keys of this game.
@@ -101,16 +107,21 @@ A card over the wall with what is needed rarely. Esc, a click beside it or Close
 
 ### When a game is picked
 
-Today a picked game counts only once it has loaded. From now on it counts **at once**: settings, seats, the phones and the friends' screens follow it. Its scene is fetched when
-nothing else was clicked for 0.6 s *(my call)*, so clicking through ten games fetches one. Only a match and a calibration wait for it. When it cannot be fetched, the game stays chosen, the
-reason stands under Start, and it is tried again every 3 seconds for as long as it is chosen.
+Today a picked game counts only once it has loaded, and then its scene is built at once, which holds the page up for a moment. From now on:
 
-If the mode does not exist in the new game, the nearest one is taken, by today's rule. Each game's length and own choice begin at its usual value, as today.
+- **It counts at once:** settings, seats and phones follow it, and friends' screens name it.
+- **Its files are fetched** when nothing else was clicked for 0.6 s *(my call)*, so clicking through ten games fetches one. Friends' screens fetch after the same pause.
+- **Its scene is built only when Start (or Calibrate) is pressed**, or right away if it is the one already built. Until it is there, the game's picture fills the screen with "Getting Bowling ready…". Start can be pressed while
+  the files are still on their way. How long building takes for each game is measured first; where it is over 3 s on the user's laptop, that is looked into *(my call)*.
+- When the files cannot be fetched, the game stays chosen, the reason stands under Start, and it is tried again every 3 seconds for as long as it is chosen.
+
+**Going past a game changes nothing for good** *(my call)*. The lobby remembers the mode and the seats that people chose themselves. A game without that mode takes the nearest one by today's rule, and going
+back to a game that has it brings mode and seats back. Today Tennis Versus, then Archery, then Tennis ends in Doubles. Each game's length and own choice begin at their usual values, as today.
 
 ### Without a mouse
 
 Tab reaches everything. In the wall the arrows go from tile to tile and Enter picks. The chosen tile has the focus when the selector opens; when More closes, the focus is back on it. K adds a player at the
-keyboard, as today. The mark of the focus can be seen on every colour.
+keyboard, as today, also while a tile or a button has the focus (today it does nothing then). The mark of the focus can be seen on every colour.
 
 ### Sizes
 
@@ -131,7 +142,8 @@ File layout, names, how the arrows find the next tile, the exact spacing (follow
 
 ## How it is proven
 
-- Tests: the filters, Played lately, the columns by number of games, what shows when (each condition above), a pick that counts at once and a fetch that waits, both languages.
+- Tests: the filters, Played lately, the columns by number of games, what shows when (each condition above), a pick that counts at once and a fetch that waits, mode and seats that come back, both languages.
+- Clicking through all games quickly in a real browser: no picture of the screen takes over 50 ms, and one game is fetched.
 - In a real browser, with today's six games and with 32 pretend ones, at 1280 by 720, 1600 by 900, 1920 by 1080 and 3840 by 2160: nothing cut off or covered, no text too small.
 - The trial of the public site (`scripts/site-trial.ts`), which clicks through title and lobby, passes for all six games; local play and split screen too.
 - The user looks at it before it goes into `master`.
