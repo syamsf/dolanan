@@ -20,7 +20,7 @@ export class FriendLine {
   private wants = false;
 
   constructor(
-    private readonly o: { answer(offer: string, on: RtcEvents): RtcAnswer; say(m: Direct): void; heard(m: Near): void },
+    private readonly o: { answer(offer: string, on: RtcEvents): RtcAnswer; say(m: Direct): void; heard(m: Near): void; /** The line has ended. */ gone?(): void },
     /** Turned off, the computers do not learn each other's address. */
     private on: boolean,
   ) {}
@@ -74,7 +74,9 @@ export class FriendLine {
     this.line = null;
     this.open = false;
     this.heardAt = -Infinity;
-    line?.close();
+    if (!line) return;
+    line.close();
+    this.o.gone?.();
   }
 
   alive(now: number): boolean { return this.open && now - this.heardAt <= ALIVE; }

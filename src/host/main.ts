@@ -91,7 +91,7 @@ const onces = new Map<string, Once>();
 /** To phones at another screen, over its line. */
 const farPhones = new FarPhones({ tell: (id, m) => net.send({ type: 'toScreen', screen: id, msg: m }), say: (id, m) => { screenLines.send(id, m); } });
 /** To the phones that are on the same Wi-Fi as this page, or as their own screen. */
-const directLines = new DirectLines({ open: (on, id) => { const at = findPlayer(id)?.screen; return at === undefined ? openRtc(on) : farPhones.open(at, on); }, offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true) });
+const directLines = new DirectLines({ open: (on, id) => { const at = findPlayer(id)?.screen; return at === undefined ? openRtc(on) : farPhones.open(at, on); }, offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true), quick: isQuick });
 /** The messages to the phones that go both ways are counted, all together; from anywhere, as the phones still know the numbers of this page before it was reloaded. */
 let toldNo = Math.floor(Math.random() * 1e9);
 /** On the public site every phone comes over the internet. */
@@ -1150,6 +1150,12 @@ function waiting(): Say | null {
   return wait && say('waitFor', { name: wait.name, n: wait.secondsLeft });
 }
 
+/** Whether a phone's direct line is no slower than its way by the server, or nobody knows yet. A friend's screen that is busy drawing may hold its phones up. */
+function isQuick(clientId: string): boolean {
+  const [direct, server] = [clocks.rtt(clientId, true), clocks.rtt(clientId)];
+  return direct === null || server === null || direct <= server + 30;
+}
+
 /** Whole ms: nobody reads more. */
 function pingOf(clientId: string): { ping?: number; direct?: true } {
   const rtt = rttOf(clientId);
@@ -1197,7 +1203,7 @@ function farLines(now: number): void {
     if (p.screen === undefined || isKeyboard(p.clientId)) continue;
     const known = directLines.knows(p.clientId);
     if (!known && p.connected && speaksDirect(p.app) && screenLines.alive(p.screen, now)) directLines.joined(p.clientId, p.app, now);
-    else if (known && !screenLines.wanted(p.screen)) directLines.left(p.clientId);
+    else if (known && !screenLines.alive(p.screen, now)) directLines.left(p.clientId); // and anew, with all its tries, once that is back
   }
 }
 

@@ -104,6 +104,31 @@ describe('a friend\u2019s screen', () => {
     expect(rtcs[0]!.shut).toBe(true);
     expect(rtcs.filter((r) => !r.shut)).toHaveLength(8);
   });
+  it('says so at once when it cannot open one, or its offer is too long for the server', async () => {
+    const said: PhoneLine[] = [];
+    const none = new PhonePipes({ open: () => { throw new Error('no such thing'); }, tell: (m) => { said.push(m); }, say: () => {} });
+    none.told({ type: 'phoneLine', phone: 'p1', id: 4, do: 'open' });
+    let shut = false;
+    const long = new PhonePipes({ open: () => ({ offer: () => Promise.resolve('v'.repeat(3501)), answer: () => Promise.resolve(), send: () => {}, close: () => { shut = true; } }), tell: (m) => { said.push(m); }, say: () => {} });
+    long.told({ type: 'phoneLine', phone: 'p2', id: 5, do: 'open' });
+    await settle();
+    expect(said).toEqual([{ type: 'phoneLine', phone: 'p1', id: 4, state: 'closed' }, { type: 'phoneLine', phone: 'p2', id: 5, state: 'closed' }]);
+    expect(shut).toBe(true);
+  });
+  it('lets no phone take the room of the others', async () => {
+    const said: PhoneSay[] = [];
+    let on: RtcEvents | null = null;
+    const p = new PhonePipes({ open: (e) => { on = e; return { offer: () => Promise.resolve('v=0'), answer: () => Promise.resolve(), send: () => {}, close: () => {} }; }, tell: () => {}, say: (m) => { said.push(m); } });
+    p.told({ type: 'phoneLine', phone: 'p1', id: 4, do: 'open' });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(5000);
+    for (let i = 0; i < 1000; i++) on!.message('{"type":"skip"}');
+    expect(said).toHaveLength(200);
+    now.mockReturnValue(6001);
+    on!.message('"'.repeat(2100)); // twice as long once it is wrapped
+    expect(said).toHaveLength(200);
+    on!.message('{"type":"skip"}');
+    expect(said).toHaveLength(201);
+  });
   it('takes no answer for another try', async () => {
     const { rtcs, pipes } = set();
     pipes.told({ type: 'phoneLine', phone: 'p1', id: 4, do: 'open' });

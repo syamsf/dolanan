@@ -62,8 +62,6 @@ export class ScreenLines {
   }
 
   alive(screen: string, now: number): boolean { return this.lines.alive(screen, now); }
-  /** There is one, or it is being tried. */
-  wanted(screen: string): boolean { return this.lines.knows(screen); }
   tick(now: number): void { this.lines.tick(now); }
 
   /** False when there is no line; whether it arrives, only the screen can say. */

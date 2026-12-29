@@ -71,7 +71,6 @@ const lobbyUi = friendView((ms) => {
   direct = on;
   saveSwitch(() => localStorage, 'friendDirect', on);
   line.turn(on);
-  if (!on) pipes.close();
   lobby();
 });
 
@@ -89,7 +88,7 @@ const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('scree
 
 const where = whereIs(document.documentElement.dataset);
 /** The direct line to the page of the match, which offers it. */
-const line = new FriendLine({ answer: (offer, on) => answerRtc(offer, on, helperUrl(where, location.hostname)), say: (m) => net.send(m), heard: (m) => { if (m.type === 'phoneSay') pipes.said(m); else near(m, performance.now(), 'direct'); } }, direct);
+const line = new FriendLine({ answer: (offer, on) => answerRtc(offer, on, helperUrl(where, location.hostname)), say: (m) => net.send(m), heard: (m) => { if (m.type === 'phoneSay') pipes.said(m); else near(m, performance.now(), 'direct'); }, gone: () => pipes.close() }, direct);
 /** From the phones in front of this screen to the page of the match, over that line. */
 const pipes = new PhonePipes({ open: (on) => openRtc(on), tell: (m) => net.send(m), say: (m) => line.send(m) });
 const onlyTells = where.site && onPhone(navigator.userAgent); // opened on a phone, it only says where to play
@@ -135,7 +134,6 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
       clock = new ClockSync();
       playback.clear();
       line.anew(); // of the page as it was before
-      pipes.close();
       newest = { server: null, direct: null };
       about = null;
       playing = null;
@@ -166,7 +164,6 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
 
 function stop(why: Word): void {
   line.close();
-  pipes.close();
   about = null;
   playing = null;
   display.end();

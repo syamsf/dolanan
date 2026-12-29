@@ -3,7 +3,7 @@ import { DirectLines, homeOnly, speaksDirect, type Rtc } from '../../src/host/di
 import type { PhoneMsg } from '../../src/shared/protocol.ts';
 
 interface Line extends Rtc { on: { open(): void; message(raw: string): void; closed(): void }; sent: string[]; answers: string[]; shut: boolean }
-function set() {
+function set(more: { quick?(id: string): boolean } = {}) {
   const lines: Line[] = [];
   const offers: { id: string; m: { id: number; sdp: string } }[] = [];
   const heard: [string, PhoneMsg][] = [];
@@ -14,7 +14,7 @@ function set() {
       return l;
     },
     offer: (id, m) => { offers.push({ id, m }); },
-    heard: (id, m) => { heard.push([id, m]); },
+    heard: (id, m) => { heard.push([id, m]); }, ...more,
   });
   return { d, lines, offers, heard };
 }
@@ -115,14 +115,30 @@ describe('a direct line', () => {
     expect(lines[0]!.shut).toBe(true);
   });
 
-  it('says in each ping whether the phone was heard: a line may work one way only', async () => {
+  it('says in each ping whether the phone was heard just now: a line may work one way only', async () => {
     const { d, lines } = await up();
+    const ok = (): unknown[] => lines[0]!.sent.map((x) => JSON.parse(x).ok ?? false);
     d.tick(0);
+    for (let t = 400; t <= 2000; t += 400) { vi.spyOn(performance, 'now').mockReturnValue(t - 300); lines[0]!.on.message(pong); d.tick(t); }
+    expect(ok()).toEqual([false, true, true, true, true, true]);
+    // It says nothing any more. The app goes by the last `ok` for 1.5 s, and a sword is given up after 2.6: so not one too many.
+    for (let t = 2400; t <= 3600; t += 400) d.tick(t);
+    expect(ok().slice(6)).toEqual([false, false, false, false]);
+    vi.restoreAllMocks();
+  });
+
+  it('is not to be streamed into while the server is quicker', async () => {
+    let quick = true;
+    const s = set({ quick: () => quick });
+    s.d.joined('a', '1.20', 0);
+    await settle();
+    s.lines[0]!.on.open();
     vi.spyOn(performance, 'now').mockReturnValue(100);
-    lines[0]!.on.message(pong);
-    d.tick(400);
-    for (let t = 800; t <= 2000; t += 400) d.tick(t);
-    expect(lines[0]!.sent.map((x) => JSON.parse(x).ok ?? false)).toEqual([false, true, true, true, true, false]);
+    s.lines[0]!.on.message(pong);
+    s.d.tick(100);
+    quick = false;
+    s.d.tick(500);
+    expect(s.lines[0]!.sent.map((x) => JSON.parse(x).ok ?? false)).toEqual([true, false]);
     vi.restoreAllMocks();
   });
 

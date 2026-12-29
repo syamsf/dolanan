@@ -3,6 +3,9 @@ import { Lines, type Rtc, type RtcEvents } from './lines.ts';
 
 export type { Rtc } from './lines.ts';
 
+/** A phone answers every 400 ms. After this long without, ms, it is told so: it streams for another 1.5 s, and a sword that is not heard is soon given up (blades.ts). */
+const HEARD = 600;
+
 /** The app has them from 1.20 on. */
 export function speaksDirect(app?: string): boolean {
   const [, major, minor] = /^(\d+)\.(\d+)/.exec(app ?? '') ?? [];
@@ -27,6 +30,8 @@ export class DirectLines {
     /** Sends it to the phone by the server. */
     offer(clientId: string, m: Direct): void;
     heard(clientId: string, m: PhoneMsg & Numbered): void;
+    /** Whether this way is no slower than that by the server: else what goes one way only is better off there. */
+    quick?(clientId: string): boolean;
   }) {
     this.lines = new Lines({
       open: o.open, offer: o.offer,
@@ -36,7 +41,7 @@ export class DirectLines {
         o.heard(clientId, m);
         return true;
       },
-      ask: (clientId, now) => JSON.stringify({ type: 'ping', id: ++this.pings, h0: now, ...(this.alive(clientId, now) ? { ok: true } : {}) } satisfies HostToPhone),
+      ask: (clientId, now) => JSON.stringify({ type: 'ping', id: ++this.pings, h0: now, ...(this.lines.alive(clientId, now, HEARD) && o.quick?.(clientId) !== false ? { ok: true } : {}) } satisfies HostToPhone),
     });
   }
 

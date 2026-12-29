@@ -103,9 +103,9 @@ export class Lines {
   /** Whether it has joined and not left; there may be no line all the same. */
   knows(id: string): boolean { return this.ends.has(id); }
 
-  alive(id: string, now: number): boolean {
+  alive(id: string, now: number, within: number = ALIVE): boolean {
     const p = this.ends.get(id);
-    return p?.open === true && now - p.heardAt <= ALIVE;
+    return p?.open === true && now - p.heardAt <= within;
   }
 
   /** False when there is no line; whether it arrives nobody knows. */

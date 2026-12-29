@@ -80,7 +80,7 @@ describe('the lines to the other screens', () => {
 });
 
 describe('the other end, at the friend\u2019s screen', () => {
-  function set(on = true) {
+  function set(on = true, gone = (): void => {}) {
     const ends: { offer: string; on: RtcEvents; sent: string[]; shut: boolean }[] = [];
     const said: { id: number; sdp: string }[] = [];
     const heard: unknown[] = [];
@@ -88,6 +88,7 @@ describe('the other end, at the friend\u2019s screen', () => {
       answer: (offer, e) => { const l = { offer, on: e, sent: [] as string[], shut: false }; ends.push(l); return { answer: Promise.resolve(`to ${offer}`), send: (r) => { l.sent.push(r); }, close: () => { l.shut = true; } }; },
       say: (m) => { said.push({ id: m.id, sdp: m.sdp }); },
       heard: (m) => { heard.push(m); },
+      gone,
     }, on);
     return { f, ends, said, heard };
   }
@@ -160,6 +161,15 @@ describe('the other end, at the friend\u2019s screen', () => {
     const { f, said } = set(false);
     f.turn(true);
     expect(said).toEqual([]);
+  });
+
+  it('says when it is gone, so that the phones here go by the server at once', () => {
+    const gone = vi.fn();
+    const { f, ends } = set(true, gone);
+    f.offered({ type: 'direct', id: 3, sdp: 'a' });
+    expect(gone).not.toHaveBeenCalled();
+    ends[0]!.on.closed();
+    expect(gone).toHaveBeenCalledTimes(1);
   });
 
   it('does not send an answer that the server would refuse', async () => {
