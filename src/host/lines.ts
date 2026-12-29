@@ -51,7 +51,7 @@ export class Lines {
 
   constructor(private readonly o: {
     /** Throws where the browser has no such lines. */
-    open(on: RtcEvents): Rtc;
+    open(on: RtcEvents, id: string): Rtc;
     /** Sends it to the other end by the server. */
     offer(id: string, m: Direct): void;
     /** False when it was nothing that the other end would say. */
@@ -100,6 +100,9 @@ export class Lines {
     }
   }
 
+  /** Whether it has joined and not left; there may be no line all the same. */
+  knows(id: string): boolean { return this.ends.has(id); }
+
   alive(id: string, now: number): boolean {
     const p = this.ends.get(id);
     return p?.open === true && now - p.heardAt <= ALIVE;
@@ -124,7 +127,7 @@ export class Lines {
         open: () => { if (on()) p.open = true; },
         message: (raw) => { if (on()) this.take(end, p, raw); },
         closed: () => { if (on()) this.end(p, performance.now()); },
-      });
+      }, end);
     } catch {
       return; // never here
     }

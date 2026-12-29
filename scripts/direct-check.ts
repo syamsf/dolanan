@@ -2,6 +2,7 @@ import { WebSocket } from 'ws';
 import { siteSettings } from '../server/settings.ts';
 import { openSite } from '../server/site.ts';
 import { openPage, type Page } from './browser.ts';
+import { PHONE } from './pretendPhone.ts';
 
 /**
  * The direct line for real: the page of a match in one browser, and in another one a pretend phone that joins by the server and answers the offer, as the app does.
@@ -15,29 +16,6 @@ async function until(what: string, ok: () => Promise<unknown> | unknown, ms = 20
 const PASS = 'direct-check-secret';
 const site = await openSite({ dist: 'dist', apk: '/nonexistent.apk', port: 0, settings: siteSettings({ SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'none', SITE_ROOMS_EACH: '20', SITE_CONNECTIONS_EACH: '200' }, PASS) });
 const at = `http://127.0.0.1:${site.port}/`;
-
-/** In the pretend phone's browser. `dead`: nothing goes by the direct line any more, and nobody is told. */
-const PHONE = (key: string, room: string): string => `(() => {
-  const p = window.p = { got: [], direct: false, dead: false, n: 0, line: null };
-  const pong = (m, say) => say(JSON.stringify({ type: 'pong', id: m.id, h0: m.h0, p: performance.now() }));
-  const ws = p.ws = new WebSocket(location.origin.replace('http', 'ws') + '/ws?key=${key}');
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', v: 4, room: '${room}', name: 'Ann', clientId: 'direct-check', device: { model: 'Browser', android: '0', app: '1.20' } }));
-  ws.onmessage = async (e) => {
-    const m = JSON.parse(e.data);
-    if (m.type === 'joined') ws.send('{"type":"ready"}');
-    else if (m.type === 'ping') setTimeout(() => pong(m, (x) => ws.send(x)), 90); // a far server
-    else if (m.type === 'direct') {
-      const pc = new RTCPeerConnection();
-      pc.ondatachannel = ({ channel }) => { p.line = channel; channel.onmessage = (d) => { if (p.dead) return; p.direct = true; const x = JSON.parse(d.data); if (x.type === 'ping') pong(x, (y) => channel.send(y)); else p.got.push(['direct', x]); }; };
-      await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp.split('\\r\\n').filter((l) => !l.startsWith('a=candidate')).join('\\r\\n') }); // as the app: it learns the address from the first packet
-      await pc.setLocalDescription();
-      while (pc.iceGatheringState !== 'complete') await new Promise((r) => setTimeout(r, 20));
-      ws.send(JSON.stringify({ type: 'direct', id: m.id, sdp: pc.localDescription.sdp }));
-    } else p.got.push(['server', m]);
-  };
-  // Both ways, as the app does; the server's copy comes so many ms later.
-  p.pick = (team, later) => { const raw = JSON.stringify({ type: 'pickTeam', team, n: ++p.n }); if (p.line && !p.dead) p.line.send(raw); setTimeout(() => ws.send(raw), later); };
-})()`;
 
 let phone: Page | null = null;
 const host = await openPage(`${at}#try=${PASS}`, { width: 480, height: 357 });

@@ -2,10 +2,11 @@ import { WebSocket } from 'ws';
 import { siteSettings } from '../server/settings.ts';
 import { openSite } from '../server/site.ts';
 import { openPage, type Page } from './browser.ts';
+import { PHONE } from './pretendPhone.ts';
 
 /**
  * The direct line to a friend's screen for real: a match in one browser, shown in a second one whose line by the server is slow and uneven (`line=slow`), without the
- * direct line and with it. After `npm run build`: `node --experimental-transform-types --no-warnings scripts/friend-check.ts [--gpu]`.
+ * direct line and with it; and the friend's phone in the same way. After `npm run build`: `node --experimental-transform-types --no-warnings scripts/friend-check.ts [--gpu]`.
  * `--gpu`: the second screen is drawn by the graphics card; look at its memory first.
  */
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
@@ -24,6 +25,8 @@ const label = (p: Page): Promise<string> => p.run("document.querySelector('.fps'
 const socks: WebSocket[] = [];
 const host = await openPage(`${at}#try=${PASS}`, { width: 200, height: 200 });
 let friend: Page | null = null;
+let phone: Page | null = null;
+const chip = (name: string): Promise<string> => host.run(`[...document.querySelectorAll('.chips > *')].map((x) => x.innerText.replace(/\\s+/g, ' ')).find((x) => x.startsWith('${name}')) ?? ''`);
 try {
   await front(host);
   await host.run("document.querySelector('.front-go').click()");
@@ -47,6 +50,12 @@ try {
   await friend.run("(() => { const send = WebSocket.prototype.send; window.late = []; WebSocket.prototype.send = function (d) { try { const m = JSON.parse(d); if (m.type === 'got') late.push(m.late); } catch {} return send.call(this, d); }; document.querySelector('.front-go').click(); })()");
   await until('its lobby', () => friend!.run("!!document.querySelector('.direct-line')"));
   if (process.env.OUT) await friend.shot(`${process.env.OUT}/friend-lobby2.png`);
+  // The friend's own phone, by the code on their screen: its way by the server is as slow.
+  await until('its code', async () => /^[A-Z]{4}$/.test(await friend!.run("document.querySelector('.room-code').textContent")));
+  const code = await friend.run<string>("document.querySelector('.room-code').textContent");
+  phone = await openPage(`${at}kept`, { width: 200, height: 200, flags: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  await until('its page', () => phone!.run("document.readyState === 'complete'"));
+  await phone.run(PHONE(key!, code, 'Cici'));
   await friend.run("(window.on = document.querySelectorAll('.direct-line button')[1], 0)"); // the lobby is not on the page in a match
 
   await until('Last Shell', () => press(host, 'Last Shell'));
@@ -57,13 +66,21 @@ try {
   const lateNow = async (sec: number): Promise<number> => { await friend!.run('late.length = 0'); await sleep(sec * 1000); return friend!.run('Math.round([...late].sort((a, b) => a - b)[late.length >> 1])'); };
   await sleep(6000);
   const without = await lateNow(5);
+  const before = await chip('Cici');
+  check('the friend\u2019s phone by the server only', before !== '' && !/direct/.test(before), before);
   check('by the server only', !/direct/.test(await label(friend)), `${without} ms late; host ${await label(host)}, friend ${await label(friend)}`);
 
   await friend.run('(on.click(), 0)');
   await until('the direct line', async () => /direct/.test(await label(friend!)), 15_000);
   await sleep(11_000); // what came late before is remembered for 10 s, and the picture catches up slowly
   const withIt = await lateNow(5);
-  check('with the direct line it is sooner', withIt < without - 50, `${withIt} ms late; friend ${await label(friend)}`);
+  // The page of the match is drawn by the processor here: with 8 pictures a second no line could do better than about 270 ms, with 30 or more it is 100.
+  check('with the direct line it is sooner', withIt < without - 20, `${withIt} ms late; friend ${await label(friend)}`);
+  await until('the line of the friend\u2019s phone', async () => /direct/.test(await chip('Cici')), 15_000);
+  await sleep(2500);
+  const now = await chip('Cici');
+  const ms = (x: string): number => Number(/(\d+) ms/.exec(x)?.[1] ?? 0);
+  check('the friend\u2019s phone comes by their screen', ms(now) < ms(before) - 50, now);
   check('no errors', ![...host.said, ...friend.said].some((s) => s.startsWith('ERROR')), [...host.said, ...friend.said].filter((s) => s.startsWith('ERROR'))[0] ?? '');
   if (process.env.OUT) await friend.shot(`${process.env.OUT}/friend-direct.png`);
 } catch (e) {
@@ -72,6 +89,7 @@ try {
   for (const s of socks) s.close();
   host.close();
   friend?.close();
+  phone?.close();
   await site.close();
 }
 setTimeout(() => process.exit(bad ? 1 : 0), 600);

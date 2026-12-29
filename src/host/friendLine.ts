@@ -1,6 +1,6 @@
 import type { ToScreen } from '../core/online/messages.ts';
 import { unpack } from '../core/online/wire.ts';
-import { MAX_SDP, type Direct, type Got } from '../shared/protocol.ts';
+import { MAX_SDP, type Direct, type Got, type PhoneSay } from '../shared/protocol.ts';
 import { ALIVE, type RtcEvents } from './lines.ts';
 import { UNWANTED, WANTED } from './screenLines.ts';
 
@@ -8,8 +8,8 @@ import { UNWANTED, WANTED } from './screenLines.ts';
 export interface RtcAnswer { answer: Promise<string>; send(raw: string): void; close(): void }
 
 /** What comes there. All else, such as the end of the game, is only believed by the server. */
-export type Near = Extract<ToScreen, { type: 'moment' | 'events' | 'clock' }>;
-const NEAR: ReadonlySet<unknown> = new Set(['moment', 'events', 'clock']);
+export type Near = Extract<ToScreen, { type: 'moment' | 'events' | 'clock' | 'phoneSay' }>;
+const NEAR: ReadonlySet<unknown> = new Set(['moment', 'events', 'clock', 'phoneSay']);
 
 /** The direct line of another screen to the page of the match. */
 export class FriendLine {
@@ -79,7 +79,7 @@ export class FriendLine {
 
   alive(now: number): boolean { return this.open && now - this.heardAt <= ALIVE; }
 
-  send(m: Got): void {
+  send(m: Got | PhoneSay): void {
     if (this.open) this.line?.send(JSON.stringify(m));
   }
 

@@ -1,6 +1,6 @@
 import type { ToScreen } from '../core/online/messages.ts';
 import { pack } from '../core/online/wire.ts';
-import { parseGot, type Direct, type Got } from '../shared/protocol.ts';
+import { parseGot, parsePhoneSay, type Direct, type Got, type PhoneSay } from '../shared/protocol.ts';
 import { Lines, type Rtc, type RtcEvents } from './lines.ts';
 
 /** A screen may ask for a line again after this long, ms: each one is work for this page. */
@@ -19,7 +19,7 @@ export class ScreenLines {
   private readonly there = new Map<string, { wants: boolean; began: number }>();
 
   constructor(
-    o: { open(on: RtcEvents): Rtc; offer(screen: string, m: Direct): void; got(screen: string, m: Got): void },
+    o: { open(on: RtcEvents): Rtc; offer(screen: string, m: Direct): void; got(screen: string, m: Got): void; /** A phone in front of it has said something. */ said?(screen: string, m: PhoneSay): void },
     /** Turned off, the computers do not learn each other's address. */
     private on: boolean,
   ) {
@@ -28,7 +28,9 @@ export class ScreenLines {
       take(screen, raw) {
         const m = parseGot(raw);
         if (m) o.got(screen, m);
-        return m !== null;
+        const say = m ? null : parsePhoneSay(raw);
+        if (say) o.said?.(screen, say);
+        return m !== null || say !== null;
       },
     });
   }
@@ -59,6 +61,9 @@ export class ScreenLines {
     else if (this.on && now - s.began >= ASK_AGAIN && !this.lines.alive(screen, now)) this.begin(screen, s, now);
   }
 
+  alive(screen: string, now: number): boolean { return this.lines.alive(screen, now); }
+  /** There is one, or it is being tried. */
+  wanted(screen: string): boolean { return this.lines.knows(screen); }
   tick(now: number): void { this.lines.tick(now); }
 
   /** False when there is no line; whether it arrives, only the screen can say. */

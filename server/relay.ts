@@ -284,7 +284,7 @@ export class Relay {
     if (member?.role === 'screen') {
       const m = parseScreenMsg(raw);
       // An error would end its game: a line that it can do without is no reason for that.
-      if (!m) return parseJson<{ type?: unknown } | null>(raw)?.type === 'direct' ? undefined : this.bad(conn);
+      if (!m) return ['direct', 'phoneLine'].includes(String(parseJson<{ type?: unknown } | null>(raw)?.type)) ? undefined : this.bad(conn);
       return this.sendHost(member.room, { type: 'fromScreen', screen: member.id, msg: m });
     }
     // not yet assigned a role

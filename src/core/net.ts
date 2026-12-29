@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type Direct, type Got, type HostMsg, type HostToPhone, type Numbered, type ServerToHost, type ServerToScreen } from '../shared/protocol.ts';
+import { PROTOCOL_VERSION, type Direct, type PhoneLine, type Got, type HostMsg, type HostToPhone, type Numbered, type ServerToHost, type ServerToScreen } from '../shared/protocol.ts';
 import { HostLine, Quiet, type LineEnd } from './hostLine.ts';
 import type { ToScreen } from './online/messages.ts';
 import { unpack } from './online/wire.ts';
@@ -115,7 +115,7 @@ export class ScreenNet {
     ws.addEventListener('close', lost);
   }
 
-  send(m: Got | Direct): void {
+  send(m: Got | Direct | PhoneLine): void {
     if (!this.over && this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
   }
 }

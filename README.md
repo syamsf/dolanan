@@ -596,12 +596,12 @@ port 5180, where the tunnel of [your own address](#your-own-address) leads. Whil
 2. Scan the code with your phone, wherever it is. The link below it is for a friend elsewhere.
 
 **The direct line.** With app 1.20 or later, a phone on the same Wi-Fi as the screen of the match also talks to it directly, and its swings need not go to the server and back. It happens by itself: the ping
-in the corner of the match then says `direct`. The server stays: a swing goes both ways and counts once, and when the direct line is gone the server does it all. There is none for a phone at another screen, on a guest network that keeps devices apart, or at home with `npm start`, where the laptop is the server. Chrome may ask one day whether the site may reach devices on your
+in the corner of the match then says `direct`. The server stays: a swing goes both ways and counts once, and when the direct line is gone the server does it all. A phone at a friend's screen goes over that screen (see below). There is none on a guest network that keeps devices apart, or at home with `npm start`, where the laptop is the server. Chrome may ask one day whether the site may reach devices on your
 network: that is for this. `scripts/direct-check.ts` tries it with a pretend phone.
 
 **The direct line to a friend's screen.** The match comes to another screen by the server, and beside that directly from the computer it runs on, where the two can reach each other. Whichever is first counts, so nothing
 stops when the direct line does, but the picture comes sooner: it need not wait for what was lost on the way. The fps in the corner of the friend's screen then say `direct`. The two computers learn each other's internet
-address by it, as in many video calls. **Direct line to friends** under **More**, or **Direct line** in the friend's lobby, turns it off. Two homes find each other by a small helper in the game's server, on the UDP port
+address by it, as in many video calls. A friend's own phone, with app 1.20 or later, goes the same way: to their screen by their Wi-Fi, and on from there. **Direct line to friends** under **More**, or **Direct line** in the friend's lobby, turns it off. Two homes find each other by a small helper in the game's server, on the UDP port
 `SITE_STUN`; without that line only screens on one network do. Some networks do not let it through: then all goes by the server, as before. `scripts/friend-check.ts` measures it.
 
 How it is run stands in `.env`; without a line, what is said here holds:

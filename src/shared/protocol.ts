@@ -97,6 +97,14 @@ export interface Direct { type: 'direct'; id: number; sdp: string }
 /** With a direct line a message may come by both ways: the number tells that it is the same one. */
 export interface Numbered { n?: number }
 
+/**
+ * A direct line to a phone at another screen, whose browser has one end of it: that screen is on the phone's Wi-Fi. `phone`: a name made up for it by the page of the match; `id`: which try.
+ * That page says what to `do`, `answer` with the phone's `sdp`; the screen says its offer as `sdp`, or the `state`.
+ */
+export interface PhoneLine { type: 'phoneLine'; phone: string; id: number; do?: 'open' | 'answer' | 'close'; sdp?: string; state?: 'open' | 'closed' }
+/** What is said there, passed on by the screen as it is, both ways, and only over its own direct line to the page of the match. */
+export interface PhoneSay { type: 'phoneSay'; phone: string; raw: string }
+
 export type Way = -1 | 0 | 1;
 
 // phone -> server
@@ -234,7 +242,7 @@ export type ServerToHost =
   /** Another screen is there, with this code for its phones; or not any more. */
   | { type: 'screenJoined'; screen: string; room: string }
   | { type: 'screenLeft'; screen: string }
-  | { type: 'fromScreen'; screen: string; msg: Got | Direct }
+  | { type: 'fromScreen'; screen: string; msg: Got | Direct | PhoneLine }
   | ({ type: 'online' } & OnlineState)
   | { type: 'phoneLeft'; clientId: string }
   | { type: 'fromPhone'; clientId: string; msg: PhoneMsg & Numbered }
@@ -420,10 +428,25 @@ export function parseScreenJoin(raw: string): ScreenJoin | null {
   return { type: 'screen', v: m.v, room, id: m.id, ...(m.slow === true ? { slow: true } : {}) };
 }
 
-/** What another screen may say. */
-export function parseScreenMsg(raw: string): Got | Direct | null {
+/** What another screen may say by the server. */
+export function parseScreenMsg(raw: string): Got | Direct | PhoneLine | null {
   const m = parseObj(raw);
-  return m?.type === 'direct' ? direct(m) : parseGot(raw);
+  return m?.type === 'direct' ? direct(m) : m?.type === 'phoneLine' ? phoneLine(m) : parseGot(raw);
+}
+
+const PHONE = /^[a-z0-9]{1,16}$/;
+function phoneLine(m: Obj): PhoneLine | null {
+  const { phone, id, sdp, state } = m;
+  if (!str(phone) || !PHONE.test(phone) || !Number.isSafeInteger(id)) return null;
+  const line = { type: 'phoneLine', phone, id: id as number } as const;
+  if (str(sdp)) return sdp.length > 0 && sdp.length <= MAX_SDP ? { ...line, sdp } : null;
+  return state === 'open' || state === 'closed' ? { ...line, state } : null;
+}
+
+/** What a phone at another screen has said, on that screen's direct line. */
+export function parsePhoneSay(raw: string): PhoneSay | null {
+  const m = parseObj(raw);
+  return m?.type === 'phoneSay' && str(m.phone) && PHONE.test(m.phone) && str(m.raw) ? { type: 'phoneSay', phone: m.phone, raw: m.raw } : null;
 }
 
 export function parseGot(raw: string): Got | null {

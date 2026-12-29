@@ -12,14 +12,15 @@ import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
 import { say, type Word } from '../core/words.ts';
 import { GAME_NAMES, GAMES } from '../games/index.ts';
-import type { Direct, ServerToScreen } from '../shared/protocol.ts';
+import type { Direct, PhoneSay, ServerToScreen } from '../shared/protocol.ts';
 import { attract, Display, show } from './display.ts';
 import { loadFont } from './font.ts';
 import { whenFresh } from './fresh.ts';
 import { FriendPause } from './friendPause.ts';
 import { FriendLine, type Near } from './friendLine.ts';
 import { JoinCode } from './joinCode.ts';
-import { answerRtc } from './rtc.ts';
+import { PhonePipes } from './phonePipes.ts';
+import { answerRtc, openRtc } from './rtc.ts';
 import { helperUrl, onPhone, whereIs } from './where.ts';
 
 /** One more screen for a match that runs on another computer: it shows what it is sent, from its own people's side. */
@@ -70,6 +71,7 @@ const lobbyUi = friendView((ms) => {
   direct = on;
   saveSwitch(() => localStorage, 'friendDirect', on);
   line.turn(on);
+  if (!on) pipes.close();
   lobby();
 });
 
@@ -87,7 +89,9 @@ const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('scree
 
 const where = whereIs(document.documentElement.dataset);
 /** The direct line to the page of the match, which offers it. */
-const line = new FriendLine({ answer: (offer, on) => answerRtc(offer, on, helperUrl(where, location.hostname)), say: (m) => net.send(m), heard: (m) => near(m, performance.now(), 'direct') }, direct);
+const line = new FriendLine({ answer: (offer, on) => answerRtc(offer, on, helperUrl(where, location.hostname)), say: (m) => net.send(m), heard: (m) => { if (m.type === 'phoneSay') pipes.said(m); else near(m, performance.now(), 'direct'); } }, direct);
+/** From the phones in front of this screen to the page of the match, over that line. */
+const pipes = new PhonePipes({ open: (on) => openRtc(on), tell: (m) => net.send(m), say: (m) => line.send(m) });
 const onlyTells = where.site && onPhone(navigator.userAgent); // opened on a phone, it only says where to play
 show(titleView(() => {
   display.sfx.unlock();
@@ -115,7 +119,7 @@ function tell(): void {
 }
 
 /** What comes by both ways. */
-function near(m: Near, now: number, way: 'server' | 'direct'): void {
+function near(m: Exclude<Near, PhoneSay>, now: number, way: 'server' | 'direct'): void {
   if (m.type === 'clock') return clock.addSample(m.s, m.h, now);
   if (m.type === 'moment') newest[way] = Math.max(newest[way] ?? -Infinity, m.at);
   const at = hostNow(now);
@@ -131,6 +135,7 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
       clock = new ClockSync();
       playback.clear();
       line.anew(); // of the page as it was before
+      pipes.close();
       newest = { server: null, direct: null };
       about = null;
       playing = null;
@@ -142,6 +147,9 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
       break;
     case 'direct':
       line.offered(m);
+      break;
+    case 'phoneLine':
+      if (direct) pipes.told(m);
       break;
     case 'about':
       about = m.about;
@@ -158,6 +166,7 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
 
 function stop(why: Word): void {
   line.close();
+  pipes.close();
   about = null;
   playing = null;
   display.end();

@@ -16,4 +16,12 @@ Asked for 2026-12-29. Follows `2026-12-29-direct-line-design.md` (phones on the 
 - **Privacy.** The two computers learn each other's internet address. "What is kept" says so, and there is a switch, on at first, under More and in the friend's lobby; off at either side means none.
 - The friend's fps label says `direct` while the line lives.
 
-**Not in it.** Phones at the friend's screen: their swings go by the server. "Play online" at home, which has no helper.
+**Phones at the friend's screen** (added the same day). They go phone, friend's screen, page of the match: the first step is their own Wi-Fi, the second the line above. The page of the match does all it does for a phone of its
+own (`DirectLines`: tries, pings, `ok`, limits, counting once); only the browser's end of the line is not in it but at the friend's screen, which opens it when told, and passes on what is said, both ways, without looking.
+
+- Page to screen, by the server: `{ type: 'phoneLine', phone, id, do: 'open' | 'answer' | 'close', sdp? }`; back: `{ type: 'phoneLine', phone, id, sdp }` with the offer, or `state: 'open' | 'closed'`. What is said goes
+  by the direct line only, `{ type: 'phoneSay', phone, raw }`: by the server the phone's own line is as quick.
+- `phone` is a name made up for this, not the phone's id. The screen only takes home addresses from an answer, and has 8 such lines at most.
+- Only while the line between the two computers lives. App 1.20 needs nothing new.
+
+**Not in it.** "Play online" at home, which has no helper.

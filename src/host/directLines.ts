@@ -16,14 +16,14 @@ export function speaksDirect(app?: string): boolean {
 export const homeOnly = (sdp: string): string =>
   sdp.split(/\r?\n/).filter((l) => !l.startsWith('a=candidate') || /^a=candidate:\S+ \d+ udp \d+ (10\.\d+|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+ \d+ typ host\b/i.test(l)).join('\r\n');
 
-/** The direct lines to the phones that are on the same Wi-Fi as this page. */
+/** The direct lines to the phones that are on the same Wi-Fi as this page, or as the friend's screen in front of them (farPhones.ts). */
 export class DirectLines {
   private readonly lines: Lines;
   private pings = 0;
 
   constructor(o: {
     /** Throws where the browser has no such lines. */
-    open(on: RtcEvents): Rtc;
+    open(on: RtcEvents, clientId: string): Rtc;
     /** Sends it to the phone by the server. */
     offer(clientId: string, m: Direct): void;
     heard(clientId: string, m: PhoneMsg & Numbered): void;
@@ -46,6 +46,7 @@ export class DirectLines {
     else this.lines.left(clientId);
   }
 
+  knows(clientId: string): boolean { return this.lines.knows(clientId); }
   left(clientId: string): void { this.lines.left(clientId); }
   answered(clientId: string, m: Direct): void { this.lines.answered(clientId, { ...m, sdp: homeOnly(m.sdp) }); }
   tick(now: number): void { this.lines.tick(now); }

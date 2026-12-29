@@ -50,7 +50,8 @@ import { pictureOf } from './pictures.ts';
 import { openRtc } from './rtc.ts';
 import { ScreenLines } from './screenLines.ts';
 import { attract, Display, show } from './display.ts';
-import { DirectLines } from './directLines.ts';
+import { DirectLines, speaksDirect } from './directLines.ts';
+import { FarPhones } from './farPhones.ts';
 import { helperUrl, onPhone, whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
@@ -87,8 +88,10 @@ lobby.setGame(game.id, game.defaultLength);
 const clocks = new PhoneClocks();
 /** By phone: what came by both ways counts once. */
 const onces = new Map<string, Once>();
-/** To the phones that are on the same Wi-Fi as this page. */
-const directLines = new DirectLines({ open: (on) => openRtc(on), offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true) });
+/** To phones at another screen, over its line. */
+const farPhones = new FarPhones({ tell: (id, m) => net.send({ type: 'toScreen', screen: id, msg: m }), say: (id, m) => { screenLines.send(id, m); } });
+/** To the phones that are on the same Wi-Fi as this page, or as their own screen. */
+const directLines = new DirectLines({ open: (on, id) => { const at = findPlayer(id)?.screen; return at === undefined ? openRtc(on) : farPhones.open(at, on); }, offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true) });
 /** The messages to the phones that go both ways are counted, all together; from anywhere, as the phones still know the numbers of this page before it was reloaded. */
 let toldNo = Math.floor(Math.random() * 1e9);
 /** On the public site every phone comes over the internet. */
@@ -142,6 +145,7 @@ let [standStill, showStats, friendDirect] = [isOn('standStill'), isOn('showStats
 /** To the other screens, wherever they are. */
 const screenLines = new ScreenLines({
   open: (on) => openRtc(on, helperUrl(where, location.hostname)), offer: (id, m) => net.send({ type: 'toScreen', screen: id, msg: m }), got: (id, m) => screens.got(id, m, performance.now(), true),
+  said: (id, m) => farPhones.said(id, m),
 }, friendDirect);
 /** The help for a slow computer has opened by itself. */
 const slowTold = { card: isOn('slowCard'), match: isOn('slowMatch') };
@@ -698,7 +702,8 @@ function onServer(m: ServerToHost): void {
       changed();
       break;
     case 'fromScreen':
-      if (m.msg.type === 'direct') screenLines.said(m.screen, m.msg, performance.now());
+      if (m.msg.type === 'phoneLine') farPhones.told(m.screen, m.msg);
+      else if (m.msg.type === 'direct') screenLines.said(m.screen, m.msg, performance.now());
       else screens.got(m.screen, m.msg, performance.now());
       break;
     case 'calibrationSaved':
@@ -809,7 +814,7 @@ function phoneJoined(clientId: string, name: string, app?: string, at?: string):
   if (!isKeyboard(clientId)) {
     clocks.reset(clientId);
     onces.set(clientId, new Once());
-    // At home the server is this computer: there is no shorter way. A phone at another screen is not on this Wi-Fi.
+    // At home the server is this computer: there is no shorter way. A phone at another screen has to wait until that has a line (farLines).
     if (site && at === undefined) directLines.joined(clientId, app, performance.now());
     else directLines.left(clientId);
     blades.forget(clientId);
@@ -1186,6 +1191,16 @@ function setReaches(note: boolean): void {
   }
 }
 
+/** The phones at another screen have a line as long as that screen has one. */
+function farLines(now: number): void {
+  for (const p of lobby.players()) {
+    if (p.screen === undefined || isKeyboard(p.clientId)) continue;
+    const known = directLines.knows(p.clientId);
+    if (!known && p.connected && speaksDirect(p.app) && screenLines.alive(p.screen, now)) directLines.joined(p.clientId, p.app, now);
+    else if (known && !screenLines.wanted(p.screen)) directLines.left(p.clientId);
+  }
+}
+
 const TELL_MS = 100;
 let toldAt = 0;
 /** How often it is noted for the record how late they see it. */
@@ -1204,6 +1219,7 @@ function frame(t: number): void {
   if (!deaf(t)) screens.tick(t);
   directLines.tick(t);
   screenLines.tick(t);
+  farLines(t);
   if (live) { // also with nobody elsewhere: someone may have just come over to this screen
     const note = screen === 'match' && t - notedAt >= NOTE_MS;
     if (note) notedAt = t;

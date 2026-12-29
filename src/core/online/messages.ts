@@ -4,6 +4,7 @@ import type { Mode } from '../lobby.ts';
 import type { GameEvent, GameView } from '../game.ts';
 import type { Standing } from '../session.ts';
 import type { Chip } from '../ui.ts';
+import type { PhoneLine, PhoneSay } from '../../shared/protocol.ts';
 
 /** What another screen shows around the match itself. All times of these messages are in ms, on the laptop's clock unless said otherwise. */
 export interface About {
@@ -41,4 +42,6 @@ export type ToScreen =
   | { type: 'moment'; at: number; view: GameView }
   | { type: 'events'; at: number; events: readonly GameEvent[] }
   /** The answer to `got`: its `s`, and the time here. */
-  | { type: 'clock'; s: number; h: number };
+  | { type: 'clock'; s: number; h: number }
+  | PhoneLine
+  | PhoneSay;
