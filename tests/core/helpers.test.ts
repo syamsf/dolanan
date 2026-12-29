@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor,
-  mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
+  mayCalibrate, mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
 import { Lobby } from '../../src/core/lobby.ts';
@@ -383,8 +383,8 @@ describe('a game at a table', () => {
     expect(gameConfigFrom(l, 1, 0)).toMatchObject({ slots: [0, 1, 2, 3], controllers: { 0: 'human', 1: 'human', 2: 'human', 3: 'human' } });
   });
   it('offers Friends, from every mode it may come from', () => {
-    for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, false, shellRules.each, shellRules.two)).toBe('friends');
-    for (const mode of ['solo', 'solo2', 'calibrate'] as const) expect(modeForGame(mode, false, false, shellRules.each, shellRules.two)).toBe('solo');
+    for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, shellRules.each, shellRules.two)).toBe('friends');
+    for (const mode of ['solo', 'solo2'] as const) expect(modeForGame(mode, false, shellRules.each, shellRules.two)).toBe('solo');
   });
   it('is one picture for all in front of it, and one\u2019s own for whoever sits alone', () => {
     const h = 'human' as const;
@@ -422,41 +422,47 @@ describe('what the lobby says of a sport', () => {
 });
 
 describe('modeForGame', () => {
-  it('falls back from calibrate to solo when the game has no calibration', () => {
-    expect(modeForGame('calibrate', false, true)).toBe('solo');
-    expect(modeForGame('calibrate', true, false)).toBe('calibrate');
-    expect(modeForGame('solo2', true, false)).toBe('solo');
-    expect(modeForGame('solo2', true, true)).toBe('solo2');
-    expect(modeForGame('doubles', false, false)).toBe('doubles');
-    expect(modeForGame('versus', true, false)).toBe('versus');
+  it('has Solo 2v2 only where one can play a pair', () => {
+    expect(modeForGame('solo2', false)).toBe('solo');
+    expect(modeForGame('solo2', true)).toBe('solo2');
+    for (const mode of ['solo', 'versus', 'doubles'] as const) expect(modeForGame(mode, false)).toBe(mode);
   });
   it('knows only Solo and Friends for a game played each for themselves', () => {
-    for (const mode of ['solo', 'solo2', 'calibrate'] as const) expect(modeForGame(mode, false, false, true)).toBe('solo');
-    for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, false, true)).toBe('friends');
+    for (const mode of ['solo', 'solo2'] as const) expect(modeForGame(mode, false, true)).toBe('solo');
+    for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, true)).toBe('friends');
   });
   it('knows only Solo and Versus for a sport for two', () => {
-    for (const mode of ['solo', 'solo2', 'calibrate'] as const) expect(modeForGame(mode, false, false, false, true)).toBe('solo');
-    for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, false, false, true)).toBe('versus');
+    for (const mode of ['solo', 'solo2'] as const) expect(modeForGame(mode, false, false, true)).toBe('solo');
+    for (const mode of ['versus', 'doubles', 'friends'] as const) expect(modeForGame(mode, false, false, true)).toBe('versus');
   });
   it('makes teams of friends again, with room for all four', () => {
-    expect(modeForGame('friends', true, true)).toBe('doubles');
-  });
-  it('with Lobby.setMode keeps P1 seated and the rest on the bench', () => {
-    const l = new Lobby();
-    l.setMode('calibrate');
-    l.join('c1', 'A');
-    l.join('c2', 'B');
-    l.setMode(modeForGame(l.mode, false, false));
-    expect(l.mode).toBe('solo');
-    expect(l.players().map((p) => p.slot)).toEqual([0, -1]);
+    expect(modeForGame('friends', true)).toBe('doubles');
   });
 });
 
-describe('slotCards in calibrate', () => {
-  it('shows only P1, with no AI', () => {
+describe('who calibrates', () => {
+  const said = (l: Lobby) => { const m = mayCalibrate(l); return m.ok ? m.who.name : read(m).reason; };
+  const all = (...people: [name: string, screen?: string][]): Lobby => {
     const l = new Lobby();
-    l.setMode('calibrate');
-    expect(slotCards(l, () => null).map((c) => c.kind)).toEqual(['empty', 'off', 'off', 'off']);
+    l.setMode('versus');
+    for (const [n, screen] of people) { l.join(n, n, '1.19', screen); l.setReady(n, true); }
+    return l;
+  };
+  it('is the first one in front of this screen, wherever they sit', () => {
+    expect(said(all())).toBe('Scan the QR code to join');
+    expect(said(all(['Ann'], ['Ben']))).toBe('Ann');
+    const l = all(['Ann'], ['Ben']);
+    l.leave('Ann');
+    expect(said(l)).toBe('Ben');
+    expect(said(all(['Ann', 'tv'], ['Ben']))).toBe('Ben');
+    expect(said(all(['Ann', 'tv'], ['Ben', 'tv'], ['Cy']))).toBe('Cy'); // on the bench
+    expect(said(all(['Ann', 'tv']))).toBe('Calibrate is for a player at this screen');
+  });
+  it('has to have set up their phone, and nobody changes seats for it', () => {
+    const l = all(['Ann'], ['Ben']);
+    l.setReady('Ann', false);
+    expect(said(l)).toBe('Waiting for Ann to finish setup');
+    expect([l.mode, l.players().map((p) => p.slot)]).toEqual(['versus', [0, 2]]);
   });
 });
 

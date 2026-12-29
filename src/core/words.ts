@@ -80,7 +80,6 @@ export const WORDS = {
   soloPick: ['Solo is for one player \u2014 pick {mode}', 'Solo untuk satu pemain \u2014 pilih {mode}'],
   versusTwo: ['Versus needs two phones', 'Versus perlu dua ponsel'],
   friendsTwo: ['Friends needs two to four phones', 'Bareng teman perlu dua sampai empat ponsel'],
-  calibrateP1: ['Calibrate uses the phone in P1', 'Kalibrasi memakai ponsel di P1'],
   calibrateHere: ['Calibrate is for a player at this screen', 'Kalibrasi hanya untuk pemain di layar ini'],
   notReady: ['Waiting for {name} to finish setup', 'Menunggu {name} selesai bersiap'],
   screenGoneOf: ['{name}\u2019s screen is gone: open it again, or let {name} scan the code here', 'Layar {name} terputus: buka lagi, atau minta {name} memindai kode di sini'],

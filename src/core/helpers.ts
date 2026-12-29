@@ -70,7 +70,6 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
 
 /** One picture from behind each side that people at this screen play on, and in a sport that is seen `whole` from the place of the only one there; `controllers` as the match starts with, `here`: who sits here, `whole`: Game.whole. */
 export function viewsFor(mode: Mode, controllers: GameConfig['controllers'], here: (slot: number) => boolean = () => true, whole = false): readonly View[] {
-  if (mode === 'calibrate') return FULL_VIEW;
   if (mode === 'friends') {
     const own = whole ? Object.entries(controllers).filter(([slot, c]) => c === 'human' && here(Number(slot))).map(([slot]) => Number(slot)) : [];
     return own.length === 1 ? [{ side: sideOf(own[0]!), camera: 'solo', slot: own[0]! }] : FULL_VIEW;
@@ -166,12 +165,22 @@ export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'e
   return old ? { ok: false, reason: say('oldApp', { name: old.name, app: least.join('.') }) } : may;
 }
 
-/** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; one against one is left when only `two` can play. Calibrate and Solo 2v2 fall back to Solo in a game without them. */
-export function modeForGame(mode: Mode, hasCalibration: boolean, hasPair: boolean, each = false, two = false): Mode {
+/** Whom a calibration would be with: the first in front of this screen, by seat and then as they came. Nobody moves for it. */
+export function mayCalibrate(lobby: Lobby): { ok: true; who: LobbyPlayer } | { ok: false; reason: Say } {
+  const there = lobby.players().filter((p) => p.connected);
+  if (there.length === 0) return { ok: false, reason: say('noOne') };
+  const place = (p: LobbyPlayer): number => (p.slot < 0 ? Infinity : p.slot);
+  const who = there.filter((p) => p.screen === undefined).sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)))[0];
+  if (!who) return { ok: false, reason: say('calibrateHere') };
+  return who.ready ? { ok: true, who } : { ok: false, reason: say('notReady', { name: who.name }) };
+}
+
+/** The lobby mode after switching games. Teams become friends when `each` plays for themselves, and the other way round; one against one is left when only `two` can play. Solo 2v2 falls back to Solo in a game without it. */
+export function modeForGame(mode: Mode, hasPair: boolean, each = false, two = false): Mode {
   if (each) return mode === 'versus' || mode === 'doubles' || mode === 'friends' ? 'friends' : 'solo';
   if (two) return mode === 'versus' || mode === 'doubles' || mode === 'friends' ? 'versus' : 'solo';
   if (mode === 'friends') return 'doubles';
-  return (mode === 'calibrate' && !hasCalibration) || (mode === 'solo2' && !hasPair) ? 'solo' : mode;
+  return mode === 'solo2' && !hasPair ? 'solo' : mode;
 }
 
 /** How many can play it at once. */

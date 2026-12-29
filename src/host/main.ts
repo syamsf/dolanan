@@ -272,8 +272,7 @@ function switchGame(next: Game): void {
   game = next;
   open = true;
   lobby.setGame(next.id, next.defaultLength);
-  const mode = modeForGame(lobby.mode, next.calibration !== undefined, next.soloPair === true, next.each === true, next.two === true);
-  if (mode !== lobby.mode) lobby.setMode(mode);
+  lobby.fit((wanted) => modeForGame(wanted, next.soloPair === true, next.each === true, next.two === true));
   display.setGame(next);
   play(attract(game));
   loadAims();
@@ -349,10 +348,6 @@ function changed(): void {
 
 function startMatch(): void {
   if (lost || updating || !mayStart(lobby, game, awaited()).ok) return;
-  if (lobby.mode === 'calibrate') {
-    startCalibration();
-    return;
-  }
   const names: Record<number, string> = {};
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   const swords = phonesPlaying();

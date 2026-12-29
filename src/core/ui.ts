@@ -135,7 +135,7 @@ export function warningView({ game, onGo, onBack }: { game: Sport & Pick<Game, '
 // ---- lobby ------------------------------------------------------------------
 
 const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
-const MODES: readonly Mode[] = ['solo', 'solo2', 'versus', 'doubles', 'friends', 'calibrate'];
+const MODES: readonly Mode[] = ['solo', 'solo2', 'versus', 'doubles', 'friends'];
 
 /** What the lobby shows. In no language yet: what is to be read in it comes as sentences, or in both. */
 export interface LobbyModel {
@@ -410,7 +410,7 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
       lengthSlot.replaceChildren(lengthSeg.node);
     }
     lengthSeg.set(m.length);
-    lengthSlot.hidden = m.mode === 'calibrate' || m.lengths.length === 0;
+    lengthSlot.hidden = m.lengths.length === 0;
     const ways = m.special ? waysOf(m.mode, sport.special) : [];
     const nextSpecialKey = m.special ? `${m.sport.id} ${ways.map(([w]) => w).join()}` : '';
     if (nextSpecialKey !== specialKey) {
@@ -418,11 +418,10 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
       specialSeg = m.special && sport.special ? segmented<Special>(sport.special.title, ways, h.onSpecial) : null;
       specialSlot.replaceChildren(...(specialSeg ? [specialSeg.node] : []));
     }
-    specialSlot.hidden = !m.special || m.mode === 'calibrate';
+    specialSlot.hidden = !m.special;
     if (m.special) specialSeg?.set(m.special.chosen);
-    ai.node.hidden = m.mode === 'calibrate' || m.mode === 'friends'; // no AI plays there
+    ai.node.hidden = m.mode === 'friends'; // no AI plays there
     bench.textContent = m.bench.length ? t.say({ key: 'bench', parts: { name: m.bench.join(', ') } }) : '';
-    mode.show('calibrate', m.calibrate);
     mode.show('solo2', m.pair);
     mode.show('versus', !m.each);
     mode.show('doubles', !m.each && !m.two);
@@ -430,8 +429,8 @@ function lobbyControls(h: LobbyHandlers, t: Tongue, kept: Kept): Said<LobbyModel
     mode.set(m.mode);
     ai.set(m.difficulty);
     delay.set(m.screenDelay);
-    delay.node.hidden = m.mode === 'calibrate' || m.untimed; // it is about timing in a match only
-    start.textContent = t.say(m.mode === 'calibrate' ? 'startCalibration' : 'startMatch');
+    delay.node.hidden = m.untimed; // it is about timing in a match only
+    start.textContent = t.say('startMatch');
     start.disabled = !m.canStart.ok;
     const why = m.note ?? (m.canStart.ok ? undefined : m.canStart.reason);
     reason.textContent = why ? t.say(why, names) : '';

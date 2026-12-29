@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Tongue, type Say } from '../../src/core/lang.ts';
+import { modeForGame } from '../../src/core/helpers.ts';
 import { Lobby } from '../../src/core/lobby.ts';
+import { archery, badminton, bowling, GAMES, shell, sword, tennis } from '../../src/games/index.ts';
 
 /** With the reason as it is read in English. */
 const read = ({ ok, reason }: { ok: boolean; reason?: Say }): { ok: boolean; reason?: string } => ({ ok, ...(reason ? { reason: new Tongue('en').say(reason) } : {}) });
@@ -175,48 +177,60 @@ describe('Lobby ready handshake', () => {
   });
 });
 
-describe('Lobby calibrate mode', () => {
-  it('calibrate seats one player in slot 0 and benches the rest', () => {
+describe('going past other games', () => {
+  const seats = (l: Lobby): Record<string, number> => Object.fromEntries(l.players().map((p) => [p.name, p.slot]));
+  const past = (l: Lobby, ...games: (typeof GAMES)[number][]): void => { for (const g of games) l.fit((m) => modeForGame(m, g.soloPair === true, g.each === true, g.two === true)); };
+  const four = (): Lobby => {
     const l = new Lobby();
     l.setMode('doubles');
-    l.join('c1', 'A');
-    l.join('c2', 'B');
-    l.join('c3', 'C');
-    l.setMode('calibrate');
-    expect(l.activeSlots()).toEqual([0]);
-    expect(l.players().find((p) => p.clientId === 'c1')!.slot).toBe(0);
-    expect(l.bench().map((p) => p.clientId)).toEqual(['c2', 'c3']);
-    expect(l.join('c4', 'D').slot).toBe(-1);
-    expect(l.pickTeam('c2', 1)).toBe(false);
+    for (const n of ['Ann', 'Ben', 'Cy', 'Di']) l.join(n, n);
+    return l;
+  };
+  it('brings back the mode that was chosen', () => {
+    for (const mode of ['solo', 'solo2', 'versus', 'doubles'] as const) {
+      const l = new Lobby();
+      l.setMode(mode);
+      past(l, archery, sword, shell, bowling);
+      expect(l.mode).not.toBe('doubles');
+      past(l, tennis);
+      expect(l.mode).toBe(mode);
+    }
   });
-
-  it('calibrate can start with a ready P1 even with a second phone benched', () => {
-    const l = new Lobby();
-    l.setMode('calibrate');
-    l.join('c1', 'Ann');
-    l.join('c2', 'Bo'); // benched, not ready
-    l.setReady('c1', true);
-    expect(read(l.canStart())).toEqual({ ok: true });
+  it('and who sat where', () => {
+    const l = four();
+    l.remove('Di');
+    l.pickTeam('Ann', 1); // to the seat that is free there
+    const before = seats(l);
+    expect(before).toEqual({ Ann: 3, Ben: 1, Cy: 2 });
+    past(l, sword);
+    expect(l.bench()).toHaveLength(1);
+    past(l, archery, tennis);
+    expect(seats(l)).toEqual(before);
   });
-
-  it('calibrate cannot start when P1 is not ready', () => {
-    const l = new Lobby();
-    l.setMode('calibrate');
-    l.join('c1', 'Ann');
-    l.join('c2', 'Bo');
-    l.setReady('c2', true);
-    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Waiting for Ann to finish setup' });
+  it('also when one has left meanwhile, and another came', () => {
+    const l = four();
+    past(l, sword);
+    l.remove('Ben');
+    l.join('Ed', 'Ed');
+    past(l, badminton);
+    expect(seats(l)).toEqual({ Ann: 0, Cy: 2, Di: 3, Ed: 1 });
   });
-
-  it('calibrate reasons when slot 0 is empty', () => {
+  it('but what was chosen on the way counts', () => {
     const l = new Lobby();
-    l.setMode('calibrate');
-    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Scan the QR code to join' });
-    l.join('c1', 'Ann'); // slot 0
-    l.join('c2', 'Bo'); // bench
-    l.setReady('c2', true);
-    l.leave('c1');
-    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Calibrate uses the phone in P1' });
+    l.setMode('versus');
+    past(l, archery);
+    l.setMode('friends');
+    past(l, tennis);
+    expect(l.mode).toBe('doubles');
+    past(l, archery);
+    expect(l.mode).toBe('friends');
+  });
+  it('changes nothing for a game that is played the same way', () => {
+    const l = four();
+    l.setMode('versus');
+    const before = seats(l);
+    past(l, sword, tennis, badminton);
+    expect([l.mode, seats(l)]).toEqual(['versus', before]);
   });
 });
 
@@ -278,12 +292,5 @@ describe('players at another screen', () => {
     l.setReady('b', true);
     expect(l.players()[1]!.screen).toBeUndefined();
     expect(l.canStart().ok).toBe(true);
-  });
-  it('cannot calibrate', () => {
-    const l = new Lobby();
-    l.setMode('calibrate');
-    l.join('b', 'Bo', '1.6', 'tv');
-    l.setReady('b', true);
-    expect(read(l.canStart())).toEqual({ ok: false, reason: 'Calibrate is for a player at this screen' });
   });
 });

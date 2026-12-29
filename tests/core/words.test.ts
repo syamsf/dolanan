@@ -57,7 +57,7 @@ function lobbyOf(...people: string[]): Lobby {
 
 function model(game: Game, lobby: Lobby, more: Partial<LobbyModel> = {}): LobbyModel {
   lobby.setGame(game.id, game.defaultLength);
-  lobby.setMode(modeForGame(lobby.mode, game.calibration !== undefined, game.soloPair === true, game.each === true, game.two === true));
+  lobby.setMode(modeForGame(lobby.mode, game.soloPair === true, game.each === true, game.two === true));
   return {
     room: 'ABCD', url: 'http://10.0.0.2/join?room=ABCD', qr: 'data:', mode: lobby.mode, difficulty: lobby.difficulty,
     games: GAMES, gameId: game.id, sport: game, lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
@@ -68,7 +68,7 @@ function model(game: Game, lobby: Lobby, more: Partial<LobbyModel> = {}): LobbyM
   };
 }
 
-const MODES: Mode[] = ['solo', 'solo2', 'versus', 'doubles', 'friends', 'calibrate'];
+const MODES: Mode[] = ['solo', 'solo2', 'versus', 'doubles', 'friends'];
 const ONLINE: OnlineState[] = [
   { state: 'off' }, { state: 'starting' }, { state: 'on', url: 'http://10.0.0.2/join?room=ABCD' },
   ...(['missing', 'failed', 'slow', 'address', 'ended', 'elsewhere', 'dev'] as const).map((why): OnlineState => ({ state: 'off', why })),
@@ -277,7 +277,7 @@ describe('the button for the other language', () => {
 it('Last Shell is for one, or for up to four against each other, and says what a keyboard gives away', () => {
   const ui = lobbyView(handlers(), new Tongue('en'));
   const text = (m: LobbyModel): string => { ui.update(m); return JSON.stringify(box(ui.root).all('hint').map((h) => h.textContent)); };
-  expect(modeForGame('versus', false, false, shell.each === true, shell.two === true)).toBe('friends');
+  expect(modeForGame('versus', false, shell.each === true, shell.two === true)).toBe('friends');
   expect(text(model(shell, lobbyOf('Ann')))).not.toContain('for all to see');
   expect(text(model(shell, lobbyOf('Ann', 'Ben'), { open: true }))).toContain('what you look at is on the screen for all to see');
 });
