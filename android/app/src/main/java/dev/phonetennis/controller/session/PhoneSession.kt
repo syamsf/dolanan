@@ -2,6 +2,9 @@ package dev.phonetennis.controller.session
 
 import dev.phonetennis.controller.join.JoinTarget
 import dev.phonetennis.controller.motion.Calibration
+import dev.phonetennis.controller.net.DirectConnector
+import dev.phonetennis.controller.net.DirectHandle
+import dev.phonetennis.controller.net.DirectListener
 import dev.phonetennis.controller.net.WsConnector
 import dev.phonetennis.controller.net.WsHandle
 import dev.phonetennis.controller.net.WsListener
@@ -12,6 +15,7 @@ import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.protocol.ToPhone
 import dev.phonetennis.controller.protocol.decodeToPhone
 import dev.phonetennis.controller.protocol.encode
+import dev.phonetennis.controller.protocol.streams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,6 +30,9 @@ import kotlinx.coroutines.launch
  * are serialized by one lock. Each socket gets a generation number so late callbacks from a
  * replaced or closed socket are ignored.
  *
+ * A page on the same Wi-Fi may offer a direct line. It is only ever a help: what counts once goes both ways, with a number by
+ * which the page knows its copy, and what streams goes directly as long as the page is heard there, otherwise by the server.
+ *
  * Haptics: [hits] emits every host `Hit` (quality perfect/good/weak) for Task 8 to vibrate on.
  */
 class PhoneSession(
@@ -33,6 +40,7 @@ class PhoneSession(
     private val clockMs: () -> Double,
     private val scope: CoroutineScope,
     private val device: Device? = null,
+    private val directConnector: DirectConnector? = null,
 ) {
     private val lock = Any()
     private val _ui = MutableStateFlow<UiState>(UiState.Join(null))
@@ -55,6 +63,16 @@ class PhoneSession(
     /** Drops since this join last got in; counts towards [UiState.Reconnecting.unreachable]. */
     private var failedTries = 0
     private var everJoined = false
+
+    private var direct: DirectHandle? = null
+    /** As [generation], for the direct line. */
+    private var directGeneration = 0
+    private var directOpen = false
+    private var directHeardAt = Double.NEGATIVE_INFINITY
+    /** The number of the last message; null until a line was offered: only then a message may come by two ways. */
+    private var lastNumber: Int? = null
+    /** The numbers of the last hits that were felt. */
+    private val felt = ArrayDeque<Int>()
 
     fun join(target: JoinTarget, name: String, clientId: String, calibration: Calibration?) = synchronized(lock) {
         teardownLocked()
@@ -101,13 +119,73 @@ class PhoneSession(
         _ui.value = UiState.Join(null)
     }
 
-    private fun sendLocked(m: PhoneMsg): Boolean = if (open) socket?.send(encode(m)) ?: false else false
+    private fun sendLocked(m: PhoneMsg): Boolean {
+        if (!open) return false
+        val n = lastNumber?.takeUnless { m is PhoneMsg.Join || m is PhoneMsg.Pong || m is PhoneMsg.Direct }?.plus(1)
+        if (n != null) lastNumber = n
+        val text = encode(m, n)
+        if (n != null && directOpen) {
+            val alive = clockMs() - directHeardAt <= DIRECT_ALIVE_MS
+            if (alive || !m.streams) direct?.send(text)
+            if (alive && m.streams) return true
+        }
+        return socket?.send(text) ?: false
+    }
+
+    /** One after the other: the page only offers a new line once it has given up the last. */
+    private fun offeredLocked(offer: ToPhone.Direct) {
+        val connector = directConnector ?: return
+        closeDirectLocked()
+        val gen = directGeneration
+        if (lastNumber == null) lastNumber = 0
+        direct = connector.answer(offer.sdp, object : DirectListener {
+            override fun onAnswer(sdp: String) = synchronized(lock) {
+                if (gen == directGeneration) sendLocked(PhoneMsg.Direct(offer.id, sdp))
+                Unit
+            }
+            override fun onOpen() = synchronized(lock) {
+                if (gen == directGeneration) directOpen = true
+            }
+            override fun onMessage(text: String) = synchronized(lock) {
+                if (gen != directGeneration) return@synchronized
+                directHeardAt = clockMs()
+                when (val m = decodeToPhone(text)) {
+                    is ToPhone.Ping -> direct?.send(encode(PhoneMsg.Pong(m.id, m.h0, clockMs())))
+                    is ToPhone.Hit -> hitLocked(m)
+                    else -> Unit // all else only comes by the server
+                }
+                Unit
+            }
+            override fun onClosed() = synchronized(lock) {
+                if (gen == directGeneration) closeDirectLocked()
+            }
+        })
+    }
+
+    private fun closeDirectLocked() {
+        directGeneration++
+        direct?.close(); direct = null
+        directOpen = false
+        directHeardAt = Double.NEGATIVE_INFINITY
+    }
+
+    private fun hitLocked(m: ToPhone.Hit) {
+        if (m.n != null) {
+            if (m.n in felt) return
+            felt.addLast(m.n)
+            if (felt.size > MAX_FELT) felt.removeFirst()
+        }
+        _hits.tryEmit(m)
+    }
 
     private fun teardownLocked() {
         generation++
         retryJob?.cancel(); retryJob = null
         socket?.close(); socket = null
         open = false
+        closeDirectLocked()
+        lastNumber = null
+        felt.clear()
     }
 
     private fun connectLocked() {
@@ -194,7 +272,14 @@ class PhoneSession(
                     else -> UiState.Waiting(m)
                 }
             }
-            is ToPhone.Hit -> _hits.tryEmit(m)
+            is ToPhone.Hit -> hitLocked(m)
+            is ToPhone.Direct -> offeredLocked(m)
         }
+    }
+
+    private companion object {
+        /** The page asks for a sign every 400 ms. */
+        const val DIRECT_ALIVE_MS = 1500.0
+        const val MAX_FELT = 64
     }
 }

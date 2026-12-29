@@ -3,6 +3,9 @@ package dev.phonetennis.controller.session
 import dev.phonetennis.controller.join.JoinTarget
 import dev.phonetennis.controller.motion.Calibration
 import dev.phonetennis.controller.motion.Vec3
+import dev.phonetennis.controller.net.DirectConnector
+import dev.phonetennis.controller.net.DirectHandle
+import dev.phonetennis.controller.net.DirectListener
 import dev.phonetennis.controller.net.WsConnector
 import dev.phonetennis.controller.net.WsHandle
 import dev.phonetennis.controller.net.WsListener
@@ -39,6 +42,21 @@ private class FakeConnector : WsConnector {
         return FakeSocket(url, listener).also { sockets += it }
     }
 }
+
+private class FakeLine(val offer: String, val listener: DirectListener) : DirectHandle {
+    val sent = mutableListOf<String>()
+    var closed = false
+    override fun send(text: String) { sent += text }
+    override fun close() { closed = true }
+}
+
+private class FakeDirect : DirectConnector {
+    val lines = mutableListOf<FakeLine>()
+    override fun answer(offer: String, listener: DirectListener) = FakeLine(offer, listener).also { lines += it }
+}
+
+private fun offer(id: Int) = """{"type":"direct","id":$id,"sdp":"offer $id"}"""
+private const val PING = """{"type":"ping","id":5,"h0":1}"""
 
 private fun joined(room: String = "ABCD") = """{"type":"joined","room":"$room"}"""
 private fun stateJson(screen: String) =
@@ -336,6 +354,121 @@ class PhoneSessionTest {
         c.sockets[0].listener.onMessage("""{"type":"hit","quality":"perfect"}""")
         runCurrent()
         assertEquals(listOf(ToPhone.Hit("perfect")), got)
+    }
+
+    private val swing = PhoneMsg.Swing(1.0, 1.0, "fore", "flat")
+    private val blade = PhoneMsg.Blade(1.0, listOf(1.0, 0.0, 0.0, 0.0), 5.0, listOf(0, 0, 0, 0, 0, 0))
+
+    /** In a match, with a direct line that is open. */
+    private fun TestScope.direct(clock: () -> Double = { currentTime.toDouble() }): Triple<PhoneSession, FakeSocket, FakeDirect> {
+        val c = FakeConnector()
+        val d = FakeDirect()
+        val s = PhoneSession(c, clock, backgroundScope, null, d)
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage(joined())
+        c.sockets[0].listener.onMessage(offer(7))
+        d.lines[0].listener.onOpen()
+        c.sockets[0].sent.clear()
+        return Triple(s, c.sockets[0], d)
+    }
+
+    @Test fun anOfferIsAnsweredByTheServer() = runTest {
+        val (_, ws, d) = direct()
+        assertEquals("offer 7", d.lines[0].offer)
+        d.lines[0].listener.onAnswer("mine")
+        assertEquals(listOf(encode(PhoneMsg.Direct(7, "mine"))), ws.sent)
+    }
+
+    @Test fun whatCountsOnceGoesBothWaysWithOneNumber() = runTest {
+        val (s, ws, d) = direct()
+        s.send(swing)
+        s.send(PhoneMsg.Skip)
+        assertEquals(listOf(encode(swing, 1), encode(PhoneMsg.Skip, 2)), ws.sent)
+        assertEquals(ws.sent, d.lines[0].sent)
+        assertEquals("""{"type":"skip","n":2}""", ws.sent[1])
+    }
+
+    @Test fun whatStreamsGoesDirectlyWhileThePageIsHeardThere() = runTest {
+        var now = 0.0
+        val (s, ws, d) = direct { now }
+        s.send(blade)
+        assertEquals("nothing heard yet", listOf(1, 0), listOf(ws.sent.size, d.lines[0].sent.size))
+        d.lines[0].listener.onMessage(PING)
+        assertEquals("answered where it was asked", encode(PhoneMsg.Pong(5.0, 1.0, 0.0)), d.lines[0].sent.last())
+        now = 1500.0
+        s.send(blade)
+        assertEquals(listOf(1, 2), listOf(ws.sent.size, d.lines[0].sent.size))
+        now = 1501.0
+        s.send(blade)
+        s.send(swing)
+        assertEquals("the page is silent: the stream goes by the server, a swing still both ways", listOf(3, 3), listOf(ws.sent.size, d.lines[0].sent.size))
+        assertEquals(encode(swing, 4), d.lines[0].sent.last())
+    }
+
+    @Test fun aHitIsFeltOnce() = runTest {
+        val (s, ws, d) = direct()
+        val got = mutableListOf<ToPhone.Hit>()
+        backgroundScope.launchCollect(s, got)
+        runCurrent()
+        val hit = { n: Int -> """{"type":"hit","quality":"good","n":$n}""" }
+        d.lines[0].listener.onMessage(hit(1))
+        ws.listener.onMessage(hit(1))
+        ws.listener.onMessage(hit(2))
+        d.lines[0].listener.onMessage(hit(2))
+        repeat(2) { ws.listener.onMessage("""{"type":"hit","quality":"weak"}""") }
+        runCurrent()
+        assertEquals(listOf("good", "good", "weak", "weak"), got.map { it.quality })
+    }
+
+    @Test fun onlyHitsAndPingsAreTakenFromTheDirectLine() = runTest {
+        val (s, _, d) = direct()
+        val before = s.ui.value
+        d.lines[0].listener.onMessage("""{"type":"error","reason":"hostLeft"}""")
+        d.lines[0].listener.onMessage(stateJson("match"))
+        d.lines[0].listener.onMessage("nonsense")
+        d.lines[0].listener.onMessage(offer(9))
+        assertEquals(before, s.ui.value)
+        assertEquals(1, d.lines.size)
+    }
+
+    @Test fun aLineThatEndsLeavesTheServer() = runTest {
+        val (s, ws, d) = direct()
+        d.lines[0].listener.onMessage(PING)
+        d.lines[0].listener.onClosed()
+        s.send(blade)
+        s.send(swing)
+        assertEquals(listOf(encode(blade, 1), encode(swing, 2)), ws.sent)
+        ws.listener.onMessage(offer(8))
+        assertEquals("a new one, and the numbers go on", listOf(true, false), d.lines.map { it.closed })
+        d.lines[0].listener.onOpen() // late, of the old one
+        d.lines[0].listener.onAnswer("old")
+        s.send(swing)
+        assertEquals(encode(swing, 3), ws.sent.last())
+        assertTrue(d.lines[1].sent.isEmpty())
+    }
+
+    @Test fun theDirectLineEndsWithTheOtherOne() = runTest {
+        val (s, ws, d) = direct()
+        ws.listener.onClosed()
+        assertTrue(d.lines[0].closed)
+        val (s2, _, d2) = direct()
+        s2.pause()
+        assertTrue(d2.lines[0].closed)
+        val (s3, _, d3) = direct()
+        s3.leave()
+        assertTrue(d3.lines[0].closed)
+        s.leave()
+    }
+
+    @Test fun withoutAnOfferNothingHasANumber() = runTest {
+        val (s, c) = make()
+        s.join(target, "Ann", "cid-1", cal)
+        c.sockets[0].listener.onOpen()
+        c.sockets[0].listener.onMessage(joined())
+        c.sockets[0].listener.onMessage(offer(1)) // an app that cannot
+        s.send(swing)
+        assertEquals(encode(swing), c.sockets[0].sent.last())
     }
 
     @Test fun leaveReturnsToJoin() = runTest {

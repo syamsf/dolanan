@@ -21,6 +21,7 @@ import dev.phonetennis.controller.motion.ThrowDetector
 import dev.phonetennis.controller.motion.ThrowEvent
 import dev.phonetennis.controller.motion.steadyUpright
 import dev.phonetennis.controller.net.OkHttpConnector
+import dev.phonetennis.controller.net.RtcDirect
 import dev.phonetennis.controller.prefs.Prefs
 import dev.phonetennis.controller.protocol.Device
 import dev.phonetennis.controller.protocol.PhoneMsg
@@ -67,6 +68,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             android = Build.VERSION.RELEASE,
             app = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "unknown",
         ),
+        RtcDirect(app),
     )
     val ui: StateFlow<UiState> = session.ui
 

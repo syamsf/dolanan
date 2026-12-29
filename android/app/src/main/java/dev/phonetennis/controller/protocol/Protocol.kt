@@ -20,6 +20,7 @@ private val WAYS = -1..1
 private const val MAX_DPS = 3000.0
 private const val MAX_TRACE = 600
 private const val MAX_BLADE = 60
+private const val MAX_SDP = 3500
 private val FELT = setOf("easy", "right", "hard")
 private val CLIENT_ID = Regex("^[A-Za-z0-9-]{1,64}$")
 private val CHOICE = Regex("^[a-z]{1,8}(:[0-9]{1,6})?$")
@@ -136,11 +137,23 @@ sealed interface PhoneMsg {
     @Serializable @SerialName("pong")
     data class Pong(val id: Double, val h0: Double, val p: Double) : PhoneMsg
 
+    /** The answer to the page's offer [id] of a direct line: WebRTC, with all of the phone's addresses on its Wi-Fi in [sdp]. */
+    @Serializable @SerialName("direct")
+    data class Direct(val id: Int, val sdp: String) : PhoneMsg
+
     @Serializable @SerialName("ready")
     data object Ready : PhoneMsg
 }
 
-fun encode(m: PhoneMsg): String = json.encodeToString(PhoneMsg.serializer(), m)
+/** Where something is now, many times a second: it goes one way only, and only the newest is of use. All else counts once, and goes both ways. */
+val PhoneMsg.streams: Boolean
+    get() = this is PhoneMsg.Draw || this is PhoneMsg.Blade || this is PhoneMsg.Slide || this is PhoneMsg.Arm || this is PhoneMsg.ThrowTrace
+
+/** [n]: its number, so that the page knows the copies that came by the direct line and by the server for the same message. */
+fun encode(m: PhoneMsg, n: Int? = null): String {
+    val raw = json.encodeToString(PhoneMsg.serializer(), m)
+    return if (n == null) raw else raw.dropLast(1) + ",\"n\":$n}"
+}
 
 /** Mirrors the server's validation; exists so the shared fixtures can be checked. */
 fun decodePhoneMsg(raw: String): PhoneMsg? {
@@ -161,6 +174,7 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
         is PhoneMsg.Blade -> m.q.size == 4 && m.step in 1.0..50.0 && m.g.isNotEmpty() && m.g.size % 6 == 0 && m.g.size <= MAX_BLADE
         is PhoneMsg.Choose -> CHOICE.matches(m.what)
         is PhoneMsg.Slide -> m.x in -1.0..1.0
+        is PhoneMsg.Direct -> m.sdp.length in 1..MAX_SDP
         is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, is PhoneMsg.Arm, PhoneMsg.Ready, PhoneMsg.Skip -> true
     }
     return if (ok) m else null
@@ -268,7 +282,13 @@ sealed interface ToPhone {
         val quality: String,
         /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten, cut, struck, block, blocked, splash, beat, click, bang, tick), for the vibration. */
         val kind: String? = null,
+        /** Its number, when it comes by the direct line and by the server. */
+        val n: Int? = null,
     ) : ToPhone
+
+    /** The page offers a direct line; [PhoneMsg.Direct] with the same [id] is the answer. */
+    @Serializable @SerialName("direct")
+    data class Direct(val id: Int, val sdp: String) : ToPhone
 
     @Serializable @SerialName("ping")
     data class Ping(val id: Double, val h0: Double) : ToPhone
@@ -281,6 +301,7 @@ fun decodeToPhone(raw: String): ToPhone? {
             m.screen in SCREENS && (m.team == null || m.team == 0 || m.team == 1) &&
                 (m.prompt == null || m.prompt == "serve" || m.prompt == "serveSwing")
         is ToPhone.Hit -> m.quality in QUALITIES
+        is ToPhone.Direct -> m.sdp.length in 1..MAX_SDP
         is ToPhone.Joined, is ToPhone.Error, is ToPhone.Ping -> true
     }
     return if (ok) m else null

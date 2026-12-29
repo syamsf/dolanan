@@ -6,6 +6,9 @@
     <!-- Required by WifiManager.WifiLock (low-latency Wi-Fi while playing). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- WebRTC looks for the Wi-Fi, for the direct line to the screen. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

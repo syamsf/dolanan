@@ -23,8 +23,10 @@ android {
         // Not 37: Android 17 then blocks the home network, and with it the laptop, until the player allows it
         // (ACCESS_LOCAL_NETWORK). An app that targets 36 has it with INTERNET.
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.19"
+        versionCode = 22
+        versionName = "1.20"
+        // What phones have; a debug build runs in the emulator too. WebRTC brings some MB for each.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -38,7 +40,11 @@ android {
         }
     }
 
+    // Smaller to download, as people get the app from the game's own page.
+    packaging { jniLibs { useLegacyPackaging = true } }
+
     buildTypes {
+        debug { ndk { abiFilters += "x86_64" } }
         release {
             isMinifyEnabled = false
             signingConfigs.findByName("release")?.let { signingConfig = it }
@@ -81,6 +87,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.play.services.code.scanner)
+    implementation(libs.webrtc)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
