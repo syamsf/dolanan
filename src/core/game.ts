@@ -13,6 +13,7 @@ import type { ReplayView } from './replay.ts';
 import type { SkyLight } from './render/skyLight.ts';
 import type { Difficulty } from './types.ts';
 import type { Vec3 } from './vec.ts';
+import type { Word } from './words.ts';
 
 export type { Difficulty };
 export type Quality = 'perfect' | 'good' | 'weak';
@@ -131,8 +132,11 @@ export interface CorePlayerView { slot: number; team: 0 | 1; pos: Vec3; swinging
  */
 export interface ContactView { slot: number; inSec: number; pos: Vec3; perfectSec: number; swung: boolean; planned?: { inSec: number; pos: Vec3; miss?: true; seen?: true } | null; fooled?: true }
 
-/** The scoreboard, team A first. `games` is null in a sport without them. */
-export interface HudScore { games: [number, number] | null; points: [string, string]; serving: 0 | 1 }
+/** Something won in a match with items (badminton's Game.special). Its name is a word: WORDS. */
+export type ItemKind = 'fire';
+
+/** The scoreboard, team A first. `games` is null in a sport without them. `items`: what each team holds, in a match with items. */
+export interface HudScore { games: [number, number] | null; points: [string, string]; serving: 0 | 1; items?: [ItemKind | null, ItemKind | null] }
 
 export interface GameView {
   phase: string;
@@ -234,7 +238,7 @@ export interface RunFacts { slot: number; nights: number | null; points: number;
 
 export type GameEvent =
   /** `hard`: a shot worth celebrating (a smash, say). `pos`: where the ball left the racket. */
-  | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind }
+  | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind; /** what was used for it */ item?: ItemKind }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   /** `team`: whose good news it is, if anyone's. `other`: what the other team reads at a screen of its own. */
   | { type: 'toast'; text: string; team?: 0 | 1; other?: string; /** smaller, below it */ note?: string; /** a great moment */ big?: boolean }
@@ -351,7 +355,7 @@ export interface Game {
   defaultLength: number;
   lengthTitle?: string;
   /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `more`: a third way, a run (GameConfig.challenge), only together with `solo`. `friends`: what friends may choose in place of these; `solo`: only for one player; `length`: it always has this one. */
-  special?: { title: string; off: string; on: string; more?: string; friends?: string; solo?: true; length?: number };
+  special?: { title: string; off: string; on: string; more?: string; friends?: string; solo?: true; length?: number; /** said while it is chosen */ hint?: Word };
   serve: 'toss' | 'swing';
   /** All it says, in both languages, for GameView.ending. Among them `again`, for the button below it. */
   words?: Words;

@@ -1,4 +1,4 @@
-import type { Game, GameEvent, GameView } from '../core/game.ts';
+import type { Game, GameEvent, GameView, ItemKind } from '../core/game.ts';
 import { aidsFor } from '../core/aids.ts';
 import { Sfx } from '../core/audio.ts';
 import { calloutFor, Callouts } from '../core/callouts.ts';
@@ -29,8 +29,8 @@ export interface Around {
 }
 
 /** A match of computers, to look at behind the title and the lobby. */
-export const attract = (game: Game): MatchSession =>
-  new MatchSession(game, { mode: game.two || game.table ? 'singles' : 'doubles', length: game.lengths.at(-1)?.value ?? game.defaultLength, controllers: {}, difficulty: 'hard', seed: Date.now() }, {});
+export const attract = (game: Game, special = false): MatchSession =>
+  new MatchSession(game, { mode: game.two || game.table ? 'singles' : 'doubles', length: game.lengths.at(-1)?.value ?? game.defaultLength, controllers: {}, difficulty: 'hard', seed: Date.now(), ...(special ? { special } : {}) }, {});
 
 /** The panel over the picture: the title, the lobby, the results. */
 export function show(node: Node | null): void {
@@ -161,7 +161,12 @@ export class Display {
     for (const e of events) {
       this.renderer.onEvent(e);
       this.hear(e);
-      if (e.type === 'hit') this.addLabel(labelText(e.label), labelLook(e), e.slot, view);
+      if (e.type === 'hit' && e.item) this.addLabel(tongue().say({ key: 'usedItem', parts: { item: e.item } }), e.item, e.slot, view);
+      else if (e.type === 'hit') this.addLabel(labelText(e.label), labelLook(e), e.slot, view);
+      else if (e.type === 'fx' && e.name === 'box') {
+        const { slot, item } = e.data as { slot: number; item: ItemKind };
+        this.addLabel(tongue().say({ key: 'gotItem', parts: { item } }), 'got', slot, view);
+      }
       else if (e.type === 'swingMissed') this.addLabel(MISSED_TEXT[e.why], 'weak', e.slot, view);
       else if (e.type === 'point') this.sfx.cheer();
     }

@@ -54,6 +54,21 @@ describe('badminton scene', () => {
     expect(scene.sound({ type: 'point', team: 0 })).toBeNull();
   });
 
+  it('shows the box and the fire of a match with items, and nothing of them without', () => {
+    const own = createBadmintonScene();
+    const s = { pos: { x: 0, y: 2, z: 1 }, vel: { x: 0, y: -3, z: -4 } };
+    const seen = (name: string): boolean => own.root.getObjectByName(name)?.visible === true;
+    own.update({ shuttle: s, players: [], phase: 'rally' }, 0.016);
+    expect(own.root.getObjectByName('item')).toBeUndefined();
+    own.update({ shuttle: s, players: [], phase: 'rally', box: { x: 1, y: 2.15 } }, 0.016);
+    expect([seen('item'), seen('flame')]).toEqual([true, false]);
+    own.update({ shuttle: { ...s, pace: 1.4 }, players: [], phase: 'rally', box: null }, 0.016);
+    expect([seen('item'), seen('flame')]).toEqual([false, true]);
+    expect(own.sound({ type: 'fx', name: 'box' })).toHaveProperty('own');
+    expect(own.sound({ type: 'fx', name: 'burns' })).toHaveProperty('own');
+    own.cut();
+  });
+
   it('updates with a shuttle in flight and at rest', () => {
     const s = { pos: { x: 0, y: 2, z: 1 }, vel: { x: 0, y: -3, z: -4 } };
     scene.update({ shuttle: s, players: [], phase: 'rally' }, 0.016);

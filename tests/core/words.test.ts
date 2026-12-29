@@ -217,6 +217,16 @@ describe('the ways to play', () => {
     expect(ways(shell, 'id')).toEqual(['Tiga babak', 'Babak terakhir saja', 'Tantangan']);
     for (const g of GAMES) if (g !== shell && g.special) expect(ways(g, 'en'), g.id).toEqual([g.special.off, g.special.on]);
   });
+  it('badminton says what its items do while they are on, unless there is something to say that matters more', () => {
+    const g = GAMES.find((x) => x.id === 'badminton')!;
+    const said = (lang: 'en' | 'id', more: Partial<SelectorModel>): Box => shownIn(lang, { ...model(g, lobbyOf('Ann')), ...more }).root.all('reason')[0]!;
+    const on = { special: { chosen: true as const } };
+    expect(said('en', {}).textContent).toBe('');
+    for (const [lang, i] of [['en', 0], ['id', 1]] as const) expect(said(lang, on).textContent).toBe(WORDS.itemsHint[i]);
+    expect(said('en', on).classList.contains('hint')).toBe(true);
+    const lost = said('en', { ...on, note: { key: 'lost' } });
+    expect([lost.textContent, lost.classList.contains('hint')]).toEqual([WORDS.lost[0], false]);
+  });
   it('friends have two of their own in Last Shell, and it tells which was picked', () => {
     const l = lobbyOf('Ann', 'Ben');
     l.setMode('friends');

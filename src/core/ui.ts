@@ -7,7 +7,7 @@ import { fpsColor } from './fps.ts';
 import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, waysOf, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
 import type { Mode, Special } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
-import type { Game, GameBoard, GameView, HudScore } from './game.ts';
+import type { Game, GameBoard, GameView, HudScore, ItemKind } from './game.ts';
 import { tongue, type Lang, type Say, type Tongue, type Words } from './lang.ts';
 import type { Standing } from './session.ts';
 import { demoView } from './demo/view.ts';
@@ -418,6 +418,16 @@ export interface Chip {
   note?: string;
 }
 
+/** What a side holds, or the empty place for it. */
+function itemPlace(item: ItemKind | null): HTMLElement {
+  const place = el('span', item ? `item item-${item}` : 'item');
+  if (item) {
+    place.setAttribute('role', 'img');
+    place.setAttribute('aria-label', tongue().say(item));
+  }
+  return place;
+}
+
 export class Hud {
   readonly root = el('div', 'hud');
   private readonly scoreboard = el('div', 'scoreboard');
@@ -491,6 +501,7 @@ export class Hud {
           el('span', 'name', names[team]),
           el('span', 'games', score.games ? String(score.games[team]) : ''),
           el('span', 'points', score.points[team]),
+          ...(score.items ? [itemPlace(score.items[team])] : []),
         ]);
       }),
     );

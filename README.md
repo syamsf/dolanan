@@ -50,6 +50,7 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
 - **Length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
+- **Items** (badminton only). Off, or On: a yellow box hangs over the net (see "Items" under Badminton below).
 - **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
 - **Play.** Sword duel, Solo only: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
   Last Shell, Solo: three rounds, only the last one, or the Challenge: night after night (see "The Challenge" under Last Shell below).
@@ -205,7 +206,7 @@ A key that is held while you leave the window does not shoot.
 
 Open the page with `?demo` added to the URL (for example `http://192.168.1.20:5173/?demo`), or
 `?demo=badminton`, `?demo=bowling`, `?demo=archery`, `?demo=sword` or `?demo=shell`, to watch the AI play a match on its own, restarting
-after each one. Click once on the page to enable sound.
+after each one. `?demo=badminton&special` plays it with items. Click once on the page to enable sound.
 
 ## Calibrate
 
@@ -284,6 +285,10 @@ in Versus, and a fall is seen from the side in both halves.
   serves, smashes and drops. The first three swings of a match go straight: the game learns where straight ahead is for
   you. From the keyboard or an older app your timing decides: early goes cross-court, late down the line.
 - **Serve.** Just swing: there is no toss.
+- **Items.** Turn them on under Items in the lobby. A yellow box hangs over the net, low (for smashes, drops and lifts) or
+  high (for clears), at another place for each point; it opens once the serve is over the net. Whoever hits the shuttle
+  through it gets Fire: the next hit of that side burns and is much faster. It goes off by itself, but not on a serve. What a
+  side holds is shown beside its points. The computer goes for the box too, more often the harder it is.
 
 ### Bowling
 

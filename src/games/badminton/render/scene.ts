@@ -1,4 +1,5 @@
 import { Group } from 'three';
+import type { Desk } from '../../../core/audio.ts';
 import type { CourtScene } from '../../../core/game.ts';
 import type { SceneBlend } from '../../../core/online/blend.ts';
 import { mix } from '../../../core/render/ease.ts';
@@ -12,6 +13,7 @@ import type { Shuttle } from '../shuttle.ts';
 import { buildCourt } from './court.ts';
 import { Feathers } from './feathers.ts';
 import { Hall, HALL_SKY } from './hall.ts';
+import { ItemsLook } from './items.ts';
 import { buildRacket } from './racket.ts';
 import { ShuttleMesh } from './shuttle.ts';
 
@@ -26,11 +28,21 @@ function held({ pos, vel }: Shuttle): Shuttle {
 
 const between = (a: Vec3, b: Vec3, k: number): Vec3 => v3(mix(a.x, b.x, k), mix(a.y, b.y, k), mix(a.z, b.z, k));
 
+/** Something won: three notes up. */
+const got = (d: Desk): void => [660, 880, 1320].forEach((hz, i) => d.tone(hz, hz, 0.16 + i * 0.07, 0.22, i * 0.07, 'triangle'));
+/** Fire catches, and rushes off. */
+function burns(d: Desk): void {
+  d.noise(0.5, 500, 0.5, 0.8, 0, 2600);
+  d.tone(130, 60, 0.4, 0.4);
+}
+
 export function createBadmintonScene(): CourtScene {
   const root = new Group();
   const hall = new Hall();
   const shuttle = new ShuttleMesh();
   const feathers = new Feathers();
+  /** Only in a match with items. */
+  let items: ItemsLook | null = null;
   root.add(hall.group, buildCourt(), shuttle.group, feathers.mesh);
   /** The serve in the picture: from which hand, where it is met, and how long ago it went, s. The match has it go from the server's middle. */
   let serve: { hand: Vec3; met: Vec3; age: number } | null = null;
@@ -94,16 +106,21 @@ export function createBadmintonScene(): CourtScene {
       if (waiting && !inHand) serve = null;
       trailed = serve ? (serve.age < CATCH_UP ? null : s?.pos ?? null) : undefined;
       shuttle.update(s, v.phase === 'pointOver' || v.phase === 'matchOver', dt);
+      if (v.box !== undefined && !items) root.add((items = new ItemsLook()).group);
+      const burning = s?.pace !== undefined && !waiting && s.pos.y > 0.05 && v.phase !== 'matchOver' ? s.pos : null;
+      items?.update(v.box ?? null, burning, dt);
       feathers.update(dt);
       hall.update(v.phase, dt);
     },
     cut() {
       serve = null;
       feathers.clear();
+      items?.cut();
       hall.fans.cut();
     },
     onEvent(e) {
       if (e.type === 'hit' && e.hard) feathers.at(e.pos);
+      if (e.type === 'fx' && e.name === 'box' && e.pos) items?.taken(e.pos);
       if (e.type === 'fx' && e.name === 'floor' && e.pos) {
         shuttle.showFloorMark(e.pos);
         const out = (e.data as { inside?: boolean } | undefined)?.inside === false;
@@ -113,6 +130,8 @@ export function createBadmintonScene(): CourtScene {
     },
     sound(e) {
       if (e.type !== 'fx') return null;
+      if (e.name === 'box') return { own: got };
+      if (e.name === 'burns') return { own: burns };
       return e.name === 'floor' ? 'bounce' : e.name === 'net' ? 'net' : null;
     },
   };

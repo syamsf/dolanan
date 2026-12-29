@@ -84,7 +84,7 @@ export interface BContact {
  * can get there at BMOVE.speed (plus reach). Null if there is none.
  */
 export function predictContact(shuttle: Shuttle, p: BPlayer): BContact | null {
-  const sim: Shuttle = { pos: { ...shuttle.pos }, vel: { ...shuttle.vel } };
+  const sim: Shuttle = { ...shuttle, pos: { ...shuttle.pos }, vel: { ...shuttle.vel } };
   let found: BContact | null = null;
   simulateShuttle(sim, LOOKAHEAD, (s, t) => {
     const depth = p.team === 0 ? s.pos.z : -s.pos.z;
@@ -103,7 +103,7 @@ export function predictContact(shuttle: Shuttle, p: BPlayer): BContact | null {
  * reachable point on its way down that meets COMFORT, or the last one before it falls too low.
  */
 export function humanContact(shuttle: Shuttle, p: BPlayer): BContact | null {
-  const sim: Shuttle = { pos: { ...shuttle.pos }, vel: { ...shuttle.vel } };
+  const sim: Shuttle = { ...shuttle, pos: { ...shuttle.pos }, vel: { ...shuttle.vel } };
   let found: BContact | null = null;
   simulateShuttle(sim, LOOKAHEAD, (s, t) => {
     const depth = p.team === 0 ? s.pos.z : -s.pos.z;
@@ -118,7 +118,7 @@ export function humanContact(shuttle: Shuttle, p: BPlayer): BContact | null {
 
 /** Where the shuttle comes down (the floor, or the end of the lookahead). */
 function landing(shuttle: Shuttle): Vec3 {
-  const sim: Shuttle = { pos: { ...shuttle.pos }, vel: { ...shuttle.vel } };
+  const sim: Shuttle = { ...shuttle, pos: { ...shuttle.pos }, vel: { ...shuttle.vel } };
   simulateShuttle(sim, LOOKAHEAD, () => {});
   return sim.pos;
 }

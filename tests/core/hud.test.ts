@@ -56,6 +56,20 @@ describe('the names in the corner of a match', () => {
   });
 });
 
+describe('the place for an item beside the points', () => {
+  const score = (items?: ['fire' | null, 'fire' | null]) => ({ games: null, points: ['3', '4'] as [string, string], serving: 0 as const, ...(items ? { items } : {}) });
+  const places = (h: Hud): string[] => (h.root as unknown as Box).all('item').map((e) => `${e.className}|${e.attributes['aria-label'] ?? ''}`);
+  it('is there only in a match with items, and shows what a side holds', () => {
+    const h = new Hud();
+    h.setScore(['Ann', 'Ben'], score());
+    expect(places(h)).toEqual([]);
+    h.setScore(['Ann', 'Ben'], score([null, null]));
+    expect(places(h)).toEqual(['item|', 'item|']);
+    h.setScore(['Ann', 'Ben'], score(['fire', null]));
+    expect(places(h)).toEqual(['item item-fire|Fire', 'item|']);
+  });
+});
+
 it('says something at the bottom for four seconds', () => {
   const h = new Hud();
   const box = (h.root as unknown as Box).all('notice')[0]!;

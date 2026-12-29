@@ -4,6 +4,8 @@ import { netHeightAt } from './court.ts';
 export interface Shuttle {
   pos: Vec3;
   vel: Vec3;
+  /** It flies its way this many times as fast; absent = 1. */
+  pace?: number;
 }
 
 /** A real shuttle's fall: gravity, m/s², and its terminal velocity, m/s. */
@@ -31,8 +33,18 @@ export type ShuttleEvent =
   | { type: 'netCord' }
   | { type: 'floor'; pos: Vec3 };
 
-/** Advance the shuttle by dt (mutates s) with semi-implicit Euler; return events. */
+/** Advance the shuttle by dt (mutates s); return events. */
 export function stepShuttle(s: Shuttle, dt: number): ShuttleEvent[] {
+  if (s.pace === undefined) return stepOnce(s, dt);
+  // In steps no longer than any other's, so that the way stays the same.
+  const n = Math.ceil(s.pace);
+  const events: ShuttleEvent[] = [];
+  for (let i = 0; i < n && !events.some((e) => e.type === 'floor'); i++) events.push(...stepOnce(s, (dt * s.pace) / n));
+  return events;
+}
+
+/** One step of semi-implicit Euler. */
+function stepOnce(s: Shuttle, dt: number): ShuttleEvent[] {
   const events: ShuttleEvent[] = [];
   const { pos, vel } = s;
 

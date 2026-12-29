@@ -13,7 +13,7 @@ import { lobbyOf, model } from '../core/selectorModel.ts';
 
 /**
  * The selector by itself, for scripts/wall-check.ts. ?games=32: with so many, of which all but ours are pretend and have no picture. ?game=shell: the chosen one. ?lang=id.
- * ?people=4, ?long: with names of 20 characters. ?bench: two more. ?mode=versus. ?site: as on the public site. ?setup: one is still setting up their phone. ?more: with that open. ?slow=card or match: on a slow computer; ?help: with the help for it open, and with ?go as before a match. ?ready, ?ready=guide: between Start and the match.
+ * ?people=4, ?long: with names of 20 characters. ?bench: two more. ?mode=versus. ?site: as on the public site. ?special: played the sport's other way. ?setup: one is still setting up their phone. ?more: with that open. ?slow=card or match: on a slow computer; ?help: with the help for it open, and with ?go as before a match. ?ready, ?ready=guide: between Start and the match.
  */
 const q = new URLSearchParams(location.search);
 const names = q.has('long') ? ['Maximiliane von Hohe', 'Bartholomeus Suryadi', 'Wilhelmina Kusumanin', 'Christopher Adiningr', 'Evangeline Prasetyow', 'Fitzgerald Wicaksono'] : ['Ann', 'Budi', 'Citra', 'Dewi', 'Eko', 'Fitri'];
@@ -28,6 +28,7 @@ const slow: Slow | null = q.get('slow') === 'card' ? { why: 'card', ask: q.has('
 let game = games.find((g) => g.id === q.get('game')) ?? games[0]!;
 const lobby = lobbyOf(...names.slice(0, Number(q.get('people') ?? 2) + (q.has('bench') ? 2 : 0)));
 if (q.has('mode')) lobby.setMode(q.get('mode') as Mode);
+if (q.has('special')) lobby.special = true;
 if (q.has('setup')) lobby.setReady(names[0]!, false);
 const tongue = new Tongue(q.get('lang') === 'id' ? 'id' : 'en');
 const qr = await QRCode.toDataURL('https://play.example.com/join?room=KTRN&key=a-key-that-is-long-enough', { margin: 1, width: 480 });

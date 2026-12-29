@@ -202,6 +202,11 @@ export const WORDS = {
     'Browser ini mematikan grafis 3D, jadi game tidak bisa mulai. Tutup browsernya sepenuhnya, buka lagi, lalu kembali ke halaman ini.',
   ],
   backIn: ['Back in {n}\u2026', 'Lanjut dalam {n}\u2026'],
+  // A match with items
+  itemsHint: ['Hit the shuttle through the yellow box over the net. Your next hit is then on fire: much faster.', 'Pukul kok menembus kotak kuning di atas net. Pukulan berikutnya berapi: jauh lebih cepat.'],
+  fire: ['Fire', 'Api'],
+  gotItem: ['Got {item}!', 'Dapat {item}!'],
+  usedItem: ['{item}!', '{item}!'],
   // Another screen
   joining: ['Joining\u2026', 'Bergabung\u2026'],
   hostStarts: ['Waiting for the host to start\u2026', 'Menunggu tuan rumah memulai\u2026'],

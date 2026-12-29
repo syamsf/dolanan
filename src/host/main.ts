@@ -572,7 +572,7 @@ function keepBest(got: GameView['progress']): string {
 }
 
 function startDemo(): void {
-  play(attract(game));
+  play(attract(game, params.has('special')));
   beginMatch();
 }
 

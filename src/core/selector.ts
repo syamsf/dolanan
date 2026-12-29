@@ -280,7 +280,9 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
     for (const { b, on } of marks) b.setAttribute('aria-pressed', String(on(m)));
     start.disabled = !m.canStart.ok;
     const why = m.canStart.ok || !m.canStart.reason ? m.note : m.canStart.reason;
-    reason.textContent = why ? t.say(why, names) : '';
+    const hint = m.special?.chosen === true ? m.sport.special?.hint : undefined;
+    reason.textContent = why ? t.say(why, names) : hint ? t.say(hint) : '';
+    reason.classList.toggle('hint', !why && hint !== undefined);
   }
   return { root: el('div', 'choice', '', [pic, el('div', 'choice-body', '', [name, line, who, rows, start, reason])]), update };
 }

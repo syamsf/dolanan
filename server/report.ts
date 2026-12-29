@@ -51,7 +51,7 @@ export async function report(db: Queryable, { everyone = false } = {}): Promise<
     const against = `against ${ai === 'people' ? 'people' : `${title(ai)} AI${online ? ', online' : ''}`}`;
     const mode = String(g.mode).replace(SPECIAL, '').replace(CHALLENGE, '');
     const way = mode === 'friends' ? 'with friends' : mode === 'solo' || g.game === 'sword' ? against : `${mode === 'solo2v2' ? 'solo 2v2' : mode} ${against}`;
-    const how = mode === g.mode ? way : `${way}, ${g.game === 'bowling' ? 'with obstacles' : g.game === 'sword' ? 'the challenge' : g.game === 'shell' ? SHELL[String(g.mode)] ?? 'the special way' : 'the special way'}`;
+    const how = mode === g.mode ? way : `${way}, ${g.game === 'bowling' ? 'with obstacles' : g.game === 'badminton' ? 'with items' : g.game === 'sword' ? 'the challenge' : g.game === 'shell' ? SHELL[String(g.mode)] ?? 'the special way' : 'the special way'}`;
     out.push('', `=== ${who} \u00b7 ${g.game === 'shell' ? 'Last Shell' : title(g.game)} ${how} ===`);
     const own = g.game === 'bowling' ? bowlingPart : g.game === 'archery' ? archeryPart : g.game === 'sword' ? swordPart : g.game === 'shell' ? shellPart : null;
     if (own) {

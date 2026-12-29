@@ -75,7 +75,7 @@ export function pickShot(tip: number | undefined, power: number, contactY: numbe
 }
 
 /** The widest shots land so far inside the sideline, m. */
-const EDGE = 0.4;
+export const EDGE = 0.4;
 
 /** Timing sets the lateral aim as in tennis: early cross-court, late down the line. */
 export function dirX(dt: number, hitX: number, team: 0 | 1, halfWidth: number): number {

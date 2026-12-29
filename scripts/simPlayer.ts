@@ -37,6 +37,8 @@ export interface SimMatch {
   /** How late their screen shows the picture, s, and what the setting for it says. */
   screen?: { delay: number; set: number };
   log?: MatchLog;
+  /** The sport's other way to play it. */
+  special?: boolean;
 }
 export interface SimResult { view: GameView; hits: number; points: [number, number]; kinds: Record<string, number> }
 
@@ -57,7 +59,7 @@ export function simulateMatch(s: SimMatch): SimResult | null {
   const mine = (slot: number | null | undefined): slot is number => slot === 0 || (s.pair && slot === 1);
 
   const m = s.game.createMatch({
-    mode: s.pair ? 'doubles' : 'singles', pair: s.pair, length: s.length, difficulty: s.difficulty, seed: s.seed, screenDelay: s.screen?.set, log: s.log,
+    mode: s.pair ? 'doubles' : 'singles', pair: s.pair, length: s.length, difficulty: s.difficulty, seed: s.seed, screenDelay: s.screen?.set, log: s.log, ...(s.special ? { special: true } : {}),
     controllers: s.pair ? { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' } : { 0: 'human', 2: 'ai' },
   });
   const out: SimResult = { view: m.view, hits: 0, points: [0, 0], kinds: {} };
