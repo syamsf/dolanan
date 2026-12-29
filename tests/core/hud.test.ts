@@ -92,3 +92,33 @@ it('says something at the bottom for four seconds', () => {
   vi.advanceTimersByTime(200);
   expect(box.hidden).toBe(true);
 });
+
+describe('a tip in a match with items', () => {
+  const tip = (look: 'fire' | 'great', gold?: true) => ({ look, title: { key: 'tipTheirs', parts: { item: 'fire' } }, more: { key: 'fireAnswer' }, ...(gold ? { gold } : {}) });
+  it('stands in its half until there is another or none, and is not there when the match has gone', () => {
+    const h = new Hud();
+    const [left, right] = (h.root as unknown as Box).all('tip') as [Box, Box];
+    expect([left.hidden, right.hidden]).toEqual([true, true]);
+    const fire = tip('fire');
+    h.setTip(1, fire);
+    expect([left.hidden, right.hidden, right.texts()]).toEqual([true, false, ['Fire from your opponent!', 'Swing earlier']]);
+    expect(right.all('item-fire')).toHaveLength(1);
+    const [card] = right.children;
+    h.setTip(1, fire);
+    expect(right.children[0], 'left alone while it is the same').toBe(card);
+    h.setTip(1, tip('great', true));
+    expect([right.all('gold').length, right.all('tip-great').length]).toEqual([1, 1]);
+    h.hide();
+    expect(right.hidden).toBe(true);
+  });
+  it('lets one see what is behind it', () => {
+    const h = new Hud();
+    h.setTip(0, tip('fire'));
+    const box = (h.root as unknown as Box).all('tip')[0]!;
+    Object.assign(box.children[0]!, { getBoundingClientRect: () => ({ left: 400, right: 800, top: 600, bottom: 680, width: 400, height: 80 }) });
+    h.tipSeeThrough(0, [{ x: 600, y: 640 }]);
+    expect(box.classList.contains('behind')).toBe(true);
+    h.tipSeeThrough(0, [{ x: 600, y: 300 }]);
+    expect(box.classList.contains('behind')).toBe(false);
+  });
+});

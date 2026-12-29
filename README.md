@@ -287,7 +287,8 @@ in Versus, and a fall is seen from the side in both halves.
   serves, smashes and drops. The first three swings of a match go straight: the game learns where straight ahead is for
   you. From the keyboard or an older app your timing decides: early goes cross-court, late down the line.
 - **Serve.** Just swing: there is no toss.
-- **Items.** Turn them on under Items in the lobby. A yellow box hangs over the net, low (for smashes, drops and lifts) or
+- **Items.** Turn them on under Items in the lobby. **How items work**, below Start, then explains them all; in the match a line at the
+  bottom says what something is the first time you meet it, and with app 1.22 the phone says what you hold. A yellow box hangs over the net, low (for smashes, drops and lifts) or
   high (for clears), at another place for each point; it opens once the serve is over the net. Whoever hits the shuttle
   through it gets an item: **Fire** (much faster), **Wind** (it swerves), **Twin** (a false shuttle flies beside it) or
   **Glue** (a weak shot back, unless their timing is perfect). A side holds up to two; they are shown beside its points.

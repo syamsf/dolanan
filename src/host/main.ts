@@ -8,7 +8,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, hasItemButton, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, handsOf, hasItemButton, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
@@ -1253,7 +1253,7 @@ function frame(t: number): void {
     screens.frame(t, () => session.view, events); // before what follows from them: a match's end comes last
     onEvents(events);
     const why = screen === 'match' && leaving.asking(t) ? say('leaveAsk') : waiting();
-    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, chips: chips(), stats: showStats && !DEMO, waiting: why && words.say(why) });
+    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, hands: (team) => handsOf(lobby, team), chips: chips(), stats: showStats && !DEMO, waiting: why && words.say(why) });
     pushStates();
     if (t - toldAt >= TELL_MS) {
       toldAt = t;

@@ -5,7 +5,9 @@ import { FULL_VIEW, sideOf, type View } from './follow.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameRules } from './game.ts';
 import type { Lang, Say, Words } from './lang.ts';
 import type { Lobby, LobbyPlayer, Mode, Special } from './lobby.ts';
+import { itemKeysOf } from './keyboard.ts';
 import { KEYBOARD_PREFIX } from './net.ts';
+import type { Hands } from './tips.ts';
 import type { CalibrationModel } from './ui.ts';
 import { say } from './words.ts';
 
@@ -154,6 +156,15 @@ function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
 
 /** Whether this player can say when their items are used. */
 export const hasItemButton = (p: LobbyPlayer): boolean => hasApp(p, NEEDS_APP.items);
+
+/** How those of `team` at the host's screen use their items. A side has them together: one phone with the button is enough. */
+export function handsOf(lobby: Lobby, team: 0 | 1): Hands {
+  const all = lobby.players().filter((p) => p.slot >= 0 && p.screen === undefined && (p.slot < 2 ? 0 : 1) === team);
+  const key = all.find((p) => p.clientId.startsWith(KEYBOARD_PREFIX));
+  const phones = all.filter((p) => !p.clientId.startsWith(KEYBOARD_PREFIX));
+  if (phones.some(hasItemButton)) return { by: 'phone' };
+  return key ? { by: 'keys', ...itemKeysOf(Number(key.clientId.slice(KEYBOARD_PREFIX.length))) } : { by: 'itself' };
+}
 
 /** Whether the match may begin. */
 export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'special'>>): { ok: boolean; reason?: Say } {

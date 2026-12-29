@@ -15,6 +15,11 @@ const SWORD_STRENGTH = 0.55;
 
 /** ... and the ones that say that the next hit uses their items, or is their great shot. */
 const ITEM_KEYS: Record<string, readonly [slot: number, kind: 'use' | 'power']> = { KeyE: [0, 'use'], KeyP: [2, 'use'], KeyR: [0, 'power'], KeyO: [2, 'power'] };
+/** The letters of the keyboard player `slot` for them. */
+export function itemKeysOf(slot: number): { use: string; power: string } {
+  const letter = (kind: 'use' | 'power'): string => Object.keys(ITEM_KEYS).find((k) => ITEM_KEYS[k]![0] === slot && ITEM_KEYS[k]![1] === kind)?.replace('Key', '') ?? '';
+  return { use: letter('use'), power: letter('power') };
+}
 
 /** Keyboard slot for each swing key: Space plays for keyboard player 0, Enter for keyboard player 2. */
 const SWING_KEYS: Record<string, number> = { Space: 0, Enter: 2, NumpadEnter: 2 };

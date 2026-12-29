@@ -23,7 +23,7 @@ export const badmintonRules: GameRules = {
   lengths: [{ value: 5, label: '5 points' }, { value: 11, label: '11 points' }, { value: 15, label: '15 points' }, { value: 21, label: '21 points' }],
   defaultLength: 21,
   lengthTitle: 'Points',
-  special: { title: 'Items', off: 'Off', on: 'On', hint: 'itemsHint' },
+  special: { title: 'Items', off: 'Off', on: 'On', items: true },
   keys: 'Space / Enter to swing, E / P for items, R / O for the great shot',
   serve: 'swing',
   dropShot: true,

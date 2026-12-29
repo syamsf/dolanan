@@ -23,8 +23,8 @@ android {
         // Not 37: Android 17 then blocks the home network, and with it the laptop, until the player allows it
         // (ACCESS_LOCAL_NETWORK). An app that targets 36 has it with INTERNET.
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.21"
+        versionCode = 24
+        versionName = "1.22"
         // What phones have; a debug build runs in the emulator too. WebRTC brings some MB for each.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

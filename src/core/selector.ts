@@ -3,6 +3,8 @@ import type { OnlineState } from '../shared/protocol.ts';
 import type { Game } from './game.ts';
 import { guideView } from './guide/view.ts';
 import { namesOf, sayOf, seatsOf, waysOf, type SlotCard, type Sport } from './helpers.ts';
+import { KINDS } from './items.ts';
+import { itemsCard, type GuideAt, type GuidePicture } from './itemsCard.ts';
 import { tongue, type Lang, type Say, type Tongue } from './lang.ts';
 import type { Mode, Special } from './lobby.ts';
 import { moreCard, type MoreCard } from './moreCard.ts';
@@ -96,8 +98,8 @@ export interface SelectorHandlers {
   onCalibrate(): void;
 }
 
-/** Where a game's picture is, if it has one. */
-export type Pictures = (id: string, size: 'tile' | 'panel') => string | null;
+/** Where a game's picture is, if it has one: for the wall, or for the guide to its items. */
+export type Pictures = (id: string, which: 'tile' | 'panel' | GuidePicture) => string | null;
 
 export interface Selector {
   root: HTMLElement;
@@ -147,7 +149,7 @@ function when(): (key: unknown, make: () => void) => void {
 }
 
 /** What one is at, kept when all of it is made anew in the other language. */
-interface At { filter: Filter; guide: boolean }
+interface At { filter: Filter; guide: boolean; items: GuideAt }
 /** One part of it in one language. */
 interface Part { root: HTMLElement; update(m: SelectorModel): void }
 
@@ -215,13 +217,15 @@ function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, he
 const short = (label: string): string => /\d+/.exec(label)?.[0] ?? label;
 
 /** The chosen game: what it is, how it will be played, and Start. */
-function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, guide: ReturnType<typeof guideView>): Part {
+function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, guide: ReturnType<typeof guideView>, onItems: () => void): Part & { /** Opens the guide to the items. */ how: HTMLButtonElement } {
   const [pics, name, line, who] = [el('div', 'pics'), el('h1', 'choice-name'), el('p', 'choice-line'), el('p', 'choice-who')];
   const held = el('div', 'choice-guide', '', [guide.root]);
   const hold = button('', () => { at.guide = !at.guide; if (last) update(last); }, 'hold');
   const pic = el('div', 'choice-pic', '', [pics, held, hold]);
   const rows = el('div', 'rows');
   const start = button(t.say('startMatch'), h.onStart, 'start');
+  const how = button('', onItems, 'items-how');
+  how.append(el('span', 'items-few', '', KINDS.slice(0, 4).map((k) => el('span', `item-icon item-${k}`))), el('span', '', t.say('itemsHow')));
   const reason = el('div', 'reason');
   reason.setAttribute('role', 'status');
   const [picNew, rowsNew] = [when(), when()];
@@ -280,11 +284,10 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
     for (const { b, on } of marks) b.setAttribute('aria-pressed', String(on(m)));
     start.disabled = !m.canStart.ok;
     const why = m.canStart.ok || !m.canStart.reason ? m.note : m.canStart.reason;
-    const hint = m.special?.chosen === true ? m.sport.special?.hint : undefined;
-    reason.textContent = why ? t.say(why, names) : hint ? t.say(hint) : '';
-    reason.classList.toggle('hint', !why && hint !== undefined);
+    reason.textContent = why ? t.say(why, names) : '';
+    how.hidden = !(m.special?.chosen === true && m.sport.special?.items);
   }
-  return { root: el('div', 'choice', '', [pic, el('div', 'choice-body', '', [name, line, who, rows, start, reason])]), update };
+  return { root: el('div', 'choice', '', [pic, el('div', 'choice-body', '', [name, line, who, rows, start, how, reason])]), update, how };
 }
 
 /** The bar for joining. `end`: what stands at its right. */
@@ -322,7 +325,7 @@ function barPart(t: Tongue, qr: HTMLImageElement, link: HTMLInputElement, copy: 
 
 export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue = tongue()): Selector {
   const root = el('div', 'selector');
-  const at: At = { filter: 'all', guide: false };
+  const at: At = { filter: 'all', guide: false, items: { tab: 'basics', item: '' } };
   // These stay when the rest is put into the other language.
   const [guide, app, qr, link] = [guideView(), appLink('app-link'), el('img', 'qr'), el('input', 'link bar-link')];
   link.readOnly = true;
@@ -330,9 +333,11 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
   link.addEventListener('focus', () => link.select());
   const other = switcher(t, () => { if (last) update(last); });
   let last: SelectorModel | null = null;
-  let made: { lang: Lang; wall: ReturnType<typeof wallPart>; choice: Part; bar: Part; more: MoreCard; main: HTMLElement } | null = null;
+  let made: { lang: Lang; wall: ReturnType<typeof wallPart>; choice: ReturnType<typeof choicePart>; bar: Part; more: MoreCard; main: HTMLElement } | null = null;
   /** The help for a slow computer, while it is open. `go`: it came between Start and the match. */
   let help: { card: OverCard; go: boolean } | null = null;
+  /** The guide to the items, while it is open. */
+  let items: ReturnType<typeof itemsCard> | null = null;
 
   /** `b`: says for a moment that it was done. Otherwise the link is there to be copied by hand. */
   function copyLink(b: HTMLButtonElement): void {
@@ -360,11 +365,25 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
     if (last.slow.ask) h.onSlowTold();
   }
 
+  function openItems(): void {
+    if (!made || !last) return;
+    const { main, bar } = made;
+    const { id } = last.sport;
+    const card = items = itemsCard(t, {
+      at: at.items, picture: (p) => pictures(id, p),
+      again: () => { if (last) update(last); items?.toLang(); },
+      closed: () => { main.inert = bar.root.inert = false; card.root.remove(); items = null; made?.choice.how.focus(); },
+    });
+    main.inert = bar.root.inert = true;
+    root.append(card.root);
+    card.open();
+  }
+
   function make(): NonNullable<typeof made> {
     const wall = wallPart(t, h, pictures, at, () => openHelp(false));
     // Once, whoever begins a match on a computer without its graphics card is told before it.
     const onStart = (): void => { if (last?.slow?.why === 'card' && last.slow.ask) openHelp(true); else h.onStart(); };
-    const choice = choicePart(t, { ...h, onStart }, pictures, at, guide);
+    const choice = choicePart(t, { ...h, onStart }, pictures, at, guide, openItems);
     const more = button(t.say('more'), () => { main.inert = bar.root.inert = true; card.open(); }, 'btn more-btn');
     const copy = button(t.say('copyFriends'), () => copyLink(copy), 'btn copy');
     const bar = barPart(t, qr, link, copy, [more, other.root, wordmark()]);
@@ -385,14 +404,16 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
   function update(m: SelectorModel): void {
     last = m;
     if (made?.lang !== t.lang) { // also when it was changed elsewhere, on the board of a game
-      const before = made && { top: made.wall.wall.scrollTop, more: made.more.isOpen, help: help && { go: help.go } };
+      const before = made && { top: made.wall.wall.scrollTop, more: made.more.isOpen, help: help && { go: help.go }, items: items !== null };
       help?.card.close(); // it is made anew
+      items?.close();
       made = make();
       other.say();
       for (const p of [made.wall, made.choice, made.bar, made.more]) p.update(m);
       if (before) made.wall.wall.scrollTop = before.top;
       if (before?.more) made.more.open();
       if (before?.help) openHelp(before.help.go);
+      if (before?.items) openItems();
       return;
     }
     for (const p of [made.wall, made.choice, made.bar, made.more]) p.update(m);

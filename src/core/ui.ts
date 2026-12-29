@@ -12,6 +12,7 @@ import { tongue, type Lang, type Say, type Tongue, type Words } from './lang.ts'
 import type { Standing } from './session.ts';
 import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
+import type { Tip } from './tips.ts';
 import type { Word } from './words.ts';
 
 const LABEL_MS = 900; // as long as its animation in style.css
@@ -452,6 +453,10 @@ export class Hud {
   private readonly fpsDot = el('span', 'dot dot-none');
   private readonly fpsText = el('span');
   private readonly fps = el('span', 'chip fps', '', [this.fpsDot, this.fpsText]);
+  /** What to know in a match with items, for each view. */
+  private readonly tips = [el('div', 'tip at-0'), el('div', 'tip at-1')] as const;
+  /** What stands there. */
+  private readonly tipNow: [Tip | null, Tip | null] = [null, null];
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
   /** The sport's own scoreboard, if it has one. */
   private own: GameBoard | null = null;
@@ -464,7 +469,8 @@ export class Hud {
   constructor() {
     // The banner and the rally count share a place under the score: the banner hides the count (style.css).
     this.scoreboard.append(this.board, this.chanceBox, this.rally);
-    this.root.append(this.scoreboard, this.chips, this.labels, this.replayBox, this.toastBox, this.waitBox, this.noticeBox);
+    this.root.append(this.scoreboard, this.chips, this.labels, this.replayBox, this.toastBox, this.waitBox, this.noticeBox, ...this.tips);
+    for (const t of this.tips) t.hidden = true;
     this.noticeBox.hidden = true;
     this.chanceBox.hidden = true;
     this.replayBox.hidden = true;
@@ -496,6 +502,12 @@ export class Hud {
     this.root.hidden = true;
     this.labels.replaceChildren();
     this.chanceBox.hidden = true;
+    this.clearTips();
+  }
+
+  clearTips(): void {
+    this.setTip(0, null);
+    this.setTip(1, null);
   }
 
   /** A pill per team, side by side, with the points in its colour where they meet: name, a dot if it serves, games (if the sport has them). */
@@ -585,6 +597,29 @@ export class Hud {
     this.noticeBox.hidden = false;
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => { this.noticeBox.hidden = true; }, NOTICE_MS);
+  }
+
+  /** ... in the half `view` when the screen is split. Null: nothing. */
+  setTip(view: 0 | 1, tip: Tip | null): void {
+    if (this.tipNow[view] === tip) return;
+    this.tipNow[view] = tip;
+    const box = this.tips[view];
+    box.hidden = tip === null;
+    if (!tip) return;
+    const t = tongue();
+    box.replaceChildren(el('div', `tip-card${tip.gold ? ' gold' : ''}`, '', [
+      el('span', `item-icon ${tip.look === 'great' ? 'tip-great' : `item-${tip.look}`}`),
+      el('div', '', '', [el('div', 'tip-title', t.say(tip.title)), el('div', 'tip-more', t.say(tip.more))]),
+    ]));
+  }
+
+  /** Fades the tip of a view while one of `ps`, in px, is behind it: where the shuttle comes down matters more. */
+  tipSeeThrough(view: 0 | 1, ps: readonly { x: number; y: number }[]): void {
+    const box = this.tips[view];
+    const card = box.children[0];
+    if (box.hidden || !card) return;
+    const r = card.getBoundingClientRect();
+    box.classList.toggle('behind', ps.some((p) => isBehind(p, r, r.height / 2)));
   }
 
   /** A short label that fades out over LABEL_MS; the caller places it with placeLabel(). */

@@ -8,10 +8,10 @@ export const cardRow = (title: string, text: HTMLElement, ...rest: HTMLElement[]
   el('div', 'more-row', '', [el('div', 'more-words', '', [el('div', 'more-title', title), text]), ...rest]);
 export const cardText = (text = ''): HTMLElement => el('div', 'more-text', text);
 
-/** A card over the selector, with a way out of it. `closed`: it was open, and is not any more. */
-export function overCard(t: Tongue, title: string, rows: Node[], closed: () => void): OverCard {
+/** A card over the selector, with a way out of it. `closed`: it was open, and is not any more. `head`: stands before the way out. */
+export function overCard(t: Tongue, title: string, rows: Node[], closed: () => void, head: Node[] = []): OverCard {
   const shut = button(t.say('close'), () => close());
-  const card = el('div', 'more-card', '', [el('div', 'more-head', '', [el('h2', '', title), shut]), ...rows]);
+  const card = el('div', 'more-card', '', [el('div', 'more-head', '', [el('h2', '', title), ...head, shut]), ...rows]);
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
   card.setAttribute('aria-label', title);

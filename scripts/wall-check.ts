@@ -18,7 +18,7 @@ const SIZES = [[1280, 720], [1600, 900], [1920, 1080], [3840, 2160], [900, 700]]
 const WAYS = [
   'games=6&people=0&site', 'games=6&people=2&game=bowling&mode=friends', 'games=6&people=2&game=badminton&mode=versus&bench&long&site', 'games=6&people=4&game=badminton&mode=doubles&long&bench', 'games=6&people=2&game=badminton&mode=versus&special&site',
   'games=6&people=4&game=archery&mode=friends&long&site', 'games=6&people=1&game=shell&site', 'games=6&people=1&game=sword&setup', 'games=32&people=2&game=pretend-20&mode=friends&site', 'games=32&people=4&game=tennis&mode=doubles',
-  'games=12&people=1&game=pretend-5', 'more&people=2&mode=versus&site&long', 'more&people=2&mode=versus&site&game=badminton', 'more&people=0&game=shell', 'slow=card&people=2&game=bowling&mode=friends', 'slow=match&games=32&people=2&game=pretend-20&mode=friends&site', 'slow=card&go&people=2&game=bowling&mode=friends&site', 'slow=match&help&people=2', 'ready&game=bowling', 'ready=guide&game=tennis', 'ready=guide&game=sword',
+  'games=12&people=1&game=pretend-5', 'more&people=2&mode=versus&site&long', 'more&people=2&mode=versus&site&game=badminton', 'more&people=0&game=shell', 'slow=card&people=2&game=bowling&mode=friends', 'slow=match&games=32&people=2&game=pretend-20&mode=friends&site', 'slow=card&go&people=2&game=bowling&mode=friends&site', 'slow=match&help&people=2', 'games=6&people=2&game=badminton&mode=doubles&special&note&site', 'game=badminton&special&people=1&guide=basics', 'game=badminton&special&people=1&guide=items', 'game=badminton&special&people=1&guide=great', 'game=badminton&special&people=1&guide=items&items=12&at=5', 'game=badminton&special&people=1&guide=items&items=24', 'game=badminton&special&people=1&guide=items&items=40&at=9', 'ready&game=bowling', 'ready=guide&game=tennis', 'ready=guide&game=sword',
 ];
 
 /** In the page: everything that is wrong with it. */
@@ -35,7 +35,7 @@ const FAULTS = `(() => {
     // What ends in an ellipsis does so on purpose, if it is somebody's name.
     if (text && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && s.display !== 'inline' && !/seat-|bench/.test(e.className)) out.push('cut off: ' + name(e));
     if (/^(BUTTON|A|INPUT)$/.test(e.tagName)) {
-      const wall = e.closest('.wall')?.getBoundingClientRect();
+      const wall = e.closest('.wall, .item-grid')?.getBoundingClientRect();
       const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
       if (wall && (y > wall.bottom || y < wall.top) || (narrow && (y > H || y < 0))) continue; // one scrolls to it
       const at = document.elementFromPoint(x, y);
@@ -56,7 +56,13 @@ const FAULTS = `(() => {
   const [tile, wall] = [box('.tile[aria-pressed=true]'), box('.wall')];
   if (tile && wall && !narrow && (tile.top < wall.top - 1 || tile.bottom > wall.bottom + 1)) out.push('the chosen tile is out of sight');
   const pic = box('.choice-pic'), choice = box('.choice');
-  if (pic && pic.height < 150 * Math.min(W / 1600, H / 900) - 1) out.push('no room for the picture: ' + pic.height);
+  if (pic && pic.height < (/[?&]note/.test(location.search) ? 110 : 150) * Math.min(W / 1600, H / 900) - 1) out.push('no room for the picture: ' + pic.height);
+  const body = box('.guide-body'), held = top.querySelector('.guide-body')?.firstElementChild;
+  if (body && !narrow && held.scrollHeight > body.height + 7 * Math.min(W / 1600, H / 900)) // the grid has its room for the marks of the focus outside of it
+     out.push('the guide is cut off by ' + Math.round(held.scrollHeight - body.height));
+  const about = top.querySelector('.item-about');
+  if (about && !narrow && about.scrollHeight > about.clientHeight + 1) out.push('what an item does is cut off by ' + (about.scrollHeight - about.clientHeight));
+  if (/[?&]special/.test(location.search) && ![...document.querySelectorAll('.items-how')].some(shown)) out.push('the button of the guide is not there');
   if (choice && !narrow && document.querySelector('.choice').scrollHeight > choice.height + 1) out.push('the settings are cut off');
   return [...new Set(out)];
 })()`;

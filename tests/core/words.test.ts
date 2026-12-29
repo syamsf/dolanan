@@ -113,6 +113,17 @@ describe('the lobby in Indonesian', () => {
     expect(shown(model(tennis, lobbyOf('Ann'))).all('kept')[0]!.hidden, 'at home there is no such page').toBe(true);
     expect(shown(model(tennis, lobbyOf('Ann'), { url, link, qr: null })).texts(), 'without a picture the address is all there is').toContain(url);
   });
+  it('nor in the guide to the items, wherever one looks in it', () => {
+    const g = GAMES.find((x) => x.id === 'badminton')!;
+    const root = shown({ ...model(g, lobbyOf('Ann')), special: { chosen: true } });
+    root.all('items-how')[0]!.click();
+    for (const tab of ['Dasar', 'Item', 'Pukulan dahsyat']) {
+      root.button(tab).click();
+      const card = root.all('items-over')[0]!;
+      expect(foreign(card, [g]).filter((x) => !/^\d\. $/.test(x)), tab).toEqual([]);
+      for (const b of card.all('item-tile')) { b.click(); expect(foreign(card, [g])).toEqual([]); }
+    }
+  });
   it('nor while a game is made ready', () => {
     for (const g of GAMES) for (const guide of [true, false]) {
       const ui = readyView({ game: g, picture: picture(g.id), guide, onGo: () => {}, onBack: () => {} }, new Tongue('id'));
@@ -217,15 +228,15 @@ describe('the ways to play', () => {
     expect(ways(shell, 'id')).toEqual(['Tiga babak', 'Babak terakhir saja', 'Tantangan']);
     for (const g of GAMES) if (g !== shell && g.special) expect(ways(g, 'en'), g.id).toEqual([g.special.off, g.special.on]);
   });
-  it('badminton says what its items do while they are on, unless there is something to say that matters more', () => {
+  it('badminton has a guide to its items while they are on, and what matters more is said below it', () => {
     const g = GAMES.find((x) => x.id === 'badminton')!;
-    const said = (lang: 'en' | 'id', more: Partial<SelectorModel>): Box => shownIn(lang, { ...model(g, lobbyOf('Ann')), ...more }).root.all('reason')[0]!;
+    const shown = (g: Game, more: Partial<SelectorModel>): Box => shownIn('id', { ...model(g, lobbyOf('Ann')), ...more }).root;
     const on = { special: { chosen: true as const } };
-    expect(said('en', {}).textContent).toBe('');
-    for (const [lang, i] of [['en', 0], ['id', 1]] as const) expect(said(lang, on).textContent).toBe(WORDS.itemsHint[i]);
-    expect(said('en', on).classList.contains('hint')).toBe(true);
-    const lost = said('en', { ...on, note: { key: 'lost' } });
-    expect([lost.textContent, lost.classList.contains('hint')]).toEqual([WORDS.lost[0], false]);
+    expect(shown(g, {}).read('items-how')).toBeNull();
+    expect(shown(g, on).read('items-how')).toBe('Cara pakai item');
+    expect(shown(shell, on).read('items-how'), 'only where there are items').toBeNull();
+    const lost = shown(g, { ...on, note: { key: 'lost' } });
+    expect([lost.read('items-how'), lost.read('reason')]).toEqual(['Cara pakai item', WORDS.lost[1]]);
   });
   it('friends have two of their own in Last Shell, and it tells which was picked', () => {
     const l = lobbyOf('Ann', 'Ben');

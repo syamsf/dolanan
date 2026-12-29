@@ -368,7 +368,7 @@ export interface Game {
   defaultLength: number;
   lengthTitle?: string;
   /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `more`: a third way, a run (GameConfig.challenge), only together with `solo`. `friends`: what friends may choose in place of these; `solo`: only for one player; `length`: it always has this one. */
-  special?: { title: string; off: string; on: string; more?: string; friends?: string; solo?: true; length?: number; /** said while it is chosen */ hint?: Word };
+  special?: { title: string; off: string; on: string; more?: string; friends?: string; solo?: true; length?: number; /** what is played then has items, and the lobby a guide to them (core/itemsCard.ts) */ items?: true };
   serve: 'toss' | 'swing';
   /** All it says, in both languages, for GameView.ending. Among them `again`, for the button below it. */
   words?: Words;

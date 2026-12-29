@@ -9,6 +9,7 @@ import { labelLook, labelPlace, labelSide, labelText, labelX } from '../core/lab
 import { GameRenderer } from '../core/render/scene.ts';
 import { tongue } from '../core/lang.ts';
 import { MatchSession } from '../core/session.ts';
+import { Tips, type Hands, type Tip } from '../core/tips.ts';
 import { Hud, messageView, type Chip } from '../core/ui.ts';
 
 const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
@@ -25,6 +26,8 @@ export interface Around {
   stats: boolean;
   /** At another screen: the match comes by a direct line. */
   direct?: boolean;
+  /** How those of a side at this screen use their items; left out: with their phones. */
+  hands?: (team: 0 | 1) => Hands;
   /** Why the match stands still. */
   waiting: string | null;
 }
@@ -44,6 +47,7 @@ export class Display {
   readonly hud = new Hud();
   private readonly renderer: GameRenderer;
   private callouts = new Callouts();
+  private tips = new Tips();
   /** What the picture shows: one view, or two next to each other. */
   private views: readonly View[] = FULL_VIEW;
   /** Without a crowd. */
@@ -98,6 +102,7 @@ export class Display {
   /** A match begins that is to be seen and heard. */
   begin(views: readonly View[]): void {
     this.callouts = new Callouts();
+    this.tips = new Tips();
     this.cutTo(views); // also to the same views: nothing of the match before may be left in the picture
     this.match = new WholeFps();
     this.playing = true;
@@ -111,6 +116,7 @@ export class Display {
     this.sfx.stopCrowd();
     this.hud.setWaiting(null);
     this.hud.clearToast();
+    this.hud.clearTips();
   }
 
   /** Nothing is played any more. */
@@ -159,6 +165,7 @@ export class Display {
     const callout = this.callouts.take(events, view.atServeBoundary, solo);
     if (callout) this.hud.toast(calloutFor(callout, this.views), callout.team, callout.note, callout.big);
     this.sfx.setRally(this.callouts.rally);
+    this.tips.happened(events);
     for (const e of events) {
       this.renderer.onEvent(e);
       this.hear(e);
@@ -201,5 +208,19 @@ export class Display {
     hud.setFps(a.stats ? this.fps.shown : null, a.direct);
     hud.setChips(a.chips);
     hud.setWaiting(a.waiting);
+    for (const i of [0, 1] as const) {
+      hud.setTip(i, this.tipFor(i, view, a));
+      const seen = this.views[i];
+      if (!seen) continue;
+      const marks = [view.landing?.team === seen.side ? view.landing.pos : null, view.contact && sideOf(view.contact.slot) === seen.side ? view.contact.pos : null];
+      hud.tipSeeThrough(i, marks.flatMap((p) => (p ? [renderer.worldToScreen(p, i)] : [])));
+    }
+  }
+  /** For whoever looks at the half `i`, or at all of the screen. */
+  private tipFor(i: 0 | 1, view: GameView, a: Around): Tip | null {
+    const side = this.views[i]?.side;
+    if (side === undefined) return null;
+    const someone = view.players.some((p) => p.team === side && a.here(p.slot));
+    return this.tips.next(side, view, someone ? a.hands?.(side) ?? { by: 'phone' } : null, performance.now(), this.renderer.replaying);
   }
 }
