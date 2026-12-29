@@ -1,0 +1,45 @@
+{
+	http_port {$HTTP_PORT}
+	https_port {$HTTPS_PORT}
+	servers {
+		# HTTP/3 would need UDP, which is closed.
+		protocols h1 h2
+		timeouts {
+			read_header 10s
+			idle 5m
+		}
+	}
+	# Nothing of a visitor goes into the log: not where they come from, nor the address they ask for, which can hold the key to a room.
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>uri delete
+				request>headers delete
+			}
+		}
+	}
+	{$CADDY_EXTRA}
+}
+
+{$SITE_NAMES} {
+	header -Server
+	reverse_proxy 127.0.0.1:{$GAME_PORT} {
+		# Whatever a visitor writes here themselves is written over.
+		header_up X-Real-IP {remote_host}
+	}
+	# While a new version starts.
+	handle_errors 502 503 504 {
+		root * /srv
+		rewrite * /soon.html
+		header Cache-Control no-store
+		header Retry-After 30
+		file_server {
+			status 503
+		}
+	}
+}
