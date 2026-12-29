@@ -274,7 +274,7 @@ function pickGame(id: string): void {
       lobbyUi.shown();
     };
     const card = warningView({ game: next, onBack: back, onGo: () => { warned.add(id); pickGame(id); back(); } });
-    show(el('div', 'blue', '', [card]));
+    show(el('div', 'on-blue', '', [card]));
     card.querySelector('button')?.focus();
     return;
   }

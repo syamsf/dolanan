@@ -16,7 +16,7 @@ export function wordmark(tag: 'h1' | 'div' = 'div'): HTMLElement {
  */
 export function titleView(onStart: () => void, o: { kept?: boolean; phone?: boolean } = {}, t: Tongue = tongue()): HTMLElement {
   const line = el('p', 'front-line');
-  const start = button('', onStart, 'go');
+  const start = button('', onStart, 'front-go');
   const app = appLink('front-link');
   const more = keptLink(t);
   more.className = 'front-link';

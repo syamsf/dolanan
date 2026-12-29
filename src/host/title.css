@@ -15,9 +15,9 @@
 .front-links .app { flex-direction: row; align-items: baseline; gap: 0.5em; }
 .front-links .app-note { font-size: max(14px, 0.85em); }
 .front-link { color: var(--ink); font-weight: 700; }
-.go { align-self: stretch; width: calc(400 * var(--s)); padding: 0; border: 0; background: var(--orange); color: #fff; font: inherit; font-size: calc(76 * var(--s)); font-weight: 900; letter-spacing: -0.02em; cursor: pointer; }
-.go:hover { filter: brightness(1.12); }
-.go:focus-visible { outline: calc(6 * var(--s)) solid var(--yellow); outline-offset: calc(-14 * var(--s)); }
+.front-go { align-self: stretch; width: calc(400 * var(--s)); padding: 0; border: 0; background: var(--orange); color: #fff; font: inherit; font-size: calc(76 * var(--s)); font-weight: 900; letter-spacing: -0.02em; cursor: pointer; }
+.front-go:hover { filter: brightness(1.12); }
+.front-go:focus-visible { outline: calc(6 * var(--s)) solid var(--yellow); outline-offset: calc(-14 * var(--s)); }
 
 /* One below the other. */
 @media (max-width: 999px) {
@@ -26,5 +26,5 @@
   .band .wordmark { padding: 0; font-size: min(72px, 17vw); }
   .front-line { max-width: none; font-size: 18px; }
   .front-links { flex-wrap: wrap; justify-content: center; gap: 8px 24px; font-size: 16px; }
-  .go { min-height: 64px; width: 100%; border-radius: 999px; font-size: 28px; }
+  .front-go { min-height: 64px; width: 100%; border-radius: 999px; font-size: 28px; }
 }

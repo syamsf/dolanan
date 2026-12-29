@@ -183,7 +183,7 @@ function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At): P
       b.tabIndex = (chosen ? id === m.sport.id : i === 0) ? 0 : -1;
     });
   }
-  return { root: el('div', 'games', '', [filters, wall]), wall, update, tile: (id) => (tiles.find((x) => x.id === id) ?? tiles[0])?.b };
+  return { root: el('div', 'wall-side', '', [filters, wall]), wall, update, tile: (id) => (tiles.find((x) => x.id === id) ?? tiles[0])?.b };
 }
 
 /** What a length is called where its row already says what it counts: its number. */

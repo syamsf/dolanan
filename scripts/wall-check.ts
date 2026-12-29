@@ -26,7 +26,7 @@ const FAULTS = `(() => {
   const out = [], W = innerWidth, H = innerHeight, narrow = W < 1000;
   const shown = (e) => e.checkVisibility() && e.getClientRects().length > 0;
   const name = (e) => (e.className || e.localName) + ' "' + (e.textContent || '').trim().slice(0, 40) + '"';
-  const top = document.querySelector('.more:not([hidden]) .more-card, .ready') ?? document.querySelector('.selector');
+  const top = document.querySelector('.more-over:not([hidden]) .more-card, .ready') ?? document.querySelector('.selector');
   if (document.documentElement.scrollWidth > W + 1) out.push('the page is wider than the window');
   for (const e of top.querySelectorAll('*')) {
     if (!shown(e) || e.closest('svg')) continue;

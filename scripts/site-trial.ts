@@ -127,7 +127,7 @@ async function attempt(site: number, o: Try): Promise<string> {
     await until('the title', () => p.run("!!document.querySelector('button')"));
     // What the page sends, and that it is the same page all the time.
     await p.run(`(() => { window.mine = { most: 0, busiest: 0, second: 0 }; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { mine.most = Math.max(mine.most, d.length); mine.second++; return send.call(this, d); }; setInterval(() => { mine.busiest = Math.max(mine.busiest, mine.second); mine.second = 0; }, 1000); })()`);
-    await p.run("document.querySelector('.go').click()");
+    await p.run("document.querySelector('.front-go').click()");
     await until('the link', () => p.run("!!document.querySelector('.bar-link')?.value"));
     const link = new URL(await p.run<string>("document.querySelector('.bar-link').value"));
     const [room, key] = [link.searchParams.get('room')!, link.searchParams.get('key')!];
@@ -157,7 +157,7 @@ async function attempt(site: number, o: Try): Promise<string> {
       if (!phones.every((x) => x.ended === 'hostLeft') || !tv.ended) throw new Error('phones or screen were not told');
       if (pictures) await p.shot(join(pictures, 'ended.png'));
       if (!await press('New game')) throw new Error('no new game');
-      await until('the title again', () => p.run("!!document.querySelector('.go') && !window.mine"));
+      await until('the title again', () => p.run("!!document.querySelector('.front-go') && !window.mine"));
     } else {
       await until('it says when it goes on', async () => (await text()).includes('Back in'), 12_000);
       await until('the line is back', async () => !(await text()).includes(LOST), 12_000); // a try that hangs is given 5 s, and then a second goes by

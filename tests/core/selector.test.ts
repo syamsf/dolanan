@@ -226,16 +226,16 @@ describe('More', () => {
   });
   it('closes by its button, by Esc and by a click beside it', () => {
     const s = open(model(tennis, lobbyOf('Ann')));
-    expect(s.one('more').hidden).toBe(true);
+    expect(s.one('more-over').hidden).toBe(true);
     // Wherever the keys are: a button that has just been disabled lets go of them.
     const esc = (): boolean => window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
-    for (const close of [() => s.one('more').button('Close').click(), esc, () => { s.one('more').fire('click'); }]) {
+    for (const close of [() => s.one('more-over').button('Close').click(), esc, () => { s.one('more-over').fire('click'); }]) {
       s.one('more-btn').click();
-      expect(s.one('more').hidden).toBe(false);
-      s.one('more').fire('click', { target: s.one('more-card') });
-      expect(s.one('more').hidden, 'a click on it').toBe(false);
+      expect(s.one('more-over').hidden).toBe(false);
+      s.one('more-over').fire('click', { target: s.one('more-card') });
+      expect(s.one('more-over').hidden, 'a click on it').toBe(false);
       close();
-      expect([s.one('more').hidden, Box.active === s.one('more-btn')]).toEqual([true, true]);
+      expect([s.one('more-over').hidden, Box.active === s.one('more-btn')]).toEqual([true, true]);
     }
     for (const f of Object.values(s.h)) expect(f).not.toHaveBeenCalled();
   });
@@ -252,25 +252,25 @@ describe('More', () => {
   });
   it('says when it is the keyboard that it would calibrate', () => {
     const s = opened(model(tennis, lobbyOf('kb-0')));
-    expect(s.one('more').texts()).toContain('Teach Tennis how you swing. Uses the keyboard: kb-0.');
+    expect(s.one('more-over').texts()).toContain('Teach Tennis how you swing. Uses the keyboard: kb-0.');
   });
   it('calibrates the one whom it names, or says why not', () => {
     const s = opened(model(tennis, lobbyOf('Ann', 'Ben')));
-    expect(s.one('more').texts()).toContain('Teach Tennis how you swing. Uses Ann\u2019s phone.');
+    expect(s.one('more-over').texts()).toContain('Teach Tennis how you swing. Uses Ann\u2019s phone.');
     s.root.button('Start calibration').click();
     expect(s.h.onCalibrate).toHaveBeenCalledTimes(1);
     const none = opened(model(tennis, lobbyOf()));
-    expect([none.root.button('Start calibration').disabled, none.one('more').texts().includes(WORDS.noOne[0])]).toEqual([true, true]);
+    expect([none.root.button('Start calibration').disabled, none.one('more-over').texts().includes(WORDS.noOne[0])]).toEqual([true, true]);
   });
   it('shows how to hold the phone beside the game', () => {
     const s = opened(model(tennis, lobbyOf('Ann')));
     s.root.button('Show me').click();
-    expect([s.one('more').hidden, s.one('choice-guide').hidden]).toEqual([true, false]);
+    expect([s.one('more-over').hidden, s.one('choice-guide').hidden]).toEqual([true, false]);
   });
   it('tells of other screens, and what a keyboard gives away', () => {
-    expect(opened(model(tennis, lobbyOf('Ann'), { screens: 2 })).one('more').texts()).toContain('2 other screens are connected');
-    expect(opened(model(tennis, lobbyOf('Ann'))).one('more').texts()).toContain('Another screen? Open http://10.0.0.2/?room=ABCD on it');
-    expect(JSON.stringify(opened(model(shell, lobbyOf('Ann', 'Ben'), { open: true })).one('more').texts())).toContain('for all to see');
+    expect(opened(model(tennis, lobbyOf('Ann'), { screens: 2 })).one('more-over').texts()).toContain('2 other screens are connected');
+    expect(opened(model(tennis, lobbyOf('Ann'))).one('more-over').texts()).toContain('Another screen? Open http://10.0.0.2/?room=ABCD on it');
+    expect(JSON.stringify(opened(model(shell, lobbyOf('Ann', 'Ben'), { open: true })).one('more-over').texts())).toContain('for all to see');
   });
 });
 
@@ -282,10 +282,10 @@ describe('the other language', () => {
     s.one('more-btn').click();
     s.one('lang').click();
     expect(s.t.lang).toBe('id');
-    expect([s.tiles(), s.root.read('choice-name'), s.one('more').hidden, s.one('wall').scrollTop]).toEqual([['[Peluru Terakhir]'], 'Peluru Terakhir', false, 40]);
+    expect([s.tiles(), s.root.read('choice-name'), s.one('more-over').hidden, s.one('wall').scrollTop]).toEqual([['[Peluru Terakhir]'], 'Peluru Terakhir', false, 40]);
     expect(Box.active).toBe(s.one('lang'));
     s.one('lang').click();
-    s.one('more').button('Close').click();
+    s.one('more-over').button('Close').click();
     expect(s.tiles()).toEqual(['[Last Shell]']);
     for (const f of Object.values(s.h)) expect(f).not.toHaveBeenCalled();
   });

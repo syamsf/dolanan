@@ -152,15 +152,15 @@ it('the title leaves the game in sight: all it says stands in a band, but for th
   const root = box(titleView(start, { kept: true }, t));
   expect(root.classList.contains('front')).toBe(true);
   const [band] = root.all('band');
-  expect(band!.all('go').map((b) => [b.tag, b.textContent])).toEqual([['button', 'Start']]);
+  expect(band!.all('front-go').map((b) => [b.tag, b.textContent])).toEqual([['button', 'Start']]);
   expect(band!.all('wordmark')).toHaveLength(1);
   for (const text of [WORDS.tagline[0], WORDS.app[0], WORDS.whatKept[0]]) expect(band!.texts()).toContain(text);
   expect([band!.all('lang').length, root.all('lang').length]).toEqual([0, 1]);
-  band!.all('go')[0]!.click();
+  band!.all('front-go')[0]!.click();
   expect(start).toHaveBeenCalledTimes(1);
   expect(box(titleView(start, {}, t)).texts()).not.toContain(WORDS.whatKept[0]);
   const phone = box(titleView(start, { kept: true, phone: true }, t));
-  expect([phone.all('go').length, phone.texts().includes(WORDS.needsScreen[0])]).toEqual([0, true]);
+  expect([phone.all('front-go').length, phone.texts().includes(WORDS.needsScreen[0])]).toEqual([0, true]);
 });
 
 it('a dark game has a word before it, in either language', () => {

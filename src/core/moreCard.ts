@@ -32,7 +32,7 @@ export function moreCard(t: Tongue, h: SelectorHandlers, also: { hold(): void; c
   card.setAttribute('aria-modal', 'true');
   card.setAttribute('aria-label', t.say('more'));
   card.tabIndex = -1; // a click on its text leaves the keys here
-  const root = el('div', 'more', '', [card]);
+  const root = el('div', 'more-over', '', [card]);
   root.hidden = true;
   root.addEventListener('click', (e) => { if (e.target === root) close(); });
   /** Wherever the keys are: a button lets go of them when it is disabled or hidden. */
