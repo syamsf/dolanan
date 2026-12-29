@@ -45,7 +45,7 @@ describe('a screen with a direct line', () => {
     for (const near of [null, () => null, () => 40]) {
       const at = two();
       run(at, 0, 3000, near);
-      expect(moments(at.server)).toBeGreaterThan(80);
+      expect(moments(at.server)).toBeGreaterThan(75); // of 90; one that had something at first gets a third for half a second
     }
   });
   it('gets all of it by the server again within half a second', () => {
