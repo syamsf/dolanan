@@ -1,4 +1,5 @@
 import './style.css';
+import './title.css';
 import { iconUrl } from '../shared/logo.ts';
 
 document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: iconUrl() }));

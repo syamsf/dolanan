@@ -12,7 +12,6 @@ import type { Standing } from './session.ts';
 import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
 import type { Word } from './words.ts';
-import { wordmarkHtml } from '../shared/logo.ts';
 
 const LABEL_MS = 900; // as long as its animation in style.css
 const TOAST_MS = 1500; // as long as its animation in style.css
@@ -31,7 +30,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
-function button(text: string, onClick: () => void, cls = 'btn'): HTMLButtonElement {
+export function button(text: string, onClick: () => void, cls = 'btn'): HTMLButtonElement {
   const b = el('button', cls, text);
   b.type = 'button';
   b.addEventListener('click', onClick);
@@ -63,7 +62,7 @@ function segmented<T>(
 const dot = (c: LatencyColor): HTMLElement => el('span', `dot dot-${c}`);
 
 /** The app, straight from this page. Not there when this computer has not built it. */
-function appLink(cls: string): { node: HTMLElement; say(t: Tongue): void } {
+export function appLink(cls: string): { node: HTMLElement; say(t: Tongue): void } {
   const a = el('a', cls);
   const note = el('span', 'app-note');
   a.href = '/dolanan.apk';
@@ -83,41 +82,22 @@ function appLink(cls: string): { node: HTMLElement; say(t: Tongue): void } {
 // ---- title ------------------------------------------------------------------
 
 /** The button for the language, for a panel that `again` puts into it where it stands. */
-function switcher(t: Tongue, again: () => void): { root: HTMLElement; say(): void } {
+export function switcher(t: Tongue, again: () => void): { root: HTMLElement; say(): void } {
   const b = langButton('lang', () => {
     t.set(t.lang === 'en' ? 'id' : 'en');
     again();
+    b.root.focus();
   });
+  b.root.tabIndex = 0; // no match is on whose keys it could take
   return { root: b.root, say: () => b.show(t.lang, t.say('toLang')) };
 }
 
 /** The small link to the public site's page about what it keeps (server/kept-page.ts). */
-function keptLink(t: Tongue): HTMLAnchorElement {
+export function keptLink(t: Tongue): HTMLAnchorElement {
   const a = el('a', 'kept', t.say('whatKept'));
   a.href = '/kept';
   a.target = '_blank';
   return a;
-}
-
-/** `kept`: on the public site, which has a page about what it keeps. `phone`: this is opened on one, where nothing can be played. */
-export function titleView(onStart: () => void, o: { kept?: boolean; phone?: boolean } = {}, t: Tongue = tongue()): HTMLElement {
-  const name = el('h1', 'wordmark');
-  name.ariaLabel = 'Dolanan';
-  name.innerHTML = wordmarkHtml(); // our own constant, nothing from outside
-  const line = el('p', 'note');
-  const start = button('', onStart, 'btn primary big');
-  const app = appLink('btn');
-  const more = keptLink(t);
-  const other = switcher(t, draw);
-  function draw(): void {
-    line.textContent = t.say(o.phone ? 'needsScreen' : 'tagline');
-    if (!o.phone) start.textContent = t.say('start');
-    app.say(t);
-    more.textContent = t.say('whatKept');
-    other.say();
-  }
-  draw();
-  return el('div', 'panel title', '', [name, line, ...(o.phone ? [] : [start]), app.node, ...(o.kept ? [more] : []), other.root]);
 }
 
 export function messageView(text: string, next?: { label: string; onClick(): void }): HTMLElement {

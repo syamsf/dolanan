@@ -3,7 +3,8 @@ import type { Game } from '../../src/core/game.ts';
 import { mayStart, modeForGame, slotCards, specialNow } from '../../src/core/helpers.ts';
 import { Tongue, type Say, type Words } from '../../src/core/lang.ts';
 import { Lobby, type Mode } from '../../src/core/lobby.ts';
-import { friendView, lobbyView, messageView, resultsView, titleView, warningView, type FriendModel, type LobbyModel } from '../../src/core/ui.ts';
+import { friendView, lobbyView, messageView, resultsView, warningView, type FriendModel, type LobbyModel } from '../../src/core/ui.ts';
+import { titleView } from '../../src/core/title.ts';
 import { WORDS } from '../../src/core/words.ts';
 import { GAME_NAMES, GAMES, shell, tennis } from '../../src/games/index.ts';
 import type { OnlineState } from '../../src/shared/protocol.ts';
@@ -148,6 +149,23 @@ it('the title, the messages and the button below the results are in Indonesian t
   ended.button(WORDS.newGame[1]).click();
   expect(next).toHaveBeenCalledTimes(1);
   expect(box(resultsView('Ann', '3 - 1', () => {}, undefined, t).root).button('Main lagi').hidden).toBe(false);
+});
+
+it('the title leaves the game in sight: all it says stands in a band, but for the language', () => {
+  const t = new Tongue('en');
+  const start = vi.fn();
+  const root = box(titleView(start, { kept: true }, t));
+  expect(root.classList.contains('front')).toBe(true);
+  const [band] = root.all('band');
+  expect(band!.all('go').map((b) => [b.tag, b.textContent])).toEqual([['button', 'Start']]);
+  expect(band!.all('wordmark')).toHaveLength(1);
+  for (const text of [WORDS.tagline[0], WORDS.app[0], WORDS.whatKept[0]]) expect(band!.texts()).toContain(text);
+  expect([band!.all('lang').length, root.all('lang').length]).toEqual([0, 1]);
+  band!.all('go')[0]!.click();
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(box(titleView(start, {}, t)).texts()).not.toContain(WORDS.whatKept[0]);
+  const phone = box(titleView(start, { kept: true, phone: true }, t));
+  expect([phone.all('go').length, phone.texts().includes(WORDS.needsScreen[0])]).toEqual([0, true]);
 });
 
 it('a dark game has a word before it, in either language', () => {

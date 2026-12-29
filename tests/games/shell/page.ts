@@ -30,6 +30,8 @@ export class Box {
   /** Nothing can be drawn here. */
   getContext(): null { return null; }
   blur(): void { this.blurred++; }
+  focused = 0;
+  focus(): void { this.focused++; }
   click(): void { for (const f of this.heard.click ?? []) f({ preventDefault: () => {} }); }
 
   all(cls: string): Box[] { return [...(this.classList.contains(cls) ? [this] : []), ...this.children.flatMap((c) => c.all(cls))]; }

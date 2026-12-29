@@ -1,0 +1,30 @@
+/* Title and selector are drawn for 1600 by 900: --s is a pixel of that, on whatever screen they are. */
+:root { --s: min(100vw / 1600, 100vh / 900); }
+
+.front { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; }
+#screen > .front { pointer-events: none; }
+.front > * { pointer-events: auto; }
+.front-lang { align-self: flex-end; margin: calc(32 * var(--s)); font-size: calc(20 * var(--s)); }
+.front-lang .lang { padding: 0.2em; background: var(--paper); font-weight: 800; }
+.front-lang .lang span { display: grid; place-items: center; min-width: 2.4em; height: 2em; padding: 0; }
+.band { display: flex; align-items: center; height: calc(224 * var(--s)); background: var(--paper); }
+.band .wordmark { padding: 0 calc(56 * var(--s)); font-size: calc(136 * var(--s)); }
+.front-words { flex: 1; display: flex; flex-direction: column; gap: calc(16 * var(--s)); }
+.front-line { max-width: 18em; margin: 0; font-size: calc(28 * var(--s)); font-weight: 700; line-height: 1.25; }
+.front-links { display: flex; align-items: baseline; gap: calc(28 * var(--s)); font-size: max(14px, 20 * var(--s)); }
+.front-links .app { flex-direction: row; align-items: baseline; gap: 0.5em; }
+.front-links .app-note { font-size: max(14px, 0.85em); }
+.front-link { color: var(--ink); font-weight: 700; }
+.go { align-self: stretch; width: calc(400 * var(--s)); padding: 0; border: 0; background: var(--orange); color: #fff; font: inherit; font-size: calc(76 * var(--s)); font-weight: 900; letter-spacing: -0.02em; cursor: pointer; }
+.go:hover { filter: brightness(1.12); }
+.go:focus-visible { outline: calc(6 * var(--s)) solid var(--yellow); outline-offset: calc(-14 * var(--s)); }
+
+/* One below the other. */
+@media (max-width: 999px) {
+  .front-lang { margin: 16px; font-size: 16px; }
+  .band { flex-direction: column; align-items: stretch; gap: 16px; height: auto; padding: 20px 20px 24px; text-align: center; }
+  .band .wordmark { padding: 0; font-size: min(72px, 17vw); }
+  .front-line { max-width: none; font-size: 18px; }
+  .front-links { flex-wrap: wrap; justify-content: center; gap: 8px 24px; font-size: 16px; }
+  .go { min-height: 64px; width: 100%; border-radius: 999px; font-size: 28px; }
+}

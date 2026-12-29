@@ -11,6 +11,7 @@ import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPho
 import {
   aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
+import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
 import { say, WORDS, type Word } from '../core/words.ts';
 import { GAMES } from '../games/index.ts';
@@ -39,13 +40,15 @@ import { StrikeRecorder } from '../core/strikeRecorder.ts';
 import type { RecordedMatch, RecordedPlayer } from '../core/tally.ts';
 import { ThrowRecorder } from '../core/throwRecorder.ts';
 import { ArrowRecorder } from '../core/arrowRecorder.ts';
-import { calibrationView, endingView, lobbyView, messageView, resultsView, screenDelayView, titleView, warningView, type Chip, type LobbyModel } from '../core/ui.ts';
+import { calibrationView, endingView, lobbyView, messageView, resultsView, screenDelayView, warningView, type Chip, type LobbyModel } from '../core/ui.ts';
 import { AimBox } from './aimBox.ts';
 import { attract, Display, show } from './display.ts';
 import { onPhone, whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
+import { Lately } from './lately.ts';
 import { Twice } from './twice.ts';
+import { firstGame } from '../core/wall.ts';
 
 type ScreenName = 'title' | 'lobby' | 'match' | 'results' | 'calibrate' | 'measure';
 
@@ -58,8 +61,9 @@ const PLAYING_MS = 60_000;
 const DEMO_RESTART_MS = 4000;
 const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, `${KEYBOARD_NAME}Space`], [`${KEYBOARD_PREFIX}2`, `${KEYBOARD_NAME}Enter`]];
 
+const lately = new Lately(() => localStorage);
 /** The game on screen: the lobby's pick, or in demo mode `?demo=badminton` (anything else is tennis). */
-let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) : null) ?? GAMES[0]!;
+let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) ?? GAMES[0]! : firstGame(GAMES, lately.ids));
 await loadFont(); // the scenes draw words with it, once, when they are built
 const display = new Display();
 const { hud, sfx } = display;
