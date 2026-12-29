@@ -8,7 +8,7 @@ import { WINDUP_HOLD_S, mayBeWindUp, supersedes } from '../../core/windup.ts';
 import { dist2D, v3, type Vec3 } from '../../core/vec.ts';
 import { B_AI, planAiServe, planAiShot, type BAiProfile } from './ai.ts';
 import { BCOURT, courtSign, isInCourt, isInServiceCourt, type BadmintonMode } from './court.ts';
-import { boxSteer, cast, GREAT, ITEMS, pickItem, placeBox, shotsTo, spellOf, takesBox, throughBox, type Box, type Spell } from './items.ts';
+import { boxSteer, cast, GREAT, greatPace, ITEMS, pickItem, placeBox, shotsTo, spellOf, takesBox, throughBox, type Box, type Spell } from './items.ts';
 import {
   BMOVE,
   chooseOwner,
@@ -392,13 +392,15 @@ export class BadmintonMatch implements GameMatch {
     const a = this.aiSwing;
     if (a?.shot !== 'smash' || a.at - this.t > THREAT_LEAD) return null;
     // Stretched and mistimed, it will manage only a weak shot.
-    if (isOffBalance(this.owner?.strain ?? 0, qualityOf(a.dt))) return null;
+    const great = this.flight?.spell?.great || this.items?.sides[a.slot < 2 ? 0 : 1].great; // which nothing makes weak
+    if (!great && isOffBalance(this.owner?.strain ?? 0, qualityOf(a.dt))) return null;
     return { slot: a.slot, inSec: Math.max(0, a.at - this.t) };
   }
 
   /** Whether the computer's swing is lost already: mistimed, beaten after a weak shot, or too far a run. */
   private willMiss(a: AiSwing, o: Latch): boolean {
-    if (Math.abs(a.dt) > (this.flight?.spell?.great ? ITEMS.great.window : BHIT.window) || (this.weak.has(a.slot) && o.strain > OFF_BALANCE.run)) return true;
+    const great = this.flight?.spell?.great || this.items?.sides[a.slot < 2 ? 0 : 1].great;
+    if (Math.abs(a.dt) > (this.flight?.spell?.great ? ITEMS.great.window : BHIT.window) || (!great && this.weak.has(a.slot) && o.strain > OFF_BALANCE.run)) return true;
     // Step for step what is to come, so that it holds to the last centimetre.
     const p = this.player(a.slot)!;
     let { pos, target } = p;
@@ -469,6 +471,7 @@ export class BadmintonMatch implements GameMatch {
   /** When an in-window swing is struck: at the contact, but one that may be a wind-up waits past it for the real swing. It is back-dated to the contact either way. */
   private strikeTime(sw: HumanSwing, o: Latch): number {
     const r = this.reachOf(sw.slot);
+    if (this.tooFarOff(sw)) return o.contactTime + ITEMS.great.window + this.lagOf(sw.slot);
     return o.contactTime + (mayBeWindUp(sw.side, sw.power) ? holdOf(r, WINDUP_HOLD_S) + r.delay : 0);
   }
 
@@ -640,7 +643,13 @@ export class BadmintonMatch implements GameMatch {
 
   /** Whether `sw` may be a wind-up whose real swing, made at the shuttle as they see it, is still to come. */
   private holds(sw: HumanSwing, o: Latch): boolean {
+    if (this.tooFarOff(sw)) return this.clock < this.strikeTime(sw, o);
     return mayBeWindUp(sw.side, sw.power) && this.clock < o.contactTime + this.reachOf(sw.slot).delay;
+  }
+
+  /** What may be a wind-up can't answer the great shot itself, so nothing is lost by waiting for the real swing for as long as one could still come. */
+  private tooFarOff(sw: HumanSwing): boolean {
+    return this.flight?.spell?.great === true && mayBeWindUp(sw.side, sw.power) && Math.abs(sw.dt) > ITEMS.great.window;
   }
 
   /** Strike a human's in-window swing at the latched contact: the shuttle and player as they were then. */
@@ -839,6 +848,7 @@ export class BadmintonMatch implements GameMatch {
   private strikeGreat(p: BPlayer, s: Snapshot, dt: number, power: number, steer: number | undefined, ev: GameEvent[]): void {
     const { window } = ITEMS.great;
     const back = this.flight?.spell?.great === true;
+    if (!back && Math.abs(dt) > BHIT.window) return; // no swing at all, as with any other shot
     if (back && Math.abs(dt) > window) {
       ev.push({ type: 'swingMissed', slot: p.slot, why: dt < 0 ? 'early' : 'late' });
       return;
@@ -847,9 +857,8 @@ export class BadmintonMatch implements GameMatch {
     const at = s.shuttle.pos;
     const off = Math.max(-window, Math.min(window, dt));
     // The hardest shot that comes down in the court from there, flown to the end: one that touches the net would be a poor great shot.
-    const pace = back ? ITEMS.fire.meteor.pace : ITEMS.great.pace;
     const lands = ({ launch }: ShotResult): boolean => {
-      const down = this.findLanding({ ...launch, pace }, 0, other(p.team));
+      const down = this.findLanding(launch, 0, other(p.team));
       return down !== null && isInCourt(down.pos, other(p.team), this.mode);
     };
     const sent = (['smash', 'drive', 'lift', 'clear'] as const).map((shot) => () => resolveShot({ dt: off, power: Math.max(power, 0.7), hitPos: { ...at }, team: p.team, mode: this.mode, shot, steer }, this.rng)!);
@@ -876,7 +885,7 @@ export class BadmintonMatch implements GameMatch {
     const spell = great === 'shot' ? GREAT : great ? spellOf(['fire', 'fire']) : uses ? spellOf(side.held) : undefined;
     if (great === 'shot') Object.assign(side!, { power: 0, great: false });
     const decoys = spell ? cast(spell, res.launch, res.target, res.shot, this.mode) : [];
-    if (great === 'shot') res.launch.pace = ITEMS.great.pace;
+    if (great === 'shot') res.launch.pace = greatPace(res.launch);
     if (uses) Object.assign(side, { held: [], set: false });
     ev.push({
       type: 'hit', slot: p.slot, quality: res.quality, label: hitLabel(res.quality, dt, kind),
@@ -906,7 +915,7 @@ export class BadmintonMatch implements GameMatch {
     this.stood = 0;
     this.flight = { hitterTeam: p.team, slot: p.slot, serve, ...(spell ? { spell } : {}) };
     this.flightStart = hitTime;
-    this.replays.hit(p.slot, hitTime, launch.pos, this.lastKind === 'smash' || launch.pace !== undefined);
+    this.replays.hit(p.slot, hitTime, launch.pos, this.lastKind === 'smash' || launch.pace !== undefined, spell?.great);
     this.landing = this.findLanding(launch, hitTime, other(p.team));
     this.history = [];
     this.landed = null;
@@ -1001,6 +1010,8 @@ export class BadmintonMatch implements GameMatch {
     const side = sides[p.team];
     const high = a.pos.y >= HEIGHT.smashMin;
     if (side.held.length === ITEMS.room && !this.decides(p.team)) side.set = true;
+    // Also when it has taken over from somebody who had not said so yet.
+    if (side.power >= 100 && !this.decides(p.team)) side.great = true;
     if (side.great || this.flight?.spell?.great) { // and people are warned of it
       a.shot = 'smash';
       return;

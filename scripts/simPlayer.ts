@@ -75,6 +75,7 @@ export function simulateMatch(s: SimMatch): SimResult | null {
     const { serveWaitSlot, contact } = out.view;
     const mineHeld = out.view.hudScore.items?.[0];
     if (mineHeld && !mineHeld.set && s.uses !== 'none' && mineHeld.held.length >= (s.uses === 'mix' ? 2 : 1)) m.input(0, { kind: 'use' });
+    if (mineHeld && mineHeld.power >= 100 && !mineHeld.great && s.uses !== 'none') m.input(0, { kind: 'power' });
     if (mine(serveWaitSlot)) {
       slot = serveWaitSlot;
       if (s.game.serve === 'swing') plan ??= swing(t + 0.6);

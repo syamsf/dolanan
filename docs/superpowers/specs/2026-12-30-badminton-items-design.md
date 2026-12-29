@@ -11,7 +11,7 @@ computer plays by the same rules, a switch turns it on and off, and every new te
   who won the last point. Whoever sends the shuttle through it gets the item. After that a new one comes in 4 s, or with the next point.
 - **Fire.** The next hit of that side, but not a serve, burns: the shuttle flies the same way, up to 1.6 times as fast, but is never down in less than
   0.5 s (measured: a plain smash takes about 0.65 s, a clear 2.1 s). A side holds one item, shown beside its points, and keeps it from point to point. In doubles it belongs to both partners.
-- **The computer** aims at the box (Easy 20%, Normal 35%, Hard 60% of the times it could) when its side holds nothing, by the same shots people have, and
+- **The computer** aims at the box (Easy 15%, Normal 20%, Hard 50%, as measured with everything in place, of the times it could) when its side holds nothing, by the same shots people have, and
   its own weak timing still sends it astray. With Fire in hand it smashes a high shuttle more often. It gets nothing a person does not get.
   Against Fire its timing is off twice as much: people swing worse with less time, and without this a burning hit of the computer ended the point 45% of
   the time, one of a person 16% (now 48% and 37%). With this a simulated player who aims at the box half the time wins 47% on Normal, as without items.

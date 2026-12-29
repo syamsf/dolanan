@@ -73,6 +73,7 @@ fun ItemButton(items: Items, state: ToPhone.State, onPress: () -> Unit, modifier
         ) {
             Text(state.score, style = MaterialTheme.typography.titleLarge, color = ink, textAlign = TextAlign.Center)
             Text(if (gold) word("full") else itemsName(items, indonesian), style = MaterialTheme.typography.displaySmall, color = ink, textAlign = TextAlign.Center)
+            if (gold && items.held.isNotEmpty()) Text(itemsName(items, indonesian) + if (items.set) " \u2713" else "", style = MaterialTheme.typography.titleLarge, color = ink, textAlign = TextAlign.Center)
             Text(
                 state.banner ?: word(if (state.prompt != null) "serve" else if (items.great) "great" else if (gold) "raise" else if (items.held.isEmpty()) "noneMore" else if (items.set) "set" else "tap"),
                 style = MaterialTheme.typography.titleMedium, color = ink, textAlign = TextAlign.Center,

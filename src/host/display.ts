@@ -55,8 +55,8 @@ export class Display {
   private playing = false;
   /** The picture was simpler already. */
   private simpler = false;
-  /** Labels in flight, each kept beside its player, in the view from their side if the screen is split. `width`: in px. */
-  private labels: { node: HTMLElement; slot: number; side: 'left' | 'right'; view: number; width: number }[] = [];
+  /** Labels in flight, each kept beside its player, in the view from their side if the screen is split. `width`: in px; `under`: how much lower than the others it hangs, px. */
+  private labels: { node: HTMLElement; slot: number; side: 'left' | 'right'; view: number; width: number; under: number }[] = [];
 
   constructor() {
     const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -165,7 +165,7 @@ export class Display {
       if (e.type === 'hit' && e.great) this.addLabel(tongue().say(e.great === 'back' ? 'sentBack' : 'greatShot'), 'used great', e.slot, view);
       else if (e.type === 'hit' && e.items) this.addLabel(tongue().say(usedSay(e.items)), `used ${e.items.at(-1)}`, e.slot, view);
       else if (e.type === 'hit') this.addLabel(labelText(e.label), labelLook(e), e.slot, view);
-      else if (e.type === 'fx' && e.name === 'full') this.addLabel(tongue().say('fullPower'), 'got', (e.data as { slot: number }).slot, view);
+      else if (e.type === 'fx' && e.name === 'full') this.addLabel(tongue().say('fullPower'), 'got under', (e.data as { slot: number }).slot, view);
       else if (e.type === 'fx' && e.name === 'box') {
         const { slot, item } = e.data as { slot: number; item: ItemKind };
         this.addLabel(tongue().say({ key: 'gotItem', parts: { item } }), 'got', slot, view);
@@ -179,9 +179,9 @@ export class Display {
     const x = match.players.find((p) => p.slot === slot)?.pos.x ?? 0;
     const view = Math.max(0, this.views.findIndex((v) => v.side === sideOf(slot)));
     // It says more than the label of the hit it came from, which hangs in the same place.
-    if (look === 'got') for (const l of this.labels) if (l.slot === slot) l.node.remove();
+    if (look === 'got') for (const l of this.labels) if (l.slot === slot && !l.under) l.node.remove();
     const node = this.hud.label(text, look);
-    this.labels.push({ node, slot, side: labelSide(slot, x, this.views[view]!.side), view, width: node.offsetWidth });
+    this.labels.push({ node, slot, side: labelSide(slot, x, this.views[view]!.side), view, width: node.offsetWidth, under: look.endsWith('under') ? node.offsetHeight * 1.15 : 0 });
   }
 
   around(view: GameView, a: Around): void {
@@ -193,7 +193,7 @@ export class Display {
       const seen = this.views[l.view];
       if (!p || !seen) continue;
       const at = renderer.worldToScreen(labelPlace(p.slot, p.pos, l.side, seen.side), l.view);
-      Hud.placeLabel(l.node, { x: labelX(at.x, l.side, l.width, renderer.room(l.view)), y: at.y }, l.side);
+      Hud.placeLabel(l.node, { x: labelX(at.x, l.side, l.width, renderer.room(l.view)), y: at.y + l.under }, l.side);
     }
     if (!hud.updateBoard(view.scene, a.names)) hud.setScore(a.teams, view.hudScore);
     hud.setRally(this.callouts.rally);

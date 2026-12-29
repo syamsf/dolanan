@@ -29,6 +29,12 @@ class RaiseDetectorTest {
         assertEquals("the time begins anew", 0, times(RaiseDetector(), held(85.0, 0, 400) + held(85.0, 410, 20, 400.0) + held(85.0, 440, 400)))
     }
 
+    @Test fun `lowered and raised once more, it says so again`() {
+        val d = RaiseDetector()
+        assertEquals(1, times(d, held(85.0, 0, 1500)))
+        assertEquals(1, times(d, held(40.0, 1510, 200) + held(85.0, 1720, 1000)))
+    }
+
     @Test fun `only while the meter is full, and again for the next one`() {
         val d = RaiseDetector()
         assertEquals(0, times(d, held(85.0, 0, 2000), wanted = false))

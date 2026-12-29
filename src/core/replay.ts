@@ -61,7 +61,7 @@ export function replayClock(flight: number): { sec: number; at(t: number): numbe
 /** Which points of a match are shown once more. Both court sports keep one, and it only makes the pause after a point longer. */
 export class Replays {
   private hits = 0;
-  private last: (ReplayView['hit'] & { smash: boolean }) | null = null;
+  private last: (ReplayView['hit'] & { smash: boolean; always: boolean }) | null = null;
   private down: ReplayView['down'] | null = null;
   /** Points since the last one shown. */
   private since = Infinity;
@@ -75,9 +75,10 @@ export class Replays {
     this.ended = false;
   }
 
-  hit(slot: number, clock: number, pos: Vec3, smash: boolean): void {
+  /** `always`: if it wins the point that is shown, however lately another one was. */
+  hit(slot: number, clock: number, pos: Vec3, smash: boolean, always = false): void {
     this.hits++;
-    this.last = { slot, clock, pos: { ...pos }, smash };
+    this.last = { slot, clock, pos: { ...pos }, smash, always };
     this.down = null;
   }
 
@@ -91,7 +92,7 @@ export class Replays {
     const { last, down } = this;
     this.since++;
     if (!last || !down || !won || !people) return;
-    if (!final && (this.since <= REPLAY.apart || (!last.smash && this.hits < REPLAY.rally))) return;
+    if (!final && !last.always && (this.since <= REPLAY.apart || (!last.smash && this.hits < REPLAY.rally))) return;
     const { slot, clock, pos } = last;
     this.now = { from, clock: replayClock(down.clock - clock), hit: { slot, clock, pos }, down };
     this.since = 0;

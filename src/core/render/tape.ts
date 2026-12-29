@@ -43,6 +43,7 @@ export class Tape {
   hear(e: GameEvent): void {
     const { clock } = this.seen.at(-1) ?? {};
     if (clock === undefined || (e.type !== 'hit' && e.type !== 'fx')) return;
+    if (e.type === 'fx' && e.name === 'full') return; // that is news only once
     if (e.type === 'hit') this.hit = clock;
     this.heard.push({ clock, e });
   }

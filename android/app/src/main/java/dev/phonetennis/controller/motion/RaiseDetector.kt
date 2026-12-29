@@ -8,7 +8,7 @@ private const val UP_DEG = 70.0
 private const val STILL_DPS = 70.0
 private const val HOLD_MS = 500.0
 
-/** The phone is held straight up, its top edge on top, and still: once for each time [update] is asked with `wanted`. */
+/** The phone is held straight up, its top edge on top, and still: once each time it is raised while that is [update]'s `wanted`. */
 class RaiseDetector {
     private var since = Double.NaN
     private var done = false
@@ -21,6 +21,7 @@ class RaiseDetector {
             return false
         }
         val up = s.grav.y >= sin(Math.toRadians(UP_DEG)) * s.grav.length() && s.grav.length() > 0
+        if (!up) done = false // lowered: the page may not have listened the first time
         if (!up || Vec3(s.b, s.g, s.a).length() > STILL_DPS) {
             since = Double.NaN
             return false

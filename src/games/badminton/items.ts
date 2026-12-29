@@ -32,15 +32,16 @@ export const ITEMS = {
   /** It counts as so much more of a run, m, and slows the computer to this share of its speed. */
   glue: { run: 1.6, slow: 0.8 },
   /**
-   * The great shot. `gains`: what fills the meter up to 100: a hit with perfect timing, any other in a rally, the box, a point lost. It flies its way at
-   * `pace` of the usual speed, which is the slow motion: the clock goes on as ever, so that late swings stay right. It is answered only within `window` s
+   * The great shot. `gains`: what fills the meter up to 100: a hit with perfect timing, any other in a rally, the box, a point lost. It is
+   * slowed until it is in the air for `sec`, s, but to no less than `slowest` of its speed. That is the slow motion: the clock goes on as ever, so that
+   * late swings stay right. It is answered only within `window` s
    * of the ideal moment, which for people is no sooner than `wait` s after it was hit, if it flies that long.
    */
-  great: { gains: { perfect: 7, hit: 3, box: 6, lost: 9 }, pace: 0.45, window: 0.1, wait: 1.1 },
+  great: { gains: { perfect: 6, hit: 2, box: 5, lost: 8 }, sec: 1.9, slowest: 0.4, window: 0.1, wait: 1.1 },
   /** Two of Wind or of Glue do so much more. */
   twice: 1.5,
   /** How often the computer goes for the box when it could. With these Normal stays as even a match as without items (`npm run balance -- items normal usual`). */
-  wants: { easy: 0.2, normal: 0.35, hard: 0.6 } satisfies Record<Difficulty, number>,
+  wants: { easy: 0.15, normal: 0.2, hard: 0.5 } satisfies Record<Difficulty, number>,
 } as const;
 
 export function placeBox(rng: Rng): Box {
@@ -79,6 +80,9 @@ function flightSec(launch: Shuttle): number {
 /** How much faster a burning `launch` flies. */
 export const firePace = (launch: Shuttle, { pace, least }: { pace: number; least: number } = ITEMS.fire): number =>
   Math.max(1, Math.min(pace, flightSec(launch) / least));
+
+/** What is left of the speed of `launch` as a great shot. */
+export const greatPace = (launch: Shuttle): number => Math.min(1, Math.max(ITEMS.great.slowest, flightSec(launch) / ITEMS.great.sec));
 
 export function pickItem(rng: Rng, behind: number): ItemKind {
   const strong = behind >= ITEMS.behind.by ? ITEMS.behind.strong : 0.5;

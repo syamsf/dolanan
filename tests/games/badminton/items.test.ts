@@ -484,10 +484,10 @@ describe('the great shot', () => {
     returned(m, 0);
     expect(power()).toEqual([ITEMS.great.gains.perfect, 0]);
     take(m, 0);
-    expect(power()).toEqual([13, 0]);
+    expect(power()).toEqual([ITEMS.great.gains.perfect + ITEMS.great.gains.box, 0]);
     returnedNot(m);
     run(m, 2, (e) => e.type === 'point');
-    expect(power()).toEqual([13, ITEMS.great.gains.lost]);
+    expect(power()).toEqual([ITEMS.great.gains.perfect + ITEMS.great.gains.box, ITEMS.great.gains.lost]);
     m.input(0, { kind: 'power' });
     m.step(STEP);
     expect(m.view.hudScore.items![0], 'not before it is full').not.toHaveProperty('great');
@@ -509,7 +509,7 @@ describe('the great shot', () => {
     const ev = returned(m, 0, 0, 0.3);
     expect(hit(ev)).toMatchObject({ slot: 0, great: 'shot', kind: 'smash', hard: true });
     expect(hit(ev)).not.toHaveProperty('items');
-    expect(scene(m)).toMatchObject({ great: true, shuttle: { pace: ITEMS.great.pace } });
+    expect(scene(m)).toMatchObject({ great: true, shuttle: { pace: ITEMS.great.slowest } });
     expect(m.view.hudScore.items![0]).toEqual({ held: ['fire'], set: true, power: 0 });
     expect(m.view.contact!.perfectSec).toBe(ITEMS.great.window);
     expect(m.view.contact!.inSec, 'there is time to see it, 0.3 s after it was hit').toBeGreaterThan(0.6);
@@ -519,14 +519,18 @@ describe('the great shot', () => {
     expect(scene(m)).not.toHaveProperty('great');
   });
 
-  it('is won wherever it is met, high or low', () => {
-    for (const [y, z] of [[2.6, 5], [1.7, 4], [0.6, 5.5], [0.6, 1.5], [1.4, 1.2]] as const) {
+  it('is won wherever it is met, high or low, and can be answered in time', () => {
+    for (const [y, z] of [[2.6, 5], [1.7, 4], [0.6, 5.5], [0.6, 1.5], [1.4, 1.2], [0.5, 0.6]] as const) {
       const m = ready();
       m.forTest_launch(2, { pos: v3(0.5, y, z), vel: v3(0, 0, 0.001) });
       const inside = m as unknown as { strike(...a: unknown[]): void; players: { pos: Vec3 }[]; shuttle: Shuttle; t: number };
       const ev: GameEvent[] = [];
       inside.strike(inside.players[0], { t: inside.t, shuttle: inside.shuttle, pos: inside.players.map(() => v3(0.5, 0, z)) }, 0.02, 0.7, undefined, undefined, 2, ev);
       expect(hit(ev), `${y} ${z}`).toMatchObject({ great: 'shot' });
+      const { slot, inSec } = m.view.contact!;
+      expect(slot).toBe(2);
+      expect(inSec, `${y} ${z}`).toBeGreaterThan(0.9);
+      expect(inSec, `${y} ${z}`).toBeLessThan(2.5);
       expect(run(m, 8, (e) => e.type === 'point'), `${y} ${z}`).toContainEqual({ type: 'point', team: 0 });
     }
   });
@@ -549,6 +553,68 @@ describe('the great shot', () => {
     Object.assign(sidesOf(m)[1]!, { power: 100, great: true, held: ['glue'], set: true });
     answered(0, m);
     expect(m.view.hudScore.items![1]).toMatchObject({ held: ['glue'], set: true, power: 100, great: true });
+  });
+
+  it('waits for the real swing after what may have been a wind-up', () => {
+    const m = ready();
+    returned(m, 0);
+    run(m, m.view.contact!.inSec - 0.18);
+    m.input(2, { kind: 'swing', ageSec: 0, power: 0.3, side: 'back' });
+    run(m, 0.34);
+    m.input(2, { kind: 'swing', ageSec: 0.12, power: 0.8, side: 'fore' });
+    expect(hit(run(m, 0.5))).toMatchObject({ slot: 2, great: 'back' });
+    const alone = ready();
+    returned(alone, 0);
+    run(alone, alone.view.contact!.inSec - 0.18);
+    alone.input(2, { kind: 'swing', ageSec: 0, power: 0.3, side: 'back' });
+    expect(run(alone, 3)).toContainEqual({ type: 'swingMissed', slot: 2, why: 'early' });
+  });
+
+  it('is played by the computer that takes over a full meter, and is always shown again when it wins', () => {
+    const m = match({ controllers: { 0: 'human' }, length: 21 });
+    sidesOf(m)[0]!.power = 100;
+    m.step(STEP);
+    m.setController(0, 'ai');
+    expect(run(m, 60, (e) => e.type === 'hit' && e.slot === 0 && e.great === 'shot').at(-1)).toBeDefined();
+    let [won, shown, last] = [0, 0, false];
+    const p = match({ controllers: { 0: 'human' }, difficulty: 'hard', length: 21 });
+    let seen = false;
+    for (let i = 0; i < 300 / STEP && p.view.winner === null; i++) {
+      sidesOf(p)[1]!.power = 100;
+      // They return everything but a great shot.
+      const c = p.view.contact;
+      if (p.view.serveWaitSlot === 0 || (c?.slot === 0 && !c.swung && c.inSec < -0.11)) p.input(0, { kind: 'swing', ageSec: 0, power: 0.8, side: 'fore' });
+      for (const e of p.step(STEP)) {
+        if (e.type === 'hit') last = e.great === 'shot';
+        if (e.type === 'point' && last && e.team === 1) { won++; seen = false; }
+      }
+      if (last && p.view.replay && !seen) { shown++; seen = true; }
+    }
+    expect(won).toBeGreaterThan(5);
+    expect(shown).toBeGreaterThanOrEqual(won - 1);
+  });
+
+  it('is warned of, and missed by the computer as any other shot is', () => {
+    let [shots, warned, wild] = [0, 0, 0];
+    for (let seed = 1; seed <= 8; seed++) {
+      const m = match({ controllers: { 0: 'human' }, difficulty: 'easy', seed });
+      const inside = m as unknown as { aiSwing: { dt: number; slot: number } | null };
+      for (let i = 0; i < 200 / STEP && m.view.winner === null; i++) {
+        sidesOf(m)[1]!.power = 100;
+        const { threat, contact, serveWaitSlot } = m.view;
+        const plan = inside.aiSwing;
+        if (serveWaitSlot === 0 || (contact?.slot === 0 && !contact.swung && contact.inSec < 0.01)) m.input(0, { kind: 'swing', ageSec: 0, power: 0.8, side: 'fore', steer: i % 2 ? 1 : -1 }); // they make it run
+        for (const e of m.step(STEP)) {
+          if (e.type !== 'hit' || e.slot !== 2 || e.great !== 'shot') continue;
+          shots++;
+          if (threat?.slot === 2) warned++;
+          if (plan && Math.abs(plan.dt) > 0.25) wild++;
+        }
+      }
+    }
+    expect(shots).toBeGreaterThan(20);
+    expect(warned).toBe(shots);
+    expect(wild).toBe(0);
   });
 
   it('goes off by itself for an older app, and for the computer', () => {

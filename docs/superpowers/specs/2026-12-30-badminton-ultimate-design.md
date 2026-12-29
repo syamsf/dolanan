@@ -9,10 +9,10 @@ Each side has one, a yellow bar under its name, from 0 to 100, kept from point t
 
 | | |
 |---|---|
-| a hit with perfect timing | 7 |
-| any other hit in a rally | 3 |
-| the box | 6 |
-| a point lost | 9 |
+| a hit with perfect timing | 6 |
+| any other hit in a rally | 2 |
+| the box | 5 |
+| a point lost | 8 |
 
 Aim: about once a match to 11 for each side, a little sooner for whoever is behind. Measured and changed if it is not.
 
@@ -26,7 +26,7 @@ Aim: about once a match to 11 for each side, a little sooner for whoever is behi
 
 ## The shot
 
-- The hardest shot that lands in the court from there (a smash if it can be), at the place it was aimed at. It flies its way at **0.45 of the speed**, and is met no sooner than 1.1 s after it was hit, so that everybody sees it coming: the hall goes darker, the shuttle glows gold
+- The hardest shot that lands in the court from there (a smash if it can be), at the place it was aimed at. It is slowed until it is **1.9 s in the air**, but to no less than 0.4 of its speed, and is met no sooner than 1.1 s after it was hit, so that everybody sees it coming: the hall goes darker, the shuttle glows gold
   with a long trail. That is the "slow motion": only the shuttle is slower, not the match's clock, so late swings and other screens stay right by themselves.
 - **One chance:** whoever answers needs perfect timing, for this shot within 0.1 s instead of 0.06 s. Anything else, or no swing, loses the point. A run too long does not matter:
   they stand in the right place.
