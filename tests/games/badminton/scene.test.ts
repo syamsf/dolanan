@@ -54,6 +54,12 @@ describe('badminton scene', () => {
     expect(scene.sound({ type: 'point', team: 0 })).toBeNull();
   });
 
+  it('at the hit in a replay the false shuttles are at the racket too', () => {
+    const s = { pos: { x: 0, y: 2, z: -1 }, vel: { x: 0, y: 0, z: -9 } };
+    const at = { x: 1, y: 2, z: 4 };
+    expect(scene.again.ball({ shuttle: s, decoys: [s, s], players: [], phase: 'rally' }, at)).toMatchObject({ shuttle: { pos: at }, decoys: [{ pos: at }, { pos: at }] });
+  });
+
   it('shows the box and the fire of a match with items, and nothing of them without', () => {
     const own = createBadmintonScene();
     const s = { pos: { x: 0, y: 2, z: 1 }, vel: { x: 0, y: -3, z: -4 } };

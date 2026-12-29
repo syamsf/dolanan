@@ -358,7 +358,12 @@ export class BadmintonMatch implements GameMatch {
   /** Whoever has to play it can't be told when and where: it swerves, or there are false ones. */
   private get hidden(): boolean {
     const s = this.flight?.spell;
-    return this.phase === 'rally' && s !== undefined && (s.swerve > 0 || (s.until !== null && this.over < s.until));
+    return this.phase === 'rally' && s !== undefined && (s.swerve > 0 || this.doubtful(s));
+  }
+
+  /** The false ones are still there. */
+  private doubtful(s: Spell): boolean {
+    return s.until !== null && this.over < s.until && (!this.owner || this.owner.contactTime - this.t > ITEMS.twin.last);
   }
 
   private itemsScene(): Pick<BadmintonSceneView, 'box' | 'decoys' | 'glued'> {
@@ -427,6 +432,11 @@ export class BadmintonMatch implements GameMatch {
 
   setButtonless(slots: readonly number[]): void {
     this.buttonless = slots;
+    // Also what somebody with a button has kept until now: nobody could say any more when to use it.
+    this.items?.sides.forEach((side, team) => {
+      const people = this.players.filter((p) => p.team === team && !this.isAi(p.slot));
+      if (side.held.length > 0 && people.length > 0 && !this.decides(team as 0 | 1)) side.set = true;
+    });
   }
 
   setReach(slot: number, r: Reach): void {
@@ -942,7 +952,9 @@ export class BadmintonMatch implements GameMatch {
     const high = a.pos.y >= HEIGHT.smashMin;
     if (side.held.length === ITEMS.room && !this.decides(p.team)) side.set = true;
     if (side.set) {
-      if (side.held.includes('fire') && high && a.shot !== 'smash' && rng() < B_AI[this.difficulty].punish) a.shot = 'smash';
+      // A meteor will be one anyway: it has to be known in time, for the warning.
+      const fire = spellOf(side.held).fire;
+      if (high && a.shot !== 'smash' && (fire > 1 || (fire > 0 && rng() < B_AI[this.difficulty].punish))) a.shot = 'smash';
       return;
     }
     if (!box || side.held.length === ITEMS.room || rng() >= ITEMS.wants[this.difficulty]) return;
@@ -1008,7 +1020,7 @@ export class BadmintonMatch implements GameMatch {
     const happened = stepShuttle(this.shuttle!, SHUTTLE.dt);
     if (from) this.takeBox(from, f, ev);
     if (items && items.decoys.length > 0) {
-      items.decoys = this.over >= (f.spell?.until ?? 0) ? [] : items.decoys.filter((d) => stepShuttle(d, SHUTTLE.dt).length === 0);
+      items.decoys = !f.spell || !this.doubtful(f.spell) ? [] : items.decoys.filter((d) => stepShuttle(d, SHUTTLE.dt).length === 0);
     }
     for (const e of happened) {
       if (e.type === 'netCord') {
@@ -1043,8 +1055,8 @@ export class BadmintonMatch implements GameMatch {
     ev.push({ type: 'fx', name: 'box', pos: v3(i.box!.x, i.box!.y, 0), data: { slot: f.slot, item } }, { type: 'buzz', slot: f.slot, kind: 'item' });
     side.held = [...side.held, item];
     // The computer uses one at once every other time, else it waits for a second; a person without a button has it used at once.
-    if (this.decides(f.hitterTeam)) side.set = false;
-    else side.set = side.held.length === ITEMS.room || this.buttonless.includes(f.slot) || i.rng() < 0.5;
+    // What was said before it was won holds: then both are used.
+    if (!this.decides(f.hitterTeam)) side.set = side.held.length === ITEMS.room || this.buttonless.includes(f.slot) || i.rng() < 0.5;
     i.box = null;
     i.next = this.t + ITEMS.box.again;
   }

@@ -58,7 +58,7 @@ export class Tape {
     const known = this.heard.indexOf(hit);
     const heard = this.heard.filter((h, i) => i >= known || h.clock < r.hit.clock);
     const lands = heard.find((h) => h.clock >= hit.clock && h.e.type === 'fx' && (h.e.name === 'bounce' || h.e.name === 'floor'));
-    const dated = heard.map((h) => (h === hit ? { ...h, clock: r.hit.clock } : h === lands ? { ...h, clock: r.down.clock } : h)); // when it really happened
+    const dated = heard.map((h) => (h === hit || (h.clock === hit.clock && h.e.type === 'fx' && h.e.name === 'used') ? { ...h, clock: r.hit.clock } : h === lands ? { ...h, clock: r.down.clock } : h)); // when it really happened
     return new Reel(this.withHit(r, hit, how), dated, r, how);
   }
 

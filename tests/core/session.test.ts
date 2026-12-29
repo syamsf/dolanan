@@ -414,6 +414,15 @@ describe('a match with items', () => {
     expect(s.phoneState(0), 'while the match waits for someone').not.toHaveProperty('items');
   });
 
+  it('one old phone that plays for both has no button for either', () => {
+    const s = new MatchSession(badmintonRules, { mode: 'doubles', pair: true, length: 5, controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' }, difficulty: 'normal', seed: 1, special: true }, { 0: 'Ann' });
+    give(s, 0, ['fire']);
+    expect(s.phoneState(0).items).toEqual({ held: ['fire'] });
+    s.setButtonless([0]);
+    s.step(DT);
+    expect(s.phoneState(0).items).toEqual({ held: ['fire'], set: true });
+  });
+
   it('is nothing to other matches: neither told, nor pressed', () => {
     const s = items(false);
     s.input(0, { kind: 'use' });

@@ -27,8 +27,8 @@ export const ITEMS = {
   fire: { pace: 1.6, least: 0.5, rattles: 2, meteor: { pace: 1.9, least: 0.46, rattles: 3.4 } },
   /** It swerves so far to both sides, m, and lands where it was sent; people see no ring for it. */
   wind: { size: 0.9, rattles: 1.6 },
-  /** False ones that are at the other side so much sooner, s. They are gone, and the ring is there, once the real one is so far over the net, m. */
-  twin: { sooner: 0.2, until: 1, mirage: 2.5, rattles: 1.2, twice: 1.8 },
+  /** False ones that are at the other side so much sooner, s. They are gone, and the ring is there, once the real one is so far over the net, m, or `last` s before it has to be hit. */
+  twin: { sooner: 0.2, until: 1, mirage: 2.5, last: 0.25, rattles: 1.2, twice: 1.8 },
   /** It counts as so much more of a run, m, and slows the computer to this share of its speed. */
   glue: { run: 1.6, slow: 0.8 },
   /** Two of Wind or of Glue do so much more. */

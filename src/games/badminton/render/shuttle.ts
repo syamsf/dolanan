@@ -62,11 +62,12 @@ export class ShuttleMesh {
   private readonly dir = new Vector3(0, 0, -1);
   private landed = false;
 
-  constructor() {
+  /** `name`: what its body is found by. */
+  constructor(name = 'shuttle') {
     this.shadow.rotation.x = -Math.PI / 2;
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.visible = false;
-    this.body.name = 'shuttle';
+    this.body.name = name;
     this.body.visible = this.shadow.visible = false;
     this.group.add(this.body, this.shadow, this.ring);
   }

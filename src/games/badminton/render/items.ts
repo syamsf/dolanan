@@ -52,7 +52,7 @@ export class ItemsLook {
   private readonly ring = sprite(glow([[0, 'rgba(255,210,31,0)'], [0.78, 'rgba(255,210,31,0)'], [0.86, 'rgba(255,210,31,1)'], [0.93, 'rgba(255,210,31,1)'], [1, 'rgba(255,210,31,0)']]));
   private readonly flames = ((map) => Array.from({ length: 1 + DECOYS }, () => sprite(map, { blending: AdditiveBlending })))(
     glow([[0, '#fff3b0'], [0.3, '#ffab2e'], [0.65, 'rgba(240,70,20,.55)'], [1, 'rgba(220,40,10,0)']]));
-  private readonly decoys = Array.from({ length: DECOYS }, () => new ShuttleMesh());
+  private readonly decoys = Array.from({ length: DECOYS }, () => new ShuttleMesh('false-shuttle'));
   private readonly glue = [0, 1].map(() => new Mesh(new CircleGeometry(GLUE.size, 9), new MeshBasicMaterial({ color: GLUE.color, transparent: true, opacity: 0.75, depthWrite: false })));
   private readonly bits = new Sparks(0.13);
   private size = 0;

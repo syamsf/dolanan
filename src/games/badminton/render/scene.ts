@@ -89,7 +89,8 @@ export function createBadmintonScene(): CourtScene {
       blend: blendBadminton as SceneBlend,
       ball: (view, pos) => {
         const v = view as BadmintonSceneView;
-        return v.shuttle ? { ...v, shuttle: { ...v.shuttle, pos } } : v;
+        // At the hit the false ones are at the racket too: else they would hang in the other court while a late swing is caught up with.
+        return v.shuttle ? { ...v, shuttle: { ...v.shuttle, pos }, ...(v.decoys ? { decoys: v.decoys.map((d) => ({ ...d, pos })) } : {}) } : v;
       },
     },
     held: (view) => {

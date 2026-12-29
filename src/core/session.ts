@@ -120,7 +120,7 @@ export class MatchSession {
 
   /** Those whose phone has no button for their items (an older app). */
   setButtonless(slots: readonly number[]): void {
-    this.match.setButtonless?.(slots);
+    this.match.setButtonless?.(this.slots.filter((s) => slots.includes(this.phoneSlot(s))));
   }
 
   /** How far the phone in `slot` and its player are from the match. */

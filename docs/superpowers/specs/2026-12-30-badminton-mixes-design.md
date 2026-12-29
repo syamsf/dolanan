@@ -22,7 +22,7 @@ Everything here is only there with Items on. Every text in English and Indonesia
 | Glue | as ever | counts as 1.6 m more of a run: off balance unless the timing is perfect; green at the feet | the same, and runs at 0.8 of its speed |
 
 **Mixes.** Fire and Fire: **Meteor**, up to 1.9 times as fast, down in no less than 0.46 s, and a smash if it is met high enough. Twin and Wind: **Storm**, three that
-swerve, one real. Glue and Fire: **Trap**, both. Twin and Twin: **Mirage**, two false ones, until 2.5 m past the net. Any other pair does both; two of
+swerve, one real. Glue and Fire: **Trap**, both. Twin and Twin: **Mirage**, two false ones, until 2.5 m past the net (all false ones are gone 0.25 s before the real one has to be hit: a drop is met sooner than that). Any other pair does both; two of
 the same (Wind, Glue) do it 1.5 times as much.
 
 ## What the box gives

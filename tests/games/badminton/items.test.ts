@@ -292,6 +292,22 @@ describe('badminton with items', () => {
     expect(held(other)[1]).not.toMatch(/!$/);
   });
 
+  it('what somebody kept is used as well once their side has no button left', () => {
+    const m = match();
+    give(m, 0, 'fire', 'glue');
+    m.setButtonless!([2]);
+    expect(held(m)[0]).toBe('fire glue');
+    m.setButtonless!([0]);
+    expect(held(m)[0]).toBe('fire glue!');
+  });
+
+  it('a press holds when another item is won just after it', () => {
+    const m = match();
+    armed(m, 'fire');
+    take(m, 0);
+    expect(held(m)[0]).toMatch(/^fire \w+!$/);
+  });
+
   it('two at once are a mix', () => {
     const m = match();
     armed(m, 'fire', 'glue');
@@ -354,6 +370,15 @@ describe('badminton with items', () => {
     expect(twin.over).toBeLessThanOrEqual(1.1);
     expect(mirage.over).toBeGreaterThan(2.2);
     expect(mirage.over).toBeLessThanOrEqual(2.6);
+    const drop = match();
+    armed(drop, 'twin', 'twin');
+    drop.forTest_launch(2, solveShuttle(v3(1, 1, -4), v3(1, 0, 5.8), 'lift'));
+    run(drop, drop.view.contact!.inSec);
+    drop.input(0, { kind: 'swing', ageSec: 0, power: 0.2, side: 'fore', drop: true });
+    run(drop, 0.5, (e) => e.type === 'hit');
+    expect(drop.view.contact!.slot).toBe(2);
+    run(drop, drop.view.contact!.inSec - 0.2);
+    expect(drop.view.contact!.hidden, 'a drop has its ring at the last moment').toBeUndefined();
     expect(wind.decoys).toBe(0);
     expect(wind.over).toBeGreaterThan(2);
   });
@@ -469,6 +494,22 @@ describe('the computer with items', () => {
     for (const k of ['fire', 'wind', 'twin', 'glue']) expect(all.join(' ')).toContain(k);
     expect(all.some((u) => !u.includes(' '))).toBe(true);
     expect(all.some((u) => u.includes(' '))).toBe(true);
+  });
+
+  it('says before a meteor that it is going to smash', () => {
+    let [smashes, warned] = [0, 0];
+    for (let seed = 1; seed <= 4; seed++) {
+      const m = match({ controllers: { 0: 'human' }, difficulty: 'easy', seed });
+      for (let i = 0; i < 200 / STEP && m.view.winner === null; i++) {
+        const { sides } = (m as unknown as { items: { sides: { held: ItemKind[]; set: boolean }[] } }).items;
+        sides[1] = { held: ['fire', 'fire'], set: true };
+        const { threat, contact, serveWaitSlot } = m.view;
+        if (serveWaitSlot === 0 || (contact?.slot === 0 && !contact.swung && contact.inSec < 0.01)) m.input(0, { kind: 'swing', ageSec: 0, power: 0.8, side: 'fore' });
+        for (const e of m.step(STEP)) if (e.type === 'hit' && e.kind === 'smash' && e.slot === 2) { smashes++; if (threat?.slot === 2) warned++; }
+      }
+    }
+    expect(smashes).toBeGreaterThan(15);
+    expect(warned).toBe(smashes);
   });
 
   it('leaves it to a partner with a button when they are used', () => {
