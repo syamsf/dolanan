@@ -531,18 +531,33 @@ same address, is ready in a few seconds, and still ends with a new key each time
 
 Without that line the game makes a new address each time, as above.
 
-### Trying the public site
+### The public site
 
-`npm run site` starts what is to become the public site: every phone comes over the internet, yours too, so there is no Wi-Fi to share and no port to open on the
-laptop. It listens on port 5180, where the tunnel of [your own address](#your-own-address) leads. While it runs, **Play online** in `npm start` cannot use that address.
+`npm run site` starts the public site: every phone comes over the internet, yours too, so there is no Wi-Fi to share and no port to open on the laptop. It listens on
+port 5180, where the tunnel of [your own address](#your-own-address) leads. While it runs, **Play online** in `npm start` cannot use that address.
 
-1. Start it, and open the address it prints. That one ends with a secret of yours (`SITE_PASS`, kept in `.env`): without it nobody can start a game there.
+1. Start it, and open the address it prints. As long as the site is closed, that one ends with a secret of yours (`SITE_PASS`, kept in `.env`): without it nobody can start a
+   game there.
 2. Scan the code with your phone, wherever it is. The link below it is for a friend elsewhere.
 
-- **Nothing is kept:** no matches, no calibration, no aim. So there is no Calibrate either.
-- **When the connection is gone** the match stands still and goes on once it is back. After a minute it has ended.
-- **After tennis or badminton** the results say how long the swings were on their way, and how many came too late. `?still=on` before the `#` makes the ball always wait for a swing
+How it is run stands in `.env`; without a line, what is said here holds:
+
+| Line | What it does |
+|---|---|
+| `SITE_OPEN=yes` | Anyone who opens the site can start a game. Without it, only who has your link |
+| `SITE_DB=site` | Matches are kept in this database, in the same container as your own (`npm run db:up`), and never in yours. Without it nothing is kept |
+| `SITE_ROOMS=200`, `SITE_ROOMS_EACH=5` | Games at once, in all and from one internet address |
+| `SITE_CONNECTIONS=2000`, `SITE_CONNECTIONS_EACH=40` | Phones and screens at once, in the same way |
+| `SITE_IDLE_MINUTES=30` | A game ends when nobody is there but its page, and no match is on |
+| `SITE_MATCHES=50000` | So many matches are kept; the oldest go first |
+| `SITE_ADDRESS_HEADER=cf-connecting-ip` | Where whoever passes visitors on says their address: this one is Cloudflare's |
+
+- **What is kept of a match** says nothing of who played it: no names, no phone IDs, no learned aim, no recordings. Every shot still stands with its match, the player's seat and the phone's
+  model. The page `/kept` says so to visitors. `npm run report -- --site` reports on everyone together.
+- **When the connection is gone** the match stands still, and goes on three seconds after it is back. After a minute it has ended.
+- **After tennis or badminton** the results say how long the swings were on their way, and how many came too late. `?still=on` in the address makes the ball always wait for a swing
   that is on its way, `?still=off` never. Without it, it waits only when a person is on the other side.
+- **How much it can take:** `node --experimental-transform-types --no-warnings scripts/site-load.ts` plays 200 games at once.
 
 Do not put `npm start` or `npm run dev` on the internet yourself, for example with a tunnel of your own to port 5173. They are for
 your home: whoever reaches them has the rights of the host, and `npm run dev` can show the files of this folder.

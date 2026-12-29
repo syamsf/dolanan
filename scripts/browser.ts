@@ -15,11 +15,11 @@ export interface Page {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 
-/** Google Chrome without a window, which draws with the processor: the graphics card is left to whoever uses the computer. */
-export async function openPage(url: string, { width = 640, height = 360, lang = 'en-US', agent = '' } = {}): Promise<Page> {
+/** Google Chrome without a window, which draws with the processor: the graphics card is left to whoever uses the computer. `gpu`: with the card, for one page at a time, and look at its memory first. */
+export async function openPage(url: string, { width = 640, height = 360, lang = 'en-US', agent = '', gpu = false } = {}): Promise<Page> {
   const home = mkdtempSync(join(tmpdir(), 'dolanan-chrome-'));
   const chrome = spawn('google-chrome', [
-    '--headless=new', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio', '--no-first-run', `--lang=${lang}`, `--accept-lang=${lang}`,
+    '--headless=new', ...(gpu ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] : ['--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--mute-audio', '--no-first-run', `--lang=${lang}`, `--accept-lang=${lang}`,
     '--remote-debugging-port=0', `--user-data-dir=${home}`, `--window-size=${width},${height}`, ...(agent ? [`--user-agent=${agent}`] : []), 'about:blank',
   ], { stdio: 'ignore' });
   const gone = new Promise<void>((r) => { chrome.once('exit', () => r()); });
