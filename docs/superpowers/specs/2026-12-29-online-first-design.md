@@ -193,6 +193,10 @@ game), and Caddy, which gets and renews the HTTPS certificate.
 - **Watching:** a health address for the container, and a count of rooms, connections and refusals each hour in the log. A nightly copy of the database, kept for 7 days.
 - Passwords are made on the server and are never in the repository, which is public.
 
+**As built** (part 3, rehearsed on a virtual machine with 2 cores and 2 GB on 2026-12-29): Caddy runs on the server's own network, so that it sees visitors' addresses (IPv6 too) and the firewall holds
+for it; it asks the game straight at an address inside, and neither the game nor the database has a port. The server's program is one built file; nothing is installed for it there. A deploy goes on when
+the laptop is gone, and a version that does not come up is undone by itself. 200 games at once: 99% of a phone's messages at the page within 16 ms. A restart of the whole server: back in 14 s.
+
 ### Firewall and safety
 
 | Where | What has to be open |
@@ -201,8 +205,8 @@ game), and Caddy, which gets and renews the HTTPS certificate.
 | The user's laptop | Nothing for the public site, also in part 1: the tunnel goes out from it. The rule for 5173 is only for playing at home |
 | The rented server | 443 (the game), 80 (leads to 443, and for the certificate), and 22 (SSH) for the user |
 
-- The database has no port outside its own container network. Docker's published ports go past `ufw`, so only 80 and 443 are published, and the provider's own firewall, where there
-  is one, is set to the same three.
+- The database has no port outside its own container network. Docker's published ports go past `ufw`, so none is published: only Caddy answers, on the server's own network. The provider's own
+  firewall, where there is one, is set to the same three.
 - SSH takes keys only, no passwords and no login as root. The server installs security updates by itself.
 - The game runs as a user without rights over the server, with a limit on its memory, and starts again by itself.
 - A check from outside, after setting up and part of the deploy, says which ports answer.
