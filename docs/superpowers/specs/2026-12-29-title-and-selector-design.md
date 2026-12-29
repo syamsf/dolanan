@@ -76,7 +76,7 @@ It covers the whole screen in blue. **Nothing is drawn or played behind it**, so
 - Its picture, name, one line of what one does in it, how many can play ("1 to 4 players"), its settings and Start match.
 - The settings are today's: Mode, AI, length, and the game's own choice, such as bowling's Lane (Normal, Obstacles). All stand there at once, up to four rows; the picture
   gives way to them. Each shows under the same conditions as today. Mode has no Calibrate any more: see More.
-- Under Start stands why it cannot start, or that the game is being fetched, as today. Then Start is grey.
+- Under Start stands why it cannot start, as today, and then Start is grey. That the files are still being fetched stands there too, but does not make it grey.
 - **How to hold your phone** *(my call)*. Today it always stands beside the settings; now it comes when it is needed:
   - while somebody at this screen is still setting up their phone, the moving picture of that takes the game's picture's place, in every game (setting up is the same in all of them; today only
     Tennis and Badminton show it);
