@@ -76,7 +76,8 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val volume = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
-        if (volume && vm.aimSword(first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)) return true
+        val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        if (volume && (vm.aimSword(first) || vm.useItems(first))) return true
         return super.dispatchKeyEvent(event)
     }
 

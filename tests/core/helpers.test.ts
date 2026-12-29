@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor,
+  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, hasItemButton, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor,
   mayCalibrate, mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
@@ -606,4 +606,12 @@ describe('isBehind', () => {
 
 it('knows whether a person is on the other side', () => {
   expect([personAcross(0, [0, 2]), personAcross(0, [0]), personAcross(0, [0, 1]), personAcross(2, [1, 2]), personAcross(3, [2, 3])]).toEqual([true, false, false, true, false]);
+});
+
+it('only an app from 1.21 on has the button for items, and the keyboard has a key', () => {
+  const l = new Lobby();
+  l.join('old', 'Ann', '1.20');
+  l.join('new', 'Ben', '1.21');
+  l.join('kb-0', 'Keys: Space');
+  expect(l.players().map(hasItemButton)).toEqual([false, true, true]);
 });

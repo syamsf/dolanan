@@ -246,3 +246,8 @@ describe('a key pressed on a button', () => {
     expect(add).toHaveBeenCalledTimes(1);
   });
 });
+
+it('E and P say that the next hit uses the items of the first and the second', () => {
+  for (const code of ['KeyE', 'KeyP']) { key('keydown', code); key('keydown', code, true); key('keyup', code); }
+  expect(sent).toEqual([[0, { kind: 'use' }], [2, { kind: 'use' }]]);
+});

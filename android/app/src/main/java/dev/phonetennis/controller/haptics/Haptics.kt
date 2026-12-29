@@ -42,6 +42,8 @@ fun patternFor(quality: String, kind: String?): Buzz = when (kind) {
     "click" -> Buzz(listOf(0, 15))
     "bang" -> Buzz(listOf(0, 400), 255)
     "tick" -> Buzz(listOf(0, 12))
+    // An item was won: two quick ones, up.
+    "item" -> Buzz(listOf(0, 25, 45, 70), 200)
     else -> when (quality) {
         "perfect" -> Buzz(listOf(0, 60))
         "good" -> Buzz(listOf(0, 35))

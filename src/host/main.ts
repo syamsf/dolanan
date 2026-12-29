@@ -8,7 +8,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, hasItemButton, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
@@ -903,6 +903,7 @@ function fromPhone(clientId: string, msg: PhoneMsg & Numbered, direct = false): 
     if (along !== null) matchInput(clientId, { kind: 'reach', along });
     return;
   }
+  if (msg.type === 'choose' && !game.table) return msg.what === 'use' ? matchInput(clientId, { kind: 'use' }) : undefined;
   if (msg.type === 'choose') return matchInput(clientId, { kind: 'choose', what: msg.what });
   if (msg.type === 'blade') {
     if (screen !== 'match' || !game.sword) return;
@@ -1189,6 +1190,7 @@ function reachHere(p: LobbyPlayer): Reach {
 
 /** Players at another screen see the match later than those here, and are judged by what they saw. */
 function setReaches(note: boolean): void {
+  session.setButtonless(lobby.players().filter((p) => p.slot >= 0 && !hasItemButton(p)).map((p) => p.slot));
   for (const p of lobby.players()) {
     if (p.slot < 0) continue;
     const reach = p.screen === undefined ? reachHere(p) : screens.reach(p.screen, clocks.rtt(p.clientId), standStill);

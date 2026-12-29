@@ -332,6 +332,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** The next hit uses the items, or not after all: the button on the screen, or a volume button. False when there is nothing to use. */
+    fun useItems(first: Boolean): Boolean {
+        val items = (session.ui.value as? UiState.Match)?.state?.items ?: return false
+        if (first && items.held.isNotEmpty()) {
+            session.send(PhoneMsg.Choose("use"))
+            haptics.toss()
+        }
+        return true
+    }
+
     private fun rearm(prompt: Boolean) {
         synchronized(pipelineLock) {
             if (prompts.shouldRearm(prompt)) pipeline?.onPromptChanged(false)

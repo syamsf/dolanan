@@ -114,6 +114,7 @@ one.
 | ArrowDown + swing | Slice (tennis only) |
 | Shift + swing | Topspin (tennis only) |
 | D + swing | Drop shot (badminton only) |
+| E, P | Use your items (badminton with items; first and second player) |
 
 - **Tennis serve.** The same key tosses the ball and then hits it.
 - **Badminton.** One press serves, and it is always a long serve (the keyboard swing has a fixed
@@ -287,8 +288,14 @@ in Versus, and a fall is seen from the side in both halves.
 - **Serve.** Just swing: there is no toss.
 - **Items.** Turn them on under Items in the lobby. A yellow box hangs over the net, low (for smashes, drops and lifts) or
   high (for clears), at another place for each point; it opens once the serve is over the net. Whoever hits the shuttle
-  through it gets Fire: the next hit of that side burns and is much faster. It goes off by itself, but not on a serve. What a
-  side holds is shown beside its points. The computer goes for the box too, more often the harder it is.
+  through it gets an item: **Fire** (much faster), **Wind** (it swerves), **Twin** (a false shuttle flies beside it) or
+  **Glue** (a weak shot back, unless their timing is perfect). A side holds up to two; they are shown beside its points.
+  - **Use them** with a tap on the upper half of the phone or a volume key (app 1.21 or later), or **E** and **P** on the
+    keyboard. Your next hit, but not a serve, then uses all you hold; tap again to keep it. With an older app they go off
+    by themselves.
+  - **Two at once are a mix.** Fire and Fire is a Meteor, Twin and Wind a Storm, Glue and Fire a Trap, Twin and Twin a
+    Mirage. Any other two do both.
+  - Three or more points behind, the box gives you Fire or Twin more often. The computer plays by the same rules.
 
 ### Bowling
 

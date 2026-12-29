@@ -165,6 +165,8 @@ export type HostToPhone =
       sword?: SwordTurn;
       /** a game at a table: what this phone shows now */
       table?: TableState;
+      /** a match with items: what this player's side holds, the older one first, and whether their next hit uses it; `mix`: what those two are together, if that has a name. Pressed: `choose` with 'use' */
+      items?: { held: string[]; set?: true; mix?: string };
       /** show the drop-shot button */
       drop?: true;
       /** on the results: ask how hard the match felt */
@@ -381,6 +383,9 @@ function isTable(v: unknown): v is TableState {
     && (say === undefined || (obj(say) && str(say.key) && parts(say.parts)));
 }
 
+const isItems = (v: unknown): v is { held: string[]; set?: true; mix?: string } =>
+  obj(v) && Array.isArray(v.held) && v.held.length <= 2 && v.held.every(str) && (v.set === undefined || v.set === true) && (v.mix === undefined || str(v.mix));
+
 function hostToPhone(v: unknown): (HostToPhone & Numbered) | null {
   if (v === null || typeof v !== 'object') return null;
   const m = v as Obj;
@@ -402,6 +407,7 @@ function hostToPhone(v: unknown): (HostToPhone & Numbered) | null {
         ...(BOW_TURNS.includes(m.bow) ? { bow: m.bow as BowTurn } : {}),
         ...(SWORD_TURNS.includes(m.sword) ? { sword: m.sword as SwordTurn } : {}),
         ...(isTable(m.table) ? { table: m.table } : {}),
+        ...(isItems(m.items) ? { items: m.items } : {}),
         ...(m.drop === true ? { drop: true } : {}),
         ...(m.ask === true ? { ask: true } : {}),
       };

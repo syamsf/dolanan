@@ -154,6 +154,63 @@
       }
     },
     {
+      "name": "state in a match with items, none yet",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3-5",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "items": { "held": [] },
+        "drop": true
+      }
+    },
+    {
+      "name": "state with one item",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3-5",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "items": { "held": ["glue"] },
+        "drop": true
+      }
+    },
+    {
+      "name": "state with a mix set for the next hit",
+      "from": "host",
+      "json": {
+        "type": "state",
+        "screen": "match",
+        "slot": 0,
+        "team": 0,
+        "score": "3-5",
+        "prompt": null,
+        "banner": null,
+        "debug": false,
+        "items": { "held": ["fire", "glue"], "set": true, "mix": "trap" },
+        "drop": true
+      }
+    },
+    {
+      "name": "an item was won",
+      "from": "host",
+      "json": {
+        "type": "hit",
+        "quality": "good",
+        "kind": "item"
+      }
+    },
+    {
       "name": "hit smash",
       "from": "host",
       "json": {

@@ -143,14 +143,17 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
   };
 }
 
-/** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, the stall of a run, the other one's name at a table, more than one other there, and a stall for all of them. */
-const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 16], pair: [1, 17], several: [1, 18], market: [1, 19] } as const;
+/** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, the stall of a run, the other one's name at a table, more than one other there, a stall for all of them, and the button for items. */
+const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 16], pair: [1, 17], several: [1, 18], market: [1, 19], items: [1, 21] } as const;
 
 function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
   if (p.clientId.startsWith(KEYBOARD_PREFIX)) return true;
   const [major = 0, minor = 0] = (p.app ?? '').split('.').map((n) => Number.parseInt(n, 10) || 0);
   return major > least[0] || (major === least[0] && minor >= least[1]);
 }
+
+/** Whether this player can say when their items are used. */
+export const hasItemButton = (p: LobbyPlayer): boolean => hasApp(p, NEEDS_APP.items);
 
 /** Whether the match may begin. */
 export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'special'>>): { ok: boolean; reason?: Say } {

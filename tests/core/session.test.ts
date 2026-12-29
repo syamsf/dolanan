@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameConfig, GameMatch, GameRules } from '../../src/core/game.ts';
 import { archeryRules } from '../../src/games/archery/index.ts';
+import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { shellRules } from '../../src/games/shell/index.ts';
 import { swordRules } from '../../src/games/sword/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
@@ -386,5 +387,41 @@ describe('two people at a table', () => {
     expect((s.view.scene as { t: number }).t).toBeGreaterThan(t + 1.5);
     expect(s.phoneState(2).table).toBeDefined();
     expect([s.isHuman(0), s.isHuman(2)]).toEqual([false, true]);
+  });
+});
+
+describe('a match with items', () => {
+  const items = (special: boolean): MatchSession =>
+    new MatchSession(badmintonRules, { mode: 'singles', length: 5, controllers: { 0: 'human', 2: 'human' }, difficulty: 'normal', seed: 1, ...(special ? { special } : {}) }, { 0: 'Ann', 2: 'Ben' });
+  const give = (s: MatchSession, team: 0 | 1, held: string[]): void => {
+    (s as unknown as { match: { items: { sides: unknown[] } } }).match.items.sides[team] = { held, set: false };
+    s.step(DT);
+  };
+
+  it('tells each phone what its side holds, and what that makes', () => {
+    const s = items(true);
+    s.step(DT);
+    expect(s.phoneState(0).items).toEqual({ held: [] });
+    give(s, 0, ['fire', 'glue']);
+    give(s, 1, ['wind']);
+    s.input(0, { kind: 'use' });
+    s.step(DT);
+    expect(s.phoneState(0).items).toEqual({ held: ['fire', 'glue'], set: true, mix: 'trap' });
+    expect(s.phoneState(2).items).toEqual({ held: ['wind'] });
+    expect(s.phoneState(null)).not.toHaveProperty('items');
+    s.left(2);
+    s.step(DT);
+    expect(s.phoneState(0), 'while the match waits for someone').not.toHaveProperty('items');
+  });
+
+  it('is nothing to other matches: neither told, nor pressed', () => {
+    const s = items(false);
+    s.input(0, { kind: 'use' });
+    s.step(DT);
+    expect(s.phoneState(0)).not.toHaveProperty('items');
+    const t = solo();
+    t.input(0, { kind: 'use' });
+    t.step(DT);
+    expect(tennis(t).phase, 'it is no toss').toBe('serveWait');
   });
 });

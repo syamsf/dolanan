@@ -1,6 +1,7 @@
 package dev.phonetennis.controller.haptics
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,6 +48,7 @@ class HapticsPatternTest {
     }
 
     @Test fun atTheTableAHeartIsSoftAndABangIsTheStrongestOfAll() {
+        assertNotEquals(patternFor("good", null), patternFor("good", "item"))
         val (beat, click, bang, tick) = listOf("beat", "click", "bang", "tick").map { patternFor("good", it) }
         assertEquals(4, beat.timings.size) // two thumps
         assertTrue(beat.strength in 1..120)

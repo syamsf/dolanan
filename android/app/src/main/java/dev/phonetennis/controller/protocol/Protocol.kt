@@ -271,6 +271,8 @@ sealed interface ToPhone {
         val sword: String? = null,
         /** A game at a table, and what this phone shows of it. */
         val table: Table? = null,
+        /** A match with items, and what this player's side holds of them. */
+        val items: Items? = null,
         /** Show the drop-shot button. */
         val drop: Boolean? = null,
         /** On the results: ask how hard the match felt. */
@@ -280,7 +282,7 @@ sealed interface ToPhone {
     @Serializable @SerialName("hit")
     data class Hit(
         val quality: String,
-        /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten, cut, struck, block, blocked, splash, beat, click, bang, tick), for the vibration. */
+        /** What was special about it (smash, drop, save, offBalance, pins, strike, arrow, ten, cut, struck, block, blocked, splash, beat, click, bang, tick, item), for the vibration. */
         val kind: String? = null,
         /** Its number, when it comes by the direct line and by the server. */
         val n: Int? = null,
@@ -294,6 +296,10 @@ sealed interface ToPhone {
     @Serializable @SerialName("ping")
     data class Ping(val id: Double, val h0: Double, val ok: Boolean = false) : ToPhone
 }
+
+/** [held]: fire, wind, twin or glue, the older one first. [set]: the next hit uses them. [mix]: what the two are together (meteor, storm, trap, mirage), if that has a name. */
+@Serializable
+data class Items(val held: List<String> = emptyList(), val set: Boolean = false, val mix: String? = null)
 
 fun decodeToPhone(raw: String): ToPhone? {
     val m = try { json.decodeFromString(ToPhone.serializer(), raw) } catch (_: IllegalArgumentException) { return null }

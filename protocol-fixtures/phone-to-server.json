@@ -437,6 +437,13 @@
       }
     },
     {
+      "name": "use the items",
+      "json": {
+        "type": "choose",
+        "what": "use"
+      }
+    },
+    {
       "name": "choose to skip",
       "json": {
         "type": "choose",

@@ -1,5 +1,6 @@
 import type { BowTurn, HostToPhone, LaneTurn, SwordTurn } from '../shared/protocol.ts';
 import { slotsOf, TEAM_NAME, type GameConfig, type GameEvent, type GameMatch, type GameRules, type GameView, type PlayerInput } from './game.ts';
+import { mixOf } from './items.ts';
 import type { Reach } from './reach.ts';
 import { Takeover } from './takeover.ts';
 
@@ -109,11 +110,17 @@ export class MatchSession {
 
   input(slot: number, i: PlayerInput): void {
     if (this.turnTaken && (i.kind === 'skip' || i.kind === 'swing')) return;
+    if (i.kind === 'use' && !this.current.hudScore.items) return; // no other match knows what that is
     if (this.inMatch(slot)) this.match.input(this.cfg.pair && slot === 0 ? this.acting : slot, i);
   }
 
   private setController(slot: number, c: 'human' | 'ai'): void {
     for (const s of this.slots) if (this.phoneSlot(s) === slot) this.match.setController(s, c);
+  }
+
+  /** Those whose phone has no button for their items (an older app). */
+  setButtonless(slots: readonly number[]): void {
+    this.match.setButtonless?.(slots);
   }
 
   /** How far the phone in `slot` and its player are from the match. */
@@ -194,6 +201,8 @@ export class MatchSession {
     const prompt = !serve || this.game.throws || this.game.bow ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';
     const up = each ? v.players.find((p) => p.owner)?.slot : undefined;
     const table = this.game.table && !wait && mine !== null && this.isHuman(mine) ? v.phones?.get(mine) : undefined;
+    const holds = mine === null ? undefined : v.hudScore.items?.[mine < 2 ? 0 : 1];
+    const mix = holds && mixOf(holds.held);
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;
     else if (mine === null) banner = 'Watching';
@@ -209,6 +218,7 @@ export class MatchSession {
       ...(this.game.bow ? { bow } : {}),
       ...(this.game.sword ? { sword } : {}),
       ...(table ? { table } : {}),
+      ...(holds && !wait && this.isHuman(mine!) ? { items: { held: [...holds.held], ...(holds.set ? { set: true as const } : {}), ...(mix ? { mix } : {}) } } : {}),
       ...(this.game.dropShot && !wait && mine !== null && this.isHuman(mine) ? { drop: true } : {}),
     };
   }
