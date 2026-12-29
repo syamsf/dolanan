@@ -88,8 +88,8 @@ const clocks = new PhoneClocks();
 const onces = new Map<string, Once>();
 /** To the phones that are on the same Wi-Fi as this page. */
 const directLines = new DirectLines({ open: openRtc, offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true) });
-/** The messages to the phones that go both ways are counted, all together. */
-let toldNo = 0;
+/** The messages to the phones that go both ways are counted, all together; from anywhere, as the phones still know the numbers of this page before it was reloaded. */
+let toldNo = Math.floor(Math.random() * 1e9);
 /** On the public site every phone comes over the internet. */
 const where = whereIs(document.documentElement.dataset);
 const { site } = where;

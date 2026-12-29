@@ -61,7 +61,7 @@ class RtcDirect(context: Context) : DirectConnector {
             this.pc = pc
             pc.setRemoteDescription(Then {
                 pc.createAnswer(Then { mine -> pc.setLocalDescription(Then { }, mine) }, MediaConstraints())
-            }, SessionDescription(SessionDescription.Type.OFFER, offer))
+            }, SessionDescription(SessionDescription.Type.OFFER, withoutStrangers(offer)))
         }
 
         fun over() {

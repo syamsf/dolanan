@@ -29,7 +29,7 @@ const PHONE = (key: string, room: string): string => `(() => {
     else if (m.type === 'direct') {
       const pc = new RTCPeerConnection();
       pc.ondatachannel = ({ channel }) => { p.line = channel; channel.onmessage = (d) => { if (p.dead) return; p.direct = true; const x = JSON.parse(d.data); if (x.type === 'ping') pong(x, (y) => channel.send(y)); else p.got.push(['direct', x]); }; };
-      await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+      await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp.split('\\r\\n').filter((l) => !l.startsWith('a=candidate')).join('\\r\\n') }); // as the app: it learns the address from the first packet
       await pc.setLocalDescription();
       while (pc.iceGatheringState !== 'complete') await new Promise((r) => setTimeout(r, 20));
       ws.send(JSON.stringify({ type: 'direct', id: m.id, sdp: pc.localDescription.sdp }));

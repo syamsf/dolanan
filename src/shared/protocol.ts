@@ -162,7 +162,8 @@ export type HostToPhone =
     }
   /** `kind`: what was special about it, for the vibration; absent for an ordinary hit */
   | { type: 'hit'; quality: 'perfect' | 'good' | 'weak'; kind?: HitKind | BallKind | SwordKind | TableKind }
-  | { type: 'ping'; id: number; h0: number }
+  /** `ok`, on a direct line only: the phone was heard there lately, so what it says there arrives. */
+  | { type: 'ping'; id: number; h0: number; ok?: true }
   | Direct;
 
 /** A player's learned aim directions, degrees from the phone's forward (see src/core/aim.ts). */

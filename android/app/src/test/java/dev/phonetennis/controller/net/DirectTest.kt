@@ -13,6 +13,12 @@ class DirectTest {
         assertEquals((listOf("v=0") + kept + listOf("a=mid:0", "")).joinToString("\r\n"), homeOnly((listOf("v=0") + gone + kept + listOf("a=mid:0", "")).joinToString("\r\n")))
     }
 
+    @Test fun aPageCannotSendThePhoneOutIntoTheInternet() {
+        val offer = listOf("v=0", c("203.0.113.5"), c("3f2a.local"), c("192.168.1.14"), "a=mid:0").joinToString("\r\n")
+        assertEquals(listOf("v=0", c("192.168.1.14"), "a=mid:0").joinToString("\r\n"), withoutStrangers(offer))
+        assertEquals("the browser hides its address: it is learnt from its first packet", "v=0\r\na=mid:0", withoutStrangers("v=0\r\n${c("3f2a.local")}\r\na=mid:0"))
+    }
+
     @Test fun aPhoneThatIsNotAtHomeHasNothingToSay() {
         assertNull(homeOnly("v=0\r\n" + c("100.1.2.3") + "\r\n"))
         assertNull(homeOnly("v=0\r\n"))

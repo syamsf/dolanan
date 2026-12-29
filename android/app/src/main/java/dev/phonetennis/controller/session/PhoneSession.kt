@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
  * replaced or closed socket are ignored.
  *
  * A page on the same Wi-Fi may offer a direct line. It is only ever a help: what counts once goes both ways, with a number by
- * which the page knows its copy, and what streams goes directly as long as the page is heard there, otherwise by the server.
+ * which the page knows its copy, and what streams goes directly as long as the page says that it hears this phone there, otherwise by the server.
  *
  * Haptics: [hits] emits every host `Hit` (quality perfect/good/weak) for Task 8 to vibrate on.
  */
@@ -68,6 +68,7 @@ class PhoneSession(
     /** As [generation], for the direct line. */
     private var directGeneration = 0
     private var directOpen = false
+    /** When the page last said that it hears this phone there. */
     private var directHeardAt = Double.NEGATIVE_INFINITY
     /** The number of the last message; null until a line was offered: only then a message may come by two ways. */
     private var lastNumber: Int? = null
@@ -148,9 +149,11 @@ class PhoneSession(
             }
             override fun onMessage(text: String) = synchronized(lock) {
                 if (gen != directGeneration) return@synchronized
-                directHeardAt = clockMs()
                 when (val m = decodeToPhone(text)) {
-                    is ToPhone.Ping -> direct?.send(encode(PhoneMsg.Pong(m.id, m.h0, clockMs())))
+                    is ToPhone.Ping -> {
+                        if (m.ok) directHeardAt = clockMs()
+                        direct?.send(encode(PhoneMsg.Pong(m.id, m.h0, clockMs())))
+                    }
                     is ToPhone.Hit -> hitLocked(m)
                     else -> Unit // all else only comes by the server
                 }

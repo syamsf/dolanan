@@ -15,6 +15,8 @@ const ALIVE = 1500;
 const ASK = 400;
 /** One that is silent for so long, or does not come up, is given up; and offered again after these waits. */
 const GIVE_UP = 8000;
+/** So long without a picture, and the page was hidden or stood still: nobody was asked for a sign, so the silence says nothing. */
+const ASLEEP = 2000;
 const AGAIN = [5000, 15_000, 30_000, 60_000] as const;
 /** One that has lived this long was a good one: the waits begin anew. */
 const GOOD = 30_000;
@@ -55,6 +57,9 @@ interface Phone {
 export class DirectLines {
   private readonly phones = new Map<string, Phone>();
   private ids = 0;
+  private tickedAt = -Infinity;
+  /** Since when the page is looked at. */
+  private awake = -Infinity;
 
   constructor(private readonly o: {
     /** Throws where the browser has no such lines. */
@@ -74,8 +79,12 @@ export class DirectLines {
   }
 
   left(clientId: string): void {
-    this.phones.get(clientId)?.line?.close();
+    const p = this.phones.get(clientId);
     this.phones.delete(clientId);
+    if (!p) return;
+    const { line } = p;
+    p.line = null; // whatever that try still brings is of no use
+    line?.close();
   }
 
   answered(clientId: string, m: Direct): void {
@@ -88,13 +97,15 @@ export class DirectLines {
 
   /** Once a picture. */
   tick(now: number): void {
+    if (now - this.tickedAt > ASLEEP) this.awake = now;
+    this.tickedAt = now;
     for (const [clientId, p] of this.phones) {
       if (!p.line) {
         if (p.next !== null && now >= p.next) this.begin(clientId, p, now);
-      } else if (now - Math.max(p.began, p.heardAt) >= GIVE_UP) this.end(p, now);
+      } else if (now - Math.max(p.began, p.heardAt, this.awake) >= GIVE_UP) this.end(p, now);
       else if (p.open && now - p.askedAt >= ASK) {
         p.askedAt = now;
-        this.send(clientId, { type: 'ping', id: ++this.ids, h0: now });
+        this.send(clientId, { type: 'ping', id: ++this.ids, h0: now, ...(this.alive(clientId, now) ? { ok: true as const } : {}) });
       }
     }
   }

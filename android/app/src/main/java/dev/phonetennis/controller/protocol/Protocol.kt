@@ -145,9 +145,9 @@ sealed interface PhoneMsg {
     data object Ready : PhoneMsg
 }
 
-/** Where something is now, many times a second: it goes one way only, and only the newest is of use. All else counts once, and goes both ways. */
+/** About a hundred a second, for as long as it lasts: it goes one way only, as one that is lost is made up for by the next. All else goes both ways. */
 val PhoneMsg.streams: Boolean
-    get() = this is PhoneMsg.Draw || this is PhoneMsg.Blade || this is PhoneMsg.Slide || this is PhoneMsg.Arm || this is PhoneMsg.ThrowTrace
+    get() = this is PhoneMsg.Draw || this is PhoneMsg.Blade
 
 /** [n]: its number, so that the page knows the copies that came by the direct line and by the server for the same message. */
 fun encode(m: PhoneMsg, n: Int? = null): String {
@@ -290,8 +290,9 @@ sealed interface ToPhone {
     @Serializable @SerialName("direct")
     data class Direct(val id: Int, val sdp: String) : ToPhone
 
+    /** [ok], on the direct line only: the page has heard this phone there lately. */
     @Serializable @SerialName("ping")
-    data class Ping(val id: Double, val h0: Double) : ToPhone
+    data class Ping(val id: Double, val h0: Double, val ok: Boolean = false) : ToPhone
 }
 
 fun decodeToPhone(raw: String): ToPhone? {

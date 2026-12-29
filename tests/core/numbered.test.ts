@@ -21,7 +21,18 @@ describe('a message that came by two ways', () => {
   it('is dropped when it only says where something was, and that is known newer', () => {
     const o = new Once();
     expect([o.fresh(blade(9)), o.fresh(blade(8)), o.fresh(blade(9)), o.fresh(blade(10))]).toEqual([true, false, false, true]);
-    expect([o.fresh(swing(20)), o.fresh({ type: 'draw', t: 1, pull: 1, q: [1, 0, 0, 0], n: 19 })], 'the string was let go since').toEqual([true, false]);
+    expect([o.fresh({ type: 'loose', t: 2, pull: 1, n: 20 }), o.fresh({ type: 'draw', t: 1, pull: 1, q: [1, 0, 0, 0], n: 19 })], 'the string was let go since').toEqual([true, false]);
+  });
+  it('leaves nobody walking: an older step aside does not count after the newer one', () => {
+    const o = new Once();
+    const aim = (move: -1 | 0 | 1, n: number): PhoneMsg & Numbered => ({ type: 'aim', move, turn: 0, n });
+    // The direct copy of the press is lost; its release is here; then the server brings both.
+    expect([o.fresh(aim(0, 6)), o.fresh(aim(1, 5)), o.fresh(aim(0, 6)), o.fresh(aim(1, 7))]).toEqual([true, false, false, true]);
+  });
+  it('is judged only by its own kind: that the arm was let go counts, also after something else', () => {
+    const o = new Once();
+    expect([o.fresh({ type: 'arm', swing: 1, n: 4 }), o.fresh(swing(6)), o.fresh(blade(7)), o.fresh({ type: 'arm', n: 5 }), o.fresh({ type: 'arm', swing: 1, n: 4 })]).toEqual([true, true, true, true, false]);
+    expect([o.fresh({ type: 'slide', t: 1, x: 0.5, n: 9 }), o.fresh({ type: 'slide', t: 1, x: 0.4, n: 8 }), o.fresh({ type: 'slide', t: 2, x: 0, n: 10 })]).toEqual([true, false, true]);
   });
   it('is known for as long as its copy can be on the way', () => {
     const o = new Once();

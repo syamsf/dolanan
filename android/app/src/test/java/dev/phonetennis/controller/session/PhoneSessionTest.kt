@@ -56,7 +56,9 @@ private class FakeDirect : DirectConnector {
 }
 
 private fun offer(id: Int) = """{"type":"direct","id":$id,"sdp":"offer $id"}"""
-private const val PING = """{"type":"ping","id":5,"h0":1}"""
+private const val PING = """{"type":"ping","id":5,"h0":1,"ok":true}"""
+/** The page has not heard this phone there lately. */
+private const val DEAF_PING = """{"type":"ping","id":5,"h0":1}"""
 
 private fun joined(room: String = "ABCD") = """{"type":"joined","room":"$room"}"""
 private fun stateJson(screen: String) =
@@ -394,16 +396,30 @@ class PhoneSessionTest {
         val (s, ws, d) = direct { now }
         s.send(blade)
         assertEquals("nothing heard yet", listOf(1, 0), listOf(ws.sent.size, d.lines[0].sent.size))
+        d.lines[0].listener.onMessage(DEAF_PING)
+        s.send(blade)
+        assertEquals("the page does not hear us there", 2, ws.sent.size)
+        ws.sent.clear()
+        d.lines[0].sent.clear()
         d.lines[0].listener.onMessage(PING)
         assertEquals("answered where it was asked", encode(PhoneMsg.Pong(5.0, 1.0, 0.0)), d.lines[0].sent.last())
         now = 1500.0
         s.send(blade)
-        assertEquals(listOf(1, 2), listOf(ws.sent.size, d.lines[0].sent.size))
+        assertEquals(listOf(0, 2), listOf(ws.sent.size, d.lines[0].sent.size))
         now = 1501.0
         s.send(blade)
         s.send(swing)
-        assertEquals("the page is silent: the stream goes by the server, a swing still both ways", listOf(3, 3), listOf(ws.sent.size, d.lines[0].sent.size))
-        assertEquals(encode(swing, 4), d.lines[0].sent.last())
+        assertEquals("the page is silent: the stream goes by the server, a swing still both ways", listOf(2, 3), listOf(ws.sent.size, d.lines[0].sent.size))
+        assertEquals(encode(swing, 5), d.lines[0].sent.last())
+    }
+
+    @Test fun whereAFingerOrAnArmWasLastIsNeverLost() = runTest {
+        val (s, ws, d) = direct()
+        d.lines[0].listener.onMessage(PING)
+        d.lines[0].sent.clear()
+        for (m in listOf(PhoneMsg.Arm(1.0), PhoneMsg.Arm(null), PhoneMsg.Slide(1.0, 0.0), PhoneMsg.Aim(0, 0))) s.send(m)
+        assertEquals(4, ws.sent.size)
+        assertEquals(ws.sent, d.lines[0].sent)
     }
 
     @Test fun aHitIsFeltOnce() = runTest {

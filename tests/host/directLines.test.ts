@@ -115,6 +115,36 @@ describe('a direct line', () => {
     expect(lines[0]!.shut).toBe(true);
   });
 
+  it('says in each ping whether the phone was heard: a line may work one way only', async () => {
+    const { d, lines } = await up();
+    d.tick(0);
+    vi.spyOn(performance, 'now').mockReturnValue(100);
+    lines[0]!.on.message(pong);
+    d.tick(400);
+    for (let t = 800; t <= 2000; t += 400) d.tick(t);
+    expect(lines[0]!.sent.map((x) => JSON.parse(x).ok ?? false)).toEqual([false, true, true, true, true, false]);
+    vi.restoreAllMocks();
+  });
+
+  it('outlives a page that was hidden for a while', async () => {
+    const { d, lines } = await up();
+    d.tick(0);
+    d.tick(60_000);
+    expect([lines[0]!.shut, lines[0]!.sent.length]).toEqual([false, 2]);
+    for (let t = 60_500; t <= 69_000; t += 500) d.tick(t);
+    expect(lines[0]!.shut, 'silent since it is looked at again').toBe(true);
+  });
+
+  it('makes no offer any more for a phone that has left or joined anew meanwhile', async () => {
+    const { d, offers } = set();
+    d.joined('a', '1.20', 0);
+    d.joined('a', '1.20', 0);
+    d.joined('b', '1.20', 0);
+    d.left('b');
+    await settle();
+    expect(offers.map((o) => o.id)).toEqual(['a']);
+  });
+
   it('ends with its phone, and begins anew when it joins again', async () => {
     const { d, lines, offers } = await up();
     d.left('a');
