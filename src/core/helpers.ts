@@ -1,9 +1,9 @@
-import type { HostToPhone, ServerToHost } from '../shared/protocol.ts';
+import type { HostToPhone, LineWay, ServerToHost } from '../shared/protocol.ts';
 import { aimText } from './aim.ts';
 import type { CalibrationRun } from './calibration.ts';
 import { FULL_VIEW, sideOf, type View } from './follow.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameRules } from './game.ts';
-import type { Lang, Say, Words } from './lang.ts';
+import type { Lang, Say, Tongue, Words } from './lang.ts';
 import type { Lobby, LobbyPlayer, Mode, Special } from './lobby.ts';
 import { itemKeysOf } from './keyboard.ts';
 import { KEYBOARD_PREFIX } from './net.ts';
@@ -36,6 +36,9 @@ export function latencyColor(rttMs: number | null): LatencyColor {
   if (rttMs === null) return 'none';
   return rttMs < 60 ? 'green' : rttMs < 150 ? 'yellow' : 'red';
 }
+
+/** A number with the line that it comes by, when that is not the game's server. */
+export const withWay = (text: string, way: LineWay | undefined, t: Tongue): string => (way === undefined ? text : `${text} ${t.say(way)}`);
 
 /** Whether the sport's other way to play it can be chosen now, and whether it is. */
 export function specialNow({ mode, special }: Pick<Lobby, 'mode' | 'special'>, way: Game['special']): { offered: boolean; on: boolean; chosen: Special } {

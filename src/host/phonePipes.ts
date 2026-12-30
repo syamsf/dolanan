@@ -1,6 +1,6 @@
 import type { ToScreen } from '../core/online/messages.ts';
 import { MAX_SDP, type PhoneLine, type PhoneSay } from '../shared/protocol.ts';
-import { homeOnly } from './directLines.ts';
+import { homeOnly, toPhone } from './addresses.ts';
 import type { Rtc, RtcEvents } from './lines.ts';
 
 /** More phones than a game has. */
@@ -16,7 +16,7 @@ const MAX_SAY = 4000;
 export class PhonePipes {
   private readonly all = new Map<string, { id: number; rtc: Rtc }>();
 
-  constructor(private readonly o: { open(on: RtcEvents): Rtc; tell(m: PhoneLine): void; say(m: PhoneSay): void }) {}
+  constructor(private readonly o: { open(on: RtcEvents): Rtc; tell(m: PhoneLine): void; say(m: PhoneSay): void; /** Where our relay is, now. */ relay?(): string | null }) {}
 
   told(m: ToScreen): void {
     if (m.type !== 'phoneLine') return;
@@ -25,7 +25,7 @@ export class PhonePipes {
     if (m.do === 'open') return this.open(phone, id);
     if (at?.id !== id) return;
     if (m.do === 'close') this.end(phone);
-    else if (m.do === 'answer' && m.sdp !== undefined) at.rtc.answer(homeOnly(m.sdp)).catch(() => this.lost(phone, id));
+    else if (m.do === 'answer' && m.sdp !== undefined) at.rtc.answer(homeOnly(m.sdp, this.o.relay?.() ?? null)).catch(() => this.lost(phone, id));
   }
 
   said(m: PhoneSay): void { this.all.get(m.phone)?.rtc.send(m.raw); }
@@ -46,15 +46,15 @@ export class PhonePipes {
       this.o.say({ type: 'phoneSay', phone, raw });
     };
     const on = (): boolean => this.all.get(phone)?.id === id;
-    const tell = (m: Pick<PhoneLine, 'sdp' | 'state'>): void => { if (on()) this.o.tell({ type: 'phoneLine', phone, id, ...m }); };
+    const tell = (m: Pick<PhoneLine, 'sdp' | 'state' | 'relay'>): void => { if (on()) this.o.tell({ type: 'phoneLine', phone, id, ...m }); };
     let rtc: Rtc;
     try {
-      rtc = this.o.open({ open: () => tell({ state: 'open' }), message: say, closed: () => this.lost(phone, id) });
+      rtc = this.o.open({ open: () => tell({ state: 'open' }), message: say, way: (w) => tell({ state: 'open', relay: w === 'relay' }), closed: () => this.lost(phone, id) });
     } catch {
       return never(); // a browser without them
     }
     this.all.set(phone, { id, rtc });
-    rtc.offer().then((sdp) => { if (sdp.length <= MAX_SDP) tell({ sdp }); else this.lost(phone, id); }, () => this.lost(phone, id));
+    rtc.offer().then((all) => { const sdp = toPhone(all); if (sdp.length <= MAX_SDP) tell({ sdp }); else this.lost(phone, id); }, () => this.lost(phone, id));
   }
 
   private lost(phone: string, id: number): void {

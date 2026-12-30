@@ -1,7 +1,7 @@
 import type { ToScreen } from '../core/online/messages.ts';
 import { unsqueeze } from '../core/online/squeeze.ts';
 import { unpack } from '../core/online/wire.ts';
-import { MAX_SDP, type Direct, type Got, type PhoneSay } from '../shared/protocol.ts';
+import { MAX_SDP, type Direct, type Got, type LineWay, type PhoneSay } from '../shared/protocol.ts';
 import { ALIVE, type RtcEvents } from './lines.ts';
 import { UNWANTED, WANTED } from './screenLines.ts';
 
@@ -16,6 +16,8 @@ const NEAR: ReadonlySet<unknown> = new Set(['moment', 'events', 'clock', 'phoneS
 export class FriendLine {
   private line: RtcAnswer | null = null;
   private open = false;
+  /** How it goes; null when that is not known yet. */
+  private goes: LineWay | null = null;
   private heardAt = -Infinity;
   /** A match is on, or was. */
   private wants = false;
@@ -51,6 +53,7 @@ export class FriendLine {
         open: () => { if (now()) this.open = true; },
         message: (raw) => { if (now()) this.take(raw); },
         packed: (data) => { if (now()) this.unpack(data); },
+        way: (w) => { if (now()) this.goes = w; },
         closed: () => { if (now()) this.close(); },
       });
     } catch {
@@ -75,6 +78,7 @@ export class FriendLine {
     const { line } = this;
     this.line = null;
     this.open = false;
+    this.goes = null;
     this.heardAt = -Infinity;
     if (!line) return;
     line.close();
@@ -82,6 +86,8 @@ export class FriendLine {
   }
 
   alive(now: number): boolean { return this.open && now - this.heardAt <= ALIVE; }
+
+  way(now: number): LineWay | null { return this.alive(now) ? this.goes : null; }
 
   send(m: Got | PhoneSay): void {
     if (this.open) this.line?.send(JSON.stringify(m.type === 'got' ? { ...m, z: true } : m));

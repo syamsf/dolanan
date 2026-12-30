@@ -1,10 +1,10 @@
 import type { View } from './follow.ts';
 import { guideView } from './guide/view.ts';
 import { SCREEN_DELAY, type ScreenDelayTest } from './screenDelay.ts';
-import type { OnlineState } from '../shared/protocol.ts';
+import type { LineWay, OnlineState } from '../shared/protocol.ts';
 import type { Difficulty } from './types.ts';
 import { fpsColor } from './fps.ts';
-import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, waysOf, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
+import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, waysOf, withWay, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
 import type { Mode, Special } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
 import type { Game, GameBoard, GameView, HudScore, ItemKind, SideItems } from './game.ts';
@@ -426,8 +426,8 @@ export interface Chip {
   latency: LatencyColor;
   /** To their phone and back, ms. */
   ping?: number;
-  /** ... on a direct line, and not by the server. */
-  direct?: true;
+  /** ... on a line past the game's server. */
+  way?: LineWay;
   connected: boolean;
   /** What is wrong with it. */
   note?: string;
@@ -580,29 +580,29 @@ export class Hud {
     if (this.rally.textContent !== text) this.rally.textContent = text;
   }
 
-  /** How many pictures a second there are, and with it everyone's ping: null for neither. `direct`: what they show comes by a direct line. */
-  setFps(fps: number | null | undefined, direct = false): void {
+  /** How many pictures a second there are, and with it everyone's ping: null for neither. `way`: by which line, past the game's server, what they show comes. */
+  setFps(fps: number | null | undefined, way?: LineWay): void {
     const on = fps != null;
     if (on !== this.stats) {
       this.stats = on;
       this.root.classList.toggle('stats', on);
       this.chipKey = '';
     }
-    const text = `${fps} fps${direct ? ` ${tongue().say('direct')}` : ''}`;
+    const text = withWay(`${fps} fps`, way, tongue());
     if (!on || this.fpsText.textContent === text) return;
     this.fpsText.textContent = text;
     this.fpsDot.className = `dot dot-${fpsColor(fps)}`;
   }
 
   setChips(all: readonly Chip[]): void {
-    const chips = this.stats ? all : all.map(({ ping: _, direct: __, ...c }) => c as Chip);
+    const chips = this.stats ? all : all.map(({ ping: _, way: __, ...c }) => c as Chip);
     const key = JSON.stringify(chips);
     if (key === this.chipKey) return;
     this.chipKey = key;
     this.chips.replaceChildren(
       ...(this.stats ? [this.fps] : []),
       ...chips.map((c) => {
-        const more = [...(c.ping === undefined ? [] : [`${c.ping} ms${c.direct ? ` ${tongue().say('direct')}` : ''}`]), ...(c.note ? [`\u00b7 ${c.note}`] : [])].join(' ');
+        const more = [...(c.ping === undefined ? [] : [withWay(`${c.ping} ms`, c.way, tongue())]), ...(c.note ? [`\u00b7 ${c.note}`] : [])].join(' ');
         const chip = el('span', `chip${c.connected ? '' : ' gone'}${c.note ? ' noted' : ''}`, '', [dot(c.latency), el('span', 'chip-name', c.name), ...(more ? [el('span', '', more)] : [])]);
         chip.style.borderColor = c.color ?? TEAM_COLORS[c.team];
         return chip;

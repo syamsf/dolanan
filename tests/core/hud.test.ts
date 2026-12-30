@@ -27,10 +27,13 @@ describe('the names in the corner of a match', () => {
   it('say who is on a direct line, only with the ping', () => {
     const h = new Hud();
     h.setFps(59);
-    h.setChips([{ ...chips[0]!, ping: 9, direct: true }]);
+    h.setChips([{ ...chips[0]!, ping: 9, way: 'direct' }]);
     expect(read(h)).toEqual(['59 fps', 'Ann 9 ms direct']);
+    h.setFps(60, 'relay');
+    h.setChips([{ ...chips[0]!, ping: 95, way: 'relay' }]);
+    expect(read(h)).toEqual(['60 fps relay', 'Ann 95 ms relay']);
     h.setFps(null);
-    h.setChips([{ ...chips[0]!, ping: 9, direct: true }]);
+    h.setChips([{ ...chips[0]!, ping: 9, way: 'direct' }]);
     expect(read(h)).toEqual(['Ann']);
   });
 

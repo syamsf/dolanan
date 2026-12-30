@@ -38,7 +38,10 @@ export class FarPhones {
     const f = this.of(screen, m.phone);
     if (!f || f.id !== m.id) return;
     if (m.sdp !== undefined) f.offered(m.sdp);
-    else if (m.state === 'open') f.on.open();
+    else if (m.state === 'open') {
+      f.on.open();
+      if (m.relay !== undefined) f.on.way?.(m.relay ? 'relay' : 'direct');
+    }
     else if (m.state === 'closed') f.on.closed();
   }
 

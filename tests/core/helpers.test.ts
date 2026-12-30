@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, hasItemButton, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor, withItems, handsAt,
+  isBehind, joinUrl, withWay, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, hasItemButton, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor, withItems, handsAt,
   mayCalibrate, mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
@@ -13,6 +13,11 @@ import { CalibrationRun, type Calibration } from '../../src/core/calibration.ts'
 
 /** With the reason as it is read in `lang`. */
 const read = ({ ok, reason }: { ok: boolean; reason?: Say }, lang: 'en' | 'id' = 'en'): { ok: boolean; reason?: string } => ({ ok, ...(reason ? { reason: new Tongue(lang).say(reason, namesOf([shellRules])) } : {}) });
+
+it('says after a number by which way it comes, but not of the ordinary one', () => {
+  const [en, id] = [new Tongue('en'), new Tongue('id')];
+  expect([withWay('43 ms', 'direct', en), withWay('95 ms', 'relay', en), withWay('120 ms', undefined, en), withWay('60 fps', 'relay', id)]).toEqual(['43 ms direct', '95 ms relay', '120 ms', '60 fps relai']);
+});
 
 describe('joinUrl', () => {
   it('uses a non-loopback IPv4 page hostname as is', () => {

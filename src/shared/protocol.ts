@@ -101,14 +101,18 @@ export interface Numbered { n?: number }
 
 /**
  * A direct line to a phone at another screen, whose browser has one end of it: that screen is on the phone's Wi-Fi. `phone`: a name made up for it by the page of the match; `id`: which try.
- * That page says what to `do`, `answer` with the phone's `sdp`; the screen says its offer as `sdp`, or the `state`.
+ * That page says what to `do`, `answer` with the phone's `sdp`; the screen says its offer as `sdp`, or the `state`;
+ * and of one that is open, once it is known, whether it goes by the `relay`.
  */
-export interface PhoneLine { type: 'phoneLine'; phone: string; id: number; do?: 'open' | 'answer' | 'close'; sdp?: string; state?: 'open' | 'closed' }
+export interface PhoneLine { type: 'phoneLine'; phone: string; id: number; do?: 'open' | 'answer' | 'close'; sdp?: string; state?: 'open' | 'closed'; relay?: boolean }
 /**
  * From the public site to everyone in a room: a server that passes on what two of them say (TURN), for a line where there is no direct way. `ip`: its address,
  * the only one that a phone may be led to outside its own network. The password is good for a while, and a new one comes in time.
  */
 export interface RelayPass { type: 'relay'; ip: string; port: number; user: string; pass: string }
+
+/** How a line of WebRTC goes: from one end to the other, or by our relay between them. */
+export type LineWay = 'direct' | 'relay';
 
 /** What is said there, passed on by the screen as it is, both ways, and only over its own direct line to the page of the match. */
 export interface PhoneSay { type: 'phoneSay'; phone: string; raw: string }
@@ -463,7 +467,7 @@ function phoneLine(m: Obj): PhoneLine | null {
   if (!str(phone) || !PHONE.test(phone) || !Number.isSafeInteger(id)) return null;
   const line = { type: 'phoneLine', phone, id: id as number } as const;
   if (str(sdp)) return sdp.length > 0 && sdp.length <= MAX_SDP ? { ...line, sdp } : null;
-  return state === 'open' || state === 'closed' ? { ...line, state } : null;
+  return state === 'open' || state === 'closed' ? { ...line, state, ...(state === 'open' && typeof m.relay === 'boolean' ? { relay: m.relay } : {}) } : null;
 }
 
 /** What a phone at another screen has said, on that screen's direct line. */

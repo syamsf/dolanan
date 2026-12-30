@@ -11,6 +11,7 @@ import { tongue } from '../core/lang.ts';
 import { MatchSession } from '../core/session.ts';
 import { Tips, TurnTips, type Hands, type Tip } from '../core/tips.ts';
 import { Hud, messageView, type Chip } from '../core/ui.ts';
+import type { LineWay } from '../shared/protocol.ts';
 
 const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
 
@@ -24,8 +25,8 @@ export interface Around {
   chips: readonly Chip[];
   /** Whether fps and ping are shown. */
   stats: boolean;
-  /** At another screen: the match comes by a direct line. */
-  direct?: boolean;
+  /** At another screen: by which line the match comes, past the game's server. */
+  way?: LineWay;
   /** How those of a side at this screen use their items; left out: with their phones. */
   hands?: (team: 0 | 1) => Hands;
   /** ... or each of them, where everyone plays for themselves. */
@@ -231,7 +232,7 @@ export class Display {
     if (!hud.updateBoard(view.scene, a.names, view.bags)) hud.setScore(a.teams, view.hudScore);
     hud.setRally(this.callouts.rally);
     hud.setChance(!view.paused && view.chance != null && a.here(view.chance) ? sideOf(view.chance) : null);
-    hud.setFps(a.stats ? this.fps.shown : null, a.direct);
+    hud.setFps(a.stats ? this.fps.shown : null, a.way);
     hud.setChips(a.chips);
     hud.setWaiting(a.waiting);
     for (const i of [0, 1] as const) {

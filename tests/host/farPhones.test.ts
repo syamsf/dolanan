@@ -84,6 +84,15 @@ describe('a phone at a friend\u2019s screen', () => {
     expect(c.heard).toEqual([]);
   });
 
+  it('has a line by the relay when that screen says so of its part', async () => {
+    const { rtcs, lines } = await up();
+    expect(lines.way('the-phones-secret-id')).toBeNull();
+    rtcs[0]!.on.way!('relay');
+    expect(lines.way('the-phones-secret-id')).toBe('relay');
+    rtcs[0]!.on.way!('direct');
+    expect(lines.way('the-phones-secret-id')).toBe('direct');
+  });
+
   it('cannot be spoken for by another screen', async () => {
     const { far, heard, toTv, lines } = await up();
     const { phone, id } = toTv[0] as PhoneLine;
@@ -140,7 +149,8 @@ describe('a friend\u2019s screen', () => {
 });
 
 it('the server only passes on what such a line needs', () => {
-  const ok = [{ type: 'phoneLine', phone: 'p1', id: 2, sdp: 'v=0' }, { type: 'phoneLine', phone: 'p1', id: 2, state: 'open' }, { type: 'phoneLine', phone: 'p1', id: 2, state: 'closed' }];
+  const ok: object[] = [{ type: 'phoneLine', phone: 'p1', id: 2, sdp: 'v=0' }, { type: 'phoneLine', phone: 'p1', id: 2, state: 'open' }, { type: 'phoneLine', phone: 'p1', id: 2, state: 'closed' }];
+  ok.push({ type: 'phoneLine', phone: 'p1', id: 2, state: 'open', relay: true }, { type: 'phoneLine', phone: 'p1', id: 2, state: 'open', relay: false });
   for (const m of ok) expect(parseScreenMsg(JSON.stringify({ ...m, more: 1 }))).toEqual(m);
   for (const m of [{ type: 'phoneLine', phone: 'p1', id: 2 }, { type: 'phoneLine', phone: 'a b', id: 2, state: 'open' }, { type: 'phoneLine', phone: 'p1', id: 2.5, state: 'open' }, { type: 'phoneLine', phone: 'p1', id: 2, state: 'x' }, { type: 'phoneLine', phone: 'p1', id: 2, sdp: 'v'.repeat(3501) }, { type: 'phoneSay', phone: 'p1', raw: 'x' } satisfies PhoneSay]) expect(parseScreenMsg(JSON.stringify(m)), JSON.stringify(m).slice(0, 80)).toBeNull();
 });

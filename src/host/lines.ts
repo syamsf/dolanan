@@ -1,4 +1,4 @@
-import type { Direct } from '../shared/protocol.ts';
+import type { Direct, LineWay } from '../shared/protocol.ts';
 
 /** One line that this page has offered, as the browser has it (rtc.ts). */
 export interface Rtc {
@@ -8,8 +8,8 @@ export interface Rtc {
   send(raw: string | ArrayBuffer): void;
   close(): void;
 }
-/** `packed`: something came that is no text; without it that is not taken. */
-export interface RtcEvents { open(): void; message(raw: string): void; packed?(data: ArrayBuffer): void; closed(): void }
+/** `packed`: something came that is no text; without it that is not taken. `way`: how it goes, once that is known and when it changes. */
+export interface RtcEvents { open(): void; message(raw: string): void; packed?(data: ArrayBuffer): void; way?(w: LineWay): void; closed(): void }
 
 /** All times in ms. A line lives as long as something was heard on it so lately. */
 export const ALIVE = 1500;
@@ -32,6 +32,7 @@ interface End {
   id: number;
   answered: boolean;
   open: boolean;
+  way: LineWay | null;
   began: number;
   heardAt: number;
   askedAt: number;
@@ -64,7 +65,7 @@ export class Lines {
   /** It is there, for the first time or again. */
   joined(id: string, now: number): void {
     this.left(id);
-    const p: End = { line: null, id: 0, answered: false, open: false, began: now, heardAt: -Infinity, askedAt: -Infinity, failed: 0, next: null, second: -Infinity, count: 0 };
+    const p: End = { line: null, id: 0, answered: false, open: false, way: null, began: now, heardAt: -Infinity, askedAt: -Infinity, failed: 0, next: null, second: -Infinity, count: 0 };
     this.ends.set(id, p);
     this.begin(id, p, now);
   }
@@ -109,6 +110,9 @@ export class Lines {
     return p?.open === true && now - p.heardAt <= within;
   }
 
+  /** How it goes; null when there is none, or it is not known yet. */
+  way(id: string): LineWay | null { return this.ends.get(id)?.way ?? null; }
+
   /** False when there is no line; whether it arrives nobody knows. */
   send(id: string, raw: string | ArrayBuffer): boolean {
     const p = this.ends.get(id);
@@ -119,7 +123,7 @@ export class Lines {
 
   private begin(end: string, p: End, now: number): void {
     const id = ++this.ids;
-    Object.assign(p, { id, answered: false, open: false, began: now, heardAt: -Infinity, askedAt: -Infinity, next: null });
+    Object.assign(p, { id, answered: false, open: false, way: null, began: now, heardAt: -Infinity, askedAt: -Infinity, next: null });
     /** This try is not over yet. */
     const on = (): boolean => p.id === id && p.line !== null;
     let line: Rtc;
@@ -127,6 +131,7 @@ export class Lines {
       line = this.o.open({
         open: () => { if (on()) p.open = true; },
         message: (raw) => { if (on()) this.take(end, p, raw); },
+        way: (w) => { if (on()) p.way = w; },
         closed: () => { if (on()) this.end(p, performance.now()); },
       }, end);
     } catch {
@@ -140,6 +145,7 @@ export class Lines {
     const { line } = p;
     p.line = null;
     p.open = false;
+    p.way = null;
     if (p.heardAt - p.began >= GOOD) p.failed = 0;
     const wait = AGAIN[p.failed++];
     p.next = wait === undefined ? null : now + wait;

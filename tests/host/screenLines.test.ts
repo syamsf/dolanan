@@ -122,6 +122,20 @@ describe('the other end, at the friend\u2019s screen', () => {
     expect(ends.map((e) => e.shut)).toEqual([true, false]);
   });
 
+  it('knows by which way it goes, for as long as it lives', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const { f, ends } = set();
+    f.offered({ type: 'direct', id: 3, sdp: 'a' });
+    ends[0]!.on.way!('relay');
+    expect(f.way(1000), 'nothing heard yet').toBeNull();
+    ends[0]!.on.message('{"type":"clock","s":1,"h":2}');
+    expect([f.way(1000), f.way(9000)]).toEqual(['relay', null]);
+    f.offered({ type: 'direct', id: 4, sdp: 'b' });
+    ends[1]!.on.message('{"type":"clock","s":1,"h":2}');
+    expect(f.way(1000), 'of the one before').toBeNull();
+    now.mockRestore();
+  });
+
   it('hears moments, events and clocks there, and nothing else', () => {
     const { f, ends, heard } = set();
     f.offered({ type: 'direct', id: 3, sdp: 'a' });

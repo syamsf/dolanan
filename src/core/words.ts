@@ -139,6 +139,7 @@ export const WORDS = {
     'Di pojok setiap game. Fps: seberapa mulus komputer ini menggambar. Ping: berapa lama pesan sampai ke ponsel dan kembali.',
   ],
   direct: ['direct', 'langsung'],
+  relay: ['relay', 'relai'],
   friendDirect: ['Direct line to friends', 'Sambungan langsung ke teman'],
   friendDirectWhy: [
     'A friend at another screen sees the match sooner. Your two computers then learn each other\u2019s internet address, as in many video calls.',

@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DirectLines, homeOnly, speaksDirect, type Rtc } from '../../src/host/directLines.ts';
+import { DirectLines, speaksDirect, type Rtc } from '../../src/host/directLines.ts';
 import type { PhoneMsg } from '../../src/shared/protocol.ts';
 
-interface Line extends Rtc { on: { open(): void; message(raw: string): void; closed(): void }; sent: string[]; answers: string[]; shut: boolean }
-function set(more: { quick?(id: string): boolean } = {}) {
+interface Line extends Rtc { on: { open(): void; message(raw: string): void; closed(): void; way?(w: 'direct' | 'relay'): void }; sent: string[]; answers: string[]; shut: boolean }
+function set({ sdp, ...more }: { quick?(id: string): boolean; relay?(): string | null; sdp?: string } = {}) {
   const lines: Line[] = [];
   const offers: { id: string; m: { id: number; sdp: string } }[] = [];
   const heard: [string, PhoneMsg][] = [];
   const d = new DirectLines({
     open: (on) => {
-      const l: Line = { on, sent: [], answers: [], shut: false, offer: () => Promise.resolve(`offer ${lines.length}`), answer: (s) => { l.answers.push(s); return Promise.resolve(); }, send: (r) => { l.sent.push(r as string); }, close: () => { l.shut = true; } };
+      const l: Line = { on, sent: [], answers: [], shut: false, offer: () => Promise.resolve(sdp ?? `offer ${lines.length}`), answer: (s) => { l.answers.push(s); return Promise.resolve(); }, send: (r) => { l.sent.push(r as string); }, close: () => { l.shut = true; } };
       lines.push(l);
       return l;
     },
@@ -42,12 +42,37 @@ describe('which phones are offered a line', () => {
   });
 });
 
-describe('the addresses in an answer', () => {
-  it('are only used when they are on a home network', () => {
-    const c = (a: string, more = 'typ host generation 0'): string => `a=candidate:1 1 udp 2113937151 ${a} 5000 ${more}`;
-    const kept = ['192.168.1.34', '10.0.0.7', '172.16.0.2', '172.31.255.1'].map((a) => c(a));
-    const gone = [c('8.8.8.8'), c('172.32.0.1'), c('192.169.1.1'), c('2001:db8::1'), c('abc.local'), c('192.168.1.34', 'typ srflx raddr 1.2.3.4'), c('8.8.8.8 192.168.1.1'), 'a=candidate:1 1 tcp 1 192.168.1.1 9 typ host'];
-    expect(homeOnly(['v=0', ...gone, ...kept, 'a=mid:0', ''].join('\r\n')).split('\r\n')).toEqual(['v=0', ...kept, 'a=mid:0', '']);
+describe('the addresses', () => {
+  const c = (a: string, typ: string): string => `a=candidate:1 1 udp 1 ${a} 5000 typ ${typ}`;
+  it('in an answer lead to a home network or to our relay, by the newest password', async () => {
+    let relay: string | null = null;
+    const s = set({ relay: () => relay });
+    s.d.joined('a', '1.24', 0);
+    await settle();
+    relay = '203.0.113.7';
+    s.d.answered('a', { type: 'direct', id: s.offers[0]!.m.id, sdp: ['v=0', c('192.168.1.5', 'host'), c('203.0.113.7', 'relay'), c('198.51.100.9', 'srflx')].join('\r\n') });
+    expect(s.lines[0]!.answers).toEqual([['v=0', c('192.168.1.5', 'host'), c('203.0.113.7', 'relay')].join('\r\n')]);
+  });
+  it('in an offer do not say where this computer is', async () => {
+    const s = set({ sdp: ['v=0', c('x.local', 'host'), c('198.51.100.9', 'srflx')].join('\r\n') });
+    s.d.joined('a', '1.20', 0);
+    await settle();
+    expect(s.offers[0]!.m.sdp).toBe(['v=0', c('x.local', 'host')].join('\r\n'));
+  });
+});
+
+describe('the way that a line goes', () => {
+  it('is what was said of it last, and nothing before that or after its end', async () => {
+    const { d, lines } = await up();
+    expect(d.way('a')).toBeNull();
+    lines[0]!.on.way!('relay');
+    expect(d.way('a')).toBe('relay');
+    lines[0]!.on.way!('direct');
+    expect([d.way('a'), d.way('nobody')]).toEqual(['direct', null]);
+    lines[0]!.on.closed();
+    expect(d.way('a')).toBeNull();
+    lines[0]!.on.way!('relay');
+    expect(d.way('a'), 'of a line that is over').toBeNull();
   });
 });
 

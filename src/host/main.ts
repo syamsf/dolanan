@@ -1,6 +1,6 @@
 import { loadFont } from './font.ts';
 import { CHALLENGE, recordNo, SPECIAL, WITH_ITEMS, type SaveMatch } from '../shared/matchData.ts';
-import type { HostMsg, HostToPhone, OnlineState, Numbered, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
+import type { HostMsg, HostToPhone, LineWay, OnlineState, RelayPass, Numbered, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
 import { PhoneClocks } from '../core/clocks.ts';
@@ -91,8 +91,10 @@ const clocks = new PhoneClocks();
 const onces = new Map<string, Once>();
 /** To phones at another screen, over its line. */
 const farPhones = new FarPhones({ tell: (id, m) => net.send({ type: 'toScreen', screen: id, msg: m }), say: (id, m) => { screenLines.send(id, m); } });
-/** To the phones that are on the same Wi-Fi as this page, or as their own screen. */
-const directLines = new DirectLines({ open: (on, id) => { const at = findPlayer(id)?.screen; return at === undefined ? openRtc(on) : farPhones.open(at, on); }, offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true), quick: isQuick });
+/** The newest password for the relay, on the public site if it has one. */
+let relay: RelayPass | null = null;
+/** To the phones that are on the same Wi-Fi as this page, or as their own screen; or by the relay. */
+const directLines = new DirectLines({ open: (on, id) => { const at = findPlayer(id)?.screen; return at === undefined ? openRtc(on, { relay }) : farPhones.open(at, on); }, relay: () => relay?.ip ?? null, offer: (id, m) => net.toPhone(id, m), heard: (id, m) => fromPhone(id, m, true), quick: isQuick });
 /** The messages to the phones that go both ways are counted, all together; from anywhere, as the phones still know the numbers of this page before it was reloaded. */
 let toldNo = Math.floor(Math.random() * 1e9);
 /** On the public site every phone comes over the internet. */
@@ -148,7 +150,7 @@ const isOn = (name: Switch): boolean => loadSwitch(() => localStorage, name);
 let [standStill, showStats, friendDirect] = [isOn('standStill'), isOn('showStats'), isOn('friendDirect')];
 /** To the other screens, wherever they are. */
 const screenLines = new ScreenLines({
-  open: (on) => openRtc(on, helperUrl(where, location.hostname)), offer: (id, m) => net.send({ type: 'toScreen', screen: id, msg: m }), got: (id, m) => screens.got(id, m, performance.now(), true),
+  open: (on) => openRtc(on, { helper: helperUrl(where, location.hostname), relay }), offer: (id, m) => net.send({ type: 'toScreen', screen: id, msg: m }), got: (id, m) => screens.got(id, m, performance.now(), true),
   said: (id, m) => farPhones.said(id, m),
 }, friendDirect);
 /** The help for a slow computer has opened by itself. */
@@ -669,6 +671,9 @@ function onServer(m: ServerToHost): void {
       if (lost) lineBack(m.here ?? []);
       changed();
       break;
+    case 'relay':
+      relay = m;
+      break;
     case 'updating':
       updating = true;
       changed();
@@ -1177,10 +1182,17 @@ function isQuick(clientId: string): boolean {
   return direct === null || server === null || direct <= server + 30;
 }
 
+/** By which way a phone's messages come now; null when it has a line of which that is not known yet. */
+function wayOf(clientId: string): LineWay | 'server' | null {
+  if (!directLines.alive(clientId, performance.now())) return 'server';
+  const at = findPlayer(clientId)?.screen; // its line goes over that screen's
+  return at !== undefined && screenLines.way(at) === 'relay' ? 'relay' : directLines.way(clientId);
+}
+
 /** Whole ms: nobody reads more. */
-function pingOf(clientId: string): { ping?: number; direct?: true } {
-  const rtt = rttOf(clientId);
-  return rtt === null ? {} : { ping: Math.round(rtt), ...(directLines.alive(clientId, performance.now()) ? { direct: true as const } : {}) };
+function pingOf(clientId: string): { ping?: number; way?: LineWay } {
+  const [rtt, way] = [rttOf(clientId), wayOf(clientId)];
+  return rtt === null ? {} : { ping: Math.round(rtt), ...(way === null || way === 'server' ? {} : { way }) };
 }
 
 /** To that phone and back, ms, by the way that its messages take now; null for a keyboard, and as long as it is not known. */

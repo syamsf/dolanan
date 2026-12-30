@@ -1,7 +1,7 @@
 import type { ToScreen } from '../core/online/messages.ts';
 import { squeeze } from '../core/online/squeeze.ts';
 import { pack, packShort } from '../core/online/wire.ts';
-import { parseGot, parsePhoneSay, type Direct, type Got, type PhoneSay } from '../shared/protocol.ts';
+import { parseGot, parsePhoneSay, type Direct, type Got, type LineWay, type PhoneSay } from '../shared/protocol.ts';
 import { Lines, type Rtc, type RtcEvents } from './lines.ts';
 
 /** A screen may ask for a line again after this long, ms: each one is work for this page. */
@@ -69,6 +69,7 @@ export class ScreenLines {
   }
 
   alive(screen: string, now: number): boolean { return this.lines.alive(screen, now); }
+  way(screen: string): LineWay | null { return this.lines.way(screen); }
   tick(now: number): void { this.lines.tick(now); }
 
   /** False when there is no line; whether it arrives, only the screen can say. */

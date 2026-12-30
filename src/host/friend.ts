@@ -12,7 +12,7 @@ import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
 import { say, type Word } from '../core/words.ts';
 import { GAME_NAMES, GAMES } from '../games/index.ts';
-import type { Direct, PhoneSay, ServerToScreen } from '../shared/protocol.ts';
+import type { Direct, PhoneSay, RelayPass, ServerToScreen } from '../shared/protocol.ts';
 import { attract, Display, show } from './display.ts';
 import { loadFont } from './font.ts';
 import { whenFresh } from './fresh.ts';
@@ -87,10 +87,12 @@ const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('scree
 });
 
 const where = whereIs(document.documentElement.dataset);
+/** The newest password for the relay. */
+let relay: RelayPass | null = null;
 /** The direct line to the page of the match, which offers it. */
-const line = new FriendLine({ answer: (offer, on) => answerRtc(offer, on, helperUrl(where, location.hostname)), say: (m) => net.send(m), heard: (m) => { if (m.type === 'phoneSay') pipes.said(m); else near(m, performance.now(), 'direct'); }, gone: () => pipes.close() }, direct);
+const line = new FriendLine({ answer: (offer, on) => answerRtc(offer, on, { helper: helperUrl(where, location.hostname), relay }), say: (m) => net.send(m), heard: (m) => { if (m.type === 'phoneSay') pipes.said(m); else near(m, performance.now(), 'direct'); }, gone: () => pipes.close() }, direct);
 /** From the phones in front of this screen to the page of the match, over that line. */
-const pipes = new PhonePipes({ open: (on) => openRtc(on), tell: (m) => net.send(m), say: (m) => line.send(m) });
+const pipes = new PhonePipes({ open: (on) => openRtc(on, { relay }), relay: () => relay?.ip ?? null, tell: (m) => net.send(m), say: (m) => line.send(m) });
 const onlyTells = where.site && onPhone(navigator.userAgent); // opened on a phone, it only says where to play
 show(titleView(() => {
   display.sfx.unlock();
@@ -142,6 +144,9 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
       break;
     case 'clock': case 'moment': case 'events':
       near(m, performance.now(), 'server');
+      break;
+    case 'relay':
+      relay = m;
       break;
     case 'direct':
       line.offered(m);
@@ -266,7 +271,7 @@ function frame(t: number): void {
   display.draw(view, dt, a.stage === 'match' ? here : null);
   display.happened(events, view, a.solo);
   const waiting = lost ? say('lost') : a.waiting ?? (stalled && a.stage === 'match' ? say('hostWaits') : null);
-  display.around(view, { names: new Map(a.names), teams: a.teams, here, ...(a.hands ? { hands: (team) => a.hands![team] } : {}), ...(a.ownHands ? { ownHands: (slot) => a.ownHands!.find(([s]) => s === slot)?.[1] ?? { by: 'phone' } } : {}), chips: a.chips, stats: showStats, direct: line.alive(t), waiting: waiting && words.say(waiting) });
+  display.around(view, { names: new Map(a.names), teams: a.teams, here, ...(a.hands ? { hands: (team) => a.hands![team] } : {}), ...(a.ownHands ? { ownHands: (slot) => a.ownHands!.find(([s]) => s === slot)?.[1] ?? { by: 'phone' } } : {}), chips: a.chips, stats: showStats, way: line.way(t) ?? undefined, waiting: waiting && words.say(waiting) });
   if (a.stage === 'results' && view.winner !== null) results(a);
 }
 

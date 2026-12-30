@@ -1,5 +1,6 @@
 import { appAtLeast } from '../shared/appVersion.ts';
-import { parsePhoneMsg, type Direct, type HostToPhone, type Numbered, type PhoneMsg } from '../shared/protocol.ts';
+import { parsePhoneMsg, type Direct, type LineWay, type HostToPhone, type Numbered, type PhoneMsg } from '../shared/protocol.ts';
+import { homeOnly, toPhone } from './addresses.ts';
 import { Lines, type Rtc, type RtcEvents } from './lines.ts';
 
 export type { Rtc } from './lines.ts';
@@ -10,19 +11,12 @@ const HEARD = 600;
 /** The app has them from 1.20 on. */
 export const speaksDirect = (app?: string): boolean => appAtLeast(app, 1, 20);
 
-/**
- * Only the addresses on a home network. The app gives no others; but whoever has the link of this game could, and this browser would
- * then knock there and tell them where it is on the internet.
- */
-export const homeOnly = (sdp: string): string =>
-  sdp.split(/\r?\n/).filter((l) => !l.startsWith('a=candidate') || /^a=candidate:\S+ \d+ udp \d+ (10\.\d+|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+ \d+ typ host\b/i.test(l)).join('\r\n');
-
-/** The direct lines to the phones that are on the same Wi-Fi as this page, or as the friend's screen in front of them (farPhones.ts). */
+/** The lines to the phones: direct to those on the same Wi-Fi as this page, or as the friend's screen in front of them (farPhones.ts), by the relay to others. */
 export class DirectLines {
   private readonly lines: Lines;
   private pings = 0;
 
-  constructor(o: {
+  constructor(private readonly o: {
     /** Throws where the browser has no such lines. */
     open(on: RtcEvents, clientId: string): Rtc;
     /** Sends it to the phone by the server. */
@@ -30,9 +24,11 @@ export class DirectLines {
     heard(clientId: string, m: PhoneMsg & Numbered): void;
     /** Whether this way is no slower than that by the server: else what goes one way only is better off there. */
     quick?(clientId: string): boolean;
+    /** Where our relay is, now; null without one. */
+    relay?(): string | null;
   }) {
     this.lines = new Lines({
-      open: o.open, offer: o.offer,
+      open: o.open, offer: (id, m) => o.offer(id, { ...m, sdp: toPhone(m.sdp) }),
       take(clientId, raw) {
         const m = parsePhoneMsg(raw);
         if (!m || m.type === 'join' || m.type === 'direct') return false;
@@ -51,9 +47,10 @@ export class DirectLines {
 
   knows(clientId: string): boolean { return this.lines.knows(clientId); }
   left(clientId: string): void { this.lines.left(clientId); }
-  answered(clientId: string, m: Direct): void { this.lines.answered(clientId, { ...m, sdp: homeOnly(m.sdp) }); }
+  answered(clientId: string, m: Direct): void { this.lines.answered(clientId, { ...m, sdp: homeOnly(m.sdp, this.o.relay?.() ?? null) }); }
   tick(now: number): void { this.lines.tick(now); }
   alive(clientId: string, now: number): boolean { return this.lines.alive(clientId, now); }
+  way(clientId: string): LineWay | null { return this.lines.way(clientId); }
   /** False when there is no line; whether it arrives nobody knows. */
   send(clientId: string, m: HostToPhone & Numbered): boolean { return this.lines.send(clientId, JSON.stringify(m)); }
 }
