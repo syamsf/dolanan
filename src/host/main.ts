@@ -36,6 +36,7 @@ import { MatchRecorder } from '../core/recorder.ts';
 import { ActRecorder } from '../core/actRecorder.ts';
 import { SLOW_FPS } from '../core/fps.ts';
 import type { Slow } from '../core/slowCard.ts';
+import { KeepAwake, WORD_MS } from '../core/keepAwake.ts';
 import { OwnLine } from '../core/ownLine.ts';
 import { PhoneLines, type PhoneWhy } from '../core/phoneLines.ts';
 import { Once } from '../core/numbered.ts';
@@ -160,6 +161,10 @@ const slowTold = { card: isOn('slowCard'), match: isOn('slowMatch'), line: isOn(
 /** This computer's own way to the server of the public site, which answers an echo if it `echoes`; and why the phones here are slow. */
 const ownLine = new OwnLine();
 const phoneLines = new PhoneLines();
+let keepAwake = isOn('keepAwake');
+const awake = new KeepAwake(ownLine);
+/** Says the words that keep the Wi-Fi awake, while that is on. */
+let waking: ReturnType<typeof setInterval> | undefined;
 let echoes = false;
 let unsteady = false;
 /** How many pictures a second there were in the last match, if they were too few. */
@@ -270,6 +275,7 @@ function showLobby(): void {
     onStandStill: (on) => { standStill = on; turned('standStill', on); },
     onShowStats: (on) => { showStats = on; turned('showStats', on); },
     onFriendDirect: (on) => { friendDirect = on; screenLines.turn(on, performance.now()); turned('friendDirect', on); },
+    onKeepAwake: (on) => { keepAwake = on; turned('keepAwake', on); },
     onSlowTold: () => {
       const why = slowNow()?.why;
       if (!why) return;
@@ -438,7 +444,7 @@ function lobbyModel(): SelectorModel {
     calibrate: !game.calibration ? null : calibrates.ok ? { ok: true, who: calibrates.who.name, keys: isKeyboard(calibrates.who.clientId) } : { ok: false, reason: calibrates.reason },
     settingUp: lobby.players().some((p) => p.connected && !p.ready && p.screen === undefined),
     pair: game.soloPair === true,
-    screenDelay, standStill, showStats, friendDirect, slow: slowNow(),
+    screenDelay, standStill, showStats, friendDirect, keepAwake, slow: slowNow(),
     screenUrl: code.url && screenUrl(code.url), screens: screens.count,
     online,
     ...(site ? { kept: true } : {}),
@@ -1028,6 +1034,9 @@ function ownWay(): void {
   const now = performance.now();
   if (picker.note !== null || !built) ownLine.distract(now + 1000); // its files come over the same line
   if (echoes && !lost && document.visibilityState === 'visible') net.send({ type: 'echo', t: now });
+  const wake = awake.tick(keepAwake && echoes) && !lost && document.visibilityState === 'visible';
+  if (!wake) waking = void clearInterval(waking);
+  else waking ??= setInterval(() => net.send({ type: 'awake' }), WORD_MS);
   const was = JSON.stringify([unsteady, whys]);
   unsteady = ownLine.unsteady(now);
   // While nobody looked at the page its lines went to sleep.

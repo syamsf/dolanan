@@ -114,8 +114,8 @@ describe('the public site', () => {
     }
   });
 
-  it('answers an echo at once, and only whoever asked; and takes a word that is only to keep the Wi-Fi awake', async () => {
-    const { ws } = await setup();
+  it('answers an echo at once, and a word that is only to keep the Wi-Fi awake, and only whoever said it', async () => {
+    const { ws } = await setup({ beatMs: 60_000 });
     const h = await ws(undefined);
     h.ws.send(JSON.stringify({ type: 'host', key: TAB, pass: PASS }));
     const made = await h.next();
@@ -126,6 +126,7 @@ describe('the public site', () => {
     expect(await h.next()).toMatchObject({ type: 'screenJoined' });
     for (const [c, t] of [[h, 12.5], [s, 99]] as const) {
       c.ws.send('{"type":"awake"}');
+      expect(await c.next(), 'it is the answer that wakes it').toEqual({ type: 'awake' });
       c.ws.send(JSON.stringify({ type: 'echo', t }));
       expect(await c.next()).toEqual({ type: 'echo', t });
     }

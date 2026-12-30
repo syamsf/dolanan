@@ -153,4 +153,7 @@ These go before what is said above.
 - Unsteady from 30 ms between the median and the worst tenth (measured 2026-12-30: dozing 42, awake 2 to 9). A phone: 60 ms, of its last 20.
 - The server says `echoes: true` with `roomCreated` and `screenJoined`, instead of a list. A line that is made slow for a trial also slows the echo.
 - The help card opens by itself once, when one comes back to the lobby from a match; not while one is choosing.
+- No word for a line that is only long (120 ms and more): nothing on the card helps there. The number beside the fps says it.
+- **Part 1, measured in the evening on an uneven line**, usual / worst tenth: power saving on, nothing said 134/185; words 69/173; words that are answered, every 20 ms, 57/139; the router pinged 49/116; power saving off 43/75 to 119. It is the answer that wakes it, so the server answers `awake`. The bound of 15 ms was not met for the worst tenth; built all the same on the user's word, as the usual way is most of the way there.
+- To spare the server only a page whose line wobbles (20 ms) says the words, and gives up for good when the usual and the worst tenth together do not fall to 80%. Also in the lobby. 60 such pages: 11% of one core of the laptop; the server's own core and the web server in front of it are not measured.
 

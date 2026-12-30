@@ -6,6 +6,8 @@ const SWITCHES = {
   showStats: true,
   /** A direct line to the screens of friends (host/screenLines.ts), at either end. The computers then learn each other's address. */
   friendDirect: true,
+  /** Where the line to the public site wobbles, a trickle of words that may keep a laptop's Wi-Fi from dozing (core/keepAwake.ts). */
+  keepAwake: true,
   /** The help for a computer that draws without its graphics card has opened by itself once, and that for a weak one. */
   slowCard: false,
   slowMatch: false,

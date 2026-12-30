@@ -93,6 +93,9 @@ export class OwnLine {
   get ms(): number | null { return this.trips.n < SOME ? null : this.trips.median(); }
   get high(): number | null { return this.trips.n < SOME ? null : this.trips.high(); }
 
+  /** What the last answers say, once there are enough to judge by. */
+  get known(): { mid: number; high: number } | null { return this.trips.n < OWN.enough ? null : { mid: this.trips.median()!, high: this.trips.high()! }; }
+
   /** It is known to be steady. */
   get calm(): boolean { return this.trips.n >= OWN.enough && this.trips.most()! - this.trips.median()! < OWN.calm; }
 

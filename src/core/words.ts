@@ -151,6 +151,11 @@ export const WORDS = {
     'On: you see the match sooner, and the host\u2019s computer and yours learn each other\u2019s internet address, as in many video calls.',
     'Nyala: pertandingan terlihat lebih cepat, dan komputer tuan rumah dan komputermu jadi tahu alamat internet masing-masing, seperti pada banyak panggilan video.',
   ],
+  awake: ['Keep the Wi-Fi awake', 'Jaga Wi-Fi tetap bangun'],
+  awakeWhy: [
+    'On: when this computer\u2019s connection wobbles, the game sends many small messages, so that the Wi-Fi does not doze between two moves. It stops if that does not help.',
+    'Nyala: kalau koneksi komputer ini goyah, game mengirim banyak pesan kecil supaya Wi-Fi tidak tertidur di antara dua gerakan. Berhenti kalau tidak membantu.',
+  ],
   // A slow computer
   slowNote: ['Games will run slowly on this computer', 'Game akan lambat di sini'],
   slowFix: ['How to fix it', 'Cara mengatasinya'],
@@ -205,7 +210,7 @@ export const WORDS = {
   downloads: ['Stop downloads and videos on this network', 'Hentikan unduhan dan video di jaringan ini'],
   downloadsWhy: ['On other devices too.', 'Juga di perangkat lain.'],
   dozeWhy: ['On battery many laptops let their Wi-Fi doze between two messages.', 'Saat memakai baterai, Wi-Fi banyak laptop tertidur di antara dua pesan.'],
-  dozeLinux: ['Keep the Wi-Fi awake', 'Jaga Wi-Fi tetap bangun'],
+  dozeLinux: ['Turn off the Wi-Fi\u2019s power saving', 'Matikan hemat daya Wi-Fi'],
   dozeLinuxWhy: ['On Linux it often dozes, also with the charger. Paste this into a terminal, then connect to the Wi-Fi anew. It costs a little battery:', 'Di Linux Wi-Fi sering tertidur, juga saat diisi daya. Tempel ini di terminal, lalu sambungkan Wi-Fi lagi. Baterai jadi sedikit lebih boros:'],
   copyWords: ['Copy', 'Salin'],
   appOld: ['Old app', 'Aplikasi lama'],

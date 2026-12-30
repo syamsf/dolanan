@@ -67,6 +67,8 @@ export interface SelectorModel {
   standStill: boolean;
   showStats: boolean;
   friendDirect: boolean;
+  /** Whether the Wi-Fi may be kept awake. */
+  keepAwake: boolean;
   /** Matches are slow at this screen. */
   slow: Slow | null;
   /** What to open for another screen, and how many there are. */
@@ -90,6 +92,7 @@ export interface SelectorHandlers {
   onStandStill(on: boolean): void;
   onShowStats(on: boolean): void;
   onFriendDirect(on: boolean): void;
+  onKeepAwake(on: boolean): void;
   /** The help for a slow computer has opened by itself. */
   onSlowTold(): void;
   onMeasure(): void;

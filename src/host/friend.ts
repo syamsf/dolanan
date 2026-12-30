@@ -4,6 +4,7 @@ import { untilFetched } from '../core/fetching.ts';
 import { FULL_VIEW } from '../core/follow.ts';
 import { ScreenNet, tabSecret } from '../core/net.ts';
 import type { About, ToScreen } from '../core/online/messages.ts';
+import { KeepAwake, WORD_MS } from '../core/keepAwake.ts';
 import { OwnLine } from '../core/ownLine.ts';
 import { Playback } from '../core/online/playback.ts';
 import { loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
@@ -95,6 +96,8 @@ const where = whereIs(document.documentElement.dataset);
 let relay: RelayPass | null = null;
 /** This computer's own way to the server, which answers an echo if it `echoes`. */
 const ownLine = new OwnLine();
+const awake = new KeepAwake(ownLine);
+let waking: ReturnType<typeof setInterval> | undefined;
 let echoes = false;
 let unsteady = false;
 /** The direct line to the page of the match, which offers it. */
@@ -126,6 +129,9 @@ function ownWay(): void {
   const now = performance.now();
   if (loading !== null || !open) ownLine.distract(now + 1000); // its files come over the same line
   if (echoes && !lost && document.visibilityState === 'visible') net.send({ type: 'echo', t: now });
+  const wake = awake.tick(echoes && loadSwitch(() => localStorage, 'keepAwake')) && !lost && document.visibilityState === 'visible';
+  if (!wake) waking = void clearInterval(waking);
+  else waking ??= setInterval(() => net.send({ type: 'awake' }), WORD_MS);
   const was = unsteady;
   unsteady = ownLine.unsteady(now);
   if (was !== unsteady) lobby();

@@ -284,8 +284,7 @@ export class Relay {
       // only saveCalibration needs a large frame; what goes to a phone keeps the phone cap
       if (m?.type === 'toPhone' && raw.length > MAX_PHONE_MSG) this.bad(conn);
       else if (m?.type === 'toPhone') this.toPhone(member.room, m.clientId, m.msg);
-      else if (m?.type === 'awake') return;
-      else if (m?.type === 'echo') this.send(conn, m);
+      else if (m?.type === 'echo' || m?.type === 'awake') this.send(conn, m);
       else if (m?.type === 'toScreen') this.toScreen(member.room, m.screen, m.msg);
       else if (m?.type === 'online') this.online(conn, member.room, m.on);
       else if (m?.type === 'playing') member.room.playing = m.on === false ? null : (member.room.alive = this.now());
@@ -308,8 +307,7 @@ export class Relay {
       const m = parseScreenMsg(raw);
       // An error would end its game: a line that it can do without is no reason for that.
       if (!m) return ['direct', 'phoneLine'].includes(String(parseJson<{ type?: unknown } | null>(raw)?.type)) ? undefined : this.bad(conn);
-      if (m.type === 'awake') return;
-      if (m.type === 'echo') return this.send(conn, m);
+      if (m.type === 'echo' || m.type === 'awake') return this.send(conn, m);
       return this.sendHost(member.room, { type: 'fromScreen', screen: member.id, msg: m });
     }
     // not yet assigned a role

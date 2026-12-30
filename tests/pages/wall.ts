@@ -44,7 +44,7 @@ const change = (f: () => void) => (): void => { f(); ui.update(now()); };
 const none = (): void => {};
 const ui = selectorView({
   onGame: (id) => change(() => { game = games.find((g) => g.id === id)!; })(), onMode: (m) => change(() => lobby.setMode(m))(), onDifficulty: (d) => change(() => { lobby.difficulty = d; })(),
-  onLength: none, onSpecial: none, onScreenDelay: none, onStandStill: (on) => change(() => { standStill = on; })(), onShowStats: (on) => change(() => { showStats = on; })(), onFriendDirect: (on) => change(() => { friendDirect = on; })(), onSlowTold: none, onMeasure: none, onStart: none, onOnline: none, onCalibrate: none,
+  onLength: none, onSpecial: none, onScreenDelay: none, onStandStill: (on) => change(() => { standStill = on; })(), onShowStats: (on) => change(() => { showStats = on; })(), onFriendDirect: (on) => change(() => { friendDirect = on; })(), onKeepAwake: (on) => change(() => { friendDirect = on; })(), onSlowTold: none, onMeasure: none, onStart: none, onOnline: none, onCalibrate: none,
 }, pictureOf, tongue);
 const screen = document.getElementById('screen')!;
 if (q.has('ready')) {

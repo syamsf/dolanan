@@ -632,7 +632,10 @@ address by it, as in many video calls. A friend's own phone, with app 1.20 or la
 
 **Whose line is slow.** On the public site the page also measures its own way to the server, once a second, and shows it beside the fps: `60 fps · 31 ms`. When that is unsteady for a while the lobby says so, with what helps; a laptop's Wi-Fi that dozes between
 two messages makes every phone feel late. A seat, and the label in a match, say it of a phone: **Old app** (before 1.24), **Other Wi-Fi?** (it has no direct line), **Unsteady Wi-Fi**. A page that is busy drawing says nothing of its line. Each match keeps these numbers,
-and `npm run report -- --site` sums them up. `scripts/line-check.ts` tries it with a line that wobbles, `scripts/awake-check.ts` measures whether a page can keep the Wi-Fi awake.
+and `npm run report -- --site` sums them up. `scripts/line-check.ts` tries it with a line that wobbles.
+
+**Keeping the Wi-Fi awake.** When the way to the server wobbles, the page sends 50 small messages a second, which the server answers: a laptop's Wi-Fi then has no time to doze. It goes on only where that helps, and **Keep the Wi-Fi awake** under **More** turns it off.
+Measured on a laptop with its power saving on: usually 134 ms without, 57 with it; with the power saving off, which is better still, 43. `scripts/awake-check.ts` measures it.
 
 **The relay.** Where no direct line comes about, as for a phone on mobile data or between two homes that cannot reach each other, the same line goes by a small relay on the public server (coturn), if there is one. It is no shorter way than the game's
 server, but one lost packet does not hold up all that come after it. The label then says `relay`. A friend's screen needs nothing for it, a phone needs app 1.24 or later. A phone and the page only see the server's address there, and what they say is encrypted

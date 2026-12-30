@@ -212,6 +212,7 @@ export type ServerToScreen =
   /** `room`: the code for its own phones. Said again when the host's page has been reloaded: all begins anew. */
   | { type: 'screenJoined'; room: string; /** as in ServerToHost */ echoes?: true }
   | Echo
+  | Awake
   /** `replaced`: the same page was opened once more, and that one goes on. */
   | { type: 'error'; reason: 'noRoom' | 'full' | 'outdated' | 'badMessage' | 'replaced' }
   /** Now and then from the public site: the line is still there. */
@@ -231,7 +232,7 @@ export type OnlineState =
 // host -> server
 /** From the page of a match or another screen, and back at once as it is: so it knows how long its own way takes. `t`: the time there, ms. */
 export interface Echo { type: 'echo'; t: number }
-/** For nobody: only so that the Wi-Fi of that computer does not doze off between two others. */
+/** For nobody, and answered with the same: only so that the Wi-Fi of that computer does not doze off between two others (core/keepAwake.ts). */
 export interface Awake { type: 'awake' }
 
 export type HostMsg =
@@ -260,6 +261,7 @@ export type ServerToHost =
   /** `key`: on the public site, for the links into this room; `here`: the phones that are there, when the page is back */
   | { type: 'roomCreated'; room: string; key?: string; here?: string[]; /** it knows `echo` and `awake` */ echoes?: true }
   | Echo
+  | Awake
   | { type: 'beat' }
   /** A newer version of the public site is waiting for the matches that are on: no new one can begin. */
   | { type: 'updating' }
