@@ -57,12 +57,21 @@ fetch() {
   local i
   BOX="releases/$1/deploy" box "$1" config --quiet || { say "Its compose.yaml cannot be read. Nothing was changed."; return 1; }
   local what=(db caddy); [ -z "$(behind)" ] || what=(db)
-  ! with_relay "releases/$1/deploy" || what+=(relay)
   for i in 1 2 3 4; do
-    BOX="releases/$1/deploy" box "$1" pull --quiet --policy missing "${what[@]}" && return 0
+    BOX="releases/$1/deploy" box "$1" pull --quiet --policy missing "${what[@]}" && fetch_relay "$1" && return 0
     say "they could not be fetched; again in 10 s"; sleep 10
   done
   say "The images cannot be fetched. Nothing was changed."; return 1
+}
+
+# The relay is only ever a help: whatever is wrong with it, the game goes on.
+fetch_relay() {
+  with_relay "releases/$1/deploy" || return 0
+  BOX="releases/$1/deploy" box "$1" pull --quiet --policy missing relay || say "The relay cannot be fetched. All goes on without it."
+}
+start_relay() {
+  with_relay "${BOX:-box}" || return 0
+  box "$1" up -d --no-deps relay || say "THE RELAY DOES NOT START. All goes on without it."
 }
 
 # Whether the inner network is ours already, or free. Docker says it only once the game has stopped, and of a network of the server itself not at all.
@@ -132,12 +141,15 @@ no-cli
 # From one of its own ends to another, and nowhere else: anyone may start a game and gets a password.
 denied-peer-ip=0.0.0.0-255.255.255.255
 allowed-peer-ip=$3
-user-quota=64
-total-quota=900
+# So many bytes a second are set aside for each end, whether it sends or not: all of them together have to fit, or the next one is turned away.
+user-quota=40
+total-quota=300
 max-bps=150000
-bps-capacity=4000000
+bps-capacity=45000000
 # Nobody is to write down who came from where, and it would.
+# Without simple-log it makes a name with the date out of it, and then writes to /tmp.
 no-stdout-log
+simple-log
 log-file=/dev/null
 END
 }
@@ -160,10 +172,12 @@ let_finish() {
 start_version() {
   local changed; changed=$(lay_out "$1")
   local old new; old=$(docker inspect -f '{{.Id}}' dolanan-game-1 2>/dev/null || true)
-  box "$1" up -d --remove-orphans || return 1
+  local what=(game db caddy); [ -z "$(behind)" ] || what=(game db)
+  box "$1" up -d --remove-orphans "${what[@]}" || return 1
   # What is the same is left as it is by Docker. But the game that ran has been told to end: it has to begin anew in any case.
   new=$(docker inspect -f '{{.Id}}' dolanan-game-1 2>/dev/null || true)
   if [ -n "$old" ] && [ "$old" = "$new" ]; then box "$1" up -d --no-deps --force-recreate game || return 1; fi
+  start_relay "$1"
   [ -z "$changed" ] || docker exec dolanan-caddy-1 caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
   well
 }

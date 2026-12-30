@@ -51,6 +51,8 @@ class RtcDirect(context: Context) : DirectConnector {
         private var gone = false
         private val told = AtomicBoolean()
         private val answered = AtomicBoolean()
+        /** So long has been looked that whatever is there has to do; on the worker only. */
+        private var late = false
 
         fun begin(offer: String) {
             if (gone) return
@@ -66,7 +68,7 @@ class RtcDirect(context: Context) : DirectConnector {
             this.pc = pc
             pc.setRemoteDescription(Then {
                 pc.createAnswer(Then { mine -> pc.setLocalDescription(Then {
-                    inAWhile(GATHER_MS) { tell(asItIs = true) }
+                    inAWhile(GATHER_MS) { late = true; tell() }
                     inAWhile(GIVE_UP_MS) { if (!answered.get()) over() } // on mobile data without a relay: there is no way
                 }, mine) }, MediaConstraints())
             }, SessionDescription(SessionDescription.Type.OFFER, withoutStrangers(offer, relay?.ip)))
@@ -95,13 +97,15 @@ class RtcDirect(context: Context) : DirectConnector {
 
         // ---- the connection ----
 
-        override fun onIceCandidate(c: IceCandidate) = later { tell(asItIs = false) } // all of them go with the answer
+        override fun onIceCandidate(c: IceCandidate) = later { if (late) tell() else if (isFull(mine(), relay?.ip)) inAWhile(SETTLE_MS) { tell() } } // all of them go with the answer
 
-        /** The answer, once, on the worker, when it is full; [asItIs]: with whatever there is by now. */
-        private fun tell(asItIs: Boolean) {
-            val mine = pc?.localDescription?.description ?: return // closed meanwhile
-            val sdp = homeOnly(mine, relay?.ip) ?: return
-            if ((asItIs || isFull(sdp, relay?.ip)) && answered.compareAndSet(false, true)) listener.onAnswer(sdp)
+        /** What there is to say by now; null for nothing, or when it was closed meanwhile. On the worker. */
+        private fun mine(): String? = pc?.localDescription?.description?.let { homeOnly(it, relay?.ip) }
+
+        /** The answer, once, with whatever there is by now. */
+        private fun tell() {
+            val sdp = mine() ?: return
+            if (answered.compareAndSet(false, true)) listener.onAnswer(sdp)
         }
 
         private fun inAWhile(ms: Long, what: () -> Unit) {
@@ -159,6 +163,8 @@ class RtcDirect(context: Context) : DirectConnector {
         /** A relay that does not answer is asked for much longer; the page waits 8 s in all, and the way over the same Wi-Fi is known at once. */
         const val GATHER_MS = 2000L
         const val GIVE_UP_MS = 6000L
+        /** Android tells of one network after the other: mobile data, which has such addresses too, may come before the Wi-Fi. */
+        const val SETTLE_MS = 300L
         /** PeerConnectionFactory.Options has these as ADAPTER_TYPE_..., but not for everyone to see. */
         const val VPN = 1 shl 3
         const val LOOPBACK = 1 shl 4

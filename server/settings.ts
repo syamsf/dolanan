@@ -32,10 +32,13 @@ const NOT_OURS = /^(game|postgres|template.*)$/;
 const PORT = /^[1-9]\d{3,4}$/;
 const isPort = (s: string): boolean => PORT.test(s) && Number(s) >= 1024 && Number(s) <= 65_535;
 /** An address of the internet, not one of a home or of a server's inside. */
-const isPublic = (s: string): boolean => {
+export const isPublic = (s: string): boolean => {
   const n = /^\d{1,3}(\.\d{1,3}){3}$/.test(s) ? s.split('.').map(Number) : [];
   return n.length === 4 && n.every((x) => x <= 255) && !/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|2(2[4-9]|[3-5]\d))\./.test(s);
 };
+
+/** `.env` at home may have the lines of the server in it too, for a deploy. Nobody could reach a helper or a relay there: only the web comes through a tunnel. */
+export const atHome = (env: Record<string, string | undefined>): Record<string, string | undefined> => (env.SITE_LISTEN ? env : { ...env, SITE_STUN: '', SITE_RELAY: '' });
 
 function relayAt(env: Record<string, string | undefined>): RelayAt | null {
   const { SITE_RELAY: port, SITE_RELAY_IP: ip = '', SITE_RELAY_SECRET: secret = '' } = env;

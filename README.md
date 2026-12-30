@@ -631,8 +631,8 @@ address by it, as in many video calls. A friend's own phone, with app 1.20 or la
 `SITE_STUN`; without that line only screens on one network do. Some networks do not let it through: then all goes by the server, as before. `scripts/friend-check.ts` measures it.
 
 **The relay.** Where no direct line comes about, as for a phone on mobile data or between two homes that cannot reach each other, the same line goes by a small relay on the public server (coturn), if there is one. It is no shorter way than the game's
-server, but one lost packet does not hold up all that come after it. The label then says `relay`. A friend's screen needs nothing for it, a phone needs app 1.24 or later. Both ends only see the server's address, and what they say is encrypted
-from end to end. It passes on between its own ends and to nobody else, with a password that everyone in a room gets and that ends after two hours. When it is down, all goes as before. `scripts/relay-check.ts` tries it.
+server, but one lost packet does not hold up all that come after it. The label then says `relay`. A friend's screen needs nothing for it, a phone needs app 1.24 or later. A phone and the page only see the server's address there, and what they say is encrypted
+from end to end. It passes on to the server's own address and to nobody else, with a password that everyone in a room gets and that ends after two hours. When it is down, all goes as before. `scripts/relay-check.ts` tries it.
 
 How it is run stands in `.env`; without a line, what is said here holds:
 

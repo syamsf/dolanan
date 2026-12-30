@@ -41,6 +41,14 @@ class DirectTest {
         assertEquals("on mobile data", true, isFull("v=0\r\n$at", relay))
     }
 
+    @Test fun theInternetAddressIsNotSaidOverTheListEither() {
+        val said = listOf("v=0", "m=application 40123 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 198.51.100.9", c("192.168.1.5"), "").joinToString("\r\n")
+        val clean = listOf("v=0", "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 0.0.0.0", c("192.168.1.5"), "").joinToString("\r\n")
+        assertEquals(clean, homeOnly(said, null))
+        assertEquals(clean, withoutStrangers(said, relay))
+        assertEquals(clean, homeOnly(said.replace("IP4 198.51.100.9", "IP6 2001:db8::1"), relay))
+    }
+
     @Test fun itsEndAtTheRelayDoesNotSayFromWhereItIsHeld() {
         assertEquals(c(relay, "typ relay raddr 0.0.0.0 rport 0 generation 0"), homeOnly(c(relay, "typ relay raddr 198.51.100.9 rport 40123 generation 0"), relay))
     }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { siteSettings } from '../../server/settings.ts';
+import { atHome, siteSettings } from '../../server/settings.ts';
 
 const PASS = 'the-owners-own-secret';
 
@@ -37,4 +37,11 @@ it('has a relay only with all that belongs to one, and says what is missing', ()
   for (const v of ['80', '70000', 'yes']) expect(() => siteSettings({ ...all, SITE_RELAY: v }, PASS), v).toThrow('SITE_RELAY has');
   for (const v of ['', 'play.example.com', '300.1.1.1', '10.0.0.252']) expect(() => siteSettings({ ...all, SITE_RELAY_IP: v }, PASS), v).toThrow('SITE_RELAY_IP');
   for (const v of ['', 'short']) expect(() => siteSettings({ ...all, SITE_RELAY_SECRET: v }, PASS), v).toThrow('SITE_RELAY_SECRET');
+});
+
+it('leaves out at home what only a server has, though it stands in the same file for a deploy', () => {
+  const env = { SITE_STUN: '3478', SITE_RELAY: '3479', SITE_RELAY_PORTS: '49160-50159', SITE_ROOMS: '7' };
+  expect(siteSettings(atHome(env), PASS)).toMatchObject({ stun: null, relay: null, rooms: 7 });
+  expect(siteSettings(atHome({ ...env, SITE_LISTEN: '' }), PASS).stun).toBeNull();
+  expect(siteSettings(atHome({ SITE_STUN: '3478', SITE_LISTEN: '0.0.0.0' }), PASS).stun).toBe(3478);
 });

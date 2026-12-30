@@ -1,3 +1,5 @@
+import { isPublic } from '../server/settings.ts';
+
 /** What `npm run deploy` is asked for, and what it sends of `.env`. */
 
 /** Ends it with one sentence. */
@@ -86,7 +88,7 @@ export function siteEnv(env: Env): string {
   }
   const relay = relayOf(env);
   if (relay) {
-    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(env.SITE_RELAY_IP ?? '')) throw new Stop('SITE_RELAY_IP has to be the address of the server on the internet, such as 203.0.113.7');
+    if (!isPublic(env.SITE_RELAY_IP ?? '')) throw new Stop('SITE_RELAY_IP has to be the address of the server on the internet, such as 203.0.113.7');
     lines.push(`SITE_RELAY=${relay.port}`, `SITE_RELAY_PORTS=${relay.ports.join('-')}`, `SITE_RELAY_IP=${env.SITE_RELAY_IP}`);
   }
   if (env.BEHIND) {

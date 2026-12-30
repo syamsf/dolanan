@@ -6,7 +6,7 @@ import { dbConfig, parseEnv, type Store } from './db.ts';
 import { ownAddress, OWN_PORT } from './online.ts';
 import { gameVersion } from './plugin.ts';
 import { ask, isOpsWord, OPS_PORT, openOps, Tallies } from './ops.ts';
-import { siteSettings } from './settings.ts';
+import { atHome, siteSettings } from './settings.ts';
 import { openSite, sitePass } from './site.ts';
 import { siteStore } from './siteStore.ts';
 
@@ -35,9 +35,7 @@ const read = (...path: string[]): Record<string, string> => {
 const boxed = Boolean(process.env.SITE_PASS);
 const pass = process.env.SITE_PASS || sitePass(root);
 const env = { ...read('.env'), ...process.env };
-const settings = siteSettings(env, pass);
-// At home nobody could reach the helper: only the web comes through the tunnel.
-if (!process.env.SITE_LISTEN) settings.stun = settings.relay = null;
+const settings = siteSettings(atHome(env), pass);
 const port = Number(process.env.SITE_PORT || OWN_PORT);
 
 /** At home matches go into the container of docker/compose.yaml, into a database of their own. */

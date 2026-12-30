@@ -43,7 +43,7 @@ export interface RelaySaid {
 }
 
 /** Throws when nobody answers. */
-export async function askRelay(o: { ip: string; port: number; user: string; pass: string; peers?: string[] }): Promise<RelaySaid> {
+export async function askRelay(o: { ip: string; port: number; user: string; pass: string; peers?: string[]; /** Our end is held until this is over. */ hold?: Promise<unknown>; held?(): void }): Promise<RelaySaid> {
   const s = createSocket('udp4');
   s.on('error', () => {});
   const say = (type: number, attrs: Buffer[], key?: Buffer): Promise<Attrs> => new Promise((done, fail) => {
@@ -71,6 +71,8 @@ export async function askRelay(o: { ip: string; port: number; user: string; pass
       const there = Buffer.concat([Buffer.from([0, 1, 0x35 ^ 0x21, 0x12]), turned(Buffer.from(p.split('.').map(Number)))]);
       peers.push(errorOf(await say(PERMIT, [attr(A.peer, there), ...who], key)) ?? 'ok');
     }
+    o.held?.();
+    await o.hold;
     await say(REFRESH, [attr(A.lifetime, Buffer.alloc(4)), ...who], key); // we are done with it
     return { relayed: [...turned(at.subarray(4, 8))].join('.'), error: null, peers };
   } finally {

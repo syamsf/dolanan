@@ -137,4 +137,7 @@ Needs the user: UDP 3479 and 49160-50159 opened at Oracle.
 - With one end by the relay and the other by its own outside address 35 of 200 were lost. So only relay-to-relay pairs may come about: the relay refuses all other peers, and phones are never told an outside address.
 - A page's own offer to a phone loses its outside address (`typ srflx`) too: with a relay the browser learns it, which it did not before.
 - The phone answers after 2 s with what it has: a relay that is down must not cost it the direct line (a page gives a line up after 8 s).
+- coturn sets `max-bps` aside for each end out of `bps-capacity`: with the numbers above it was full after 26 ends. Now `user-quota=40`, `total-quota=300`, `bps-capacity=45000000`, held by `relay-check` with 240 ends of ten rooms.
+- The one address over the list (`c=`, `m=`) is blanked for phones, both ways. Its log is `/dev/null` with `simple-log`.
+- The relay is fetched and started by itself: when that fails the game still runs.
 - `match_players.line` is stored; `no-dtls` is unknown to coturn 4.7.0 and left out.

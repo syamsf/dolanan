@@ -55,6 +55,15 @@ const said = await askRelay({ ...good, peers: [ip, '8.8.8.8', '10.0.0.1', '127.0
 check('it passes on to its own ends, and to nobody else', said.relayed === ip && said.peers.join() === 'ok,403,403,403,403', said);
 check('it refuses a wrong password', (await askRelay({ ...good, pass: 'x' })).error === 401, '');
 check('it refuses an old one', (await askRelay(old)).error === 401, '');
+// Each end is reckoned with all that it may ever send: the relay has to have room for a few full rooms all the same.
+const MANY = 240;
+let let_go = (): void => {};
+const hold = new Promise<void>((r) => { let_go = r; });
+let n = 0;
+const all = Array.from({ length: MANY }, (_, i) => askRelay({ ...relayPass(at, `ROOM${i % 10}`, Date.now()), hold, held: () => { if (++n === MANY) let_go(); } }).catch(() => null));
+setTimeout(let_go, 8000);
+const refusedAt = (await Promise.all(all)).filter((s) => s?.relayed !== ip);
+check(`it holds ${MANY} ends at once, of ten rooms`, refusedAt.length === 0, { refused: refusedAt.length, error: refusedAt[0]?.error });
 const page = await openPage('about:blank');
 try {
   const run = (o: object): Promise<any> => page.run(`(${inPage.toString()})(${JSON.stringify({ relay, user: good.user, pass: good.pass, n: 200, ...o })})`);

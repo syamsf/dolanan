@@ -58,7 +58,7 @@ describe('the relay', () => {
   it('is not sent with ports that cannot be, or too few of them', () => {
     for (const v of ['80', '70000', 'yes', '3478']) expect(() => siteEnv({ ...env, SITE_RELAY: v }), v).toThrow(Stop);
     for (const v of ['', '49160', '50159-49160', '80-2000', '3000-4000', '60000-70000', '49160-49200']) expect(() => siteEnv({ ...env, SITE_RELAY_PORTS: v }), v).toThrow(Stop);
-    for (const v of ['', 'play.example.com']) expect(() => siteEnv({ ...env, SITE_RELAY_IP: v }), v).toThrow(Stop);
+    for (const v of ['', 'play.example.com', '10.0.0.252', '300.1.1.1']) expect(() => siteEnv({ ...env, SITE_RELAY_IP: v }), v).toThrow(Stop);
   });
 
   it('needs an open firewall, for which there are words to be given on the server', () => {
@@ -105,7 +105,7 @@ describe('what is done on the server for the relay', () => {
     const secret = /^SITE_PASS=x\nSITE_RELAY_SECRET=([A-Za-z0-9_-]{32})\n$/.exec(s.secrets())?.[1];
     expect(secret).toBeDefined();
     const first = s.settings()!;
-    for (const line of ['listening-port=3479', 'listening-ip=10.0.0.252', 'external-ip=203.0.113.7/10.0.0.252', 'min-port=49160', 'max-port=50159', 'realm=play.example.com', `static-auth-secret=${secret}`, 'denied-peer-ip=0.0.0.0-255.255.255.255', 'allowed-peer-ip=203.0.113.7', 'log-file=/dev/null']) expect(first.split('\n'), line).toContain(line);
+    for (const line of ['listening-port=3479', 'listening-ip=10.0.0.252', 'external-ip=203.0.113.7/10.0.0.252', 'min-port=49160', 'max-port=50159', 'realm=play.example.com', `static-auth-secret=${secret}`, 'denied-peer-ip=0.0.0.0-255.255.255.255', 'allowed-peer-ip=203.0.113.7', 'log-file=/dev/null', 'simple-log']) expect(first.split('\n'), line).toContain(line);
     expect(statSync(join(s.dir, 'relay')).mode & 0o777).toBe(0o700);
     expect(statSync(join(s.dir, 'secrets.env')).mode & 0o777).toBe(0o600);
     s.run();
@@ -120,6 +120,20 @@ describe('what is done on the server for the relay', () => {
       expect([s.settings(), s.secrets()], version).toEqual([null, 'SITE_PASS=x\n']);
       rmSync(s.dir, { recursive: true });
     }
+  });
+
+  it('starts the game also when the relay does not', () => {
+    const s = server(SITE, `lay_out() { :; }
+well() { :; }
+box() { echo "box $*"; case "$*" in *relay*) return 1 ;; esac; }
+BOX=releases/new/deploy start_version new && echo STARTED
+BOX=releases/new/deploy fetch new && echo FETCHED`);
+    writeFileSync(join(s.dir, 'open.env'), '');
+    const said = s.run().split('\n');
+    expect(said).toContain('STARTED');
+    expect(said).toContain('FETCHED');
+    expect(said.filter((l) => /relay/i.test(l) && !l.startsWith('box')).length, 'and says so, both times').toBe(2);
+    rmSync(s.dir, { recursive: true });
   });
 
   it('takes the container along only where both the settings and the version have it', () => {

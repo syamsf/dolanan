@@ -1,7 +1,9 @@
 /** What a line (WebRTC) says of the addresses at its ends, one to a line of its `sdp`, and who is told which. */
 const isAddress = (l: string): boolean => l.startsWith('a=candidate');
 const HOME = /^a=candidate:\S+ \d+ udp \d+ (10\.\d+|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+ \d+ typ host\b/i;
-const keep = (sdp: string, which: (address: string) => boolean): string => sdp.split(/\r?\n/).filter((l) => !isAddress(l) || which(l)).join('\r\n');
+/** Above the list a browser writes one address and port once more, which may be how it is seen from outside; nobody goes by them. */
+const plain = (l: string): string => l.replace(/^c=IN IP[46] .*/, 'c=IN IP4 0.0.0.0').replace(/^m=application \d+ /, 'm=application 9 ');
+const keep = (sdp: string, which: (address: string) => boolean): string => sdp.split(/\r?\n/).filter((l) => !isAddress(l) || which(l)).map(plain).join('\r\n');
 
 /** Whether an address leads to an end at our relay, which is at `relay`. */
 function atRelay(l: string, relay: string | null): boolean {
