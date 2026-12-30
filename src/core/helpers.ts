@@ -3,6 +3,7 @@ import { aimText } from './aim.ts';
 import type { CalibrationRun } from './calibration.ts';
 import { FULL_VIEW, sideOf, type View } from './follow.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameRules } from './game.ts';
+import type { PhoneWhy } from './phoneLines.ts';
 import type { Lang, Say, Tongue, Words } from './lang.ts';
 import type { Lobby, LobbyPlayer, Mode, Special } from './lobby.ts';
 import { itemKeysOf } from './keyboard.ts';
@@ -117,15 +118,19 @@ export interface SlotCard {
   latency: LatencyColor;
   /** They are not in front of this screen. */
   elsewhere?: Say;
+  /** Why their phone is slow. */
+  why?: PhoneWhy;
 }
 
+const whyPart = (why: PhoneWhy | null | undefined): { why?: PhoneWhy } => (why ? { why } : {});
+
 /** The four lobby slot cards: the player's name, AI, Empty, or off (not used in this mode). */
-export function slotCards(lobby: Lobby, rttOf: (clientId: string) => number | null): SlotCard[] {
+export function slotCards(lobby: Lobby, rttOf: (clientId: string) => number | null, whyOf?: (clientId: string) => PhoneWhy | null): SlotCard[] {
   const active = lobby.activeSlots();
   return [0, 1, 2, 3].map((slot) => {
     const team = slot < 2 ? 0 : 1;
     const p = lobby.players().find((q) => q.slot === (lobby.mode === 'solo2' && slot === 1 ? 0 : slot)); // one phone plays both
-    if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)), ...(p.screen === undefined ? {} : { elsewhere: say(p.dark ? 'screenGone' : 'atOther') }) };
+    if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)), ...(p.screen !== undefined ? { elsewhere: say(p.dark ? 'screenGone' : 'atOther') } : whyPart(whyOf?.(p.clientId))) };
     const on = lobby.mode === 'friends' || active.includes(slot);
     const ai = on && (lobby.mode === 'doubles' || (lobby.mode === 'solo' && slot === 2) || (lobby.mode === 'solo2' && slot >= 2));
     const kind = !on ? 'off' : ai ? 'ai' : 'empty';

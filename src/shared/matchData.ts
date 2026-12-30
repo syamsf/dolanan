@@ -29,6 +29,8 @@ export const MATCH = {
   screen_delay_ms: 'num?',
   /** someone played at another screen; null in matches from before that */
   online: 'bool?',
+  /** on the public site: how long the way of the computer that ran it took to the server and back, usually and in the worst tenth */
+  host_ms_median: 'num?', host_ms_high: 'num?',
 } as const satisfies Columns;
 
 export const PLAYER = {

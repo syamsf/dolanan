@@ -203,5 +203,9 @@ export async function report(db: Queryable, { everyone = false } = {}): Promise<
   );
   if (ways.length) out.push('', '=== By which way the phones came ===');
   for (const r of ways) line(title(r.line), `${r.n} ${n(r.n) === 1 ? 'match' : 'matches'}${r.delay === null ? '' : `, delay usually ${r.delay} ms`}`);
+  const [own] = await all(
+    `SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY host_ms_median)) AS mid, round(percentile_cont(0.5) WITHIN GROUP (ORDER BY host_ms_high)) AS high FROM matches WHERE host_ms_median IS NOT NULL`,
+  );
+  if (ways.length && own!.mid !== null) line('The computer to the server', ` usually ${own!.mid} ms, ${own!.high} ms at its slow moments`);
   return out.join('\n').trimStart();
 }

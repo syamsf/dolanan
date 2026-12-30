@@ -216,6 +216,8 @@ export interface FriendModel {
   direct: boolean | null;
   /** The line to the host is broken for now. */
   lost: boolean;
+  /** This computer's own way to the server is. */
+  unsteady: boolean;
 }
 
 /** The parts of a lobby that stay when it is put into the other language: the picture to scan, the app, the moving pictures. */
@@ -283,7 +285,7 @@ export function friendView(onScreenDelay: (ms: number) => void, onShowStats: (on
         stats.set(m.showStats);
         near.node.hidden = nearWhy.hidden = m.direct === null;
         if (m.direct !== null) near.set(m.direct);
-        reason.textContent = t.say(m.lost ? 'lost' : 'hostStarts');
+        reason.textContent = m.lost ? t.say('lost') : m.unsteady ? `${t.say('lineNote')}. ${t.say('closer')}.` : t.say('hostStarts');
       },
     };
   }, (m) => m.sport);
@@ -428,6 +430,8 @@ export interface Chip {
   ping?: number;
   /** ... on a line past the game's server. */
   way?: LineWay;
+  /** What makes their phone slow, in a word or two; only with fps and ping. */
+  hint?: string;
   connected: boolean;
   /** What is wrong with it. */
   note?: string;
@@ -580,29 +584,31 @@ export class Hud {
     if (this.rally.textContent !== text) this.rally.textContent = text;
   }
 
-  /** How many pictures a second there are, and with it everyone's ping: null for neither. `way`: by which line, past the game's server, what they show comes. */
-  setFps(fps: number | null | undefined, way?: LineWay): void {
+  /** How many pictures a second there are, and with it everyone's ping: null for neither. `way`: by which line, past the game's server, what they show comes; `ms`: how long this computer's own way to that server takes, there and back. */
+  setFps(fps: number | null | undefined, { way, ms, unsteady = false }: { way?: LineWay | undefined; ms?: number | undefined; unsteady?: boolean } = {}): void {
     const on = fps != null;
     if (on !== this.stats) {
       this.stats = on;
       this.root.classList.toggle('stats', on);
       this.chipKey = '';
     }
-    const text = withWay(`${fps} fps`, way, tongue());
-    if (!on || this.fpsText.textContent === text) return;
+    if (!on) return;
+    const [text, color] = [`${withWay(`${fps} fps`, way, tongue())}${ms === undefined ? '' : ` \u00b7 ${ms} ms`}`, fpsColor(fps)];
+    const dot = `dot dot-${unsteady && color === 'green' ? 'yellow' : color}`;
+    if (this.fpsText.textContent === text && this.fpsDot.className === dot) return;
     this.fpsText.textContent = text;
-    this.fpsDot.className = `dot dot-${fpsColor(fps)}`;
+    this.fpsDot.className = dot;
   }
 
   setChips(all: readonly Chip[]): void {
-    const chips = this.stats ? all : all.map(({ ping: _, way: __, ...c }) => c as Chip);
+    const chips = this.stats ? all : all.map(({ ping: _, way: __, hint: ___, ...c }) => c as Chip);
     const key = JSON.stringify(chips);
     if (key === this.chipKey) return;
     this.chipKey = key;
     this.chips.replaceChildren(
       ...(this.stats ? [this.fps] : []),
       ...chips.map((c) => {
-        const more = [...(c.ping === undefined ? [] : [withWay(`${c.ping} ms`, c.way, tongue())]), ...(c.note ? [`\u00b7 ${c.note}`] : [])].join(' ');
+        const more = [...(c.ping === undefined ? [] : [withWay(`${c.ping} ms`, c.way, tongue())]), ...(c.note ?? c.hint ? [`\u00b7 ${c.note ?? c.hint}`] : [])].join(' ');
         const chip = el('span', `chip${c.connected ? '' : ' gone'}${c.note ? ' noted' : ''}`, '', [dot(c.latency), el('span', 'chip-name', c.name), ...(more ? [el('span', '', more)] : [])]);
         chip.style.borderColor = c.color ?? TEAM_COLORS[c.team];
         return chip;

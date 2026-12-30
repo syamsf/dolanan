@@ -36,6 +36,8 @@ import { MatchRecorder } from '../core/recorder.ts';
 import { ActRecorder } from '../core/actRecorder.ts';
 import { SLOW_FPS } from '../core/fps.ts';
 import type { Slow } from '../core/slowCard.ts';
+import { OwnLine } from '../core/ownLine.ts';
+import { PhoneLines, type PhoneWhy } from '../core/phoneLines.ts';
 import { Once } from '../core/numbered.ts';
 import { loadSwitch, saveSwitch, type Switch } from '../core/switches.ts';
 import { ScreenDelayTest, loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
@@ -154,7 +156,12 @@ const screenLines = new ScreenLines({
   said: (id, m) => farPhones.said(id, m),
 }, friendDirect);
 /** The help for a slow computer has opened by itself. */
-const slowTold = { card: isOn('slowCard'), match: isOn('slowMatch') };
+const slowTold = { card: isOn('slowCard'), match: isOn('slowMatch'), line: isOn('lineTold') };
+/** This computer's own way to the server of the public site, which answers an echo if it `echoes`; and why the phones here are slow. */
+const ownLine = new OwnLine();
+const phoneLines = new PhoneLines();
+let echoes = false;
+let unsteady = false;
 /** How many pictures a second there were in the last match, if they were too few. */
 let slowFps: number | null = null;
 /** The measurement on screen 'measure'. */
@@ -230,6 +237,7 @@ function showTitle(): void {
     void whenFresh(() => {
       net.connect();
       setInterval(pingAll, PING_MS);
+      if (site) setInterval(ownWay, PING_MS);
       if (site) setInterval(() => { if (screen === 'match') net.send({ type: 'playing' }); }, PLAYING_MS);
       showLobby();
     });
@@ -265,7 +273,7 @@ function showLobby(): void {
       const why = slowNow()?.why;
       if (!why) return;
       slowTold[why] = true;
-      turned(why === 'card' ? 'slowCard' : 'slowMatch', true);
+      turned(({ card: 'slowCard', match: 'slowMatch', line: 'lineTold' } as const)[why], true);
     },
     onMeasure: startMeasuring,
     onStart: startMatch,
@@ -291,7 +299,8 @@ function turned(name: Switch, on: boolean): void {
 /** Why matches are slow at this screen, if they are. */
 function slowNow(): Slow | null {
   if (display.withoutCard) return { why: 'card', ask: !slowTold.card };
-  return slowFps === null ? null : { why: 'match', fps: slowFps, ask: !slowTold.match };
+  if (slowFps !== null) return { why: 'match', fps: slowFps, ask: !slowTold.match };
+  return unsteady && ownLine.high !== null ? { why: 'line', ms: ownLine.high, ask: !slowTold.line } : null;
 }
 
 /** Measure how late this screen is. As in a calibration, the court behind stands still. */
@@ -410,7 +419,7 @@ const untimed = (): boolean => game.each === true || game.sword === true || game
 function lobbyModel(): SelectorModel {
   const way = specialNow(lobby, game.special);
   const calibrates = mayCalibrate(lobby);
-  const slots = slotCards(lobby, rttOf);
+  const slots = slotCards(lobby, rttOf, whyOf);
   return {
     room: code.room, url: code.url, qr: code.qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
@@ -668,12 +677,18 @@ function onServer(m: ServerToHost): void {
       break;
     case 'roomCreated':
       code.set(m.room, m.key);
+      echoes = m.echoes === true;
       if (lost) lineBack(m.here ?? []);
       changed();
       break;
     case 'relay':
       relay = m;
       break;
+    case 'echo': {
+      const ms = ownLine.answered(m.t, performance.now());
+      if (ms !== null && screen === 'match') record?.recorder.own(ms);
+      break;
+    }
     case 'updating':
       updating = true;
       changed();
@@ -738,6 +753,7 @@ function onServer(m: ServerToHost): void {
 /** The match stands still until the line is back. */
 function lineLost(): void {
   lost = true;
+  ownLine.clear();
   session.hold(true, 'line');
   changed();
 }
@@ -827,6 +843,8 @@ function phoneJoined(clientId: string, name: string, app?: string, at?: string):
     clocks.reset(clientId);
     onces.set(clientId, new Once());
     // At home the server is this computer: there is no shorter way. A phone at another screen has to wait until that has a line (farLines).
+    if (site && at === undefined) phoneLines.joined(clientId, app, performance.now());
+    else phoneLines.left(clientId);
     if (site && at === undefined) directLines.joined(clientId, app, performance.now());
     else directLines.left(clientId);
     blades.forget(clientId);
@@ -852,6 +870,7 @@ function readyUp(clientId: string): void {
 
 function phoneLeft(clientId: string): void {
   directLines.left(clientId);
+  phoneLines.left(clientId);
   sentState.delete(clientId);
   if (screen === 'lobby' || screen === 'ready') {
     forget(clientId);
@@ -881,6 +900,8 @@ function fromPhone(clientId: string, msg: PhoneMsg & Numbered, direct = false): 
   if (msg.type === 'pong') {
     const before = latencyColor(rttOf(clientId));
     clocks.pong(clientId, msg.h0, msg.p, now, direct);
+    const way = wayOf(clientId);
+    if (way !== null && direct === (way !== 'server') && ownLine.fair(msg.h0, now)) phoneLines.trip(clientId, now - msg.h0, way);
     if (screen === 'match' && isNear(clientId) && direct === directLines.alive(clientId, now)) onTheWay.trip(now - msg.h0);
     if (screen === 'lobby' && latencyColor(rttOf(clientId)) !== before) changed();
     return;
@@ -999,6 +1020,19 @@ function matchInput(clientId: string, i: PlayerInput): void {
 function ping(clientId: string): void {
   net.toPhone(clientId, { type: 'ping', id: ++pingId, h0: performance.now() });
 }
+
+/** Once a second: how long this computer's own way to the server takes, and what is wrong with whose line. */
+function ownWay(): void {
+  const now = performance.now();
+  if (echoes && !lost && document.visibilityState === 'visible') net.send({ type: 'echo', t: now });
+  const was = JSON.stringify([unsteady, whys]);
+  unsteady = ownLine.unsteady(now);
+  whys = Object.fromEntries(lobby.players().flatMap((p) => { const why = phoneLines.why(p.clientId, wayOf(p.clientId), unsteady, now); return why ? [[p.clientId, why]] : []; }));
+  if (screen === 'lobby' && was !== JSON.stringify([unsteady, whys])) changed();
+}
+const ownNow = (): { ms: number; unsteady: boolean } | undefined => (ownLine.ms === null ? undefined : { ms: Math.round(ownLine.ms), unsteady });
+let whys: Readonly<Record<string, PhoneWhy>> = {};
+const whyOf = (clientId: string): PhoneWhy | null => whys[clientId] ?? null;
 
 function pingAll(): void {
   for (const p of lobby.players()) {
@@ -1210,7 +1244,7 @@ function rttOf(clientId: string): number | null {
 function chips(): Chip[] {
   return lobby.players()
     .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
-    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, ...(game.colors?.[p.slot] ? { color: game.colors[p.slot]! } : {}), ...pingOf(p.clientId), latency: latencyColor(rttOf(p.clientId)), connected: p.connected, ...(live && game.sword && blades.slow(p.clientId, performance.now()) ? { note: 'Slow Wi-Fi: move closer to the router' } : {}) }));
+    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, ...(game.colors?.[p.slot] ? { color: game.colors[p.slot]! } : {}), ...pingOf(p.clientId), latency: latencyColor(rttOf(p.clientId)), connected: p.connected, ...(whyOf(p.clientId) ? { hint: words.say(whyOf(p.clientId)!) } : {}), ...(live && game.sword && blades.slow(p.clientId, performance.now()) ? { note: 'Slow Wi-Fi: move closer to the router' } : {}) }));
 }
 
 /** A person plays `slot` in front of this screen. */
@@ -1262,6 +1296,7 @@ function frame(t: number): void {
   last = t;
   if (!lost && comeBack.left(t) === 0) session.hold(false, 'line');
   if (!deaf(t)) screens.tick(t);
+  ownLine.frame(t);
   directLines.tick(t);
   screenLines.tick(t);
   farLines(t);
@@ -1290,7 +1325,7 @@ function frame(t: number): void {
     screens.frame(t, () => session.view, events); // before what follows from them: a match's end comes last
     onEvents(events);
     const why = screen === 'match' && leaving.asking(t) ? say('leaveAsk') : waiting();
-    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, hands: (team) => handsOf(lobby, team), ownHands: (slot) => handsAt(lobby, slot), chips: chips(), stats: showStats && !DEMO, waiting: why && words.say(why) });
+    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, hands: (team) => handsOf(lobby, team), ownHands: (slot) => handsAt(lobby, slot), chips: chips(), stats: showStats && !DEMO, own: ownNow(), waiting: why && words.say(why) });
     pushStates();
     if (t - toldAt >= TELL_MS) {
       toldAt = t;

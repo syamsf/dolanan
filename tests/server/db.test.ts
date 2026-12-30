@@ -225,11 +225,12 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
 
   it('says by which way the phones came, also next to matches from before', async () => {
     await pool.query('ALTER TABLE match_players DROP COLUMN line');
+    await pool.query('ALTER TABLE matches DROP COLUMN host_ms_median, DROP COLUMN host_ms_high');
     const store = pgStore(pool, { maxRuns: 3, maxPlayers: 2, maxMatches: 5 });
     await store.ready();
     const seen = new Map([['aaaa1111', { name: 'Sam' }]]);
     const { records, head: h } = play(badmintonRules, 6, true, 'singles', 'aaaa1111');
-    const save = (k: number, line: string | null, ms: number) => store.saveMatch({ id: id(k), age: 60, head: { ...h, players: h.players.map((p) => (p.slot === 0 ? { ...p, line, delay_ms_median: ms } : p)) }, record: records[0]! }, seen, 'v1');
+    const save = (k: number, line: string | null, ms: number) => store.saveMatch({ id: id(k), age: 60, head: { ...h, host_ms_median: line ? ms / 2 : null, host_ms_high: line ? ms * 2 : null, players: h.players.map((p) => (p.slot === 0 ? { ...p, line, delay_ms_median: ms } : p)) }, record: records[0]! }, seen, 'v1');
     await save(1, null, 50);
     expect(await report(pool)).not.toContain('which way');
     await save(2, 'direct', 40);
@@ -238,6 +239,7 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     const text = (await report(pool)).split('=== By which way the phones came ===')[1]!;
     expect(text).toMatch(/Direct +1 match, delay usually 40 ms/);
     expect(text).toMatch(/Relay +2 matches, delay usually 95 ms/);
+    expect(text).toMatch(/The computer to the server +usually 45 ms, 180 ms at its slow moments/);
   });
 
   it('reports on real matches, each phone by itself though both have one name', async () => {

@@ -9,6 +9,8 @@ const SWITCHES = {
   /** The help for a computer that draws without its graphics card has opened by itself once, and that for a weak one. */
   slowCard: false,
   slowMatch: false,
+  /** ... and that for an unsteady connection. */
+  lineTold: false,
 } as const;
 export type Switch = keyof typeof SWITCHES;
 type Store = Pick<Storage, 'getItem' | 'setItem'>;

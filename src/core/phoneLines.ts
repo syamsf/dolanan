@@ -3,7 +3,7 @@ import type { LineWay } from '../shared/protocol.ts';
 import { Held, Trips } from './ownLine.ts';
 
 /** Why a phone's messages take longer than they could. `otherWifi` is only likely: some networks keep the devices on them apart. */
-export type PhoneWhy = 'oldApp' | 'otherWifi' | 'phoneUnsteady';
+export type PhoneWhy = 'appOld' | 'otherWifi' | 'phoneUnsteady';
 type Way = LineWay | 'server';
 
 /** From here on it always answers the offer of a direct line. The ones before did that half of the time. */
@@ -41,7 +41,7 @@ export class PhoneLines {
 
   private now(p: One, way: Way | null, own: boolean, now: number): PhoneWhy | null {
     if (way !== null && way !== 'direct') {
-      if (!appAtLeast(p.app, ...GOOD_APP)) return 'oldApp';
+      if (!appAtLeast(p.app, ...GOOD_APP)) return 'appOld';
       if (now - p.since >= LINE_MS) return 'otherWifi';
     }
     const [mid, high] = [p.trips.median(), p.trips.high()];

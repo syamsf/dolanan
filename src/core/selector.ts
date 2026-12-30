@@ -9,7 +9,7 @@ import { tongue, type Lang, type Say, type Tongue } from './lang.ts';
 import type { Mode, Special } from './lobby.ts';
 import { moreCard, type MoreCard } from './moreCard.ts';
 import type { OverCard } from './overCard.ts';
-import { slowCard, type Slow } from './slowCard.ts';
+import { slowCard, SLOW_WORDS, type Slow } from './slowCard.ts';
 import { wordmark } from './title.ts';
 import type { Difficulty } from './types.ts';
 import { appLink, button, copied, el, githubLink, keptLink, switcher, thanks } from './ui.ts';
@@ -186,11 +186,11 @@ function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, he
     for (const { f, b } of marks) b.setAttribute('aria-pressed', String(f === at.filter));
     slow.hidden = m.slow === null;
     if (m.slow) {
-      const card = m.slow.why === 'card';
+      const words = SLOW_WORDS[m.slow.why];
       const full = offered.length > 4; // with all the filters there is only room for the button
       slowText.hidden = full;
-      slowText.textContent = full ? '' : t.say(card ? 'slowNote' : 'slowMatchNote');
-      slowFix.textContent = t.say(full ? 'slowShort' : card ? 'slowFix' : 'slowMatchFix');
+      slowText.textContent = full ? '' : t.say(words.note);
+      slowFix.textContent = t.say(full ? words.short : words.fix);
     }
     const shown = shownIn(at.filter, m.games, m.lately);
     tilesNew(shown.map((g) => g.id), () => {
@@ -314,9 +314,11 @@ function barPart(t: Tongue, qr: HTMLImageElement, link: HTMLInputElement, copy: 
       seatsNew([m.slots, m.colors !== undefined], () => {
         seats.replaceChildren(...m.slots.filter((s) => s.kind !== 'off').map((s) => {
           const label = typeof s.label === 'string' ? s.label : t.say(s.label);
-          const more = s.kind !== 'human' ? '' : !s.ready && s.connected ? t.say('settingUp') : s.elsewhere ? t.say(s.elsewhere) : '';
+          const more = s.kind !== 'human' ? '' : !s.ready && s.connected ? t.say('settingUp') : s.elsewhere ? t.say(s.elsewhere) : s.why ? t.say(s.why) : '';
           const words = el('div', 'seat-words', '', [el('div', 'seat-name', label), ...(more ? [el('div', 'seat-more', more)] : [])]);
-          return el('div', `seat seat-${s.kind} colour-${m.colors ? s.slot : s.team * 2}${s.connected ? '' : ' gone'}`, '', [words, ...(s.kind === 'human' ? [el('span', `dot dot-${s.latency}`)] : [])]);
+          const seat = el('div', `seat seat-${s.kind} colour-${m.colors ? s.slot : s.team * 2}${s.connected ? '' : ' gone'}`, '', [words, ...(s.kind === 'human' ? [el('span', `dot dot-${s.latency}`)] : [])]);
+          if (s.why && s.kind === 'human') seat.title = t.say(`${s.why}More`);
+          return seat;
         }));
       });
       bench.textContent = m.bench.length ? t.say({ key: 'bench', parts: { name: m.bench.join(', ') } }) : '';
@@ -429,7 +431,7 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
       tile?.scrollIntoView({ block: 'nearest' });
       tile?.focus({ preventScroll: true });
       if (last && made) made.choice.update(last); // its moving pictures begin anew
-      if (last?.slow?.why === 'match' && last.slow.ask) openHelp(false);
+      if (last?.slow && last.slow.why !== 'card' && last.slow.ask) openHelp(false);
     },
   };
 }

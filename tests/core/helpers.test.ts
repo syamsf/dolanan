@@ -257,6 +257,16 @@ describe('slotCards', () => {
   });
 });
 
+it('a seat says why its phone is slow, but first what is more urgent', () => {
+  const l = new Lobby();
+  l.setMode('versus');
+  l.join('c1', 'Ann', '1.19');
+  l.join('c2', 'Budi', '1.24', 'tv');
+  const cards = slotCards(l, () => 42, (id) => (id === 'c1' ? 'appOld' : 'otherWifi'));
+  expect([cards[0]!.why, cards[2]!.why], 'of one at another screen nothing is known here').toEqual(['appOld', undefined]);
+  expect(slotCards(l, () => 42)[0]!.why).toBeUndefined();
+});
+
 describe('slotCards ready', () => {
   it('reports ready for humans and true for AI/empty/off', () => {
     const l = new Lobby();

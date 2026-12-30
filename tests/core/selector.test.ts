@@ -366,6 +366,17 @@ describe('while a game is made ready', () => {
   });
 });
 
+it('a seat has a short word on why its phone is slow, and the whole of it to look up', () => {
+  const l = lobbyOf('Ann', 'Budi');
+  const m = model(tennis, l);
+  const s = open({ ...m, slots: m.slots.map((c) => (c.kind === 'human' ? { ...c, why: 'appOld' as const } : c)) });
+  const seat = s.root.all('seat-human')[0]!;
+  expect(seat.texts()).toContain('Old app');
+  expect((seat as unknown as { title: string }).title).toContain('Update the app');
+  s.update({ slots: m.slots });
+  expect(s.root.all('seat-human')[0]!.texts()).not.toContain('Old app');
+});
+
 describe('a slow computer', () => {
   const agent = (more: string) => vi.stubGlobal('navigator', { userAgent: `Mozilla/5.0 (Windows NT 10.0) ${more}` });
   const slow = (why: SelectorModel['slow'], lang: 'en' | 'id' = 'en') => open(model(tennis, lobbyOf('Ann'), { slow: why }), lang);
@@ -428,6 +439,25 @@ describe('a slow computer', () => {
     expect(cards(s.root)).toHaveLength(0);
     s.root.all('start')[0]!.click();
     expect(s.h.onStart, 'a weak computer is not asked before a match').toHaveBeenCalledTimes(1);
+  });
+
+  it('may also have an unsteady connection: that is told in the same place, and what helps', () => {
+    const s = slow({ why: 'line', ms: 118, ask: true });
+    expect([s.one('slow-text').textContent, s.one('slow-fix').textContent]).toEqual(['This computer\u2019s connection is unsteady', 'What helps']);
+    s.root.all('start')[0]!.click();
+    expect([cards(s.root).length, s.h.onStart.mock.calls.length], 'nobody is held up by it').toEqual([0, 1]);
+    s.ui.shown();
+    const text = cards(s.root)[0]!.texts().join(' ');
+    expect(text).toMatch(/connection is unsteady.*118 ms.*closer to the router.*downloads.*charger/);
+    expect(text).not.toContain('terminal');
+    expect(s.h.onSlowTold).toHaveBeenCalledTimes(1);
+  });
+
+  it('... on Linux with the words that keep the Wi-Fi awake', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/159.0.0.0 Safari/537.36' });
+    const s = slow({ why: 'line', ms: 118, ask: false });
+    s.one('slow-fix').click();
+    expect(s.root.all('slow-address').map((x) => x.value)).toEqual([expect.stringContaining('wifi.powersave = 2')]);
   });
 
   it('stays open in the other language, and can still go on from there', () => {

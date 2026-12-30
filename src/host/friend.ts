@@ -4,6 +4,7 @@ import { untilFetched } from '../core/fetching.ts';
 import { FULL_VIEW } from '../core/follow.ts';
 import { ScreenNet, tabSecret } from '../core/net.ts';
 import type { About, ToScreen } from '../core/online/messages.ts';
+import { OwnLine } from '../core/ownLine.ts';
 import { Playback } from '../core/online/playback.ts';
 import { loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { loadSwitch, saveSwitch } from '../core/switches.ts';
@@ -30,6 +31,8 @@ document.body.classList.add('friend');
 const MAX_DT = 0.05;
 /** How often the host is told what has arrived here, ms. */
 const GOT_MS = 200;
+/** How often it is looked how long its own way takes, ms. */
+const ECHO_MS = 1000;
 const words = tongue();
 
 let game: Game = GAMES[0]!;
@@ -82,6 +85,7 @@ const hostNow = (now: number): number | null => {
 
 const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('screen'), slow: params.get('line') === 'slow', key }, onMessage, (end) => {
   lost = true;
+  ownLine.clear();
   if (end) stop(end);
   else lobby();
 });
@@ -89,6 +93,10 @@ const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('scree
 const where = whereIs(document.documentElement.dataset);
 /** The newest password for the relay. */
 let relay: RelayPass | null = null;
+/** This computer's own way to the server, which answers an echo if it `echoes`. */
+const ownLine = new OwnLine();
+let echoes = false;
+let unsteady = false;
 /** The direct line to the page of the match, which offers it. */
 const line = new FriendLine({ answer: (offer, on) => answerRtc(offer, on, { helper: helperUrl(where, location.hostname), relay }), say: (m) => net.send(m), heard: (m) => { if (m.type === 'phoneSay') pipes.said(m); else near(m, performance.now(), 'direct'); }, gone: () => pipes.close() }, direct);
 /** From the phones in front of this screen to the page of the match, over that line. */
@@ -100,6 +108,7 @@ show(titleView(() => {
   void whenFresh(() => {
     net.connect();
     setInterval(tell, GOT_MS);
+    setInterval(ownWay, ECHO_MS);
   });
 }, { kept: where.site, phone: onlyTells }));
 
@@ -110,7 +119,15 @@ function message(what: Say): void {
 
 function lobby(): void {
   // The address with the key is too long to type: the picture is enough.
-  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], sport: GAMES.find((g) => g.id === about?.game) ?? null, mode: about?.mode ?? null, screenDelay, showStats, direct: where.site ? direct : null, lost });
+  if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], sport: GAMES.find((g) => g.id === about?.game) ?? null, mode: about?.mode ?? null, screenDelay, showStats, unsteady, direct: where.site ? direct : null, lost });
+}
+
+function ownWay(): void {
+  const now = performance.now();
+  if (echoes && !lost && document.visibilityState === 'visible') net.send({ type: 'echo', t: now });
+  const was = unsteady;
+  unsteady = ownLine.unsteady(now);
+  if (was !== unsteady) lobby();
 }
 
 function tell(): void {
@@ -133,6 +150,7 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
   switch (m.type) { // a `beat` ends in ScreenNet
     case 'screenJoined': // also after the laptop's page was reloaded: its clock begins anew
       lost = false;
+      echoes = m.echoes === true;
       clock = new ClockSync();
       playback.clear();
       line.anew(); // of the page as it was before
@@ -147,6 +165,9 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
       break;
     case 'relay':
       relay = m;
+      break;
+    case 'echo':
+      ownLine.answered(m.t, performance.now());
       break;
     case 'direct':
       line.offered(m);
@@ -254,6 +275,7 @@ function frame(t: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(Math.max((t - last) / 1000, 0), MAX_DT);
   last = t;
+  ownLine.frame(t);
   if (!open) return;
   const a = about;
   const at = hostNow(t);
@@ -271,7 +293,7 @@ function frame(t: number): void {
   display.draw(view, dt, a.stage === 'match' ? here : null);
   display.happened(events, view, a.solo);
   const waiting = lost ? say('lost') : a.waiting ?? (stalled && a.stage === 'match' ? say('hostWaits') : null);
-  display.around(view, { names: new Map(a.names), teams: a.teams, here, ...(a.hands ? { hands: (team) => a.hands![team] } : {}), ...(a.ownHands ? { ownHands: (slot) => a.ownHands!.find(([s]) => s === slot)?.[1] ?? { by: 'phone' } } : {}), chips: a.chips, stats: showStats, way: line.way(t) ?? undefined, waiting: waiting && words.say(waiting) });
+  display.around(view, { names: new Map(a.names), teams: a.teams, here, ...(a.hands ? { hands: (team) => a.hands![team] } : {}), ...(a.ownHands ? { ownHands: (slot) => a.ownHands!.find(([s]) => s === slot)?.[1] ?? { by: 'phone' } } : {}), chips: a.chips, stats: showStats, way: line.way(t) ?? undefined, own: ownLine.ms === null ? undefined : { ms: Math.round(ownLine.ms), unsteady }, waiting: waiting && words.say(waiting) });
   if (a.stage === 'results' && view.winner !== null) results(a);
 }
 

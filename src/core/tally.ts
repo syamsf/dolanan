@@ -29,6 +29,7 @@ export class Tally {
   private readonly frames = new Array<number>(FRAME_MAX + 1).fill(0);
   private readonly began = performance.now();
   private readonly tallies = new Map<number, PlayerTally>();
+  private readonly owns: number[] = [];
   private score = '';
   private over = false;
   private winner: number | null = null;
@@ -60,6 +61,9 @@ export class Tally {
     this.tallies.get(slot)?.late.push(ms);
   }
 
+  /** Once a second: how long this computer's own way to the server and back took, ms. */
+  own(ms: number): void { this.owns.push(ms); }
+
   /** Once a second: by which way their phone comes now. */
   went(slot: number, way: LineWay | 'server'): void {
     const ways = this.tallies.get(slot)?.ways;
@@ -84,14 +88,15 @@ export class Tally {
   /** The match as it stands. */
   head(): MatchHead {
     const { game, mode, length, difficulty, seed, rules, screenDelayMs, players, each } = this.m;
+    const whole = (d: number | null): number | null => (d === null ? null : round(d, 0));
     return {
       ended: this.over ? 'finished' : 'cut', seconds: round(this.clock, 1),
       game, mode, length, difficulty, seed, rules, score: this.score, winner: this.winner,
       paused_s: round(this.pausedSec, 1), fps_median: this.fps(0.5), fps_low: this.fps(0.95), screen_delay_ms: screenDelayMs,
       online: [...this.tallies.values()].some((t) => t.late.length > 0),
+      host_ms_median: whole(quantile(this.owns, 0.5)), host_ms_high: whole(quantile(this.owns, 0.9)),
       players: players.map((p) => {
         const t = this.tallies.get(p.slot)!;
-        const whole = (d: number | null): number | null => (d === null ? null : round(d, 0));
         return {
           slot: p.slot, team: each ? p.slot : teamOf(p.slot), kind: p.kind, phone_id: p.phoneId, name: p.name, aim: p.aim,
           delay_ms_median: whole(quantile(t.delays, 0.5)), delay_ms_high: whole(quantile(t.delays, 0.95)), disconnects: t.disconnects, ai_took_over_s: round(t.aiSec, 1), felt: t.felt,

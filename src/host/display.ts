@@ -27,6 +27,8 @@ export interface Around {
   stats: boolean;
   /** At another screen: by which line the match comes, past the game's server. */
   way?: LineWay;
+  /** How long this computer's own way to the game's server takes, there and back; not known at home. */
+  own?: { ms: number; unsteady: boolean } | undefined;
   /** How those of a side at this screen use their items; left out: with their phones. */
   hands?: (team: 0 | 1) => Hands;
   /** ... or each of them, where everyone plays for themselves. */
@@ -232,7 +234,7 @@ export class Display {
     if (!hud.updateBoard(view.scene, a.names, view.bags)) hud.setScore(a.teams, view.hudScore);
     hud.setRally(this.callouts.rally);
     hud.setChance(!view.paused && view.chance != null && a.here(view.chance) ? sideOf(view.chance) : null);
-    hud.setFps(a.stats ? this.fps.shown : null, a.way);
+    hud.setFps(a.stats ? this.fps.shown : null, { way: a.way, ...a.own });
     hud.setChips(a.chips);
     hud.setWaiting(a.waiting);
     for (const i of [0, 1] as const) {

@@ -29,11 +29,37 @@ describe('the names in the corner of a match', () => {
     h.setFps(59);
     h.setChips([{ ...chips[0]!, ping: 9, way: 'direct' }]);
     expect(read(h)).toEqual(['59 fps', 'Ann 9 ms direct']);
-    h.setFps(60, 'relay');
+    h.setFps(60, { way: 'relay' });
     h.setChips([{ ...chips[0]!, ping: 95, way: 'relay' }]);
     expect(read(h)).toEqual(['60 fps relay', 'Ann 95 ms relay']);
     h.setFps(null);
     h.setChips([{ ...chips[0]!, ping: 9, way: 'direct' }]);
+    expect(read(h)).toEqual(['Ann']);
+  });
+
+  it('say how long this computer\u2019s own way takes, and by the dot when that is unsteady', () => {
+    const h = new Hud();
+    h.setFps(60, { ms: 31 });
+    h.setChips([]);
+    expect(read(h)).toEqual(['60 fps \u00b7 31 ms']);
+    expect((h.root as unknown as Box).all('dot-green')).toHaveLength(1);
+    h.setFps(60, { way: 'direct', ms: 31, unsteady: true });
+    expect(read(h)).toEqual(['60 fps direct \u00b7 31 ms']);
+    expect((h.root as unknown as Box).all('dot-yellow')).toHaveLength(1);
+    h.setFps(60, { way: 'direct', ms: 31 });
+    expect((h.root as unknown as Box).all('dot-yellow'), 'the same words, but steady again').toHaveLength(0);
+    h.setFps(8, { ms: 31, unsteady: true });
+    expect((h.root as unknown as Box).all('dot-red'), 'slower is worse').toHaveLength(1);
+  });
+
+  it('hint at what is wrong with a phone only beside its ping, and not beside something more urgent', () => {
+    const h = new Hud();
+    h.setFps(60);
+    h.setChips([{ ...chips[0]!, hint: 'Old app' }, { ...chips[1]!, hint: 'Old app' }]);
+    expect(read(h).slice(1)).toEqual(['Ann 48 ms \u00b7 Old app', 'Budi 112 ms \u00b7 Slow Wi-Fi']);
+    expect((h.root as unknown as Box).all('noted'), 'such a chip would stand there without fps and ping too').toHaveLength(1);
+    h.setFps(null);
+    h.setChips([{ ...chips[0]!, hint: 'Old app' }]);
     expect(read(h)).toEqual(['Ann']);
   });
 

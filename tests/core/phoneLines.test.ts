@@ -8,10 +8,10 @@ describe('why a phone is slow', () => {
   it('is its old app, while it has no direct line', () => {
     const p = new PhoneLines();
     p.joined('a', '1.23', 0);
-    expect(later(p, 'server')).toBe('oldApp');
+    expect(later(p, 'server')).toBe('appOld');
     expect(later(p, 'direct', 20_000)).toBeNull();
     p.joined('a', undefined, 0);
-    expect(later(p, 'server')).toBe('oldApp');
+    expect(later(p, 'server')).toBe('appOld');
   });
   it('may be another Wi-Fi, when a new app has no direct line 15 s after it came', () => {
     const p = new PhoneLines();

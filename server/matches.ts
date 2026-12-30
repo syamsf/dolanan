@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS matches (
   game_version text,
 ${columns(MATCH)}
 );
-ALTER TABLE matches ADD COLUMN IF NOT EXISTS screen_delay_ms double precision, ADD COLUMN IF NOT EXISTS online boolean;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS screen_delay_ms double precision, ADD COLUMN IF NOT EXISTS online boolean, ADD COLUMN IF NOT EXISTS host_ms_median double precision, ADD COLUMN IF NOT EXISTS host_ms_high double precision;
 CREATE INDEX IF NOT EXISTS matches_started ON matches (started_at);
 CREATE TABLE IF NOT EXISTS match_players (
   match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,

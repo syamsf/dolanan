@@ -162,6 +162,13 @@ describe('MatchRecorder', () => {
     expect(r.head().players.map((p) => p.line)).toEqual(['relay', null]);
   });
 
+  it('keeps how long this computer\u2019s own way to the server took', () => {
+    const r = start();
+    expect(r.head()).toMatchObject({ host_ms_median: null, host_ms_high: null });
+    for (let i = 1; i <= 21; i++) r.own(i * 10);
+    expect(r.head()).toMatchObject({ host_ms_median: 110, host_ms_high: 190 });
+  });
+
   it('sums up the match: delays, drops, AI help, pauses, frame rate and the answer', () => {
     const r = start();
     for (let i = 1; i <= 20; i++) r.swung(0, 'stray', null, swing({ ageSec: i / 100 }), i);

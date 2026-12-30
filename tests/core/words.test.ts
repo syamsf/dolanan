@@ -191,7 +191,15 @@ it('a dark game has a word before it, in either language', () => {
 
 describe('the lobby at another screen', () => {
   const at = (more: Partial<FriendModel> = {}): FriendModel => ({
-    room: 'ABCD', url: null, qr: 'data:', players: [{ name: 'Ann', slot: 0, here: true }, { name: 'Ben', slot: 2, here: false }], sport: shell, mode: 'solo', screenDelay: 0, showStats: true, direct: true, lost: false, ...more,
+    room: 'ABCD', url: null, qr: 'data:', players: [{ name: 'Ann', slot: 0, here: true }, { name: 'Ben', slot: 2, here: false }], sport: shell, mode: 'solo', screenDelay: 0, showStats: true, direct: true, unsteady: false, lost: false, ...more,
+  });
+  it('says when that screen\u2019s own connection is unsteady, and what helps; but first that there is none', () => {
+    const ui = friendView(() => {}, () => {}, () => {}, new Tongue('en'));
+    const reason = () => (ui.root as unknown as Box).all('reason')[0]!.textContent;
+    ui.update(at({ unsteady: true }));
+    expect(reason()).toBe('This computer\u2019s connection is unsteady. Move closer to the router, or use a cable.');
+    ui.update(at({ unsteady: true, lost: true }));
+    expect(reason()).not.toContain('unsteady');
   });
   it('is in its own language', () => {
     for (const g of GAMES) for (const mode of MODES) for (const lost of [true, false]) {
