@@ -4,8 +4,14 @@
 .front { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; }
 #screen > .front { pointer-events: none; }
 .front > * { pointer-events: auto; }
-.front-lang { align-self: flex-end; margin: calc(32 * var(--s)); font-size: calc(20 * var(--s)); }
+.front-lang { align-self: flex-end; display: flex; align-items: center; gap: 0.7em; margin: calc(32 * var(--s)); font-size: calc(20 * var(--s)); }
 .front-lang .lang { padding: 0.2em; background: var(--paper); font-weight: 800; }
+.github { display: inline-flex; align-items: center; justify-content: center; gap: 0.45em; border-radius: 999px; color: var(--ink); text-decoration: none; }
+.github-mark { display: block; width: 1.2em; height: 1.2em; }
+.github-mark svg { display: block; width: 100%; height: 100%; }
+.github:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.front-lang .github { height: 2.4em; padding: 0 1.1em; background: var(--paper); font-weight: 800; }
+.front-lang .github:hover { background: var(--mist); }
 .front-lang .lang span { display: grid; place-items: center; min-width: 2.4em; height: 2em; padding: 0; }
 .band { display: flex; align-items: center; height: calc(224 * var(--s)); background: var(--paper); }
 .band .wordmark { padding: 0 calc(56 * var(--s)); font-size: calc(136 * var(--s)); }

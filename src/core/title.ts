@@ -1,6 +1,6 @@
 import { wordmarkHtml } from '../shared/logo.ts';
 import { tongue, type Tongue } from './lang.ts';
-import { appLink, button, el, keptLink, switcher } from './ui.ts';
+import { appLink, button, el, githubLink, keptLink, switcher } from './ui.ts';
 
 /** The name with its pinwheel. */
 export function wordmark(tag: 'h1' | 'div' = 'div'): HTMLElement {
@@ -18,6 +18,7 @@ export function titleView(onStart: () => void, o: { kept?: boolean; phone?: bool
   const line = el('p', 'front-line');
   const start = button('', onStart, 'front-go');
   const app = appLink('front-link');
+  const github = githubLink(true);
   const more = keptLink(t);
   more.className = 'front-link';
   const other = switcher(t, draw);
@@ -25,12 +26,13 @@ export function titleView(onStart: () => void, o: { kept?: boolean; phone?: bool
     line.textContent = t.say(o.phone ? 'needsScreen' : 'tagline');
     if (!o.phone) start.textContent = t.say('start');
     app.say(t);
+    github.say(t);
     more.textContent = t.say('whatKept');
     other.say();
   }
   draw();
   return el('div', 'front', '', [
-    el('div', 'front-lang', '', [other.root]),
+    el('div', 'front-lang', '', [github.node, other.root]),
     el('div', 'band', '', [
       wordmark('h1'),
       el('div', 'front-words', '', [line, el('div', 'front-links', '', [app.node, ...(o.kept ? [more] : [])])]),

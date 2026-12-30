@@ -140,12 +140,12 @@ describe('the lobby in Indonesian', () => {
 
 it('the title, the messages and the button below the results are in Indonesian too', () => {
   const t = new Tongue('id');
-  expect(foreign(box(titleView(() => {}, {}, t)), []).filter((x) => x !== 'Dolanan')).toEqual([]);
+  expect(foreign(box(titleView(() => {}, {}, t)), []).filter((x) => !['Dolanan', 'GitHub'].includes(x))).toEqual([]);
   const site = box(titleView(() => {}, { kept: true }, t));
   expect(site.button(WORDS.start[1]).hidden).toBe(false);
   expect(site.texts()).toContain(WORDS.whatKept[1]);
   const phone = box(titleView(() => {}, { kept: true, phone: true }, t));
-  expect(foreign(phone, []).filter((x) => x !== 'Dolanan')).toEqual([]);
+  expect(foreign(phone, []).filter((x) => !['Dolanan', 'GitHub'].includes(x))).toEqual([]);
   expect(phone.texts()).toContain(WORDS.needsScreen[1]);
   expect(phone.texts()).not.toContain(WORDS.start[1]);
   expect(foreign(box(messageView(t.say('gone'))), [])).toEqual([]);

@@ -12,7 +12,7 @@ import type { OverCard } from './overCard.ts';
 import { slowCard, type Slow } from './slowCard.ts';
 import { wordmark } from './title.ts';
 import type { Difficulty } from './types.ts';
-import { appLink, button, copied, el, keptLink, switcher, thanks } from './ui.ts';
+import { appLink, button, copied, el, githubLink, keptLink, switcher, thanks } from './ui.ts';
 import { columnsFor, filtersOf, shownIn, STEPS, stepTo, type Filter, type Step } from './wall.ts';
 import { WORDS } from './words.ts';
 
@@ -387,7 +387,9 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
     const choice = choicePart(t, { ...h, onStart }, pictures, at, guide, openItems);
     const more = button(t.say('more'), () => { main.inert = bar.root.inert = true; card.open(); }, 'btn more-btn');
     const copy = button(t.say('copyFriends'), () => copyLink(copy), 'btn copy');
-    const bar = barPart(t, qr, link, copy, [more, other.root, wordmark()]);
+    const github = githubLink(false);
+    github.say(t);
+    const bar = barPart(t, qr, link, copy, [more, github.node, other.root, wordmark()]);
     const kept = keptLink(t);
     app.say(t);
     const links = el('div', 'more-links', '', [app.node, kept]);
