@@ -197,5 +197,11 @@ export async function report(db: Queryable, { everyone = false } = {}): Promise<
     if (r.game === 'badminton') line('Drops that fooled it', share(r.fooled, r.drops));
   }
   for (const computer of [bowlingComputer, archeryComputer, swordComputer, shellComputer]) await computer({ all, head, line }, (text) => { out.push('', `=== ${text} ===`); });
+  const ways = await all(
+    `SELECT line, count(DISTINCT match_id) AS n, round(percentile_cont(0.5) WITHIN GROUP (ORDER BY delay_ms_median)) AS delay
+     FROM match_players WHERE line IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1`,
+  );
+  if (ways.length) out.push('', '=== By which way the phones came ===');
+  for (const r of ways) line(title(r.line), `${r.n} ${n(r.n) === 1 ? 'match' : 'matches'}${r.delay === null ? '' : `, delay usually ${r.delay} ms`}`);
   return out.join('\n').trimStart();
 }

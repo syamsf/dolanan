@@ -45,7 +45,7 @@ describe('a match of the public site', () => {
     const words = ['AnnSecretname', 'Budi-0812345678', 'a1b2c3d4-e5f6-4711', 'phone-id-4711'];
     for (const w of words) {
       const h = head({ ended: w, mode: w, rules: { [w]: true, Ann_Secretname: 1, ok: [w] }, score: '0812 3456 7890' });
-      h.players = h.players.map((p) => ({ ...p, kind: w, felt: w }));
+      h.players = h.players.map((p) => ({ ...p, kind: w, felt: w, line: w }));
       const r = record();
       const shots = r.shots.map((x) => ({ ...x, faced: w, faced_kind: w, outcome: w, side: w, shot: w, kind: w, quality: w, lane: w, landed: w }));
       const recs: MatchRecord[] = [

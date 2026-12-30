@@ -1,6 +1,7 @@
 import type { AimProfile } from './aim.ts';
 import type { GameView } from './game.ts';
 import type { Felt, MatchHead } from '../shared/matchData.ts';
+import type { LineWay } from '../shared/protocol.ts';
 
 export interface RecordedPlayer { slot: number; kind: 'phone' | 'keyboard' | 'ai'; phoneId: string | null; name: string; aim: AimProfile | null }
 export interface RecordedMatch {
@@ -9,7 +10,7 @@ export interface RecordedMatch {
   each?: boolean;
 }
 
-interface PlayerTally { delays: number[]; late: number[]; disconnects: number; aiSec: number; felt: Felt | null }
+interface PlayerTally { delays: number[]; late: number[]; disconnects: number; aiSec: number; felt: Felt | null; ways: Map<LineWay | 'server', number> }
 
 export const round = (v: number, digits = 3): number => Number(v.toFixed(digits)) + 0; // + 0: never -0
 export const teamOf = (slot: number): 0 | 1 => (slot < 2 ? 0 : 1);
@@ -34,7 +35,7 @@ export class Tally {
   private totals: ReadonlyMap<number, number> | undefined;
 
   constructor(private readonly m: RecordedMatch) {
-    for (const p of m.players) this.tallies.set(p.slot, { delays: [], late: [], disconnects: 0, aiSec: 0, felt: null });
+    for (const p of m.players) this.tallies.set(p.slot, { delays: [], late: [], disconnects: 0, aiSec: 0, felt: null, ways: new Map() });
   }
 
   /** Once a frame, after the match has stepped `dt` s; `frameMs` is how long the frame really took. */
@@ -57,6 +58,12 @@ export class Tally {
   /** Now and then, for someone at another screen: how late they see the match, ms. */
   seenLate(slot: number, ms: number): void {
     this.tallies.get(slot)?.late.push(ms);
+  }
+
+  /** Once a second: by which way their phone comes now. */
+  went(slot: number, way: LineWay | 'server'): void {
+    const ways = this.tallies.get(slot)?.ways;
+    ways?.set(way, (ways.get(way) ?? 0) + 1);
   }
 
   left(slot: number): void {
@@ -89,6 +96,7 @@ export class Tally {
           slot: p.slot, team: each ? p.slot : teamOf(p.slot), kind: p.kind, phone_id: p.phoneId, name: p.name, aim: p.aim,
           delay_ms_median: whole(quantile(t.delays, 0.5)), delay_ms_high: whole(quantile(t.delays, 0.95)), disconnects: t.disconnects, ai_took_over_s: round(t.aiSec, 1), felt: t.felt,
           total: this.totals?.get(p.slot) ?? null, seen_late_ms: whole(quantile(t.late, 0.5)),
+          line: [...t.ways].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
         };
       }),
     };

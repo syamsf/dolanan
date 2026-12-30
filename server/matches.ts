@@ -31,7 +31,7 @@ ${columns(PLAYER)},
   FOREIGN KEY (phone_id) REFERENCES players ON DELETE SET NULL
 );
 -- The phone's model stands here only on the public site, which knows no players; at home it is with the player.
-ALTER TABLE match_players ADD COLUMN IF NOT EXISTS model text, ADD COLUMN IF NOT EXISTS total integer, ADD COLUMN IF NOT EXISTS seen_late_ms double precision;
+ALTER TABLE match_players ADD COLUMN IF NOT EXISTS model text, ADD COLUMN IF NOT EXISTS total integer, ADD COLUMN IF NOT EXISTS seen_late_ms double precision, ADD COLUMN IF NOT EXISTS line text;
 CREATE INDEX IF NOT EXISTS match_players_phone ON match_players (phone_id);
 CREATE TABLE IF NOT EXISTS points (
   match_id uuid NOT NULL REFERENCES matches ON DELETE CASCADE,

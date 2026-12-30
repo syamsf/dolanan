@@ -1001,7 +1001,12 @@ function ping(clientId: string): void {
 }
 
 function pingAll(): void {
-  for (const p of lobby.players()) if (p.connected && !isKeyboard(p.clientId)) ping(p.clientId);
+  for (const p of lobby.players()) {
+    if (!p.connected || isKeyboard(p.clientId)) continue;
+    ping(p.clientId);
+    const way = site && screen === 'match' && p.slot >= 0 ? wayOf(p.clientId) : null; // at home there is only one
+    if (way !== null) record?.recorder.went(p.slot, way);
+  }
 }
 
 /** Send each phone its own `state` when it differs from what it last got. */

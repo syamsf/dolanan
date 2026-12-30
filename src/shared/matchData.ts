@@ -42,6 +42,8 @@ export const PLAYER = {
   total: 'int?',
   /** at another screen: how late they usually saw the match, already taken off every timing_ms */
   seen_late_ms: 'num?',
+  /** on the public site: by which way their phone mostly came, direct, relay or server; null in matches from before that, and without a phone */
+  line: 'word?',
 } as const satisfies Columns;
 
 export const POINT = {

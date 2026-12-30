@@ -29,7 +29,7 @@ const POINT_ENDS = 'in out net doubleFault dead';
 /** Every word there is, by the column it stands in. One that is new in a sport has to be added here, or it is stored as `other`. */
 const WORDS = {
   match: { ended: 'finished cut', mode: ['solo', 'solo2v2', 'singles', 'doubles', 'friends'].flatMap((m) => [m, m + SPECIAL, m + CHALLENGE, m + WITH_ITEMS]).join(' ') },
-  player: { kind: 'phone keyboard ai', felt: FELT.join(' ') },
+  player: { kind: 'phone keyboard ai', felt: FELT.join(' '), line: 'direct relay server' },
   point: { reason: POINT_ENDS },
   shot: {
     faced: SHOTS, faced_kind: KINDS, outcome: 'hit early late lag missed none stray', side: 'fore back auto', shot: SHOTS, kind: KINDS, quality: 'perfect good weak',

@@ -154,6 +154,14 @@ describe('MatchRecorder', () => {
     expect(point).toMatchObject({ reason: 'doubleFault', hits: 1, seconds: 0.5 });
   });
 
+  it('keeps by which way each phone mostly came, and nothing of who has none', () => {
+    const r = start();
+    expect(r.head().players.map((p) => p.line)).toEqual([null, null]);
+    for (const way of ['server', 'relay', 'direct', 'relay'] as const) r.went(0, way);
+    r.went(3, 'direct'); // nobody of this match
+    expect(r.head().players.map((p) => p.line)).toEqual(['relay', null]);
+  });
+
   it('sums up the match: delays, drops, AI help, pauses, frame rate and the answer', () => {
     const r = start();
     for (let i = 1; i <= 20; i++) r.swung(0, 'stray', null, swing({ ageSec: i / 100 }), i);

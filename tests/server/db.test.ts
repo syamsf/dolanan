@@ -223,6 +223,23 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect((await pool.query('SELECT seen_late_ms FROM match_players WHERE slot = 0 ORDER BY match_id')).rows).toEqual([{ seen_late_ms: null }, { seen_late_ms: 130 }]);
   });
 
+  it('says by which way the phones came, also next to matches from before', async () => {
+    await pool.query('ALTER TABLE match_players DROP COLUMN line');
+    const store = pgStore(pool, { maxRuns: 3, maxPlayers: 2, maxMatches: 5 });
+    await store.ready();
+    const seen = new Map([['aaaa1111', { name: 'Sam' }]]);
+    const { records, head: h } = play(badmintonRules, 6, true, 'singles', 'aaaa1111');
+    const save = (k: number, line: string | null, ms: number) => store.saveMatch({ id: id(k), age: 60, head: { ...h, players: h.players.map((p) => (p.slot === 0 ? { ...p, line, delay_ms_median: ms } : p)) }, record: records[0]! }, seen, 'v1');
+    await save(1, null, 50);
+    expect(await report(pool)).not.toContain('which way');
+    await save(2, 'direct', 40);
+    await save(3, 'relay', 90);
+    await save(4, 'relay', 100);
+    const text = (await report(pool)).split('=== By which way the phones came ===')[1]!;
+    expect(text).toMatch(/Direct +1 match, delay usually 40 ms/);
+    expect(text).toMatch(/Relay +2 matches, delay usually 95 ms/);
+  });
+
   it('reports on real matches, each phone by itself though both have one name', async () => {
     const store = pgStore(pool); // room for these four matches
     expect(await report(pool)).toContain('No matches stored yet');
