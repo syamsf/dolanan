@@ -104,6 +104,7 @@ export const WORDS = {
   atThis: ['At this screen', 'Di layar ini'],
   atOther: ['At another screen', 'Di layar lain'],
   screenGone: ['Screen gone', 'Layarnya terputus'],
+  scanBack: ['{name}: scan to play on', '{name}: pindai untuk lanjut main'],
   bench: ['Bench: {name}', 'Cadangan: {name}'],
   // Why no match can start
   noOne: ['Scan the QR code to join', 'Pindai kode QR-nya untuk ikut'],

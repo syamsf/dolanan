@@ -2,14 +2,14 @@ import type { Game } from '../core/game.ts';
 import { ClockSync } from '../core/clock.ts';
 import { untilFetched } from '../core/fetching.ts';
 import { FULL_VIEW } from '../core/follow.ts';
-import { ScreenNet, tabSecret } from '../core/net.ts';
+import { ScreenNet, screenSecret } from '../core/net.ts';
 import type { About, ToScreen } from '../core/online/messages.ts';
 import { KeepAwake, WORD_MS } from '../core/keepAwake.ts';
 import { OwnLine } from '../core/ownLine.ts';
 import { Playback } from '../core/online/playback.ts';
 import { loadScreenDelay, saveScreenDelay, screenDelayMs } from '../core/screenDelay.ts';
 import { loadSwitch, saveSwitch } from '../core/switches.ts';
-import { endingView, friendView, messageView, resultsView } from '../core/ui.ts';
+import { endingView, friendView, messageView, resultsView, seatView } from '../core/ui.ts';
 import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
 import { say, type Word } from '../core/words.ts';
@@ -61,7 +61,9 @@ let direct = loadSwitch(() => localStorage, 'friendDirect');
 /** The newest moment that came by each way: each is confirmed by itself. */
 let newest: Record<'server' | 'direct', number | null> = { server: null, direct: null };
 const key = params.get('key');
-const code = new JoinCode(lobby, key);
+const code = new JoinCode(() => { lobby(); seats(); }, key);
+const seat = seatView(words);
+display.hud.root.append(seat.root);
 
 const lobbyUi = friendView((ms) => {
   screenDelay = screenDelayMs(ms);
@@ -84,7 +86,10 @@ const hostNow = (now: number): number | null => {
   return off === null ? null : now + off;
 };
 
-const net = new ScreenNet({ room: params.get('room') ?? '', id: tabSecret('screen'), slow: params.get('line') === 'slow', key }, onMessage, (end) => {
+const room = params.get('room') ?? '';
+/** Which screen this is. */
+let self = '';
+const net = new ScreenNet({ room, id: () => self, slow: params.get('line') === 'slow', key }, onMessage, (end) => {
   lost = true;
   ownLine.clear();
   if (end) stop(end);
@@ -108,7 +113,8 @@ const onlyTells = where.site && onPhone(navigator.userAgent); // opened on a pho
 show(titleView(() => {
   display.sfx.unlock();
   message(say('joining'));
-  void whenFresh(() => {
+  void whenFresh(async () => {
+    self = await screenSecret(room); // now, and not when the page was loaded: the tab before may have been closed since
     net.connect();
     setInterval(tell, GOT_MS);
     setInterval(ownWay, ECHO_MS);
@@ -123,6 +129,10 @@ function message(what: Say): void {
 function lobby(): void {
   // The address with the key is too long to type: the picture is enough.
   if (panel === 'lobby') lobbyUi.update({ room: code.room, url: key !== null && code.qr ? null : code.url, qr: code.qr, players: about?.players ?? [], sport: GAMES.find((g) => g.id === about?.game) ?? null, mode: about?.mode ?? null, screenDelay, showStats, unsteady, direct: where.site ? direct : null, lost });
+}
+
+function seats(): void {
+  seat.update({ qr: code.qr, names: about?.stage === 'match' ? about.seats ?? [] : [] });
 }
 
 function ownWay(): void {
@@ -163,6 +173,7 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
       line.anew(); // of the page as it was before
       newest = { server: null, direct: null };
       about = null;
+      seats();
       playing = null;
       code.set(m.room);
       tell();
@@ -184,6 +195,7 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
       break;
     case 'about':
       about = m.about;
+      seats();
       void follow();
       break;
     case 'ended':
@@ -198,6 +210,7 @@ function onMessage(m: ServerToScreen | ToScreen | Direct): void {
 function stop(why: Word): void {
   line.close();
   about = null;
+  seats();
   playing = null;
   display.end();
   message(say(why));

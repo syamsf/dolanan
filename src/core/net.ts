@@ -26,6 +26,44 @@ export function tabSecret(name: string): string {
   return id;
 }
 
+const SCREEN = 'screen';
+/** The room this browser was last a screen of, and as which one. */
+const LAST = 'lastScreen';
+
+/** Keeps `id` for this tab until it closes; false when another tab has it (or, unless `now`, once that has gone). */
+function hold(id: string, now: boolean): Promise<boolean> {
+  return new Promise((told) => {
+    void navigator.locks.request(`screen-${id}`, { ifAvailable: now }, (lock) => {
+      told(lock !== null);
+      return lock ? new Promise<void>(() => {}) : undefined;
+    }).catch(() => told(false));
+  });
+}
+
+/**
+ * Which screen of `room` this page is. A tab that is opened after the one before was closed goes on as that one: the phones in front of it
+ * belong to it, and have their seats back. Only where the browser can say whether that tab is still open (`locks`, not without https).
+ */
+export async function screenSecret(room: string): Promise<string> {
+  let own: string | null = secrets.get(SCREEN) ?? null;
+  try { own ??= sessionStorage.getItem(SCREEN); } catch { /* forbidden */ }
+  const locks = 'locks' in navigator;
+  let held = false;
+  if (!own && locks) {
+    let last: string[] = [];
+    try { last = (localStorage.getItem(LAST) ?? '').split(' '); } catch { /* forbidden */ }
+    if (last[0] === room && last[1] && await hold(last[1], true)) {
+      held = true;
+      secrets.set(SCREEN, last[1]);
+      try { sessionStorage.setItem(SCREEN, last[1]); } catch { /* then for as long as the page is there */ }
+    }
+  }
+  const id = tabSecret(SCREEN);
+  if (locks && !held) void hold(id, false); // a page that was loaded anew may have to wait for itself
+  try { localStorage.setItem(LAST, `${room} ${id}`); } catch { /* forbidden */ }
+  return id;
+}
+
 /** How often the lines are looked at, ms. */
 const LOOK_MS = 500;
 
@@ -68,7 +106,7 @@ export class ScreenNet {
 
   constructor(
     /** `key`: of the link, when it came over the internet. */
-    private readonly join: { room: string; id: string; slow: boolean; key: string | null },
+    private readonly join: { room: string; id(): string; slow: boolean; key: string | null },
     private readonly onMsg: (m: ServerToScreen | ToScreen | Direct) => void,
     /** Once for each try that failed; `end`: there will be no more, as it was in before (`gone`) or never was (`noEntry`). */
     private readonly onLost: (end: 'gone' | 'noEntry' | null) => void,
@@ -79,7 +117,8 @@ export class ScreenNet {
     const ws = socket(this.join.key);
     this.ws = ws;
     ws.addEventListener('open', () => {
-      const { room, id, slow } = this.join;
+      const { room, slow } = this.join;
+      const id = this.join.id();
       ws.send(JSON.stringify({ type: 'screen', v: PROTOCOL_VERSION, room, id, ...(slow ? { slow } : {}) }));
     });
     /** The line has said that it beats, as on the public site: it is dead when it stops. */

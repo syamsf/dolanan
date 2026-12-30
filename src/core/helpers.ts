@@ -122,6 +122,10 @@ export interface SlotCard {
   why?: PhoneWhy;
 }
 
+/** Who plays, but cannot see the match at the screen where they sat, or has no phone there: wherever they scan a code now, they have their seat back. */
+export const seatsWaiting = (players: readonly LobbyPlayer[], inMatch: (slot: number) => boolean): string[] =>
+  players.filter((p) => p.slot >= 0 && inMatch(p.slot) && p.screen !== undefined && (p.dark === true || !p.connected)).map((p) => p.name);
+
 const whyPart = (why: PhoneWhy | null | undefined): { why?: PhoneWhy } => (why ? { why } : {});
 
 /** The four lobby slot cards: the player's name, AI, Empty, or off (not used in this mode). */

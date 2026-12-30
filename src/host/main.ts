@@ -8,7 +8,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, handsAt, handsOf, hasItemButton, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, handsAt, handsOf, hasItemButton, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, seatsWaiting, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
@@ -817,6 +817,8 @@ function screenDark(id: string, dark: boolean): void {
 function about(id: string): About {
   const wait = live ? waiting() : null;
   const standings = screen === 'results' ? session.standings() : [];
+  const here = live ? [0, 1, 2, 3].filter((s) => session.inMatch(s) && session.isHuman(s) && sitsAt(id)(s)) : [];
+  const seats = screen === 'match' && here.length === 0 ? seatsWaiting(lobby.players(), (s) => session.inMatch(s)) : [];
   return {
     game: game.id,
     match: matchNo,
@@ -824,7 +826,8 @@ function about(id: string): About {
     views: live ? viewsAt(id) : FULL_VIEW,
     names: [...session.playerNames()],
     teams: teamNames(lobby),
-    here: live ? [0, 1, 2, 3].filter((s) => session.inMatch(s) && session.isHuman(s) && sitsAt(id)(s)) : [],
+    here,
+    ...(seats.length > 0 ? { seats } : {}),
     chips: live ? chips() : [],
     ...(session.view.hudScore.items ? { hands: [handsOf(lobby, 0, id), handsOf(lobby, 1, id)] as const } : {}),
     ...(session.view.bags ? { ownHands: [...session.view.bags.keys()].map((s) => [s, handsAt(lobby, s)] as const) } : {}),

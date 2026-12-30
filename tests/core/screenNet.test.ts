@@ -24,7 +24,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 function screen() {
   const told: string[] = [];
-  const net = new ScreenNet({ room: 'ABCD', id: 'tv', slow: false, key: 'k' }, (m) => told.push(m.type), (end) => told.push(`LOST ${end}`));
+  const net = new ScreenNet({ room: 'ABCD', id: () => 'tv', slow: false, key: 'k' }, (m) => told.push(m.type), (end) => told.push(`LOST ${end}`));
   net.connect();
   Wire.all[0]!.says({ type: 'screenJoined', room: 'SCRA' });
   return { told, wire: (n: number) => Wire.all[n]! };

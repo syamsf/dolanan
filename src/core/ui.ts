@@ -14,7 +14,7 @@ import type { Standing } from './session.ts';
 import { demoView } from './demo/view.ts';
 import { TEAM_COLORS } from './render/player.ts';
 import type { Tip } from './tips.ts';
-import type { Word } from './words.ts';
+import { say, type Word } from './words.ts';
 
 const LABEL_MS = 900; // as long as its animation in style.css
 const TOAST_MS = 1500; // as long as its animation in style.css
@@ -290,6 +290,25 @@ export function friendView(onScreenDelay: (ms: number) => void, onShowStats: (on
       },
     };
   }, (m) => m.sport);
+}
+
+/** In a match, at a screen where nobody plays: the code with which someone gets their seat back. */
+export function seatView(t: Tongue = tongue()): { root: HTMLElement; update(m: { qr: string | null; names: readonly string[] }): void } {
+  const text = el('div');
+  const qr = document.createElement('img');
+  qr.className = 'qr';
+  qr.alt = '';
+  const root = el('div', 'seat-back', '', [qr, text]);
+  root.hidden = true;
+  return {
+    root,
+    update({ qr: src, names }) {
+      root.hidden = src === null || names.length === 0;
+      if (root.hidden) return;
+      if (qr.src !== src) qr.src = src!;
+      text.textContent = t.say(say('scanBack', { name: names.join(', ') }));
+    },
+  };
 }
 
 // ---- screen delay --------------------------------------------------------------

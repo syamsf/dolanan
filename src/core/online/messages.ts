@@ -30,6 +30,8 @@ export interface About {
   solo: boolean;
   /** Everyone in the lobby; `here`: at this screen. */
   players: readonly { name: string; slot: number; here: boolean }[];
+  /** In a match: whose seat waits for them, when nobody plays at this screen. They may have opened it anew. */
+  seats?: readonly string[];
   /** How it will be played, for the lobby. */
   mode: Mode;
   /** Why the match stands still. */

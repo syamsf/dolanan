@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isBehind, joinUrl, withWay, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, hasItemButton, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor, withItems, handsAt,
   mayCalibrate, mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
+  seatsWaiting,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
 import { KEYBOARD_PREFIX } from '../../src/core/net.ts';
@@ -669,4 +670,17 @@ it('where everyone plays for themselves each has their own hands, also two on on
   expect(handsAt(l, slot('c1'))).toEqual({ by: 'phone' });
   expect(handsAt(l, slot(`${KEYBOARD_PREFIX}0`))).toEqual({ by: 'keys', use: 'E', power: 'R' });
   expect(handsAt(l, slot(`${KEYBOARD_PREFIX}2`))).toEqual({ by: 'keys', use: 'P', power: 'O' });
+});
+
+it('whose seat waits for them: those from another screen that has gone, or whose phone has', () => {
+  const p = (name: string, slot: number, more: object = {}) => ({ clientId: name, name, slot, connected: true, ready: true, ...more });
+  const all = [
+    p('Ann', 0, { connected: false }), // at the first screen: its phone comes back by itself
+    p('Budi', 1, { screen: 'a' }),
+    p('Cici', 2, { screen: 'b', dark: true }),
+    p('Dedi', 3, { screen: 'a', connected: false }),
+    p('Eka', -1, { screen: 'b', dark: true }), // was not playing
+  ];
+  expect(seatsWaiting(all, () => true)).toEqual(['Cici', 'Dedi']);
+  expect(seatsWaiting(all, (slot) => slot !== 2)).toEqual(['Dedi']);
 });
