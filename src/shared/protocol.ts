@@ -104,6 +104,12 @@ export interface Numbered { n?: number }
  * That page says what to `do`, `answer` with the phone's `sdp`; the screen says its offer as `sdp`, or the `state`.
  */
 export interface PhoneLine { type: 'phoneLine'; phone: string; id: number; do?: 'open' | 'answer' | 'close'; sdp?: string; state?: 'open' | 'closed' }
+/**
+ * From the public site to everyone in a room: a server that passes on what two of them say (TURN), for a line where there is no direct way. `ip`: its address,
+ * the only one that a phone may be led to outside its own network. The password is good for a while, and a new one comes in time.
+ */
+export interface RelayPass { type: 'relay'; ip: string; port: number; user: string; pass: string }
+
 /** What is said there, passed on by the screen as it is, both ways, and only over its own direct line to the page of the match. */
 export interface PhoneSay { type: 'phoneSay'; phone: string; raw: string }
 
@@ -205,6 +211,7 @@ export type ServerToScreen =
   | { type: 'error'; reason: 'noRoom' | 'full' | 'outdated' | 'badMessage' | 'replaced' }
   /** Now and then from the public site: the line is still there. */
   | { type: 'beat' }
+  | RelayPass
   | { type: 'ended' };
 
 /**
@@ -242,6 +249,7 @@ export type ServerToHost =
   | { type: 'beat' }
   /** A newer version of the public site is waiting for the matches that are on: no new one can begin. */
   | { type: 'updating' }
+  | RelayPass
   /** `closed`: this page may not make a room; `gone`: its room has ended; `replaced`: another page with its secret goes on; `busy`: there are as many rooms as there may be; `idle`: nobody has played in its room for long; `updating`: a newer version is about to start */
   | { type: 'refused'; why: 'closed' | 'gone' | 'replaced' | 'busy' | 'idle' | 'updating' }
   /** `app`: the version of the phone's app, when it says so; `screen`: the other screen whose code it used; `ready`: it was so before the page was reloaded; `no`: on the public site, which phone of the room it is, from 1, and `line`: by which connection it is there, another each time it comes */
@@ -265,6 +273,8 @@ export type ServerToHost =
 // server -> phone
 export type ServerToPhone =
   | { type: 'joined'; room: string }
+  /** Only to an app that knows it, from 1.24 on. */
+  | RelayPass
   | { type: 'error'; reason: 'noRoom' | 'full' | 'hostLeft' | 'badMessage' | 'outdated'; v?: number }
   | HostToPhone;
 

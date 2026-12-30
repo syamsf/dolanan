@@ -37,7 +37,7 @@ const pass = process.env.SITE_PASS || sitePass(root);
 const env = { ...read('.env'), ...process.env };
 const settings = siteSettings(env, pass);
 // At home nobody could reach the helper: only the web comes through the tunnel.
-if (!process.env.SITE_LISTEN) settings.stun = null;
+if (!process.env.SITE_LISTEN) settings.stun = settings.relay = null;
 const port = Number(process.env.SITE_PORT || OWN_PORT);
 
 /** At home matches go into the container of docker/compose.yaml, into a database of their own. */

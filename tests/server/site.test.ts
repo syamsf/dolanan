@@ -78,6 +78,42 @@ describe('the public site', () => {
     expect((await (await setup({ env: { SITE_STUN: String(port) }, page })).get('/')).body).toContain(`data-helper="${port}"`);
   });
 
+  it('tells everyone in a room how to use the relay, but no app that does not know it', async () => {
+    const env = { SITE_RELAY: '3479', SITE_RELAY_IP: '203.0.113.7', SITE_RELAY_SECRET: 'a-secret-of-the-server-itself' };
+    const { site, ws, host } = await setup({ env });
+    const h = await host();
+    const pass = { type: 'relay', ip: '203.0.113.7', port: 3479, user: expect.stringMatching(new RegExp(`^\\d{10}:${h.room}$`)), pass: expect.stringMatching(/^[A-Za-z0-9+/]{27}=$/) };
+    expect(await h.next()).toEqual(pass);
+    const join = async (clientId: string, app?: string): Promise<Talk> => {
+      const c = await ws(h.key);
+      c.ws.send(JSON.stringify({ type: 'join', v: 4, room: h.room, name: 'Budi', clientId, ...(app ? { device: { model: 'P', android: '16', app } } : {}) }));
+      expect(await c.next()).toMatchObject({ type: 'joined' });
+      expect(await h.next()).toMatchObject({ type: 'phoneJoined', clientId });
+      return c;
+    };
+    const told = await join('new', '1.24');
+    expect(await told.next()).toEqual(pass);
+    const others = [await join('old', '1.23'), await join('silent')];
+    const s = await ws(h.key);
+    s.ws.send(JSON.stringify({ type: 'screen', v: 4, room: h.room, id: 'there' }));
+    expect(await s.next()).toMatchObject({ type: 'screenJoined' });
+    expect(await s.next()).toEqual(pass);
+    expect(await h.next()).toMatchObject({ type: 'screenJoined' });
+    // Every half hour, as a page may stay open for a whole evening.
+    site.passes();
+    for (const c of [h, told, s]) expect(await c.next()).toEqual(pass);
+    // The page of the match was reloaded.
+    h.ws.close();
+    const again = await ws(undefined);
+    again.ws.send(JSON.stringify({ type: 'host', key: TAB, pass: PASS, back: true }));
+    expect(await again.next()).toMatchObject({ type: 'roomCreated', room: h.room });
+    expect(await again.next()).toEqual(pass);
+    for (const [i, c] of others.entries()) {
+      again.ws.send(JSON.stringify({ type: 'toPhone', clientId: ['old', 'silent'][i], msg: { type: 'ping', id: 1, h0: 1 } }));
+      expect(await c.next()).toMatchObject({ type: 'ping' });
+    }
+  });
+
   it('says so when it keeps matches, and what a failing database says stays here', async () => {
     const root = gameFolder(undo);
     writeFileSync(join(root, 'dist', 'index.html'), '<html lang="en">');

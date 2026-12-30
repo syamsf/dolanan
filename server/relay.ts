@@ -1,6 +1,7 @@
 import { PROTOCOL_VERSION, parseHostMsg, parseJson, parsePhoneMsg, parseScreenJoin, parseScreenMsg } from '../src/shared/protocol.ts';
+import { appAtLeast } from '../src/shared/appVersion.ts';
 import { recordNo, type SaveMatch } from '../src/shared/matchData.ts';
-import type { AimAngles, Device, HostToPhone, OnlineState, ScreenJoin, ServerToHost, ServerToPhone, ServerToScreen } from '../src/shared/protocol.ts';
+import type { AimAngles, Device, HostToPhone, OnlineState, RelayPass, ScreenJoin, ServerToHost, ServerToPhone, ServerToScreen } from '../src/shared/protocol.ts';
 import type { SeenPhone, Store } from './db.ts';
 import { slowLine } from './slowLine.ts';
 
@@ -53,6 +54,8 @@ export interface Links {
   idleMs: number;
   /** Whether a room made from there may store this much more; `begins`: a match of which nothing is stored yet. */
   mayKeep?(from: string | undefined, begins: boolean, bytes: number): boolean;
+  /** What the members of a room need for the relay (relayPass.ts); absent without one. */
+  pass?(room: string): RelayPass;
   /** A room was made; there was no place for one. For counting. */
   made?(): void;
   busy?(): void;
@@ -186,6 +189,24 @@ export class Relay {
       phones: rooms.reduce((n, r) => n + r.phones.size, 0), screens: rooms.reduce((n, r) => n + [...r.screens.values()].filter((s) => s.conn).length, 0),
       ...(this.draining ? { draining: true } : {}),
     };
+  }
+
+  /** Now and then: a new password for the relay, before the last one ends. */
+  passes(): void {
+    for (const room of this.linked.values()) {
+      if (room.host) this.sendPass(room.host, room);
+      for (const s of room.screens.values()) if (s.conn) this.sendPass(s.conn, room);
+      for (const p of room.phones.values()) this.sendPhonePass(room, p);
+    }
+  }
+
+  private sendPass(conn: Conn, room: Room): void {
+    const pass = this.links?.pass?.(room.code);
+    if (pass) this.send(conn, pass);
+  }
+
+  private sendPhonePass(room: Room, p: Phone): void {
+    if (appAtLeast(p.app, 1, 24)) this.sendPass(p.conn, room); // an older one could do nothing with it
   }
 
   /** A newer version of the site is to start: no new rooms from now on, and no new match in those there are. */
@@ -424,6 +445,7 @@ export class Relay {
     this.links?.made?.();
     this.members.set(conn.id, { room, role: 'host' });
     this.send(conn, { type: 'roomCreated', room: code, ...(link !== undefined ? { key: link } : {}) } satisfies ServerToHost);
+    this.sendPass(conn, room);
   }
 
   private refuse(conn: Conn, why: Extract<ServerToHost, { type: 'refused' }>['why']): void {
@@ -445,6 +467,7 @@ export class Relay {
     if (!back) room.playing = null; // the page was loaded anew
     this.members.set(conn.id, { room, role: 'host' });
     this.send(conn, { type: 'roomCreated', room: room.code, ...(room.link !== undefined ? { key: room.link, here: [...room.phones.keys()] } : {}) } satisfies ServerToHost);
+    this.sendPass(conn, room); // before its phones are told of: a line to one may begin at once
     if (this.draining) this.send(conn, { type: 'updating' });
     for (const s of room.screens.values()) {
       if (s.conn) this.send(s.conn, { type: 'screenJoined', room: s.code });
@@ -482,6 +505,7 @@ export class Relay {
     this.members.set(conn.id, { room, role: 'screen', id: m.id });
     if (screen.slow) this.slowDown(conn);
     this.send(conn, { type: 'screenJoined', room: screen.code });
+    this.sendPass(conn, room);
     this.sendHost(room, { type: 'screenJoined', screen: screen.id, room: screen.code });
   }
 
@@ -511,6 +535,7 @@ export class Relay {
     this.members.set(conn.id, { room, role: 'phone', clientId });
     if (at?.screen.slow) this.slowDown(conn);
     this.send(conn, { type: 'joined', room: code });
+    this.sendPhonePass(room, phone);
     this.tellPhone(room, clientId, phone);
   }
 

@@ -1,3 +1,4 @@
+import { appAtLeast } from '../shared/appVersion.ts';
 import { parsePhoneMsg, type Direct, type HostToPhone, type Numbered, type PhoneMsg } from '../shared/protocol.ts';
 import { Lines, type Rtc, type RtcEvents } from './lines.ts';
 
@@ -7,10 +8,7 @@ export type { Rtc } from './lines.ts';
 const HEARD = 600;
 
 /** The app has them from 1.20 on. */
-export function speaksDirect(app?: string): boolean {
-  const [, major, minor] = /^(\d+)\.(\d+)/.exec(app ?? '') ?? [];
-  return major !== undefined && (Number(major) > 1 || (Number(major) === 1 && Number(minor) >= 20));
-}
+export const speaksDirect = (app?: string): boolean => appAtLeast(app, 1, 20);
 
 /**
  * Only the addresses on a home network. The app gives no others; but whoever has the link of this game could, and this browser would

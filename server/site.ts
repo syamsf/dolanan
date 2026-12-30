@@ -10,6 +10,7 @@ import { Live, originAllowed, refuse } from './live.ts';
 import type { Tallies } from './ops.ts';
 import { Purses } from './purse.ts';
 import { MAX_PHONE_MSG, Relay, type SiteCounts } from './relay.ts';
+import { relayPass } from './relayPass.ts';
 import { sendApk, sendJoinPage } from './routes.ts';
 import type { SiteSettings } from './settings.ts';
 import { openStun } from './stun.ts';
@@ -25,7 +26,7 @@ export const SITE = {
   maxBehind: 1_000_000,
   /** What one address may store: new matches, and bytes of them. Five homes at one address that play without a pause need a third of it. */
   matches: { perSecond: 1 / 60, saved: 20 }, stored: { perSecond: 20_000, saved: 2_000_000 },
-  beatMs: 2000, firstMs: 15_000, sweepMs: 60_000,
+  beatMs: 2000, firstMs: 15_000, sweepMs: 60_000, passMs: 30 * 60_000,
 } as const;
 
 const secret = (bytes: number): string => randomBytes(bytes).toString('base64url');
@@ -62,15 +63,15 @@ function counting(store: Store, kept: () => void): Store {
   };
 }
 
-/** The running site. `drain`, `finish`: see Relay. */
-export interface SiteHandle { port: number; counts(): SiteCounts; drain(): void; finish(): void; close(): void }
+/** The running site. `drain`, `finish`, `passes`: see Relay. */
+export interface SiteHandle { port: number; counts(): SiteCounts; drain(): void; finish(): void; passes(): void; close(): void }
 
 /**
  * The public site: the built page, the app, and a live connection for each game's page, screens and phones. It has no list of what it hides;
  * what is not named here does not exist. With a `store` it keeps matches (siteStore.ts); never calibrations, nor who was there.
  */
 export async function openSite(o: { dist: string; apk: string; port: number; address?: string; settings: SiteSettings; store?: Store; tallies?: Tallies; beatMs?: number; firstMs?: number; version?: () => Promise<string | null> }): Promise<SiteHandle> {
-  const { open, header, rooms, roomsEach, idleMinutes } = o.settings;
+  const { open, header, rooms, roomsEach, idleMinutes, relay: at } = o.settings;
   // The browsers come to it themselves: whoever stands in front of the site only passes the web on. Without it all goes by the server, so it is never a reason not to start.
   const stun = o.settings.stun === null ? null : await openStun(o.settings.stun, o.address ?? '127.0.0.1')
     .catch((err: NodeJS.ErrnoException) => { console.warn(`[site] no helper for direct lines: UDP ${o.settings.stun} ${err.code ?? 'cannot be used'}`); return null; });
@@ -81,6 +82,7 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
     ...(o.store ? { store: counting(o.store, () => o.tallies?.kept()) } : {}), ...(o.version ? { version: o.version } : {}),
     links: { makeKey: () => secret(18), mayHost: (said) => open || timingSafeEqual(digest(said ?? ''), pass), rooms, roomsEach, idleMs: idleMinutes * 60_000,
       made: () => o.tallies?.saw(relay.counts()),
+      ...(at ? { pass: (room: string) => relayPass(at, room, Date.now()) } : {}),
       busy: () => o.tallies?.refused('busy'),
       // Also one without anything new in it is work for the database.
       mayKeep: (from = '', begins, bytes) => stored.spend(from, Math.max(4000, bytes)) && (!begins || matches.spend(from, 1)),
@@ -92,6 +94,7 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
   const visitors = new Visitors(o.settings.connections, o.settings.connectionsEach);
   const beat = setInterval(() => relay.beat(), o.beatMs ?? SITE.beatMs);
   const sweep = setInterval(() => relay.sweep(), SITE.sweepMs);
+  const passes = setInterval(() => relay.passes(), SITE.passMs);
   const kept = keptPageHtml(o.store ? o.settings.matches : null);
   const keyOf = (url = ''): string | null => new URLSearchParams(url.split('?')[1] ?? '').get('key');
 
@@ -137,9 +140,11 @@ export async function openSite(o: { dist: string; apk: string; port: number; add
     counts: () => relay.counts(),
     drain: () => relay.drain(),
     finish: () => relay.finish(),
+    passes: () => relay.passes(),
     close(): void {
       clearInterval(beat);
       clearInterval(sweep);
+      clearInterval(passes);
       guests.close();
       hosts.close();
       void stun?.close();
