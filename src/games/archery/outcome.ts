@@ -39,10 +39,10 @@ export function intoHedge(a: Arrow, target: Target): number | null {
   return under;
 }
 
-/** `popped`: the balloons that are gone. `kite`: the one that hides here, until it has been hit. */
-export function outcome(a: Arrow, target: Target, { clock, since, air }: Moment, popped: readonly number[], kite: Vec3 | null): Outcome {
+/** `popped`: the balloons that are gone. `kite`: the one that hides here, until it has been hit. `burns`: it goes through the hedge. */
+export function outcome(a: Arrow, target: Target, { clock, since, air }: Moment, popped: readonly number[], kite: Vec3 | null, burns = false): Outcome {
   const none = { points: 0, balloon: null, dx: null, dy: null } as const;
-  const stops = intoHedge(a, target);
+  const stops = burns ? null : intoHedge(a, target);
   if (stops !== null) {
     const v = wayAt(a, stops);
     const t = stops + INTO / Math.hypot(v.x, v.y, v.z);

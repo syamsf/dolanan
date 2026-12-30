@@ -14,6 +14,8 @@ const RAD = Math.PI / 180;
 /** From the outer rings to the middle, two rings of each. */
 const COLORS = ['#fbfaf4', '#2c313b', '#3d9be3', '#ea4435', '#ffd21f'] as const;
 const MOST_ARROWS = PLAYER_COLORS.length * ARROWS;
+/** ... and with items: a second one or the rain with some of them. The newest are seen. */
+const MOST_STUCK = 32;
 /** The points go this deep into the straw, m. */
 const DEEP = 0.13;
 /** A hit tips the target on its feet, rad: for the worst ring, and so much more for each better one; and it shakes the arrow. So often a second, and so long until little of it is left, s. */
@@ -71,8 +73,8 @@ export class TargetMesh {
   private readonly post = boxMesh(0.05, WHEEL.hedge.up, 0.05, matte('#f4f6f8', 0.5), 0, WHEEL.hedge.up / 2, -0.4);
   private readonly balloons = new Balloons();
   private readonly hedge = new Hedge();
-  private readonly stuck = arrows();
-  private readonly lost = arrows();
+  private readonly stuck = arrows(MOST_STUCK);
+  private readonly lost = arrows(MOST_ARROWS);
   private spec: Target | null = null;
 
   constructor() {
@@ -130,8 +132,9 @@ export class TargetMesh {
     if (hangs) this.hang(v);
     this.balloons.update(v);
     this.wheel.update(v.coming, dt);
-    this.stuck.forEach((a, i) => this.stick(a, v.stuck[i], struck && i === v.stuck.length - 1 ? QUIVER.by * shake(v.t, QUIVER) : 0));
-    this.lost.forEach((a, i) => this.drop(a, v.lost[i]));
+    const from = Math.max(0, v.stuck.length - MOST_STUCK);
+    this.stuck.forEach((a, i) => this.stick(a, v.stuck[from + i], struck && from + i === v.stuck.length - 1 ? QUIVER.by * shake(v.t, QUIVER) : 0));
+    this.lost.forEach((a, i) => this.drop(a, v.lost[Math.max(0, v.lost.length - MOST_ARROWS) + i]));
   }
 
   /** The ropes, side by side, so that the board stays level. */
@@ -167,4 +170,4 @@ export class TargetMesh {
   }
 }
 
-const arrows = (): ArrowMesh[] => Array.from({ length: MOST_ARROWS }, () => new ArrowMesh());
+const arrows = (many: number): ArrowMesh[] => Array.from({ length: many }, () => new ArrowMesh());

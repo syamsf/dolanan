@@ -51,13 +51,13 @@ function bestBalloon(balloons: readonly Balloon[], popped: readonly number[], of
   return worth.indexOf(Math.max(...worth));
 }
 
-/** How the computer shoots an arrow that leaves then: the right way, but for what its skill misjudges. */
-export function shotFor(t: Target, { clock, since, air }: Moment, popped: readonly number[], skill: Skill, rng: Rng): { aim: Aim; pull: number } {
+/** How the computer shoots an arrow that leaves then: the right way, but for what its skill misjudges. `most`: how far it can pull. */
+export function shotFor(t: Target, { clock, since, air }: Moment, popped: readonly number[], skill: Skill, rng: Rng, most = 1): { aim: Aim; pull: number } {
   const wind = windAt(air, since);
   const judged = gaussian(rng) * skill.judge;
   const [yaw, pitch] = [gaussian(rng) * skill.hand, gaussian(rng) * skill.hand];
   const hedge = t.kind === 'hedge';
-  const pull = hedge ? HEDGE_PULL.is : 1;
+  const pull = hedge ? HEDGE_PULL.is : most;
   let spot: Spot = (sec) => centreAt(t, clock + sec);
   if (t.balloons) {
     const i = bestBalloon(t.balloons, popped, (skill.hand / DEG) * t.dist * 1.3);

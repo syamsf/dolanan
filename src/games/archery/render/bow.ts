@@ -2,6 +2,7 @@ import {
   BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Group, Line, LineBasicMaterial, Mesh, Object3D, SphereGeometry, TubeGeometry, Vector3,
   type MeshStandardMaterial,
 } from 'three';
+import { GLUE_COLOR } from '../../../core/render/itemLooks.ts';
 import { matte } from '../../../core/render/kit.ts';
 
 /** The arrow that counts double. */
@@ -111,6 +112,9 @@ export class Bow {
   readonly nock = new Object3D();
   private readonly string: Line;
   private readonly arrow: ArrowMesh;
+  private readonly glue = new Group();
+  private readonly drips: Mesh[];
+  private readonly blob: Mesh;
   /** All of it, tipped by the kick. */
   private readonly all = new Group();
 
@@ -129,9 +133,32 @@ export class Bow {
       tip.position.set(0, s * LIMB, STRING.rest);
       this.all.add(tip);
     }
-    this.all.add(frame, grip, this.string, this.nock, this.arrow.group);
+    const goo = matte(GLUE_COLOR, 0.2);
+    this.drips = [0, 1].map(() => new Mesh(new CylinderGeometry(0.003, 0.009, 1, 8).translate(0, 0.5, 0), goo));
+    this.blob = new Mesh(new SphereGeometry(0.02, 14, 10), goo);
+    this.glue.name = 'glue';
+    this.glue.visible = false;
+    this.glue.add(...this.drips, this.blob);
+    this.all.add(frame, grip, this.string, this.nock, this.arrow.group, this.glue);
     this.group.add(this.all);
     this.draw(null);
+  }
+
+  /** With glue on it the string is green and thick, or as ever. */
+  stick(on: boolean): void {
+    this.glue.visible = on;
+    if (!on) return;
+    // Along both halves of the string.
+    const { z } = this.nock.position;
+    this.drips.forEach((d, i) => {
+      const s = i % 2 ? -1 : 1;
+      const from = new Vector3(0, 0, z);
+      const to = new Vector3(0, s * LIMB * 0.8, z + (STRING.rest - z) * 0.8);
+      d.position.copy(from);
+      d.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), to.clone().sub(from).normalize());
+      d.scale.y = to.distanceTo(from);
+    });
+    this.blob.position.set(0, 0, z);
   }
 
   /** `pull` null: no arrow on the string. `since`: how long ago one left it, s. */

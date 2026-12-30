@@ -66,6 +66,8 @@ function turnOf([ahead, up]: Lie): Quaternion {
 export class Archer {
   readonly group = new Group();
   readonly bow: Group;
+  /** Glue on their string, or not. */
+  readonly stick: (on: boolean) => void;
   private readonly held: Bow;
   private readonly person: Person;
   private readonly mover: Mover;
@@ -105,6 +107,7 @@ export class Archer {
     this.person.palms.R.name = 'right';
     this.held = new Bow(PLAYER_COLORS[slot]!);
     this.bow = this.held.group;
+    this.stick = (on) => this.held.stick(on);
     this.person.props.add(this.bow);
   }
 

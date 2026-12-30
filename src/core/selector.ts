@@ -285,6 +285,7 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
     start.disabled = !m.canStart.ok;
     const why = m.canStart.ok || !m.canStart.reason ? m.note : m.canStart.reason;
     reason.textContent = why ? t.say(why, names) : '';
+    how.dataset.sport = sportOf(m.sport.id);
     how.hidden = !withItems(m.special?.chosen ?? false, m.sport.special);
   }
   return { root: el('div', 'choice', '', [pic, el('div', 'choice-body', '', [name, line, who, rows, start, how, reason])]), update, how };

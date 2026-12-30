@@ -89,6 +89,7 @@ export class Display {
     this.renderer.setGame(game.createScene());
     this.quiet = game.quiet === true;
     this.sport = sportOf(game.id);
+    this.hud.root.dataset.sport = this.sport;
     this.hud.setBoard(game.createBoard?.() ?? null);
     if (this.views[0]) this.hud.from(this.views[0]);
   }

@@ -1,5 +1,5 @@
 import { sideOf, type Side } from './follow.ts';
-import type { GameEvent, GameView, ItemKind } from './game.ts';
+import type { GameEvent, GameView, ItemKind, SideItems } from './game.ts';
 import { answerTo, doesOf, hardestOf, mixOf, wordFor, type ItemSport } from './items.ts';
 import { say } from './words.ts';
 import type { Say } from './lang.ts';
@@ -72,7 +72,8 @@ export class Tips {
 /** The same where one after the other has their turn (GameView.bags). What a rival has sent is said each time, for as long as it can be answered; what is one's own once in a match. */
 export class TurnTips {
   private readonly told = new Set<string>();
-  private shown: { tip: Tip; until: number } | null = null;
+  /** `over`: what it is about is done, or gone. */
+  private shown: { tip: Tip; until: number; over(bags: ReadonlyMap<number, SideItems>): boolean } | null = null;
   private last = 0;
   /** What was said last, and the tip it was: as long as nothing changes it stays the same one, so that it is not drawn anew. */
   private same: { key: string; tip: Tip } | null = null;
@@ -103,25 +104,25 @@ export class TurnTips {
         more: [...(blows ? [say(blows > 0 ? 'aimLeft' : 'aimRight')] : []), ...(sent.items.includes('glue') ? [say(`${sport}_glueSent`)] : [])],
       }));
     }
-    // A ball on its way is to be watched.
-    if (quiet || view.phase === 'roll' || view.phase === 'fly') {
+    // Only while somebody aims: a ball on its way, and what it came to, are to be seen.
+    if (quiet || view.phase !== 'aim') {
       if (this.shown) this.shown.until += passed;
       return null;
     }
-    if (this.shown && now >= this.shown.until) this.shown = null;
+    if (this.shown && (now >= this.shown.until || this.shown.over(bags))) this.shown = null;
     for (const { slot } of view.players) {
       if (this.shown) break;
       const bag = here(slot) ? bags.get(slot) : undefined;
       if (!bag) continue;
       const by = hands(slot);
-      const show = (key: string, tip: Tip): void => {
+      const show = (key: string, tip: Tip, over: (now: SideItems) => boolean): void => {
         this.told.add(key);
-        this.shown = { tip, until: now + SHOWN_MS };
+        this.shown = { tip, until: now + SHOWN_MS, over: (all) => over(all.get(slot)!) };
       };
       const item = bag.held.find((k) => !this.told.has(k));
-      if (item) show(item, { look: item, title: say('tipWon', { item, does: doesOf(item, sport) }), more: by.by === 'keys' ? say('turnKey', { key: by.use }) : say('turnTap') });
+      if (item) show(item, { look: item, title: say('tipWon', { item, does: doesOf(item, sport) }), more: by.by === 'keys' ? say('turnKey', { key: by.use }) : say('turnTap') }, (b) => b.set === true || !b.held.includes(item));
       else if (bag.power >= 100 && !bag.great && !this.told.has('full')) {
-        show('full', { look: 'great', gold: true, title: say(wordFor('tipFull', sport)), more: by.by === 'keys' ? say('turnRaiseKey', { key: by.power }) : say(`${sport}_turnRaise`) });
+        show('full', { look: 'great', gold: true, title: say(wordFor('tipFull', sport)), more: by.by === 'keys' ? say('turnRaiseKey', { key: by.power }) : say(`${sport}_turnRaise`) }, (b) => b.great === true || b.power < 100);
       }
     }
     return this.shown?.tip ?? null;

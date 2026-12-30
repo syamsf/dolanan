@@ -28,6 +28,7 @@
     "guide": "node --experimental-transform-types --no-warnings scripts/guide.ts",
     "balance": "node --experimental-transform-types --no-warnings scripts/balance.ts",
     "balance:bowling": "node --experimental-transform-types --no-warnings scripts/bowlBalance.ts",
+    "balance:turns": "node --experimental-transform-types --no-warnings scripts/turnItemsBalance.ts",
     "balance:archery": "node --experimental-transform-types --no-warnings scripts/archeryBalance.ts",
     "balance:sword": "node --experimental-transform-types --no-warnings scripts/swordBalance.ts"
   },

@@ -35,13 +35,13 @@ Measured in the real physics, 100 throws or more each, someone who aims a straig
 
 | Item | What it does |
 |---|---|
-| Fire | counts two rings better (10 at most), burns through the hedge, and pops the balloons beside the one it hits; Meteor: four |
+| Fire | counts two rings better (10 at most), also with a balloon, and burns through the hedge; Meteor: four |
 | Twin | a second arrow 60 cm beside it, on the target's side of the middle; both count. Mirage: one on each side |
 | Wind | their next arrow meets a strong gust from the start, with no lull; twice: stronger |
 | Glue | their next pull stops at three quarters; twice: at 60% |
 
 - **The box** hangs half way, so that an arrow through its middle comes down about 40 cm from the target's middle (6 or 7 points). The arrow flies on.
-- **The rain of arrows**: with the bar full, a full pull at the sky (45 degrees up) for half a second; the bow glows and it buzzes. Then one aims and shoots as ever. Six more fall close around that arrow; each that hits the target counts 2.
+- **The rain of arrows**: with the bar full, a full pull and then up to the sky (38 degrees or more) for 0.4 s; the bow glows and it buzzes. Then one aims and shoots as ever. (Not first up and then the pull, as in the mockup: a phone's aim is counted from where the pull began.) Six more fall close around that arrow; each that hits the target counts 2.
 
 ## Approaches
 
