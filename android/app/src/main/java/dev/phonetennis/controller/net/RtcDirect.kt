@@ -60,12 +60,15 @@ class RtcDirect(context: Context) : DirectConnector {
             val config = PeerConnection.RTCConfiguration(servers).apply {
                 sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
                 tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
-                continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
+                continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY // the first look may be over before Android has told of any network
             }
             val pc = factory.createPeerConnection(config, this) ?: return over()
             this.pc = pc
             pc.setRemoteDescription(Then {
-                pc.createAnswer(Then { mine -> pc.setLocalDescription(Then { worker.schedule({ tell(last = false) }, GATHER_MS, TimeUnit.MILLISECONDS) }, mine) }, MediaConstraints())
+                pc.createAnswer(Then { mine -> pc.setLocalDescription(Then {
+                    inAWhile(GATHER_MS) { tell(asItIs = true) }
+                    inAWhile(GIVE_UP_MS) { if (!answered.get()) over() } // on mobile data without a relay: there is no way
+                }, mine) }, MediaConstraints())
             }, SessionDescription(SessionDescription.Type.OFFER, withoutStrangers(offer, relay?.ip)))
         }
 
@@ -92,18 +95,17 @@ class RtcDirect(context: Context) : DirectConnector {
 
         // ---- the connection ----
 
-        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
-            if (state != PeerConnection.IceGatheringState.COMPLETE) return
-            later { tell(last = true) }
+        override fun onIceCandidate(c: IceCandidate) = later { tell(asItIs = false) } // all of them go with the answer
+
+        /** The answer, once, on the worker, when it is full; [asItIs]: with whatever there is by now. */
+        private fun tell(asItIs: Boolean) {
+            val mine = pc?.localDescription?.description ?: return // closed meanwhile
+            val sdp = homeOnly(mine, relay?.ip) ?: return
+            if ((asItIs || isFull(sdp, relay?.ip)) && answered.compareAndSet(false, true)) listener.onAnswer(sdp)
         }
 
-        /** Once, on the worker. [last]: no more addresses will be found. */
-        private fun tell(last: Boolean) {
-            val mine = pc?.localDescription?.description ?: return // closed meanwhile
-            val sdp = homeOnly(mine, relay?.ip)
-            if (sdp != null) {
-                if (answered.compareAndSet(false, true)) listener.onAnswer(sdp)
-            } else if (last) over() // on mobile data without a relay: there is no way
+        private fun inAWhile(ms: Long, what: () -> Unit) {
+            worker.schedule({ try { what() } catch (e: Exception) { Log.w(LOG_TAG, "direct line: $e") } }, ms, TimeUnit.MILLISECONDS)
         }
 
         override fun onDataChannel(c: DataChannel) {
@@ -119,7 +121,7 @@ class RtcDirect(context: Context) : DirectConnector {
         override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
-        override fun onIceCandidate(c: IceCandidate) = Unit // all of them go with the answer
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit // it never says that it is done
         override fun onIceCandidatesRemoved(c: Array<out IceCandidate>) = Unit
         override fun onAddStream(s: MediaStream) = Unit
         override fun onRemoveStream(s: MediaStream) = Unit
@@ -156,6 +158,7 @@ class RtcDirect(context: Context) : DirectConnector {
         const val LOG_TAG = "PhoneTennis"
         /** A relay that does not answer is asked for much longer; the page waits 8 s in all, and the way over the same Wi-Fi is known at once. */
         const val GATHER_MS = 2000L
+        const val GIVE_UP_MS = 6000L
         /** PeerConnectionFactory.Options has these as ADAPTER_TYPE_..., but not for everyone to see. */
         const val VPN = 1 shl 3
         const val LOOPBACK = 1 shl 4

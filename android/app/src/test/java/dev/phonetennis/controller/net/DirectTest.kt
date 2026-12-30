@@ -31,6 +31,16 @@ class DirectTest {
         assertEquals("v=0", withoutStrangers("v=0\r\n$at", null))
     }
 
+    @Test fun anAnswerIsFullOnceItSaysAllTheWaysThatThereCanBe() {
+        val (home, at) = c("192.168.1.34") to c(relay, "typ relay raddr 0.0.0.0 rport 0")
+        assertEquals("Android has not told of any network yet", false, isFull(null, relay))
+        assertEquals(false, isFull(null, null))
+        assertEquals(true, isFull("v=0\r\n$home", null))
+        assertEquals("the relay has not answered yet", false, isFull("v=0\r\n$home", relay))
+        assertEquals(true, isFull("v=0\r\n$home\r\n$at", relay))
+        assertEquals("on mobile data", true, isFull("v=0\r\n$at", relay))
+    }
+
     @Test fun itsEndAtTheRelayDoesNotSayFromWhereItIsHeld() {
         assertEquals(c(relay, "typ relay raddr 0.0.0.0 rport 0 generation 0"), homeOnly(c(relay, "typ relay raddr 198.51.100.9 rport 40123 generation 0"), relay))
     }

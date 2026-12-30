@@ -44,3 +44,6 @@ fun homeOnly(sdp: String, relay: String?): String? {
     val lines = sdp.split("\r\n", "\n").filterNot { strange(it, relay) }.map { if (it.startsWith("a=candidate")) it.replace(HELD_FROM, " raddr 0.0.0.0 rport 0") else it }
     return if (lines.any { it.startsWith("a=candidate") }) lines.joinToString("\r\n") else null
 }
+
+/** Whether an [answer], as [homeOnly] leaves it, says all the ways that there can be: with a [relay] the end there too, which takes the longest. */
+fun isFull(answer: String?, relay: String?): Boolean = answer != null && (relay == null || answer.lines().any { atRelay(it, relay) })
