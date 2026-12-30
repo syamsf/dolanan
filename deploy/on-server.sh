@@ -136,7 +136,9 @@ user-quota=64
 total-quota=900
 max-bps=150000
 bps-capacity=4000000
-log-file=stdout
+# Nobody is to write down who came from where, and it would.
+no-stdout-log
+log-file=/dev/null
 END
 }
 

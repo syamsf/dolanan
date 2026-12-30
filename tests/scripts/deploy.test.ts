@@ -105,7 +105,7 @@ describe('what is done on the server for the relay', () => {
     const secret = /^SITE_PASS=x\nSITE_RELAY_SECRET=([A-Za-z0-9_-]{32})\n$/.exec(s.secrets())?.[1];
     expect(secret).toBeDefined();
     const first = s.settings()!;
-    for (const line of ['listening-port=3479', 'listening-ip=10.0.0.252', 'external-ip=203.0.113.7/10.0.0.252', 'min-port=49160', 'max-port=50159', 'realm=play.example.com', `static-auth-secret=${secret}`, 'denied-peer-ip=0.0.0.0-255.255.255.255', 'allowed-peer-ip=203.0.113.7']) expect(first.split('\n'), line).toContain(line);
+    for (const line of ['listening-port=3479', 'listening-ip=10.0.0.252', 'external-ip=203.0.113.7/10.0.0.252', 'min-port=49160', 'max-port=50159', 'realm=play.example.com', `static-auth-secret=${secret}`, 'denied-peer-ip=0.0.0.0-255.255.255.255', 'allowed-peer-ip=203.0.113.7', 'log-file=/dev/null']) expect(first.split('\n'), line).toContain(line);
     expect(statSync(join(s.dir, 'relay')).mode & 0o777).toBe(0o700);
     expect(statSync(join(s.dir, 'secrets.env')).mode & 0o777).toBe(0o600);
     s.run();

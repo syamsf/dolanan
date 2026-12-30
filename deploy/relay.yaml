@@ -15,7 +15,6 @@ services:
     mem_limit: 128m
     cpus: 0.5
     pids_limit: 100
-    # It writes down who came from where: only the last of it stays.
     logging: { driver: json-file, options: { max-size: 1m, max-file: "1" } }
     # Other settings make it begin anew.
     labels: { settings: "${RELAY_SUM:-}" }

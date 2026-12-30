@@ -3,10 +3,11 @@ import { siteSettings } from '../server/settings.ts';
 import { openSite } from '../server/site.ts';
 import { openPage, type Page } from './browser.ts';
 import { PHONE } from './pretendPhone.ts';
+import { ONLY_RELAY, onlyRelay, relayAt, WAY } from './tryRelay.ts';
 
 /**
  * The direct line to a friend's screen for real: a match in one browser, shown in a second one whose line by the server is slow and uneven (`line=slow`), without the
- * direct line and with it; and the friend's phone in the same way. After `npm run build`: `node --experimental-transform-types --no-warnings scripts/friend-check.ts [--gpu]`.
+ * direct line and with it; and the friend's phone in the same way. With RELAY (tryRelay.ts) the same by the relay. After `npm run build`: `node --experimental-transform-types --no-warnings scripts/friend-check.ts [--gpu]`.
  * `--gpu`: the second screen is drawn by the graphics card; look at its memory first.
  */
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
@@ -15,7 +16,7 @@ async function until(what: string, ok: () => Promise<unknown> | unknown, ms = 20
 }
 const gpu = process.argv.includes('--gpu');
 const PASS = 'friend-check-secret';
-const site = await openSite({ dist: 'dist', apk: '/nonexistent.apk', port: 0, settings: siteSettings({ SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'none', SITE_ROOMS_EACH: '20', SITE_CONNECTIONS_EACH: '200', SITE_STUN: '34780' }, PASS) });
+const site = await openSite({ dist: 'dist', apk: '/nonexistent.apk', port: 0, settings: { ...siteSettings({ SITE_OPEN: 'yes', SITE_ADDRESS_HEADER: 'none', SITE_ROOMS_EACH: '20', SITE_CONNECTIONS_EACH: '200', SITE_STUN: '34780' }, PASS), relay: relayAt } });
 const at = `http://127.0.0.1:${site.port}/`;
 let bad = 0;
 const check = (what: string, ok: boolean, more: unknown = ''): void => { console.log(`${ok ? 'ok   ' : 'WRONG'}  ${what} ${more}`); if (!ok) bad++; };
@@ -29,6 +30,7 @@ let phone: Page | null = null;
 const chip = (name: string): Promise<string> => host.run(`[...document.querySelectorAll('.chips > *')].map((x) => x.innerText.replace(/\\s+/g, ' ')).find((x) => x.startsWith('${name}')) ?? ''`);
 try {
   await front(host);
+  if (onlyRelay) await host.run(ONLY_RELAY);
   await host.run("document.querySelector('.front-go').click()");
   await until('the room', () => host.run("!!document.querySelector('.bar-link')?.value"));
   const u = new URL(await host.run<string>("document.querySelector('.bar-link').value"));
@@ -48,6 +50,7 @@ try {
   await sleep(1500);
   await front(friend);
   await friend.run("(() => { const send = WebSocket.prototype.send; window.late = []; WebSocket.prototype.send = function (d) { try { const m = JSON.parse(d); if (m.type === 'got') late.push(m.late); } catch {} return send.call(this, d); }; window.small = 0; const RTC = RTCPeerConnection; window.RTCPeerConnection = class extends RTC { constructor(...a) { super(...a); this.addEventListener('datachannel', ({ channel }) => channel.addEventListener('message', (e) => { if (e.data instanceof ArrayBuffer) window.small++; })); } }; document.querySelector('.front-go').click(); })()");
+  if (onlyRelay) await friend.run(ONLY_RELAY);
   await until('its lobby', () => friend!.run("!!document.querySelector('.direct-line')"));
   if (process.env.OUT) await friend.shot(`${process.env.OUT}/friend-lobby2.png`);
   // The friend's own phone, by the code on their screen: its way by the server is as slow.
@@ -55,7 +58,7 @@ try {
   const code = await friend.run<string>("document.querySelector('.room-code').textContent");
   phone = await openPage(`${at}kept`, { width: 200, height: 200, flags: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   await until('its page', () => phone!.run("document.readyState === 'complete'"));
-  await phone.run(PHONE(key!, code, 'Cici'));
+  await phone.run(PHONE(key!, code, 'Cici', onlyRelay));
   await friend.run("(window.on = document.querySelectorAll('.direct-line button')[1], 0)"); // the lobby is not on the page in a match
 
   await until('Last Shell', () => press(host, 'Last Shell'));
@@ -67,16 +70,16 @@ try {
   await sleep(6000);
   const without = await lateNow(5);
   const before = await chip('Cici');
-  check('the friend\u2019s phone by the server only', before !== '' && !/direct/.test(before), before);
-  check('by the server only', !/direct/.test(await label(friend)), `${without} ms late; host ${await label(host)}, friend ${await label(friend)}`);
+  check('the friend\u2019s phone by the server only', before !== '' && !WAY.test(before), before);
+  check('by the server only', !WAY.test(await label(friend)), `${without} ms late; host ${await label(host)}, friend ${await label(friend)}`);
 
   await friend.run('(on.click(), 0)');
-  await until('the direct line', async () => /direct/.test(await label(friend!)), 15_000);
+  await until('the direct line', async () => WAY.test(await label(friend!)), 15_000);
   await sleep(11_000); // what came late before is remembered for 10 s, and the picture catches up slowly
   const withIt = await lateNow(5);
   // The page of the match is drawn by the processor here: with 8 pictures a second no line could do better than about 270 ms, with 30 or more it is 100.
   check('with the direct line it is sooner', withIt < without - 20, `${withIt} ms late; friend ${await label(friend)}`);
-  await until('the line of the friend\u2019s phone', async () => /direct/.test(await chip('Cici')), 15_000);
+  await until('the line of the friend\u2019s phone', async () => WAY.test(await chip('Cici')), 15_000);
   await sleep(2500);
   const now = await chip('Cici');
   const ms = (x: string): number => Number(/(\d+) ms/.exec(x)?.[1] ?? 0);
