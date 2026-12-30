@@ -132,4 +132,18 @@ describe('the hands of a side', () => {
     n.join('b', 'b', '1.21');
     expect(handsOf(n, 0)).toEqual({ by: 'phone' });
   });
+
+  it('are told for each screen: with one who has the button, it does not go off by itself for the other', () => {
+    const l = lobbyOf();
+    l.setMode('doubles');
+    l.join('old', 'old', '1.20');
+    l.join('new', 'new', '1.22', 's1');
+    l.pickTeam('old', 0);
+    l.pickTeam('new', 0);
+    expect(l.players().map((p) => [p.clientId, p.slot < 2, p.screen])).toEqual([['old', true, undefined], ['new', true, 's1']]);
+    expect([handsOf(l, 0), handsOf(l, 0, 's1')]).toEqual([{ by: 'partner' }, { by: 'phone' }]);
+    const m = lobbyOf();
+    m.join('older', 'older', '1.19', 's1');
+    expect(handsOf(m, 0, 's1')).toEqual({ by: 'itself' });
+  });
 });

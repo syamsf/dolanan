@@ -792,6 +792,7 @@ function about(id: string): About {
     teams: teamNames(lobby),
     here: live ? [0, 1, 2, 3].filter((s) => session.inMatch(s) && session.isHuman(s) && sitsAt(id)(s)) : [],
     chips: live ? chips() : [],
+    ...(session.view.hudScore.items ? { hands: [handsOf(lobby, 0, id), handsOf(lobby, 1, id)] as const } : {}),
     solo: playsAlone() && sitsAt(id)(0),
     players: lobby.players().map((p) => ({ name: p.name, slot: p.slot, here: p.screen === id })),
     mode: lobby.mode,

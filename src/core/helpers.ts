@@ -157,13 +157,15 @@ function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
 /** Whether this player can say when their items are used. */
 export const hasItemButton = (p: LobbyPlayer): boolean => hasApp(p, NEEDS_APP.items);
 
-/** How those of `team` at the host's screen use their items. A side has them together: one phone with the button is enough. */
-export function handsOf(lobby: Lobby, team: 0 | 1): Hands {
-  const all = lobby.players().filter((p) => p.slot >= 0 && p.screen === undefined && (p.slot < 2 ? 0 : 1) === team);
-  const key = all.find((p) => p.clientId.startsWith(KEYBOARD_PREFIX));
-  const phones = all.filter((p) => !p.clientId.startsWith(KEYBOARD_PREFIX));
-  if (phones.some(hasItemButton)) return { by: 'phone' };
-  return key ? { by: 'keys', ...itemKeysOf(Number(key.clientId.slice(KEYBOARD_PREFIX.length))) } : { by: 'itself' };
+/** How those of `team` at one screen use their items, at the host's if it has no name. A side holds them together, and one of them with a button decides for all. */
+export function handsOf(lobby: Lobby, team: 0 | 1, screen?: string): Hands {
+  const side = lobby.players().filter((p) => p.slot >= 0 && sideOf(p.slot) === team);
+  const here = side.filter((p) => p.screen === screen);
+  const isKey = (p: LobbyPlayer): boolean => p.clientId.startsWith(KEYBOARD_PREFIX);
+  if (here.some((p) => !isKey(p) && hasItemButton(p))) return { by: 'phone' };
+  const key = here.find(isKey);
+  if (key) return { by: 'keys', ...itemKeysOf(Number(key.clientId.slice(KEYBOARD_PREFIX.length))) };
+  return { by: side.some(hasItemButton) ? 'partner' : 'itself' };
 }
 
 /** Whether the match may begin. */

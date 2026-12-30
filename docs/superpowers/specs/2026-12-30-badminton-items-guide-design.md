@@ -14,8 +14,9 @@ The user played it and found nothing in the game that explains the items. They s
 2. **Tips in the match**, one line and one below it at the bottom, 5 s each, each at most once in a match for a side with people at this screen:
    - the first time it holds each item, and the first time its bar is full: once the shuttle is not on its way to them;
    - the first time the other side uses each item, or the great shot, on them: at once.
-   - At the keyboard they name the key; with an app without the button they do not speak of one. In split screen each half has its own.
-   - None during a replay, none behind the title.
+   - At the keyboard they name the key; with an app without the button they do not speak of one, and whose partner at another screen has the only one is told so
+     (`handsOf`; a friend's screen gets it with `About`). In split screen each half has its own.
+   - None during a replay, behind the title or over the results. One fades while the shuttle comes down behind it.
 3. **The phone** (app 1.22): the button shows the icons, and what the item or the mix does.
 
 ## Approaches
@@ -27,7 +28,7 @@ The user played it and found nothing in the game that explains the items. They s
 ## So that more items can come
 
 Everything is made from the list of kinds: `KINDS` and `MIXES` in `src/core/items.ts`, and words by name (`fire`, `fireDoes`, `fireAnswer`, `meteorDoes`). An item without its place or its
-words does not compile; one without an icon and a colour (`.item-<kind>` in style.css), or without its words or icon in the app, fails a test.
+words does not compile; one without an icon and a colour (`.item-<kind>` in style.css), or without its words, icon or colour in the app, fails a test; a mix without its words in the app does too.
 
 ## Not in it
 

@@ -219,7 +219,7 @@ export class Display {
   /** For whoever looks at the half `i`, or at all of the screen. */
   private tipFor(i: 0 | 1, view: GameView, a: Around): Tip | null {
     const side = this.views[i]?.side;
-    if (side === undefined) return null;
+    if (side === undefined || !this.playing) return null; // the picture goes on behind the results
     const someone = view.players.some((p) => p.team === side && a.here(p.slot));
     return this.tips.next(side, view, someone ? a.hands?.(side) ?? { by: 'phone' } : null, performance.now(), this.renderer.replaying);
   }

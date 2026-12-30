@@ -266,7 +266,7 @@ function frame(t: number): void {
   display.draw(view, dt, a.stage === 'match' ? here : null);
   display.happened(events, view, a.solo);
   const waiting = lost ? say('lost') : a.waiting ?? (stalled && a.stage === 'match' ? say('hostWaits') : null);
-  display.around(view, { names: new Map(a.names), teams: a.teams, here, chips: a.chips, stats: showStats, direct: line.alive(t), waiting: waiting && words.say(waiting) });
+  display.around(view, { names: new Map(a.names), teams: a.teams, here, ...(a.hands ? { hands: (team) => a.hands![team] } : {}), chips: a.chips, stats: showStats, direct: line.alive(t), waiting: waiting && words.say(waiting) });
   if (a.stage === 'results' && view.winner !== null) results(a);
 }
 

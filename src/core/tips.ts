@@ -7,8 +7,8 @@ import type { Say } from './lang.ts';
 /** How long one is there to be read, ms. */
 const SHOWN_MS = 5000;
 
-/** How a side at this screen uses its items: with their phones, with keys, or an older app has them go off by themselves. */
-export type Hands = { by: 'phone' | 'itself' } | { by: 'keys'; use: string; power: string };
+/** How a side at this screen uses its items: with their phones, with keys, not at all because only their partner at another screen can, or an older app has them go off by themselves. */
+export type Hands = { by: 'phone' | 'partner' | 'itself' } | { by: 'keys'; use: string; power: string };
 /** What to know now, and what to do. `gold`: about their own great shot. */
 export interface Tip { look: ItemKind | 'great'; title: Say; more: Say; gold?: true }
 
@@ -60,9 +60,9 @@ export class Tips {
     if (view.contact && sideOf(view.contact.slot) === team) return null;
     const item = mine.held.find((k) => !side.told.has(k));
     if (item) {
-      const more = hands.by === 'keys' ? say('tipKey', { key: hands.use }) : say(hands.by === 'phone' ? 'tipTap' : 'tipByItself');
+      const more = hands.by === 'keys' ? say('tipKey', { key: hands.use }) : say(({ phone: 'tipTap', partner: 'tipPartner', itself: 'tipByItself' } as const)[hands.by]);
       show(item, { look: item, title: say('tipWon', { item, does: doesOf(item) }), more });
-    } else if (mine.power >= 100 && !mine.great && hands.by !== 'itself' && !side.told.has('full')) {
+    } else if (mine.power >= 100 && !mine.great && (hands.by === 'phone' || hands.by === 'keys') && !side.told.has('full')) {
       show('full', { look: 'great', gold: true, title: say('tipFull'), more: hands.by === 'keys' ? say('tipRaiseKey', { key: hands.power }) : say('tipRaise') });
     }
     return (side as ForSide).shown?.tip ?? null;

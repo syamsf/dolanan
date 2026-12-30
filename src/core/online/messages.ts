@@ -1,3 +1,4 @@
+import type { Hands } from '../tips.ts';
 import type { View } from '../follow.ts';
 import type { Say } from '../lang.ts';
 import type { Mode } from '../lobby.ts';
@@ -21,6 +22,8 @@ export interface About {
   /** The slots played by people in front of this screen. */
   here: readonly number[];
   chips: readonly Chip[];
+  /** How they use their items, for each side; in a match with items only. */
+  hands?: readonly [Hands, Hands];
   /** Someone in front of it plays against the computer, alone (see callouts.ts). */
   solo: boolean;
   /** Everyone in the lobby; `here`: at this screen. */

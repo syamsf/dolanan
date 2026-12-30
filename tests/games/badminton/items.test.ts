@@ -762,7 +762,7 @@ describe('the computer with items', () => {
 });
 
 it('the setup has a switch for them in both languages, and the record says how they were', () => {
-  expect(badmintonRules.special).toEqual({ title: 'Items', off: 'Off', on: 'On', hint: 'itemsHint' });
+  expect(badmintonRules.special).toEqual({ title: 'Items', off: 'Off', on: 'On', items: true });
   expect(badmintonRules.indonesian.special).toEqual({ title: 'Item', off: 'Mati', on: 'Nyala' });
   expect(badmintonRules.tuning!('normal', true)).toMatchObject({ items: { fire: ITEMS.fire } });
   expect(badmintonRules.tuning!('normal')).not.toHaveProperty('items');

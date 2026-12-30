@@ -28,6 +28,7 @@ describe('what is said the first time', () => {
     expect(t.next(0, view(has('fire')), PHONE, 6100)).toBeNull();
     expect(read(t.next(0, view(has('fire', 'glue')), PHONE, 7000)), 'but another one is new').toMatch(/^Glue: /);
     expect(read(new Tips().next(0, view(has('fire')), { by: 'keys', use: 'E', power: 'R' }, 0))).toMatch(/\| Press E, then hit/);
+    expect(read(new Tips().next(0, view(has('fire')), { by: 'partner' }, 0))).toMatch(/\| Your partner decides when to use it\.$/);
     expect(read(new Tips().next(0, view(has('fire')), { by: 'itself' }, 0))).toMatch(/\| Your next hit uses it\.$/);
   });
 
