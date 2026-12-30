@@ -630,6 +630,10 @@ stops when the direct line does, but the picture comes sooner: it need not wait 
 address by it, as in many video calls. A friend's own phone, with app 1.20 or later, goes the same way: to their screen by their Wi-Fi, and on from there. **Direct line to friends** under **More**, or **Direct line** in the friend's lobby, turns it off. Two homes find each other by a small helper in the game's server, on the UDP port
 `SITE_STUN`; without that line only screens on one network do. Some networks do not let it through: then all goes by the server, as before. `scripts/friend-check.ts` measures it.
 
+**Whose line is slow.** On the public site the page also measures its own way to the server, once a second, and shows it beside the fps: `60 fps · 31 ms`. When that is unsteady for a while the lobby says so, with what helps; a laptop's Wi-Fi that dozes between
+two messages makes every phone feel late. A seat, and the label in a match, say it of a phone: **Old app** (before 1.24), **Other Wi-Fi?** (it has no direct line), **Unsteady Wi-Fi**. A page that is busy drawing says nothing of its line. Each match keeps these numbers,
+and `npm run report -- --site` sums them up. `scripts/line-check.ts` tries it with a line that wobbles, `scripts/awake-check.ts` measures whether a page can keep the Wi-Fi awake.
+
 **The relay.** Where no direct line comes about, as for a phone on mobile data or between two homes that cannot reach each other, the same line goes by a small relay on the public server (coturn), if there is one. It is no shorter way than the game's
 server, but one lost packet does not hold up all that come after it. The label then says `relay`. A friend's screen needs nothing for it, a phone needs app 1.24 or later. A phone and the page only see the server's address there, and what they say is encrypted
 from end to end. It passes on to the server's own address and to nobody else (where a program that listens there for UDP can be reached too, past the firewall), with a password that everyone in a room gets and that ends after two hours. When it is down, all goes as before. `scripts/relay-check.ts` tries it.
