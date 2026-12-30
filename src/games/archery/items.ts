@@ -19,6 +19,8 @@ export const ITEMS = {
   wind: { at: { 15: 14, 25: 8, 30: 8, 40: 9 } as Readonly<Record<number, number>>, twice: 1.4 },
   /** How far the string can be pulled: with none, with one, and with two. */
   glue: [1, 0.75, 0.6],
+  /** ... and where the best pull is half of one, at the hedge. */
+  glueAtHedge: [1, 0.4, 0.34],
   /** The rain: so many arrows, that come down up to so far from the first one, m, and each counts so much; and when the first is there and how long after each the next, s. */
   rain: { many: 6, around: 0.5, points: 2, first: 0.2, each: 0.1 },
   /** The full pull at the sky that makes the next arrow a great one: how far up, degrees, how much of a pull, and for how long, s. */
@@ -42,12 +44,12 @@ export const spellOf = (items: readonly ItemKind[]): Spell => ({ better: ITEMS.f
 /** What a rival's items do: the air that blows in place of the usual one, and how far the string can be pulled. `blows`: from 0 to 1, to which side. */
 export interface Trouble { air: Air | null; most: number; blows: number }
 export const CALM: Trouble = { air: null, most: 1, blows: 0 };
-export function troubleOf(items: readonly ItemKind[], dist: number, blows: number): Trouble {
+export function troubleOf(items: readonly ItemKind[], { dist, kind }: Pick<Target, 'dist' | 'kind'>, blows: number): Trouble {
   const [wind, glue] = [times(items, 'wind'), times(items, 'glue')];
   const side = blows < 0.5 ? -1 : 1;
   const hard = ITEMS.wind.at[dist]! * (wind > 1 ? ITEMS.wind.twice : 1);
   // As strong in the lull as in the gust.
-  return { air: wind ? { side, calm: hard, spells: [{ lull: 2, rise: 1, hold: 1, fall: 1, peak: hard }] } : null, most: ITEMS.glue[glue], blows: wind ? side : 0 };
+  return { air: wind ? { side, calm: hard, spells: [{ lull: 2, rise: 1, hold: 1, fall: 1, peak: hard }] } : null, most: (kind === 'hedge' ? ITEMS.glueAtHedge : ITEMS.glue)[glue], blows: wind ? side : 0 };
 }
 
 /** The aim that comes down so far to the side of the target's middle and above it, in calm air, m. */
@@ -87,7 +89,7 @@ export function beside(a: Arrow, t: Target, dx: number | null, many: 0 | 1 | 2):
 }
 
 /** One arrow of the rain: where it comes down, from the target's middle, m, and when, s after the first one did. */
-export interface Drop { dx: number; dy: number; at: number; hits: boolean }
+export interface Drop { dx: number; dy: number; at: number; hits: boolean; /** the balloon it pops */ pops?: number }
 /** Around where the first one crossed the target's plane, evenly, but never the same. */
 export function rainAround(dx: number, dy: number, rng: Rng, hits: (x: number, y: number) => boolean = (x, y) => Math.hypot(x, y) <= RADIUS): Drop[] {
   const { many, around, first, each } = ITEMS.rain;

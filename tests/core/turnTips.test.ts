@@ -35,13 +35,15 @@ describe('tips where one after the other has their turn', () => {
 
   it('says what a rival has sent, each time and for as long as it can be answered', () => {
     const t = new TurnTips('bowling');
-    const sent = (items: ItemKind[], blows: number): GameView => view(has([]), { sent: { slot: 0, from: 2, items, blows } });
+    const sent = (items: ItemKind[], blows: number): GameView => view(has([]), { sent: { slot: 0, from: [2], items, blows } });
     const first = t.next(sent(['wind'], 1), here, phone, NAMES, 0);
     expect(read(first)).toBe('Budi sent you Wind | Aim to the left: it blows to the right.');
     expect(t.next(sent(['wind'], 1), here, phone, NAMES, 60_000)).toBe(first); // the same one: not drawn anew
     expect(read(t.next(sent(['wind', 'glue'], -1), here, phone, NAMES, 61_000))).toBe('Budi sent you Wind and Glue | Aim to the right: it blows to the left. Go around the glue.');
     expect(read(t.next(sent(['glue', 'glue'], 0), here, phone, NAMES, 62_000))).toBe('Budi sent you Glue | Go around the glue.');
-    expect(t.next(view(has([]), { sent: { slot: 2, from: 0, items: ['wind'], blows: 1 } }), here, phone, NAMES, 63_000)).toBeNull();
+    const both = view(has([]), { sent: { slot: 0, from: [2, 0], items: ['wind', 'wind', 'glue'], blows: 1 } });
+    expect(read(t.next(both, here, phone, NAMES, 62_500))).toMatch(/^Budi & Ann sent you Wind and Glue \|/);
+    expect(t.next(view(has([]), { sent: { slot: 2, from: [0], items: ['wind'], blows: 1 } }), here, phone, NAMES, 63_000)).toBeNull();
   });
 
   it('tells of the full bar once, and how to steer while the ball rolls', () => {

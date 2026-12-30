@@ -220,7 +220,7 @@ export class MatchSession {
       ...(this.game.bow ? { bow } : {}),
       ...(this.game.sword ? { sword } : {}),
       ...(table ? { table } : {}),
-      ...(holds && !wait && this.isHuman(mine!) ? { items: { held: [...holds.held], ...(holds.set ? { set: true as const } : {}), ...(mix ? { mix } : {}), ...(holds.power >= 100 ? { full: true as const } : {}), ...(holds.great ? { great: true as const } : {}), ...(v.sent?.slot === mine ? { sent: [...v.sent.items], from: this.playerNames().get(v.sent.from) ?? '' } : {}) } } : {}),
+      ...(holds && !wait && this.isHuman(mine!) ? { items: { held: [...holds.held], ...(holds.set ? { set: true as const } : {}), ...(mix ? { mix } : {}), ...(holds.power >= 100 ? { full: true as const } : {}), ...(holds.great ? { great: true as const } : {}), ...(v.sent?.slot === mine ? { sent: [...v.sent.items], from: v.sent.from.map((s) => this.playerNames().get(s) ?? '').join(' & ') } : {}) } } : {}),
       ...(this.game.dropShot && !wait && mine !== null && this.isHuman(mine) ? { drop: true } : {}),
     };
   }

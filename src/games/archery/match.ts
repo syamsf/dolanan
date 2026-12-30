@@ -1,12 +1,12 @@
-import { slotsOf, type ArrowFacts, type ArrowPhone, type GameConfig, type GameEvent, type GameMatch, type GameView, type ItemKind, type PlayerInput } from '../../core/game.ts';
-import { Bags, rivalsOf } from '../../core/bags.ts';
+import { slotsOf, type ArrowFacts, type ArrowPhone, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput } from '../../core/game.ts';
+import { Bags, rivalsOf, toldOf } from '../../core/bags.ts';
 import { LEAST_PULL } from '../../core/bowHand.ts';
 import type { Reach } from '../../core/reach.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { teamOf } from '../../core/tally.ts';
 import { add, scale, v3, type Vec3 } from '../../core/vec.ts';
 import { ARCHERY_AI, rightAim, shotFor, waitFor, type Skill } from './ai.ts';
-import { ARROWS, centreAt, course, type Kind, type Target } from './course.ts';
+import { ARROWS, balloonAt, centreAt, course, crossing, rightOf, type Kind, type Target } from './course.ts';
 import { landing, placeAt, wayAt, type Aim, type Arrow } from './flight.ts';
 import { aimAtBox, beside, boxAt, CALM, filledBy, ITEMS, PLAIN, rainAround, spellOf, throughBox, troubleOf, type Drop, type Spell, type Trouble } from './items.ts';
 import { kitesOf } from './kites.ts';
@@ -99,6 +99,8 @@ const AHEAD: Aim = { yaw: 0, pitch: 0 };
 const NO_KEYS = { x: 0, y: 0, pull: false } as const;
 type Keys = { x: number; y: number; pull: boolean };
 
+/** So many arrows are seen, the newest. */
+export const SEEN = { stuck: 24, lost: 9 } as const;
 /** One that flies beside the first one. */
 interface More { arrow: Arrow; out: Outcome; bend: Vec3 }
 /** The best pull over the hedge. */
@@ -159,7 +161,7 @@ export class ArcheryMatch implements GameMatch {
   private box: Vec3 | null = null;
   private boxed = false;
   private trouble: Trouble = CALM;
-  private sent: { slot: number; from: number; items: ItemKind[]; blows: number } | null = null;
+  private sent: ReturnType<typeof toldOf> = null;
   private spell: Spell = PLAIN;
   private rain: Drop[] | null = null;
   private hole: Vec3 | null = null;
@@ -239,13 +241,14 @@ export class ArcheryMatch implements GameMatch {
     this.hole = null;
     this.skyFor = 0;
     const sent = bags.meet(slot);
-    this.trouble = troubleOf(sent.map((c) => c.kind), spec.dist, bags.roll());
-    this.sent = sent.length > 0 ? { slot, from: sent[0]!.from, items: sent.map((c) => c.kind), blows: this.trouble.blows } : null;
+    this.trouble = troubleOf(sent.map((c) => c.kind), spec, bags.roll());
+    this.boxThere = this.boxed && bags.hasRoom(slot);
+    this.sent = toldOf(slot, sent, this.trouble.blows);
     if (this.sent) this.news.push({ type: 'fx', name: 'sent', data: this.sent });
   }
 
-  /** A box hangs here for whoever has their turn. */
-  private get boxThere(): boolean { return this.boxed && this.bags!.hasRoom(this.slot); }
+  /** A box hangs here for this arrow: settled as its turn begins, so that what is seen while aiming is what there is. */
+  private boxThere = false;
 
   private spend(): void {
     const { bags, slot } = this;
@@ -263,7 +266,7 @@ export class ArcheryMatch implements GameMatch {
 
   private won(ev: GameEvent[]): void {
     const { slot } = this;
-    this.boxed = false;
+    this.boxed = this.boxThere = false;
     const first = Math.max(...this.slots.map((s) => this.total(s)));
     const item = this.bags!.win(slot, { behind: first - this.total(slot) >= ITEMS.behind, last: this.rivals.length === 0 });
     if (item) ev.push({ type: 'fx', name: 'box', pos: this.box!, data: { slot, item } });
@@ -438,6 +441,7 @@ export class ArcheryMatch implements GameMatch {
         break;
       case 'show':
         if (this.beyond && this.beyond.from + t >= this.beyond.until) this.land();
+        this.popRain(t, ev);
         if (t >= TIMES.show[this.ctrl[this.slot] === 'ai' ? 1 : 0]) this.next(ev);
         break;
       case 'over':
@@ -539,7 +543,8 @@ export class ArcheryMatch implements GameMatch {
       const down = landing(arrow);
       this.beyond = { arrow, from: out.t, until: down.t, pos: down.pos, bend };
     }
-    const call = extra > 0 ? `${one} + ${extra}` : callFor(out, mine, golden);
+    const lifted = points > shot.points;
+    const call = extra > 0 ? `${one} + ${extra}` : lifted ? `FIRE! ${one} points` : callFor(out, mine, golden);
     this.result = {
       points, call, missCm: what === 'target' ? Math.round(Math.hypot(dx!, dy!) * 100) : 0,
       stuck: what === 'target', kite: what === 'kite', hedge: what === 'hedge', balloon: out.balloon,
@@ -568,18 +573,31 @@ export class ArcheryMatch implements GameMatch {
       if (o.what === 'ground' || o.what === 'hedge') this.lost.push({ slot, pos: short(o.pos), way: short(wayAt(arrow, o.t)), golden, hedge: o.what === 'hedge' });
       if (o.what === 'balloon') popped.push(o.balloon!);
     }
-    if (!this.spell.rain || out.dx === null || out.dy === null) return sum;
-    // Around the balloon it hit or was nearest to, they pop those that they meet.
-    const near = spec.balloons?.map((b, i) => ({ b, i })) ?? [];
-    const by = out.balloon === null ? null : spec.balloons![out.balloon]!;
-    const [x, y] = [mm(out.dx + (by?.x ?? 0)), mm(out.dy + (by?.y ?? 0))];
-    const left = near.filter(({ i }) => !popped.includes(i) && i !== out.balloon);
-    this.rain = rainAround(x, y, () => this.bags!.roll(), !spec.balloons ? undefined : (dx, dy) => {
-      const at = left.findIndex(({ b }) => Math.hypot(dx - b.x, dy - b.y) <= b.r);
-      if (at >= 0) popped.push(left.splice(at, 1)[0]!.i);
-      return at >= 0;
+    if (!this.spell.rain) return sum;
+    // Around where the first one crossed the target's plane, or would have but for a hedge or a kite; one that came down before that has the rain in the grass.
+    const { arrow, out: first } = this.shot!;
+    const { clock } = this;
+    const at = crossing(arrow, spec, clock - first.t);
+    const c = centreAt(spec, clock);
+    const right = rightOf(spec);
+    const beside = (p: Vec3): number => (p.x - c.x) * right.x + (p.z - c.z) * right.z;
+    const [x, y] = at ? [at.dx, at.dy] : [beside(first.pos), -c.y];
+    const left = (spec.balloons ?? []).map((b, i) => ({ r: b.r, i, p: balloonAt(spec, i, clock, this.wind()) })).filter(({ i }) => !popped.includes(i) && i !== out.balloon);
+    this.rain = rainAround(x, y, () => this.bags!.roll(), spec.balloons ? () => false : undefined).map((d) => {
+      const drop: Drop = { ...d, dx: cm(d.dx), dy: cm(d.dy), at: cm(d.at) };
+      const k = left.findIndex(({ r, p }) => Math.hypot(d.dx - beside(p), d.dy - (p.y - c.y)) <= r);
+      return k < 0 ? drop : { ...drop, hits: true, pops: left.splice(k, 1)[0]!.i }; // gone as it gets there
     });
     return sum + ITEMS.rain.points * this.rain.filter((d) => d.hits).length;
+  }
+
+  /** The balloons that the rain has met by now. */
+  private popRain(sec: number, ev: GameEvent[] = []): void {
+    for (const d of this.rain ?? []) {
+      if (d.pops === undefined || d.at > sec || this.popped.includes(d.pops)) continue;
+      this.popped.push(d.pops);
+      ev.push({ type: 'fx', name: 'pop' });
+    }
   }
 
   /** The arrow that popped a balloon comes down. */
@@ -591,6 +609,7 @@ export class ArcheryMatch implements GameMatch {
 
   private next(ev: GameEvent[]): void {
     if (this.beyond) this.land();
+    this.popRain(Infinity);
     if (this.rain && !this.spec.balloons) for (const d of this.rain) if (d.hits) this.stuck.push({ slot: this.slot, dx: mm(d.dx), dy: mm(d.dy), golden: true });
     if (this.result?.kite) this.kites[this.target] = null;
     this.result = null;
@@ -656,7 +675,8 @@ export class ArcheryMatch implements GameMatch {
         : beyond && { pos: add(placeAt(beyond.arrow, on!), scale(beyond.bend, (beyond.until - on!) / (beyond.until - beyond.from))), way: wayAt(beyond.arrow, on!), to: 'ground' },
       popped: this.popped,
       kite: kite && { pos: kite, hit: this.result?.kite ? t : null },
-      stuck: this.stuck, lost: this.lost, scores: this.scores, result: this.result, ...(this.bags ? { items: this.itemsView(this.bags, t) } : {}), winners,
+      // With items there may be many more; no more than these are drawn (render/target.ts), and a moment has to fit into one packet.
+      stuck: this.bags ? this.stuck.slice(-SEEN.stuck) : this.stuck, lost: this.bags ? this.lost.slice(-SEEN.lost) : this.lost, scores: this.scores, result: this.result, ...(this.bags ? { items: this.itemsView(this.bags, t) } : {}), winners,
     };
   }
 
@@ -677,6 +697,7 @@ export class ArcheryMatch implements GameMatch {
     const winners = this.phase === 'over' ? this.winners() : null;
     const totals = this.slots.map((s) => String(this.total(s))).join(' \u2013 ');
     const nowhere = v3(0, 0, 0);
+    const scene = this.scene(winners);
     return {
       phase: this.phase,
       serveWaitSlot: waiting ? this.slot : null,
@@ -696,7 +717,9 @@ export class ArcheryMatch implements GameMatch {
       contact: null,
       landing: null,
       threat: null,
-      scene: this.scene(winners),
+      scene,
+      // To the cm is enough at another screen: a moment has to fit into one packet, however many arrows there are.
+      ...(this.bags ? { elsewhere: { ...scene, stuck: scene.stuck.map((s) => ({ ...s, dx: cm(s.dx), dy: cm(s.dy) })) } } : {}),
     };
   }
 }
@@ -706,6 +729,7 @@ const turned = (yaw: number, pitch: number): Aim => ({ yaw: clamp(yaw, -MOST.yaw
 /** To the mm: of an arrow that only lies there, and is told to other screens all the time. */
 const short = (p: Vec3): Vec3 => v3(mm(p.x), mm(p.y), mm(p.z));
 const mm = (x: number): number => Math.round(x * 1000) / 1000;
+const cm = (x: number): number => Math.round(x * 100) / 100;
 
 /** `mine`: what the arrows at this target counted, with this one. */
 function callFor({ points, what }: Outcome, mine: readonly number[], golden: boolean): string {

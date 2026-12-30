@@ -1,9 +1,9 @@
 import type { BallKind } from '../../shared/protocol.ts';
-import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type ItemKind, type PlayerInput, type ThrowFacts } from '../../core/game.ts';
+import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput, type ThrowFacts } from '../../core/game.ts';
 import type { Reach } from '../../core/reach.ts';
 import { createRng, gaussian, type Rng } from '../../core/rng.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
-import { Bags, rivalsOf, type Used } from '../../core/bags.ts';
+import { Bags, rivalsOf, toldOf, type Used } from '../../core/bags.ts';
 import { aimAt, BOWL_AI, type Skill } from './ai.ts';
 import { armTime, ballFrom, Headings } from './arm.ts';
 import { LANE, Lane, LIMITS, SPOTS, STEP, type Body, type Goo, type Spell, type Throw } from './lane.ts';
@@ -100,6 +100,8 @@ export function between(a: Body | null | undefined, b: Body | null, k: number): 
   const long = Math.hypot(x, y, z, w);
   return { pos: v3(mix(a.pos.x, b.pos.x), mix(a.pos.y, b.pos.y), mix(a.pos.z, b.pos.z)), turn: [x / long, y / long, z / long, w / long] };
 }
+const mm = (n: number): number => Math.round(n * 1000) / 1000;
+const coarse = (b: Body | null): Body | null => b && { pos: v3(mm(b.pos.x), mm(b.pos.y), mm(b.pos.z)), turn: b.turn.map(mm) as unknown as Body['turn'] };
 const stand = (up: readonly boolean[]): (Body | null)[] => UPRIGHT.map((b, i) => (up[i] ? b : null));
 
 /** `length`: the number of frames. Everyone plays for themselves. */
@@ -167,7 +169,7 @@ export class BowlingMatch implements GameMatch {
   private box: Box = { x: 0, z: 0 };
   private boxThere = false;
   private trouble: Pick<Spell, 'wind' | 'goo'> = {};
-  private sent: { slot: number; from: number; items: ItemKind[]; blows: number } | null = null;
+  private sent: ReturnType<typeof toldOf> = null;
   private used: Used | null = null;
   private spell: Spell = {};
   private tilt = 0;
@@ -198,6 +200,10 @@ export class BowlingMatch implements GameMatch {
     if (this.ctrl[slot] !== 'human') return;
     if (i.kind === 'use') return this.bags?.press(slot);
     if (i.kind === 'power') return this.raise(slot);
+    if (this.used?.great && this.phase === 'run' && slot === this.slot && i.kind === 'aim') { // a key that goes down before the ball does
+      this.tilt = i.move;
+      return;
+    }
     if (this.steering === slot && (i.kind === 'tilt' || i.kind === 'aim')) {
       this.tilt = clamp(i.kind === 'tilt' ? i.to : i.move, -1, 1);
       return;
@@ -282,7 +288,7 @@ export class BowlingMatch implements GameMatch {
     this.boxThere = this.sheet()[this.frame] === undefined && bags.hasRoom(slot);
     const sent = bags.meet(slot);
     this.trouble = troubleOf(sent.map((c) => c.kind), [bags.roll(), bags.roll()]);
-    this.sent = sent.length > 0 ? { slot, from: sent[0]!.from, items: sent.map((c) => c.kind), blows: Math.sign(this.trouble.wind ?? 0) } : null;
+    this.sent = toldOf(slot, sent, Math.sign(this.trouble.wind ?? 0));
     if (this.sent) this.told.push({ type: 'fx', name: 'sent', data: this.sent });
   }
 
@@ -292,7 +298,7 @@ export class BowlingMatch implements GameMatch {
     const { slot } = this;
     const used = this.used = this.bags.spend(slot, this.rivals);
     const p = this.planned!;
-    this.tilt = 0;
+    this.tilt = this.held.move;
     this.spell = { ...this.trouble, ...(used?.great ? { burst: 1 as const } : spellOf(used?.items ?? [], p.x)) };
     if (!used) return;
     if (used.great) this.planned = { ...p, speed: ITEMS.great.speed, spin: 0 };
@@ -358,6 +364,7 @@ export class BowlingMatch implements GameMatch {
     if (p === this.paused) return; // said every frame: only a change lets go of what is held
     this.paused = p;
     this.held = { move: 0, turn: 0 };
+    this.tilt = 0;
     this.arm = null;
   }
 
@@ -723,6 +730,7 @@ export class BowlingMatch implements GameMatch {
     const winners = this.phase === 'over' ? this.winners() : null;
     const totals = this.slots.map((s) => String(this.total(s))).join(' \u2013 ');
     const nowhere: Vec3 = v3(0, 0, 0);
+    const scene = this.scene(winners);
     return {
       phase: this.phase,
       serveWaitSlot: waiting ? this.slot : null,
@@ -743,7 +751,9 @@ export class BowlingMatch implements GameMatch {
       contact: null,
       landing: null,
       threat: null,
-      scene: this.scene(winners),
+      scene,
+      // With items there is more to tell, and a moment has to fit into one packet: to the mm is enough at another screen.
+      ...(this.bags ? { elsewhere: { ...scene, pins: scene.pins.map(coarse) } } : {}),
     };
   }
 }

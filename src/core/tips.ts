@@ -96,11 +96,12 @@ export class TurnTips {
       return this.keep('steer', () => ({ look: 'great', gold: true, title: say('steerNow'), more: say(hands(steering).by === 'keys' ? 'steerKeys' : 'steerTilt') }));
     }
     if (sent && here(sent.slot)) {
-      const { items: [item = 'wind', second], from, blows, slot } = sent;
-      const name = names.get(from) ?? '';
+      const { from, blows, slot } = sent;
+      const [item = 'wind', second] = new Set(sent.items);
+      const name = from.map((s) => names.get(s) ?? '').join(' & ');
       return this.keep(`sent ${from} ${slot} ${sent.items.join()} ${blows}`, () => ({
         look: item,
-        title: second && second !== item ? say('sentYouTwo', { name, item, second }) : say('sentYou', { name, item }),
+        title: second ? say('sentYouTwo', { name, item, second }) : say('sentYou', { name, item }),
         more: [...(blows ? [say(blows > 0 ? 'aimLeft' : 'aimRight')] : []), ...(sent.items.includes('glue') ? [say(`${sport}_glueSent`)] : [])],
       }));
     }

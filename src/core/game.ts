@@ -195,7 +195,7 @@ export interface GameView {
   /** ... and who steers their ball with the phone now. */
   steering?: number;
   /** ... and what a rival has sent whoever has their turn, until their ball or arrow goes. `blows`: which way the wind goes, + = to the right. */
-  sent?: { slot: number; from: number; items: readonly ItemKind[]; blows: number };
+  sent?: { slot: number; from: readonly number[]; items: readonly ItemKind[]; blows: number };
   /** Whose phone has yet to show where the other one is, by slot. */
   unaimed?: readonly number[];
   /** A computer's turn that a player may skip. */

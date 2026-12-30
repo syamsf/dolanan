@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { GameConfig, GameEvent, ItemKind } from '../../../src/core/game.ts';
 import { rightAim } from '../../../src/games/archery/ai.ts';
-import { course, pointsAt, type Target } from '../../../src/games/archery/course.ts';
+import { balloonAt, course, pointsAt, type Target } from '../../../src/games/archery/course.ts';
 import { aimAtBox, beside, boxAt, filledBy, ITEMS, rainAround, throughBox, troubleOf } from '../../../src/games/archery/items.ts';
 import { crossing } from '../../../src/games/archery/course.ts';
+import { intoHedge } from '../../../src/games/archery/outcome.ts';
 import { ArcheryMatch, type ArcheryView } from '../../../src/games/archery/match.ts';
 
 const DT = 1 / 60;
@@ -144,7 +145,7 @@ describe('what they do', () => {
     m.input(0, { kind: 'use' });
     const told = play(m, () => m.view.serveWaitSlot === 1, well());
     expect(fx(told, 'used')[0]).toMatchObject({ slot: 0, to: 1 });
-    expect(m.view.sent).toMatchObject({ slot: 1, from: 0, items: ['wind', 'glue'] });
+    expect(m.view.sent).toMatchObject({ slot: 1, from: [0], items: ['wind', 'glue'] });
     const v = seen(m);
     expect(Math.abs(v.wind)).toBeCloseTo(ITEMS.wind.at[15]!, 5);
     expect(v.items).toMatchObject({ most: 0.75, gusty: true });
@@ -163,12 +164,12 @@ describe('what they do', () => {
 
   it('two of Wind blow harder, at every distance more than a gust there', () => {
     for (const d of [15, 25, 30, 40]) {
-      const [one, two] = [troubleOf(['wind'], d, 0.9), troubleOf(['wind', 'wind'], d, 0.9)];
+      const [one, two] = [troubleOf(['wind'], { dist: d, kind: 'still' }, 0.9), troubleOf(['wind', 'wind'], { dist: d, kind: 'still' }, 0.9)];
       expect(two.air!.calm).toBeGreaterThan(one.air!.calm);
       expect(one.air!.calm).toBeGreaterThan(7);
       expect(one.blows).toBe(1);
     }
-    expect(troubleOf([], 15, 0.1)).toMatchObject({ air: null, most: 1, blows: 0 });
+    expect(troubleOf([], { dist: 15, kind: 'still' }, 0.1)).toMatchObject({ air: null, most: 1, blows: 0 });
   });
 
   it('the rain: six more around it, two points each that hits, and the items are kept', () => {
@@ -191,6 +192,71 @@ describe('what they do', () => {
     expect(a).not.toEqual(b);
     for (const d of a) expect(Math.hypot(d.dx - 0.1, d.dy - 0.2)).toBeLessThanOrEqual(ITEMS.rain.around + 1e-9);
     expect(rainAround(0.9, 0, rng).some((d) => !d.hits)).toBe(true);
+  });
+});
+
+describe('where it is not a plain target', () => {
+  const at = (kind: string, no: number): { m: ArcheryMatch; slot: number } => {
+    const seed = Array.from({ length: 200 }, (_, s) => s).find((s) => course(s, 3)[no]!.kind === kind)!;
+    const m = new ArcheryMatch(cfg({ ...FRIENDS, slots: [0, 1], seed }));
+    play(m, () => seen(m).target === no && m.view.serveWaitSlot !== null, well());
+    return { m, slot: m.view.serveWaitSlot! };
+  };
+  const rain = (m: ArcheryMatch, slot: number): void => { give(m, slot, [], 100); m.input(slot, { kind: 'power' }); };
+
+  it('the rain comes down around an arrow that hit no balloon, and pops those it meets as it gets there', () => {
+    const { m, slot } = at('balloons', 1);
+    rain(m, slot);
+    const { spec, wind, clock } = seen(m);
+    const last = balloonAt(spec, 4, clock, wind);
+    const aim = rightAim(spec, wind, clock, 1, () => ({ ...last, x: last.x + 0.75 }));
+    m.input(slot, { kind: 'loose', pull: 1, ...aim });
+    play(m, () => m.view.phase === 'show');
+    const { drops } = seen(m).items!.rain!;
+    for (const d of drops) expect(d.dx).toBeGreaterThan(1.5); // beside the outermost, not in the middle of them
+    const hit = drops.filter((d) => d.hits);
+    expect(seen(m).popped).toHaveLength(0);
+    play(m, () => m.view.phase !== 'show' || seen(m).items!.rain!.sec > 0.85);
+    expect(seen(m).popped).toHaveLength(hit.length);
+  });
+
+  it('the hedge does not stop the rain', () => {
+    const { m, slot } = at('hedge', 2);
+    rain(m, slot);
+    const { spec, wind, clock } = seen(m);
+    m.input(slot, { kind: 'loose', pull: 1, ...rightAim({ ...spec, kind: 'still' }, wind, clock, 1) });
+    const before = m.view.totals!.get(slot)!;
+    play(m, () => m.view.phase === 'show');
+    expect(seen(m).result!.hedge).toBe(true);
+    expect(m.view.totals!.get(slot)! - before).toBe(12);
+  });
+
+  it('Glue is felt at the hedge too: one has to aim higher, and still can hit the middle', () => {
+    for (const glue of [['glue'], ['glue', 'glue']] as const) {
+      const { most } = troubleOf(glue, { dist: 30, kind: 'hedge' }, 0);
+      expect(most).toBeLessThan(0.45);
+      for (const t of ALL.filter((x) => x.kind === 'hedge')) {
+        const [usual, short] = [rightAim(t, 0, 0, 0.47), rightAim(t, 0, 0, most)];
+        expect(short.pitch).toBeGreaterThan(usual.pitch + 0.5);
+        expect(intoHedge({ aim: short, pull: most, wind: 0 }, t)).toBeNull();
+      }
+    }
+  });
+
+  it('a box that is not to be seen while aiming cannot be won', () => {
+    const m = new ArcheryMatch(cfg({ ...FRIENDS }));
+    const { box } = seen(m).items!;
+    give(m, 0, ['fire', 'twin']);
+    m.input(0, { kind: 'loose', pull: 1, yaw: 40, pitch: 0 }); // one gone
+    give(m, 0, ['fire', 'twin']);
+    play(m, () => m.view.serveWaitSlot === 0);
+    expect(seen(m).items!.box).toBeNull();
+    m.input(0, { kind: 'use' });
+    m.input(0, { kind: 'loose', pull: 1, ...aimAtBox(seen(m).spec, box!, 1, 0) });
+    m.step(DT);
+    expect(seen(m).items!.box).toBeNull();
+    const all = play(m, () => m.view.phase === 'show');
+    expect(fx(all, 'box')).toEqual([]);
   });
 });
 

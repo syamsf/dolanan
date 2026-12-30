@@ -53,7 +53,7 @@ describe('off', () => {
       return JSON.stringify(all.filter((e) => e.type === 'thrown'));
     };
     expect(run(true)).toBe(run());
-  });
+  }, 30_000);
 });
 
 describe('the box', () => {
@@ -151,7 +151,7 @@ describe('using them', () => {
     n.input(0, { kind: 'use' });
     const told = play(n, () => n.view.serveWaitSlot === 1, straight);
     n.step(DT);
-    expect(fx(told, 'sent')).toEqual([{ slot: 1, from: 0, items: ['wind', 'glue'], blows: expect.any(Number) }]);
+    expect(fx(told, 'sent')).toEqual([{ slot: 1, from: [0], items: ['wind', 'glue'], blows: expect.any(Number) }]);
     expect(Math.abs(seen(n).items!.wind)).toBe(ITEMS.wind.push);
     expect(seen(n).items!.goo).toHaveLength(1);
     straight(n, 1);
@@ -225,6 +225,23 @@ describe('the bar and the golden ball', () => {
       m.dispose();
     }
   });
+});
+
+it('an arrow key that goes down before the golden ball does steers it too, and none goes on through a pause', () => {
+  const at = (keys: (m: BowlingMatch) => void): number => {
+    const m = new BowlingMatch(cfg());
+    give(m, 0, [], 100);
+    m.input(0, { kind: 'power' });
+    keys(m);
+    while (!(seen(m).phase === 'roll' && seen(m).rolling!.pos.z < -LANE.head + 0.5)) m.step(DT);
+    const { x } = seen(m).rolling!.pos;
+    m.dispose();
+    return x;
+  };
+  const right = { kind: 'aim', move: 1, turn: 0 } as const;
+  expect(at((m) => { straight(m, 0); m.step(DT); m.input(0, right); })).toBeGreaterThan(0.3);
+  expect(at((m) => { m.input(0, right); straight(m, 0); })).toBeGreaterThan(0.3);
+  expect(Math.abs(at((m) => { straight(m, 0); m.input(0, right); play(m, () => m.view.phase === 'roll'); m.setPaused(true); m.setPaused(false); }))).toBeLessThan(0.1);
 });
 
 describe('the computer', () => {

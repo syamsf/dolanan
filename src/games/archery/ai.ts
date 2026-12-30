@@ -57,7 +57,7 @@ export function shotFor(t: Target, { clock, since, air }: Moment, popped: readon
   const judged = gaussian(rng) * skill.judge;
   const [yaw, pitch] = [gaussian(rng) * skill.hand, gaussian(rng) * skill.hand];
   const hedge = t.kind === 'hedge';
-  const pull = hedge ? HEDGE_PULL.is : most;
+  const pull = hedge ? Math.min(HEDGE_PULL.is, most) : most;
   let spot: Spot = (sec) => centreAt(t, clock + sec);
   if (t.balloons) {
     const i = bestBalloon(t.balloons, popped, (skill.hand / DEG) * t.dist * 1.3);

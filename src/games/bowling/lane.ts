@@ -100,6 +100,8 @@ export class Lane {
   private steered: number | null = null;
   private steps = 0;
   private hitStep: number | null = null;
+  /** The same for the last of the balls. */
+  private allStep: number | null = null;
   private stillFor = 0;
   private readonly sliding: { block: Block; body: RigidBody }[] = [];
   /** How many steps the ball has made no way towards the pins. */
@@ -185,6 +187,7 @@ export class Lane {
       if (this.hitStep === null && z < -LANE.head + 0.25) this.hitStep = this.steps;
       this.charm(b);
     }
+    if (this.allStep === null && this.balls.length > 0 && this.balls.every((b) => b.body.translation().z < -LANE.head + 0.25)) this.allStep = this.steps;
     this.blockSteps++;
     for (const { block, body } of this.sliding) body.setNextKinematicTranslation({ x: blockX(block, this.blockSteps * STEP), y: BLOCK.high / 2, z: block.z });
     this.world.step();
@@ -309,7 +312,7 @@ export class Lane {
   get settled(): boolean {
     if (this.balls.length === 0) return false;
     if (this.stoppedFor * STEP >= STOPPED.sec) return true;
-    if (this.steps * STEP >= LONGEST.throw || (this.hitStep !== null && (this.steps - this.hitStep) * STEP >= LONGEST.hit)) return true;
+    if (this.steps * STEP >= LONGEST.throw || (this.allStep !== null && (this.steps - this.allStep) * STEP >= LONGEST.hit)) return true;
     return this.stillFor >= STILL.steps;
   }
 

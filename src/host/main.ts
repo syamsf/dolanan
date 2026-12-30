@@ -8,7 +8,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, handsOf, hasItemButton, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, handsAt, handsOf, hasItemButton, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
@@ -465,6 +465,7 @@ function startNow(): void {
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
   const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
   blades.begin(swords, performance.now());
+  steerHands.clear();
   senses.clear();
   for (const id of swords) atTable.forget(id);
   record = site && !where.keeps ? null : startRecord(cfg);
@@ -796,7 +797,8 @@ function about(id: string): About {
     teams: teamNames(lobby),
     here: live ? [0, 1, 2, 3].filter((s) => session.inMatch(s) && session.isHuman(s) && sitsAt(id)(s)) : [],
     chips: live ? chips() : [],
-    ...(session.view.hudScore.items ?? session.view.bags ? { hands: [handsOf(lobby, 0, id), handsOf(lobby, 1, id)] as const } : {}),
+    ...(session.view.hudScore.items ? { hands: [handsOf(lobby, 0, id), handsOf(lobby, 1, id)] as const } : {}),
+    ...(session.view.bags ? { ownHands: [...session.view.bags.keys()].map((s) => [s, handsAt(lobby, s)] as const) } : {}),
     solo: playsAlone() && sitsAt(id)(0),
     players: lobby.players().map((p) => ({ name: p.name, slot: p.slot, here: p.screen === id })),
     mode: lobby.mode,
@@ -825,6 +827,7 @@ function phoneJoined(clientId: string, name: string, app?: string, at?: string):
     blades.forget(clientId);
     atTable.forget(clientId);
     senses.delete(clientId); // its compass may start anew
+    steerHands.delete(clientId);
     bowHands.delete(clientId); // it may have dropped out in the middle of a pull, also without anyone noticing
     matchInput(clientId, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     ping(clientId);
@@ -1270,7 +1273,7 @@ function frame(t: number): void {
     screens.frame(t, () => session.view, events); // before what follows from them: a match's end comes last
     onEvents(events);
     const why = screen === 'match' && leaving.asking(t) ? say('leaveAsk') : waiting();
-    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, hands: (team) => handsOf(lobby, team), chips: chips(), stats: showStats && !DEMO, waiting: why && words.say(why) });
+    display.around(session.view, { names: session.playerNames(), teams: DEMO ? TEAM_NAME : teamNames(lobby), here: isHere, hands: (team) => handsOf(lobby, team), ownHands: (slot) => handsAt(lobby, slot), chips: chips(), stats: showStats && !DEMO, waiting: why && words.say(why) });
     pushStates();
     if (t - toldAt >= TELL_MS) {
       toldAt = t;

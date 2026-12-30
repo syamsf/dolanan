@@ -28,6 +28,8 @@ export interface Around {
   direct?: boolean;
   /** How those of a side at this screen use their items; left out: with their phones. */
   hands?: (team: 0 | 1) => Hands;
+  /** ... or each of them, where everyone plays for themselves. */
+  ownHands?: (slot: number) => Hands;
   /** Why the match stands still. */
   waiting: string | null;
 }
@@ -244,7 +246,7 @@ export class Display {
   private tipFor(i: 0 | 1, view: GameView, a: Around): Tip | null {
     const side = this.views[i]?.side;
     if (side === undefined || !this.playing) return null; // the picture goes on behind the results
-    if (view.bags) return i === 0 ? this.turnTips?.next(view, a.here, (slot) => a.hands?.(sideOf(slot)) ?? { by: 'phone' }, a.names, performance.now(), a.waiting !== null) ?? null : null;
+    if (view.bags) return i === 0 ? this.turnTips?.next(view, a.here, (slot) => a.ownHands?.(slot) ?? { by: 'phone' }, a.names, performance.now(), a.waiting !== null) ?? null : null;
     const someone = view.players.some((p) => p.team === side && a.here(p.slot));
     return this.tips.next(side, view, someone ? a.hands?.(side) ?? { by: 'phone' } : null, performance.now(), this.renderer.replaying);
   }

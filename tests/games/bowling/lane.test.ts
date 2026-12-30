@@ -140,6 +140,16 @@ describe('with items', () => {
     lane.free();
   });
 
+  it('waits for one that is stuck in the glue, however late it comes', () => {
+    const lane = rolled(straight(0, 5.5), { beside: [0.4], goo: [{ x: 0, z: -9, size: 1 }] });
+    while (!lane.settled) lane.step();
+    expect(lane.ball!.pos.z).toBeLessThan(LANE.end + 0.2);
+    const left = FULL.map((_, i) => lane.down(i));
+    run(lane, 3);
+    expect(FULL.map((_, i) => lane.down(i))).toEqual(left);
+    lane.free();
+  });
+
   it('Wind pushes it aside, as far as somebody who sees it can aim against', () => {
     const lane = rolled(straight(0, 8), { wind: 0.1 });
     const { x } = until(lane, -LANE.head + 0.3);

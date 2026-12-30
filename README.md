@@ -50,7 +50,6 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
 - **Length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
-- **Items** (badminton only). Off, or On: a yellow box hangs over the net (see "Items" under Badminton below).
 - **Lane** (bowling only). Normal; Obstacles: blocks on the lane, others in each frame; or Items (app 1.23 or later).
 - **Items** (badminton and archery). Off, or On. The guide to them is below Start.
 - **Play.** Sword duel, Solo only: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
@@ -344,10 +343,6 @@ in Versus, and a fall is seen from the side in both halves.
   whoever is in front, for their next arrow: a gust that does not calm down, and a string that pulls less far. When the bar under your name is full, pull all the way and
   point up at the sky until it buzzes (**R**, **O**), then aim and let go: six more arrows come down around yours, two points each.
 - **Look around.** Not everything worth points is on the target.
-- **Items.** Turn them on under Items in the lobby (app 1.23 or later). They are held and used as in bowling. The yellow box hangs half way: an arrow
-  through it flies on, but not to the middle. **Fire** counts two rings better and burns through the hedge, **Twin** shoots two arrows;
-  **Wind** is a strong gust and **Glue** a short pull for the next arrow of whoever is in front. With the bar full, pull all the way in your turn and point up at the sky until it
-  buzzes (**R**, **O**), then aim and shoot: six more arrows come down around yours, and each that hits counts 2.
 - **Skip** on the phone shows the result of the computer's turn at once.
 
 ### Sword duel

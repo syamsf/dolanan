@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, hasItemButton, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor, withItems,
+  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, hasItemButton, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor, withItems, handsAt,
   mayCalibrate, mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
+import { KEYBOARD_PREFIX } from '../../src/core/net.ts';
 import { Lobby } from '../../src/core/lobby.ts';
 import { archeryRules } from '../../src/games/archery/index.ts';
 import { bowlingRules } from '../../src/games/bowling/index.ts';
@@ -641,4 +642,16 @@ it('bowling has items as a third way, archery as its second, and both need the a
   now.setReady('c2', true);
   now.special = 'items';
   expect(mayStart(now, bowlingRules).ok).toBe(true);
+});
+
+it('where everyone plays for themselves each has their own hands, also two on one side', () => {
+  const l = new Lobby();
+  l.setMode('friends');
+  l.join('c1', 'Ann', '1.23');
+  l.join(`${KEYBOARD_PREFIX}0`, 'Keys: Space');
+  l.join(`${KEYBOARD_PREFIX}2`, 'Keys: Enter');
+  const slot = (id: string): number => l.players().find((p) => p.clientId === id)!.slot;
+  expect(handsAt(l, slot('c1'))).toEqual({ by: 'phone' });
+  expect(handsAt(l, slot(`${KEYBOARD_PREFIX}0`))).toEqual({ by: 'keys', use: 'E', power: 'R' });
+  expect(handsAt(l, slot(`${KEYBOARD_PREFIX}2`))).toEqual({ by: 'keys', use: 'P', power: 'O' });
 });

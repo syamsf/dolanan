@@ -170,6 +170,12 @@ export function handsOf(lobby: Lobby, team: 0 | 1, screen?: string): Hands {
   return { by: side.some(hasItemButton) ? 'partner' : 'itself' };
 }
 
+/** The same of the player in `slot`, where everyone holds their own. */
+export function handsAt(lobby: Lobby, slot: number): Hands {
+  const p = lobby.players().find((q) => q.slot === slot);
+  return p?.clientId.startsWith(KEYBOARD_PREFIX) ? { by: 'keys', ...itemKeysOf(Number(p.clientId.slice(KEYBOARD_PREFIX.length))) } : { by: 'phone' };
+}
+
 /** Whether the match may begin. */
 export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'special'>>): { ok: boolean; reason?: Say } {
   const may = lobby.canStart();

@@ -31,8 +31,8 @@ describe('a moment that is made small', () => {
   });
 
   it('fits into one packet in every game', () => {
-    for (const [g, special] of GAMES.flatMap((game) => [[game, false], ...(game.id === 'badminton' ? [[game, true] as const] : [])] as const)) {
-      const s = new MatchSession(g, { mode: g.two || g.table ? 'singles' : 'doubles', length: g.defaultLength, controllers: {}, difficulty: 'hard', seed: 5, ...(special ? { special } : {}) }, {});
+    for (const [g, way] of GAMES.flatMap((game) => [[game, {}], ...(game.special?.items ? [[game, { special: true }] as const] : game.special?.plus ? [[game, { items: true as const }] as const] : [])] as const)) {
+      const s = new MatchSession(g, { mode: g.two || g.table ? 'singles' : 'doubles', length: g.defaultLength, controllers: {}, difficulty: 'hard', seed: 5, ...way }, {});
       let most = 0;
       for (let i = 0; i < 60 * 20; i++) {
         s.step(1 / 60);

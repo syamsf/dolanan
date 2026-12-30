@@ -79,17 +79,15 @@ export class Bags {
     }
     if (!b.set) return null;
     b.set = false;
-    const to = rivals[0] ?? null;
-    // Nobody is left to get it: it stays, for all the good it does.
+    const sent = b.held.filter((k) => !isOwn(k));
+    const count = (all: readonly ItemKind[], k: ItemKind): number => all.filter((x) => x === k).length;
+    // The first with room for it. If nobody is left to get it, it stays, for all the good it does.
+    const to = sent.length === 0 ? null : rivals.find((r) => sent.every((k) => count(this.of(r).coming.map((c) => c.kind), k) + count(sent, k) <= MOST)) ?? null;
     const items = b.held.filter((k) => isOwn(k) || to !== null);
     if (items.length === 0) return null;
     b.held = b.held.filter((k) => !items.includes(k));
-    const sent = items.filter((k) => !isOwn(k));
-    for (const k of sent) {
-      const { coming } = this.of(to!);
-      if (coming.filter((c) => c.kind === k).length < MOST) coming.push({ kind: k, from: slot });
-    }
-    return { items, great: false, to: sent.length > 0 ? to : null };
+    if (to !== null) this.of(to).coming.push(...sent.map((kind) => ({ kind, from: slot })));
+    return { items, great: false, to };
   }
 
   /** What is on its way to them: it is with their next ball or arrow, and gone then. */
@@ -107,6 +105,10 @@ export class Bags {
     }));
   }
 }
+
+/** What came to somebody, as it is told: from whom, each once, and what. */
+export const toldOf = (slot: number, all: readonly Coming[], blows: number): { slot: number; from: readonly number[]; items: ItemKind[]; blows: number } | null =>
+  (all.length > 0 ? { slot, from: [...new Set(all.map((c) => c.from))], items: all.map((c) => c.kind), blows } : null);
 
 /** The others, the best placed first; of two with as many points the one whose turn is sooner. `may`: who still has a turn. */
 export function rivalsOf(slot: number, slots: readonly number[], points: (slot: number) => number, may: (slot: number) => boolean): number[] {

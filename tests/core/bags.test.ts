@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Bags, rivalsOf } from '../../src/core/bags.ts';
+import { Bags, rivalsOf, toldOf } from '../../src/core/bags.ts';
 import type { ItemKind } from '../../src/core/game.ts';
 
 const NOW = { behind: false, last: false };
@@ -71,6 +71,26 @@ describe('what a player holds', () => {
     const all = b.meet(2);
     expect(all.filter((c) => c.kind === 'wind')).toHaveLength(2);
     expect(all.filter((c) => c.kind === 'glue')).toHaveLength(2);
+  });
+});
+
+describe('who gets what', () => {
+  const send = (b: Bags, from: number, items: ItemKind[], rivals: number[]): number | null | undefined => {
+    (b as any).of(from).held = items;
+    (b as any).of(from).set = true;
+    return b.spend(from, rivals)?.to;
+  };
+  it('never takes an item from somebody without giving it to a rival: who has enough of it already is passed over', () => {
+    const b = new Bags([0, 1, 2, 3], 1);
+    expect([send(b, 0, ['wind'], [3, 2]), send(b, 1, ['wind'], [3, 2]), send(b, 2, ['wind'], [3, 0])]).toEqual([3, 3, 0]);
+    expect(send(b, 1, ['wind'], [3])).toBeUndefined();
+    expect(b.holds(1)).toEqual(['wind']);
+    expect(send(b, 1, ['fire', 'wind'], [3])).toBeNull(); // one's own goes all the same
+    expect(b.holds(1)).toEqual(['wind']);
+  });
+  it('tells all who sent something, each once', () => {
+    expect(toldOf(3, [{ kind: 'wind', from: 0 }, { kind: 'glue', from: 1 }, { kind: 'wind', from: 0 }], -1)).toEqual({ slot: 3, from: [0, 1], items: ['wind', 'glue', 'wind'], blows: -1 });
+    expect(toldOf(3, [], 0)).toBeNull();
   });
 });
 
