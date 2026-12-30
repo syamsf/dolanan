@@ -49,10 +49,10 @@ fun BowScreen(state: ToPhone.State, string: BowString, canAim: Boolean, onItem: 
         Text(state.score, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
         Text(
             when {
-                state.screen == "paused" -> "Paused"
-                state.bow == "shoot" -> "Your turn"
-                state.bow == "skip" -> "The computer\u2019s turn"
-                else -> "Watch the screen"
+                state.screen == "paused" -> word("paused")
+                state.bow == "shoot" -> word("yourTurn")
+                state.bow == "skip" -> word("computersTurn")
+                else -> word("watch")
             },
             style = MaterialTheme.typography.titleLarge, color = if (state.bow == "shoot") Ball else Color.Unspecified,
         )
@@ -62,12 +62,12 @@ fun BowScreen(state: ToPhone.State, string: BowString, canAim: Boolean, onItem: 
             TurnItem(it, "archery", state.bow == "shoot", onItem)
         }
         when {
-            !canAim -> Text("This phone can\u2019t tell how it is turned, so it can\u2019t aim.", color = Warn, textAlign = TextAlign.Center)
+            !canAim -> Text(word("cannotAim"), color = Warn, textAlign = TextAlign.Center)
             state.bow == "shoot" -> StringPad(string, Modifier.fillMaxWidth().weight(1f))
         }
         if (state.bow == "skip") {
             Box(Modifier.weight(1f))
-            Pad("Skip", "Skip", Modifier.fillMaxWidth().weight(1.2f), { send(PhoneMsg.Skip) }, {})
+            Pad(word("skip"), word("skip"), Modifier.fillMaxWidth().weight(1.2f), { send(PhoneMsg.Skip) }, {})
         }
     }
 }
@@ -123,10 +123,10 @@ private fun StringPad(string: BowString, modifier: Modifier) {
         val pull = shown
         Text(
             when {
-                pull == null -> "Hold the phone up like a bow, its back to the TV.\n\nFinger on the dot, slide it down, aim with the phone, lift to shoot."
-                pull >= 1f -> "Full pull"
-                pull < LEAST_PULL -> "Lift now to put the arrow back"
-                else -> "Pull\u2026"
+                pull == null -> word("stringHow")
+                pull >= 1f -> word("fullPull")
+                pull < LEAST_PULL -> word("putBack")
+                else -> word("pulling")
             },
             Modifier.align(Alignment.BottomCenter).padding(24.dp),
             style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,

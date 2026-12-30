@@ -49,6 +49,7 @@ internal fun stripText(items: Items, sport: String, turn: Boolean, indonesian: B
     return when {
         items.great -> StripText(word("${sport}_great"), word("${sport}_greatNow"))
         items.full -> StripText(word("full"), (if (turn) word("${sport}_raise") else word("turnWait")) + if (holds) "\n$name: $use" else "")
+        items.set -> StripText("$name \u2713", use)
         holds -> StripText(name, "${itemsDo(items, indonesian, sport)}. $use")
         else -> StripText(word("none"), word("${sport}_noneMore"))
     }

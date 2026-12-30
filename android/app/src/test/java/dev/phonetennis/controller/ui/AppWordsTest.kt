@@ -11,9 +11,9 @@ class AppWordsTest {
     private val hole = Regex("""\{(\w+)\}""")
     private val source = File("src/main/java/dev/phonetennis/controller")
 
-    /** The files that speak both languages; the screens of the five sports are still in English. */
+    /** The files that speak both languages; the screens of the other sports are still in English. */
     private val files = listOf(
-        "ui/JoinScreen.kt", "ui/WaitingScreen.kt", "ui/SetupScreen.kt", "ui/ResultsScreen.kt", "ui/FatalScreen.kt", "ui/Theme.kt",
+        "ui/JoinScreen.kt", "ui/WaitingScreen.kt", "ui/SetupScreen.kt", "ui/ResultsScreen.kt", "ui/FatalScreen.kt", "ui/Theme.kt", "ui/BowlScreen.kt", "ui/BowScreen.kt",
         "MainActivity.kt", "AppViewModel.kt", "session/PhoneSession.kt", "session/Guards.kt",
     ).associateWith { File(source, it).readText() }
 

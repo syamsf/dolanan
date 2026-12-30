@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.phonetennis.controller.protocol.PhoneMsg
 import dev.phonetennis.controller.protocol.ToPhone
@@ -55,10 +56,10 @@ fun BowlScreen(state: ToPhone.State, hold: HoldButton, onItem: () -> Unit, send:
         Text(state.score, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
         Text(
             when {
-                state.screen == "paused" -> "Paused"
-                state.lane == "throw" -> "Your turn"
-                state.lane == "skip" -> "The computer\u2019s turn"
-                else -> "Watch the screen"
+                state.screen == "paused" -> word("paused")
+                state.lane == "throw" -> word("yourTurn")
+                state.lane == "skip" -> word("computersTurn")
+                else -> word("watch")
             },
             style = MaterialTheme.typography.titleLarge, color = if (state.lane == "throw") Ball else Color.Unspecified,
         )
@@ -69,21 +70,22 @@ fun BowlScreen(state: ToPhone.State, hold: HoldButton, onItem: () -> Unit, send:
         }
         when (state.lane) {
             "throw" -> {
-                AimButtons(send)
-                if (!thrown) Text("Hold on tight to your phone!", style = MaterialTheme.typography.titleMedium, color = Warn, textAlign = TextAlign.Center)
+                AimButtons(if (state.items == null) 72.dp else 58.dp, send)
+                // Seen a rival's items, they have thrown before; and there has to be room to throw.
+                if (!thrown && state.items?.sent.isNullOrEmpty()) Text(word("holdTight"), style = MaterialTheme.typography.titleMedium, color = Warn, textAlign = TextAlign.Center)
                 DisposableEffect(hold) { onDispose { hold.release() } }
-                Pad("Hold, then swing", "Swing!", Modifier.fillMaxWidth().weight(1f), hold::press, hold::release)
+                Pad(word("holdSwing"), word("swingNow"), Modifier.fillMaxWidth().weight(1f), hold::press, hold::release)
             }
             "skip" -> {
                 Box(Modifier.weight(1f))
-                Pad("Skip", "Skip", Modifier.fillMaxWidth().weight(1.2f), { send(PhoneMsg.Skip) }, {})
+                Pad(word("skip"), word("skip"), Modifier.fillMaxWidth().weight(1.2f), { send(PhoneMsg.Skip) }, {})
             }
         }
     }
 }
 
 @Composable
-private fun AimButtons(send: (PhoneMsg) -> Unit) {
+private fun AimButtons(high: Dp, send: (PhoneMsg) -> Unit) {
     var move by remember { mutableIntStateOf(0) }
     var turn by remember { mutableIntStateOf(0) }
     fun aim(m: Int, t: Int) {
@@ -91,17 +93,17 @@ private fun AimButtons(send: (PhoneMsg) -> Unit) {
         turn = t
         send(PhoneMsg.Aim(m, t, SystemClock.elapsedRealtimeNanos() / 1e6))
     }
-    AimRow("Move", "\u25C0", "\u25B6") { aim(it, turn) }
-    AimRow("Turn", "\u21B6", "\u21B7") { aim(move, it) }
+    AimRow(word("move"), "\u25C0", "\u25B6", high) { aim(it, turn) }
+    AimRow(word("turn"), "\u21B6", "\u21B7", high) { aim(move, it) }
 }
 
 /** Two buttons to hold, for one way (-1) and the other (1). */
 @Composable
-private fun AimRow(name: String, left: String, right: String, go: (Int) -> Unit) {
+private fun AimRow(name: String, left: String, right: String, high: Dp, go: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Pad(left, left, Modifier.weight(1f).height(72.dp), { go(-1) }, { go(0) }, MaterialTheme.typography.displayMedium)
+        Pad(left, left, Modifier.weight(1f).height(high), { go(-1) }, { go(0) }, MaterialTheme.typography.displayMedium)
         Text(name, style = MaterialTheme.typography.titleMedium)
-        Pad(right, right, Modifier.weight(1f).height(72.dp), { go(1) }, { go(0) }, MaterialTheme.typography.displayMedium)
+        Pad(right, right, Modifier.weight(1f).height(high), { go(1) }, { go(0) }, MaterialTheme.typography.displayMedium)
     }
 }
 

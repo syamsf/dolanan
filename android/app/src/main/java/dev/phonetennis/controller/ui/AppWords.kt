@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import dev.phonetennis.controller.session.Said
 import kotlinx.serialization.json.JsonPrimitive
 
-/** The app's own sentences, in English and Indonesian. Those of the table are in TableWords.kt; the screens of the other five sports are in English. */
+/** The app's own sentences, in English and Indonesian. Those of the table are in TableWords.kt; the screens of tennis, badminton and the sword duel are in English. */
 internal val APP_WORDS: Map<String, Pair<String, String>> = mapOf(
     // Joining
     "scan" to ("Scan code" to "Pindai kode"),
@@ -53,6 +53,25 @@ internal val APP_WORDS: Map<String, Pair<String, String>> = mapOf(
     "oldGame" to ("Update the laptop game" to "Perbarui game di laptop"),
     "oldApp" to ("Update the app \u2014 ask the host for the latest APK" to "Perbarui aplikasi ini \u2014 minta APK terbaru ke tuan rumah"),
     "noGyroscope" to ("This phone has no gyroscope, so it can't be used as a racket" to "Ponsel ini tidak punya giroskop, jadi tidak bisa dipakai sebagai raket"),
+    // Bowling and archery
+    "paused" to ("Paused" to "Dijeda"),
+    "yourTurn" to ("Your turn" to "Giliranmu"),
+    "computersTurn" to ("The computer\u2019s turn" to "Giliran komputer"),
+    "watch" to ("Watch the screen" to "Lihat layar"),
+    "holdTight" to ("Hold on tight to your phone!" to "Pegang ponselmu erat-erat!"),
+    "holdSwing" to ("Hold, then swing" to "Tahan, lalu ayunkan"),
+    "swingNow" to ("Swing!" to "Ayunkan!"),
+    "skip" to ("Skip" to "Lewati"),
+    "move" to ("Move" to "Geser"),
+    "turn" to ("Turn" to "Putar"),
+    "cannotAim" to ("This phone can\u2019t tell how it is turned, so it can\u2019t aim." to "Ponsel ini tidak tahu arahnya, jadi tidak bisa membidik."),
+    "stringHow" to (
+        "Hold the phone up like a bow, its back to the TV.\n\nFinger on the dot, slide it down, aim with the phone, lift to shoot."
+            to "Pegang ponsel seperti busur, punggungnya ke TV.\n\nJari di titik, geser ke bawah, bidik dengan ponsel, angkat untuk memanah."
+        ),
+    "fullPull" to ("Full pull" to "Tarikan penuh"),
+    "putBack" to ("Lift now to put the arrow back" to "Angkat sekarang untuk membatalkan"),
+    "pulling" to ("Pull\u2026" to "Tarik\u2026"),
     // Waiting, and afterwards
     "player" to ("Player {n}" to "Pemain {n}"),
     "teamA" to ("Team A" to "Tim A"),

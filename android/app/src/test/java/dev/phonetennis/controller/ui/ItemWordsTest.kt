@@ -53,7 +53,7 @@ class ItemWordsTest {
         fun strip(items: Items, turn: Boolean = true, id: Boolean = false, sport: String = "bowling") = stripText(items, sport, turn, id).let { "${it.title} | ${it.more}" }
         assertEquals("No item yet | Roll through the yellow box", strip(Items()))
         assertEquals("Twin | Two balls side by side, and both count. Tap to use it", strip(Items(listOf("twin"))))
-        assertEquals("Api | Dua lingkaran lebih baik, dan menembus pagar. Siap dipakai. Ketuk untuk menyimpannya", strip(Items(listOf("fire"), set = true), id = true, sport = "archery"))
+        assertEquals("Api \u2713 | Siap dipakai. Ketuk untuk menyimpannya", strip(Items(listOf("fire"), set = true), id = true, sport = "archery"))
         assertEquals("Fire + Wind | Both work at once. Tap to use it", strip(Items(listOf("fire", "wind"))))
         assertEquals("Meteor | A bigger burst. Tap to use it", strip(Items(listOf("fire", "fire"), mix = "meteor")))
         assertEquals("Full power! | Hold the phone straight up until it buzzes\nGlue: Tap to use it", strip(Items(listOf("glue"), full = true)))
