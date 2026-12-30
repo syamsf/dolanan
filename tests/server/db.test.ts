@@ -316,7 +316,7 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     await store.saveMatch(save({ id: id(2) }), seen, null);
     const text = await report(pool);
     expect(text.match(/^=== .* ===$/gm)!.map((t) => t.replace(/ \u00b7 unknown phone/, '')).sort()).toEqual([
-      '=== Kim \u00b7 ID c2 \u00b7 Badminton singles against people ===', '=== Sam \u00b7 ID c1 \u00b7 Badminton singles against Normal AI ===',
+      '=== By which way the phones came ===', '=== Kim \u00b7 ID c2 \u00b7 Badminton singles against people ===', '=== Sam \u00b7 ID c1 \u00b7 Badminton singles against Normal AI ===',
       '=== Sam \u00b7 ID c1 \u00b7 Badminton singles against people ===', '=== The AI, against everyone ===',
     ]);
   });

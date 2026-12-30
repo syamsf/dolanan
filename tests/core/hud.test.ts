@@ -55,11 +55,11 @@ describe('the names in the corner of a match', () => {
   it('hint at what is wrong with a phone only beside its ping, and not beside something more urgent', () => {
     const h = new Hud();
     h.setFps(60);
-    h.setChips([{ ...chips[0]!, hint: 'Old app' }, { ...chips[1]!, hint: 'Old app' }]);
+    h.setChips([{ ...chips[0]!, hint: 'appOld' }, { ...chips[1]!, hint: 'appOld' }]);
     expect(read(h).slice(1)).toEqual(['Ann 48 ms \u00b7 Old app', 'Budi 112 ms \u00b7 Slow Wi-Fi']);
     expect((h.root as unknown as Box).all('noted'), 'such a chip would stand there without fps and ping too').toHaveLength(1);
     h.setFps(null);
-    h.setChips([{ ...chips[0]!, hint: 'Old app' }]);
+    h.setChips([{ ...chips[0]!, hint: 'appOld' }]);
     expect(read(h)).toEqual(['Ann']);
   });
 

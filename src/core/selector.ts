@@ -104,8 +104,8 @@ export type Pictures = (id: string, which: 'tile' | 'panel' | GuidePicture) => s
 export interface Selector {
   root: HTMLElement;
   update(m: SelectorModel): void;
-  /** It has come on the page: the chosen tile is in sight, and has the keys. */
-  shown(): void;
+  /** It has come on the page: the chosen tile is in sight, and has the keys. `played`: after a match. */
+  shown(played?: boolean): void;
 }
 
 const SET_UP = [{ clip: 'still', text: WORDS.setUp[0] }] as const;
@@ -426,12 +426,12 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
 
   return {
     root, update,
-    shown() {
+    shown(played = false) {
       const tile = last && made?.wall.tile(last.sport.id);
       tile?.scrollIntoView({ block: 'nearest' });
       tile?.focus({ preventScroll: true });
       if (last && made) made.choice.update(last); // its moving pictures begin anew
-      if (last?.slow && last.slow.why !== 'card' && last.slow.ask) openHelp(false);
+      if (played && last?.slow && last.slow.why !== 'card' && last.slow.ask) openHelp(false);
     },
   };
 }

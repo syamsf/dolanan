@@ -41,9 +41,9 @@ describe('this computer\u2019s own way to the server', () => {
     expect(after(steady(4, 31)).own.ms).toBeNull();
     expect(after(steady(5, 31)).own.ms).toBe(31);
   });
-  it('is unsteady when the worst tenth takes 30 ms more, or all of it 120 ms', () => {
+  it('is unsteady when the worst tenth takes 30 ms more, but not for being far away', () => {
     expect([after(steady(40, 31)).said, after(wobbly(40, 40, 29)).said, after(wobbly(40, 40, 30)).said]).toEqual([false, false, true]);
-    expect([after(steady(40, 119)).said, after(steady(40, 120)).said]).toEqual([false, true]);
+    expect(after(steady(40, 200)).said, 'nothing that helps an unsteady one helps here').toBe(false);
   });
   it('is not judged by a few answers, nor by one that was late', () => {
     expect(after(wobbly(19, 40, 90)).said).toBe(false);
@@ -52,6 +52,42 @@ describe('this computer\u2019s own way to the server', () => {
   it('is not to blame when the page itself was busy', () => {
     const slow = after(wobbly(40, 40, 90), 200); // 5 pictures a second
     expect([slow.said, slow.own.ms]).toEqual([false, null]);
+  });
+  it('is not to blame either when each picture takes a little too long, and an answer now and then has to wait for one', () => {
+    for (const picture of [33, 40, 60]) for (const base of [31, 45, 60]) {
+      const own = new OwnLine();
+      let said = false;
+      for (let i = 0, now = 0; now < 90_000; i++) {
+        now += picture; // the page is busy all the time: it hears of an answer after the picture in which it came
+        own.frame(now);
+        const asked = Math.floor(now / 1000) * 1000 + ((i * 7) % picture);
+        if (Math.floor((now - picture) / 1000) !== Math.floor(now / 1000)) own.answered(asked, asked + Math.ceil(base / picture) * picture + ((i * 13) % 3 === 0 ? picture : 0));
+        said ||= own.unsteady(now);
+      }
+      expect(said, `${picture} ms a picture, ${base} ms there and back`).toBe(false);
+    }
+  });
+  it('is not judged while something large comes over it, nor for a second after', () => {
+    const own = new OwnLine();
+    for (let now = 0; now <= 3000; now += 16) own.frame(now);
+    own.distract(2900);
+    expect([own.answered(2800, 2990), own.answered(2950, 2990)]).toEqual([null, 40]);
+  });
+  it('knows whether anybody looks at the page, and has for a while', () => {
+    const own = new OwnLine();
+    const run = (from: number, to: number): void => { for (let t = from; t <= to; t += 16) own.frame(t); };
+    run(0, 2990);
+    expect(own.watched(2990)).toBe(false);
+    run(3006, 5000);
+    expect([own.watched(5000), own.watched(9000)]).toEqual([true, false]);
+    run(9000, 11_000);
+    expect(own.watched(11_000), 'just back').toBe(false);
+    run(11_016, 12_100);
+    expect(own.watched(12_100)).toBe(true);
+  });
+  it('is calm only when it is known to be: else it may be what makes a phone look bad', () => {
+    expect([after(steady(19, 31)).own.calm, after(steady(20, 31)).own.calm]).toEqual([false, true]);
+    expect(after(steady(40, 31).map((x, i) => (i > 30 && i % 4 === 0 ? x + 60 : x))).own.calm, 'two late ones of thirty are not unsteady yet').toBe(false);
   });
   it('is not judged by an answer to a page that nobody looked at', () => {
     const own = new OwnLine();

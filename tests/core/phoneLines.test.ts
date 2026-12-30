@@ -42,6 +42,13 @@ describe('why a phone is slow', () => {
     for (let i = 0; i < 10; i++) p.trip('a', 20, 'direct');
     expect(later(p, 'direct')).toBeNull();
   });
+  it('is not judged by what came before this computer lost its own line', () => {
+    const p = new PhoneLines();
+    p.joined('a', '1.24', 0);
+    for (let i = 0; i < 20; i++) p.trip('a', i % 5 === 0 ? 200 : 20, 'direct');
+    p.anew();
+    expect(later(p, 'direct')).toBeNull();
+  });
   it('is nobody\u2019s who is not at this screen, or has left', () => {
     const p = new PhoneLines();
     expect(later(p, 'server')).toBeNull();

@@ -430,12 +430,12 @@ describe('a slow computer', () => {
   it('hears what helps once it is back from a slow match, by itself only the first time', () => {
     const s = slow({ why: 'match', fps: 14, ask: true });
     expect(cards(s.root)).toHaveLength(0);
-    s.ui.shown();
+    s.ui.shown(true);
     expect(cards(s.root)[0]!.texts().join(' ')).toMatch(/That match ran slowly.*managed 14 pictures a second.*Plug in the charger/);
     expect(s.h.onSlowTold).toHaveBeenCalledTimes(1);
     cards(s.root)[0]!.button('Close').click();
     s.update({ slow: { why: 'match', fps: 14, ask: false } });
-    s.ui.shown();
+    s.ui.shown(true);
     expect(cards(s.root)).toHaveLength(0);
     s.root.all('start')[0]!.click();
     expect(s.h.onStart, 'a weak computer is not asked before a match').toHaveBeenCalledTimes(1);
@@ -446,7 +446,7 @@ describe('a slow computer', () => {
     expect([s.one('slow-text').textContent, s.one('slow-fix').textContent]).toEqual(['This computer\u2019s connection is unsteady', 'What helps']);
     s.root.all('start')[0]!.click();
     expect([cards(s.root).length, s.h.onStart.mock.calls.length], 'nobody is held up by it').toEqual([0, 1]);
-    s.ui.shown();
+    s.ui.shown(true);
     const text = cards(s.root)[0]!.texts().join(' ');
     expect(text).toMatch(/connection is unsteady.*118 ms.*closer to the router.*downloads.*charger/);
     expect(text).not.toContain('terminal');
@@ -458,6 +458,14 @@ describe('a slow computer', () => {
     const s = slow({ why: 'line', ms: 118, ask: false });
     s.one('slow-fix').click();
     expect(s.root.all('slow-address').map((x) => x.value)).toEqual([expect.stringContaining('wifi.powersave = 2')]);
+  });
+
+  it('hears nothing by itself when it comes back from anywhere but a match', () => {
+    for (const why of [{ why: 'line', ms: 118, ask: true }, { why: 'match', fps: 14, ask: true }] as const) {
+      const s = slow(why);
+      s.ui.shown();
+      expect([cards(s.root).length, s.h.onSlowTold.mock.calls.length]).toEqual([0, 0]);
+    }
   });
 
   it('stays open in the other language, and can still go on from there', () => {

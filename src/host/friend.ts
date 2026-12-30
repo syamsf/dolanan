@@ -124,6 +124,7 @@ function lobby(): void {
 
 function ownWay(): void {
   const now = performance.now();
+  if (loading !== null || !open) ownLine.distract(now + 1000); // its files come over the same line
   if (echoes && !lost && document.visibilityState === 'visible') net.send({ type: 'echo', t: now });
   const was = unsteady;
   unsteady = ownLine.unsteady(now);

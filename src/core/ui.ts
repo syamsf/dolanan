@@ -4,6 +4,7 @@ import { SCREEN_DELAY, type ScreenDelayTest } from './screenDelay.ts';
 import type { LineWay, OnlineState } from '../shared/protocol.ts';
 import type { Difficulty } from './types.ts';
 import { fpsColor } from './fps.ts';
+import type { PhoneWhy } from './phoneLines.ts';
 import { isBehind, namesOf, sayOf, summaryRowText, swingReadout, waysOf, withWay, type LatencyColor, type SlotCard, type Sport } from './helpers.ts';
 import type { Mode, Special } from './lobby.ts';
 import type { CalDemo } from './calibration.ts';
@@ -430,8 +431,8 @@ export interface Chip {
   ping?: number;
   /** ... on a line past the game's server. */
   way?: LineWay;
-  /** What makes their phone slow, in a word or two; only with fps and ping. */
-  hint?: string;
+  /** What makes their phone slow; only with fps and ping. */
+  hint?: PhoneWhy;
   connected: boolean;
   /** What is wrong with it. */
   note?: string;
@@ -608,7 +609,7 @@ export class Hud {
     this.chips.replaceChildren(
       ...(this.stats ? [this.fps] : []),
       ...chips.map((c) => {
-        const more = [...(c.ping === undefined ? [] : [withWay(`${c.ping} ms`, c.way, tongue())]), ...(c.note ?? c.hint ? [`\u00b7 ${c.note ?? c.hint}`] : [])].join(' ');
+        const more = [...(c.ping === undefined ? [] : [withWay(`${c.ping} ms`, c.way, tongue())]), ...(c.note ? [`\u00b7 ${c.note}`] : c.hint ? [`\u00b7 ${tongue().say(c.hint)}`] : [])].join(' ');
         const chip = el('span', `chip${c.connected ? '' : ' gone'}${c.note ? ' noted' : ''}`, '', [dot(c.latency), el('span', 'chip-name', c.name), ...(more ? [el('span', '', more)] : [])]);
         chip.style.borderColor = c.color ?? TEAM_COLORS[c.team];
         return chip;

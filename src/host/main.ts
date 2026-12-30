@@ -245,6 +245,7 @@ function showTitle(): void {
 }
 
 function showLobby(): void {
+  const played = live;
   endCalibration();
   measuring = null;
   screen = 'lobby';
@@ -282,7 +283,7 @@ function showLobby(): void {
   }, pictureOf);
   show(lobbyUi.root);
   changed();
-  lobbyUi.shown();
+  lobbyUi.shown(played);
 }
 
 function setScreenDelay(ms: number): void {
@@ -754,6 +755,7 @@ function onServer(m: ServerToHost): void {
 function lineLost(): void {
   lost = true;
   ownLine.clear();
+  phoneLines.anew();
   session.hold(true, 'line');
   changed();
 }
@@ -1024,10 +1026,12 @@ function ping(clientId: string): void {
 /** Once a second: how long this computer's own way to the server takes, and what is wrong with whose line. */
 function ownWay(): void {
   const now = performance.now();
+  if (picker.note !== null || !built) ownLine.distract(now + 1000); // its files come over the same line
   if (echoes && !lost && document.visibilityState === 'visible') net.send({ type: 'echo', t: now });
   const was = JSON.stringify([unsteady, whys]);
   unsteady = ownLine.unsteady(now);
-  whys = Object.fromEntries(lobby.players().flatMap((p) => { const why = phoneLines.why(p.clientId, wayOf(p.clientId), unsteady, now); return why ? [[p.clientId, why]] : []; }));
+  // While nobody looked at the page its lines went to sleep.
+  if (ownLine.watched(now)) whys = Object.fromEntries(lobby.players().flatMap((p) => { const why = phoneLines.why(p.clientId, wayOf(p.clientId), !ownLine.calm, now); return why ? [[p.clientId, why]] : []; }));
   if (screen === 'lobby' && was !== JSON.stringify([unsteady, whys])) changed();
 }
 const ownNow = (): { ms: number; unsteady: boolean } | undefined => (ownLine.ms === null ? undefined : { ms: Math.round(ownLine.ms), unsteady });
@@ -1244,7 +1248,7 @@ function rttOf(clientId: string): number | null {
 function chips(): Chip[] {
   return lobby.players()
     .filter((p) => p.slot >= 0 && session.inMatch(p.slot))
-    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, ...(game.colors?.[p.slot] ? { color: game.colors[p.slot]! } : {}), ...pingOf(p.clientId), latency: latencyColor(rttOf(p.clientId)), connected: p.connected, ...(whyOf(p.clientId) ? { hint: words.say(whyOf(p.clientId)!) } : {}), ...(live && game.sword && blades.slow(p.clientId, performance.now()) ? { note: 'Slow Wi-Fi: move closer to the router' } : {}) }));
+    .map((p) => ({ name: p.name, team: p.slot < 2 ? 0 : 1, ...(game.colors?.[p.slot] ? { color: game.colors[p.slot]! } : {}), ...pingOf(p.clientId), latency: latencyColor(rttOf(p.clientId)), connected: p.connected, ...(whyOf(p.clientId) ? { hint: whyOf(p.clientId)! } : {}), ...(live && game.sword && blades.slow(p.clientId, performance.now()) ? { note: 'Slow Wi-Fi: move closer to the router' } : {}) }));
 }
 
 /** A person plays `slot` in front of this screen. */

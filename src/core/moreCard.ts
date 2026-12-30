@@ -20,7 +20,8 @@ export function moreCard(t: Tongue, h: SelectorHandlers, also: { hold(): void; c
   const standing = segmented(t.say('stand'), [[false, t.say('turnedOff')], [true, t.say('turnedOn')]], h.onStandStill);
   const stand = row(t.say('stand'), el('div', 'more-text', t.say('standWhy')), standing.node);
   const counting = segmented(t.say('stats'), [[false, t.say('turnedOff')], [true, t.say('turnedOn')]], h.onShowStats);
-  const stats = row(t.say('stats'), words(t.say('statsWhy')), counting.node);
+  const statsText = words();
+  const stats = row(t.say('stats'), statsText, counting.node);
   const lines = segmented(t.say('friendDirect'), [[false, t.say('turnedOff')], [true, t.say('turnedOn')]], h.onFriendDirect);
   const near = row(t.say('friendDirect'), words(t.say('friendDirectWhy')), lines.node);
   const hold = row(t.say('holdPhone'), holdText, button(t.say('showMe'), () => { close(); also.hold(); }));
@@ -47,6 +48,7 @@ export function moreCard(t: Tongue, h: SelectorHandlers, also: { hold(): void; c
       stand.hidden = m.untimed || (m.link === undefined && m.screens === 0); // at one screen at home nothing is waited for
       standing.set(m.standStill);
       counting.set(m.showStats);
+      statsText.textContent = t.say('statsWhy') + (m.link === undefined ? '' : ` ${t.say('statsOwn')}`); // at home there is no such server
       near.hidden = m.link === undefined; // at home both are on one network, and nobody learns anything new
       lines.set(m.friendDirect);
       holdText.textContent = heldIn(m.sport, t.lang).texts[0] ?? '';

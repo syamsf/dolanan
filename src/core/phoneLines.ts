@@ -23,6 +23,8 @@ export class PhoneLines {
     this.all.set(id, { app, since: now, way: null, trips: new Trips(TRIPS), held: new Held<PhoneWhy | null>(null) });
   }
   left(id: string): void { this.all.delete(id); }
+  /** This computer lost its own line: how long things took says nothing any more. */
+  anew(): void { for (const p of this.all.values()) p.trips.clear(); }
 
   /** A sign went there and back in `ms`, by the way that its messages take now. */
   trip(id: string, ms: number, way: Way): void {
@@ -33,7 +35,7 @@ export class PhoneLines {
     p.trips.add(ms);
   }
 
-  /** To be asked now and then. `way`: null while that is not known. `own`: this computer wobbles itself, and with it all phones seem to. */
+  /** To be asked now and then. `way`: null while that is not known. `own`: this computer may wobble itself, and with it all phones seem to. */
   why(id: string, way: Way | null, own: boolean, now: number): PhoneWhy | null {
     const p = this.all.get(id);
     return p ? p.held.tell(this.now(p, way, own, now), now) : null;
