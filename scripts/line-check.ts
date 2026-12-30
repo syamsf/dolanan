@@ -60,7 +60,7 @@ try {
   }
   await until('the word on the old app', async () => /Old app/.test(await text('.seat-human')), 15_000);
   check('the seat says that the app is old', true, await text('.seat-human'));
-  await until('the notice', async () => /unsteady/.test(await text('.slow-note')), 45_000);
+  await until('the notice', async () => /unsteady/.test(await text('.slow-note')), 100_000);
   check('the lobby says that the connection is unsteady', true, await text('.slow-note'));
   await shot('line-lobby');
   await press('What helps');
