@@ -284,6 +284,8 @@ export class Relay {
       // only saveCalibration needs a large frame; what goes to a phone keeps the phone cap
       if (m?.type === 'toPhone' && raw.length > MAX_PHONE_MSG) this.bad(conn);
       else if (m?.type === 'toPhone') this.toPhone(member.room, m.clientId, m.msg);
+      else if (m?.type === 'awake') return;
+      else if (m?.type === 'echo') this.send(conn, m);
       else if (m?.type === 'toScreen') this.toScreen(member.room, m.screen, m.msg);
       else if (m?.type === 'online') this.online(conn, member.room, m.on);
       else if (m?.type === 'playing') member.room.playing = m.on === false ? null : (member.room.alive = this.now());
@@ -306,6 +308,8 @@ export class Relay {
       const m = parseScreenMsg(raw);
       // An error would end its game: a line that it can do without is no reason for that.
       if (!m) return ['direct', 'phoneLine'].includes(String(parseJson<{ type?: unknown } | null>(raw)?.type)) ? undefined : this.bad(conn);
+      if (m.type === 'awake') return;
+      if (m.type === 'echo') return this.send(conn, m);
       return this.sendHost(member.room, { type: 'fromScreen', screen: member.id, msg: m });
     }
     // not yet assigned a role
@@ -444,7 +448,7 @@ export class Relay {
     if (link !== undefined) this.linked.set(link, room);
     this.links?.made?.();
     this.members.set(conn.id, { room, role: 'host' });
-    this.send(conn, { type: 'roomCreated', room: code, ...(link !== undefined ? { key: link } : {}) } satisfies ServerToHost);
+    this.send(conn, { type: 'roomCreated', room: code, ...(link !== undefined ? { key: link, echoes: true as const } : {}) } satisfies ServerToHost);
     this.sendPass(conn, room);
   }
 
@@ -466,11 +470,11 @@ export class Relay {
     room.host = conn;
     if (!back) room.playing = null; // the page was loaded anew
     this.members.set(conn.id, { room, role: 'host' });
-    this.send(conn, { type: 'roomCreated', room: room.code, ...(room.link !== undefined ? { key: room.link, here: [...room.phones.keys()] } : {}) } satisfies ServerToHost);
+    this.send(conn, { type: 'roomCreated', room: room.code, ...(room.link !== undefined ? { key: room.link, here: [...room.phones.keys()], echoes: true as const } : {}) } satisfies ServerToHost);
     this.sendPass(conn, room); // before its phones are told of: a line to one may begin at once
     if (this.draining) this.send(conn, { type: 'updating' });
     for (const s of room.screens.values()) {
-      if (s.conn) this.send(s.conn, { type: 'screenJoined', room: s.code });
+      if (s.conn) this.send(s.conn, { type: 'screenJoined', room: s.code, ...(room.link !== undefined ? { echoes: true as const } : {}) });
       this.sendHost(room, { type: 'screenJoined', screen: s.id, room: s.code });
       if (!s.conn) this.sendHost(room, { type: 'screenLeft', screen: s.id }); // its phones may still be there
     }
@@ -504,7 +508,7 @@ export class Relay {
     screen.guest = conn.guest !== undefined;
     this.members.set(conn.id, { room, role: 'screen', id: m.id });
     if (screen.slow) this.slowDown(conn);
-    this.send(conn, { type: 'screenJoined', room: screen.code });
+    this.send(conn, { type: 'screenJoined', room: screen.code, ...(room.link !== undefined ? { echoes: true as const } : {}) });
     this.sendPass(conn, room);
     this.sendHost(room, { type: 'screenJoined', screen: screen.id, room: screen.code });
   }

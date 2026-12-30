@@ -908,8 +908,8 @@ describe('rooms with a key of their own', () => {
 
   it('are made for whoever may, each with another key', () => {
     const { relay, host } = site();
-    expect(host().sent).toEqual([{ type: 'roomCreated', room: 'ROOA', key: A }]);
-    expect(host({ key: 'the-secret-of-another-page' }).sent).toEqual([{ type: 'roomCreated', room: 'ROOB', key: B }]);
+    expect(host().sent).toEqual([{ type: 'roomCreated', room: 'ROOA', key: A, echoes: true }]);
+    expect(host({ key: 'the-secret-of-another-page' }).sent).toEqual([{ type: 'roomCreated', room: 'ROOB', key: B, echoes: true }]);
     expect([relay.roomByKey(A), relay.roomByKey(B), relay.roomByKey('key-of-room-9-0000')]).toEqual(['ROOA', 'ROOB', null]);
   });
 
@@ -929,7 +929,7 @@ describe('rooms with a key of their own', () => {
     host({ key: 'the-secret-of-another-page' });
     expect(phone(A, 'ROOA', 'c1').last()).toEqual({ type: 'joined', room: 'ROOA' });
     expect(a.last()).toMatchObject({ type: 'phoneJoined', clientId: 'c1' });
-    expect(screen(A, 'ROOA').last()).toEqual({ type: 'screenJoined', room: 'ROOC' });
+    expect(screen(A, 'ROOA').last()).toEqual({ type: 'screenJoined', room: 'ROOC', echoes: true });
     for (const c of [phone(A, 'ROOB', 'c2'), phone(undefined, 'ROOA', 'c3'), screen(A, 'ROOB', 'tw')]) {
       expect(c.last()).toEqual({ type: 'error', reason: 'noRoom' });
       expect(c.closed).toBe(true);
@@ -981,7 +981,7 @@ describe('rooms with a key of their own', () => {
     relay.onClose(p);
     phone(A, 'ROOA', 'c3');
     expect(host({ back: true, pass: undefined }).sent).toEqual([
-      { type: 'roomCreated', room: 'ROOA', key: A, here: ['c2', 'c3'] },
+      { type: 'roomCreated', room: 'ROOA', key: A, here: ['c2', 'c3'], echoes: true },
       { type: 'phoneJoined', clientId: 'c2', name: 'Ann', no: 2, line: 2 },
       { type: 'phoneJoined', clientId: 'c3', name: 'Ann', no: 3, line: 3 },
     ]);

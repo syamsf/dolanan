@@ -114,6 +114,25 @@ describe('the public site', () => {
     }
   });
 
+  it('answers an echo at once, and only whoever asked; and takes a word that is only to keep the Wi-Fi awake', async () => {
+    const { ws } = await setup();
+    const h = await ws(undefined);
+    h.ws.send(JSON.stringify({ type: 'host', key: TAB, pass: PASS }));
+    const made = await h.next();
+    expect(made).toMatchObject({ type: 'roomCreated', echoes: true });
+    const s = await ws(made.key);
+    s.ws.send(JSON.stringify({ type: 'screen', v: 4, room: made.room, id: 'there' }));
+    expect(await s.next()).toMatchObject({ type: 'screenJoined', echoes: true });
+    expect(await h.next()).toMatchObject({ type: 'screenJoined' });
+    for (const [c, t] of [[h, 12.5], [s, 99]] as const) {
+      c.ws.send('{"type":"awake"}');
+      c.ws.send(JSON.stringify({ type: 'echo', t }));
+      expect(await c.next()).toEqual({ type: 'echo', t });
+    }
+    s.ws.send(JSON.stringify({ type: 'got', s: 1, at: null, late: 0 }));
+    expect(await h.next(), 'nothing of it came here').toMatchObject({ type: 'fromScreen', msg: { type: 'got' } });
+  });
+
   it('says so when it keeps matches, and what a failing database says stays here', async () => {
     const root = gameFolder(undo);
     writeFileSync(join(root, 'dist', 'index.html'), '<html lang="en">');

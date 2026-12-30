@@ -210,7 +210,8 @@ export interface ScreenJoin { type: 'screen'; v: number; room: string; id: strin
 // server -> another screen; what the host sends it comes unwrapped (src/core/online/messages.ts)
 export type ServerToScreen =
   /** `room`: the code for its own phones. Said again when the host's page has been reloaded: all begins anew. */
-  | { type: 'screenJoined'; room: string }
+  | { type: 'screenJoined'; room: string; /** as in ServerToHost */ echoes?: true }
+  | Echo
   /** `replaced`: the same page was opened once more, and that one goes on. */
   | { type: 'error'; reason: 'noRoom' | 'full' | 'outdated' | 'badMessage' | 'replaced' }
   /** Now and then from the public site: the line is still there. */
@@ -228,7 +229,15 @@ export type OnlineState =
   | { state: 'on'; url: string };
 
 // host -> server
+/** From the page of a match or another screen, and back at once as it is: so it knows how long its own way takes. `t`: the time there, ms. */
+export interface Echo { type: 'echo'; t: number }
+/** For nobody: only so that the Wi-Fi of that computer does not doze off between two others. */
+export interface Awake { type: 'awake' }
+
 export type HostMsg =
+  /** Only to a server that said `echoes`. */
+  | Echo
+  | Awake
   /** `key`: a secret of this page; with it, a page that was reloaded gets its room back if other screens were there. */
   | { type: 'host'; key?: string; /** it was here before, and only wants its own room */ back?: true; /** the owner's secret, for a site that is not open to everyone */ pass?: string }
   /** Once a minute on the public site: a match is on, also when nobody has a phone. `on`: it is over. */
@@ -249,7 +258,8 @@ export type HostMsg =
 // server -> host
 export type ServerToHost =
   /** `key`: on the public site, for the links into this room; `here`: the phones that are there, when the page is back */
-  | { type: 'roomCreated'; room: string; key?: string; here?: string[] }
+  | { type: 'roomCreated'; room: string; key?: string; here?: string[]; /** it knows `echo` and `awake` */ echoes?: true }
+  | Echo
   | { type: 'beat' }
   /** A newer version of the public site is waiting for the matches that are on: no new one can begin. */
   | { type: 'updating' }
@@ -456,8 +466,9 @@ export function parseScreenJoin(raw: string): ScreenJoin | null {
 }
 
 /** What another screen may say by the server. */
-export function parseScreenMsg(raw: string): Got | Direct | PhoneLine | null {
+export function parseScreenMsg(raw: string): Got | Direct | PhoneLine | Echo | Awake | null {
   const m = parseObj(raw);
+  if (m?.type === 'echo' || m?.type === 'awake') return alone(m);
   return m?.type === 'direct' ? direct(m) : m?.type === 'phoneLine' ? phoneLine(m) : parseGot(raw);
 }
 
@@ -579,9 +590,13 @@ function aimAngles(v: unknown): AimAngles | null {
   return angle(o.left) && angle(o.middle) && angle(o.right) ? { left: o.left, middle: o.middle, right: o.right } : null;
 }
 
+/** What a page says to the server alone. */
+const alone = (m: Obj): Echo | Awake | null => (m.type === 'awake' ? { type: 'awake' } : m.type === 'echo' && num(m.t) ? { type: 'echo', t: m.t } : null);
+
 export function parseHostMsg(raw: string): HostMsg | null {
   const m = parseObj(raw);
   if (!m) return null;
+  if (m.type === 'echo' || m.type === 'awake') return alone(m);
   if (m.type === 'host') {
     return { type: 'host', ...(str(m.key) && HOST_KEY.test(m.key) ? { key: m.key } : {}), ...(m.back === true ? { back: true } : {}), ...(str(m.pass) && m.pass.length <= MAX_PASS ? { pass: m.pass } : {}) };
   }
