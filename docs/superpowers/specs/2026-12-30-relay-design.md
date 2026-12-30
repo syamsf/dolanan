@@ -54,8 +54,8 @@ phone ◀──Wi-Fi──▶ page                                              
 - Host network (a published range of 1000 ports would start as many helper processes of Docker). It binds only those ports.
 - Its settings: UDP only (`no-tcp`, `no-tls`, `no-tcp-relay`, no DTLS), `use-auth-secret` with `static-auth-secret`, `realm` = the site's name,
   `external-ip=<public>/<private>` (Oracle gives the machine a private address), `min-port`/`max-port`,
-  `no-multicast-peers`, `denied-peer-ip` for every private, loopback and link-local range, `no-cli`, log to stdout,
-  `user-quota=32` (a name is one room for one half hour, see below), `total-quota=900`, `max-bps=150000`, `bps-capacity=4000000`. Memory limit 128 MB, half a core.
+  `no-multicast-peers`, `denied-peer-ip=0.0.0.0-255.255.255.255` with `allowed-peer-ip=<public>` as the only exception (from relayed end to relayed end; an open site gives a password to anyone, who could else send through it to the whole internet), `no-cli`, log to stdout,
+  `user-quota=64` (a name is one room for one half hour, see below), `total-quota=900`, `max-bps=150000`, `bps-capacity=4000000`. Memory limit 128 MB, half a core.
 - `server/stun.ts` and port 3478 stay as they are.
 - The firewall. `deploy` runs nothing as root, and on a server with other things on it (ocilab1) it must stay so. Whether the machine's own iptables stops these ports is found in step 0. If it does: `npm run deploy -- relay-rules` prints the two commands (allow, and keep over a restart) for the user to run or to allow once; nothing does it unasked. On a server of our own, `setup` adds them to ufw. At Oracle the user opens the same ports in the security list.
 
@@ -86,7 +86,7 @@ phone ◀──Wi-Fi──▶ page                                              
 ### What is shown and stored
 
 - Label: `43 ms direct` as now; `95 ms relay` for a relayed line; nothing for the server.
-- `match_players.line`: `direct`, `relay`, `server` (most of the match's answers to pings by that way; keyboard: null). In `WORDS` of `server/siteStore.ts`. One line in `npm run report`: matches and median delay by `line`.
+- `match_players.line`: `direct`, `relay`, `server` (looked at once a second in a match, the most frequent one; keyboard: null). In `WORDS` of `server/siteStore.ts`. One line in `npm run report`: matches and median delay by `line`.
 
 ## Step 0: try it on the real server before anything is built
 
@@ -111,7 +111,7 @@ Needs the user: UDP 3479 and 49160-50159 opened at Oracle.
 
 ## Limits
 
-- 900 ends with a password at once; a room 32 in a half hour. Beyond: no relay for that line, the server's way as today.
+- 900 ends with a password at once; a room 64 in a half hour. Beyond: no relay for that line, the server's way as today.
 - coturn under the heaviest thing we send (a sword at 100 a second from 4 phones, moments to 3 screens) in 20 rooms: under 30% of the core, measured in practice.
 
 ## Tests
@@ -130,3 +130,11 @@ Needs the user: UDP 3479 and 49160-50159 opened at Oracle.
 - The secret lives in `secrets.env`; the addresses are found, and checked by `site:check`.
 - Mobile data allowed for the app's line.
 - Step 0 before any code, with a stop.
+
+## After step 0 (2026-12-30)
+
+- Relay-to-relay works on Oracle; one way about 31 ms, as by the WebSocket on a clean line. The gain under loss is not measured. The user, told both: "build it now".
+- With one end by the relay and the other by its own outside address 35 of 200 were lost. So only relay-to-relay pairs may come about: the relay refuses all other peers, and phones are never told an outside address.
+- A page's own offer to a phone loses its outside address (`typ srflx`) too: with a relay the browser learns it, which it did not before.
+- The phone answers after 2 s with what it has: a relay that is down must not cost it the direct line (a page gives a line up after 8 s).
+- `match_players.line` is stored; `no-dtls` is unknown to coturn 4.7.0 and left out.
