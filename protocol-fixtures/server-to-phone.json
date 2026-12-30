@@ -1794,6 +1794,7 @@
         "kind": "tick"
       }
     },
+    { "name": "relay", "from": "server", "json": { "type": "relay", "ip": "203.0.113.7", "port": 3479, "user": "1798620000:ABCD", "pass": "xqu4Y3nkhLY6BqWA7MFv/KGCrKg=" } },
     { "name": "direct, the offer", "from": "host", "json": { "type": "direct", "id": 2, "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n" } }
   ],
   "invalid": [
@@ -1817,6 +1818,10 @@
       "from": "host",
       "raw": "{\"type\": \"state\", \"screen\": \"lobby\", \"slot\": null, \"team\": null, \"score\": \"\", \"prompt\": null, \"banner\": null}"
     },
+    { "name": "relay at a name", "from": "server", "raw": "{\"type\": \"relay\", \"ip\": \"play.example.com\", \"port\": 3479, \"user\": \"1:A\", \"pass\": \"p\"}" },
+    { "name": "relay at no address", "from": "server", "raw": "{\"type\": \"relay\", \"ip\": \"203.0.113.700\", \"port\": 3479, \"user\": \"1:A\", \"pass\": \"p\"}" },
+    { "name": "relay at no port", "from": "server", "raw": "{\"type\": \"relay\", \"ip\": \"203.0.113.7\", \"port\": 70000, \"user\": \"1:A\", \"pass\": \"p\"}" },
+    { "name": "relay without a password", "from": "server", "raw": "{\"type\": \"relay\", \"ip\": \"203.0.113.7\", \"port\": 3479, \"user\": \"1:A\", \"pass\": \"\"}" },
     { "name": "direct without sdp", "from": "host", "raw": "{\"type\": \"direct\", \"id\": 2}" }
   ]
 }

@@ -2,6 +2,7 @@ package dev.phonetennis.controller.net
 
 import android.content.Context
 import android.util.Log
+import dev.phonetennis.controller.protocol.ToPhone
 import livekit.org.webrtc.DataChannel
 import livekit.org.webrtc.IceCandidate
 import livekit.org.webrtc.MediaConstraints
@@ -12,6 +13,7 @@ import livekit.org.webrtc.SdpObserver
 import livekit.org.webrtc.SessionDescription
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -20,17 +22,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class RtcDirect(context: Context) : DirectConnector {
     private val app = context.applicationContext
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "direct").apply { isDaemon = true } }
+    private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "direct").apply { isDaemon = true } }
     /** Made for the first offer: nobody else needs it. */
     private val factory: PeerConnectionFactory by lazy {
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions())
         PeerConnectionFactory.builder()
-            .setOptions(PeerConnectionFactory.Options().apply { networkIgnoreMask = CELLULAR or VPN or LOOPBACK })
+            .setOptions(PeerConnectionFactory.Options().apply { networkIgnoreMask = VPN or LOOPBACK })
             .createPeerConnectionFactory()
     }
 
-    override fun answer(offer: String, listener: DirectListener): DirectHandle {
-        val line = Line(listener)
+    override fun answer(offer: String, relay: ToPhone.Relay?, listener: DirectListener): DirectHandle {
+        val line = Line(relay, listener)
         worker.execute {
             try {
                 line.begin(offer)
@@ -42,7 +44,7 @@ class RtcDirect(context: Context) : DirectConnector {
         return line
     }
 
-    private inner class Line(private val listener: DirectListener) : DirectHandle, PeerConnection.Observer, DataChannel.Observer {
+    private inner class Line(private val relay: ToPhone.Relay?, private val listener: DirectListener) : DirectHandle, PeerConnection.Observer, DataChannel.Observer {
         // Both are set and let go of on the worker only.
         private var pc: PeerConnection? = null
         @Volatile private var channel: DataChannel? = null
@@ -52,7 +54,10 @@ class RtcDirect(context: Context) : DirectConnector {
 
         fun begin(offer: String) {
             if (gone) return
-            val config = PeerConnection.RTCConfiguration(emptyList()).apply {
+            val servers = listOfNotNull(relay?.let {
+                PeerConnection.IceServer.builder("turn:${it.ip}:${it.port}?transport=udp").setUsername(it.user).setPassword(it.pass).createIceServer()
+            })
+            val config = PeerConnection.RTCConfiguration(servers).apply {
                 sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
                 tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
                 continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
@@ -60,8 +65,8 @@ class RtcDirect(context: Context) : DirectConnector {
             val pc = factory.createPeerConnection(config, this) ?: return over()
             this.pc = pc
             pc.setRemoteDescription(Then {
-                pc.createAnswer(Then { mine -> pc.setLocalDescription(Then { }, mine) }, MediaConstraints())
-            }, SessionDescription(SessionDescription.Type.OFFER, withoutStrangers(offer)))
+                pc.createAnswer(Then { mine -> pc.setLocalDescription(Then { worker.schedule({ tell(last = false) }, GATHER_MS, TimeUnit.MILLISECONDS) }, mine) }, MediaConstraints())
+            }, SessionDescription(SessionDescription.Type.OFFER, withoutStrangers(offer, relay?.ip)))
         }
 
         fun over() {
@@ -89,11 +94,16 @@ class RtcDirect(context: Context) : DirectConnector {
 
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
             if (state != PeerConnection.IceGatheringState.COMPLETE) return
-            later {
-                val mine = pc?.localDescription?.description ?: return@later // closed meanwhile
-                val sdp = homeOnly(mine) ?: return@later over() // on mobile data: there is no shorter way
+            later { tell(last = true) }
+        }
+
+        /** Once, on the worker. [last]: no more addresses will be found. */
+        private fun tell(last: Boolean) {
+            val mine = pc?.localDescription?.description ?: return // closed meanwhile
+            val sdp = homeOnly(mine, relay?.ip)
+            if (sdp != null) {
                 if (answered.compareAndSet(false, true)) listener.onAnswer(sdp)
-            }
+            } else if (last) over() // on mobile data without a relay: there is no way
         }
 
         override fun onDataChannel(c: DataChannel) {
@@ -144,8 +154,9 @@ class RtcDirect(context: Context) : DirectConnector {
 
     private companion object {
         const val LOG_TAG = "PhoneTennis"
+        /** A relay that does not answer is asked for much longer; the page waits 8 s in all, and the way over the same Wi-Fi is known at once. */
+        const val GATHER_MS = 2000L
         /** PeerConnectionFactory.Options has these as ADAPTER_TYPE_..., but not for everyone to see. */
-        const val CELLULAR = 1 shl 2
         const val VPN = 1 shl 3
         const val LOOPBACK = 1 shl 4
         val NONE = SessionDescription(SessionDescription.Type.ANSWER, "")

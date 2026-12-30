@@ -21,6 +21,8 @@ private const val MAX_DPS = 3000.0
 private const val MAX_TRACE = 600
 private const val MAX_BLADE = 60
 private const val MAX_SDP = 3500
+private const val MAX_PASS = 200
+private val ADDRESS = Regex("^((25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(?!$)|$)){4}$")
 private val FELT = setOf("easy", "right", "hard")
 private val CLIENT_ID = Regex("^[A-Za-z0-9-]{1,64}$")
 private val CHOICE = Regex("^[a-z]{1,8}(:[0-9]{1,6})?$")
@@ -288,6 +290,10 @@ sealed interface ToPhone {
         val n: Int? = null,
     ) : ToPhone
 
+    /** From the public site: a server at [ip] that passes on what two say who have no direct way, with a password for a while. It comes anew in time. */
+    @Serializable @SerialName("relay")
+    data class Relay(val ip: String, val port: Int, val user: String, val pass: String) : ToPhone
+
     /** The page offers a direct line; [PhoneMsg.Direct] with the same [id] is the answer. */
     @Serializable @SerialName("direct")
     data class Direct(val id: Int, val sdp: String) : ToPhone
@@ -309,6 +315,7 @@ fun decodeToPhone(raw: String): ToPhone? {
                 (m.prompt == null || m.prompt == "serve" || m.prompt == "serveSwing")
         is ToPhone.Hit -> m.quality in QUALITIES
         is ToPhone.Direct -> m.sdp.length in 1..MAX_SDP
+        is ToPhone.Relay -> ADDRESS.matches(m.ip) && m.port in 1..65_535 && m.user.length in 1..MAX_PASS && m.pass.length in 1..MAX_PASS
         is ToPhone.Joined, is ToPhone.Error, is ToPhone.Ping -> true
     }
     return if (ok) m else null

@@ -43,7 +43,7 @@ private class FakeConnector : WsConnector {
     }
 }
 
-private class FakeLine(val offer: String, val listener: DirectListener) : DirectHandle {
+private class FakeLine(val offer: String, val relay: ToPhone.Relay?, val listener: DirectListener) : DirectHandle {
     val sent = mutableListOf<String>()
     var closed = false
     override fun send(text: String) { sent += text }
@@ -52,7 +52,7 @@ private class FakeLine(val offer: String, val listener: DirectListener) : Direct
 
 private class FakeDirect : DirectConnector {
     val lines = mutableListOf<FakeLine>()
-    override fun answer(offer: String, listener: DirectListener) = FakeLine(offer, listener).also { lines += it }
+    override fun answer(offer: String, relay: ToPhone.Relay?, listener: DirectListener) = FakeLine(offer, relay, listener).also { lines += it }
 }
 
 private fun offer(id: Int) = """{"type":"direct","id":$id,"sdp":"offer $id"}"""
@@ -474,6 +474,37 @@ class PhoneSessionTest {
         val (s3, _, d3) = direct()
         s3.leave()
         assertTrue(d3.lines[0].closed)
+        s.leave()
+    }
+
+    private fun relay(user: String) = """{"type":"relay","ip":"203.0.113.7","port":3479,"user":"$user","pass":"p"}"""
+
+    @Test fun aLineIsAnsweredWithTheNewestPasswordForTheRelay() = runTest {
+        val (s, ws, d) = direct()
+        assertEquals(null, d.lines[0].relay)
+        ws.listener.onMessage(relay("1:ABCD"))
+        ws.listener.onMessage(relay("2:ABCD"))
+        assertEquals("the line that is there goes on", 1, d.lines.size)
+        ws.listener.onMessage(offer(8))
+        assertEquals(ToPhone.Relay("203.0.113.7", 3479, "2:ABCD", "p"), d.lines[1].relay)
+        d.lines[1].listener.onMessage(relay("3:ABCD"))
+        ws.listener.onMessage(offer(9))
+        assertEquals("only the server tells of it", "2:ABCD", d.lines[2].relay?.user)
+        s.leave()
+    }
+
+    @Test fun aPasswordEndsWithTheRoom() = runTest {
+        val c = FakeConnector()
+        val d = FakeDirect()
+        val s = PhoneSession(c, { 0.0 }, backgroundScope, null, d)
+        for (i in 0..1) {
+            s.join(target, "Ann", "cid-1", cal)
+            c.sockets[i].listener.onOpen()
+            c.sockets[i].listener.onMessage(joined())
+            if (i == 0) c.sockets[i].listener.onMessage(relay("1:ABCD"))
+            c.sockets[i].listener.onMessage(offer(i + 1))
+        }
+        assertEquals(listOf("1:ABCD", null), d.lines.map { it.relay?.user })
         s.leave()
     }
 

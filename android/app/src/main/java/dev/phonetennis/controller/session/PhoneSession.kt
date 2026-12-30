@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
  * are serialized by one lock. Each socket gets a generation number so late callbacks from a
  * replaced or closed socket are ignored.
  *
- * A page on the same Wi-Fi may offer a direct line. It is only ever a help: what counts once goes both ways, with a number by
+ * A page may offer a direct line: over the same Wi-Fi, or by the relay of the public site. It is only ever a help: what counts once goes both ways, with a number by
  * which the page knows its copy, and what streams goes directly as long as the page says that it hears this phone there, otherwise by the server.
  *
  * Haptics: [hits] emits every host `Hit` (quality perfect/good/weak) for Task 8 to vibrate on.
@@ -64,6 +64,8 @@ class PhoneSession(
     private var failedTries = 0
     private var everJoined = false
 
+    /** The newest password for the relay of the public site. */
+    private var relay: ToPhone.Relay? = null
     private var direct: DirectHandle? = null
     /** As [generation], for the direct line. */
     private var directGeneration = 0
@@ -139,7 +141,7 @@ class PhoneSession(
         closeDirectLocked()
         val gen = directGeneration
         if (lastNumber == null) lastNumber = 0
-        direct = connector.answer(offer.sdp, object : DirectListener {
+        direct = connector.answer(offer.sdp, relay, object : DirectListener {
             override fun onAnswer(sdp: String) = synchronized(lock) {
                 if (gen == directGeneration) sendLocked(PhoneMsg.Direct(offer.id, sdp))
                 Unit
@@ -187,6 +189,7 @@ class PhoneSession(
         socket?.close(); socket = null
         open = false
         closeDirectLocked()
+        relay = null
         lastNumber = null
         felt.clear()
     }
@@ -276,6 +279,7 @@ class PhoneSession(
                 }
             }
             is ToPhone.Hit -> hitLocked(m)
+            is ToPhone.Relay -> relay = m
             is ToPhone.Direct -> offeredLocked(m)
         }
     }
