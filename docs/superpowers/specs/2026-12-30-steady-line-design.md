@@ -140,3 +140,17 @@ or a friend's screen was seen 250 ms late or more. Else leave it.
 - Step 0 uses a message of today's server instead of the echo, so it can run before anything is built or deployed.
 - The server tells what it speaks; the echo is answered in the relay, not in `live.ts`.
 - Phones at a friend's screen: stored as `far`, no notes about them yet.
+
+## Changes when it was built (after the relay, on the same branch, on the user's word "build that in this branch")
+
+These go before what is said above.
+
+- Part 4 is `2026-12-30-relay-design.md`, built. `match_players.line` is there already (`direct`, `relay`, `server`); with the stored app version it says why, so `direct_share` and more words are not needed.
+- Old app: below **1.24** (1.20 to 1.23 answer the offer of a line only half of the time), and only while the phone has no direct line.
+- "Not on this Wi-Fi" is a question, not a verdict: some networks keep devices apart, and by the relay the line may be a good one. Not in a match unless fps and ping are shown.
+- Seats and labels have room for about 18 letters: short words there, the whole sentence as the seat's title.
+- A sample does not count when the page was busy (more than 80 ms without a picture between question and answer): else a slow computer would be told that its Wi-Fi is bad.
+- Unsteady from 30 ms between the median and the worst tenth (measured 2026-12-30: dozing 42, awake 2 to 9). A phone: 60 ms, of its last 20.
+- The server says `echoes: true` with `roomCreated` and `screenJoined`, instead of a list. A line that is made slow for a trial also slows the echo.
+- The help card opens by itself once, when one comes back to the lobby from a match; not while one is choosing.
+
