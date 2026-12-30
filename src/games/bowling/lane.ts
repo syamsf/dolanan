@@ -43,6 +43,20 @@ const SOLID = { grip: 0.3, bounce: 0.6, touch: 0.006 } as const;
 export interface Throw { x: number; angle: number; speed: number; spin: number }
 /** What a player can do: how far from the middle, how much to a side, how fast and how much spin. */
 export const LIMITS = { x: 0.42, angle: 0.07, slowest: 5.5, fastest: 10.5, spin: 16 } as const;
+/** A patch of glue on the lane: its middle, m, and how many times as large as usual it is. */
+export interface Goo { x: number; z: number; size: number }
+/** What items do to a ball and its lane. `burst`: how hard it pushes the pins apart as it gets to them, one of BURSTS. `beside`: so far beside it goes another ball just like it, m. `wind`: pushes it aside, m/s², + = to the right. */
+export interface Spell { burst?: 1 | 2; beside?: readonly number[]; wind?: number; goo?: readonly Goo[] }
+/** How far around the ball it reaches, m, and how fast a pin right beside it flies off, m/s: weaker further off. */
+export const BURSTS = { 1: { reach: 0.65, speed: 1.4 }, 2: { reach: 0.7, speed: 2 } } as const;
+/** The glue: how far to the sides and along the lane it goes, m, and what is left of the speed of a ball whose middle rolls into it. */
+export const GOO = { wide: 0.2, long: 0.5, slows: 0.25 } as const;
+/** The wind does not get in between the pins, m. */
+const SHELTER = -18;
+/** A steered ball: how fast it goes to a side at most, m/s, how soon it does, 1/s, and how near the edge of the lane it can be steered, m. */
+export const STEER = { speed: 0.42, soon: 6, edge: 0.4 } as const;
+/** How near the middle of a ball is to that of a pin as it touches it, m. */
+const TOUCH = 0.172;
 /** `turn`: a quaternion x, y, z, w. */
 export interface Body { pos: Vec3; turn: readonly [number, number, number, number] }
 
@@ -80,7 +94,10 @@ function bodyOf(b: RigidBody): Body {
 export class Lane {
   private readonly world: World;
   private readonly pins: (RigidBody | null)[];
-  private thrown: { body: RigidBody; shape: Collider } | null = null;
+  /** The ball that was thrown first, and those beside it. */
+  private readonly balls: { body: RigidBody; shape: Collider; burst: boolean; stuck: boolean }[] = [];
+  /** Where a steered ball is told to go: -1, to the left, to 1; null for any other. */
+  private steered: number | null = null;
   private steps = 0;
   private hitStep: number | null = null;
   private stillFor = 0;
@@ -91,7 +108,7 @@ export class Lane {
   private touches = 0;
 
   /** `up`: which pins stand. `blocks`: what stands on the lane, and how many steps ago its turn began. */
-  constructor(up: readonly boolean[], private readonly blocks: readonly Block[] = [], private blockSteps = 0) {
+  constructor(up: readonly boolean[], private readonly blocks: readonly Block[] = [], private blockSteps = 0, private readonly spell: Spell = {}) {
     const { World } = engine();
     this.world = new World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = STEP;
@@ -143,23 +160,30 @@ export class Lane {
     return pin;
   }
 
-  bowl({ x, angle, speed, spin }: Throw): void {
+  bowl(t: Throw): void {
+    // One beside it stays on the lane too.
+    const most = LANE.half - LANE.ball;
+    for (const dx of [0, ...(this.spell.beside ?? [])]) this.send({ ...t, x: dx === 0 ? t.x : Math.min(most, Math.max(-most, t.x + dx)) });
+    this.steps = 0;
+  }
+
+  private send({ x, angle, speed, spin }: Throw): void {
     const { ColliderDesc, CoefficientCombineRule: Rule, RigidBodyDesc } = engine();
     const body = this.world.createRigidBody(RigidBodyDesc.dynamic().setTranslation(x, LANE.ball + 0.01, -0.05).setCcdEnabled(true)
       .setLinvel(Math.sin(angle) * speed, 0, -Math.cos(angle) * speed)
       .setAngvel({ x: (-speed / LANE.ball) * BALL.roll, y: 0, z: spin }));
     const shape = this.world.createCollider(ColliderDesc.ball(LANE.ball).setMass(BALL.mass).setRestitution(BALL.bounce)
       .setFrictionCombineRule(Rule.Multiply).setRestitutionCombineRule(Rule.Average), body);
-    this.thrown = { body, shape };
-    this.steps = 0;
+    this.balls.push({ body, shape, burst: false, stuck: false });
   }
 
   step(): void {
-    if (this.thrown) {
-      const { z } = this.thrown.body.translation();
-      this.thrown.shape.setFriction(z > GRIP.dryFrom ? GRIP.oil : z > -LANE.head + 0.3 ? GRIP.dry : GRIP.pins);
-      this.steps++;
+    if (this.balls.length > 0) this.steps++;
+    for (const b of this.balls) {
+      const { z } = b.body.translation();
+      b.shape.setFriction(z > GRIP.dryFrom ? GRIP.oil : z > -LANE.head + 0.3 ? GRIP.dry : GRIP.pins);
       if (this.hitStep === null && z < -LANE.head + 0.25) this.hitStep = this.steps;
+      this.charm(b);
     }
     this.blockSteps++;
     for (const { block, body } of this.sliding) body.setNextKinematicTranslation({ x: blockX(block, this.blockSteps * STEP), y: BLOCK.high / 2, z: block.z });
@@ -168,14 +192,62 @@ export class Lane {
     this.stillFor = this.quiet() ? this.stillFor + 1 : 0;
   }
 
+  /** What items do to a ball on its way. Without any, nothing. */
+  private charm(b: Lane['balls'][number]): void {
+    const { burst, wind, goo } = this.spell;
+    const at = b.body.translation();
+    const v = b.body.linvel();
+    if (at.y < LANE.ball / 2) return; // in the gutter
+    if (this.steered !== null && at.z > SHELTER) {
+      const to = this.steered * STEER.speed;
+      const x = v.x + (to - v.x) * STEER.soon * STEP;
+      b.body.setLinvel({ x: Math.abs(at.x) > STEER.edge && x * at.x > 0 ? 0 : x, y: v.y, z: v.z }, true);
+    } else if (wind && at.z > SHELTER) b.body.setLinvel({ x: v.x + wind * STEP, y: v.y, z: v.z }, true);
+    if (goo && !b.stuck && goo.some((g) => ((at.x - g.x) / GOO.wide) ** 2 + ((at.z - g.z) / GOO.long) ** 2 < g.size ** 2)) {
+      b.stuck = true;
+      const w = b.body.angvel();
+      b.body.setLinvel({ x: v.x * GOO.slows, y: v.y, z: v.z * GOO.slows }, true);
+      b.body.setAngvel({ x: w.x * GOO.slows, y: w.y * GOO.slows, z: w.z * GOO.slows }, true);
+    }
+    if (burst && !b.burst && at.z < -LANE.head + 0.3) this.explode(b, BURSTS[burst]);
+  }
+
+  /** As it touches the first pin all those near it are pushed away from it. */
+  private explode(b: Lane['balls'][number], { reach, speed }: { reach: number; speed: number }): void {
+    const at = b.body.translation();
+    const near = this.pins.flatMap((pin, i) => {
+      if (!pin || this.down(i)) return [];
+      const p = pin.translation();
+      const [dx, dz] = [p.x - at.x, p.z - at.z];
+      return [{ pin, p, dx, dz, far: Math.hypot(dx, dz) }];
+    });
+    if (!near.some((n) => n.far < TOUCH)) return;
+    b.burst = true;
+    for (const { pin, p, dx, dz, far } of near) {
+      if (far >= reach) continue;
+      const push = PIN_BODY.mass * speed * (1 - far / reach);
+      pin.applyImpulseAtPoint({ x: (dx / far) * push, y: push * 0.25, z: (dz / far) * push }, { x: p.x, y: p.y + 0.25, z: p.z }, true);
+    }
+  }
+
+  /** Steers the ball: from -1, to the left, to 1. */
+  steer(to: number): void {
+    this.steered = Math.min(1, Math.max(-1, to));
+  }
+
+  /** Whether a ball has burst, or been caught by the glue. */
+  get burst(): boolean { return this.balls.some((b) => b.burst); }
+  get stuck(): boolean { return this.balls.some((b) => b.stuck); }
+
   /** Whether the ball touches a block, and whether it still gets anywhere. */
   private feel(): void {
-    if (!this.thrown || this.hitStep !== null) return;
-    const { x, y, z } = this.thrown.body.translation();
+    const [ball] = this.balls;
+    if (!ball || this.hitStep !== null) return;
+    const { x, y, z } = ball.body.translation();
     const near = y > 0 && this.blocks.some((b) => distanceTo(b, this.blockSteps * STEP, x, z) < LANE.ball + SOLID.touch);
     if (near && !this.touching) this.touches++;
     this.touching = near;
-    this.stoppedFor = this.thrown.body.linvel().z > -STOPPED.speed ? this.stoppedFor + 1 : 0;
+    this.stoppedFor = ball.body.linvel().z > -STOPPED.speed ? this.stoppedFor + 1 : 0;
   }
 
   /** How many times the ball has run into a block. */
@@ -184,7 +256,12 @@ export class Lane {
   }
 
   get ball(): Body | null {
-    return this.thrown && bodyOf(this.thrown.body);
+    return this.balls[0] ? bodyOf(this.balls[0].body) : null;
+  }
+
+  /** The others that were thrown with it. */
+  get beside(): Body[] {
+    return this.balls.slice(1).map((b) => bodyOf(b.body));
   }
 
   /** Pin `i`, from 0; null when it was not set up. */
@@ -230,7 +307,7 @@ export class Lane {
 
   /** Nothing moves any more that could fell a pin, so they may be counted. */
   get settled(): boolean {
-    if (!this.thrown) return false;
+    if (this.balls.length === 0) return false;
     if (this.stoppedFor * STEP >= STOPPED.sec) return true;
     if (this.steps * STEP >= LONGEST.throw || (this.hitStep !== null && (this.steps - this.hitStep) * STEP >= LONGEST.hit)) return true;
     return this.stillFor >= STILL.steps;
@@ -238,9 +315,7 @@ export class Lane {
 
   /** The ball has gone by the pins or stopped, and no pin on the lane moves. */
   private quiet(): boolean {
-    if (!this.thrown) return false;
-    const { body } = this.thrown;
-    if (body.translation().z > LANE.end && !still(body)) return false;
+    if (this.balls.length === 0 || this.balls.some(({ body }) => body.translation().z > LANE.end && !still(body))) return false;
     return this.pins.every((p) => !p || p.translation().y < -0.2 || still(p));
   }
 
@@ -257,8 +332,8 @@ function still(b: RigidBody): boolean {
 }
 
 /** Which of the pins `up` still stand after a throw, all at once. */
-export function playOut(up: readonly boolean[], t: Throw, blocks: readonly Block[] = [], from = 0): boolean[] {
-  const lane = new Lane(up, blocks, from);
+export function playOut(up: readonly boolean[], t: Throw, blocks: readonly Block[] = [], from = 0, spell: Spell = {}): boolean[] {
+  const lane = new Lane(up, blocks, from, spell);
   lane.bowl(t);
   while (!lane.settled) lane.step();
   const left = up.map((_, i) => !lane.down(i));

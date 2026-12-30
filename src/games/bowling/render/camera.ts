@@ -8,7 +8,7 @@ import type { BowlingView } from '../match.ts';
 
 /** The usual place, behind the bowler. */
 const BEHIND: CameraPose = { pos: v3(0.62, 2.3, 8.2), look: v3(0.05, 0.55, -7), fov: 29 };
-/** ... and higher with obstacles, to see over the bowler where they stand. */
+/** ... and higher with obstacles or items, to see over the bowler where they stand. */
 const ABOVE: CameraPose = { pos: v3(0.7, 3.15, 7.6), look: v3(0.03, 0.2, -7), fov: 28 };
 const PINS: CameraPose = { pos: v3(0.2, 1.75, -LANE.head + 3.2), look: v3(0, 0.02, -LANE.head - 0.3), fov: 36 };
 /** Low over the edge of the lane, close to the pins, as the ball gets there. */
@@ -92,6 +92,6 @@ export class LaneCamera {
       if (t < CLOSE_UP && this.shot !== 'again') return { shot: 'lane', to: LOW, rate: RATE.ball };
       return { shot: 'bowler', to: { pos: v3(v.aim.x - 0.7, 1.25, -1.7), look: v3(v.aim.x - 0.05, 1.16, 2.6), fov: 32 }, rate: RATE.ball };
     }
-    return { shot: `behind ${v.slot} ${v.frame} ${v.ball}`, to: v.course ? ABOVE : BEHIND, rate: RATE.behind };
+    return { shot: `behind ${v.slot} ${v.frame} ${v.ball}`, to: v.course ?? v.items ? ABOVE : BEHIND, rate: RATE.behind };
   }
 }

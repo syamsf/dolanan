@@ -45,6 +45,8 @@ export interface GameConfig {
   special?: boolean;
   /** ... or its third way, a run for one player (Game.special.more). */
   challenge?: true;
+  /** ... or with items, where that is a way beside the other one (Game.special.plus). */
+  items?: true;
   /** Told what happens, for the record; it never changes the match. */
   log?: MatchLog;
 }
@@ -67,6 +69,7 @@ export type CourtInput =
   }
   | { kind: 'serveReady'; ageSec?: number; arrivedMs?: number };
 /** In a match with items: the next hit uses what their side holds; once more, and it does not. */
+/** ... or the next ball or arrow does, in a sport of turns (core/bags.ts). */
 export interface ItemInput { /** `power`: with a full meter, the next hit is the great shot */ kind: 'use' | 'power'; ageSec?: number; arrivedMs?: number }
 
 /** What a sport of aiming first and then throwing is played with. */
@@ -79,6 +82,8 @@ export type LaneInput =
   | { kind: 'arm'; swing: number | null }
   /** A throw as the phone measured it: the arm's speed, deg/s, the wrist's turn, degrees, + to the left, and the swing's compass heading. */
   | { kind: 'release'; dps: number; twist: number; dir?: number; /** how long before now it was made */ ageSec?: number }
+  /** Where the player tilts their phone, to steer a golden ball: from -1, to the left, to 1. */
+  | { kind: 'tilt'; to: number }
   /** The computer's turn need not be seen. */
   | { kind: 'skip' };
 
@@ -185,6 +190,12 @@ export interface GameView {
   winners?: readonly number[];
   /** ... and everyone's score so far, by slot. */
   totals?: ReadonlyMap<number, number>;
+  /** ... and what each holds, by slot, in a match with items. */
+  bags?: ReadonlyMap<number, SideItems>;
+  /** ... and who steers their ball with the phone now. */
+  steering?: number;
+  /** ... and what a rival has sent whoever has their turn, until their ball or arrow goes. `blows`: which way the wind goes, + = to the right. */
+  sent?: { slot: number; from: number; items: readonly ItemKind[]; blows: number };
   /** Whose phone has yet to show where the other one is, by slot. */
   unaimed?: readonly number[];
   /** A computer's turn that a player may skip. */
@@ -353,7 +364,7 @@ export type GameScene = CourtScene | OwnScene;
 
 /** A sport's own scoreboard, in place of the usual one. `names`: each player's, by slot. */
 /** `from`: as for OwnScene. */
-export interface GameBoard { readonly root: HTMLElement; from?(view: View): void; update(scene: unknown, names: ReadonlyMap<number, string>): void }
+export interface GameBoard { readonly root: HTMLElement; from?(view: View): void; update(scene: unknown, names: ReadonlyMap<number, string>, /** GameView.bags */ bags?: ReadonlyMap<number, SideItems>): void }
 
 /** What a game is, for finding it among many. */
 export type Kind = 'sports' | 'traditional' | 'table';
@@ -368,7 +379,7 @@ export interface Game {
   defaultLength: number;
   lengthTitle?: string;
   /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `more`: a third way, a run (GameConfig.challenge), only together with `solo`. `friends`: what friends may choose in place of these; `solo`: only for one player; `length`: it always has this one. */
-  special?: { title: string; off: string; on: string; more?: string; friends?: string; solo?: true; length?: number; /** what is played then has items, and the lobby a guide to them (core/itemsCard.ts) */ items?: true };
+  special?: { title: string; off: string; on: string; more?: string; friends?: string; solo?: true; length?: number; /** what is played then has items, and the lobby a guide to them (core/itemsCard.ts) */ items?: true; /** one more way beside the other, with items (GameConfig.items) */ plus?: string };
   serve: 'toss' | 'swing';
   /** All it says, in both languages, for GameView.ending. Among them `again`, for the button below it. */
   words?: Words;
@@ -410,7 +421,7 @@ export interface Game {
   /** How to hold the phone, in moving pictures, for the lobby. */
   guide?: readonly GuideStep[];
   /** The lobby's words about it in Indonesian; what is left out stays English. `guide`: the text of each step. */
-  indonesian: { name: string; line: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on: string; more?: string; friends?: string } };
+  indonesian: { name: string; line: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on: string; more?: string; friends?: string; plus?: string } };
   /** Guided calibration for this game, if it has one. */
   calibration?: Calibration;
 }

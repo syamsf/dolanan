@@ -54,6 +54,8 @@ interface Swing { wrist: Vector3; fingers: Vector3; palm: Vector3; ball: Vector3
 export class Bowler {
   readonly group = new Group();
   readonly ball: Group;
+  /** What their ball looks like; its own colour without. */
+  readonly hold: (color?: string, glow?: string) => void;
   private readonly person: Person;
   private readonly mover: Mover;
   private readonly flow = new Flow(pose(WATCH));
@@ -84,7 +86,9 @@ export class Bowler {
     this.person = new Person(slot, 'bowler');
     this.mover = new Mover(this.person);
     this.group.add(this.person.group);
-    this.ball = ballMesh(PLAYER_COLORS[slot]!).group;
+    const { group, paint } = ballMesh(PLAYER_COLORS[slot]!);
+    this.ball = group;
+    this.hold = (color, glow) => { paint.color.set(color ?? PLAYER_COLORS[slot]!); paint.emissive.set(glow ?? '#000000'); };
     this.person.props.add(this.ball);
   }
 

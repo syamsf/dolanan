@@ -4,12 +4,12 @@ import { Sfx } from '../core/audio.ts';
 import { calloutFor, Callouts } from '../core/callouts.ts';
 import { Fps, WholeFps } from '../core/fps.ts';
 import { FULL_VIEW, sideOf, type View } from '../core/follow.ts';
-import { usedSay } from '../core/items.ts';
+import { sportOf, usedSay, wordFor, type ItemSport } from '../core/items.ts';
 import { labelLook, labelPlace, labelSide, labelText, labelX } from '../core/labels.ts';
 import { GameRenderer } from '../core/render/scene.ts';
 import { tongue } from '../core/lang.ts';
 import { MatchSession } from '../core/session.ts';
-import { Tips, type Hands, type Tip } from '../core/tips.ts';
+import { Tips, TurnTips, type Hands, type Tip } from '../core/tips.ts';
 import { Hud, messageView, type Chip } from '../core/ui.ts';
 
 const MISSED_TEXT = { early: 'Too early', late: 'Too late', lag: 'Wi-Fi lag' } as const;
@@ -33,8 +33,8 @@ export interface Around {
 }
 
 /** A match of computers, to look at behind the title and the lobby. */
-export const attract = (game: Game, special = false): MatchSession =>
-  new MatchSession(game, { mode: game.two || game.table ? 'singles' : 'doubles', length: game.lengths.at(-1)?.value ?? game.defaultLength, controllers: {}, difficulty: 'hard', seed: Date.now(), ...(special ? { special } : {}) }, {});
+export const attract = (game: Game, way: { special?: true; items?: true } = {}): MatchSession =>
+  new MatchSession(game, { mode: game.two || game.table ? 'singles' : 'doubles', length: game.lengths.at(-1)?.value ?? game.defaultLength, controllers: {}, difficulty: 'hard', seed: Date.now(), ...way }, {});
 
 /** The panel over the picture: the title, the lobby, the results. */
 export function show(node: Node | null): void {
@@ -48,6 +48,10 @@ export class Display {
   private readonly renderer: GameRenderer;
   private callouts = new Callouts();
   private tips = new Tips();
+  /** ... of a sport of turns with items, and which it is; and what everyone is called. */
+  private turnTips: TurnTips | null = null;
+  private sport: ItemSport = 'badminton';
+  private names: ReadonlyMap<number, string> = new Map();
   /** What the picture shows: one view, or two next to each other. */
   private views: readonly View[] = FULL_VIEW;
   /** Without a crowd. */
@@ -84,6 +88,7 @@ export class Display {
   setGame(game: Game): void {
     this.renderer.setGame(game.createScene());
     this.quiet = game.quiet === true;
+    this.sport = sportOf(game.id);
     this.hud.setBoard(game.createBoard?.() ?? null);
     if (this.views[0]) this.hud.from(this.views[0]);
   }
@@ -103,6 +108,7 @@ export class Display {
   begin(views: readonly View[]): void {
     this.callouts = new Callouts();
     this.tips = new Tips();
+    this.turnTips = this.sport === 'badminton' ? null : new TurnTips(this.sport);
     this.cutTo(views); // also to the same views: nothing of the match before may be left in the picture
     this.match = new WholeFps();
     this.playing = true;
@@ -169,7 +175,8 @@ export class Display {
     for (const e of events) {
       this.renderer.onEvent(e);
       this.hear(e);
-      if (e.type === 'hit' && e.great) this.addLabel(tongue().say(e.great === 'back' ? 'sentBack' : 'greatShot'), 'used great', e.slot, view);
+      if (e.type === 'fx' && view.bags) this.tellTurn(e.name, e.data);
+      else if (e.type === 'hit' && e.great) this.addLabel(tongue().say(e.great === 'back' ? 'sentBack' : 'greatShot'), 'used great', e.slot, view);
       else if (e.type === 'hit' && e.items) this.addLabel(tongue().say(usedSay(e.items)), `used ${e.items.at(-1)}`, e.slot, view);
       else if (e.type === 'hit') this.addLabel(labelText(e.label), labelLook(e), e.slot, view);
       else if (e.type === 'fx' && e.name === 'full') this.addLabel(tongue().say('fullPower'), 'got under', (e.data as { slot: number }).slot, view);
@@ -180,6 +187,21 @@ export class Display {
       else if (e.type === 'swingMissed') this.addLabel(MISSED_TEXT[e.why], 'weak', e.slot, view);
       else if (e.type === 'point') this.sfx.cheer();
     }
+  }
+
+  /** What happened to the items of a sport of turns: big, as it is for everyone to see. */
+  private tellTurn(name: string, data: unknown): void {
+    const t = tongue();
+    const nameOf = (slot: number): string => this.names.get(slot) ?? '';
+    if (name === 'box') {
+      const { slot, item } = data as { slot: number; item: ItemKind };
+      this.hud.toast(t.say({ key: 'wonItem', parts: { name: nameOf(slot), item } }), null);
+    } else if (name === 'used') {
+      const { slot, items, great, to } = data as { slot: number; items: readonly ItemKind[]; great: boolean; to: number | null };
+      const note = to === null ? undefined : t.say({ key: 'sentItem', parts: { name: nameOf(slot), name2: nameOf(to) } });
+      if (!great) this.hud.toast(t.say(usedSay(items, this.sport)), null, note);
+    } else if (name === 'raised') this.hud.toast(t.say(wordFor('greatShot', this.sport)), null, undefined, true);
+    else if (name === 'full') this.hud.toast(t.say('fullPower'), null, nameOf((data as { slot: number }).slot));
   }
 
   private addLabel(text: string, look: string, slot: number, match: GameView): void {
@@ -193,6 +215,7 @@ export class Display {
 
   around(view: GameView, a: Around): void {
     const { hud, renderer } = this;
+    this.names = a.names;
     hud.seeThrough(view.ball && !renderer.replaying ? renderer.shownAt(view.ball) : []); // first: it measures the page, the rest changes it
     this.labels = this.labels.filter((l) => l.node.isConnected);
     for (const l of this.labels) {
@@ -202,7 +225,7 @@ export class Display {
       const at = renderer.worldToScreen(labelPlace(p.slot, p.pos, l.side, seen.side), l.view);
       Hud.placeLabel(l.node, { x: labelX(at.x, l.side, l.width, renderer.room(l.view)), y: at.y + l.under }, l.side);
     }
-    if (!hud.updateBoard(view.scene, a.names)) hud.setScore(a.teams, view.hudScore);
+    if (!hud.updateBoard(view.scene, a.names, view.bags)) hud.setScore(a.teams, view.hudScore);
     hud.setRally(this.callouts.rally);
     hud.setChance(!view.paused && view.chance != null && a.here(view.chance) ? sideOf(view.chance) : null);
     hud.setFps(a.stats ? this.fps.shown : null, a.direct);
@@ -220,6 +243,7 @@ export class Display {
   private tipFor(i: 0 | 1, view: GameView, a: Around): Tip | null {
     const side = this.views[i]?.side;
     if (side === undefined || !this.playing) return null; // the picture goes on behind the results
+    if (view.bags) return i === 0 ? this.turnTips?.next(view, a.here, (slot) => a.hands?.(sideOf(slot)) ?? { by: 'phone' }, a.names, performance.now(), a.waiting !== null) ?? null : null;
     const someone = view.players.some((p) => p.team === side && a.here(p.slot));
     return this.tips.next(side, view, someone ? a.hands?.(side) ?? { by: 'phone' } : null, performance.now(), this.renderer.replaying);
   }

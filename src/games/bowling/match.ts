@@ -1,11 +1,13 @@
 import type { BallKind } from '../../shared/protocol.ts';
-import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput, type ThrowFacts } from '../../core/game.ts';
+import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type ItemKind, type PlayerInput, type ThrowFacts } from '../../core/game.ts';
 import type { Reach } from '../../core/reach.ts';
 import { createRng, gaussian, type Rng } from '../../core/rng.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
-import { aimAt, BOWL_AI } from './ai.ts';
+import { Bags, rivalsOf, type Used } from '../../core/bags.ts';
+import { aimAt, BOWL_AI, type Skill } from './ai.ts';
 import { armTime, ballFrom, Headings } from './arm.ts';
-import { LANE, Lane, LIMITS, SPOTS, STEP, type Body, type Throw } from './lane.ts';
+import { LANE, Lane, LIMITS, SPOTS, STEP, type Body, type Goo, type Spell, type Throw } from './lane.ts';
+import { against, asBlocks, boxAt, boxThrow, filledBy, ITEMS, spellOf, throughBox, troubleOf, type Box } from './items.ts';
 import { COURSES, courseNo, type Block } from './course.ts';
 import { isSplit } from './split.ts';
 import { noteOn, noteOnBlock } from './notes.ts';
@@ -47,9 +49,14 @@ export interface BowlingView {
   replay: number | null;
   /** On a lane with obstacles: which arrangement (COURSES), and how long it has been moving, s. */
   course: { no: number; t: number } | null;
+  /** In a match with items. */
+  items?: ItemsView;
   /** Who won, once it is over. */
   winners: readonly number[] | null;
 }
+
+/** What is on the lane in a match with items. `box`: until it is taken. `beside`: the balls that roll with the first. `fire`: how hard they burst; `burst`: one has. `golden`: the ball, in the hand and rolling; `tilt`: where it is steered. `wind`: m/s², + = to the right. */
+export interface ItemsView { box: Box | null; beside: readonly Body[]; fire: 0 | 1 | 2; burst: boolean; golden: boolean; tilt: number; wind: number; goo: readonly Goo[]; stuck: boolean }
 
 /** How long things take, s: for a player, and for the computer. */
 export const TIMES = { run: [1.12, 0.8], show: [2.9, 1.7] } as const;
@@ -139,7 +146,7 @@ export class BowlingMatch implements GameMatch {
   /** Lane steps still to be made: a part of one, between two of them. */
   private laneSteps = 0;
   /** Everything on the lane one step ago, so that it can be drawn in between: frames and steps rarely coincide. */
-  private before: { ball: Body | null; pins: readonly (Body | null)[] } = ROLL;
+  private before: { ball: Body | null; pins: readonly (Body | null)[]; beside?: readonly Body[] } = ROLL;
   private slowFor = 0;
   private fallen = new Set<number>();
   /** Where the ball got to the pins, m from the middle. */
@@ -155,6 +162,19 @@ export class BowlingMatch implements GameMatch {
   private result: Result | null = null;
   private paused = false;
   private disposed = false;
+  /** In a match with items: what everyone holds, where the box stands in this frame and whether it is there for this ball, what a rival has sent for it, and what it was thrown with. */
+  private readonly bags: Bags | null;
+  private box: Box = { x: 0, z: 0 };
+  private boxThere = false;
+  private trouble: Pick<Spell, 'wind' | 'goo'> = {};
+  private sent: { slot: number; from: number; items: ItemKind[]; blows: number } | null = null;
+  private used: Used | null = null;
+  private spell: Spell = {};
+  private tilt = 0;
+  /** Where the computer steers its golden ball. */
+  private wanted = 0;
+  /** Said by what a player did, until the next step. */
+  private readonly told: GameEvent[] = [];
 
   constructor(cfg: GameConfig) {
     this.cfg = cfg;
@@ -164,6 +184,8 @@ export class BowlingMatch implements GameMatch {
     this.rolls = new Map(this.slots.map((s) => [s, []]));
     this.aims = new Map(this.slots.map((s) => [s, { x: 0, angle: 0 }]));
     this.headings = new Map(this.slots.map((s) => [s, new Headings()]));
+    this.bags = cfg.items ? new Bags(this.slots, cfg.seed) : null;
+    this.meet();
   }
 
   private get slot(): number { return this.slots[this.turn]!; }
@@ -174,6 +196,12 @@ export class BowlingMatch implements GameMatch {
   input(slot: number, i: PlayerInput): void {
     if (this.paused || this.disposed) return;
     if (this.ctrl[slot] !== 'human') return;
+    if (i.kind === 'use') return this.bags?.press(slot);
+    if (i.kind === 'power') return this.raise(slot);
+    if (this.steering === slot && (i.kind === 'tilt' || i.kind === 'aim')) {
+      this.tilt = clamp(i.kind === 'tilt' ? i.to : i.move, -1, 1);
+      return;
+    }
     if (this.replaying) {
       if ((i.kind === 'skip' || i.kind === 'throw' || i.kind === 'swing') && this.replayed! >= REPLAY.skipFrom) this.replayed = REPLAY.sec;
       return;
@@ -226,6 +254,69 @@ export class BowlingMatch implements GameMatch {
     this.held = { move, turn };
   }
 
+  /** Who steers a golden ball with their hand now. */
+  private get steering(): number | null {
+    return this.used?.great && this.phase === 'roll' && this.lane?.hitAt === null && this.ctrl[this.slot] === 'human' ? this.slot : null;
+  }
+
+  /** With a full bar their next ball is golden: said while they aim, and by the computer. */
+  private raise(slot: number): void {
+    if (slot !== this.slot || this.phase !== 'aim' || !this.bags?.raise(slot)) return;
+    this.told.push({ type: 'fx', name: 'raised', data: { slot } });
+    if (this.ctrl[slot] === 'human') this.told.push({ type: 'buzz', slot, kind: 'full' });
+  }
+
+  /** Whether they have a turn after this one. */
+  private hasTurn(slot: number): boolean {
+    return this.frame < this.cfg.length - 1 || this.slots.indexOf(slot) > this.turn;
+  }
+  private get rivals(): number[] {
+    return rivalsOf(this.slot, this.slots, (s) => this.total(s), (s) => this.hasTurn(s));
+  }
+
+  /** A ball's turn begins: the box, and what rivals have sent. */
+  private meet(): void {
+    if (!this.bags) return;
+    const { bags, slot } = this;
+    if (this.turn === 0 && this.sheet()[this.frame] === undefined) this.box = boxAt(bags.roll());
+    this.boxThere = this.sheet()[this.frame] === undefined && bags.hasRoom(slot);
+    const sent = bags.meet(slot);
+    this.trouble = troubleOf(sent.map((c) => c.kind), [bags.roll(), bags.roll()]);
+    this.sent = sent.length > 0 ? { slot, from: sent[0]!.from, items: sent.map((c) => c.kind), blows: Math.sign(this.trouble.wind ?? 0) } : null;
+    if (this.sent) this.told.push({ type: 'fx', name: 'sent', data: this.sent });
+  }
+
+  /** The ball is about to go, with what was set. */
+  private spend(): void {
+    if (!this.bags) return;
+    const { slot } = this;
+    const used = this.used = this.bags.spend(slot, this.rivals);
+    const p = this.planned!;
+    this.tilt = 0;
+    this.spell = { ...this.trouble, ...(used?.great ? { burst: 1 as const } : spellOf(used?.items ?? [], p.x)) };
+    if (!used) return;
+    if (used.great) this.planned = { ...p, speed: ITEMS.great.speed, spin: 0 };
+    this.told.push({ type: 'fx', name: 'used', data: { slot, ...used } });
+  }
+
+  private won(ev: GameEvent[], at: Vec3): void {
+    const { slot } = this;
+    const bags = this.bags!;
+    this.boxThere = false;
+    const first = Math.max(...this.slots.map((s) => this.total(s)));
+    const item = bags.win(slot, { behind: first - this.total(slot) >= ITEMS.behind, last: this.rivals.length === 0 });
+    if (item) ev.push({ type: 'fx', name: 'box', pos: at, data: { slot, item } });
+    if (item && this.ctrl[slot] === 'human') ev.push({ type: 'buzz', slot, kind: 'item' });
+    this.fill(ev, ITEMS.fill.box);
+  }
+
+  private fill(ev: GameEvent[], by: number): void {
+    const { slot } = this;
+    if (!this.bags!.fill(slot, by)) return;
+    ev.push({ type: 'fx', name: 'full', data: { slot } });
+    if (this.ctrl[slot] === 'human') ev.push({ type: 'buzz', slot, kind: 'full' });
+  }
+
   private get replaying(): boolean {
     if (this.phase !== 'show' || this.replayed === null || this.replayed >= REPLAY.sec) return false;
     return this.replayed > 0 || this.steps * STEP >= REPLAY.at;
@@ -248,6 +339,7 @@ export class BowlingMatch implements GameMatch {
     this.from = { aimed: angle, phone: null };
     this.quick = false;
     this.run = run;
+    this.spend();
     this.go('run');
   }
 
@@ -284,6 +376,7 @@ export class BowlingMatch implements GameMatch {
   step(dt: number): GameEvent[] {
     const ev: GameEvent[] = [];
     if (this.paused || this.disposed || this.phase === 'over') return ev;
+    ev.push(...this.told.splice(0));
     const before = this.fallen.size;
     this.acc += dt;
     while (this.acc >= STEP - 1e-9 && !this.over()) {
@@ -310,7 +403,11 @@ export class BowlingMatch implements GameMatch {
           this.planned ??= this.plan();
           this.quick = true;
           this.run = { from: 0, sec: TIMES.run[1] };
-          if (this.skip || t >= COMPUTER.thinks) this.go('run');
+          if (this.skip || t >= COMPUTER.thinks) {
+            this.spend();
+            ev.push(...this.told.splice(0));
+            this.go('run');
+          }
           break;
         }
         const aim = this.aims.get(this.slot)!;
@@ -344,7 +441,24 @@ export class BowlingMatch implements GameMatch {
 
   private plan(): Throw {
     this.goesAt = this.blockSteps + Math.round((COMPUTER.thinks + TIMES.run[1]) / STEP);
-    return aimAt(this.up, BOWL_AI[this.cfg.difficulty], this.rng, this.cfg.special ? { blocks: this.blocks, from: this.goesAt * STEP } : undefined);
+    const skill = BOWL_AI[this.cfg.difficulty];
+    if (this.bags) return this.planWithItems(this.bags, skill);
+    return aimAt(this.up, skill, this.rng, this.cfg.special ? { blocks: this.blocks, from: this.goesAt * STEP } : undefined);
+  }
+
+  private planWithItems(bags: Bags, skill: Skill): Throw {
+    const { slot, rng } = this;
+    const { wants, sees, steers } = ITEMS.computer[this.cfg.difficulty];
+    // All of them for a full rack, where they are worth the most.
+    if (this.fresh && bags.isFull(slot)) this.raise(slot);
+    const held = bags.holds(slot).length;
+    if (this.fresh && held > 0 && !bags.isSet(slot) && (held > 1 || rng() < 0.5)) bags.press(slot);
+    if (bags.isGreat(slot)) this.wanted = (rng() < 0.5 ? -1 : 1) * 0.07 + gaussian(rng) * steers;
+    const { wind = 0, goo = [] } = this.trouble;
+    const [feels, spots] = [rng() < sees, rng() < sees];
+    if (this.boxThere && !wind && goo.length === 0 && !bags.isGreat(slot) && rng() < wants) return boxThrow(this.box, skill, rng);
+    const t = aimAt(this.up, skill, rng, goo.length > 0 && spots ? { blocks: asBlocks(goo), from: 0 } : undefined);
+    return wind && feels ? against(t, wind) : t;
   }
 
   private followArm(): void {
@@ -361,7 +475,7 @@ export class BowlingMatch implements GameMatch {
 
   private release(ev: GameEvent[]): void {
     if (this.quick) this.blockSteps = this.goesAt; // skipped or not, it goes when it was meant to
-    this.lane = new Lane(this.up, this.blocks, this.blockSteps);
+    this.lane = new Lane(this.up, this.blocks, this.blockSteps, this.spell);
     this.lane.bowl(this.planned!);
     this.before = ROLL;
     this.laneSteps = 0;
@@ -377,6 +491,7 @@ export class BowlingMatch implements GameMatch {
 
   /** Lane steps to a step of the match. */
   private rate(): number {
+    if (this.used?.great && this.phase === 'roll' && this.lane!.hitAt === null) return ITEMS.great.slow;
     const hit = this.phase === 'roll' && this.lane!.hitAt !== null && !this.gutter;
     if (hit && this.slowFor < IMPACT.sec) return IMPACT.speed;
     return hit && this.tense !== null ? TENSE.speed : 1;
@@ -388,7 +503,7 @@ export class BowlingMatch implements GameMatch {
       while (!lane.settled) this.stepLane(ev);
     } else {
       this.laneSteps += this.rate();
-      if (this.rate() < 1) {
+      if (this.rate() < 1 && lane.hitAt !== null) {
         if (this.slowFor < IMPACT.sec) this.slowFor += STEP;
         else this.tensedFor += STEP;
       }
@@ -402,15 +517,22 @@ export class BowlingMatch implements GameMatch {
 
   private advance(): void {
     const lane = this.lane!;
-    this.before = { ball: lane.ball, pins: SPOTS.map((_, i) => lane.pin(i)) };
+    this.before = { ball: lane.ball, pins: SPOTS.map((_, i) => lane.pin(i)), ...(this.bags ? { beside: lane.beside } : {}) };
+    if (this.used?.great) lane.steer(this.ctrl[this.slot] === 'human' && !this.quick ? this.tilt : (this.wanted - lane.ball!.pos.x) * 5);
     lane.step();
     this.blockSteps++;
   }
 
   private stepLane(ev: GameEvent[]): void {
-    const { bumps } = this.lane!;
+    const { bumps, burst, stuck } = this.lane!;
     this.advance();
     const lane = this.lane!;
+    if (this.boxThere) {
+      const [from, to] = [[this.before.ball!, ...this.before.beside!], [lane.ball!, ...lane.beside]];
+      if (to.some((b, i) => b.pos.y > LANE.ball / 2 && throughBox(from[i]!.pos, b.pos, this.box))) this.won(ev, v3(this.box.x, 0.35, this.box.z));
+    }
+    if (lane.burst && !burst) ev.push({ type: 'fx', name: 'burst', pos: lane.ball!.pos });
+    if (lane.stuck && !stuck) ev.push({ type: 'fx', name: 'stuck', pos: lane.ball!.pos });
     if (lane.bumps > bumps) {
       ev.push({ type: 'fx', name: 'bump', pos: lane.ball!.pos });
       if (bumps === 0) this.buzz(ev, 'pins');
@@ -460,6 +582,7 @@ export class BowlingMatch implements GameMatch {
     const { bumps } = this.lane!;
     const note = this.from && (bumps > 0 ? noteOnBlock({ felled, clear: left === 0, slides: this.blocks.some((b) => b.slide) }) : noteOn({ stood, left: this.up, fresh: first, met: this.met, curve: spin / LIMITS.spin }));
     this.result = { felled, left, call, note, clear: left === 0, strike: streak > 0, streak, speed };
+    if (this.bags && (left === 0 || this.frameOver())) this.fill(ev, filledBy(left > 0 ? 'open' : first ? 'strike' : 'spare', this.cfg.length));
     this.tense = null;
     this.replayed = left === 0 && (first || split) && !this.quick ? 0 : null;
     this.skip = false;
@@ -525,7 +648,12 @@ export class BowlingMatch implements GameMatch {
     if (this.frame < this.cfg.length) {
       this.result = null;
       if (this.fresh) this.aims.get(this.slot)!.angle = 0; // turned for the pins that were left, not for a full rack
+      this.used = null;
+      this.spell = {};
+      this.tilt = 0;
       this.go('aim');
+      this.meet();
+      ev.push(...this.told.splice(0));
       return;
     }
     this.frame = this.cfg.length - 1;
@@ -573,7 +701,20 @@ export class BowlingMatch implements GameMatch {
       tense: this.phase === 'roll' ? this.tense : null,
       replay: this.replaying ? this.replayed! / REPLAY.sec : null,
       course: this.cfg.special ? { no: this.courseNo, t: Math.max(0, this.blockSteps - 1 + (lane ? k : Math.min(1, this.acc / STEP))) * STEP } : null,
+      ...(this.bags ? { items: this.itemsView(this.bags, k) } : {}),
       winners,
+    };
+  }
+
+  private itemsView(bags: Bags, k: number): ItemsView {
+    const { lane, spell, used } = this;
+    const on = this.phase === 'aim' || this.phase === 'run' || this.phase === 'roll';
+    return {
+      box: this.boxThere && on ? this.box : null,
+      beside: lane ? lane.beside.map((b, i) => between(this.before.beside?.[i], b, k)!) : [],
+      fire: used?.great ? 0 : spell.burst ?? 0, burst: lane?.burst ?? false,
+      golden: used?.great ?? (on && bags.isGreat(this.slot)), tilt: this.steering === null ? 0 : this.tilt,
+      wind: on ? this.trouble.wind ?? 0 : 0, goo: on ? this.trouble.goo ?? [] : [], stuck: lane?.stuck ?? false,
     };
   }
 
@@ -592,6 +733,9 @@ export class BowlingMatch implements GameMatch {
       hudScore: { games: null, points: ['', ''], serving: teamOf(this.slot) },
       resultLabel: totals,
       totals: new Map(this.slots.map((s) => [s, this.total(s)])),
+      ...(this.bags ? { bags: this.bags.view } : {}),
+      ...(this.steering === null ? {} : { steering: this.steering }),
+      ...(this.sent && waiting ? { sent: this.sent } : {}),
       winner: winners && teamOf(winners[0]!),
       skippable: this.skippable && this.slots.some((s) => this.ctrl[s] === 'human'),
       ...(winners ? { winners } : {}),

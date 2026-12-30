@@ -1,5 +1,5 @@
 import type { ItemKind } from './game.ts';
-import { answerTo, doesOf, KINDS, mixesOf } from './items.ts';
+import { answerTo, doesOf, KINDS, mixesOf, wordFor, type ItemSport } from './items.ts';
 import type { Tongue } from './lang.ts';
 import { overCard, type OverCard } from './overCard.ts';
 import { button, el, switcher } from './ui.ts';
@@ -15,9 +15,9 @@ export interface GuideAt { tab: Tab; item: string }
 
 /** One item, in the language of the screen. */
 export interface ItemPage { id: string; name: string; does: string; answer: string; mixes: readonly { name: string; does: string; with: string }[] }
-export const pagesOf = (t: Tongue): ItemPage[] => KINDS.map((k: ItemKind) => ({
-  id: k, name: t.say(k), does: t.say(doesOf(k)), answer: t.say(answerTo(k)),
-  mixes: mixesOf(k).map((m) => ({ name: t.say(m.mix), does: t.say(doesOf(m.mix)), with: m.with })),
+export const pagesOf = (t: Tongue, sport: ItemSport = 'badminton'): ItemPage[] => KINDS.map((k: ItemKind) => ({
+  id: k, name: t.say(k), does: t.say(doesOf(k, sport)), answer: t.say(answerTo(k, sport)),
+  mixes: mixesOf(k, sport).map((m) => ({ name: t.say(m.mix), does: t.say(doesOf(m.mix, sport)), with: m.with })),
 }));
 
 /** How many stand in a row when there are so many. Four rows of six are to be seen at once, the rest by scrolling. */
@@ -42,7 +42,7 @@ const STEP_BY_STEP: Readonly<Record<'basics' | 'great', readonly (readonly [Word
 
 const icon = (id: string): HTMLElement => el('span', `item-icon item-${id}`);
 
-function stepsOf(t: Tongue, tab: 'basics' | 'great', picture: (p: GuidePicture) => string | null): HTMLElement {
+function stepsOf(t: Tongue, sport: ItemSport, tab: 'basics' | 'great', picture: (p: GuidePicture) => string | null): HTMLElement {
   return el('div', 'guide-steps', '', STEP_BY_STEP[tab].map(([title, why, shown], i) => {
     const pic = el('div', 'guide-pic');
     if ('drawn' in shown) pic.innerHTML = `<svg viewBox="0 0 118 118" aria-hidden="true">${DRAWN[shown.drawn]}</svg>`; // our own
@@ -55,7 +55,7 @@ function stepsOf(t: Tongue, tab: 'basics' | 'great', picture: (p: GuidePicture) 
         pic.append(img);
       }
     }
-    return el('div', 'guide-step', '', [pic, el('div', 'guide-title', '', [el('span', '', `${i + 1}. `), el('span', '', t.say(title))]), el('p', 'guide-why', t.say(why))]);
+    return el('div', 'guide-step', '', [pic, el('div', 'guide-title', '', [el('span', '', `${i + 1}. `), el('span', '', t.say(wordFor(title, sport)))]), el('p', 'guide-why', t.say(wordFor(why, sport)))]);
   }));
 }
 
@@ -73,8 +73,8 @@ function aboutOf(t: Tongue, p: ItemPage): HTMLElement[] {
 }
 
 /** `at` is changed as one goes about in it. `again`: the language was changed. */
-export function itemsCard(t: Tongue, o: { at: GuideAt; picture: (p: GuidePicture) => string | null; again(): void; closed(): void }, pages = pagesOf(t)): OverCard & { /** Puts the keys back where they were when the language was changed. */ toLang(): void } {
-  const { at } = o;
+export function itemsCard(t: Tongue, o: { sport?: ItemSport; at: GuideAt; picture: (p: GuidePicture) => string | null; again(): void; closed(): void }, pages = pagesOf(t, o.sport)): OverCard & { /** Puts the keys back where they were when the language was changed. */ toLang(): void } {
+  const { at, sport = 'badminton' } = o;
   const body = el('div', 'guide-body');
   const other = switcher(t, o.again);
   other.say();
@@ -113,15 +113,15 @@ export function itemsCard(t: Tongue, o: { at: GuideAt; picture: (p: GuidePicture
     return el('div', 'guide-items', '', [grid, about]);
   }
 
-  const tabs = (Object.keys(TABS) as Tab[]).map((tab) => ({ tab, b: button(t.say(TABS[tab]), () => turnTo(tab), 'guide-tab') }));
+  const tabs = (Object.keys(TABS) as Tab[]).map((tab) => ({ tab, b: button(t.say(wordFor(TABS[tab], sport)), () => turnTo(tab), 'guide-tab') }));
   function turnTo(tab: Tab): void {
     at.tab = tab;
     for (const x of tabs) x.b.setAttribute('aria-pressed', String(x.tab === tab));
-    body.replaceChildren(tab === 'items' ? itemsPart() : stepsOf(t, tab, o.picture));
+    body.replaceChildren(tab === 'items' ? itemsPart() : stepsOf(t, sport, tab, o.picture));
   }
   turnTo(at.tab);
 
-  const card = overCard(t, t.say('itemsHow'), [el('div', 'guide-tabs', '', tabs.map((x) => x.b)), body, el('div', 'guide-keys', t.say('itemsKeys'))], o.closed, [other.root]);
+  const card = overCard(t, t.say('itemsHow'), [el('div', 'guide-tabs', '', tabs.map((x) => x.b)), body, el('div', 'guide-keys', t.say(wordFor('itemsKeys', sport)))], o.closed, [other.root]);
   card.root.className += ' items-over';
   return { ...card, get isOpen() { return card.isOpen; }, toLang: () => other.root.focus() };
 }

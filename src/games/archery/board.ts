@@ -1,6 +1,6 @@
-import type { GameBoard } from '../../core/game.ts';
+import type { GameBoard, SideItems } from '../../core/game.ts';
 import { PLAYER_COLORS } from '../../core/render/player.ts';
-import { el } from '../../core/ui.ts';
+import { bagOf, el } from '../../core/ui.ts';
 import { ARROWS } from './course.ts';
 import type { ArcheryView } from './match.ts';
 
@@ -37,9 +37,10 @@ export function createArcheryBoard(): GameBoard {
   const root = el('div', 'arch-board', '', [sheet, el('div', 'arch-side', '', [place, el('div', 'arch-wind', '', [arrow, wind])])]);
   let key = '';
   let blows = '';
+  let had: ReadonlyMap<number, SideItems> = new Map();
   return {
     root,
-    update(scene, names) {
+    update(scene, names, bags) {
       const v = scene as ArcheryView;
       const speed = v.flew ?? v.wind;
       const text = windText(speed);
@@ -51,10 +52,11 @@ export function createArcheryBoard(): GameBoard {
         arrow.classList.toggle('left', speed < 0);
       }
       const rows = boardRows(v, names);
-      const next = JSON.stringify([rows, v.target, v.phase]);
+      const next = JSON.stringify([rows, v.target, v.phase, ...(bags ?? [])]);
       if (next === key) return;
       key = next;
-      sheet.replaceChildren(...rows.map(row));
+      sheet.replaceChildren(...rows.map((r) => row(r, bags?.get(r.slot), had.get(r.slot)?.held.length)));
+      had = bags ?? new Map();
       root.classList.toggle('over', v.phase === 'over');
       root.classList.toggle('one-row', v.slots.length > 2 && (v.phase === 'fly' || v.phase === 'show')); // more reach down to the target
       place.textContent = `${v.spec.dist} m`;
@@ -63,12 +65,13 @@ export function createArcheryBoard(): GameBoard {
   };
 }
 
-function row(r: BoardRow): HTMLElement {
+function row(r: BoardRow, bag?: SideItems, had = 0): HTMLElement {
+  const own = bag && bagOf(bag, had);
   const node = el('div', `arch-row${r.up ? ' up' : ''}`, '', [
-    el('span', 'arch-name', r.name),
+    el('span', 'arch-name', r.name, own ? [own.meter] : []),
     ...r.arrows.map((a, i) => el('span', `arch-shot${i === r.next ? ' next' : ''}${isTen(r, i) ? ' ten' : ''}${r.golden && i === ARROWS - 1 ? ' golden' : ''}`, a || (r.golden && i === ARROWS - 1 ? '\u00d72' : ''))),
     el('span', 'arch-total', r.total),
   ]);
   node.style.setProperty('--player', PLAYER_COLORS[r.slot]!);
-  return node;
+  return own ? el('div', 'turn-line', '', [own.places, node]) : node;
 }

@@ -436,6 +436,11 @@ function meter({ power, great }: SideItems): HTMLElement {
   return bar;
 }
 
+/** What a player holds, beside their row on the board of a sport of turns, and how full their bar is, along the foot of their name. `had`: how many they held before. */
+export function bagOf(bag: SideItems, had: number): { places: HTMLElement; meter: HTMLElement } {
+  return { places: el('span', 'places', '', [0, 1].map((i) => itemPlace(bag.held[i], i >= had, bag.set))), meter: meter(bag) };
+}
+
 export class Hud {
   readonly root = el('div', 'hud');
   private readonly scoreboard = el('div', 'scoreboard');
@@ -493,8 +498,8 @@ export class Hud {
   from(view: View): void { this.own?.from?.(view); }
 
   /** The sport's own scoreboard draws itself from its scene view: true if there is one. */
-  updateBoard(scene: unknown, names: ReadonlyMap<number, string>): boolean {
-    this.own?.update(scene, names);
+  updateBoard(scene: unknown, names: ReadonlyMap<number, string>, bags?: ReadonlyMap<number, SideItems>): boolean {
+    this.own?.update(scene, names, bags);
     return this.own !== null;
   }
 
@@ -609,7 +614,7 @@ export class Hud {
     const t = tongue();
     box.replaceChildren(el('div', `tip-card${tip.gold ? ' gold' : ''}`, '', [
       el('span', `item-icon ${tip.look === 'great' ? 'tip-great' : `item-${tip.look}`}`),
-      el('div', '', '', [el('div', 'tip-title', t.say(tip.title)), el('div', 'tip-more', t.say(tip.more))]),
+      el('div', '', '', [el('div', 'tip-title', t.say(tip.title)), el('div', 'tip-more', (Array.isArray(tip.more) ? tip.more : [tip.more]).map((m) => t.say(m)).join(' '))]),
     ]));
   }
 

@@ -1,5 +1,5 @@
-import { beforeAll, expect, it } from 'vitest';
-import { LANE, Lane, SPOTS, STEP, loadPhysics, playOut, type Throw } from '../../../src/games/bowling/lane.ts';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { LANE, Lane, SPOTS, STEP, loadPhysics, playOut, type Spell, type Throw } from '../../../src/games/bowling/lane.ts';
 
 const FULL = Array<boolean>(10).fill(true);
 const only = (...pins: number[]): boolean[] => FULL.map((_, i) => pins.includes(i + 1));
@@ -92,4 +92,84 @@ it('sets up only the pins that are left', () => {
   lane.free();
   expect(playOut(only(10), straight(0.42))).toEqual(only());
   expect(playOut(only(10), straight(0))).toEqual(only(10));
+});
+
+describe('with items', () => {
+  const rolled = (t: Throw, spell: Spell, up = FULL): Lane => {
+    const lane = new Lane(up, [], 0, spell);
+    lane.bowl(t);
+    return lane;
+  };
+  const until = (lane: Lane, z: number): { x: number; sec: number } => {
+    let n = 0;
+    while (lane.ball!.pos.z > z && n < 3000) { lane.step(); n++; }
+    return { x: lane.ball!.pos.x, sec: n * STEP };
+  };
+
+  it('Fire bursts as it touches a pin, and pushes those near it away', () => {
+    const [plain, fire] = [rolled(straight(0.25, 8), {}), rolled(straight(0.25, 8), { burst: 1 })];
+    for (const l of [plain, fire]) until(l, -LANE.head + 0.4);
+    expect(fire.burst).toBe(false);
+    for (const l of [plain, fire]) run(l, 5);
+    expect(fire.burst).toBe(true);
+    const down = (l: Lane): number => FULL.filter((_, i) => l.down(i)).length;
+    expect(down(fire)).toBeGreaterThan(down(plain));
+    plain.free(); fire.free();
+  });
+
+  it('Fire does nothing when it touches no pin', () => {
+    const lane = rolled(straight(-0.4), { burst: 2 }, only(10));
+    run(lane, 6);
+    expect(lane.burst).toBe(false);
+    expect(lane.down(9)).toBe(false);
+    lane.free();
+  });
+
+  it('Twin sends another ball beside it, that fells pins too and stays on the lane', () => {
+    expect(playOut(only(4, 6), straight(-0.3), [], 0, {})[5]).toBe(true);
+    expect(count(playOut(only(4, 6), straight(-0.3), [], 0, { beside: [0.6] }))).toBe(0);
+    const lane = rolled(straight(0.1), { beside: [0.9, -0.4] });
+    expect(lane.beside.map((b) => Number(b.pos.x.toFixed(3)))).toEqual([Number((LANE.half - LANE.ball).toFixed(3)), -0.3]);
+    lane.free();
+  });
+
+  it('waits for the last ball before the pins are counted', () => {
+    const lane = rolled(straight(0), { beside: [0.4] });
+    while (!lane.settled) lane.step();
+    expect(lane.beside[0]!.pos.z).toBeLessThan(LANE.end + 0.2);
+    lane.free();
+  });
+
+  it('Wind pushes it aside, as far as somebody who sees it can aim against', () => {
+    const lane = rolled(straight(0, 8), { wind: 0.1 });
+    const { x } = until(lane, -LANE.head + 0.3);
+    expect(x).toBeGreaterThan(0.2);
+    expect(x).toBeLessThan(0.32);
+    lane.free();
+  });
+
+  it('Glue takes most of its speed, and nothing when it rolls by', () => {
+    const goo = [{ x: 0, z: -9, size: 1 }];
+    const sec = (x: number): number => { const l = rolled(straight(x, 8), { goo }); const r = until(l, -LANE.head + 0.3); expect(l.stuck).toBe(x === 0); l.free(); return r.sec; };
+    expect(sec(0)).toBeGreaterThan(sec(0.35) * 2);
+  });
+
+  it('a steered ball goes where it is told, but never off the lane', () => {
+    for (const side of [-1, 1]) {
+      const lane = rolled(straight(0, 7), {});
+      lane.steer(side);
+      const { x } = until(lane, -LANE.head + 0.3);
+      expect(x * side).toBeGreaterThan(0.36);
+      expect(x * side).toBeLessThan(LANE.half - 0.05);
+      lane.free();
+    }
+    const back = rolled(straight(0.4, 7), {});
+    back.steer(-1);
+    until(back, -8);
+    back.steer(0);
+    const from = back.ball!.pos.x;
+    expect(from).toBeLessThan(0.1);
+    expect(Math.abs(until(back, -14).x - from)).toBeLessThan(0.12);
+    back.free();
+  });
 });

@@ -1,5 +1,5 @@
 import { loadFont } from './font.ts';
-import { CHALLENGE, recordNo, SPECIAL, type SaveMatch } from '../shared/matchData.ts';
+import { CHALLENGE, recordNo, SPECIAL, WITH_ITEMS, type SaveMatch } from '../shared/matchData.ts';
 import type { HostMsg, HostToPhone, OnlineState, Numbered, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
@@ -20,6 +20,7 @@ import { MatchSaver, matchId } from './matchSaver.ts';
 import { Blades, hasFought, isNew } from './blades.ts';
 import { TablePhones } from './tableLog.ts';
 import { ThrowLog } from './throwLog.ts';
+import { SteerHand } from '../core/steerHand.ts';
 import { best, bestLine, bestRun } from './best.ts';
 import { bindKeyboard, KEYBOARD_NAME } from '../core/keyboard.ts';
 import { Lobby, type LobbyPlayer } from '../core/lobby.ts';
@@ -125,6 +126,9 @@ let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder | StrikeRe
 const savers = new Map<string, MatchSaver>();
 const throws = new ThrowLog('throws');
 const arrows = new ThrowLog('arrows');
+/** The phones that steer a golden ball, and one reading in so many ms is kept for tuning. */
+const steerHands = new Map<string, { hand: SteerHand; kept: number }>();
+const STEER_KEPT_MS = 50;
 /** By phone: what it measures in a sport with a bow, made into an aim. */
 const bowHands = new Map<string, BowHand>();
 /** What is known of each phone's swings in this match. */
@@ -490,10 +494,10 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     return { slot, kind: 'phone', phoneId: p.clientId, name: p.name, aim: aims.get(game.id, p.clientId) };
   }).map((p): RecordedPlayer => (site ? { ...p, phoneId: p.phoneId && String(phoneNo.get(p.phoneId) ?? ''), name: p.kind === 'ai' ? p.name : `Player ${p.slot + 1}`, aim: null } : p));
   const { mode, length, difficulty, seed } = cfg;
-  const apart = { ...(cfg.gentle ? { gentle: true } : {}), ...(cfg.special ? { special: true } : {}) };
+  const apart = { ...(cfg.gentle ? { gentle: true } : {}), ...(cfg.special ? { special: true } : {}), ...(cfg.items ? { items: true } : {}) };
   const rules = Object.keys(apart).length > 0 ? { ...(game.tuning?.(difficulty, cfg.special) as object), ...apart } : game.tuning?.(difficulty) ?? null;
   const match: RecordedMatch = {
-    game: game.id, mode: `${game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode}${cfg.special ? SPECIAL : cfg.challenge ? CHALLENGE : ''}`, length, difficulty, seed, rules,
+    game: game.id, mode: `${game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode}${cfg.special ? SPECIAL : cfg.challenge ? CHALLENGE : cfg.items ? WITH_ITEMS : ''}`, length, difficulty, seed, rules,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
   const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new StrikeRecorder(match) : game.table ? new ActRecorder(match) : new MatchRecorder(match);
@@ -572,7 +576,7 @@ function keepBest(got: GameView['progress']): string {
 }
 
 function startDemo(): void {
-  play(attract(game, params.has('special')));
+  play(attract(game, params.has('special') ? { special: true } : params.has('items') ? { items: true } : {}));
   beginMatch();
 }
 
@@ -792,7 +796,7 @@ function about(id: string): About {
     teams: teamNames(lobby),
     here: live ? [0, 1, 2, 3].filter((s) => session.inMatch(s) && session.isHuman(s) && sitsAt(id)(s)) : [],
     chips: live ? chips() : [],
-    ...(session.view.hudScore.items ? { hands: [handsOf(lobby, 0, id), handsOf(lobby, 1, id)] as const } : {}),
+    ...(session.view.hudScore.items ?? session.view.bags ? { hands: [handsOf(lobby, 0, id), handsOf(lobby, 1, id)] as const } : {}),
     solo: playsAlone() && sitsAt(id)(0),
     players: lobby.players().map((p) => ({ name: p.name, slot: p.slot, here: p.screen === id })),
     mode: lobby.mode,
@@ -906,6 +910,7 @@ function fromPhone(clientId: string, msg: PhoneMsg & Numbered, direct = false): 
   }
   if (msg.type === 'choose' && !game.table) return msg.what === 'use' || msg.what === 'power' ? matchInput(clientId, { kind: msg.what }) : undefined;
   if (msg.type === 'choose') return matchInput(clientId, { kind: 'choose', what: msg.what });
+  if (msg.type === 'blade' && game.throws) return steerInput(clientId, msg);
   if (msg.type === 'blade') {
     if (screen !== 'match' || !game.sword) return;
     // While nothing is drawn, as in a hidden tab, the match stands still: a swing would meet a guard that cannot move.
@@ -937,6 +942,17 @@ function senseOf(clientId: string): SwingSense {
   let s = senses.get(clientId);
   if (!s) senses.set(clientId, s = new SwingSense());
   return s;
+}
+
+/** A phone that steers a golden ball. */
+function steerInput(clientId: string, msg: Extract<PhoneMsg, { type: 'blade' }>): void {
+  if (screen !== 'match' || session.view.steering !== slotOf(clientId)) return void steerHands.delete(clientId); // the next ball begins anew
+  let hand = steerHands.get(clientId);
+  if (!hand) steerHands.set(clientId, hand = { hand: new SteerHand(), kept: 0 });
+  matchInput(clientId, hand.hand.feed(msg));
+  if (msg.t - hand.kept < STEER_KEPT_MS) return;
+  hand.kept = msg.t;
+  throws.steered(clientId, [Math.round(msg.t), Math.round(hand.hand.turned), ...msg.q.map((n) => Math.round(n * 1000) / 1000)]);
 }
 
 /** Once a picture, before the match goes on: every bow aims where it does now, not where the last message that came said. */

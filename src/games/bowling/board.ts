@@ -1,5 +1,5 @@
-import type { GameBoard } from '../../core/game.ts';
-import { el } from '../../core/ui.ts';
+import type { GameBoard, SideItems } from '../../core/game.ts';
+import { bagOf, el } from '../../core/ui.ts';
 import { PLAYER_COLORS } from '../../core/render/player.ts';
 import { LANE, SPOTS } from './lane.ts';
 import type { BowlingView } from './match.ts';
@@ -42,15 +42,17 @@ export function createBowlingBoard(): GameBoard {
   replay.hidden = true;
   const root = el('div', 'bowl-board', '', [sheet, el('div', 'bowl-side', '', [el('div', 'bowl-pins', '', spots), speed]), replay]);
   let key = '';
+  let had: ReadonlyMap<number, SideItems> = new Map();
   return {
     root,
-    update(scene, names) {
+    update(scene, names, bags) {
       const v = scene as BowlingView;
       const rows = sheetRows(v, names);
-      const next = JSON.stringify(rows);
+      const next = JSON.stringify(bags ? [rows, ...bags] : rows);
       if (next !== key) {
         key = next;
-        sheet.replaceChildren(...rows.map(row));
+        sheet.replaceChildren(...rows.map((r) => row(r, bags?.get(r.slot), had.get(r.slot)?.held.length)));
+        had = bags ?? new Map();
       }
       // More rows than two reach down to the pins, or to the results.
       const many = v.slots.length > 2;
@@ -65,14 +67,15 @@ export function createBowlingBoard(): GameBoard {
   };
 }
 
-function row(r: SheetRow): HTMLElement {
+function row(r: SheetRow, bag?: SideItems, had = 0): HTMLElement {
+  const own = bag && bagOf(bag, had);
   const node = el('div', `bowl-row${r.up ? ' up' : ''}`, '', [
-    el('span', 'bowl-name', r.name),
+    el('span', 'bowl-name', r.name, own ? [own.meter] : []),
     ...r.frames.map((f) => el('span', `bowl-frame${f.now ? ' now' : ''}`, '', [
       el('span', 'bowl-boxes', '', f.boxes.map((b) => el('b', '', b))), el('em', '', f.total),
     ])),
     el('span', 'bowl-total', r.total),
   ]);
   node.style.setProperty('--player', PLAYER_COLORS[r.slot]!);
-  return node;
+  return own ? el('div', 'turn-line', '', [own.places, node]) : node;
 }

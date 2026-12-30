@@ -2,8 +2,8 @@ import { BLADE } from '../shared/logo.ts';
 import type { OnlineState } from '../shared/protocol.ts';
 import type { Game } from './game.ts';
 import { guideView } from './guide/view.ts';
-import { namesOf, sayOf, seatsOf, waysOf, type SlotCard, type Sport } from './helpers.ts';
-import { KINDS } from './items.ts';
+import { namesOf, sayOf, seatsOf, waysOf, withItems, type SlotCard, type Sport } from './helpers.ts';
+import { KINDS, sportOf } from './items.ts';
 import { itemsCard, type GuideAt, type GuidePicture } from './itemsCard.ts';
 import { tongue, type Lang, type Say, type Tongue } from './lang.ts';
 import type { Mode, Special } from './lobby.ts';
@@ -285,7 +285,7 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
     start.disabled = !m.canStart.ok;
     const why = m.canStart.ok || !m.canStart.reason ? m.note : m.canStart.reason;
     reason.textContent = why ? t.say(why, names) : '';
-    how.hidden = !(m.special?.chosen === true && m.sport.special?.items);
+    how.hidden = !withItems(m.special?.chosen ?? false, m.sport.special);
   }
   return { root: el('div', 'choice', '', [pic, el('div', 'choice-body', '', [name, line, who, rows, start, how, reason])]), update, how };
 }
@@ -370,7 +370,7 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
     const { main, bar } = made;
     const { id } = last.sport;
     const card = items = itemsCard(t, {
-      at: at.items, picture: (p) => pictures(id, p),
+      sport: sportOf(id), at: at.items, picture: (p) => pictures(id, p),
       again: () => { if (last) update(last); items?.toLang(); },
       closed: () => { main.inert = bar.root.inert = false; card.root.remove(); items = null; made?.choice.how.focus(); },
     });

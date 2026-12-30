@@ -110,7 +110,7 @@ export class MatchSession {
 
   input(slot: number, i: PlayerInput): void {
     if (this.turnTaken && (i.kind === 'skip' || i.kind === 'swing')) return;
-    if ((i.kind === 'use' || i.kind === 'power') && !this.current.hudScore.items) return; // no other match knows what that is
+    if ((i.kind === 'use' || i.kind === 'power') && !this.current.hudScore.items && !this.current.bags) return; // no other match knows what that is
     if (this.inMatch(slot)) this.match.input(this.cfg.pair && slot === 0 ? this.acting : slot, i);
   }
 
@@ -195,14 +195,16 @@ export class MatchSession {
     const wait = this.waitingFor();
     const serve = !wait && mine !== null && v.serveWaitSlot !== null && !v.serveLater && this.phoneSlot(v.serveWaitSlot) === mine && this.isHuman(mine);
     const skip = !wait && mine !== null && v.skippable === true && !this.turnTaken && this.isHuman(mine);
-    const lane: LaneTurn = serve ? 'throw' : skip ? 'skip' : 'watch';
+    const steers = !wait && mine !== null && v.steering === mine && this.isHuman(mine);
+    const lane: LaneTurn = serve ? 'throw' : steers ? 'steer' : skip ? 'skip' : 'watch';
     const bow: BowTurn = serve ? 'shoot' : lane === 'skip' ? 'skip' : 'watch';
     const sword: SwordTurn = mine !== null && this.isHuman(mine) ? 'fight' : 'watch';
     const prompt = !serve || this.game.throws || this.game.bow ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';
     const up = each ? v.players.find((p) => p.owner)?.slot : undefined;
     const table = this.game.table && !wait && mine !== null && this.isHuman(mine) ? v.phones?.get(mine) : undefined;
-    const holds = mine === null ? undefined : v.hudScore.items?.[mine < 2 ? 0 : 1];
-    const mix = holds && mixOf(holds.held);
+    const holds = mine === null ? undefined : v.bags?.get(mine) ?? v.hudScore.items?.[mine < 2 ? 0 : 1];
+    // Where they go to different players only two of the same have a name together.
+    const mix = holds && (!v.bags || holds.held[0] === holds.held[1]) && mixOf(holds.held);
     let banner: string | null = null;
     if (wait) banner = `Waiting for ${wait.name}\u2026`;
     else if (mine === null) banner = 'Watching';

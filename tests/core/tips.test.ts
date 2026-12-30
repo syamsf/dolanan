@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent, GameView, ItemKind, SideItems } from '../../src/core/game.ts';
-import { tell } from '../../src/core/lang.ts';
+import { tell, type Say } from '../../src/core/lang.ts';
 import { Tips, type Hands, type Tip } from '../../src/core/tips.ts';
 import { v3 } from '../../src/core/vec.ts';
 import { WORDS } from '../../src/core/words.ts';
@@ -14,7 +14,7 @@ const view = (a: SideItems, b: SideItems = none, next: number | null = 2): Pick<
 });
 const has = (...held: ItemKind[]): SideItems => ({ held, power: 0 });
 const hit = (slot: number, more: { items?: ItemKind[]; great?: 'shot' | 'back' }): GameEvent => ({ type: 'hit', slot, quality: 'good', label: '', hard: false, pos: v3(0, 1, 0), ...more });
-const read = (t: Tip | null, lang: 'en' | 'id' = 'en'): string | null => t && `${tell(WORDS, t.title, lang)} | ${tell(WORDS, t.more, lang)}`;
+const read = (t: Tip | null, lang: 'en' | 'id' = 'en'): string | null => t && `${tell(WORDS, t.title, lang)} | ${[t.more].flat().map((m) => tell(WORDS, m as Say, lang)).join(' ')}`;
 
 describe('what is said the first time', () => {
   it('of an item they hold: once, for five seconds, with the way they use it', () => {

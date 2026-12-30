@@ -13,6 +13,8 @@ export type Row<C extends Columns> = { -readonly [K in keyof C]: Value<C[K]> };
 export const SPECIAL = '-special';
 /** ... and of one played its third way, a run. */
 export const CHALLENGE = '-challenge';
+/** ... and of one played with items beside another way (Game.special.plus). */
+export const WITH_ITEMS = '-items';
 
 export const MATCH = {
   /** finished, or cut off (the page was closed) */

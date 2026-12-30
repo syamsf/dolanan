@@ -5,6 +5,8 @@ type Trace = Extract<PhoneMsg, { type: 'throwTrace' }>;
 
 /** Throws kept for a phone: a whole game of ten frames, and what a save may hold. */
 const MOST = 60;
+/** Readings of one steered ball: 6 s, 20 a second. */
+const STEERED = 120;
 
 /** One throw or arrow as the phone measured it, with whatever is to be known about the moment. */
 export interface Logged { t?: number; trace?: unknown; [about: string]: unknown }
@@ -30,6 +32,12 @@ export class ThrowLog {
   trace(phoneId: string, { type: _, t, ...trace }: Trace): void {
     const of = this.byPhone.get(phoneId)?.find((x) => x.t === t);
     if (of) of.trace = trace;
+  }
+
+  /** How the last ball was steered: when, degrees to the right, and the turn of the phone. */
+  steered(phoneId: string, now: number[]): void {
+    const last = this.byPhone.get(phoneId)?.at(-1);
+    if (last) (last.steered = (last.steered as number[][] | undefined) ?? []) && (last.steered as number[][]).length < STEERED && (last.steered as number[][]).push(now);
   }
 
   /** Everything so far, which is then forgotten here. */

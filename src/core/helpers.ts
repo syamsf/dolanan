@@ -47,8 +47,10 @@ export function specialNow({ mode, special }: Pick<Lobby, 'mode' | 'special'>, w
 export function waysOf(mode: Mode, way: Game['special']): [Special, string][] {
   if (!way) return [];
   if (mode === 'friends' && way.friends) return [[false, way.off], ['friends', way.friends]];
-  return way.solo && mode !== 'solo' ? [] : [[false, way.off], [true, way.on], ...(way.more ? [['more', way.more] as [Special, string]] : [])];
+  return way.solo && mode !== 'solo' ? [] : [[false, way.off], [true, way.on], ...(way.more ? [['more', way.more] as [Special, string]] : []), ...(way.plus ? [['items', way.plus] as [Special, string]] : [])];
 }
+/** Whether what was chosen is played with items. */
+export const withItems = (chosen: Special, way: Game['special']): boolean => chosen === 'items' || (chosen === true && way?.items === true);
 
 /** `way`: Game.special. */
 export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number, way?: Game['special']): GameConfig {
@@ -62,7 +64,7 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
     ...(pair ? { pair } : {}),
     ...(friends ? { slots: lobby.activeSlots() } : {}),
     length: on ? way?.length ?? lobby.length : lobby.length,
-    ...(!on ? {} : lobby.special === 'more' ? { challenge: true } : { special: true }),
+    ...(!on ? {} : lobby.special === 'more' ? { challenge: true } : lobby.special === 'items' ? { items: true } : { special: true }),
     controllers,
     difficulty: lobby.difficulty,
     seed,
@@ -146,7 +148,7 @@ export function measuringState(slot: number | null): Extract<HostToPhone, { type
 }
 
 /** The first app with what a sport needs on the phone: the buttons and the throw, the bow, the sword, the things on a table, the stall of a run, the other one's name at a table, more than one other there, a stall for all of them, and the button for items. */
-const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 16], pair: [1, 17], several: [1, 18], market: [1, 19], items: [1, 21] } as const;
+const NEEDS_APP = { throws: [1, 4], bow: [1, 6], sword: [1, 8], table: [1, 11], run: [1, 16], pair: [1, 17], several: [1, 18], market: [1, 19], items: [1, 21], turnItems: [1, 23] } as const;
 
 function hasApp(p: LobbyPlayer, least: readonly [number, number]): boolean {
   if (p.clientId.startsWith(KEYBOARD_PREFIX)) return true;
@@ -175,7 +177,8 @@ export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'e
   const other = game.each ? 'friends' : game.two ? 'versus' : null;
   if (!may.ok) return other && several && lobby.mode === 'solo' ? { ok: false, reason: say('soloPick', { mode: other }) } : may;
   const run = lobby.special === 'more' && specialNow(lobby, game.special).on;
-  const least = game.table ? NEEDS_APP[run ? 'run' : lobby.mode !== 'friends' ? 'table' : specialNow(lobby, game.special).on ? 'market' : lobby.activeSlots().length > 2 ? 'several' : 'pair'] : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
+  const sport = game.table ? NEEDS_APP[run ? 'run' : lobby.mode !== 'friends' ? 'table' : specialNow(lobby, game.special).on ? 'market' : lobby.activeSlots().length > 2 ? 'several' : 'pair'] : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
+  const least = withItems(specialNow(lobby, game.special).chosen, game.special) && game.each ? NEEDS_APP.turnItems : sport;
   const old = least && lobby.players().find((p) => p.slot >= 0 && !hasApp(p, least));
   return old ? { ok: false, reason: say('oldApp', { name: old.name, app: least.join('.') }) } : may;
 }

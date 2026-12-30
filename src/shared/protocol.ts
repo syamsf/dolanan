@@ -14,7 +14,7 @@ export type ItemBuzz = 'item' | 'full';
 /** At a table with a gun: it points at this player; it was fired without a bang, or with one; something small, such as a stroke of the saw. */
 export type TableKind = 'beat' | 'click' | 'bang' | 'tick';
 /** What a phone shows in a sport of throwing: the buttons to aim and throw, one to skip the computer's turn, or nothing to do. */
-export type LaneTurn = 'throw' | 'skip' | 'watch';
+export type LaneTurn = 'throw' | 'skip' | 'watch' | 'steer';
 /** The same in a sport with a bow: its string to pull. */
 export type BowTurn = 'shoot' | 'skip' | 'watch';
 /** In a sport with a sword: the phone is one, or its player only looks on. */
@@ -271,7 +271,7 @@ const SHOTS: readonly string[] = ['flat', 'topspin', 'lob', 'slice'];
 const SCREENS: readonly string[] = ['lobby', 'match', 'paused', 'results'];
 const QUALITIES: readonly string[] = ['perfect', 'good', 'weak'];
 const KINDS: readonly string[] = ['smash', 'drop', 'save', 'offBalance', 'pins', 'strike', 'arrow', 'ten', 'cut', 'struck', 'block', 'blocked', 'splash', 'beat', 'click', 'bang', 'tick', 'item', 'full'];
-const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch'];
+const LANE_TURNS: readonly unknown[] = ['throw', 'skip', 'watch', 'steer'];
 const BOW_TURNS: readonly unknown[] = ['shoot', 'skip', 'watch'];
 const SWORD_TURNS: readonly unknown[] = ['fight', 'watch'];
 const TABLE_DOES: readonly unknown[] = ['choose', 'move', 'watch', 'take', 'stall', 'ask', 'kind', 'thing', 'whom', 'dare', 'bargain', 'tale'];

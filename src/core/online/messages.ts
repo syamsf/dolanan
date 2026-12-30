@@ -22,7 +22,7 @@ export interface About {
   /** The slots played by people in front of this screen. */
   here: readonly number[];
   chips: readonly Chip[];
-  /** How they use their items, for each side; in a match with items only. */
+  /** How they use their items, for each side, also where everyone plays for themselves; in a match with items only. */
   hands?: readonly [Hands, Hands];
   /** Someone in front of it plays against the computer, alone (see callouts.ts). */
   solo: boolean;

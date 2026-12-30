@@ -13,6 +13,7 @@ import { CLOSE_UP, LaneCamera } from './camera.ts';
 import { Blocks } from './blocks.ts';
 import { Confetti } from './confetti.ts';
 import { Guests } from './guests.ts';
+import { LaneItems } from './items.ts';
 import { buildHall, HALL_SKY, STRIPS } from './hall.ts';
 import { HALL_LIGHT } from './hallLight.ts';
 import { Lights } from './lights.ts';
@@ -33,9 +34,10 @@ const PINS_AT = new Vector3(0, 0.2, -LANE.head - 0.3);
 /** High enough to be hidden behind the wall over the pins, m. */
 const LIFT = 0.75;
 
-const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', counted: 'stopRoll', tense: 'tense', bump: 'bump', lastFrame: 'lights' };
+const SOUNDS: Record<string, SoundCue> = { release: 'roll', gutter: 'gutter', counted: 'stopRoll', tense: 'tense', bump: 'bump', stuck: 'bump', lastFrame: 'lights' };
 /** For a great moment: pieces of paper for a spare, a strike and more in a row, and how long the lights go round, s. */
 const PARTY = { paper: [40, 80, 120], lights: 2.6, hue: 0.9 } as const;
+const GOLDEN = { color: '#ffc400', glow: '#8a5600' } as const;
 /** What `clear` says: how many strikes in a row, 0 for a spare, and whether that was a split. */
 type Clear = { streak: number; split: boolean };
 const greatness = ({ streak, split }: Clear): 1 | 2 | 3 => (streak > 1 ? 3 : streak === 1 || split ? 2 : 1);
@@ -51,6 +53,7 @@ class BowlingScene implements OwnScene {
   private readonly bar = new Mesh(new BoxGeometry(2 * LANE.half + 0.35, 0.28, 0.05), matte('#ffd21f', 0.4));
   private readonly guide = guideMesh();
   private readonly blocks = new Blocks();
+  private readonly items = new LaneItems();
   private readonly neighbours = new Neighbours();
   private readonly lights: Lights;
   private readonly trail = new Trail();
@@ -69,7 +72,7 @@ class BowlingScene implements OwnScene {
     this.lights = new Lights(group);
     const { pins, pinTwins, balls } = this.neighbours;
     mirror.add(this.pins.twin, this.twin.group, this.blocks.twin, pinTwins);
-    this.root.add(group, this.lights.group, this.guests.group, this.blocks.group, pins, balls, this.pins.mesh, this.ball.group, this.bar, this.guide, this.trail.mesh, this.confetti.mesh, ...this.bowlers.map((b) => b.group));
+    this.root.add(group, this.lights.group, this.guests.group, this.blocks.group, pins, balls, this.pins.mesh, this.ball.group, this.bar, this.guide, this.trail.mesh, this.confetti.mesh, this.items.group, ...this.bowlers.map((b) => b.group));
   }
 
   /** In the last frame the windows are dark too. */
@@ -80,13 +83,15 @@ class BowlingScene implements OwnScene {
     const t = showTime(v);
     this.replay.watch(v, dt);
     // Shown again, the lane is as it was then; the bowlers and all else go on.
-    const seen: BowlingView = v.replay !== null && this.replay.ready ? { ...v, phase: 'roll', ...this.replay.at(v.replay) } : v;
+    const seen: BowlingView = v.replay !== null && this.replay.ready ? { ...v, phase: 'roll', ...this.replay.at(v.replay, v.items) } : v;
     this.moveBowlers(v, t, dt);
     this.neighbours.update(dt, this.bowlers.flatMap((bowler, slot) => (v.slots.includes(slot) ? [] : [{ slot, bowler }])));
-    this.lights.update(v.frame === v.frameCount - 1 && v.frameCount > 1, dt);
+    // It goes dark for the golden ball too.
+    this.lights.update((v.frame === v.frameCount - 1 && v.frameCount > 1) || (v.items?.golden === true && v.phase !== 'show'), dt);
     this.blocks.update(v.course, v.phase === 'aim' ? v.t : null);
     this.moveMachine(seen, t);
     this.moveBall(seen);
+    this.items.update(seen, PLAYER_COLORS[v.slot]!, dt);
     this.guests.update(v, t, dt);
     this.celebrate(v, t, dt);
     this.trail.update(v);
@@ -133,6 +138,8 @@ class BowlingScene implements OwnScene {
         b.update(dt, { throwing: null, holds: false, mood: moodOf(v, slot, shown), look: look ?? new Vector3(v.aim.x, 1.5, 3) });
         return;
       }
+      if (v.items?.golden) b.hold(GOLDEN.color, GOLDEN.glow);
+      else b.hold();
       if (fresh) b.come();
       b.stand(v.aim.x, v.aim.angle);
       const t = throwTime(v);
@@ -159,7 +166,9 @@ class BowlingScene implements OwnScene {
     for (const { group, paint } of [this.ball, this.twin]) {
       group.position.set(b.pos.x, b.pos.y, b.pos.z);
       group.quaternion.set(...b.turn);
-      paint.color.set(PLAYER_COLORS[v.slot]!);
+      const golden = v.items?.golden === true;
+      paint.color.set(golden ? GOLDEN.color : PLAYER_COLORS[v.slot]!);
+      paint.emissive.set(golden ? GOLDEN.glow : '#000000');
     }
   }
 
@@ -174,6 +183,7 @@ class BowlingScene implements OwnScene {
     this.trail.clear();
     this.replay.clear();
     this.confetti.clear();
+    this.items.cut();
     this.lights.cut();
     this.party = null;
     this.strips.color.copy(this.light);
@@ -183,6 +193,9 @@ class BowlingScene implements OwnScene {
 
   onEvent(e: GameEvent): void {
     if (e.type !== 'fx') return;
+    if (e.pos && e.name === 'burst') this.items.burst(e.pos);
+    if (e.pos && e.name === 'stuck') this.items.stuck(e.pos);
+    if (e.pos && e.name === 'box') this.items.taken(e.pos);
     if (e.name === 'impact') this.lens.hit((e.data as { hard: number }).hard);
     if (e.name !== 'clear') return;
     this.party = { great: greatness(e.data as Clear), age: 0, bowler: false };
@@ -191,6 +204,8 @@ class BowlingScene implements OwnScene {
 
   sound(e: GameEvent): SoundCue | null {
     if (e.type !== 'fx') return null;
+    if (e.name === 'full' || e.name === 'raised' || e.name === 'box') return { fanfare: e.name === 'box' ? 1 : 2 };
+    if (e.name === 'burst') return { crash: 1 };
     if (e.name === 'pins') return { pins: (e.data as { n: number }).n };
     if (e.name === 'impact') return { crash: (e.data as { hard: number }).hard };
     if (e.name === 'clear') return { fanfare: greatness(e.data as Clear) };

@@ -1,6 +1,7 @@
-import { AdditiveBlending, BackSide, BoxGeometry, CircleGeometry, Group, SphereGeometry, Mesh, MeshBasicMaterial, Sprite, SpriteMaterial, type CanvasTexture } from 'three';
+import { AdditiveBlending, BackSide, BoxGeometry, CircleGeometry, Group, SphereGeometry, Mesh, MeshBasicMaterial } from 'three';
 import { reducedMotion } from '../../../core/motion.ts';
-import { canvasTexture, drawIcon, EXACT } from '../../../core/render/kit.ts';
+import { boxFace, FLAME, glow, GOLD, HALO, RING as TAKEN, sprite } from '../../../core/render/itemLooks.ts';
+import { EXACT } from '../../../core/render/kit.ts';
 import { Sparks } from '../../../core/render/sparks.ts';
 import type { ItemKind } from '../../../core/game.ts';
 import type { Vec3 } from '../../../core/vec.ts';
@@ -28,35 +29,18 @@ const PUFF: Record<ItemKind, string> = { fire: '#ff7a1a', wind: '#9ff3ee', twin:
 const DECOYS = 2;
 
 
-const face = (): CanvasTexture | null => canvasTexture(256, 256, (g) => {
-  g.fillStyle = '#e0a800';
-  g.fillRect(0, 0, 256, 256);
-  g.fillStyle = '#ffd21f';
-  g.fillRect(10, 10, 236, 236);
-  drawIcon(g, 28, 28, 200);
-});
-const glow = (stops: readonly [number, string][]): CanvasTexture | null => canvasTexture(128, 128, (g) => {
-  const r = g.createRadialGradient(64, 64, 4, 64, 64, 64);
-  for (const [at, color] of stops) r.addColorStop(at, color);
-  g.fillStyle = r;
-  g.fillRect(0, 0, 128, 128);
-});
-
-/** A flat picture that always faces whoever looks. */
-const sprite = (map: CanvasTexture | null, more: object = {}): Sprite => new Sprite(new SpriteMaterial({ map, transparent: true, depthWrite: false, ...EXACT, ...more }));
-
 /** The box over the net, and the shuttle on fire. */
 export class ItemsLook {
   readonly group = new Group();
   private readonly box = new Group();
-  private readonly skin = new MeshBasicMaterial({ map: face(), transparent: true, ...EXACT });
-  private readonly halo = sprite(glow([[0, 'rgba(255,214,60,.75)'], [0.55, 'rgba(255,200,40,.25)'], [1, 'rgba(255,200,40,0)']]));
-  private readonly ring = sprite(glow([[0, 'rgba(255,210,31,0)'], [0.78, 'rgba(255,210,31,0)'], [0.86, 'rgba(255,210,31,1)'], [0.93, 'rgba(255,210,31,1)'], [1, 'rgba(255,210,31,0)']]));
+  private readonly skin = new MeshBasicMaterial({ map: boxFace(), transparent: true, ...EXACT });
+  private readonly halo = sprite(glow(HALO));
+  private readonly ring = sprite(glow(TAKEN));
   private readonly flames = ((map) => Array.from({ length: 1 + DECOYS }, () => sprite(map, { blending: AdditiveBlending })))(
-    glow([[0, '#fff3b0'], [0.3, '#ffab2e'], [0.65, 'rgba(240,70,20,.55)'], [1, 'rgba(220,40,10,0)']]));
+    glow(FLAME));
   /** All round whoever looks, and drawn over the hall: the shuttle's glow and the rings are drawn over it. */
   private readonly dark = new Mesh(new SphereGeometry(60, 12, 8), new MeshBasicMaterial({ color: '#0a1024', transparent: true, opacity: 0, depthTest: false, depthWrite: false, side: BackSide, ...EXACT }));
-  private readonly gold = sprite(glow([[0, '#ffffff'], [0.16, '#fff3b0'], [0.4, 'rgba(255,190,30,.6)'], [1, 'rgba(255,170,0,0)']]), { depthTest: false });
+  private readonly gold = sprite(glow(GOLD), { depthTest: false });
   private readonly decoys = Array.from({ length: DECOYS }, () => new ShuttleMesh('false-shuttle'));
   private readonly glue = [0, 1].map(() => new Mesh(new CircleGeometry(GLUE.size, 9), new MeshBasicMaterial({ color: GLUE.color, transparent: true, opacity: 0.75, depthWrite: false })));
   private readonly bits = new Sparks(0.13);

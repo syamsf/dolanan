@@ -21,6 +21,7 @@ export function blendBowling(a: BowlingView, b: BowlingView, k: number): Bowling
     throwing: a.throwing === null || b.throwing === null ? a.throwing : mix(a.throwing, b.throwing, k),
     rolling: a.rolling && b.rolling ? between(a.rolling, b.rolling, k) : a.rolling,
     pins: a.pins.map((p, i) => pin(p, b.pins[i], k)),
+    ...(a.items ? { items: { ...a.items, beside: a.items.beside.map((x, i) => between(x, b.items?.beside[i] ?? x, k)!) } } : {}),
     replay: a.replay === null || b.replay === null ? a.replay : mix(a.replay, b.replay, k),
   };
 }

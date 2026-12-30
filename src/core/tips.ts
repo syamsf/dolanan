@@ -1,6 +1,6 @@
 import { sideOf, type Side } from './follow.ts';
 import type { GameEvent, GameView, ItemKind } from './game.ts';
-import { answerTo, doesOf, hardestOf, mixOf } from './items.ts';
+import { answerTo, doesOf, hardestOf, mixOf, wordFor, type ItemSport } from './items.ts';
 import { say } from './words.ts';
 import type { Say } from './lang.ts';
 
@@ -10,7 +10,7 @@ const SHOWN_MS = 5000;
 /** How a side at this screen uses its items: with their phones, with keys, not at all because only their partner at another screen can, or an older app has them go off by themselves. */
 export type Hands = { by: 'phone' | 'partner' | 'itself' } | { by: 'keys'; use: string; power: string };
 /** What to know now, and what to do. `gold`: about their own great shot. */
-export interface Tip { look: ItemKind | 'great'; title: Say; more: Say; gold?: true }
+export interface Tip { look: ItemKind | 'great'; title: Say; more: Say | readonly Say[]; gold?: true }
 
 interface ForSide { told: Set<string>; shown: { tip: Tip; until: number } | null; /** what the other side just hit with */ hitWith: readonly ItemKind[] | 'great' | null }
 const nothing = (): ForSide => ({ told: new Set(), shown: null, hitWith: null });
@@ -66,5 +66,64 @@ export class Tips {
       show('full', { look: 'great', gold: true, title: say('tipFull'), more: hands.by === 'keys' ? say('tipRaiseKey', { key: hands.power }) : say('tipRaise') });
     }
     return (side as ForSide).shown?.tip ?? null;
+  }
+}
+
+/** The same where one after the other has their turn (GameView.bags). What a rival has sent is said each time, for as long as it can be answered; what is one's own once in a match. */
+export class TurnTips {
+  private readonly told = new Set<string>();
+  private shown: { tip: Tip; until: number } | null = null;
+  private last = 0;
+  /** What was said last, and the tip it was: as long as nothing changes it stays the same one, so that it is not drawn anew. */
+  private same: { key: string; tip: Tip } | null = null;
+
+  constructor(private readonly sport: Exclude<ItemSport, 'badminton'>) {}
+
+  private keep(key: string, make: () => Tip): Tip {
+    if (this.same?.key !== key) this.same = { key, tip: make() };
+    return this.same.tip;
+  }
+
+  /** `here`: who sits at this screen. `quiet`: something is shown once more. */
+  next(view: Pick<GameView, 'phase' | 'bags' | 'sent' | 'steering' | 'players'>, here: (slot: number) => boolean, hands: (slot: number) => Hands, names: ReadonlyMap<number, string>, now: number, quiet = false): Tip | null {
+    const { sport } = this;
+    const passed = now - this.last;
+    this.last = now;
+    const { bags, sent, steering } = view;
+    if (!bags) return null;
+    if (steering !== undefined && here(steering)) {
+      return this.keep('steer', () => ({ look: 'great', gold: true, title: say('steerNow'), more: say(hands(steering).by === 'keys' ? 'steerKeys' : 'steerTilt') }));
+    }
+    if (sent && here(sent.slot)) {
+      const { items: [item = 'wind', second], from, blows, slot } = sent;
+      const name = names.get(from) ?? '';
+      return this.keep(`sent ${from} ${slot} ${sent.items.join()} ${blows}`, () => ({
+        look: item,
+        title: second && second !== item ? say('sentYouTwo', { name, item, second }) : say('sentYou', { name, item }),
+        more: [...(blows ? [say(blows > 0 ? 'aimLeft' : 'aimRight')] : []), ...(sent.items.includes('glue') ? [say(`${sport}_glueSent`)] : [])],
+      }));
+    }
+    // A ball on its way is to be watched.
+    if (quiet || view.phase === 'roll' || view.phase === 'fly') {
+      if (this.shown) this.shown.until += passed;
+      return null;
+    }
+    if (this.shown && now >= this.shown.until) this.shown = null;
+    for (const { slot } of view.players) {
+      if (this.shown) break;
+      const bag = here(slot) ? bags.get(slot) : undefined;
+      if (!bag) continue;
+      const by = hands(slot);
+      const show = (key: string, tip: Tip): void => {
+        this.told.add(key);
+        this.shown = { tip, until: now + SHOWN_MS };
+      };
+      const item = bag.held.find((k) => !this.told.has(k));
+      if (item) show(item, { look: item, title: say('tipWon', { item, does: doesOf(item, sport) }), more: by.by === 'keys' ? say('turnKey', { key: by.use }) : say('turnTap') });
+      else if (bag.power >= 100 && !bag.great && !this.told.has('full')) {
+        show('full', { look: 'great', gold: true, title: say(wordFor('tipFull', sport)), more: by.by === 'keys' ? say('turnRaiseKey', { key: by.power }) : say(`${sport}_turnRaise`) });
+      }
+    }
+    return this.shown?.tip ?? null;
   }
 }
