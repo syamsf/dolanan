@@ -630,6 +630,10 @@ stops when the direct line does, but the picture comes sooner: it need not wait 
 address by it, as in many video calls. A friend's own phone, with app 1.20 or later, goes the same way: to their screen by their Wi-Fi, and on from there. **Direct line to friends** under **More**, or **Direct line** in the friend's lobby, turns it off. Two homes find each other by a small helper in the game's server, on the UDP port
 `SITE_STUN`; without that line only screens on one network do. Some networks do not let it through: then all goes by the server, as before. `scripts/friend-check.ts` measures it.
 
+**The relay.** Where no direct line comes about, as for a phone on mobile data or between two homes that cannot reach each other, the same line goes by a small relay on the public server (coturn), if there is one. It is no shorter way than the game's
+server, but one lost packet does not hold up all that come after it. The label then says `relay`. A friend's screen needs nothing for it, a phone needs app 1.24 or later. Both ends only see the server's address, and what they say is encrypted
+from end to end. It passes on between its own ends and to nobody else, with a password that everyone in a room gets and that ends after two hours. When it is down, all goes as before. `scripts/relay-check.ts` tries it.
+
 How it is run stands in `.env`; without a line, what is said here holds:
 
 | Line | What it does |
@@ -641,6 +645,8 @@ How it is run stands in `.env`; without a line, what is said here holds:
 | `SITE_IDLE_MINUTES=30` | A game ends when nobody is there but its page, and no match is on |
 | `SITE_MATCHES=50000` | So many matches are kept; the oldest go first |
 | `SITE_STUN=3478` | Screens in two homes find each other by this UDP port, which has to be open to the internet: also in the firewall of whoever rents you the server. Without it there is no helper |
+| `SITE_RELAY=3479`, `SITE_RELAY_PORTS=49160-50159` | The relay, on a server only: the UDP port at which it is asked, and one for each end that it holds. All of them have to be open to the internet, at the provider and in the server's own firewall; `npm run deploy -- relay-rules` says how |
+| `SITE_RELAY_IP=203.0.113.7` | Only needed when the site's name leads to another address than the server's |
 | `SITE_DB_MB=5000` | Once the database is this large, no new match is taken |
 | `SITE_ADDRESS_HEADER=cf-connecting-ip` | The header in which whoever stands in front of the site says where a visitor comes from; this one is Cloudflare's, `none` is for nobody in front. It has to be one that is always written over there: every limit goes by it. `SITE_OPEN` does not work without this line |
 
@@ -655,7 +661,7 @@ How it is run stands in `.env`; without a line, what is said here holds:
 The public site can run on a small rented server, so that people can play while your laptop is off. All of it is done from the laptop, with these commands.
 
 **What to rent:** Debian 13 or Ubuntu 24.04, 2 cores, 2 GB of memory and 40 GB of disk, near the people who play. Give the provider your public SSH key when you order; if you have
-none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where there is one, has to let in TCP 22, 80 and 443, and with `SITE_STUN` that UDP port.
+none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where there is one, has to let in TCP 22, 80 and 443, and with `SITE_STUN` and `SITE_RELAY` those UDP ports.
 
 1. `npm run deploy -- setup root@<address>` makes the server ready, in some minutes. When it stops on the way, the same command goes on from there. (Some providers give another name than
    `root`, such as `ubuntu`; then use that one.) From then on one gets in as `dolanan`, with your key only, and never as root: **keep that key safe, and a copy of it. Without it nobody gets
@@ -681,14 +687,15 @@ none yet, `ssh-keygen -t ed25519` makes one. The firewall of the provider, where
 | `npm run deploy -- back` | The version before |
 | `npm run deploy -- status` | Which version runs, how many play, the last hours, the disk and the last copy |
 | `npm run deploy -- open`, `-- close` | Whether anyone may start a game |
+| `npm run deploy -- relay-rules` | What to type on the server so that its firewall lets the relay in. A deploy never changes a firewall itself |
 | `npm run deploy -- copy` | A copy of the matches now, brought to `copies/` here |
 | `npm run deploy -- restore <file>` | Puts such a copy back |
 | `npm run site:check` | Looks at the site from outside: open ports, HTTPS, what must not be seen, the limits, SSH |
 
 - **By itself** the server makes a copy of the matches each night and keeps the last 7, gets its security updates, and starts all of it again after a crash or a restart of the server. When an update asks for
   a restart, that happens at 4:30 in the morning in Jakarta.
-- **What is open to the internet:** 80 and 443 for visitors, and 22 for you, with your key only. With `SITE_STUN` also that UDP port, for the helper of the direct lines: Docker opens it, past the server's own firewall. The database has no door to the outside.
-- **Secrets** are made on the server and stay there. Nothing of a visitor's address is written down.
+- **What is open to the internet:** 80 and 443 for visitors, and 22 for you, with your key only. With `SITE_STUN` also that UDP port, for the helper of the direct lines: Docker opens it, past the server's own firewall. With `SITE_RELAY` also the ports of the relay, which you open yourself. The database has no door to the outside.
+- **Secrets** are made on the server and stay there. Nothing of a visitor's address is written down, by the relay neither.
 - **To try all of this without a server:** `npm run practice -- up` starts a virtual machine on this computer that is like a rented one (it needs Docker and KVM), and says how to use it.
 
 **On a server that has other things on it**, with a web server in front that has HTTPS, such as Nginx Proxy Manager: write the Docker network of that one into `.env`, before step 1.
@@ -698,7 +705,7 @@ BEHIND=nginx-proxy-manager_default
 ```
 
 `npm run deploy -- setup <you>@<address>` then only makes the folder `/srv/dolanan`, the secrets and the nightly copy. It installs nothing, and leaves the firewall, SSH and everything else as they are. The game and its
-database get no port, but for the UDP port `SITE_STUN` if you set it. Let the web server lead the name of the site to `http://dolanan:5180`, with **websockets**; it has to write the visitor's address into `X-Real-IP` itself, as Nginx Proxy Manager does. All other
+database get no port, but for the UDP port `SITE_STUN` if you set it. (The relay has its own, and you have to let them in: `npm run deploy -- relay-rules`.) Let the web server lead the name of the site to `http://dolanan:5180`, with **websockets**; it has to write the visitor's address into `X-Real-IP` itself, as Nginx Proxy Manager does. All other
 commands are the same. `DEPLOY_TO` is then `<you>@<address>`.
 
 Do not put `npm start` or `npm run dev` on the internet yourself, for example with a tunnel of your own to port 5173. They are for
