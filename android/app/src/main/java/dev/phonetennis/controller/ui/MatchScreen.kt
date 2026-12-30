@@ -42,8 +42,8 @@ fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
     Box(Modifier.fillMaxSize()) {
         if (state.table != null) TableScreen(vm, state, state.table)
         else if (state.sword != null) SwordScreen(state, vm.canAim, vm::leave)
-        else if (state.bow != null) BowScreen(state, vm.bowString, vm.canAim, vm.session::send)
-        else if (state.lane != null) BowlScreen(state, vm.throwHold, vm.session::send)
+        else if (state.bow != null) BowScreen(state, vm.bowString, vm.canAim, { vm.useItems(first = true) }, vm.session::send)
+        else if (state.lane != null) BowlScreen(state, vm.throwHold, { vm.useItems(first = true) }, vm.session::send)
         else if (state.items != null) Screen { }
         else Screen {
             Text(state.score, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
@@ -62,7 +62,7 @@ fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
             }
             state.banner?.let { Text(it, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center) }
         }
-        state.items?.let { ItemButton(it, state, { vm.useItems(first = true) }, Modifier.align(Alignment.TopCenter)) }
+        if (state.lane == null && state.bow == null) state.items?.let { ItemButton(it, state, { vm.useItems(first = true) }, Modifier.align(Alignment.TopCenter)) }
         if (state.lane == null && state.bow == null && state.sword == null && state.table == null) DropButton(vm.dropHold, state.drop == true, Modifier.align(Alignment.BottomCenter))
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = flash.value }.background(flashColor.value),

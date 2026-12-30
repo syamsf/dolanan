@@ -110,7 +110,7 @@ describe('the chosen game', () => {
   it('has the settings that it has', () => {
     const alone = lobbyOf('Ann');
     expect(open(model(tennis, alone)).rows()).toEqual(['Mode: [Solo] Solo 2v2 Versus Doubles', 'AI: Easy [Normal] Hard', 'Games: 1 [3] 5']);
-    expect(open(model(bowling, lobbyOf('Ann'))).rows()).toEqual(['Mode: [Solo] Friends', 'AI: Easy [Normal] Hard', 'Frames: 3 [5] 10', 'Lane: [Normal] Obstacles']);
+    expect(open(model(bowling, lobbyOf('Ann'))).rows()).toEqual(['Mode: [Solo] Friends', 'AI: Easy [Normal] Hard', 'Frames: 3 [5] 10', 'Lane: [Normal] Obstacles Items']);
     expect(open(model(sword, lobbyOf('Ann'))).rows()).toEqual(['Mode: [Solo] Versus', 'AI: Easy [Normal] Hard', 'First to: [2] 3', 'Play: [One duel] Challenge']);
     const two = lobbyOf('Ann', 'Ben');
     two.setMode('friends');

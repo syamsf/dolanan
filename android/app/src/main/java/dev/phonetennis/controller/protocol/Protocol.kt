@@ -263,7 +263,7 @@ sealed interface ToPhone {
         val prompt: String?,
         val banner: String?,
         val debug: Boolean,
-        /** A sport of throwing, and what this phone is for now: throw, skip (the computer's turn) or watch. */
+        /** A sport of throwing, and what this phone is for now: throw, steer (the golden ball that rolls), skip (the computer's turn) or watch. */
         val lane: String? = null,
         /** A sport with a bow, and what this phone is for now: shoot, skip (the computer's turn) or watch. */
         val bow: String? = null,
@@ -297,9 +297,9 @@ sealed interface ToPhone {
     data class Ping(val id: Double, val h0: Double, val ok: Boolean = false) : ToPhone
 }
 
-/** [held]: fire, wind, twin or glue, the older one first. [set]: the next hit uses them. [mix]: what the two are together (meteor, storm, trap, mirage), if that has a name. [full]: so is the meter, and holding the phone straight up makes the next hit the great shot; [great]: that was done. */
+/** [held]: fire, wind, twin or glue, the older one first. [set]: the next hit uses them. [mix]: what the two are together (meteor, storm, trap, mirage), if that has a name. [full]: so is the meter, and holding the phone straight up makes the next hit the great shot; [great]: that was done. In a sport of turns [sent]: what a rival sent for this one, and [from]: who. */
 @Serializable
-data class Items(val held: List<String> = emptyList(), val set: Boolean = false, val mix: String? = null, val full: Boolean = false, val great: Boolean = false)
+data class Items(val held: List<String> = emptyList(), val set: Boolean = false, val mix: String? = null, val full: Boolean = false, val great: Boolean = false, val sent: List<String> = emptyList(), val from: String = "")
 
 fun decodeToPhone(raw: String): ToPhone? {
     val m = try { json.decodeFromString(ToPhone.serializer(), raw) } catch (_: IllegalArgumentException) { return null }

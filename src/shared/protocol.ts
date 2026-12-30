@@ -145,6 +145,8 @@ export type PhoneMsg =
 /** What a phone that is moved about says of itself. */
 export type Blade = Pick<Extract<PhoneMsg, { type: 'blade' }>, 't' | 'q' | 'step' | 'g'>;
 
+export interface PhoneItems { held: string[]; set?: true; mix?: string; full?: true; great?: true; sent?: string[]; from?: string }
+
 // host -> phone (wrapped in toPhone, delivered unwrapped)
 export type HostToPhone =
   | {
@@ -165,8 +167,8 @@ export type HostToPhone =
       sword?: SwordTurn;
       /** a game at a table: what this phone shows now */
       table?: TableState;
-      /** a match with items: what this player's side holds, the older one first, and whether their next hit uses it; `mix`: what those two are together, if that has a name. Pressed: `choose` with 'use'. `full`: so is their meter, and held straight up it says `choose` with 'power'; `great`: that was done */
-      items?: { held: string[]; set?: true; mix?: string; full?: true; great?: true };
+      /** a match with items: what this player's side holds, the older one first, and whether their next hit uses it; `mix`: what those two are together, if that has a name. Pressed: `choose` with 'use'. `full`: so is their meter, and held straight up it says `choose` with 'power'; `great`: that was done. In a sport of turns `sent`: what a rival sent for this one, and `from`: who */
+      items?: PhoneItems;
       /** show the drop-shot button */
       drop?: true;
       /** on the results: ask how hard the match felt */
@@ -383,9 +385,10 @@ function isTable(v: unknown): v is TableState {
     && (say === undefined || (obj(say) && str(say.key) && parts(say.parts)));
 }
 
-const isItems = (v: unknown): v is { held: string[]; set?: true; mix?: string; full?: true; great?: true } =>
+const isItems = (v: unknown): v is PhoneItems =>
   obj(v) && Array.isArray(v.held) && v.held.length <= 2 && v.held.every(str) && (v.set === undefined || v.set === true) && (v.mix === undefined || str(v.mix))
-  && (v.full === undefined || v.full === true) && (v.great === undefined || v.great === true);
+  && (v.full === undefined || v.full === true) && (v.great === undefined || v.great === true)
+  && (v.sent === undefined || list(v.sent, 4, str)) && (v.from === undefined || str(v.from));
 
 function hostToPhone(v: unknown): (HostToPhone & Numbered) | null {
   if (v === null || typeof v !== 'object') return null;

@@ -40,7 +40,7 @@ private const val BEGIN_ABOVE = 0.45f
 
 /** For a sport with a bow: in your turn its string to pull, in the computer's a button to skip that. */
 @Composable
-fun BowScreen(state: ToPhone.State, string: BowString, canAim: Boolean, send: (PhoneMsg) -> Unit) {
+fun BowScreen(state: ToPhone.State, string: BowString, canAim: Boolean, onItem: () -> Unit, send: (PhoneMsg) -> Unit) {
     Column(
         Modifier.fillMaxSize().background(Court).systemBarsPadding().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -57,6 +57,10 @@ fun BowScreen(state: ToPhone.State, string: BowString, canAim: Boolean, send: (P
             style = MaterialTheme.typography.titleLarge, color = if (state.bow == "shoot") Ball else Color.Unspecified,
         )
         state.banner?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
+        state.items?.let {
+            SentItem(it)
+            TurnItem(it, "archery", state.bow == "shoot", onItem)
+        }
         when {
             !canAim -> Text("This phone can\u2019t tell how it is turned, so it can\u2019t aim.", color = Warn, textAlign = TextAlign.Center)
             state.bow == "shoot" -> StringPad(string, Modifier.fillMaxWidth().weight(1f))

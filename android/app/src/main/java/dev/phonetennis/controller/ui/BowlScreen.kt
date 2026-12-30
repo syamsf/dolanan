@@ -38,7 +38,8 @@ import dev.phonetennis.controller.session.HoldButton
  * hand that throws, the one to hold while you swing. In the computer's turn that place has Skip.
  */
 @Composable
-fun BowlScreen(state: ToPhone.State, hold: HoldButton, send: (PhoneMsg) -> Unit) {
+fun BowlScreen(state: ToPhone.State, hold: HoldButton, onItem: () -> Unit, send: (PhoneMsg) -> Unit) {
+    if (state.lane == "steer") return SteerScreen()
     var mayThrow by remember { mutableStateOf(false) }
     /** Whether this game has seen a throw: until then the screen says to hold on tight. */
     var thrown by remember { mutableStateOf(false) }
@@ -62,6 +63,10 @@ fun BowlScreen(state: ToPhone.State, hold: HoldButton, send: (PhoneMsg) -> Unit)
             style = MaterialTheme.typography.titleLarge, color = if (state.lane == "throw") Ball else Color.Unspecified,
         )
         state.banner?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
+        state.items?.let {
+            SentItem(it)
+            TurnItem(it, "bowling", state.lane == "throw", onItem)
+        }
         when (state.lane) {
             "throw" -> {
                 AimButtons(send)

@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -76,12 +77,40 @@ internal val ITEM_WORDS: Map<String, Pair<String, String>> = mapOf(
     "full" to ("Full power!" to "Tenaga penuh!"),
     "raise" to ("Hold it straight up until it buzzes" to "Angkat tegak lurus sampai bergetar"),
     "great" to ("Great shot: swing!" to "Pukulan dahsyat: ayunkan!"),
+    // Bowling and archery, where they do other things.
+    "bowling_fireDoes" to ("The ball bursts as it hits, and pins fly" to "Bola meledak saat kena, pin beterbangan"),
+    "bowling_windDoes" to ("Blows a rival\u2019s next ball aside" to "Meniup bola lawan berikutnya ke samping"),
+    "bowling_twinDoes" to ("Two balls side by side, and both count" to "Dua bola berdampingan, dua-duanya dihitung"),
+    "bowling_glueDoes" to ("Glue on a rival\u2019s lane nearly stops the ball" to "Lem di lintasan lawan nyaris menghentikan bola"),
+    "bowling_meteorDoes" to ("A bigger burst" to "Ledakannya lebih besar"),
+    "bowling_mirageDoes" to ("Three balls side by side" to "Tiga bola berdampingan"),
+    "archery_fireDoes" to ("Two rings better, and burns through the hedge" to "Dua lingkaran lebih baik, dan menembus pagar"),
+    "archery_windDoes" to ("A strong gust for a rival\u2019s next arrow" to "Angin kencang untuk panah lawan berikutnya"),
+    "archery_twinDoes" to ("Two arrows side by side, and both count" to "Dua panah berdampingan, dua-duanya dihitung"),
+    "archery_glueDoes" to ("A rival\u2019s string sticks and pulls less far" to "Tali busur lawan lengket, tarikannya pendek"),
+    "archery_meteorDoes" to ("Four rings better" to "Empat lingkaran lebih baik"),
+    "archery_mirageDoes" to ("Three arrows side by side" to "Tiga panah berdampingan"),
+    "sentYou" to ("{name} sent you {item}" to "{name} mengirimmu {item}"),
+    "sentYouTwo" to ("{name} sent you {item} and {second}" to "{name} mengirimmu {item} dan {second}"),
+    "bowling_noneMore" to ("Roll through the yellow box" to "Lewati kotak kuning"),
+    "archery_noneMore" to ("Shoot through the yellow box" to "Tembus kotak kuning"),
+    "turnTap" to ("Tap to use it" to "Ketuk untuk memakainya"),
+    "turnSet" to ("It is set. Tap to keep it" to "Siap dipakai. Ketuk untuk menyimpannya"),
+    "turnWait" to ("Wait for your turn" to "Tunggu giliranmu"),
+    "bowling_raise" to ("Hold the phone straight up until it buzzes" to "Pegang ponsel tegak lurus sampai bergetar"),
+    "archery_raise" to ("Pull all the way, then point up until it buzzes" to "Tarik penuh, lalu arahkan ke atas sampai bergetar"),
+    "bowling_great" to ("Golden ball!" to "Bola emas!"),
+    "bowling_greatNow" to ("Throw it, then tilt your phone to steer" to "Lempar, lalu miringkan ponsel untuk mengendalikan"),
+    "archery_great" to ("Rain of arrows!" to "Hujan panah!"),
+    "archery_greatNow" to ("Now aim at the target and let go" to "Sekarang bidik sasaran dan lepaskan"),
+    "steer" to ("Tilt to steer" to "Miringkan!"),
+    "steerMore" to ("Watch the big screen: the ball follows your phone" to "Lihat layar besar: bolanya mengikuti ponselmu"),
 )
 
 internal val ITEM_COLORS = mapOf("fire" to Color(0xFFC2320F), "wind" to Color(0xFF0F7F7B), "twin" to Color(0xFF6B3FA0), "glue" to Color(0xFF47701A))
 
-/** A part of an icon, on 24 by 24: filled, or a line so wide. */
-internal class IconPart(val path: String, val alpha: Float = 1f, val line: Float? = null)
+/** A part of an icon, on 24 by 24: filled, or a line so wide. [holes]: what is drawn in it is cut out. */
+internal class IconPart(val path: String, val alpha: Float = 1f, val line: Float? = null, val holes: Boolean = false)
 
 /** The icons of the big screen (style.css), in white on the colour of each. */
 internal val ITEM_ICONS: Map<String, List<IconPart>> = mapOf(
@@ -91,9 +120,15 @@ internal val ITEM_ICONS: Map<String, List<IconPart>> = mapOf(
     "glue" to listOf(IconPart("M4 5h16v5c0 1.5-2.5 1.5-2.5 0 0 4-3 4-3 .5 0 11-4.5 11-4.5 0 0 3-3 3-3 0 0 1.5-3 1.5-3-.5z")),
 )
 
+/** Two of what is played with there, as on the big screen. */
+internal val TWIN_ICONS: Map<String, List<IconPart>> = mapOf(
+    "bowling" to listOf(IconPart("M3.100 12a5.200 5.200 0 1 0 10.400 0a5.200 5.200 0 1 0-10.400 0zM6.400 10.200a.8.8 0 1 0 1.600 0a.8.8 0 1 0-1.600 0zM8.800 10.200a.8.8 0 1 0 1.600 0a.8.8 0 1 0-1.600 0zM7.600 12.400a.8.8 0 1 0 1.600 0a.8.8 0 1 0-1.600 0z", holes = true), IconPart("M11.600 12a5.200 5.200 0 1 0 10.400 0a5.200 5.200 0 1 0-10.400 0z", alpha = 0.62f)),
+    "archery" to listOf(IconPart("M5.200 8.200H21.200M17.200 4.700 21.200 8.200 17.200 11.700M5.200 8.200 2.700 5.700M5.200 8.200 2.700 10.700", line = 2f), IconPart("M5.200 16.200H21.200M17.200 12.700 21.200 16.200 17.200 19.700M5.200 16.200 2.700 13.700M5.200 16.200 2.700 18.700", alpha = 0.62f, line = 2f)),
+)
+
 @Composable
-private fun ItemIcon(kind: String, name: String, size: Dp) {
-    val parts = remember(kind) { ITEM_ICONS[kind].orEmpty().map { it to PathParser().parsePathString(it.path).toPath() } }
+internal fun ItemIcon(kind: String, name: String, size: Dp, sport: String? = null) {
+    val parts = remember(kind, sport) { (if (kind == "twin") TWIN_ICONS[sport] else null).orEmpty().ifEmpty { ITEM_ICONS[kind].orEmpty() }.map { it to PathParser().parsePathString(it.path).toPath().apply { if (it.holes) fillType = PathFillType.EvenOdd } } }
     // A white edge: it stands on its own colour.
     Canvas(Modifier.size(size).background(ITEM_COLORS[kind] ?: CourtLight, CircleShape).border(2.dp, Color.White, CircleShape).padding(6.dp).semantics { contentDescription = name }) {
         scale(this.size.minDimension / 24f, Offset.Zero) {
@@ -108,10 +143,11 @@ internal fun itemsName(items: Items, indonesian: Boolean): String {
     return items.mix?.let(::word) ?: items.held.joinToString(" + ", transform = ::word).ifEmpty { word("none") }
 }
 
-/** What they do; null when there are none. */
-internal fun itemsDo(items: Items, indonesian: Boolean): String? {
+/** What they do, in this sport if it is not badminton; null when there are none. */
+internal fun itemsDo(items: Items, indonesian: Boolean, sport: String? = null): String? {
     fun word(key: String): String? = tell(key, emptyMap<String, JsonPrimitive>(), indonesian, ITEM_WORDS)
-    return items.mix?.let { word(it + "Does") } ?: if (items.held.size > 1) word("bothDo") else items.held.firstOrNull()?.let { word(it + "Does") }
+    fun does(what: String): String? = word(if (sport == null) what + "Does" else "${sport}_${what}Does")
+    return items.mix?.let(::does) ?: if (items.held.size > 1) word("bothDo") else items.held.firstOrNull()?.let(::does)
 }
 
 /** The upper half of the screen in a match with items: what this player's side holds, and a press has the next hit use it. */

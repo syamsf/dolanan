@@ -123,6 +123,6 @@ export function itemsCard(t: Tongue, o: { sport?: ItemSport; at: GuideAt; pictur
 
   const card = overCard(t, t.say('itemsHow'), [el('div', 'guide-tabs', '', tabs.map((x) => x.b)), body, el('div', 'guide-keys', t.say(wordFor('itemsKeys', sport)))], o.closed, [other.root]);
   card.root.className += ' items-over';
-  card.root.dataset.sport = sport;
+  card.root.setAttribute('data-sport', sport);
   return { ...card, get isOpen() { return card.isOpen; }, toLang: () => other.root.focus() };
 }

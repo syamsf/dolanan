@@ -104,7 +104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val touchOnly: StateFlow<Boolean> = _touchOnly
 
     private val sensors = SensorSource(app, ::onSample)
-    /** In place of [sensors] while the phone is a sword, or moves something at a table. */
+    /** While the phone is a sword, or moves something at a table, in place of [sensors]; and while it steers a ball. */
     private val blade = BladeSensors(app) { session.send(it) }
     val hasGyroscope: Boolean = sensors.hasGyroscope
     /** Whether it can tell how it is turned, to aim a bow or be a sword. */
@@ -261,7 +261,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val sword = if (calibrating) null else (u as? UiState.Match)?.state?.sword
         val table = if (calibrating) null else (u as? UiState.Match)?.state?.table
         val moves = table?.`do` == "move" && !_touchOnly.value
-        if (foreground && (sword == "fight" || moves)) blade.start() else blade.stop()
+        val steers = !calibrating && (u as? UiState.Match)?.state?.lane == "steer"
+        if (foreground && (sword == "fight" || moves || steers)) blade.start() else blade.stop()
         val active = foreground && sword == null && table == null && (calibrating || u is UiState.Waiting || u is UiState.Match)
         if (active && !sensorsOn) prompts.restart()
         sensorsOn = active
@@ -310,7 +311,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A sport of throwing: there are no swings, only the throw while the button is held. */
     private fun throwStep(state: ToPhone.State, s: MotionSample) {
-        val held = state.lane == "throw" && state.screen == "match" && throwHold.down
+        val turn = state.lane == "throw" && state.screen == "match"
+        // The page has the phone buzz once it knows.
+        if (raise.update(s, turn && !throwHold.down && state.items?.full == true && !state.items.great)) session.send(PhoneMsg.Choose("power"))
+        val held = turn && throwHold.down
         for (e in throws.push(s, held, trace = state.debug)) when (e) {
             is ThrowEvent.Arm -> session.send(PhoneMsg.Arm(e.swing))
             is ThrowEvent.Thrown -> {
