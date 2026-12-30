@@ -51,7 +51,8 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
   Sword duel: the first to win 2 or 3 rounds.
 - **Items** (badminton only). Off, or On: a yellow box hangs over the net (see "Items" under Badminton below).
-- **Lane** (bowling only). Normal, or Obstacles: blocks on the lane, others in each frame.
+- **Lane** (bowling only). Normal; Obstacles: blocks on the lane, others in each frame; or Items (app 1.23 or later).
+- **Items** (badminton and archery). Off, or On. The guide to them is below Start.
 - **Play.** Sword duel, Solo only: one duel, or the Challenge: six opponents in a row (see "In the sword duel" below).
   Last Shell, Solo: three rounds, only the last one, or the Challenge: night after night (see "The Challenge" under Last Shell below).
   Last Shell, Friends: three rounds, or with the stall (see "With the stall" there).
@@ -314,6 +315,11 @@ in Versus, and a fall is seen from the side in both halves.
   frame. Players take turns, frame by frame. The highest total wins, and equal totals share the win.
 - **Obstacles.** Pick them under Lane in the lobby. Orange blocks stand still; purple ones slide from side to side, so
   wait for the gap. Everyone gets the same blocks in a frame. Going round one takes a turn to the side or a good moment.
+- **Items.** Pick them under Lane (app 1.23 or later). **How items work**, below Start, explains them. A yellow box stands at the edge of
+  the lane for the first ball of each frame; a curve gets there, and roll through it you win an item. You hold up to two. Tap them on the
+  phone, press a volume key, or **E** and **P**, and your next ball uses them. **Fire** bursts as it hits, **Twin** rolls two balls;
+  **Wind** and **Glue** go to whoever is in front, for their next ball: aim against the one and around the other. When the bar under your name is full, hold the phone straight up in your
+  turn until it buzzes (**R**, **O**): the next ball is golden, rolls in slow motion, and goes where you tilt the phone (or press the arrow keys).
 - **The last frame** is played in the spotlight.
 - **Friends.** Your phone says whose turn it is and shows your own total. If a phone drops out, the game waits
   10 seconds, then the computer bowls for that player until the phone is back.
@@ -333,7 +339,15 @@ in Versus, and a fall is seen from the side in both halves.
 - **Friends.** Two to four people, each with a phone. Everyone shoots three arrows at a target, and another player starts
   at each. The highest total wins, and equal totals share the win. If a phone drops out, the game waits 10 seconds,
   then the computer shoots for that player until the phone is back.
+- **Items.** Turn them on under Items in the lobby (app 1.23 or later). A yellow box hangs half way to the target: an arrow through it wins an item
+  and flies on, but not to the middle. You hold up to two; use them as in bowling. **Fire** counts two rings better and burns through the hedge, **Twin** shoots two arrows; **Wind** and **Glue** go to
+  whoever is in front, for their next arrow: a gust that does not calm down, and a string that pulls less far. When the bar under your name is full, pull all the way and
+  point up at the sky until it buzzes (**R**, **O**), then aim and let go: six more arrows come down around yours, two points each.
 - **Look around.** Not everything worth points is on the target.
+- **Items.** Turn them on under Items in the lobby (app 1.23 or later). They are held and used as in bowling. The yellow box hangs half way: an arrow
+  through it flies on, but not to the middle. **Fire** counts two rings better and burns through the hedge, **Twin** shoots two arrows;
+  **Wind** is a strong gust and **Glue** a short pull for the next arrow of whoever is in front. With the bar full, pull all the way in your turn and point up at the sky until it
+  buzzes (**R**, **O**), then aim and shoot: six more arrows come down around yours, and each that hits counts 2.
 - **Skip** on the phone shows the result of the computer's turn at once.
 
 ### Sword duel

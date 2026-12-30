@@ -440,3 +440,46 @@ describe('a match with items', () => {
     expect(tennis(t).phase, 'it is no toss').toBe('serveWait');
   });
 });
+
+describe('a sport of turns with items', () => {
+  const start = (way: object, slots = { 0: 'human', 2: 'human' } as const): MatchSession =>
+    new MatchSession(archeryRules, { mode: 'singles', length: 2, controllers: slots, difficulty: 'normal', seed: 1, ...way }, { 0: 'Ann', 2: 'Ben' });
+  const bagOf = (s: MatchSession, slot: number): { held: string[]; power: number } => (s as unknown as { match: { bags: { of(slot: number): { held: string[]; power: number } } } }).match.bags.of(slot);
+
+  it('tells each phone what its own player holds, and what was sent to them, by whom', () => {
+    const s = start({ special: true });
+    bagOf(s, 0).held.push('wind', 'twin');
+    Object.assign(bagOf(s, 2), { held: ['fire', 'fire'], power: 100 });
+    s.step(1 / 60);
+    expect(s.phoneState(0).items).toEqual({ held: ['wind', 'twin'] }); // no name together, as they go to different players
+    expect(s.phoneState(2).items).toEqual({ held: ['fire', 'fire'], mix: 'meteor', full: true });
+    s.input(0, { kind: 'use' });
+    s.step(1 / 60);
+    expect(s.phoneState(0).items).toMatchObject({ set: true });
+    for (let i = 0; i < 3000 && s.view.serveWaitSlot !== 2; i++) {
+      if (s.view.serveWaitSlot === 0) s.input(0, { kind: 'loose', pull: 1, yaw: 0, pitch: 0 });
+      s.step(1 / 60);
+    }
+    expect(s.phoneState(2).items).toMatchObject({ sent: ['wind'], from: 'Ann' });
+    expect(s.phoneState(0).items).not.toHaveProperty('sent');
+    expect(s.phoneState(null)).not.toHaveProperty('items');
+  });
+
+  it('says nothing of items without them, and does not let them be used', () => {
+    const s = start({});
+    s.input(0, { kind: 'use' });
+    s.step(1 / 60);
+    expect(s.phoneState(0)).not.toHaveProperty('items');
+  });
+
+  it('has the phone of whoever threw the golden ball steer it', () => {
+    const createMatch = (c: GameConfig): GameMatch => {
+      const m = tennisRules.createMatch(c);
+      return { get view() { return { ...m.view, serveWaitSlot: null, steering: 0 }; }, input: () => {}, step: () => [], setPaused: () => {}, setController: () => {} };
+    };
+    const s = new MatchSession({ ...tennisRules, each: true, throws: true, createMatch }, { mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'human' }, difficulty: 'normal', seed: 1 }, { 0: 'Ann', 2: 'Ben' });
+    expect([s.phoneState(0).lane, s.phoneState(2).lane]).toEqual(['steer', 'watch']);
+    s.left(2);
+    expect(s.phoneState(0).lane).toBe('watch');
+  });
+});

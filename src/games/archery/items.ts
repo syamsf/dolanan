@@ -20,7 +20,7 @@ export const ITEMS = {
   /** How far the string can be pulled: with none, with one, and with two. */
   glue: [1, 0.75, 0.6],
   /** The rain: so many arrows, that come down up to so far from the first one, m, and each counts so much; and when the first is there and how long after each the next, s. */
-  rain: { many: 6, around: 0.5, points: 2, first: 0.12, each: 0.11 },
+  rain: { many: 6, around: 0.5, points: 2, first: 0.2, each: 0.1 },
   /** The full pull at the sky that makes the next arrow a great one: how far up, degrees, how much of a pull, and for how long, s. */
   sky: { up: 38, pull: 0.95, hold: 0.4 },
   /** The bar, for each arrow of a game of `arrows`: for a ten, for `good` points or more, for any other, and for the box. */

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, hasItemButton, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor,
+  isBehind, joinUrl, onlineJoinUrl, latencyColor, lobbyState, gameConfigFrom, hasItemButton, keyboardsOf, peopleOf, personAcross, slotCards, specialNow, teamNames, waysOf, viewsFor, withItems,
   mayCalibrate, mayStart, modeForGame, namesOf, sayOf, calibrationModel, aimSavedText, calibrationSavedText, summaryRowText, swingReadout,
 } from '../../src/core/helpers.ts';
 import { Tongue, type Say } from '../../src/core/lang.ts';
 import { Lobby } from '../../src/core/lobby.ts';
+import { archeryRules } from '../../src/games/archery/index.ts';
+import { bowlingRules } from '../../src/games/bowling/index.ts';
 import { shellRules } from '../../src/games/shell/index.ts';
 import { CalibrationRun, type Calibration } from '../../src/core/calibration.ts';
 
@@ -614,4 +616,29 @@ it('only an app from 1.21 on has the button for items, and the keyboard has a ke
   l.join('new', 'Ben', '1.21');
   l.join('kb-0', 'Keys: Space');
   expect(l.players().map(hasItemButton)).toEqual([false, true, true]);
+});
+
+it('bowling has items as a third way, archery as its second, and both need the app that has the button', () => {
+  const l = new Lobby();
+  l.join('c1', 'Ann', '1.22');
+  l.setReady('c1', true);
+  expect(waysOf('solo', bowlingRules.special)).toEqual([[false, 'Normal'], [true, 'Obstacles'], ['items', 'Items']]);
+  expect(waysOf('friends', sayOf(bowlingRules, 'id').special)).toEqual([[false, 'Biasa'], [true, 'Rintangan'], ['items', 'Item']]);
+  const may = (game: typeof bowlingRules): string => { const r = read(mayStart(l, game)); return r.ok ? 'yes' : r.reason!; };
+  expect(may(bowlingRules)).toBe('yes');
+  l.special = true;
+  expect(may(bowlingRules)).toBe('yes'); // obstacles
+  expect(gameConfigFrom(l, 1, 0, bowlingRules.special)).toMatchObject({ special: true });
+  expect(may(archeryRules)).toMatch(/1\.23/);
+  l.special = 'items';
+  expect(may(bowlingRules)).toMatch(/1\.23/);
+  expect(gameConfigFrom(l, 1, 0, bowlingRules.special)).toMatchObject({ items: true });
+  expect(gameConfigFrom(l, 1, 0, bowlingRules.special)).not.toHaveProperty('special');
+  expect(gameConfigFrom(l, 1, 0, archeryRules.special)).not.toHaveProperty('items'); // it has no third way
+  expect([withItems('items', bowlingRules.special), withItems(true, bowlingRules.special), withItems(true, archeryRules.special), withItems(false, archeryRules.special)]).toEqual([true, false, true, false]);
+  const now = new Lobby();
+  now.join('c2', 'Ben', '1.23');
+  now.setReady('c2', true);
+  now.special = 'items';
+  expect(mayStart(now, bowlingRules).ok).toBe(true);
 });

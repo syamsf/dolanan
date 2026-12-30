@@ -16,7 +16,7 @@ export const bowlingRules: GameRules = {
   name: 'Bowling',
   kind: 'sports',
   line: 'Swing, let go, and curve the ball.',
-  indonesian: { name: 'Boling', line: 'Ayunkan, lepaskan, dan belokkan bolanya.', special: { title: 'Lintasan', off: 'Biasa', on: 'Rintangan', plus: 'Item' } },
+  indonesian: { name: 'Boling', line: 'Ayunkan, lepaskan, dan belokkan bolanya.', special: { title: 'Jalur', off: 'Biasa', on: 'Rintangan', plus: 'Item' } },
   lengths: [{ value: 3, label: '3 frames' }, { value: 5, label: '5 frames' }, { value: 10, label: '10 frames' }],
   defaultLength: 5,
   lengthTitle: 'Frames',

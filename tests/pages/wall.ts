@@ -14,7 +14,7 @@ import { lobbyOf, model } from '../core/selectorModel.ts';
 
 /**
  * The selector by itself, for scripts/wall-check.ts. ?games=32: with so many, of which all but ours are pretend and have no picture. ?game=shell: the chosen one. ?lang=id.
- * ?people=4, ?long: with names of 20 characters. ?bench: two more. ?mode=versus. ?site: as on the public site. ?special: played the sport's other way. ?note: the game cannot be loaded. ?setup: one is still setting up their phone. ?more: with that open. ?slow=card or match: on a slow computer; ?help: with the help for it open, and with ?go as before a match. ?guide=basics, items or great: the guide to the items open there; ?items=24: with so many of them, most pretend. ?ready, ?ready=guide: between Start and the match.
+ * ?people=4, ?long: with names of 20 characters. ?bench: two more. ?mode=versus. ?site: as on the public site. ?special: played the sport's other way; ?special=items: with items, where that is one more. ?note: the game cannot be loaded. ?setup: one is still setting up their phone. ?more: with that open. ?slow=card or match: on a slow computer; ?help: with the help for it open, and with ?go as before a match. ?guide=basics, items or great: the guide to the items open there; ?items=24: with so many of them, most pretend. ?ready, ?ready=guide: between Start and the match.
  */
 const q = new URLSearchParams(location.search);
 const names = q.has('long') ? ['Maximiliane von Hohe', 'Bartholomeus Suryadi', 'Wilhelmina Kusumanin', 'Christopher Adiningr', 'Evangeline Prasetyow', 'Fitzgerald Wicaksono'] : ['Ann', 'Budi', 'Citra', 'Dewi', 'Eko', 'Fitri'];
@@ -36,7 +36,7 @@ const url = 'http://192.168.100.122:5173/join?room=KTRN';
 const link = 'https://play.example.com/?room=KTRN&key=a-key-that-is-long-enough';
 const now = () => model(game, lobby, {
   games, standStill, showStats, friendDirect, slow, room: 'KTRN', qr, url, lately: ['bowling', 'tennis', 'shell'], screenUrl: url.replace('/join', '/'), settingUp: q.has('setup'), untimed: game.each === true || game.sword === true,
-  ...(q.has('special') && game.special ? { special: { chosen: true } } : {}), // the lobby begins each game the usual way
+  ...(q.has('special') && game.special ? { special: { chosen: q.get('special') === 'items' ? 'items' as const : true } } : {}), // the lobby begins each game the usual way
   ...(q.has('note') ? { note: { key: 'retrying', parts: { game: game.name } } } : {}),
   ...(game.colors ? { colors: game.colors } : {}), ...(q.has('site') ? { url: link, link, kept: true } : {}), ...(game.table ? { open: true } : {}),
 });

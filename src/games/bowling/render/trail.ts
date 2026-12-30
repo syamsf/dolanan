@@ -51,7 +51,7 @@ export class Trail {
     this.mesh.visible = points.length > 1 && (aiming || v.phase === 'roll' || v.phase === 'show');
     if (!this.mesh.visible) return;
     this.mesh.material.opacity = aiming ? SEEN.before : SEEN.live;
-    this.mesh.material.color = new Color(PLAYER_COLORS[v.slot]!);
+    this.mesh.material.color = new Color(v.items?.golden && v.phase !== 'aim' ? '#ffd21f' : PLAYER_COLORS[v.slot]!);
     points.forEach(({ x, z }, i) => {
       this.at.setXYZ(i * 2, x - HALF, 0, z);
       this.at.setXYZ(i * 2 + 1, x + HALF, 0, z);

@@ -58,7 +58,7 @@ describe('tips where one after the other has their turn', () => {
 
 describe('the words of each sport', () => {
   it('has its own for all that an item does there, and never speaks of a shuttle', () => {
-    const steps = ['boxStep', 'boxStepWhy', 'hitStep', 'hitStepWhy', 'greatTab', 'fillStepWhy', 'raiseStepWhy', 'swingStep', 'swingStepWhy', 'itemsKeys', 'greatShot', 'tipFull'] as const;
+    const steps = ['boxStep', 'boxStepWhy', 'tapStepWhy', 'hitStep', 'hitStepWhy', 'greatTab', 'fillStepWhy', 'raiseStepWhy', 'swingStep', 'swingStepWhy', 'itemsKeys', 'greatShot', 'tipFull'] as const;
     for (const sport of ['bowling', 'archery'] as const) {
       const all = [...KINDS.flatMap((k) => [doesOf(k, sport), answerTo(k, sport), ...mixesOf(k, sport).map((m) => doesOf(m.mix, sport))]), ...steps.map((w) => wordFor(w, sport))];
       for (const w of all) {

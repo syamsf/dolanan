@@ -17,7 +17,7 @@ const BOX = { side: 0.24, rope: 7 } as const;
 /** Arrows on fire, and the rain: glows along each of them, so many, over so long, m; m; and how many bits a second fly off. */
 const TAIL = { many: 7, long: 1.7, size: 0.34, perSec: 60 } as const;
 /** The rain comes down this steep and fast, m/s, and is drawn this much thicker. */
-const RAIN = { way: new Vector3(0.06, -0.62, -1).normalize(), speed: 17, from: 9, thick: 1.8 } as const;
+const RAIN = { way: new Vector3(0.06, -0.62, -1).normalize(), speed: 11, from: 9, thick: 1.8 } as const;
 /** The hole burnt into the hedge: m, and how many flames are around it. */
 const HOLE = { size: 0.3, flames: 14 } as const;
 /** The strokes of a strong wind: how many, how far to both sides, m, how fast, m/s, and how fast they come and go, 1/s. */
