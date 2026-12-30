@@ -48,21 +48,22 @@ phone ◀──Wi-Fi──▶ page                                              
 ### The relay program
 
 - `coturn/coturn`, a pinned version, as one more service in a new `deploy/relay.yaml`, added when `SITE_RELAY` is set (as `stun.yaml` is for `SITE_STUN`).
-- Settings in `.env`: `SITE_RELAY=3479` (its UDP port), `SITE_RELAY_PORTS=49160-49359` (200 ports for relayed lines).
-  `SITE_RELAY_SECRET` is made by `npm run deploy` on the server the first time and kept in the server's `.env`; it is never printed.
-- Host network (a published range of 200 ports would start 200 helper processes of Docker). It binds only those ports.
+- Settings in `.env`: `SITE_RELAY=3479` (its UDP port), `SITE_RELAY_PORTS=49160-50159` (1000 ports: an end takes one as soon as it has a password, also when the direct line then wins).
+  `SITE_RELAY_SECRET` is made on the server by `deploy/on-server.sh` when `secrets.env` has none, and added to that file (it belongs to the deploy user; `site.env` is written anew at every deploy). It is never printed.
+- The addresses: public = what the first of `SITE_NAMES` resolves to (found by `deployPlan`, or set as `SITE_RELAY_IP`); private = the source address of the server's default route, found by `on-server.sh`. `site:check` asks the relay and says WRONG when its answer names another address.
+- Host network (a published range of 1000 ports would start as many helper processes of Docker). It binds only those ports.
 - Its settings: UDP only (`no-tcp`, `no-tls`, `no-tcp-relay`, no DTLS), `use-auth-secret` with `static-auth-secret`, `realm` = the site's name,
   `external-ip=<public>/<private>` (Oracle gives the machine a private address), `min-port`/`max-port`,
   `no-multicast-peers`, `denied-peer-ip` for every private, loopback and link-local range, `no-cli`, log to stdout,
-  `user-quota=16` (a name is one room, see below), `total-quota=200`, `max-bps=150000`, `bps-capacity=4000000`. Memory limit 128 MB, half a core.
+  `user-quota=32` (a name is one room for one half hour, see below), `total-quota=900`, `max-bps=150000`, `bps-capacity=4000000`. Memory limit 128 MB, half a core.
 - `server/stun.ts` and port 3478 stay as they are.
-- On the server the firewall must let UDP `SITE_RELAY` and the range in (Oracle's images reject by iptables): `deploy` adds and keeps those rules, and removes them when `SITE_RELAY` is taken out. At Oracle the user opens the same ports in the security list.
+- The firewall. `deploy` runs nothing as root, and on a server with other things on it (ocilab1) it must stay so. Whether the machine's own iptables stops these ports is found in step 0. If it does: `npm run deploy -- relay-rules` prints the two commands (allow, and keep over a restart) for the user to run or to allow once; nothing does it unasked. On a server of our own, `setup` adds them to ufw. At Oracle the user opens the same ports in the security list.
 
 ### Passwords
 
 - TURN REST: name `<expiry in s>:<room>`, password `base64(HMAC-SHA1(secret, name))`, good for 2 hours. New `server/relayPass.ts` (pure, tested against a known value).
-- The server gives `{ relay: { ip, port, user, pass } }` only to members of a room: to the page of a match and to a friend's screen when they join,
-  and to a phone whose app says 1.24 or newer; again every 30 minutes. `ip`: the public address (`SITE_RELAY_IP`, found by `deploy`), so that both ends know which address is the relay's.
+- The server tells it in a new message `{ type: 'relay', ip, port, user, pass }`, only to members of a room: to the page of a match and to a friend's screen when they join,
+  and to a phone whose app says 1.24 or newer (`device.app` of its `join`; the comparison of versions moves from `directLines.ts` to `src/shared`); again every 30 minutes. Older pages and apps drop a message they do not know. `ip`: the public address (`SITE_RELAY_IP`, found by `deploy`), so that both ends know which address is the relay's.
 - A page or app uses the newest it has when it opens a line. Without any: as today.
 
 ### The pages
@@ -70,7 +71,8 @@ phone ◀──Wi-Fi──▶ page                                              
 - `src/host/rtc.ts` `connection()`: beside the helper, `{ urls: 'turn:<ip>:<port>?transport=udp', username, credential }`. No forced policy: host and reflexive pairs keep their priority, the relay is the fallback.
 - All three kinds of line get it: page ↔ phone (`directLines.ts`), friend's screen ↔ its phones (`phonePipes.ts`), page ↔ friend's screen (`screenLines.ts`, `friendLine.ts`).
 - `homeOnly` (page) also lets through a candidate `typ relay` at the relay's own address; `raddr`/`rport` are cut from every relay candidate in both directions (they hold the sender's own address).
-- Page ↔ friend's screen keeps what it has (they tell each other their addresses when the switch "direct line to friends" is on); the relay is added as a last pair. With that switch off: relay candidates only, so friends get a UDP line without learning addresses. (New: today the switch off means the server.)
+- Page ↔ friend's screen keeps what it has (they tell each other their addresses when the switch "direct line to friends" is on); the relay is added as a last pair. With that switch off there is no line, as today.
+- The page's own offers to phones (today sent as the browser made them) lose `raddr`/`rport` too, for every app.
 - `Rtc` gains `kind(): 'direct' | 'relay' | null` from the chosen pair (`getStats`), asked once a second.
 - `isQuick` (main.ts) already keeps one-way messages on the server when a line is more than 30 ms slower than it: that holds for a relayed line too.
 
@@ -88,11 +90,11 @@ phone ◀──Wi-Fi──▶ page                                              
 
 ## Step 0: try it on the real server before anything is built
 
-Needs the user: UDP 3479 and 49160-49359 opened at Oracle.
+Needs the user: UDP 3479 and 49160-50159 opened at Oracle.
 
 1. coturn started by hand on ocilab1 with the settings above and a secret for the trial; stopped again afterwards.
 2. `scripts/relay-check.ts` (after `friend-check.ts`): two hidden Chromes on the laptop, each forced to the relay, open a line through it. It says:
-   whether relay-to-relay works at all on Oracle (both ends reach the machine's public address from itself: the one thing in doubt);
+   whether the ports arrive at all (or the machine's own firewall stops them); whether relay-to-relay works on Oracle (both ends reach the machine's public address from itself: the one thing in doubt);
    round trip by the relay against the WebSocket, 200 messages each, also with 2% loss made on the laptop.
 3. An address that is not allowed (`10.0.0.1`, the proxy's port) is refused; a wrong or old password is refused.
 4. **Report to the user and STOP.** If relay-to-relay fails: the design changes (one end's outside address would have to cross) and comes back to them.
@@ -109,7 +111,7 @@ Needs the user: UDP 3479 and 49160-49359 opened at Oracle.
 
 ## Limits
 
-- 200 relayed ends at once; a room 16. Beyond: no relay for that line, the server's way as today.
+- 900 ends with a password at once; a room 32 in a half hour. Beyond: no relay for that line, the server's way as today.
 - coturn under the heaviest thing we send (a sword at 100 a second from 4 phones, moments to 3 screens) in 20 rooms: under 30% of the core, measured in practice.
 
 ## Tests
@@ -123,7 +125,8 @@ Needs the user: UDP 3479 and 49160-49359 opened at Oracle.
 ## My calls (not asked)
 
 - coturn on its own port 3479 with the host's network; our helper on 3478 untouched.
-- 200 ports, 2-hour passwords named by room, the quotas above.
-- With "direct line to friends" off, friends still get the relay (no addresses cross).
+- 1000 ports, 2-hour passwords named by room, the quotas above.
+- The firewall of the server is never changed by a deploy: commands are printed for the user.
+- The secret lives in `secrets.env`; the addresses are found, and checked by `site:check`.
 - Mobile data allowed for the app's line.
 - Step 0 before any code, with a stop.
