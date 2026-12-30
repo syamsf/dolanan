@@ -17,12 +17,16 @@ now() { cat current 2>/dev/null || true; }
 # The Docker network of the web server that stands in front, on a server that has other things on it. Nothing where the server is ours.
 behind() { sed -n 's/^BEHIND=//p' site.env 2>/dev/null || true; }
 
+# The relay is wanted, and the version in $1 has one.
+with_relay() { grep -q '^SITE_RELAY=' site.env && [ -f "$1/relay.yaml" ]; }
+
 box() {
   local version=$1; shift
   local files=(-f "${BOX:-box}/compose.yaml")
   [ -z "$(behind)" ] || files+=(-f "${BOX:-box}/beside.yaml")
   ! grep -q '^SITE_STUN=' site.env || [ ! -f "${BOX:-box}/stun.yaml" ] || files+=(-f "${BOX:-box}/stun.yaml") # an older version has none
-  VERSION=$version docker compose --progress quiet --env-file secrets.env --env-file site.env --env-file open.env "${files[@]}" "$@"
+  ! with_relay "${BOX:-box}" || files+=(-f "${BOX:-box}/relay.yaml")
+  RELAY_SUM=$(md5sum relay/turnserver.conf 2>/dev/null | cut -c1-32) VERSION=$version docker compose --progress quiet --env-file secrets.env --env-file site.env --env-file open.env "${files[@]}" "$@"
 }
 asks() { docker exec dolanan-game-1 node site.js ask "$1" 2>/dev/null; }
 # Not well within a minute, or fallen over three times.
@@ -53,6 +57,7 @@ fetch() {
   local i
   BOX="releases/$1/deploy" box "$1" config --quiet || { say "Its compose.yaml cannot be read. Nothing was changed."; return 1; }
   local what=(db caddy); [ -z "$(behind)" ] || what=(db)
+  ! with_relay "releases/$1/deploy" || what+=(relay)
   for i in 1 2 3 4; do
     BOX="releases/$1/deploy" box "$1" pull --quiet --policy missing "${what[@]}" && return 0
     say "they could not be fetched; again in 10 s"; sleep 10
@@ -86,6 +91,53 @@ stun_free() {
   [ -n "$(ss -Hlnu "sport = :$port" 2>/dev/null || true)" ] || return 0
   say "UDP port $port is taken on this server. Put another into .env (SITE_STUN). Nothing was changed."
   return 1
+}
+
+# The relay's secret, which never leaves the server, and its settings. $1: version.
+relay_ready() {
+  with_relay "releases/$1/deploy" || return 0
+  local port ports ip mine
+  of() { sed -n "s/^$1=//p" site.env; }
+  port=$(of SITE_RELAY); ports=$(of SITE_RELAY_PORTS); ip=$(of SITE_RELAY_IP)
+  if [ -z "$(docker ps -q --filter name='^dolanan-relay-1$')" ] && [ -n "$(ss -Hlnu "sport = :$port" 2>/dev/null || true)" ]; then
+    say "UDP port $port is taken on this server. Put another into .env (SITE_RELAY). Nothing was changed."; return 1
+  fi
+  mine=$(ip -4 route get 1.1.1.1 | sed -nE 's/.* src ([0-9.]+).*/\1/p' | sed -n 1p)
+  [ -n "$mine" ] || { say "This server does not know its own address. Nothing was changed."; return 1; }
+  grep -q '^SITE_RELAY_SECRET=' secrets.env || printf 'SITE_RELAY_SECRET=%s\n' "$(head -c 24 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')" >> secrets.env
+  mkdir -p relay; chmod 700 relay # nobody else here gets to the file; the relay, which is nobody, has to read it
+  relay_settings "$port" "$ports" "$ip" "$mine" "$(sed -n 's/^SITE_NAMES=//p' site.env | cut -d, -f1)" "$(sed -n 's/^SITE_RELAY_SECRET=//p' secrets.env)" > relay/new
+  chmod 644 relay/new; mv relay/new relay/turnserver.conf
+}
+
+# $1 port, $2 from-to, $3 its address on the internet, $4 the one it has itself, $5 name of the site, $6 secret
+relay_settings() {
+  local outside=$3; [ "$3" = "$4" ] || outside="$3/$4"
+  cat <<END
+listening-ip=$4
+listening-port=$1
+relay-ip=$4
+external-ip=$outside
+min-port=${2%-*}
+max-port=${2#*-}
+realm=$5
+use-auth-secret
+static-auth-secret=$6
+fingerprint
+no-tcp
+no-tls
+no-tcp-relay
+no-multicast-peers
+no-cli
+# From one of its own ends to another, and nowhere else: anyone may start a game and gets a password.
+denied-peer-ip=0.0.0.0-255.255.255.255
+allowed-peer-ip=$3
+user-quota=64
+total-quota=900
+max-bps=150000
+bps-capacity=4000000
+log-file=stdout
+END
 }
 
 let_finish() {
@@ -130,6 +182,7 @@ change_to() {
   local version=$1 old; old=$(now)
   front_free || return 1
   stun_free || return 1
+  relay_ready "$version" || return 1
   fetch "$version" || return 1
   let_finish
   say "starting $version"

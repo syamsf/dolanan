@@ -39,6 +39,9 @@ services:
       SITE_MATCHES: ${SITE_MATCHES:-}
       SITE_DB_MB: ${SITE_DB_MB:-}
       SITE_STUN: ${SITE_STUN:-}
+      SITE_RELAY: ${SITE_RELAY:-}
+      SITE_RELAY_IP: ${SITE_RELAY_IP:-}
+      SITE_RELAY_SECRET: ${SITE_RELAY_SECRET:-}
 
   db:
     <<: *small

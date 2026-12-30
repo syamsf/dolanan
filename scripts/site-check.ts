@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { parseEnv } from '../server/db.ts';
 import { NOTHING } from '../tests/server/folder.ts';
+import type { RelayPass } from '../src/shared/protocol.ts';
+import { askRelay } from './turn.ts';
 
 /**
  * `npm run site:check [name]`: the public site as a stranger sees it, from here. For the practice server SITE_AT is its address, and SITE_CERT=any takes
@@ -94,6 +96,25 @@ await holds(open ? 'anyone gets a room' : 'without your link there is no room', 
   ws.terminate();
   return open ? said.type === 'roomCreated' || String(said.why) : said.why === 'closed' || (said.why === 'updating' ? 'it still waits for an update, and takes nobody: deploy once more' : 'there is one');
 });
+if (env.SITE_RELAY) {
+  await holds('the relay answers, and passes on between its own ends only', async () => {
+    const port = Number(env.SITE_RELAY);
+    if (!open) return (await askRelay({ ip: at, port, user: '1:x', pass: 'x' })).error === 401 || 'it takes anyone'; // without a room there is no password
+    const ws = await line();
+    if (typeof ws === 'number') return `the site answers ${ws}`;
+    const pass = await new Promise<RelayPass | null>((r) => {
+      const late = setTimeout(() => r(null), 5000);
+      ws.on('message', (d) => { const m = JSON.parse(d.toString()); if (m.type === 'relay') { clearTimeout(late); r(m); } });
+      ws.send(JSON.stringify({ type: 'host', key: 'a-page-that-only-looks' }));
+    });
+    ws.terminate();
+    if (!pass) return 'the site does not tell of it: deploy once more';
+    const [good, wrong] = [await askRelay({ ...pass, peers: [pass.ip, '8.8.8.8', '10.0.0.1', '172.17.0.1'] }), await askRelay({ ...pass, pass: 'x' })];
+    if (good.relayed !== pass.ip) return good.relayed === null ? `it does not know the password (${good.error})` : `it says it is at ${good.relayed}, and the site that it is at ${pass.ip}: SITE_RELAY_IP`;
+    if (good.peers.join() !== 'ok,403,403,403') return `it answers ${good.peers.join(', ')}: IT PASSES ON TO OTHERS, take SITE_RELAY out and deploy`;
+    return wrong.error === 401 || 'it takes a wrong password';
+  });
+}
 await holds('nobody gets round the limits by saying that they come from elsewhere', async () => {
   const most = Number(env.SITE_CONNECTIONS_EACH || 40);
   const all: (WebSocket | number)[] = [];

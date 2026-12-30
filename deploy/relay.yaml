@@ -1,0 +1,22 @@
+# With SITE_RELAY: a server that passes on what two people say who have no direct way to each other (TURN, coturn). Added to compose.yaml.
+# Its settings are written by on-server.sh into relay/turnserver.conf. It passes on only between its own ends: nobody gets through it to anywhere else.
+services:
+  relay:
+    image: coturn/coturn:4.7.0
+    # On the server's own network: a published range would start a program of Docker's for each of its ports. The server's firewall holds for it.
+    network_mode: host
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp", "/var/lib/coturn"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE] # it is marked as needing it, and would not start
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 100
+    # It writes down who came from where: only the last of it stays.
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "1" } }
+    # Other settings make it begin anew.
+    labels: { settings: "${RELAY_SUM:-}" }
+    volumes: ["/srv/dolanan/relay/turnserver.conf:/etc/coturn/turnserver.conf:ro"]

@@ -1,10 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { resolve4 } from 'node:dns/promises';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from '../server/db.ts';
-import { asked, siteEnv, Stop } from './deployPlan.ts';
+import { asked, relayRules, siteEnv, Stop } from './deployPlan.ts';
 import { remote, type Remote } from './remote.ts';
 
 /** `npm run deploy`: the public site on its server. See "Your own public server" in the README. */
@@ -53,6 +54,15 @@ function ready(server: Remote): void {
   const r = server.run(`test -s ${HERE}/secrets.env && command -v docker >/dev/null && echo ready`);
   if (r.stdout.trim() !== 'ready') throw new Stop(`${server.to}: ${r.stderr.trim().split('\n').at(-1) || 'the server is not set up'}. First: npm run deploy -- setup root@<address>`);
 }
+/** The relay tells everyone where it is: at the address that the site's name leads to, unless .env says another. */
+async function findRelay(): Promise<void> {
+  const name = env.SITE_NAMES?.split(',')[0]?.trim();
+  if (!env.SITE_RELAY || env.SITE_RELAY_IP || !name) return;
+  const all = await resolve4(name).catch(() => []);
+  if (all.length !== 1) throw new Stop(`${name} leads to ${all.length === 0 ? 'no address' : 'more than one address'}: put that of the server into .env, such as SITE_RELAY_IP=203.0.113.7`);
+  env.SITE_RELAY_IP = all[0]!;
+}
+
 /** Our words for the server, and the settings of the site. */
 function sendWords(server: Remote): void {
   const said = server.run(`cd ${HERE} && cat > site.new && { cmp -s site.new site.env && rm site.new || mv site.new site.env; } && { test -f open.env || echo SITE_OPEN=no > open.env; }`, { input: siteEnv(env) });
@@ -84,7 +94,9 @@ async function sure(question: string): Promise<boolean> {
 try {
   const { what, to, wait, file: copy } = asked(process.argv.slice(2), env);
   const server = remote(to);
-  if (what === 'setup') await (env.BEHIND ? setupBeside(to, env.BEHIND) : setup(to));
+  if (['deploy', 'open', 'close'].includes(what)) await findRelay();
+  if (what === 'relay-rules') console.log(relayRules(env));
+  else if (what === 'setup') await (env.BEHIND ? setupBeside(to, env.BEHIND) : setup(to));
   else if (what === 'deploy') {
     siteEnv(env); // before all the work
     const { folder, version } = built();
