@@ -151,7 +151,7 @@ describe('using them', () => {
     n.input(0, { kind: 'use' });
     const told = play(n, () => n.view.serveWaitSlot === 1, straight);
     n.step(DT);
-    expect(fx(told, 'sent')).toEqual([{ slot: 1, from: 0, items: ['wind', 'glue'] }]);
+    expect(fx(told, 'sent')).toEqual([{ slot: 1, from: 0, items: ['wind', 'glue'], blows: expect.any(Number) }]);
     expect(Math.abs(seen(n).items!.wind)).toBe(ITEMS.wind.push);
     expect(seen(n).items!.goo).toHaveLength(1);
     straight(n, 1);
