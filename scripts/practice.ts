@@ -5,9 +5,11 @@ import { request } from 'node:https';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { save } from '../tests/shared/matchData.ts';
+import type { RelayPass } from '../src/shared/protocol.ts';
+import { askRelay } from './turn.ts';
 
 /**
- * A server to practise on, on this computer: `npm run practice -- up [ubuntu]`, `down`, `check`, `deploy-check`, `beside-check`. A virtual machine with 2 cores and 2 GB, as a provider hands
+ * A server to practise on, on this computer: `npm run practice -- up [ubuntu]`, `down`, `check`, `deploy-check`, `beside-check`, `relay-check`. A virtual machine with 2 cores and 2 GB, as a provider hands
  * one over: with root, one key, and passwords allowed. It cannot reach this computer; its disk and all it needs are in .practice/ and in one container.
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,7 +24,7 @@ const SYSTEMS = {
 } as const;
 type System = keyof typeof SYSTEMS;
 /** What .env says of the real server is not for this one. */
-const NOT_MINE = Object.fromEntries(['BEHIND', 'FRONT', 'SITE_ROOMS', 'SITE_ROOMS_EACH', 'SITE_CONNECTIONS', 'SITE_CONNECTIONS_EACH', 'SITE_IDLE_MINUTES', 'SITE_MATCHES', 'SITE_DB_MB'].map((k) => [k, '']));
+const NOT_MINE = Object.fromEntries(['BEHIND', 'FRONT', 'SITE_ROOMS', 'SITE_ROOMS_EACH', 'SITE_CONNECTIONS', 'SITE_CONNECTIONS_EACH', 'SITE_IDLE_MINUTES', 'SITE_MATCHES', 'SITE_DB_MB', 'SITE_STUN', 'SITE_RELAY', 'SITE_RELAY_PORTS', 'SITE_RELAY_IP'].map((k) => [k, '']));
 const docker = (...a: string[]): string => execFileSync('docker', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 /** In it, as root. */
@@ -146,7 +148,7 @@ export const visitor = (first: object, key?: string): Promise<Visitor> => new Pr
 export const until = async (ok: () => unknown, sec = 60): Promise<boolean> => { for (const end = Date.now() + sec * 1000; Date.now() < end; await sleep(300)) if (await ok()) return true; return false; };
 
 /** A version of the site that says which it is. */
-type Broken = false | true | 'unread' | 'compose' | 'db';
+type Broken = false | true | 'unread' | 'compose' | 'db' | 'relay' | 'no relay';
 function release(n: number, broken: Broken = false): string {
   const folder = join(HOME, 'versions', String(n));
   rmSync(folder, { recursive: true, force: true });
@@ -157,6 +159,8 @@ function release(n: number, broken: Broken = false): string {
   if (broken === 'unread') writeFileSync(compose, `${readFileSync(compose, 'utf8')}\nnonsense: true\n`);
   else if (broken === 'compose') writeFileSync(compose, readFileSync(compose, 'utf8').replace('cap_add: [NET_BIND_SERVICE]', 'cap_add: [NOT_A_RIGHT]'));
   else if (broken === 'db') writeFileSync(compose, readFileSync(compose, 'utf8').replace('    image: postgres:19.0-trixie\n', '    image: postgres:19.0-trixie\n    command: ["false"]\n'));
+  else if (broken === 'relay') writeFileSync(join(folder, 'deploy', 'relay.yaml'), readFileSync(join(folder, 'deploy', 'relay.yaml'), 'utf8').replace('cap_add: [NET_BIND_SERVICE]', 'cap_add: [NOT_A_RIGHT]'));
+  else if (broken === 'no relay') rmSync(join(folder, 'deploy', 'relay.yaml')); // as a version from before it
   else if (broken) writeFileSync(join(folder, 'site.js'), 'throw new Error("this version is broken");\n');
   return folder;
 }
@@ -323,14 +327,52 @@ dpkg-query -W | md5sum; sshd -T | md5sum; ls /etc/ssh/sshd_config.d /etc/apt/apt
   for (const v of visitors) v.close();
 }
 
+/** The relay: it comes, it may fail, and it goes, and the game never minds. */
+async function relayCheck(): Promise<void> {
+  await up();
+  if (deploy('setup', 'root@practice').status !== 0) throw new Error('setup failed');
+  // The address that it says is not the one it has, as on a server that a provider gives an address from outside.
+  const mine = { SITE_RELAY: '3479', SITE_RELAY_PORTS: '49160-50159', SITE_RELAY_IP: '203.0.113.7', DEPLOY_WAIT: '1' };
+  const runs = (): string => inside("docker ps --filter name=dolanan-relay-1 --format '{{.Status}}'").out;
+  const pass = async (n: number): Promise<RelayPass | undefined> => {
+    const link = deploying(['link']);
+    await link.done;
+    const v = await visitor({ type: 'host', key: `a-page-that-asks-000${n}`, pass: /#try=([\w-]+)/.exec(link.said())?.[1] ?? '' });
+    await until(() => v.heard.some((m) => m.type === 'relay'), 3);
+    v.close();
+    return v.heard.find((m) => m.type === 'relay');
+  };
+  await holds('the site comes up without a relay, and tells of none', async () => (await deploying([], 1).done) === 0 && await shows(1) && runs() === '' && await pass(1) === undefined);
+  await holds('with its lines in .env it comes along', async () => (await deploying([], 2, mine).done) === 0 && await shows(2) && /^Up/.test(runs()));
+  const rules = deploying(['relay-rules'], 0, mine);
+  await rules.done;
+  const typed = rules.said().split('\n').filter((l) => l.startsWith('  sudo ')).join('\n');
+  await holds('it is let in by what one is told to type', () => typed !== '' && inside(typed).status === 0);
+  const first = await pass(2);
+  // Its outer and its inner address are one to it: so it reaches its own ends without a way out and in again.
+  const ask = async (p: RelayPass | undefined): Promise<string> => { const s = await askRelay({ ...p!, ip: '10.78.0.2', peers: ['203.0.113.7', '10.77.0.2', '10.77.0.1', '8.8.8.8', '172.17.0.1'] }); return `${s.relayed} ${s.peers.join()}`; };
+  await holds('it knows the password that the game gives, says its outer address, and passes on to nobody else', async () => { const s = await ask(first); if (s !== '203.0.113.7 ok,ok,403,403,403') throw new Error(s); return true; });
+  await holds('it writes nothing down', () => inside("docker exec dolanan-relay-1 sh -c 'ls /tmp | grep -v pid; true'; docker logs dolanan-relay-1 2>&1 | grep -E '10[.]78[.]'").out === '');
+  const secret = (): string => inside('grep -c SITE_RELAY_SECRET /srv/dolanan/secrets.env; md5sum /srv/dolanan/secrets.env; stat -c %a /srv/dolanan/secrets.env /srv/dolanan/relay').out;
+  const was = secret();
+  await holds('its secret is one, stays the same, and is for nobody else', async () => (await deploying([], 3, mine).done) === 0 && secret() === was && /^1\n[\s\S]*\n600\n700$/.test(was));
+  const broken = deploying([], 4, mine, 'relay');
+  await holds('one that cannot start does not stop the game', async () => (await broken.done) === 0 && broken.said().includes('RELAY DOES NOT START') && shows(4));
+  await holds('and the next one works', async () => (await deploying([], 5, mine).done) === 0 && /^Up/.test(runs()) && (await ask(await pass(3))).startsWith('203.0.113.7'));
+  await holds('a version from before it runs without it', async () => (await deploying([], 6, mine, 'no relay').done) === 0 && await shows(6) && runs() === '');
+  await holds('back to the one before brings it again', async () => (await deploying(['back', 'now'], 0, mine).done) === 0 && await shows(5) && /^Up/.test(runs()));
+  await holds('without its lines it goes', async () => (await deploying([], 7).done) === 0 && await shows(7) && runs() === '' && await pass(4) === undefined);
+  for (const v of visitors) v.close();
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [what = 'up', arg] = process.argv.slice(2);
   if (what === 'down') down();
   else if (what === 'up') {
     await up(arg as System | undefined);
     console.log(`It is there: DEPLOY_SSH_CONFIG=${CONFIG} npm run deploy -- setup root@practice`);
-  } else if (what === 'deploy-check' || what === 'beside-check') {
-    await (what === 'deploy-check' ? deployCheck() : besideCheck());
+  } else if (what === 'deploy-check' || what === 'beside-check' || what === 'relay-check') {
+    await (what === 'deploy-check' ? deployCheck() : what === 'relay-check' ? relayCheck() : besideCheck());
     console.log(bad ? `${bad} FAILED` : 'all of it holds');
     process.exit(bad ? 1 : 0);
   } else if (what === 'check') {
