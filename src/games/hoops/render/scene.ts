@@ -5,6 +5,7 @@ import { HOOP, type Heard } from '../../../core/hoop/ball.ts';
 import { BALL, ballSkin, Hoop } from '../../../core/hoop/hoop.ts';
 import { park, PARK_SKY } from '../../../core/hoop/park.ts';
 import { PICK, SHOT as SHOOTS, STAND } from '../../../core/hoop/strokes.ts';
+import { disposeTree } from '../../../core/render/dispose.ts';
 import { smooth } from '../../../core/render/ease.ts';
 import { boxMesh, matte } from '../../../core/render/kit.ts';
 import { Athlete } from '../../../core/render/person/athlete.ts';
@@ -76,8 +77,7 @@ class HoopsScene extends StageScene<HoopsView> {
   override cut(): void {
     super.cut();
     for (const a of this.athletes) a.reset();
-    for (const o of this.flying.values()) this.root.remove(o.mesh, o.trail.group);
-    this.flying.clear();
+    for (const id of [...this.flying.keys()]) this.gone(id);
   }
   override sound(e: GameEvent): SoundCue | null { return e.type === 'fx' ? SOUNDS[e.name]?.(loud(e)) ?? null : null; }
   override onEvent(e: GameEvent): void {
@@ -143,11 +143,14 @@ class HoopsScene extends StageScene<HoopsView> {
       o.mesh.scale.setScalar(1 - smooth((b.t - 2.9) / 0.5));
       o.trail.put(b.live ? o.mesh.position : null, b.hot ? '#ff4a12' : b.gold ? '#ffd21f' : LIGHT[b.by]!, b.hot || b.gold ? 1.5 : 0.7);
     }
-    for (const [id, o] of this.flying) {
-      if (p.balls.some((b) => b.id === id)) continue;
-      this.root.remove(o.mesh, o.trail.group);
-      this.flying.delete(id);
-    }
+    for (const id of [...this.flying.keys()]) if (!p.balls.some((b) => b.id === id)) this.gone(id);
+  }
+  /** The skins and the shape of a ball are shared, its trail is its own. */
+  private gone(id: number): void {
+    const o = this.flying.get(id)!;
+    this.root.remove(o.mesh, o.trail.group);
+    disposeTree(o.trail.group);
+    this.flying.delete(id);
   }
 
   override camera(view: unknown, dt: number): CameraPose {

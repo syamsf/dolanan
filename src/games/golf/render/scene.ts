@@ -98,14 +98,13 @@ class GolfScene extends StageScene<GolfView> {
   constructor() {
     super({ group: new Group(), crowd: null, update: () => {} });
     this.root.add(this.field, this.pops.group);
+    this.open(PINS);
   }
 
   from(view: View): void { this.seat = view.slot ?? (view.camera === 'solo' ? view.side * 2 : null); }
   override cut(): void {
     super.cut();
-    this.at = -1;
-    for (const o of this.ones.values()) { this.root.remove(o.golfer.group, o.ball, o.shade, o.trail.group, o.preview.group); }
-    this.ones.clear();
+    for (const o of this.ones.values()) { o.golfer.cut(); o.trail.clear(); }
   }
   override sound(e: GameEvent): SoundCue | null { return e.type === 'fx' ? SOUNDS[e.name]?.(told(e).k) ?? (e.name === 'scored' && told(e).pts > 0 && told(e).k === 1 ? { fanfare: told(e).pts > 2 ? 2 : 1 } : null) : null; }
   override onEvent(e: GameEvent): void {
@@ -126,12 +125,15 @@ class GolfScene extends StageScene<GolfView> {
     this.at = id;
     this.course = new Course(defOf(id));
     this.land = this.landOf(id);
-    this.field.clear();
-    this.field.add(this.land.group);
+    for (const [n, land] of this.lands) land.group.visible = n === id;
   }
   private landOf(id: number): Land {
     let land = this.lands.get(id);
-    if (!land) this.lands.set(id, land = new Land(new Course(defOf(id)), id === PINS ? TARGET.size : 0));
+    if (land) return land;
+    land = new Land(new Course(defOf(id)), id === PINS ? TARGET.size : 0);
+    this.lands.set(id, land);
+    this.field.add(land.group); // also while it is only painted: all that hangs there is let go of with the scene
+    land.group.visible = id === this.at;
     return land;
   }
   /** The grass gets finer, picture by picture; and the next hole is begun once this one is done. */
@@ -166,6 +168,7 @@ class GolfScene extends StageScene<GolfView> {
     land.update(dt, this.seen, p.who === null && this.seat === null ? { x: 0, y: this.high({ x: 0, z: 0 }), z: 0 } : { x: feet.x, y: this.high(feet), z: feet.z });
     this.pops.update(dt);
     this.fx.update(null, dt);
+    for (const [slot, o] of this.ones) if (!p.golfers.some((q) => q.slot === slot)) for (const m of [o.golfer.group, o.ball, o.shade, o.trail.group, o.preview.group]) m.visible = false;
     for (const o of p.golfers) {
       const { golfer, ball, shade, trail, preview } = this.one(o.slot);
       const at = this.ballOf(o);
@@ -184,6 +187,7 @@ class GolfScene extends StageScene<GolfView> {
       const g = this.course.slope(at.x, at.z);
       shade.quaternion.setFromUnitVectors(UP, v(-g.x, 1, -g.z).normalize());
       (shade.material as Material).opacity = 0.42 / (1 + up * 0.5);
+      trail.group.visible = true;
       trail.put(o.ball && !o.ball.done && o.ball.flies ? at : null, PLAYER_COLORS[o.slot]!, 1.5);
       const watched = p.phase === 'over' ? null : p.who === null ? at : this.ballOf(lead);
       golfer.show(o, dt, (x, z) => this.course.high(x, z), watched);

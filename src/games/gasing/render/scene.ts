@@ -1,6 +1,7 @@
 import { CylinderGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import type { View } from '../../../core/follow.ts';
 import type { CameraPose, GameEvent, SoundCue } from '../../../core/game.ts';
+import { disposeTree } from '../../../core/render/dispose.ts';
 import { smooth } from '../../../core/render/ease.ts';
 import { matte } from '../../../core/render/kit.ts';
 import { Athlete } from '../../../core/render/person/athlete.ts';
@@ -107,7 +108,7 @@ class GasingScene extends StageScene<GasingView> {
     const same = this.key !== '' && (p.phase === 'point' || p.phase === 'over');
     if (key === this.key || same) return;
     this.key = key;
-    for (const t of this.tops.splice(0)) this.root.remove(t.group, t.trail.group);
+    for (const t of this.tops.splice(0)) for (const g of [t.group, t.trail.group]) { this.root.remove(g); disposeTree(g); }
     this.tops.push(...p.tops.map((t) => new TopModel(PLAYER_COLORS[t.slot]!, t.kind)));
     this.root.add(...this.tops.flatMap((t) => [t.group, t.trail.group]));
   }
