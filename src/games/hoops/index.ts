@@ -8,7 +8,7 @@ export const hoops = onDemand({
   kind: 'sports',
   line: 'Four at one hoop, against the clock.',
   indonesian: {
-    name: 'Adu Lempar Basket', line: 'Berempat di satu ring, melawan waktu.', keys: 'tahan Spasi (atau panah bawah), lepas di puncak lompatan',
+    name: 'Adu Basket', line: 'Berempat di satu ring, melawan waktu.', keys: 'tahan Spasi (atau panah bawah), lepas di puncak lompatan',
     guide: ['Turunkan HP untuk ancang-ancang, lalu ayun ke atas saat lingkaran menutup.', 'Bola emas bernilai dua kali. Tiga masuk berturut-turut, dan kamu membara.'],
   },
   lengths: [{ value: 10, label: '10 s' }, { value: 15, label: '15 s' }, { value: 25, label: '25 s' }],

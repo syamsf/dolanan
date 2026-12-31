@@ -2,7 +2,8 @@
 
 ![The title screen: a tennis match with the name and Start in a band below it](docs/screenshots/title.jpg)
 
-Tennis, badminton, bowling, archery, sword duel and Last Shell: games that run in the browser on your laptop. Phones are the rackets:
+Sixteen games that run in the browser on your laptop: tennis, badminton, pickleball, padel, table tennis, volleyball, basketball, boxing, bowling, golf, archery,
+a sword duel, gasing, billiards and more. Phones are the rackets:
 swing your phone and the player on screen swings. In bowling you swing
 your arm and the ball goes. In archery your finger pulls the string and the phone
 is the bow. Up to four people can play, and the AI fills any empty spot (in bowling and archery you play either against the computer or against each other).
@@ -13,6 +14,10 @@ and use the things before you, shoot and pump with the phone.
 | :---: | :---: | :---: |
 | [![A tennis rally, two against two](docs/screenshots/tennis.jpg)](#tennis)<br>**Tennis** | [![A badminton rally, two against two](docs/screenshots/badminton.jpg)](#badminton)<br>**Badminton** | [![A bowler lets go of the ball](docs/screenshots/bowling.jpg)](#bowling)<br>**Bowling** |
 | [![Four archers in front of the target](docs/screenshots/archery.jpg)](#archery)<br>**Archery** | [![Two fencers on a round platform in the water](docs/screenshots/sword-duel.jpg)](#sword-duel)<br>**Sword duel** | [![A table with a gun, and Dalang behind it](docs/screenshots/last-shell.jpg)](#last-shell)<br>**Last Shell** |
+| [![A spike over the net, by the sea](src/games/volley/tile.jpg)](#the-newer-games)<br>**Volleyball** | [![Two against two on half a court](src/games/basket/tile.jpg)](#the-newer-games)<br>**Basketball** | [![Four shoot at one hoop](src/games/hoops/tile.jpg)](#the-newer-games)<br>**Hoop shoot-out** |
+| [![Two boxers in soft gloves](src/games/boxing/tile.jpg)](#the-newer-games)<br>**Boxing** | [![A golfer on the tee](src/games/golf/tile.jpg)](#the-newer-games)<br>**Golf** | [![Four tops in a bowl](src/games/gasing/tile.jpg)](#the-newer-games)<br>**Gasing** |
+| [![A player bends over the table](src/games/pool/tile.jpg)](#the-newer-games)<br>**Billiards** | [![A rally at table tennis](src/games/ping/tile.jpg)](#the-newer-games)<br>**Table tennis** | [![A court of glass](src/games/padel/tile.jpg)](#the-newer-games)<br>**Padel** |
+| [![Four at the net of a small court](src/games/pickle/tile.jpg)](#the-newer-games)<br>**Pickleball** |  |  |
 
 ## Requirements
 
@@ -38,14 +43,15 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
 
 ![The lobby: six games as pictures, bowling chosen, and a yellow bar with a QR code and two players](docs/screenshots/lobby.jpg)
 
-**The wall.** Click a game, or go from one to the next with the arrow keys and press Enter. Above it you can show only those **played lately**, the **sports** or the games for the
+**The wall.** Click a game, or go from one to the next with the arrow keys and press Enter. Above it you can show only those **played lately**, the **sports**, the **traditional** ones or the games for the
 **table**. Going past a game changes nothing for good: back at one that has your mode, everybody sits where they sat.
 
 **The chosen game:**
 
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four). Bowling, archery and Last Shell have
-  Solo and Friends: two to four people, everyone for themselves. The sword duel has Solo and Versus.
+  Solo and Friends: two to four people, everyone for themselves. The sword duel, boxing, table tennis and billiards have Solo and Versus. In golf, gasing and the hoop
+  shoot-out there are always four: the computer has the places where nobody is.
 - **AI.** Easy, Normal or Hard. It plays any side without a human.
 - **Length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
   points (rally scoring, win by two). Bowling: 3, 5 or 10 frames. Archery: 2, 3 or 4 targets, three arrows at each.
@@ -99,7 +105,7 @@ In a match that is slow the picture gets simpler by itself: first fewer pixels, 
 ![The results of a bowling match, with Play again](docs/screenshots/results.jpg)
 
 **ID or EN.** The title, the lobby and Last Shell are in Indonesian or English, at first in the language of your browser. Every
-screen and every phone has its own switch. The other five games are in English, apart from their names.
+screen and every phone has its own switch. The other games are in English, apart from their names and what the phone says.
 
 ## Keyboard fallback
 
@@ -121,6 +127,21 @@ one.
 - **Badminton.** One press serves, and it is always a long serve (the keyboard swing has a fixed
   power). Later presses return the shuttle. The shot comes from the contact height, and the
   lob, slice and topspin keys do nothing.
+
+In the newer games (pickleball to billiards) the arrows are the quick moves, and so are W, A, S and D; with two players the first has W, A, S, D and Space, the second the
+arrows and Enter:
+
+| Game | Keys |
+| --- | --- |
+| Pickleball, padel, table tennis, volleyball | an arrow swings that way |
+| Boxing | arrows for hooks, uppercut and body, Space straight; A and D lean, S guards |
+| Basketball | arrows run; hold Space and let go at the top to shoot, Space blocks; A and D cross over or steal, S passes |
+| Hoop shoot-out | hold Space, and let go at the top of the jump |
+| Golf | left and right aim, up and down change the club, hold Space and let go to hit; S for back spin |
+| Gasing | tap Space to wind; Space throws, lunges and lets the special go; the arrows steer |
+| Billiards | left and right aim, up and down set the spin, hold Space for power; A and D spin it sideways, S picks a charm |
+
+With two at one keyboard, what A, D and S do is on Q, E and F for the first, and on the comma, the full stop and the slash for the second.
 
 In bowling:
 
@@ -344,6 +365,25 @@ in Versus, and a fall is seen from the side in both halves.
   point up at the sky until it buzzes (**R**, **O**), then aim and let go: six more arrows come down around yours, two points each.
 - **Look around.** Not everything worth points is on the target.
 - **Skip** on the phone shows the result of the computer's turn at once.
+
+### The newer games
+
+You need app 1.25 or later. For all of them you hold the phone like the thing in your hand, **its top end to the screen, and tight**. There is nothing to press: the phone says what
+to do. The game knows quick moves **up, down, sideways** and a **push ahead**; a ring closes on the ball when it is time. If left and right are mixed up, point the phone at
+the screen and press a volume button.
+
+| Game | Who | What to do |
+| --- | --- | --- |
+| **Pickleball** | 2 against 2 | Lift for a soft ball, sideways to make them run, down to smash one that pops up. A low ball that is hit hard goes wrong. |
+| **Padel** | 2 against 2 | Lift for a lob, sideways into the corner, down to smash. Two rings: hit it now, or wait until it comes back off the glass. |
+| **Table tennis** | 1 against 1 | Brush up, chop down, or swing sideways. The colour of the ball is its spin: orange dives, blue floats and wants a brush up. |
+| **Volleyball** | 2 against 2 | Lift to receive and to set. To spike, lift to jump, then swing down or to a side. Lift as they spike, to block. A jump while your partner still sets it is a quick spike. |
+| **Basketball** | 2 against 2 | Tilt to run, or let your player run alone. Lift to jump, then swing down as the ring closes to shoot; near the hoop it is a dunk. Sideways to cross over or to steal, down to pass. |
+| **Hoop shoot-out** | four at once | Lower the phone to gather, flick it up as the ring closes. A golden ball counts double, three in a row set you on fire, and the last ball in the air counts twice. |
+| **Boxing** | 1 against 1 | Push ahead for a straight, sideways for a hook, up or down for an uppercut or the body. Tilt to lean away, hold it upright to guard. |
+| **Golf** | four at once, or by turns | Turn to aim. Swing back until the bar is at the line, then quickly through; it is measured from where your hand rests, so you may also point at the ground, like a real club. Push ahead for another club. Nearest the pin, or three holes. |
+| **Gasing** | four at once | Small circles wind the string, a flick down throws. Tilt to steer, flick to lunge. When the orange bar is full, a flick up is your special move. Along the striped rail you ride, and hit harder. |
+| **Billiards** | 1 against 1 | Turn to aim, push ahead to strike: the quicker, the harder. Flick up or down to spin the white ball, sideways for a charm. Trick shots win charms. |
 
 ### Sword duel
 
@@ -869,6 +909,8 @@ npm run balance:sword -- normal 600     # how often a player like the first one 
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```
 
+The levels of a newer game are measured with pretend players: `node --experimental-transform-types scripts/<game>Balance.ts 40` (`rally`, `ping`, `volley`, `basket`, `hoops`, `box`, `golf`, `gasing`, `pool`).
+
 **A new game** stands in `src/games/<id>/` and in the list in `src/games/index.ts`. For the wall it brings its `kind` (`sports`, `traditional` or `table`: a filter shows up once there is a game for it),
 a `line` about it in both languages, and two pictures of itself, `tile.jpg` and `panel.jpg`:
 
@@ -877,5 +919,7 @@ npm run build
 npm run pictures -- <id>                                     # 8 pictures of it playing by itself, into .pictures/<id>/
 npm run pictures -- <id> .pictures/<id>/3.png .5 .5 2 .5 .5 1   # cuts both out of the third: the middle and the zoom of the tile, then of the panel
 ```
+
+Its `index.ts` has only what the wall says of it, and `play.ts` beside it all that plays it, which is fetched once it is picked (`onDemand` in `src/core/lazy.ts`).
 
 The pictures of this README are in `docs/screenshots/`, 1280 by 720. When a panel changes, take a new one.
