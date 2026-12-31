@@ -44,7 +44,7 @@ import dev.phonetennis.controller.session.STICK_REACH
 
 private val Plate = Color(0xFF131B30)
 private val Key = Color(0xFF22304F)
-private val PadHint = Color(0xFF7384A6)
+private val PadHint = Color(0xFFB4C2DE)
 private const val BOTH_WAYS = "\u25C0   \u25B6"
 private val PadShape = RoundedCornerShape(24.dp)
 

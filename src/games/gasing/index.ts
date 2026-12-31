@@ -9,7 +9,7 @@ export const gasing = onDemand({
   line: 'Four battle tops in one bowl.',
   indonesian: {
     name: 'Gasing', line: 'Empat gasing beradu di satu arena.', keys: 'tekan-tekan Spasi untuk melilit, Spasi untuk melempar, menyeruduk, dan jurus; panah mengarahkan',
-    guide: ['Pilih dengan ayunan ke kiri atau kanan, lalu ayun ke bawah untuk mengambil. Putar HP membentuk lingkaran kecil untuk melilit tali, lalu ayun ke bawah saat lingkaran menutup.', 'Miringkan untuk mengarahkan, ayun untuk menyeruduk. Saat bar jingga penuh, ayun ke atas untuk jurus.'],
+    guide: ['Pilih dengan sentuhan. Buat lingkaran dengan jempol untuk melilit tali, dan tekan Lempar saat lingkaran hijau.', 'Arahkan dengan jempol, dan tekan Seruduk. Saat bar jingga penuh, tekan Jurus.'],
   },
   lengths: [{ value: 1, label: '1 round' }, { value: 3, label: '3 rounds' }, { value: 5, label: '5 rounds' }],
   defaultLength: 3,
@@ -19,11 +19,11 @@ export const gasing = onDemand({
   full: true,
   whole: true,
   colors: PLAYER_COLORS,
-  moves: { how: ['Small circles wind the string, flick down to throw. Then tilt to steer, and flick to lunge.', 'Lingkaran kecil melilit tali, ayun ke bawah untuk melempar. Lalu miringkan untuk mengarahkan, ayun untuk menyeruduk.'] },
+  moves: { how: ['Wind the string with your thumb, press Throw, then steer and lunge.', 'Lilit tali dengan jempol, tekan Lempar, lalu arahkan dan seruduk.'] },
   keys: 'tap Space to wind, Space throws, lunges and lets the special go; the arrows steer',
   guide: [
-    { clip: 'sword', text: 'Choose with a swing left or right, then swing down to take it. Draw small circles to wind the string, then flick down as the ring closes.' },
-    { clip: 'forehand', text: 'Tilt to steer, flick to lunge. When the orange bar is full, swing up for your special move.' },
+    { clip: 'sword', text: 'Choose with a touch. Draw circles with your thumb to wind the string, and press Throw when the ring is green.' },
+    { clip: 'forehand', text: 'Steer with your thumb, and press Lunge to ram the others. When the orange bar is full, press Special.' },
   ],
   howTo: [
     ['cards', ['Choose with a touch', 'Pilih dengan sentuhan'], ['Press a top on your phone, then a charm. Or swing left, right and down.', 'Tekan gasing di HP, lalu jimatnya. Atau ayun kiri, kanan, dan ke bawah.']],

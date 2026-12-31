@@ -239,7 +239,7 @@ describe('choosing', () => {
   it('is said on the phone, and what comes after it too', () => {
     const m = fresh();
     const how = (): string => m.view.hows!.get(0)![0];
-    expect(how()).toContain('swing down to take it');
+    expect(how()).toContain('Touch the one');
     while (see(m).phase !== 'play') { if (see(m).since > 0.5) m.input(0, push); m.step(1 / FPS); }
     expect(how()).toContain('Draw circles');
     run(m, G.wind);

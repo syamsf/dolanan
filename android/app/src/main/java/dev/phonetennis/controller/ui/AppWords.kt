@@ -37,7 +37,7 @@ internal val APP_WORDS: Map<String, Pair<String, String>> = mapOf(
     "noScanner" to ("Scanner isn't available on this phone \u2014 enter the address and room by hand" to "Pemindai tidak ada di ponsel ini \u2014 tulis sendiri alamat dan ruangnya"),
     // A game of quick moves
     "moveWrong" to ("Hold on tight.\n\nLeft and right mixed up? Point the phone at the screen and press a volume button." to "Pegang erat-erat.\n\nKiri dan kanan tertukar? Arahkan HP ke layar, lalu tekan tombol volume."),
-    "padRun" to ("Run" to "Lari"),
+    "padRun" to ("Thumb here" to "Jempol di sini"),
     "padTurn" to ("Slide to aim" to "Geser untuk membidik"),
     "backAgain" to ("Back once more to leave" to "Kembali sekali lagi untuk keluar"),
     "noTurn" to ("This phone can\u2019t tell how it is turned, so it can\u2019t play this one." to "HP ini tidak bisa merasakan putarannya, jadi tidak bisa memainkan ini."),

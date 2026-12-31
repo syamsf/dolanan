@@ -69,6 +69,7 @@ export const WORDS = {
   cueThrow: ['Throw', 'Lempar'],
   cueSpecial: ['Special!', 'Jurus!'],
   cueLean: ['Lean', 'Hindari'],
+  pickCard: ['Touch one on your phone, or click it. On a keyboard: left and right, then down', 'Sentuh di HP-mu, atau klik. Di keyboard: kiri dan kanan, lalu bawah'],
   // Beside the bars of a scoreboard
   barCord: ['Cord', 'Tali'],
   barSpinning: ['Spin', 'Putaran'],

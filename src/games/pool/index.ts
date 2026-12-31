@@ -8,7 +8,7 @@ export const pool = onDemand({
   line: 'Your balls first, then the black one.',
   indonesian: {
     name: 'Biliar', line: 'Bolamu dulu, lalu bola hitam.', keys: 'kiri dan kanan membidik, atas dan bawah untuk putaran, tahan Spasi untuk tenaga; A dan D putaran samping, S memilih jimat',
-    guide: ['Pegang HP seperti tongkat biliar, ujung atasnya ke layar. Putar untuk membidik, lalu dorong lurus ke depan: makin cepat makin keras.', 'Ayun ke atas atau ke bawah untuk memutar bola putih, ke samping untuk memilih jimat.'],
+    guide: ['Pegang HP seperti tongkat biliar, ujung atasnya ke layar, dan dorong lurus ke depan untuk menyodok: makin cepat makin keras.', 'Geser jempol di HP untuk membidik. Tombolnya untuk putaran dan jimat.'],
     special: { title: 'Main', off: 'Dengan jimat', on: 'Klasik' },
   },
   lengths: [{ value: 4, label: '4 balls' }, { value: 7, label: '7 balls' }],
@@ -18,11 +18,11 @@ export const pool = onDemand({
   serve: 'swing',
   two: true,
   whole: true,
-  moves: { how: ['Hold it like a cue. Turn to aim, push ahead to strike. Flick up or down for spin, sideways for a charm.', 'Pegang seperti tongkat biliar. Putar untuk membidik, dorong untuk menyodok. Ayun naik atau turun untuk putaran, ke samping untuk jimat.'], leans: true },
+  moves: { how: ['Slide your thumb to aim. Push the phone ahead to strike, or hold Hit.', 'Geser jempol untuk membidik. Dorong HP ke depan untuk menyodok, atau tahan Sodok.'], leans: true },
   keys: 'left and right aim, up and down set the spin, hold Space for power; A and D spin it sideways, S picks a charm',
   guide: [
-    { clip: 'sword', text: 'Hold the phone like a cue, its top to the screen. Turn to aim, then push straight ahead: the quicker, the harder.' },
-    { clip: 'forehand', text: 'Flick up or down to spin the white ball, and sideways to pick a charm.' },
+    { clip: 'sword', text: 'Hold the phone like a cue, its top to the screen, and push it straight ahead to strike: the quicker, the harder.' },
+    { clip: 'forehand', text: 'Slide your thumb on it to aim. Buttons choose the spin and a charm.' },
   ],
   howTo: [
     ['stick', ['Slide to aim', 'Geser untuk membidik'], ['Slide your thumb left or right: quickly to turn, slowly for a fine aim.', 'Geser jempol ke kiri atau kanan: cepat untuk memutar, pelan supaya halus.']],

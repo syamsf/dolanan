@@ -1,3 +1,4 @@
+import { tongue } from '../lang.ts';
 import { el } from '../ui.ts';
 
 /** Drawn 60 by 60. */
@@ -61,7 +62,7 @@ export function createCards<V>(of: (v: V) => CardsModel): { root: HTMLElement; u
             const pick = el('div', `stage-pick${i === o.at ? ' on' : ''}`, '', [picture(c.key), el('strong', '', c.name), el('small', '', c.what ?? '')]);
             pick.addEventListener('pointerdown', () => { document.dispatchEvent(new CustomEvent<CardClick>(CARD, { detail: { slot: o.slot, at: i } })); });
             return pick;
-          })), el('small', 'stage-how', 'Swing left or right, then swing down to take it')]);
+          })), el('small', 'stage-how', tongue().say('pickCard'))]);
         }));
       }
       const now = JSON.stringify(m.hands ?? []);

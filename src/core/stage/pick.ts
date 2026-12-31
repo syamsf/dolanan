@@ -4,7 +4,7 @@ import type { Flick } from './hand.ts';
 /** How long there is to choose, s; and no move counts before `from`: it was still for what came before. */
 export const PICKING = { sec: 20, from: 0.4 } as const;
 /** What the phone says meanwhile. */
-export const PICK_HOW = ['Swing left or right to choose, then swing down to take it.', 'Ayun ke kiri atau kanan untuk memilih, lalu ayun ke bawah untuk mengambil.'] as const;
+export const PICK_HOW = ['Touch the one you want.', 'Sentuh yang kamu mau.'] as const;
 
 /** One of a row of cards is chosen: sideways to another one, down (or a push, or Space) takes it. Whether it is taken. */
 export function picks(at: number[], slot: number, many: number, f: Flick | null, since: number): 'moved' | 'taken' | null {

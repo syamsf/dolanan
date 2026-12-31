@@ -9,7 +9,7 @@ export const hoops = onDemand({
   line: 'Four at one hoop, against the clock.',
   indonesian: {
     name: 'Adu Basket', line: 'Berempat di satu ring, melawan waktu.', keys: 'tahan Spasi (atau panah bawah), lepas di puncak lompatan',
-    guide: ['Turunkan HP untuk ancang-ancang, lalu ayun ke atas saat lingkaran menutup.', 'Bola emas bernilai dua kali. Tiga masuk berturut-turut, dan kamu membara.'],
+    guide: ['Ayun HP ke atas saat lingkaran hijau. Lingkaran berikutnya datang sendiri.', 'Bola emas bernilai dua kali. Tiga masuk berturut-turut, dan kamu membara.'],
   },
   lengths: [{ value: 10, label: '10 s' }, { value: 15, label: '15 s' }, { value: 25, label: '25 s' }],
   defaultLength: 15,
@@ -19,10 +19,10 @@ export const hoops = onDemand({
   full: true,
   whole: true,
   colors: PLAYER_COLORS,
-  moves: { how: ['Lower the phone to gather, then flick it up when the ring closes.', 'Turunkan HP untuk ancang-ancang, lalu ayun ke atas saat lingkaran menutup.'] },
+  moves: { how: ['Flick the phone up when the ring is green.', 'Ayun HP ke atas saat lingkaran hijau.'] },
   keys: 'hold Space (or the down arrow), and let go at the top of the jump',
   guide: [
-    { clip: 'forehand', text: 'Lower the phone to gather, then flick it up as the ring closes.' },
+    { clip: 'forehand', text: 'Flick the phone up when the ring is green. The next ring comes by itself.' },
     { clip: 'overhead', text: 'A golden ball counts double. Three in a row, and you are on fire.' },
   ],
   howTo: [
