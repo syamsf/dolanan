@@ -138,7 +138,7 @@ arrows and Enter:
 | Basketball | arrows run; hold Space and let go at the top to shoot, Space blocks; A and D cross over or steal, S passes |
 | Hoop shoot-out | hold Space, and let go at the top of the jump |
 | Golf | left and right aim, up and down change the club, hold Space and let go to hit; S for back spin |
-| Gasing | tap Space to wind; Space throws, lunges and lets the special go; the arrows steer |
+| Gasing | left and right choose a card, down or Space takes it; tap Space to wind; Space throws, lunges and lets the special go; the arrows steer |
 | Billiards | left and right aim, up and down set the spin, hold Space for power; A and D spin it sideways, S picks a charm |
 
 With two at one keyboard, what A, D and S do is on Q, E and F for the first, and on the comma, the full stop and the slash for the second.
@@ -374,16 +374,16 @@ the screen and press a volume button.
 
 | Game | Who | What to do |
 | --- | --- | --- |
-| **Pickleball** | 2 against 2 | Lift for a soft ball, sideways to make them run, down to smash one that pops up. A low ball that is hit hard goes wrong. |
-| **Padel** | 2 against 2 | Lift for a lob, sideways into the corner, down to smash. Two rings: hit it now, or wait until it comes back off the glass. |
+| **Pickleball** | 1 against 1 (Solo, Versus) or 2 against 2 | Lift for a soft ball, sideways to make them run, down to smash one that pops up. A low ball that is hit hard goes wrong. |
+| **Padel** | 1 against 1 (Solo, Versus) or 2 against 2 | Lift for a lob, sideways into the corner, down to smash. Two rings: hit it now, or wait until it comes back off the glass. |
 | **Table tennis** | 1 against 1 | Brush up, chop down, or swing sideways. The colour of the ball is its spin: orange dives, blue floats and wants a brush up. |
 | **Volleyball** | 2 against 2 | Lift to receive and to set. To spike, lift to jump, then swing down or to a side. Lift as they spike, to block. A jump while your partner still sets it is a quick spike. |
 | **Basketball** | 2 against 2 | Tilt to run, or let your player run alone. Lift to jump, then swing down as the ring closes to shoot; near the hoop it is a dunk. Sideways to cross over or to steal, down to pass. |
 | **Hoop shoot-out** | four at once | Lower the phone to gather, flick it up as the ring closes. A golden ball counts double, three in a row set you on fire, and a ball still in the air when the time at a place is up counts twice. |
 | **Boxing** | 1 against 1 | Push ahead for a straight, sideways for a hook, up or down for an uppercut or the body. Tilt to lean away, hold it upright to guard. |
 | **Golf** | four at once, or by turns | Turn to aim. Swing back until the bar is at the line, then quickly through; it is measured from where your hand rests, so you may also point at the ground, like a real club. Push ahead for another club. Nearest the pin, or three holes. |
-| **Gasing** | four at once | Small circles wind the string, a flick down throws. Tilt to steer, flick to lunge. When the orange bar is full, a flick up is your special move. Along the striped rail you ride, and hit harder. |
-| **Billiards** | 1 against 1 | Turn to aim, push ahead to strike: the quicker, the harder. Flick up or down to spin the white ball, sideways for a charm. Trick shots win charms. |
+| **Gasing** | four at once | Choose a top, and a charm before each round: swing left or right, then down to take it (or click it). Small circles wind the string, a flick down throws. Tilt to steer, flick to lunge. When the orange bar is full, the phone buzzes and an arrow stands over your top: swing up for your special move. Along the striped rail you ride, and hit harder. |
+| **Billiards** | 1 against 1 | Turn to aim, push ahead to strike: the quicker, the harder. Flick up or down to spin the white ball, sideways for a charm. Trick shots win charms: swing left or right to one, then down to take it (or click it). |
 
 ### Sword duel
 

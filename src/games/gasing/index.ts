@@ -9,7 +9,7 @@ export const gasing = onDemand({
   line: 'Four battle tops in one bowl.',
   indonesian: {
     name: 'Gasing', line: 'Empat gasing beradu di satu arena.', keys: 'tekan-tekan Spasi untuk melilit, Spasi untuk melempar, menyeruduk, dan jurus; panah mengarahkan',
-    guide: ['Putar HP membentuk lingkaran kecil untuk melilit tali, lalu ayun ke bawah saat lingkaran menutup.', 'Miringkan untuk mengarahkan, ayun untuk menyeruduk. Saat bar jingga penuh, ayun ke atas untuk jurus.'],
+    guide: ['Pilih dengan ayunan ke kiri atau kanan, lalu ayun ke bawah untuk mengambil. Putar HP membentuk lingkaran kecil untuk melilit tali, lalu ayun ke bawah saat lingkaran menutup.', 'Miringkan untuk mengarahkan, ayun untuk menyeruduk. Saat bar jingga penuh, ayun ke atas untuk jurus.'],
   },
   lengths: [{ value: 1, label: '1 round' }, { value: 3, label: '3 rounds' }, { value: 5, label: '5 rounds' }],
   defaultLength: 3,
@@ -22,7 +22,7 @@ export const gasing = onDemand({
   moves: { how: ['Small circles wind the string, flick down to throw. Then tilt to steer, and flick to lunge.', 'Lingkaran kecil melilit tali, ayun ke bawah untuk melempar. Lalu miringkan untuk mengarahkan, ayun untuk menyeruduk.'] },
   keys: 'tap Space to wind, Space throws, lunges and lets the special go; the arrows steer',
   guide: [
-    { clip: 'sword', text: 'Draw small circles to wind the string, then flick down as the ring closes.' },
-    { clip: 'forehand', text: 'Tilt to steer, flick to lunge. When the orange bar is full, flick up for your special move.' },
+    { clip: 'sword', text: 'Choose with a swing left or right, then swing down to take it. Draw small circles to wind the string, then flick down as the ring closes.' },
+    { clip: 'forehand', text: 'Tilt to steer, flick to lunge. When the orange bar is full, swing up for your special move.' },
   ],
 }, () => import('./play.ts'));

@@ -29,5 +29,5 @@ export const AIM = { gain: 0.5, edge: 0.42, on: 1.9, quick: 140, before: 0.24 } 
 export const KEYS = { slow: 0.16, more: 1.3, most: 1.2, pull: 1.15 } as const;
 /** One step of the spin, of 1 in the middle to the edge of the white ball. */
 export const SPIN = { step: 0.45, most: 0.9 } as const;
-/** s: how long there is to choose a charm; a shot from the cue's start to the ball; what it came to is looked at; and to see who has won. */
-export const TIMES = { pick: 12, strike: 0.085, show: 1.1, over: 1.3, ready: 0.35 } as const;
+/** s: a shot from the cue's start to the ball; what it came to is looked at; and to see who has won. */
+export const TIMES = { strike: 0.085, show: 1.1, over: 1.3, ready: 0.35 } as const;

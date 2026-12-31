@@ -6,7 +6,7 @@ import { COURT as PICKLE } from '../../../src/games/pickle/court.ts';
 import { createRng } from '../../../src/core/rng.ts';
 
 export { PADEL, PICKLE };
-export const setup = (o: Partial<GameConfig> = {}): GameConfig => ({ mode: 'singles', length: 7, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1, ...o });
+export const setup = (o: Partial<GameConfig> = {}): GameConfig => ({ mode: 'doubles', length: 7, controllers: { 0: 'human', 1: 'ai', 2: 'ai', 3: 'ai' }, difficulty: 'normal', seed: 1, ...o });
 export const see = (m: RallyMatch): RallyView => m.view.scene as RallyView;
 export const flick = (x: number, y: number, ageSec = 0): PlayerInput => ({ kind: 'cut', x, y, strength: 0.6, ageSec });
 const FPS = 60;

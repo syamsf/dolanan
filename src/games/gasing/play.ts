@@ -4,6 +4,7 @@ import { loadPeople } from '../../core/render/person/people.ts';
 import { PLAYER_COLORS } from '../../core/render/player.ts';
 import { createStageBoard } from '../../core/stage/board.ts';
 import { createCards, type Card } from '../../core/stage/cards.ts';
+import { PICKING } from '../../core/stage/pick.ts';
 import { blendGasing } from './blend.ts';
 import { GasingMatch, type GasingView } from './match.ts';
 import { createGasingScene } from './render/scene.ts';
@@ -23,6 +24,7 @@ export const parts: GameParts = {
     middle: `${v.round + 1}/${v.rounds}`,
   }), createCards<GasingView>((v) => ({
     title: v.phase === 'top' ? 'Choose your top' : 'Choose a charm',
+    left: Math.max(0, Math.ceil(PICKING.sec - v.since)),
     offers: v.offers.flatMap((o, s) => (o && v.people[s] ? [{ slot: s, color: PLAYER_COLORS[s]!, cards: o.map(card), at: v.at[s]! }] : [])),
   }))),
   blend: blendGasing as SceneBlend,

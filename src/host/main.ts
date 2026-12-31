@@ -31,6 +31,7 @@ import type { About } from '../core/online/messages.ts';
 import { OnTheWay } from '../core/onTheWay.ts';
 import { lineReach, near, type Reach } from '../core/reach.ts';
 import { SwingSense } from '../core/steer.ts';
+import { CARD, type CardClick } from '../core/stage/cards.ts';
 import { again } from '../core/fetching.ts';
 import { GamePicker } from '../core/picker.ts';
 import { PlainRecorder } from '../core/plainRecorder.ts';
@@ -1122,6 +1123,11 @@ bindKeyboard(
 
 /** Whether to leave a match is asked first, for as long as this. */
 const leaving = new Twice(3000);
+document.addEventListener(CARD, (e) => {
+  const { slot, at } = (e as CustomEvent<CardClick>).detail;
+  if (screen === 'match' && isHere(slot)) session.input(slot, { kind: 'choose', what: `card:${at}` });
+});
+
 /** Calibration keys, while a run is on screen: R redo, S skip, F finish, Esc back to the lobby without saving. Esc also ends a measurement, and a match at a table when it is pressed twice. */
 window.addEventListener('keydown', (e) => {
   if ((screen === 'measure' || screen === 'ready') && e.code === 'Escape') return showLobby();

@@ -42,6 +42,6 @@ export const LEVELS: Readonly<Record<Difficulty, number>> = { easy: 0.22, normal
 export const EACH = [0.04, 0.06, -0.07, 0] as const;
 /** How a phone steers: turned so far from where it was, rad, is all the way; and a hand quicker than that, deg/s, is not steering. */
 export const STEER = { full: 0.34, quick: 170 } as const;
-/** s: to choose a top or a charm, and to look at who won a round. */
-export const TIMES = { choose: 12, point: 2.3 } as const;
+/** s: to look at who won a round. */
+export const TIMES = { point: 2.3 } as const;
 export const CLIPS = { throw: { from: -0.5, wait: -0.12, to: 0.6 } } satisfies Record<string, ClipTime>;

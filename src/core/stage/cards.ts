@@ -27,11 +27,17 @@ export interface Card { key: string; name: string; what?: string }
 /** What there is to choose from and to use. `offers`: everyone who has yet to choose; `hands`: what each holds, `on`: what is used now, `mine`: it is their turn. `spin`: where a ball is struck, -1..1; `power`: 0..1. */
 export interface CardsModel {
   title?: string;
+  /** Whole seconds left to choose. */
+  left?: number;
   offers?: readonly { slot: number; color: string; cards: readonly Card[]; at: number }[];
   hands?: readonly { slot: number; color: string; mine: boolean; cards: readonly (Card & { on: boolean })[] }[];
   spin?: { x: number; y: number } | null;
   power?: number | null;
 }
+
+/** Someone clicked on a card with the mouse: whose, and which. */
+export const CARD = 'card-clicked';
+export interface CardClick { slot: number; at: number }
 
 /** Cards below and in the middle of the picture, for createStageBoard. */
 export function createCards<V>(of: (v: V) => CardsModel): { root: HTMLElement; update(v: V, names: ReadonlyMap<number, string>): void } {
@@ -44,14 +50,18 @@ export function createCards<V>(of: (v: V) => CardsModel): { root: HTMLElement; u
     root: el('div', 'stage-cards', '', [offers, hands, spin, power]),
     update(v, names) {
       const m = of(v);
-      const sig = JSON.stringify([m.title, m.offers, m.offers?.map((o) => names.get(o.slot))]);
+      const sig = JSON.stringify([m.title, m.left, m.offers, m.offers?.map((o) => names.get(o.slot))]);
       if (sig !== offered) {
         offered = sig;
         offers.hidden = !m.offers?.length;
         offers.replaceChildren(...(m.offers ?? []).map((o) => {
           const who = el('b', '', names.get(o.slot) ?? '');
           who.style.background = o.color;
-          return el('div', 'stage-offer', '', [el('span', 'stage-title', '', [who, el('span', '', m.title ?? '')]), ...o.cards.map((c, i) => el('div', `stage-pick${i === o.at ? ' on' : ''}`, '', [picture(c.key), el('span', '', '', [el('strong', '', c.name), el('small', '', c.what ?? '')])]))]);
+          return el('div', 'stage-offer', '', [el('span', 'stage-title', '', [who, el('span', '', m.title ?? ''), ...(m.left === undefined ? [] : [el('em', '', String(m.left))])]), el('div', 'stage-row-of', '', o.cards.map((c, i) => {
+            const pick = el('div', `stage-pick${i === o.at ? ' on' : ''}`, '', [picture(c.key), el('strong', '', c.name), el('small', '', c.what ?? '')]);
+            pick.addEventListener('pointerdown', () => { document.dispatchEvent(new CustomEvent<CardClick>(CARD, { detail: { slot: o.slot, at: i } })); });
+            return pick;
+          })), el('small', 'stage-how', 'Swing left or right, then swing down to take it')]);
         }));
       }
       const now = JSON.stringify(m.hands ?? []);

@@ -19,6 +19,9 @@ export const SERVE = { sec: 0.95, drop: 0.51 } as const;
 const AFTER = 2.1;
 const THINKS = 1.2;
 const READY = 0.6;
+/** One alone has a whole half to look after: balls do not go so far to the sides. */
+const ALONE = 0.72;
+
 /** Where the ball is hit in a serve, from the feet: to the right, up, and ahead, m. */
 export const SERVE_AT = { right: 0.46, up: 0.71, ahead: 0.62 } as const;
 
@@ -30,6 +33,8 @@ export interface Ring { slot: number; at: Vec3; in: number; way: 'up' | 'down' |
 export interface RallyView {
   phase: 'serve' | 'rally' | 'point' | 'over';
   since: number;
+  /** Who is on the court: two, or all four. `bodies` always has four. */
+  there: number[];
   bodies: PuppetView[];
   /** Where each hand will meet the ball now, by slot. */
   meets: (Vec3 | null)[];
@@ -54,11 +59,13 @@ export const halfOf = (slot: number): 1 | -1 => (slot < 2 ? 1 : -1);
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 
-/** Two against two with paddles, always four on the court: whoever is missing, the computer plays. */
+/** One against one with paddles, or two against two: whoever is missing, the computer plays. */
 export class RallyMatch extends StageMatch {
   private phase: RallyView['phase'] = 'serve';
   private since = 0;
   readonly bodies = [0, 1, 2, 3].map((s) => new Puppet(s, CLIPS));
+  /** Those on the court. */
+  private readonly there: readonly Puppet[];
   private points: [number, number] = [0, 0];
   private posts: [Post, Post] = ['back', 'back'];
   private ball: Ball | null = null;
@@ -78,6 +85,7 @@ export class RallyMatch extends StageMatch {
 
   constructor(cfg: GameConfig, private readonly court: Court) {
     super(cfg);
+    this.there = this.bodies.filter((b) => this.slots.includes(b.slot));
     this.server = this.serverOf(0);
     this.bodies.forEach((b, i) => { const h = this.home(i); b.put(h.x, h.z, i < 2 ? 0 : Math.PI); });
     this.at = this.free(this.server);
@@ -85,17 +93,21 @@ export class RallyMatch extends StageMatch {
 
   /** Whoever serves for a pair: they take turns, but a person alone in theirs serves always, as that is half of the fun. */
   private serverOf(team: 0 | 1): number {
-    const pair = team ? [2, 3] : [0, 1];
+    const pair = this.pairOf(team);
     const people = pair.filter((s) => this.human(s));
     const from = people.length > 0 ? people : pair;
     return from[this.turns[team]++ % from.length]!;
   }
 
+  private pairOf(team: 0 | 1): number[] { return (team ? [2, 3] : [0, 1]).filter((s) => this.slots.includes(s)); }
+  /** One against one: nobody beside them. */
+  private get alone(): boolean { return this.slots.length < 3; }
+
   private home(slot: number): { x: number; z: number } {
     const { x, z, kitchen, walls } = this.court;
     const half = halfOf(slot);
     const net = walls ? 2.5 : kitchen + 0.42;
-    return { x: (slot % 2 ? -1 : 1) * half * x * 0.5, z: half * (this.posts[teamOf(slot)] === 'net' ? net : z - (walls ? 1.9 : 0.1)) };
+    return { x: this.alone ? 0 : (slot % 2 ? -1 : 1) * half * x * 0.5, z: half * (this.posts[teamOf(slot)] === 'net' ? net : z - (walls ? 1.9 : 0.1)) };
   }
 
   private free(slot: number): Vec3 {
@@ -113,7 +125,7 @@ export class RallyMatch extends StageMatch {
   private send(slot: number, from: Vec3, shot: Shot, x: number, o: { fine?: boolean; rough?: boolean; note?: string } = {}): void {
     const { court } = this;
     const [team, way] = [teamOf(slot), -halfOf(slot) as 1 | -1];
-    const f = shoot(court, from, shot, way, x, o.rough === true, this.rng() - 0.5);
+    const f = shoot(court, from, shot, way, this.alone ? x * ALONE : x, o.rough === true, this.rng() - 0.5);
     const first = f.met.find((m) => m.is !== 'over');
     const floors = f.met.filter((m) => m.is === 'floor');
     const wrong = first && (first.is === 'net' ? 'Into the net' : first.is !== 'floor' ? 'Straight into the glass' : first.p.z * way < 0 || Math.abs(first.p.x) > court.x + BALL || Math.abs(first.p.z) > court.z + BALL ? 'Out' : null);
@@ -148,7 +160,8 @@ export class RallyMatch extends StageMatch {
 
   /** Who of a pair takes it: whoever is nearer to where it can be hit, and a person a little sooner than the computer beside them. */
   private taker(team: 0 | 1, at: Vec3, down: Vec3): number {
-    const pair = team ? [2, 3] : [0, 1];
+    const pair = this.pairOf(team);
+    if (pair.length < 2) return pair[0]!;
     const far = (s: number): number => {
       const b = this.bodies[s]!;
       return this.hits === 1 ? Math.abs(this.home(s).x - down.x) : Math.abs(b.x - at.x) + Math.abs(b.z - at.z) * 0.35 - (this.human(s) && !this.human(s ^ 1) ? 0.7 : 0);
@@ -158,8 +171,8 @@ export class RallyMatch extends StageMatch {
 
   private planFor(slot: number): Plan | null {
     const b = this.ball!;
-    const foes = this.bodies.filter((p) => teamOf(p.slot) !== teamOf(slot));
-    return think({ court: this.court, rng: this.rng, me: this.bodies[slot]!, foes, came: b.shot, fine: b.fine, hits: this.hits, chances: b.chances, theyAre: this.posts[1 - teamOf(slot)]!, level: this.cfg.difficulty, partner: this.human(slot ^ 1) });
+    const foes = this.there.filter((p) => teamOf(p.slot) !== teamOf(slot));
+    return think({ court: this.court, rng: this.rng, me: this.bodies[slot]!, foes, came: b.shot, fine: b.fine, hits: this.hits, chances: b.chances, theyAre: this.posts[1 - teamOf(slot)]!, level: this.cfg.difficulty, partner: this.slots.includes(slot ^ 1) && this.human(slot ^ 1), alone: this.alone });
   }
 
   // ---- a person's swing
@@ -182,6 +195,10 @@ export class RallyMatch extends StageMatch {
     const sec = Math.max(0.06, c.t - b.t);
     this.mine = { chance: c, clip };
     this.bodies[slot]!.swing(clip, sec);
+    if (this.alone && !this.court.walls && SHOTS[b.shot].hard > 0.3 && s.shot === 'pop' && !s.good) { // it is past them, and nobody stands behind
+      this.later = { in: sec, hits: () => this.tell({ type: 'swingMissed', slot, why: off > 0 ? 'early' : 'late' }) };
+      return;
+    }
     this.later = {
       in: sec,
       hits: () => {
@@ -198,12 +215,12 @@ export class RallyMatch extends StageMatch {
     if (this.phase === 'serve') this.serve(dt);
     else if (this.phase === 'rally') this.rally(dt);
     else if (this.phase === 'point') this.after(dt);
-    else this.bodies.forEach((b, i) => { b.go((i % 2 ? -0.6 : 0.6) * halfOf(i), halfOf(i) * 2.6); b.feel(teamOf(i) === this.winner ? 'glad' : 'sorry'); });
-    for (const b of this.bodies) b.step(dt);
+    else for (const b of this.there) { b.go(this.alone ? 0 : (b.slot % 2 ? -0.6 : 0.6) * halfOf(b.slot), halfOf(b.slot) * 2.6); b.feel(teamOf(b.slot) === this.winner ? 'glad' : 'sorry'); }
+    for (const b of this.there) b.step(dt);
   }
 
   private homes(but: number | null): void {
-    for (const b of this.bodies) {
+    for (const b of this.there) {
       if (b.slot === but) continue;
       const h = this.home(b.slot);
       const lean = this.phase === 'rally' ? clamp(this.at.x - h.x, -1, 1) * 0.3 : 0;
@@ -303,13 +320,13 @@ export class RallyMatch extends StageMatch {
       this.ball.t += dt;
       this.at = placeAt(this.ball.f, this.ball.t);
     }
-    if (this.since > 0.4) for (const b of this.bodies) {
+    if (this.since > 0.4) for (const b of this.there) {
       b.air = 0;
       b.go(b.x, b.z);
       b.feel(teamOf(b.slot) === this.lost ? 'glad' : 'sorry');
     }
     if (this.since < AFTER) return;
-    for (const b of this.bodies) b.feel(null);
+    for (const b of this.there) b.feel(null);
     this.ball = null;
     this.since = 0;
     if (Math.max(...this.points) >= this.cfg.length) {
@@ -352,13 +369,13 @@ export class RallyMatch extends StageMatch {
     const c = this.now() ?? this.mine?.chance ?? this.plan?.chance;
     const contact: ContactView | null = phase === 'rally' && b && c ? { slot: b.to, inSec: c.t - b.t, pos: c.p, perfectSec: PERFECT, swung: this.judged } : null;
     const scene: RallyView = {
-      phase, since: this.since, bodies: this.bodies.map((p) => p.view()), meets: this.meets(), ball: this.at, hit: this.flights, shot: b?.shot ?? null, by: b?.by ?? -1,
+      phase, since: this.since, there: this.there.map((b) => b.slot), bodies: this.bodies.map((p) => p.view()), meets: this.meets(), ball: this.at, hit: this.flights, shot: b?.shot ?? null, by: b?.by ?? -1,
       server, toss: this.toss?.t ?? null, rings: this.rings(), posts: [...this.posts], points: [...points], winner: this.winner,
     };
     const score = `${points[0]}\u2013${points[1]}`;
     return {
       phase, serveWaitSlot: waits ? server : null, atServeBoundary: waits, paused: this.paused,
-      players: this.bodies.map((p) => ({ slot: p.slot, team: teamOf(p.slot), pos: v3(p.x, p.air, p.z), swinging: 0, owner: p.slot === server })),
+      players: this.there.map((p) => ({ slot: p.slot, team: teamOf(p.slot), pos: v3(p.x, p.air, p.z), swinging: 0, owner: p.slot === server })),
       scoreLabel: score, hudScore: { games: null, points: [String(points[0]), String(points[1])], serving: teamOf(server) }, resultLabel: score,
       winner: this.winner, ball: phase === 'over' ? null : this.at, contact, landing: null, threat: null, scene,
     };

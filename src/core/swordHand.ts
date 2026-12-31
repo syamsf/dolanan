@@ -12,6 +12,9 @@ export const SWORD_HAND = {
   start: 200, end: 110,
   /** A swing is at least this fast, and counts after this much of its way; a little sooner if it is slowing down. */
   least: 270, way: 55, wayEnding: 40,
+  /** In a game of quick moves (`lifts`) a swing is quicker than the wind-up before it and the way back after it: people swung at 600 to 1000 there, and wound up and
+   * came back at 280 to 350 (2026-12-31). And a move back within so long, at less than this part of the last one, is only that. */
+  quick: 400, back: 600, backPart: 0.5,
   /** No two swings within this. */
   rest: 350,
   /** A move upwards only lifts the sword, unless it passes in front of the opponent: this near to it, and so much nearer than where it began. */
@@ -81,6 +84,8 @@ export class SwordHand {
   private calm = { since: 0, hand: false };
   private swing: Swing | null = null;
   private struckAt = -Infinity;
+  /** The last swing: the way back from it is none. */
+  private lastCut: { t: number; speed: number; x: number; y: number } | null = null;
   private stabAt = -Infinity;
   /** How fast it is pushed along the blade, m/s, and the quickest turn of late. */
   private pushed = 0;
@@ -215,17 +220,20 @@ export class SwordHand {
     w.dir.lerp(dir, 0.3).normalize();
     w.peak = Math.max(w.peak, s.speed);
     const way = between(w.from.blade, s.blade);
-    if (w.done || w.peak < T.least || way < T.wayEnding || (way < T.way && s.speed > w.peak * 0.75)) return null;
+    if (w.done || w.peak < (this.lifts ? T.quick : T.least) || way < T.wayEnding || (way < T.way && s.speed > w.peak * 0.75)) return null;
     if (s.t - this.struckAt < T.rest) {
       w.done = 'soon';
       return null;
     }
     const { x, y } = wayOf(w.from.blade, s.blade);
+    const l = this.lastCut;
+    if (this.lifts && l && s.t - l.t < T.back && w.peak < l.speed * T.backPart && x * l.x + y * l.y < 0) return null;
     w.up ||= y > Math.abs(x) * 1.2 && s.blade.y > 0.55;
     const off = between(s.blade, FORWARD);
     if (!this.lifts && w.up && (off > T.front || between(w.from.blade, FORWARD) - off < T.nearer)) return null;
     w.done = 'cut';
     this.struckAt = s.t;
+    this.lastCut = { t: s.t, speed: w.peak, x, y };
     this.stab = null;
     this.note({ t: s.t, move: 'cut', speed: Math.round(w.peak), way: Math.round(way), x: round(x, 100), y: round(y, 100) });
     return { kind: 'cut', x, y, strength: clamp((w.peak - T.weak) / (T.strong - T.weak), 0, 1), ageSec };

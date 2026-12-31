@@ -1,5 +1,6 @@
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
 import type { Flick } from '../../core/stage/hand.ts';
+import { clicked, PICK_HOW, picks } from '../../core/stage/pick.ts';
 import { StageMatch } from '../../core/stage/match.ts';
 import { v3 } from '../../core/vec.ts';
 import { helped, think, type Shot } from './brain.ts';
@@ -70,6 +71,8 @@ export class PoolMatch extends StageMatch {
   private readonly at: [number, number] = [1, 1];
   private readonly held: [Charm[], Charm[]] = [[], []];
   private used: Charm | null = null;
+  /** Who took a card with the mouse. */
+  private readonly took = new Set<number>();
   private rules: Rules = {};
   private shaky = false;
   private curse = false;
@@ -113,6 +116,8 @@ export class PoolMatch extends StageMatch {
 
   protected override hears(slot: number, i: PlayerInput): void {
     const h = this.hands[slot ? 1 : 0];
+    const card = this.offers[slot ? 1 : 0] ? clicked(i, OFFERED) : null;
+    if (card !== null) { this.at[slot ? 1 : 0] = card; this.took.add(slot); }
     if (i.kind === 'keys') Object.assign(h, { x: i.x, pull: i.pull });
     else if (i.kind === 'hold') {
       if (i.x && i.x !== h.lean && this.aims(slot)) this.spin(Math.sign(i.x) * SPIN.step, 0);
@@ -161,20 +166,12 @@ export class PoolMatch extends StageMatch {
     for (const t of [0, 1] as const) {
       const offer = this.offers[t];
       if (!offer) continue;
-      let done = this.since > TIMES.pick;
+      let done = this.since > 1.2;
       if (this.person(t)) {
-        const f = this.flick(t * 2);
-        if (f && this.since > 0.4) {
-          if (f.push) done = true;
-          else {
-            this.at[t] = clamp(this.at[t]! + (f.way === 'right' || f.way === 'down' ? 1 : -1), 0, offer.length - 1);
-            this.tell({ type: 'fx', name: 'tick' });
-          }
-        }
-      } else {
-        if (this.since < 0.05) this.at[t] = Math.floor(this.rng() * offer.length);
-        done ||= this.since > 1.2;
-      }
+        const did = picks(this.at, t, offer.length, this.flick(t * 2), this.since);
+        if (did === 'moved') this.tell({ type: 'fx', name: 'tick' });
+        done = did === 'taken' || this.took.has(t * 2);
+      } else if (this.since < 0.05) this.at[t] = Math.floor(this.rng() * offer.length);
       if (!done) continue;
       this.held[t].push(offer[this.at[t]!]!);
       this.offers[t] = null;
@@ -439,6 +436,7 @@ export class PoolMatch extends StageMatch {
       phase, serveWaitSlot: waits, atServeBoundary: phase === 'show' || phase === 'pick', paused: this.paused,
       players: ([0, 1] as const).map((t) => ({ slot: t * 2, team: t, pos: v3(t ? -1.95 : 1.95, 0, 0), swinging: 0, owner: t === turn })),
       scoreLabel: points.join('\u2013'), hudScore: { games: null, points, serving: turn }, resultLabel: points.join('\u2013'), winner, ball: null, contact: null, landing: null, threat: null, scene,
+      ...(phase === 'pick' ? { hows: new Map(([0, 1] as const).filter((t) => people[t] && this.offers[t]).map((t) => [t * 2, PICK_HOW] as const)) } : {}),
     };
   }
 }

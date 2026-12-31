@@ -87,10 +87,10 @@ describe('gasing', () => {
     run(m, 0.1);
     expect(see(m).tops[0]!.kind).toBe('heavy');
     expect(see(m).phase).toBe('top');
-    run(m, 12);
+    run(m, 20);
     expect(see(m).phase).toBe('charm');
     const [mine] = see(m).offers;
-    run(m, 13);
+    run(m, 21);
     expect(see(m).phase).toBe('play');
     expect(see(m).charms.map((c) => c.length)).toEqual([1, 1, 1, 1]);
     expect(see(m).charms[0]).toEqual([mine![1]]);
@@ -209,4 +209,56 @@ describe('its picture', () => {
     expect(blendGasing(a, b, 0.5).tops[2]!.x).toBeCloseTo((a.tops[2]!.x + b.tops[2]!.x) / 2, 6);
     expect(blendGasing({ ...a, tops: a.tops.map((t) => ({ ...t, thrown: null })) }, b, 0.5).tops[2]!.x).toBe(a.tops[2]!.x);
   });
+});
+
+describe('choosing', () => {
+  const fresh = (): GasingMatch => { const m = new GasingMatch(setup()); run(m, 0.5); return m; };
+  it('goes sideways from card to card and takes one with a swing down; a swing up is none', () => {
+    const m = fresh();
+    m.input(0, flick(1, 0));
+    run(m, 0.05);
+    expect(see(m).at[0]).toBe(2);
+    m.input(0, flick(0, 1));
+    run(m, 0.05);
+    expect(see(m).phase).toBe('top');
+    m.input(0, flick(0, -1));
+    run(m, 0.3);
+    expect(see(m).tops[0]!.kind).toBe('light');
+    expect(see(m).phase).toBe('charm');
+  });
+  it('takes the card that is clicked on', () => {
+    const m = fresh();
+    m.input(0, { kind: 'choose', what: 'card:0' });
+    run(m, 0.3);
+    expect(see(m).tops[0]!.kind).toBe('heavy');
+    m.input(0, { kind: 'choose', what: 'card:7' });
+    run(m, 0.5);
+    expect(see(m).phase).toBe('charm');
+  });
+  it('is said on the phone, and what comes after it too', () => {
+    const m = fresh();
+    const how = (): string => m.view.hows!.get(0)![0];
+    expect(how()).toContain('swing down to take it');
+    while (see(m).phase !== 'play') { if (see(m).since > 0.5) m.input(0, push); m.step(1 / FPS); }
+    expect(how()).toContain('small circles');
+    run(m, G.wind);
+    expect(how()).toContain('Swing down');
+  });
+});
+it('says when the special move is ready: a ring over the top, a buzz, the phone; up or down lets it go, and sideways is still a lunge', () => {
+  for (const y of [1, -1]) {
+    const m = winding();
+    run(m, G.wind + G.beat - see(m).t);
+    m.input(0, flick(0, -1));
+    run(m, 1.5);
+    Object.assign(m.game.all[0]!, { fury: 100, crack: -1e4, rest: 0 });
+    const e = run(m, 0.05);
+    expect(e.some((q) => q.type === 'buzz' && q.slot === 0 && q.kind === 'full')).toBe(true);
+    expect(see(m).rings).toMatchObject([{ slot: 0, way: 'up' }]);
+    expect(m.view.hows!.get(0)![0]).toContain('special is ready');
+    m.input(0, flick(1, 0));
+    expect(run(m, 0.05).some((q) => q.type === 'fx' && q.name === 'special')).toBe(false);
+    m.input(0, flick(0, y));
+    expect(run(m, 0.05).some((q) => q.type === 'fx' && q.name === 'special')).toBe(true);
+  }
 });

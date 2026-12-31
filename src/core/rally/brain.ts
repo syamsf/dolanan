@@ -12,10 +12,13 @@ export const LEVELS: Readonly<Record<Difficulty | 'mate', { slips: number; attac
   easy: { slips: 1.1, attacks: 0.45, aims: 0.3 }, normal: { slips: 0.5, attacks: 0.8, aims: 0.65 }, hard: { slips: 0.27, attacks: 1, aims: 0.9 }, mate: { slips: 0.95, attacks: 0.6, aims: 0.6 },
 };
 
+/** One against one: so much steadier it is, as nobody makes good for it. */
+const ALONE: Readonly<Record<Difficulty, number>> = { easy: 0.95, normal: 0.8, hard: 0.55 };
+
 interface Body { slot: number; x: number; z: number }
 
 export function think(o: {
-  court: Court; rng: Rng; me: Body; foes: readonly Body[]; came: Shot; fine: boolean; hits: number; chances: readonly Chance[]; theyAre: 'net' | 'back'; level: Difficulty; /** a person plays beside them */ partner: boolean;
+  court: Court; rng: Rng; me: Body; foes: readonly Body[]; came: Shot; fine: boolean; hits: number; chances: readonly Chance[]; theyAre: 'net' | 'back'; level: Difficulty; /** a person plays beside them */ partner: boolean; /** one against one */ alone: boolean;
 }): Plan | null {
   const { court, rng, me, came } = o;
   if (o.chances.length === 0) return null;
@@ -26,7 +29,7 @@ export function think(o: {
   const run = Math.max(0, Math.hypot(chance.p.x - me.x, (chance.p.z - me.z) * 0.7) - 1.1) / Math.max(0.35, chance.t);
   const tired = Math.min(0.3, Math.max(0, o.hits - 3) * (walls ? 0.007 : 0.011));
   // A smash is hard for anyone; the levels differ more in all that is soft.
-  const own = SHOTS[came].hard > 0.3 ? (skill.slips + 1) / 2 : skill.slips;
+  const own = (SHOTS[came].hard > 0.3 ? (skill.slips + 1) / 2 : skill.slips) * (o.alone ? (walls ? 0.85 : 1) * ALONE[o.level] + (walls ? 0.15 : 0) : 1);
   const slips = came === 'three' ? 1 : Math.min(0.9, Math.max(0, (SHOTS[came].hard + (o.fine ? 0.1 : 0) + run * 0.05) * own * (high ? 0.4 : 1) + tired));
   const slip = rng() < slips;
   const miss = slip && rng() < (SHOTS[came].hard > 0.3 ? 0.7 : 0.2);
@@ -50,6 +53,8 @@ export function think(o: {
     if (o.hits < 2) return ['deep', any()];
     if (Math.abs(chance.p.z) >= 3.4) return [u < 0.72 ? 'drop' : 'drive', any()];
     if (chance.is === 'air' && chance.p.y > 0.95) return [u < skill.attacks * 0.6 ? 'speed' : 'deep', away()];
+    // Alone they have more room to be hurried in, and are.
+    if (o.alone) return u < 0.34 ? ['dink', any()] : u < 0.58 ? ['wide', side()] : u < 0.58 + skill.attacks ** 2 * 0.38 ? ['speed', away()] : ['lob', any()];
     return u < 0.54 ? ['dink', any()] : u < 0.8 ? ['wide', side()] : u < 0.8 + skill.attacks * 0.16 ? ['speed', away()] : ['lob', any()];
   };
   const [shot, x] = pick();

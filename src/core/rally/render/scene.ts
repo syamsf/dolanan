@@ -30,7 +30,7 @@ export const RALLY_SOUNDS: Readonly<Record<string, SoundCue>> = {
   fence: { own: (d) => { for (const [i, hz] of [820, 1330, 2100].entries()) d.tone(hz, hz * 0.98, 0.28, 0.1, i * 0.01, 'triangle'); d.noise(0.16, 3000, 0.25, 1.4); } },
 };
 
-/** Two against two with paddles, in some place. */
+/** One against one or two against two with paddles, in some place. */
 export class RallyScene extends StageScene<RallyView> {
   readonly athletes: readonly Athlete[];
   private readonly ball: Mesh;
@@ -95,6 +95,8 @@ export class RallyScene extends StageScene<RallyView> {
     }
     let held: Vec3 | null = null;
     this.athletes.forEach((a, i) => {
+      a.group.visible = v.there.includes(i);
+      if (!a.group.visible) return this.air[i]!.update(null, dt);
       const serves = v.phase === 'serve' && v.server === i;
       const m = v.meets[i];
       a.show(v.bodies[i]!, dt, { at: look, meet: m ? new Vector3(m.x, m.y, m.z) : null, calm: 0.25, ...(serves && v.toss === null ? { add: HOLDS } : {}) });
@@ -138,13 +140,13 @@ export class RallyScene extends StageScene<RallyView> {
       return { pos: v3(0.9 * h, 1.7, h * -0.9), look: v3(0, 1.05, h * 2.6), fov: 46, rate: 3 };
     }
     const half = side ? -1 : 1;
-    const pair = side ? [2, 3] : [0, 1];
+    const pair = (side ? [2, 3] : [0, 1]).filter((s) => v.there.includes(s));
     if (camera === 'broadcast') return { pos: v3(0, 6.2, court.z + 6.8), look: v3(0, 0.2, 0.4), fov: 42, rate: 3 };
     const own = pair.map((s) => v.bodies[s]!);
     const me = slot === undefined ? null : v.bodies[slot] ?? null;
     // As far back as whoever stands furthest back; and beside the one who looks.
     const deep = Math.max(...(me ? [me] : own).map((b) => b.z * half));
-    const x = (me ?? { x: (own[0]!.x + own[1]!.x) / 2 }).x;
+    const x = (me ?? { x: own.reduce((n, b) => n + b.x, 0) / own.length }).x;
     const z = Math.min(court.z + 0.4, Math.max(2, deep));
     const k = (z - 2) / (court.z - 1.6);
     return { pos: v3(x * 0.3, 3.9 + (court.walls ? 1.1 : 0.7) * k, half * (z + (court.walls ? 7 : 6.4))), look: v3(v.ball.x * 0.12, 0.5, half * (-0.7 + 1.6 * k)), fov: 42, rate: 2.2 };

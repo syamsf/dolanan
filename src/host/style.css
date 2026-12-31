@@ -533,16 +533,19 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .stage-cards [hidden] { display: none; }
 .stage-icon { display: block; flex: none; width: 2.4em; }
 .stage-icon svg { display: block; width: 100%; }
-.stage-offers { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-evenly; padding: 4em 3em 2em; }
-.stage-offer { display: grid; gap: 0.5em; width: 15.5em; padding: 1em; border-radius: 1.2em; background: #fff; box-shadow: 0 0.5em 2em #0b142866; }
-.stage-offers:has(> :nth-child(3)) .stage-offer { width: 11.5em; font-size: 0.86em; }
+.stage-offers { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 1em; padding: 4em 1em 1em; }
+.stage-offer { display: grid; gap: 0.6em; padding: 1em; border-radius: 1.2em; background: #fff; box-shadow: 0 0.5em 2em #0b142866; }
+.stage-offers:has(> :nth-child(2)) .stage-offer { font-size: 0.84em; }
 .stage-title { display: flex; align-items: center; gap: 0.6em; }
 .stage-title b { padding: 0.15em 0.6em; border-radius: 0.5em; color: #fff; }
-.stage-pick { display: flex; align-items: center; gap: 0.7em; padding: 0.45em 0.7em; border-radius: 0.9em; background: #e8edf4; line-height: 1.15; }
+.stage-title em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
+.stage-row-of { display: flex; gap: 0.6em; }
+.stage-pick { display: grid; justify-items: center; align-content: start; gap: 0.25em; width: 8.6em; padding: 0.8em 0.6em; border-radius: 0.9em; background: #e8edf4; text-align: center; line-height: 1.15; pointer-events: auto; cursor: pointer; }
+.stage-pick .stage-icon { width: 3.4em; }
 .stage-pick.on { background: #ffd21f; }
-.stage-pick strong, .stage-pick small { display: block; }
 .stage-pick strong { font-weight: 900; }
-.stage-pick small { font-size: 0.78em; font-weight: 700; color: #3d4c66; }
+.stage-pick small, .stage-how { font-size: 0.78em; font-weight: 700; color: #3d4c66; }
+.stage-how { justify-self: center; }
 .stage-hands { position: absolute; left: 1em; right: 1em; bottom: 1em; display: flex; justify-content: space-between; }
 .stage-hand { display: flex; gap: 0.4em; opacity: 0.6; transform-origin: bottom left; transform: scale(0.78); transition: transform 0.2s, opacity 0.2s; }
 .stage-hand + .stage-hand { transform-origin: bottom right; }

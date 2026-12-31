@@ -116,7 +116,7 @@ export interface BladeInput { kind: 'blade'; way: Vec3; spin: Vec3; speed: numbe
 
 /** What a game at a table is played with. */
 export type TableInput =
-  /** Something on the phone was chosen: 'item:<id>', 'at:<slot>', 'take:<id>', 'use', 'back', 'touch', 'skip' (a count); at a stall 'good:<id>', 'buy', 'own:<place>', 'left', 'right', 'sell', 'fresh', 'leave'; after a night 'home', 'on'. */
+  /** Something on the phone was chosen: 'item:<id>', 'at:<slot>', 'take:<id>', 'use', 'back', 'touch', 'skip' (a count); at a stall 'good:<id>', 'buy', 'own:<place>', 'left', 'right', 'sell', 'fresh', 'leave'; after a night 'home', 'on'. In other games 'card:<n>': a card on the screen was clicked on. */
   | { kind: 'choose'; what: string }
   /** Where the hand is, -1 back to 1 forward. */
   | { kind: 'reach'; along: number }
@@ -209,6 +209,8 @@ export interface GameView {
   threat: { slot: number; inSec: number } | null;
   /** The player about to get a weak shot they can punish. */
   chance?: number | null;
+  /** What the phone in each slot says to do now, in both languages, in place of Game.moves.how. */
+  hows?: ReadonlyMap<number, readonly [en: string, id: string]>;
   /** What the phone in each slot shows, in a game at a table. */
   phones?: ReadonlyMap<number, TableState>;
   /** The game's own view, for its GameScene. */

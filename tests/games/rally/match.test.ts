@@ -195,3 +195,31 @@ it('takes no move for the next ball that was made after the last one', () => {
     expect(judged).toBe(0);
   }
 });
+
+describe.each([['pickleball', PICKLE], ['padel', PADEL]] as const)('%s, one against one', (_name, court) => {
+  const alone = (o: Parameters<typeof setup>[0] = {}): RallyMatch => new RallyMatch(setup({ mode: 'singles', controllers: { 0: 'human', 2: 'ai' }, ...o }), court);
+  it('has two on the court, who take every ball themselves', () => {
+    for (let seed = 1; seed < 6; seed++) {
+      const m = alone({ controllers: {}, seed });
+      expect(see(m).there).toEqual([0, 2]);
+      expect(m.view.players.map((p) => p.slot)).toEqual([0, 2]);
+      const by = new Set<number>();
+      let far = 0;
+      for (let i = 0; i < 400 * FPS && m.view.winner === null; i++) for (const e of m.step(1 / FPS)) if (e.type === 'hit') { by.add(e.slot); const b = see(m).bodies[e.slot]!; far = Math.max(far, Math.hypot(b.x - e.pos.x, b.z - e.pos.z)); }
+      expect(m.view.winner).not.toBeNull();
+      expect([...by].sort()).toEqual([0, 2]);
+      expect(far).toBeLessThan(1.6); // nobody hits a ball they are not at
+    }
+  });
+  it('is served by turns, and by two people too', () => {
+    const m = alone({ controllers: { 0: 'human', 2: 'human' } });
+    const served = new Set<number>();
+    for (let i = 0; i < 200 * FPS && m.view.winner === null; i++) {
+      const v = see(m);
+      if (v.phase === 'serve') served.add(v.server);
+      for (const r of v.rings) if (v.phase === 'serve' && v.since > 0.7) m.input(r.slot, flick(0, 1));
+      m.step(1 / FPS);
+    }
+    expect([...served].sort()).toEqual([0, 2]);
+  });
+});

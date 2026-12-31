@@ -54,7 +54,7 @@ class GasingScene extends StageScene<GasingView> {
   readonly tops: TopModel[] = [];
   private readonly pops = new Pops();
   private readonly cords = PLAYER_COLORS.map(() => new Cord());
-  private readonly cue = new RingCue();
+  private readonly cues = PLAYER_COLORS.map(() => new RingCue());
   private readonly orbs = [0, 1].map(() => new Mesh(new SphereGeometry(0.1, 20, 14), new MeshStandardMaterial({ color: '#5ad1ff', emissive: '#2aa0ff', emissiveIntensity: 1 })));
   private readonly wave = new Mesh(new TorusGeometry(1, 0.05, 10, 60).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: '#ffd21f', transparent: true, depthWrite: false }));
   private waved = 9;
@@ -67,7 +67,7 @@ class GasingScene extends StageScene<GasingView> {
 
   constructor() {
     super(fair());
-    this.root.add(dish(), ...this.athletes.flatMap((a) => [a.group, a.mark]), ...this.cords.map((c) => c.mesh), this.cue.group, ...this.orbs, this.wave, this.pops.group);
+    this.root.add(dish(), ...this.athletes.flatMap((a) => [a.group, a.mark]), ...this.cords.map((c) => c.mesh), ...this.cues.map((c) => c.group), ...this.orbs, this.wave, this.pops.group);
   }
 
   from(view: View): void { this.seat = view.slot ?? (view.camera === 'solo' ? view.side * 2 : null); }
@@ -177,8 +177,10 @@ class GasingScene extends StageScene<GasingView> {
   }
 
   override camera(view: unknown, dt: number): CameraPose {
-    const r = (view as GasingView).rings.find((q) => this.seat === null || q.slot === this.seat);
-    this.cue.show(r?.at ?? null, r?.in, r?.way, 0.5, 1);
+    const all = (view as GasingView).rings.filter((q) => this.seat === null || q.slot === this.seat);
+    // All throw in one place, so one ring is enough for that.
+    const rings = all.filter((r, i) => r.way !== 'down' || all.findIndex((q) => q.way === 'down') === i);
+    this.cues.forEach((c, i) => { const r = rings[i]; c.show(r?.at ?? null, r?.in, r?.way, r?.way === 'up' ? 0.3 : 0.5, 1); });
     return super.camera(view, dt, { side: 0, camera: 'broadcast' });
   }
   protected aim(p: GasingView): Aim {

@@ -211,7 +211,7 @@ export class MatchSession {
     else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${each || this.game.table ? 'turn' : this.game.sword ? 'round' : 'serve'}`;
     else if (up !== undefined && up !== mine && this.isHuman(up)) banner = `${this.names.get(up)}\u2019s turn`;
     else if (v.unaimed?.includes(mine)) banner = 'Point your sword at the other one';
-    const how = this.game.moves?.how;
+    const how = (mine === null ? undefined : v.hows?.get(mine)) ?? this.game.moves?.how;
     return {
       type: 'state', screen: wait ? 'paused' : 'match', slot: mine, team,
       score: this.phoneScore(mine), prompt, banner,
