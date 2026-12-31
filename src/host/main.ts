@@ -426,7 +426,7 @@ const untimed = (): boolean => game.each === true || game.sword === true || game
 function lobbyModel(): SelectorModel {
   const way = specialNow(lobby, game.special);
   const calibrates = mayCalibrate(lobby);
-  const slots = slotCards(lobby, rttOf, whyOf);
+  const slots = slotCards(lobby, rttOf, whyOf, game.full === true);
   return {
     room: code.room, url: code.url, qr: code.qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
@@ -481,7 +481,7 @@ function startNow(): void {
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   const swords = phonesPlaying();
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
-  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
+  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special, game.full === true), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
   blades.begin(swords, performance.now(), game.moves !== undefined);
   steerHands.clear();
   senses.clear();

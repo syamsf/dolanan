@@ -32,7 +32,7 @@ export interface SelectorModel {
   difficulty: Difficulty;
   games: readonly (Sport & Pick<Game, 'kind' | 'two'>)[];
   /** The chosen one. */
-  sport: Sport & Pick<Game, 'kind' | 'two'>;
+  sport: Sport & Pick<Game, 'kind' | 'two' | 'full'>;
   /** The ids of those played here lately, the last one first. */
   lately: readonly string[];
   lengths: readonly { value: number; label: string }[];
@@ -272,7 +272,7 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
 
     const modes = MODES.filter((x) => (x === 'solo2' ? m.pair : x === 'versus' ? !m.each : x === 'doubles' ? !m.each && !m.two : x === 'friends' ? m.each : true));
     const ways = m.special ? waysOf(m.mode, sport.special) : [];
-    const ai = m.mode !== 'friends'; // no AI plays there
+    const ai = m.mode !== 'friends' || m.sport.full === true; // else no AI plays there
     rowsNew([modes, ai, m.lengthTitle, m.lengths, sport.special?.title, ways], () => {
       const had = marks.find((x) => x.b === document.activeElement)?.what; // the keys stay on what was just chosen
       marks = [];

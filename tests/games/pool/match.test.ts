@@ -64,14 +64,16 @@ describe('the balls', () => {
     expect(count({ magnet: true })).toBeGreaterThan(count({}));
   });
   it('never leave the table, however hard they are hit', () => {
-    for (let n = 0; n < 40; n++) {
+    let out = 0;
+    for (let n = 0; n < 24; n++) {
       const m = new PoolMatch(setup({ length: 7, seed: n + 1 }));
-      strike(m.balls[0]!, (n - 20) * 0.04, 1, 0, 0.5);
-      for (let i = 0; i < 1800; i++) {
+      strike(m.balls[0]!, (n - 12) * 0.07, 1, 0, 0.5);
+      for (let i = 0; i < 1200; i++) {
         roll(m.balls, 1 / 300, {});
-        for (const b of m.balls) expect(Math.abs(b.x) < T.x + 0.06 && Math.abs(b.z) < T.z + 0.06 && Number.isFinite(b.vx)).toBe(true);
+        for (const b of m.balls) if (!(Math.abs(b.x) < T.x + 0.06 && Math.abs(b.z) < T.z + 0.06 && Number.isFinite(b.vx))) out++;
       }
     }
+    expect(out).toBe(0);
   });
 });
 

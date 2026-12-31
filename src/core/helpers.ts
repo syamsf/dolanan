@@ -57,16 +57,16 @@ export function waysOf(mode: Mode, way: Game['special']): [Special, string][] {
 export const withItems = (chosen: Special, way: Game['special']): boolean => chosen === 'items' || (chosen === true && way?.items === true);
 
 /** `way`: Game.special. */
-export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number, way?: Game['special']): GameConfig {
+export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number, way?: Game['special'], full = false): GameConfig {
   const { on } = specialNow(lobby, way);
   const controllers: Record<number, 'human' | 'ai'> = {};
   const pair = lobby.mode === 'solo2';
   const friends = lobby.mode === 'friends';
-  for (const s of lobby.activeSlots()) controllers[s] = lobby.slotController(pair && s === 1 ? 0 : s);
+  for (const s of full ? [0, 1, 2, 3] : lobby.activeSlots()) controllers[s] = lobby.slotController(pair && s === 1 ? 0 : s);
   return {
-    mode: lobby.mode === 'doubles' || pair || friends ? 'doubles' : 'singles',
+    mode: lobby.mode === 'doubles' || pair || friends || full ? 'doubles' : 'singles',
     ...(pair ? { pair } : {}),
-    ...(friends ? { slots: lobby.activeSlots() } : {}),
+    ...(friends && !full ? { slots: lobby.activeSlots() } : {}),
     length: on ? way?.length ?? lobby.length : lobby.length,
     ...(!on ? {} : lobby.special === 'more' ? { challenge: true } : lobby.special === 'items' ? { items: true } : { special: true }),
     controllers,
@@ -129,14 +129,14 @@ export const seatsWaiting = (players: readonly LobbyPlayer[], inMatch: (slot: nu
 const whyPart = (why: PhoneWhy | null | undefined): { why?: PhoneWhy } => (why ? { why } : {});
 
 /** The four lobby slot cards: the player's name, AI, Empty, or off (not used in this mode). */
-export function slotCards(lobby: Lobby, rttOf: (clientId: string) => number | null, whyOf?: (clientId: string) => PhoneWhy | null): SlotCard[] {
+export function slotCards(lobby: Lobby, rttOf: (clientId: string) => number | null, whyOf?: (clientId: string) => PhoneWhy | null, full = false): SlotCard[] {
   const active = lobby.activeSlots();
   return [0, 1, 2, 3].map((slot) => {
     const team = slot < 2 ? 0 : 1;
     const p = lobby.players().find((q) => q.slot === (lobby.mode === 'solo2' && slot === 1 ? 0 : slot)); // one phone plays both
     if (p) return { slot, team, label: p.name, kind: 'human', connected: p.connected, ready: p.ready, latency: latencyColor(rttOf(p.clientId)), ...(p.screen !== undefined ? { elsewhere: say(p.dark ? 'screenGone' : 'atOther') } : whyPart(whyOf?.(p.clientId))) };
-    const on = lobby.mode === 'friends' || active.includes(slot);
-    const ai = on && (lobby.mode === 'doubles' || (lobby.mode === 'solo' && slot === 2) || (lobby.mode === 'solo2' && slot >= 2));
+    const on = full || lobby.mode === 'friends' || active.includes(slot);
+    const ai = on && ((full && lobby.mode === 'solo') || lobby.mode === 'doubles' || (lobby.mode === 'solo' && slot === 2) || (lobby.mode === 'solo2' && slot >= 2));
     const kind = !on ? 'off' : ai ? 'ai' : 'empty';
     return { slot, team, label: kind === 'off' ? '\u2014' : ai ? 'AI' : say('empty'), kind, connected: true, ready: true, latency: 'none' };
   });
