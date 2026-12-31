@@ -2,7 +2,7 @@ import { v3, type Vec3 } from '../../vec.ts';
 import { clamp, ease, mix, smooth } from '../ease.ts';
 
 /** Runs: the most a player speeds up or brakes, m/s², and their top speed, m/s; with time to spare, `hurry` faster for each m to go. */
-const RUN = { accel: 42, speed: 7.2, unhurried: 3.3, hurry: 0.5, settle: 0.3, atLeast: 0.1 } as const;
+export const RUN = { accel: 42, speed: 7.2, unhurried: 3.3, hurry: 0.5, settle: 0.3, atLeast: 0.1 } as const;
 /** The match moves a player this far in one frame, m, only to put them somewhere new: they walk there if it is near, and are put there from `far` m. */
 const MOVED = { by: 1.5, far: 3.5 } as const;
 /** Steps when running (`from` m/s up): how many a second, the part of each stride a foot is down, how high it swings, m, how much of the time down is still ahead of the body when it lands, and how fast a foot may go, m/s. */
@@ -36,7 +36,7 @@ export interface StrideInput {
 interface Step { from: Vec3; done: number; sec: number }
 
 /** Seconds for `far` m with nothing coming. */
-const unhurried = (far: number): number => far / (RUN.unhurried + RUN.hurry * far) + RUN.settle;
+export const unhurried = (far: number): number => far / (RUN.unhurried + RUN.hurry * far) + RUN.settle;
 const apart = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** The part of a stride a foot is on the floor. */

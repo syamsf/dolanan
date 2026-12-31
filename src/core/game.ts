@@ -402,6 +402,11 @@ export interface Game {
   bow?: true;
   /** Fought with a sword (SwordInput). */
   sword?: true;
+  /**
+   * Played with quick moves: up, down, sideways, and ahead. The phone says how it is held and turned as a sword does (SwordInput: a `cut` is such a
+   * move, by the way the top of the phone goes), and the keyboard the same and which keys are held (`keys` of BowInput).
+   */
+  moves?: { /** what the phone says of how to hold it */ how: readonly [en: string, id: string] };
   /** Played at a table: things are chosen on the phone and moved with it (TableInput). `hand`: reads one phone. */
   table?: { hand(): { feed(m: Blade, job: string | null): number | null } };
   /** Two in front of one screen see one picture of it all, not half of the screen each. */

@@ -88,6 +88,9 @@ export class SwordHand {
   private stab: { from: number; most: number } | null = null;
   private moves: MoveFacts[] = [];
 
+  /** `lifts`: a quick move upwards counts wherever it goes, in a game that is not about a sword. */
+  constructor(private readonly lifts = false) {}
+
   /** While a round is about to begin, whoever holds the sword still shows where the opponent is. */
   saluting(on: boolean): void {
     if (on && !this.salute) this.aimed = false;
@@ -220,7 +223,7 @@ export class SwordHand {
     const { x, y } = wayOf(w.from.blade, s.blade);
     w.up ||= y > Math.abs(x) * 1.2 && s.blade.y > 0.55;
     const off = between(s.blade, FORWARD);
-    if (w.up && (off > T.front || between(w.from.blade, FORWARD) - off < T.nearer)) return null;
+    if (!this.lifts && w.up && (off > T.front || between(w.from.blade, FORWARD) - off < T.nearer)) return null;
     w.done = 'cut';
     this.struckAt = s.t;
     this.stab = null;
