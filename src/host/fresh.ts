@@ -30,3 +30,19 @@ export async function whenFresh(go: () => void): Promise<void> {
   if (old) location.reload();
   else go();
 }
+
+const AGAIN = 'reloadedAt';
+const ONCE_MS = 60_000;
+/** Whether to load the page again now: not over and over. */
+export function mayReload(now: number, memory: Pick<Storage, 'getItem' | 'setItem'>): boolean {
+  if (now - Number(memory.getItem(AGAIN) ?? -ONCE_MS) < ONCE_MS) return false;
+  memory.setItem(AGAIN, String(now));
+  return true;
+}
+/** A game's code cannot be fetched though the server is there: this page is older than what is served, or the browser remembers a try that failed. The room outlives it. */
+export async function loadAgain(): Promise<void> {
+  try {
+    const page = await fetch(location.href, { cache: 'no-store', signal: AbortSignal.timeout(LONGEST_MS) });
+    if (page.ok && mayReload(Date.now(), sessionStorage)) location.reload();
+  } catch { /* no answer: it is the line, so another try may do */ }
+}

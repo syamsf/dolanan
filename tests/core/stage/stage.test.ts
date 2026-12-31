@@ -57,7 +57,7 @@ describe('the keyboard in a game of quick moves', () => {
     sent = [];
     who = [0];
     leans = false;
-    unbind = bindKeyboard((slot, i) => sent.push([slot, i]), undefined, undefined, undefined, undefined, () => ({ who, leans }));
+    unbind = bindKeyboard((slot, i) => sent.push([slot, i]), undefined, undefined, undefined, undefined, () => (who ? { who, leans } : null));
   });
   afterEach(() => { unbind(); vi.unstubAllGlobals(); });
   const key = (type: 'keydown' | 'keyup', code: string): boolean => window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, repeat: false }));
@@ -94,5 +94,14 @@ describe('the keyboard in a game of quick moves', () => {
     window.dispatchEvent(new Event('blur'));
     const held = sent.flatMap(([, i]) => (i.kind === 'keys' ? [[i.x, i.y, i.pull]] : []));
     expect(held).toEqual([[-1, 0, false], [-1, 0, true], [0, 0, false]]);
+  });
+  it('says all that is held in a new match, also when a key was let go between two', () => {
+    key('keydown', 'ArrowLeft');
+    who = null as never;
+    key('keyup', 'ArrowLeft');
+    who = [0];
+    sent = [];
+    key('keydown', 'ArrowLeft');
+    expect(sent.map(([, i]) => i.kind)).toEqual(['keys', 'cut']);
   });
 });

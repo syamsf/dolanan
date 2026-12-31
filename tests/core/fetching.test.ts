@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { untilFetched } from '../../src/core/fetching.ts';
+import { again, NoCode } from '../../src/core/fetching.ts';
 
 describe('untilFetched', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -27,4 +28,17 @@ describe('untilFetched', () => {
     wanted = true;
     expect(await untilFetched({ name: 'Tennis', load: async () => { wanted = false; } }, () => wanted, () => {})).toBe(false);
   });
+});
+
+it('loads the page again when the code of a game cannot be fetched a second time, and not for its other files', async () => {
+  let loads = 0;
+  again.load = async () => { loads++; };
+  const after = (n: number, err: Error): (() => Promise<void>) => { let k = 0; return async () => { if (k++ < n) throw err; }; };
+  await untilFetched({ name: 'X', load: after(1, new NoCode('x')) }, () => true, () => {}, 1);
+  expect(loads).toBe(0);
+  await untilFetched({ name: 'X', load: after(2, new NoCode('x')) }, () => true, () => {}, 1);
+  expect(loads).toBe(1);
+  await untilFetched({ name: 'X', load: after(5, new Error('a picture')) }, () => true, () => {}, 1);
+  expect(loads).toBe(1);
+  again.load = null;
 });

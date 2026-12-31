@@ -176,3 +176,22 @@ it.each([['pickleball', PICKLE, 7], ['padel', PADEL, 5]] as const)('%s: each lev
   expect(won[2]).toBeGreaterThan(0.08);
   expect(won[0]! - won[2]!).toBeGreaterThan(0.3);
 }, 60_000);
+
+it('takes no move for the next ball that was made after the last one', () => {
+  for (const court of [PICKLE, PADEL]) {
+    let judged = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const m = new RallyMatch(setup({ difficulty: 'hard', seed }), court);
+      let [since, last, moved] = [9, -1, 9];
+      for (let i = 0; i < 60 * 60 && m.view.winner === null; i++) {
+        const v = see(m);
+        const r = v.rings.find((q) => q.slot === 0);
+        [since, moved] = [since + 1, moved + 1];
+        if (r && v.hit !== last && (v.phase === 'serve' ? v.since > 0.9 : r.in <= 0)) { m.input(0, flick(0, 1)); [last, since, moved] = [v.hit, 0, 0]; }
+        if (since === 18) { m.input(0, flick(0, 1)); moved = 0; } // the hand comes up again
+        for (const e of m.step(1 / 60)) if (e.type === 'hit' && e.slot === 0 && e.label === 'Too early' && moved > 30) judged++;
+      }
+    }
+    expect(judged).toBe(0);
+  }
+});

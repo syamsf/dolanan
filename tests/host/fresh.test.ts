@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { programOf, shouldReload } from '../../src/host/fresh.ts';
+import { mayReload } from '../../src/host/fresh.ts';
 
 const page = (src: string): string => `<head><script>x</script><script type="module" crossorigin src="${src}"></script></head>`;
 const memory = () => {
@@ -26,4 +27,9 @@ describe('a page older than the game', () => {
     expect(shouldReload('/a.js', null, memory())).toBe(false);
     expect(shouldReload(null, '/b.js', memory())).toBe(false);
   });
+});
+
+it('a page is not loaded again over and over', () => {
+  const m = memory();
+  expect([1e9, 1e9 + 5000, 1e9 + 61_000].map((t) => mayReload(t, m))).toEqual([true, false, true]);
 });

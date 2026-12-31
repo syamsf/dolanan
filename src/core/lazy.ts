@@ -1,3 +1,4 @@
+import { NoCode } from './fetching.ts';
 import type { Game } from './game.ts';
 
 /** What of a game is only needed once it is played. */
@@ -10,7 +11,13 @@ export function onDemand(about: Omit<Game, keyof GameParts | 'code'>, get: () =>
     if (!parts) throw new Error(`${about.name} is played before it was fetched`);
     return parts;
   };
-  const code = async (): Promise<void> => { parts ??= (await get()).parts; };
+  const code = async (): Promise<void> => {
+    try {
+      parts ??= (await get()).parts;
+    } catch (cause) {
+      throw new NoCode(`the code of ${about.name}`, { cause });
+    }
+  };
   return {
     ...about,
     code,

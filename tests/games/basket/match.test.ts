@@ -204,3 +204,17 @@ describe('its picture', () => {
     expect(blendBasket(a, { ...b, ball: { ...b.ball, is: 'air' } }, 0.5).ball).toEqual(a.ball);
   });
 });
+
+it('knows a key that was let go while the match stood still', () => {
+  const m = court(0, FAR);
+  m.input(0, { kind: 'keys', x: -1, y: 0, pull: false });
+  run(m, 0.2);
+  m.setPaused(true);
+  m.input(0, { kind: 'keys', x: 0, y: 0, pull: false });
+  run(m, 0.5);
+  m.setPaused(false);
+  run(m, 0.3);
+  const { x } = see(m).bodies[0]!;
+  run(m, 1);
+  expect(Math.abs(see(m).bodies[0]!.x - x)).toBeLessThan(0.4);
+});

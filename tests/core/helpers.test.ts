@@ -343,6 +343,8 @@ describe('an app too old to throw with', () => {
   it('needs the newest for a sword', () => {
     expect(read(mayStart(lobby('c1', '1.7'), { two: true, sword: true }))).toEqual({ ok: false, reason: 'Ann needs the new app (1.8 or later) for this one' });
     expect(read(mayStart(lobby('c1', '1.8'), { two: true, sword: true }))).toEqual({ ok: true });
+    expect(read(mayStart(lobby('c1', '1.24'), { moves: { how: ['a', 'b'] } })).ok).toBe(false);
+    expect(read(mayStart(lobby('c1', '1.25'), { moves: { how: ['a', 'b'] } }))).toEqual({ ok: true });
     expect(read(mayStart(lobby('kb-0'), { two: true, sword: true }))).toEqual({ ok: true });
   });
   it('needs 1.16 for a run, and 1.11 is enough for the rest of that sport', () => {

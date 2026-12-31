@@ -48,7 +48,7 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
 
 **The chosen game:**
 
-- **Mode.** Solo (you against the AI), Solo 2v2 (tennis only: you swing for both of your players,
+- **Mode.** Solo (you against the AI), Solo 2v2 (tennis, pickleball, padel and volleyball: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four). Bowling, archery and Last Shell have
   Solo and Friends: two to four people, everyone for themselves. The sword duel, boxing, table tennis and billiards have Solo and Versus. In golf, gasing and the hoop
   shoot-out there are always four: the computer has the places where nobody is.
@@ -379,7 +379,7 @@ the screen and press a volume button.
 | **Table tennis** | 1 against 1 | Brush up, chop down, or swing sideways. The colour of the ball is its spin: orange dives, blue floats and wants a brush up. |
 | **Volleyball** | 2 against 2 | Lift to receive and to set. To spike, lift to jump, then swing down or to a side. Lift as they spike, to block. A jump while your partner still sets it is a quick spike. |
 | **Basketball** | 2 against 2 | Tilt to run, or let your player run alone. Lift to jump, then swing down as the ring closes to shoot; near the hoop it is a dunk. Sideways to cross over or to steal, down to pass. |
-| **Hoop shoot-out** | four at once | Lower the phone to gather, flick it up as the ring closes. A golden ball counts double, three in a row set you on fire, and the last ball in the air counts twice. |
+| **Hoop shoot-out** | four at once | Lower the phone to gather, flick it up as the ring closes. A golden ball counts double, three in a row set you on fire, and a ball still in the air when the time at a place is up counts twice. |
 | **Boxing** | 1 against 1 | Push ahead for a straight, sideways for a hook, up or down for an uppercut or the body. Tilt to lean away, hold it upright to guard. |
 | **Golf** | four at once, or by turns | Turn to aim. Swing back until the bar is at the line, then quickly through; it is measured from where your hand rests, so you may also point at the ground, like a real club. Push ahead for another club. Nearest the pin, or three holes. |
 | **Gasing** | four at once | Small circles wind the string, a flick down throws. Tilt to steer, flick to lunge. When the orange bar is full, a flick up is your special move. Along the striped rail you ride, and hit harder. |

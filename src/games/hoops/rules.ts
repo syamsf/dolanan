@@ -9,7 +9,7 @@ export const SHOT = { full: 0.62, perfect: 0.055, good: 0.13, most: 1.05, up: 0.
 /** Every fifth ball is golden and counts double. After so many in a row a player is on fire: one more for each, and a hand that is steadier. */
 export const GOLD = 5;
 export const FIRE = 3;
-/** s: before it begins, to go on by one place, and for the last balls in the air, which count double. */
+/** s: before it begins, to go on by one place, and for the last balls. A ball that is still in the air when the time at a place is up counts double. */
 export const TIMES = { ready: 1.6, move: 2.7, last: 2.2 } as const;
 /** How often the computer shoots well, 0..1, and how long it waits between two shots, s. */
 export const LEVELS: Readonly<Record<Difficulty, { sure: number; wait: number }>> = { easy: { sure: 0.3, wait: 1.1 }, normal: { sure: 0.66, wait: 0.78 }, hard: { sure: 0.79, wait: 0.66 } };

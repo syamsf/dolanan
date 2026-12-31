@@ -161,3 +161,13 @@ describe('its picture', () => {
     expect(blendHoops(a, { ...b, balls: [] }, 0.5).balls).toEqual(a.balls);
   });
 });
+
+it('shoots with the down arrow as with Space', () => {
+  const m = new HoopsMatch(setup());
+  run(m, TIMES.ready + 0.1);
+  m.input(0, { kind: 'keys', x: 0, y: -1, pull: false });
+  m.input(0, flick(-1));
+  run(m, SHOT.full);
+  m.input(0, { kind: 'keys', x: 0, y: 0, pull: false });
+  expect(run(m, 0.1).find((e) => e.type === 'hit')).toMatchObject({ slot: 0, quality: 'perfect' });
+});

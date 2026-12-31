@@ -14,7 +14,7 @@ import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
 import { say, WORDS, type Word } from '../core/words.ts';
 import { GAMES } from '../games/index.ts';
-import { whenFresh } from './fresh.ts';
+import { loadAgain, whenFresh } from './fresh.ts';
 import { calSwing, phoneInput } from './phoneInput.ts';
 import { MatchSaver, matchId } from './matchSaver.ts';
 import { Blades, hasFought, isNew } from './blades.ts';
@@ -31,6 +31,7 @@ import type { About } from '../core/online/messages.ts';
 import { OnTheWay } from '../core/onTheWay.ts';
 import { lineReach, near, type Reach } from '../core/reach.ts';
 import { SwingSense } from '../core/steer.ts';
+import { again } from '../core/fetching.ts';
 import { GamePicker } from '../core/picker.ts';
 import { PlainRecorder } from '../core/plainRecorder.ts';
 import { MatchRecorder } from '../core/recorder.ts';
@@ -64,6 +65,8 @@ import { Known } from './known.ts';
 import { Lately } from './lately.ts';
 import { Twice } from './twice.ts';
 import { firstGame } from '../core/wall.ts';
+
+again.load = loadAgain;
 
 type ScreenName = 'title' | 'lobby' | 'ready' | 'match' | 'results' | 'calibrate' | 'measure';
 

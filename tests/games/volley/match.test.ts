@@ -159,3 +159,42 @@ describe('its picture', () => {
     expect(blendVolley(a, { ...b, hit: 99 }, 0.5).ball).toEqual(a.ball);
   });
 });
+
+describe('a block', () => {
+  /** How many rings for a block there were, and how many of them a lift answered, when the moves of the phone go to `to`. */
+  const blocks = (o: Parameters<typeof setup>[0], slots: readonly number[], to: (slot: number, m: VolleyMatch) => number): { by: Set<number>; asked: number; made: number } => {
+    const out = { by: new Set<number>(), asked: 0, made: 0 };
+    for (let seed = 1; seed < 12; seed++) {
+      const m = new VolleyMatch(setup({ ...o, seed }));
+      let hit = -1;
+      for (let i = 0; i < 60 * 60 && m.view.winner === null; i++) {
+        const v = see(m);
+        for (const r of v.rings) {
+          if (!slots.includes(r.slot) || r.in > 0.01 || (v.phase === 'serve' && v.toss === null && v.since < 0.8)) continue;
+          const block = v.phase === 'rally' && v.next === 'spike' && (v.who < 2) !== (r.slot < 2);
+          m.input(to(r.slot, m), r.way === 'up' ? flick(0, 1) : flick(0, -1));
+          if (!block || hit === v.hit) continue;
+          hit = v.hit;
+          out.asked++;
+          out.by.add(r.slot);
+          for (let k = 0; k < 4; k++) m.step(1 / 60);
+          if (see(m).bodies[r.slot]!.air > 0) out.made++;
+        }
+        m.step(1 / 60);
+      }
+    }
+    return out;
+  };
+  it('is there for whoever plays for both of a pair, whichever of the two they last played', () => {
+    for (const acting of [0, 1]) {
+      const b = blocks({ mode: 'doubles', pair: true, controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' } }, [0, 1], (slot, m) => { const v = see(m); return v.phase === 'rally' && v.who > 1 ? acting : slot; });
+      expect(b.asked).toBeGreaterThan(10);
+      expect(b.made).toBe(b.asked);
+    }
+  });
+  it('is there for all four people', () => {
+    const b = blocks({ mode: 'doubles', controllers: { 0: 'human', 1: 'human', 2: 'human', 3: 'human' } }, [0, 1, 2, 3], (slot) => slot);
+    expect([...b.by].sort()).toEqual([0, 1, 2, 3]);
+    expect(b.made).toBe(b.asked);
+  });
+});

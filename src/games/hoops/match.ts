@@ -63,9 +63,9 @@ export class HoopsMatch extends StageMatch {
     if (!s) return;
     if (i.kind === 'keys') {
       const was = s.pull;
-      s.pull = i.pull;
-      this.lowered(s, i.pull || i.y < 0);
-      if (was && !i.pull && s.hold !== null) { if (s.hold > 0.2) this.shoot(s, s.hold - SHOT.full - this.late(slot, { way: 'up', x: 0, y: 1, power: 1, ageSec: 0 })); else s.hold = null; }
+      s.pull = i.pull || i.y < 0;
+      this.lowered(s, s.pull);
+      if (was && !s.pull && s.hold !== null) { if (s.hold > 0.2) this.shoot(s, s.hold - SHOT.full - this.late(slot, { way: 'up', x: 0, y: 1, power: 1, ageSec: 0 })); else s.hold = null; }
     } else if (i.kind === 'blade') {
       // Against where this hand was just now: one holds it higher than another.
       const up = Math.asin(clamp(i.way.y, -1, 1));

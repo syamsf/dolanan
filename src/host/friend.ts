@@ -1,6 +1,6 @@
 import type { Game } from '../core/game.ts';
 import { ClockSync } from '../core/clock.ts';
-import { untilFetched } from '../core/fetching.ts';
+import { again, untilFetched } from '../core/fetching.ts';
 import { FULL_VIEW } from '../core/follow.ts';
 import { ScreenNet, screenSecret } from '../core/net.ts';
 import type { About, ToScreen } from '../core/online/messages.ts';
@@ -17,13 +17,15 @@ import { GAME_NAMES, GAMES } from '../games/index.ts';
 import type { Direct, PhoneSay, RelayPass, ServerToScreen } from '../shared/protocol.ts';
 import { attract, Display, show } from './display.ts';
 import { loadFont } from './font.ts';
-import { whenFresh } from './fresh.ts';
+import { loadAgain, whenFresh } from './fresh.ts';
 import { FriendPause } from './friendPause.ts';
 import { FriendLine, type Near } from './friendLine.ts';
 import { JoinCode } from './joinCode.ts';
 import { PhonePipes } from './phonePipes.ts';
 import { answerRtc, openRtc } from './rtc.ts';
 import { helperUrl, onPhone, whereIs } from './where.ts';
+
+again.load = loadAgain;
 
 /** One more screen for a match that runs on another computer: it shows what it is sent, from its own people's side. */
 

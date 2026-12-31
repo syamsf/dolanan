@@ -128,6 +128,8 @@ export function bindKeyboard(
       onInput(slot, { kind: 'keys', x, y, pull });
     }
   };
+  /** No such game is played: the next one knows nothing of what was held in this one. */
+  const letGo = (): void => { pushes.clear(); leaning.clear(); };
   /** A key goes down in such a game. Whether it means anything there. */
   const moved = (e: KeyboardEvent, { who, leans }: { who: readonly number[]; leans?: boolean }): boolean => {
     const pair = who.length > 1;
@@ -169,6 +171,7 @@ export function bindKeyboard(
       return;
     }
     const quick = moves();
+    if (!quick) letGo();
     if (quick) {
       if (!moved(e, quick) && e.code === 'KeyK' && !e.repeat) onAddPlayer();
       return;
@@ -206,6 +209,7 @@ export function bindKeyboard(
     held.delete(e.code);
     const quick = moves();
     if (quick) { sendLeans(quick.who); return sendMoves(quick.who); }
+    letGo();
     sendAim();
     sendBow();
     sendHold();
@@ -221,6 +225,7 @@ export function bindKeyboard(
     held.clear();
     const quick = moves();
     if (quick) { sendLeans(quick.who); return sendMoves(quick.who); }
+    letGo();
     sendAim();
     sendBow();
     sendHold();

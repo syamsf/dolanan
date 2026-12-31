@@ -1,4 +1,4 @@
-import type { ContactView, GameConfig, GameView } from '../../core/game.ts';
+import type { ContactView, GameConfig, GameView, PlayerInput } from '../../core/game.ts';
 import type { Flick } from '../../core/stage/hand.ts';
 import { StageMatch } from '../../core/stage/match.ts';
 import { Puppet, type PuppetView } from '../../core/stage/puppet.ts';
@@ -62,6 +62,8 @@ export class VolleyMatch extends StageMatch {
   private hits = 0;
   private flights = 0;
   private slowFor = false;
+  /** Who of each side goes to the net against a spike. */
+  private readonly blocker: [number, number] = [0, 2];
   readonly bodies = [0, 1, 2, 3].map((s) => new Puppet(s, CLIPS).put(HOMES[s]!.x, HOMES[s]!.z, s < 2 ? 0 : Math.PI));
 
   constructor(cfg: GameConfig) {
@@ -73,9 +75,19 @@ export class VolleyMatch extends StageMatch {
   private serveAt(s: number): Vec3 { return v3(halfOf(s) * 0.72, 2.62, halfOf(s) * (COURT.z - 0.35)); }
   private level(s: number): (typeof LEVELS)['easy'] { return LEVELS[this.human(mate(s)) ? 'mate' : this.cfg.difficulty]; }
 
+  /** Whoever plays for both of a pair also blocks with the one at the net. */
+  override input(slot: number, i: PlayerInput): void {
+    super.input(this.cfg.pair && slot < 2 && this.phase === 'rally' && this.leg && this.leg.who > 1 ? this.blocker[0] : slot, i);
+  }
+
   // ---- the ball goes from one to the next
 
   private fly(b: Vec3, sec: number, next: Touch, who: number, hard = false, q = 1): void {
+    if (next === 'set') { // whoever is nearer to it, but a person rather than the computer beside them
+      const side = (1 - teamOf(who)) as 0 | 1;
+      const far = (s: number): number => Math.abs(this.bodies[s]!.x - b.x) + (this.human(s) ? 0 : 9);
+      this.blocker[side] = far(side * 2) <= far(side * 2 + 1) ? side * 2 : side * 2 + 1;
+    }
     this.leg = { a: { ...this.at }, b, t: 0, sec, next, who, hard, q };
     this.judged = false;
     this.later = null;
@@ -136,7 +148,7 @@ export class VolleyMatch extends StageMatch {
 
   /** The hands of the other side are in the way. True when that is the end of it. */
   private blocked(by: number, x: number): boolean {
-    const front = by < 2 ? 2 : 0;
+    const front = this.blocker[1 - teamOf(by)]!;
     const to = teamOf(front);
     const k = (this.jumps[front] ?? 99) / JUMP.sec;
     const there = k > 0.14 && k < 0.84 && Math.abs(this.bodies[front]!.x - x) < 1.1;
@@ -322,7 +334,8 @@ export class VolleyMatch extends StageMatch {
     else if (l.next === 'set') m.go(clamp(m.x || h, -2.2, 2.2), h * 3.3);
     else m.go(-l.b.x * 0.5, h * 3);
     // The others: one at the net, one behind.
-    const [front, back] = s < 2 ? [2, 3] : [0, 1];
+    const front = this.blocker[1 - teamOf(s)]!;
+    const back = mate(front);
     if (l.next === 'receive') for (const i of [front, back]) this.bodies[i]!.go(HOMES[i]!.x * 0.9, HOMES[i]!.z);
     else {
       this.bodies[front]!.go(l.next === 'spike' ? l.b.x : -h * 0.2, -h * 0.62, l.next === 'spike' ? Math.max(0.05, d - 0.45) : null);
@@ -420,7 +433,7 @@ export class VolleyMatch extends StageMatch {
       if (l.next !== 'spike') { if (d < 0.85) all.push({ slot: l.who, at: l.b, in: d, way: 'up' }); } else if (this.jumps[l.who] !== null) all.push({ slot: l.who, at: l.b, in: d, way: 'down' });
       else if (d - JUMP.sec / 2 < 0.6 && d - JUMP.sec / 2 > -0.3) all.push({ slot: l.who, at: v3(b.x, 2.1, b.z), in: d - JUMP.sec / 2, way: 'up' });
     }
-    const front = l.who < 2 ? 2 : 0;
+    const front = this.blocker[1 - teamOf(l.who)]!;
     if (l.next === 'spike' && this.human(front) && this.jumps[front] === null && d < 0.85) {
       const b = this.bodies[front]!;
       all.push({ slot: front, at: v3(b.x, 2.5, b.z - halfOf(front) * 0.3), in: d - 0.34, way: 'up' });
