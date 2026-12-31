@@ -32,13 +32,18 @@ const TABLE_KEYS: Record<string, TableKey> = {
 const LEFT_KEYS: Record<string, TableKey> = { KeyA: 'left', KeyD: 'right', KeyW: 'tab', KeyS: 'tab', Space: 'act', KeyQ: 'back' };
 const RIGHT_KEYS: Record<string, TableKey> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'tab', ArrowDown: 'tab', Enter: 'act', NumpadEnter: 'act', Backspace: 'back' };
 
+/** In a game of quick moves: each key is one, the same way. The left half of the keyboard and the right one, for one player or for two. */
+const LEFT_MOVES: Record<string, readonly [x: number, y: number]> = { KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, 1], KeyS: [0, -1] };
+const RIGHT_MOVES: Record<string, readonly [x: number, y: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+const MOVE_STRENGTH = 0.6;
+
 /**
  * Dev keyboard controls. A swing key swings (or tosses and serves) with the shot from a held
  * modifier: ArrowUp = lob, ArrowDown = slice, Shift = topspin, none = flat. Holding D makes it a
  * drop shot. E and P use the items of the first and the second, R and O their great shot. In a sport of aiming and throwing the left and right arrows step aside, A and D turn, and Z and X
  * throw a curve; these go to both keyboard players, as the match knows whose turn it is. With a `bow` the arrows aim
  * and a held swing key pulls that player's string. With a `sword` the arrows hold it, for both, a swing key swings it
- * along the way it is held, and S stabs for the first. At a `table`, which says who of them plays, there are only TABLE_KEYS, or, for two, LEFT_KEYS for 0 and RIGHT_KEYS for 2. "K" calls onAddPlayer.
+ * along the way it is held, and S stabs for the first. At a `table`, which says who of them plays, there are only TABLE_KEYS, or, for two, LEFT_KEYS for 0 and RIGHT_KEYS for 2. In a game of quick `moves`, which says who plays, each arrow and each of W, A, S and D is one, for the only player or, for two, WASD and Space for 0 and the arrows and Enter for 2; Space and Enter push ahead. "K" calls onAddPlayer.
  * Keys pressed on a focused button are left to the button, but for K. Returns an unbind function.
  */
 export function bindKeyboard(
@@ -47,6 +52,7 @@ export function bindKeyboard(
   bow: () => boolean = () => false,
   sword: () => boolean = () => false,
   table: () => readonly number[] | null = () => null,
+  moves: () => readonly number[] | null = () => null,
 ): () => void {
   const held = new Set<string>();
   /** Those of a table, whose they are and what for: they are let go of also when that is over. */
@@ -93,6 +99,35 @@ export function bindKeyboard(
       onInput(slot, { kind: 'keys', x, y, pull });
     }
   };
+  /** What is held in a game of moves, by player. */
+  const pushes = new Map<number, string>();
+  const sendMoves = (who: readonly number[]): void => {
+    const pair = who.length > 1;
+    for (const slot of pair ? [0, 2] : who) {
+      const keys = !pair ? { ...LEFT_MOVES, ...RIGHT_MOVES } : slot ? RIGHT_MOVES : LEFT_MOVES;
+      const all = [...held].flatMap((code) => (keys[code] ? [keys[code]!] : []));
+      const [x, y] = [0, 1].map((n) => Math.sign(all.reduce((s, k) => s + k[n]!, 0)) as -1 | 0 | 1) as [-1 | 0 | 1, -1 | 0 | 1];
+      const pull = Object.entries(SWING_KEYS).some(([code, s]) => held.has(code) && (!pair || s === slot));
+      const now = `${x} ${y} ${pull}`;
+      if (now === (pushes.get(slot) ?? '0 0 false')) continue;
+      pushes.set(slot, now);
+      onInput(slot, { kind: 'keys', x, y, pull });
+    }
+  };
+  /** A key goes down in such a game. Whether it means anything there. */
+  const moved = (e: KeyboardEvent, who: readonly number[]): boolean => {
+    const pair = who.length > 1;
+    const [left, right, pushed] = [LEFT_MOVES[e.code], RIGHT_MOVES[e.code], SWING_KEYS[e.code]];
+    const slot = !pair ? who[0] ?? 0 : left ? 0 : right ? 2 : pushed;
+    const way = left ?? right;
+    if (slot === undefined || (!way && pushed === undefined) || e.ctrlKey || e.metaKey || e.altKey) return false;
+    e.preventDefault();
+    if (e.repeat) return true;
+    held.add(e.code);
+    sendMoves(who);
+    onInput(slot, way ? { kind: 'cut', x: way[0], y: way[1], strength: MOVE_STRENGTH } : { kind: 'stab', strength: MOVE_STRENGTH });
+    return true;
+  };
   const toBoth = (i: PlayerInput): void => { for (const slot of new Set(Object.values(SWING_KEYS))) onInput(slot, i); };
 
   const down = (e: KeyboardEvent): void => {
@@ -111,6 +146,11 @@ export function bindKeyboard(
       if (e.repeat || heldThere.has(e.code)) return;
       heldThere.set(e.code, { slot, key });
       onInput(slot, { kind: 'key', key, down: true });
+      return;
+    }
+    const quick = moves();
+    if (quick) {
+      if (!moved(e, quick) && e.code === 'KeyK' && !e.repeat) onAddPlayer();
       return;
     }
     held.add(e.code);
@@ -144,6 +184,8 @@ export function bindKeyboard(
       return onInput(there.slot, { kind: 'key', key: there.key, down: false });
     }
     held.delete(e.code);
+    const quick = moves();
+    if (quick) return sendMoves(quick);
     sendAim();
     sendBow();
     sendHold();
@@ -157,6 +199,8 @@ export function bindKeyboard(
     // Nobody let go on purpose: the string is let down, not shot.
     for (const [slot, said] of bows) if (said.endsWith('true')) onInput(slot, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     held.clear();
+    const quick = moves();
+    if (quick) return sendMoves(quick);
     sendAim();
     sendBow();
     sendHold();

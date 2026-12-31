@@ -1,0 +1,33 @@
+import { CylinderGeometry, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, SphereGeometry } from 'three';
+import type { Sky } from '../../../core/game.ts';
+import { painted } from '../../../core/rally/render/floor.ts';
+import { at, dome, DUSK, mesh, sign, stands } from '../../../core/render/around.ts';
+import { addView } from '../../../core/render/complex.ts';
+import { Grove, type Plant } from '../../../core/render/grove.ts';
+import { boxMesh, canvasTexture, floorPlane, instances, matte, repeat, roundedFloor, speckle, surface, type Instance } from '../../../core/render/kit.ts';
+import { buildNet } from '../../../core/render/net.ts';
+import { sunLight } from '../../../core/render/sun.ts';
+import { boards } from '../../../core/render/wood.ts';
+import { createRng } from '../../../core/rng.ts';
+import type { Place } from '../../../core/stage/scene.ts';
+import { COURT } from '../court.ts';
+
+export const PADEL_SKY: Sky = { background: '#f0b9a4', fogNear: 40, fogFar: 150, light: { up: '#7aa8ea', horizon: '#ffe0b8', down: '#8a6a7a', strong: 0.42, glows: [{ way: [-8, 7, 5], color: '#ffd29a', wide: 0.5, power: 3.2 }, { way: [0.5, 0.35, -1], color: '#ffc9a0', wide: 0.7, power: 1.4 }] } };
+export function cage(): Place {
+  const { x, z } = COURT, group = new Group(), rng = createRng(23); addView(group, -22, rng); group.add(dome(DUSK)); const box = 3.05;
+  const turf = painted(x * 2, z * 2, '#1f66c8', (g) => { g.globalAlpha = 0.05; g.fillStyle = '#ffffff'; for (let i = 0; i < 7; i++) g.fillRect(0, i * 280, 1024, 140); g.globalAlpha = 1; }, [[-x, -box, x, -box], [-x, box, x, box], [0, -box, 0, box]], 0.06), lawn = canvasTexture(256, 256, (g) => { g.fillStyle = '#5f9a56'; g.fillRect(0, 0, 256, 256); speckle(g, 256, 256, 3500, 0.12, rng); });
+  group.add(new HemisphereLight('#fff0e2', '#9a7a78', 0.95), sunLight('#ffe2ba', 2.7, [-7, 12, 7], { x: 9, z: 12 }), floorPlane(150, 90, surface(repeat(lawn, 50, 30), '#5f9a56', 1), -0.06, 0, 14), roundedFloor(x * 2 + 5.4, z * 2 + 5, 0.8, surface(repeat(boards('#c9966a', '#93613a', 30, 320), 3, 4), '#b98557', 0.7), -0.03), floorPlane(x * 2, z * 2, turf, 0));
+  // Glass at the ends and round the corners, a fence above it and along the sides.
+  const glass = new MeshPhysicalMaterial({ color: '#dff4ff', transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0, depthWrite: false, side: DoubleSide }), steel = matte('#17233f', 0.45), wire = repeat(canvasTexture(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(28,40,66,.85)'; g.lineWidth = 4; g.strokeRect(0, 0, 64, 64); }), 1, 1), glint = canvasTexture(256, 256, (g) => { const f = g.createLinearGradient(0, 0, 256, 256); f.addColorStop(0.3, 'rgba(255,255,255,0)'); f.addColorStop(0.36, 'rgba(255,255,255,.34)'); f.addColorStop(0.45, 'rgba(255,255,255,.34)'); f.addColorStop(0.5, 'rgba(255,255,255,0)'); f.addColorStop(0.55, 'rgba(255,255,255,.2)'); f.addColorStop(0.6, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(0, 0, 256, 256); });
+  const pane = (w: number, a: number, b: number, turn: number, near: boolean): void => { const o = new Mesh(new PlaneGeometry(w - 0.04, 2.6), glass); at(o, a, 1.3, b, turn); o.renderOrder = 3; group.add(o); if (!near && glint) { const q = new Mesh(new PlaneGeometry(w - 0.04, 2.6), new MeshBasicMaterial({ map: glint, transparent: true, depthWrite: false, side: DoubleSide })); at(q, a, 1.3, b, turn); q.renderOrder = 4; group.add(q); } };
+  const mesh2 = (w: number, h: number, a: number, y: number, b: number, turn: number): void => { const map = wire?.clone() ?? null; if (map) { map.repeat.set(w * 9, h * 9); map.needsUpdate = true; } const o = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ ...(map ? { map } : { color: '#1c2842' }), transparent: true, opacity: 0.62, depthWrite: false, side: DoubleSide })); at(o, a, y, b, turn); o.renderOrder = 3; group.add(o); };
+  const post = (a: number, h: number, b: number): Mesh => { const o = boxMesh(0.07, h, 0.07, steel, a, h / 2, b, true); group.add(o); return o; };
+  for (const s of [-1, 1]) { const near = s > 0, n = 4, w = (x * 2) / n; for (let i = 0; i < n; i++) pane(w, -x + (i + 0.5) * w, s * z, 0, near); if (!near) { mesh2(x * 2, 0.8, 0, 3, s * z, 0); for (let i = 0; i <= n; i++) post(-x + i * w, 3.4, s * z); group.add(boxMesh(x * 2, 0.06, 0.06, steel, 0, 3.4, s * z), boxMesh(x * 2, 0.05, 0.05, steel, 0, 2.6, s * z)); } else for (const a of [-x, x]) post(a, 3.4, z);
+    for (const a of [-x, x]) { const turn = Math.PI / 2; pane(2.6, a, s * (z - 1.3), turn, near); mesh2(2.6, 0.8, a, 3, s * (z - 1.3), turn); mesh2(z - 3.3, 2.6, a, 1.3, s * (z - 2.6 - (z - 3.3) / 2), turn); post(a, 3.4, s * (z - 2.6)); post(a, 2.6, s * 0.7); post(a, 2.6, s * 2.6); group.add(boxMesh(0.06, 0.06, 2.6, steel, a, 3.4, s * (z - 1.3)), boxMesh(0.05, 0.05, z - 0.7, steel, a, 2.6, s * (0.7 + (z - 0.7) / 2))); } }
+  const crowd = stands(group, [{ x: -x - 1.7, y: 0, z: -1.6, turn: Math.PI / 2, long: 9, rows: 3 }, { x: x + 1.7, y: 0, z: -1.6, turn: -Math.PI / 2, long: 9, rows: 3 }, { x: 0, y: 0, z: -z - 1.8, turn: 0, long: 7, rows: 3 }], { step: '#e2b48a', bench: '#ff8f63', wall: '#23407a' }, 0.85, 0.28);
+  // Four lamps, trees, lights on strings.
+  for (const a of [-1, 1]) for (const b of [-1, 1]) group.add(mesh(new CylinderGeometry(0.06, 0.08, 5.6, 10), steel, a * (x + 0.5), 2.8, b * (z - 1.5)), boxMesh(0.7, 0.12, 0.34, steel, a * (x + 0.25), 5.6, b * (z - 1.5)), at(new Mesh(new PlaneGeometry(0.6, 0.26).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: '#fff6dc', toneMapped: false })), a * (x + 0.25), 5.535, b * (z - 1.5)));
+  const trees: Plant[] = []; for (let a = -24; a <= 24; a += 3.4) trees.push({ x: a + rng(), y: 0, z: -16 - rng() * 4, size: 1.2 + rng() * 0.5 }); for (const s of [-1, 1]) for (let b = -11; b < 9; b += 3.8) trees.push({ x: s * (12 + rng() * 2), y: 0, z: b, size: 1.1 + rng() * 0.4 }); const grove = new Grove({ trees, bushes: [] }, rng); group.add(grove.group);
+  const bulbs: Instance[] = []; for (const s of [-1, 1]) for (let i = 0; i <= 22; i++) { const q = i / 22; bulbs.push({ x: s * (x + 0.5), y: 5.5 - Math.sin(q * Math.PI) * 0.7, z: -(z - 1.5) + q * 2 * (z - 1.5), scale: [0.06, 0.075, 0.06], color: ['#ffe08a', '#ffb98a'][i % 2]! }); } group.add(instances(new SphereGeometry(1, 10, 8), new MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), bulbs), at(sign(3.6, 0.62, 'DOLANAN PADEL', '#1d2b45', '#ffd21f'), 0, 0.33, -z - 1.62), buildNet({ width: x * 2, top: COURT.net, depth: 0.8, tape: 0.055, postHeight: COURT.net + 0.06 }));
+  return { group, crowd, update: (dt) => grove.update(1.4, dt) };
+}

@@ -107,6 +107,8 @@ export function chances(f: Flight, c: Court, side: 1 | -1, volley: number | null
   if (!one) return all;
   const wall = f.met.find((m) => (m.is === 'glass' || m.is === 'fence') && m.t > one.t);
   const end = Math.min(two?.t ?? 9, f.met.find((m) => m.is === 'over')?.t ?? 9);
+  /** Nobody goes further back than this for one. */
+  const deep = c.walls ? c.z : c.z + 1.1;
   const line = Math.max(c.kitchen + 0.12, 0.7);
   const at = (t: number): number => Math.round(t / TICK);
   if (!mustBounce) {
@@ -128,6 +130,7 @@ export function chances(f: Flight, c: Court, side: 1 | -1, volley: number | null
     if (to - from < least) return;
     let i = -1;
     for (let n = at(from + least); n < at(to - 0.05) && f.pts[n]; n++) {
+      if (Math.abs(f.pts[n]!.z) > deep) { i = Math.max(at(from + 0.05), n - 1); break; }
       if (f.pts[n]!.y <= want && (f.pts[n + 1]?.y ?? -1) < f.pts[n]!.y) { i = n; break; }
     }
     if (i < 0) i = at(from + (to - from) * 0.62);

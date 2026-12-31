@@ -32,7 +32,7 @@ export class MatchSession {
   private readonly held = new Set<'sword' | 'line'>();
 
   /** `names`: the human player in each slot. */
-  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
+  constructor(private readonly game: Pick<GameRules, 'serve' | 'dropShot' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'moves' | 'table' | 'createMatch'>, readonly cfg: GameConfig, names: Record<number, string>) {
     this.match = game.createMatch(cfg);
     this.slots = slotsOf(cfg);
     // In solo 2v2 the phone in slot 0 also plays slot 1: it leaves, returns and is asked to serve for both.
@@ -211,6 +211,8 @@ export class MatchSession {
     else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${each || this.game.table ? 'turn' : this.game.sword ? 'round' : 'serve'}`;
     else if (up !== undefined && up !== mine && this.isHuman(up)) banner = `${this.names.get(up)}\u2019s turn`;
     else if (v.unaimed?.includes(mine)) banner = 'Point your sword at the other one';
+    const how = this.game.moves?.how[0];
+    if (how && !wait && sword === 'fight') banner ??= how;
     return {
       type: 'state', screen: wait ? 'paused' : 'match', slot: mine, team,
       score: this.phoneScore(mine), prompt, banner,
@@ -218,7 +220,8 @@ export class MatchSession {
       debug: this.game.throws === true,
       ...(this.game.throws ? { lane } : {}),
       ...(this.game.bow ? { bow } : {}),
-      ...(this.game.sword ? { sword } : {}),
+      ...(this.game.sword || this.game.moves ? { sword } : {}),
+      ...(how ? { how: true as const } : {}),
       ...(table ? { table } : {}),
       ...(holds && !wait && this.isHuman(mine!) ? { items: { held: [...holds.held], ...(holds.set ? { set: true as const } : {}), ...(mix ? { mix } : {}), ...(holds.power >= 100 ? { full: true as const } : {}), ...(holds.great ? { great: true as const } : {}), ...(v.sent?.slot === mine ? { sent: [...v.sent.items], from: v.sent.from.map((s) => this.playerNames().get(s) ?? '').join(' & ') } : {}) } } : {}),
       ...(this.game.dropShot && !wait && mine !== null && this.isHuman(mine) ? { drop: true } : {}),

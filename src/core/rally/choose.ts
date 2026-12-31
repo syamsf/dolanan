@@ -11,7 +11,7 @@ export const PERFECT = 0.062;
 export interface Choice { shot: Shot; x: number; rough: boolean; note: string; good: boolean }
 
 /** `off`: how early it was, s, less than 0 when late. */
-export function choose(o: { court: Court; rng: Rng; flick: Flick; off: number; chance: Chance; hits: number; foesAtNet: boolean }): Choice {
+export function choose(o: { court: Court; rng: Rng; flick: Flick; off: number; chance: Chance; hits: number; foesAtNet: boolean; /** how hard what came was, 0..1 */ hard: number }): Choice {
   const { court, rng, flick, off, chance: c } = o;
   const perfect = Math.abs(off) < PERFECT;
   const side = flick.way === 'left' ? -1 : flick.way === 'right' ? 1 : 0;
@@ -19,7 +19,8 @@ export function choose(o: { court: Court; rng: Rng; flick: Flick; off: number; c
   const z = Math.abs(c.p.z);
   const rough = side !== 0 && !perfect && rng() < 0.1;
   const of = (shot: Shot, note = '', good = true, wild = false): Choice => ({ shot, x, rough: wild, note: note || (perfect ? 'Perfect!' : ''), good });
-  if (Math.abs(off) >= GOOD) return of('pop', off > 0 ? 'Too early' : 'Too late', false);
+  // The harder it came, the less time there is to be right.
+  if (Math.abs(off) >= GOOD * (1 - 0.6 * Math.max(0, o.hard))) return of('pop', off > 0 ? 'Too early' : 'Too late', false);
   if (court.walls) {
     if (c.is === 'over' || c.p.y > 1.3) {
       if (flick.way === 'up') return of('lob');

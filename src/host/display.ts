@@ -211,6 +211,7 @@ export class Display {
   }
 
   private addLabel(text: string, look: string, slot: number, match: GameView): void {
+    if (text === '') return; // a hit there is nothing to say of
     const x = match.players.find((p) => p.slot === slot)?.pos.x ?? 0;
     const view = Math.max(0, this.views.findIndex((v) => v.side === sideOf(slot)));
     // It says more than the label of the hit it came from, which hangs in the same place.

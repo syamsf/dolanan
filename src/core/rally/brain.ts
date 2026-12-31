@@ -50,7 +50,7 @@ export function think(o: {
     if (o.hits < 2) return ['deep', any()];
     if (Math.abs(chance.p.z) >= 3.4) return [u < 0.72 ? 'drop' : 'drive', any()];
     if (chance.is === 'air' && chance.p.y > 0.95) return [u < skill.attacks * 0.6 ? 'speed' : 'deep', away()];
-    return u < 0.6 ? ['dink', any()] : u < 0.84 ? ['wide', side()] : u < 0.84 + skill.attacks * 0.12 ? ['speed', away()] : ['lob', any()];
+    return u < 0.54 ? ['dink', any()] : u < 0.8 ? ['wide', side()] : u < 0.8 + skill.attacks * 0.16 ? ['speed', away()] : ['lob', any()];
   };
   const [shot, x] = pick();
   return { chance, shot, x, miss, clip: clipFor(chance, (chance.p.x - me.x) * (me.slot < 2 ? 1 : -1), shot) };

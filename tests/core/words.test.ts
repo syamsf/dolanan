@@ -40,7 +40,8 @@ function own(g: Game): string[] {
   const special = i.special ?? g.special;
   return [i.name, i.line, g.lengthTitle ?? '', ...g.lengths.map((l) => l.label), ...(special ? [special.title, special.off, special.on, ...(special.more ? [special.more] : []), ...(special.friends ? [special.friends] : [])] : []), ...(i.guide ?? g.guide?.map((s) => s.text) ?? [])];
 }
-const names = GAMES.map((g) => g.name);
+/** Those that are called the same in both languages say nothing of it. */
+const names = GAMES.filter((g) => g.indonesian.name !== g.name).map((g) => g.name);
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const INDONESIAN = Object.values(WORDS as Words).map(([, id]) => new RegExp(`^${id.split(/\{\w+\}/).map(escaped).join('([^]+)')}$`));
 /** Only names, numbers, addresses and signs. */

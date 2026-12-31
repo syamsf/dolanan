@@ -110,7 +110,7 @@ export class RallyMatch extends StageMatch {
   // ---- a hit
 
   /** Off it goes. `x`: -1..1 across the court, + = right in the world. */
-  private send(slot: number, from: Vec3, shot: Shot, x: number, o: { fine?: boolean; rough?: boolean } = {}): void {
+  private send(slot: number, from: Vec3, shot: Shot, x: number, o: { fine?: boolean; rough?: boolean; note?: string } = {}): void {
     const { court } = this;
     const [team, way] = [teamOf(slot), -halfOf(slot) as 1 | -1];
     const f = shoot(court, from, shot, way, x, o.rough === true, this.rng() - 0.5);
@@ -130,7 +130,8 @@ export class RallyMatch extends StageMatch {
     this.later = null;
     this.plan = null;
     const hard = isHard(shot);
-    this.tell({ type: 'hit', slot, quality: shot === 'pop' ? 'weak' : o.fine ? 'perfect' : 'good', label: '', hard, pos: { ...from } });
+    this.tell({ type: 'hit', slot, quality: shot === 'pop' ? 'weak' : o.fine ? 'perfect' : 'good', label: o.note ?? '', hard, pos: { ...from } });
+    this.tell({ type: 'fx', name: court.walls ? 'pock' : 'tock' });
     if (!wrong && !this.human(to)) this.plan = this.planFor(to);
   }
 
@@ -176,7 +177,7 @@ export class RallyMatch extends StageMatch {
     this.judged = true;
     const kitchen = !this.court.walls && c.is === 'ground' && Math.abs(c.p.z) < this.court.kitchen && off > GOOD && b.t < (b.f.met[0]?.t ?? 0) - 0.02;
     const side = halfOf(slot);
-    const s = choose({ court: this.court, rng: this.rng, flick: f, off, chance: c, hits: this.hits, foesAtNet: this.posts[1 - teamOf(slot)] === 'net' });
+    const s = choose({ court: this.court, rng: this.rng, flick: f, off, chance: c, hits: this.hits, foesAtNet: this.posts[1 - teamOf(slot)] === 'net', hard: SHOTS[b.shot].hard });
     const clip = clipFor(c, (c.p.x - this.bodies[slot]!.x) * side, s.shot);
     const sec = Math.max(0.06, c.t - b.t);
     this.mine = { chance: c, clip };
@@ -185,8 +186,7 @@ export class RallyMatch extends StageMatch {
       in: sec,
       hits: () => {
         if (kitchen) return this.point((1 - teamOf(slot)) as 0 | 1, 'Kitchen! Let it bounce first');
-        if (s.note) this.tell({ type: 'fx', name: 'note', data: { slot, text: s.note, good: s.good } });
-        this.send(slot, { ...this.at }, s.shot, s.x * side, { fine: Math.abs(off) < PERFECT, rough: s.rough });
+        this.send(slot, { ...this.at }, s.shot, s.x * side, { fine: Math.abs(off) < PERFECT, rough: s.rough, note: s.note });
       },
     };
   }
@@ -364,4 +364,3 @@ export class RallyMatch extends StageMatch {
     };
   }
 }
-void SHOTS;

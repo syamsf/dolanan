@@ -189,13 +189,13 @@ export function handsAt(lobby: Lobby, slot: number): Hands {
 }
 
 /** Whether the match may begin. */
-export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'table' | 'special'>>): { ok: boolean; reason?: Say } {
+export function mayStart(lobby: Lobby, game: Partial<Pick<GameRules, 'name' | 'each' | 'two' | 'throws' | 'bow' | 'sword' | 'moves' | 'table' | 'special'>>): { ok: boolean; reason?: Say } {
   const may = lobby.canStart();
   const several = lobby.players().filter((p) => p.connected).length > 1;
   const other = game.each ? 'friends' : game.two ? 'versus' : null;
   if (!may.ok) return other && several && lobby.mode === 'solo' ? { ok: false, reason: say('soloPick', { mode: other }) } : may;
   const run = lobby.special === 'more' && specialNow(lobby, game.special).on;
-  const sport = game.table ? NEEDS_APP[run ? 'run' : lobby.mode !== 'friends' ? 'table' : specialNow(lobby, game.special).on ? 'market' : lobby.activeSlots().length > 2 ? 'several' : 'pair'] : game.sword ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
+  const sport = game.table ? NEEDS_APP[run ? 'run' : lobby.mode !== 'friends' ? 'table' : specialNow(lobby, game.special).on ? 'market' : lobby.activeSlots().length > 2 ? 'several' : 'pair'] : game.sword || game.moves ? NEEDS_APP.sword : game.bow ? NEEDS_APP.bow : game.throws ? NEEDS_APP.throws : null;
   const least = withItems(specialNow(lobby, game.special).chosen, game.special) && game.each ? NEEDS_APP.turnItems : sport;
   const old = least && lobby.players().find((p) => p.slot >= 0 && !hasApp(p, least));
   return old ? { ok: false, reason: say('oldApp', { name: old.name, app: least.join('.') }) } : may;

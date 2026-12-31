@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Kind } from '../../src/core/game.ts';
 import { columnsFor, filtersOf, firstGame, shownIn, stepTo } from '../../src/core/wall.ts';
-import { GAMES } from '../../src/games/index.ts';
+import { SIX as GAMES } from './selectorModel.ts';
 
 const ids = (games: readonly { id: string }[]): string[] => games.map((g) => g.id);
 

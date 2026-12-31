@@ -482,7 +482,7 @@ function startNow(): void {
   const swords = phonesPlaying();
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
   const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
-  blades.begin(swords, performance.now());
+  blades.begin(swords, performance.now(), game.moves !== undefined);
   steerHands.clear();
   senses.clear();
   for (const id of swords) atTable.forget(id);
@@ -952,13 +952,13 @@ function fromPhone(clientId: string, msg: PhoneMsg & Numbered, direct = false): 
   if (msg.type === 'choose') return matchInput(clientId, { kind: 'choose', what: msg.what });
   if (msg.type === 'blade' && game.throws) return steerInput(clientId, msg);
   if (msg.type === 'blade') {
-    if (screen !== 'match' || !game.sword) return;
+    if (screen !== 'match' || !(game.sword || game.moves)) return;
     // While nothing is drawn, as in a hidden tab, the match stands still: a swing would meet a guard that cannot move.
     const asleep = now - last > ASLEEP_MS;
     for (const i of blades.feed(clientId, msg, clocks.ageSec(clientId, msg.t, now), now)) if (i.kind === 'blade' || !asleep) matchInput(clientId, i);
     return;
   }
-  if (msg.type === 'serveReady' && game.sword) return blades.aimHere(clientId);
+  if (msg.type === 'serveReady' && (game.sword || game.moves)) return blades.aimHere(clientId);
   if (msg.type === 'draw' || msg.type === 'loose') return bowInput(clientId, msg);
   if (msg.type === 'throwTrace') throws.trace(clientId, msg);
   else if (msg.type === 'throw' && screen === 'match' && session.view.serveWaitSlot === slotOf(clientId)) throws.thrown(clientId, msg, aboutTurn());
@@ -1113,6 +1113,7 @@ bindKeyboard(
   () => game.bow === true,
   () => game.sword === true,
   () => (game.table === undefined || screen !== 'match' ? null : keyboardsOf(lobby)),
+  () => (game.moves === undefined || screen !== 'match' ? null : keyboardsOf(lobby)),
 );
 
 /** Whether to leave a match is asked first, for as long as this. */

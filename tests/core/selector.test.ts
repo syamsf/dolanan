@@ -4,10 +4,10 @@ import { Tongue } from '../../src/core/lang.ts';
 import { Lobby } from '../../src/core/lobby.ts';
 import { readyView, selectorView, type SelectorModel } from '../../src/core/selector.ts';
 import { WORDS } from '../../src/core/words.ts';
-import { archery, bowling, GAMES, shell, sword, tennis } from '../../src/games/index.ts';
+import { archery, bowling, shell, sword, tennis } from '../../src/games/index.ts';
 import { Box, page } from '../games/shell/page.ts';
 import { handlers } from './selectorHandlers.ts';
-import { lobbyOf, model } from './selectorModel.ts';
+import { lobbyOf, model, SIX } from './selectorModel.ts';
 
 beforeEach(() => {
   page();
@@ -60,7 +60,7 @@ describe('the wall', () => {
     expect(s.tiles()).toEqual(['Last Shell']);
     expect(s.root.all('filter').filter((b) => b.attributes['aria-pressed'] === 'true').map((b) => b.textContent)).toEqual(['Table']);
     for (const f of Object.values(s.h)) expect(f).not.toHaveBeenCalled();
-    s.update({ games: GAMES.filter((g) => g !== shell), lately: [] });
+    s.update({ games: SIX.filter((g) => g !== shell), lately: [] });
     expect(s.tiles(), 'the filter has gone').toHaveLength(5);
   });
   it('has larger tiles while there are few, whatever the filter', () => {
@@ -405,7 +405,7 @@ describe('a slow computer', () => {
   });
 
   it('has short words where all the filters are', () => {
-    const s = open(model(tennis, lobbyOf('Ann'), { slow: { why: 'card', ask: false }, games: [...GAMES, ...pretend(4)], lately: ['tennis'] }));
+    const s = open(model(tennis, lobbyOf('Ann'), { slow: { why: 'card', ask: false }, games: [...SIX, ...pretend(4)], lately: ['tennis'] }));
     expect([s.root.all('filter').length, s.one('slow-text').hidden, s.one('slow-fix').textContent]).toEqual([5, true, 'Slow computer']);
   });
 

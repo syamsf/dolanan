@@ -19,7 +19,7 @@ const rallies = (m: RallyMatch, is: (v: RallyView) => boolean, x = 0, y = 1): Ga
   const r = v.rings.find((q) => q.slot === 0);
   if (r && (v.phase === 'serve' ? v.since > 0.7 : r.in <= 0)) m.input(0, flick(x, y));
 });
-const texts = (e: readonly GameEvent[]): string[] => e.flatMap((q) => (q.type === 'toast' ? [q.text] : q.type === 'fx' && q.name === 'note' ? [(q.data as { text: string }).text] : []));
+const texts = (e: readonly GameEvent[]): string[] => e.flatMap((q) => (q.type === 'toast' ? [q.text] : q.type === 'hit' && q.label ? [q.label] : []));
 
 for (const [name, court] of [['pickleball', PICKLE], ['padel', PADEL]] as const) {
   describe(name, () => {
@@ -167,3 +167,12 @@ describe('padel', () => {
     expect(after).toBeGreaterThan(0);
   });
 });
+
+it.each([['pickleball', PICKLE, 7], ['padel', PADEL, 5]] as const)('%s: each level is harder than the one before, and none is out of reach', (_n, court, length) => {
+  const won = (['easy', 'normal', 'hard'] as const).map((difficulty) => Array.from({ length: 30 }, (_, i) => play(court, setup({ difficulty, length, seed: i + 1 }), { off: 0.13, wrong: 0.12 }).m.view.winner === 0 ? 1 : 0).reduce((a: number, b) => a + b, 0) / 30);
+  expect(won[0]).toBeGreaterThan(0.6);
+  expect(won[1]).toBeGreaterThan(0.25);
+  expect(won[1]).toBeLessThan(0.9);
+  expect(won[2]).toBeGreaterThan(0.08);
+  expect(won[0]! - won[2]!).toBeGreaterThan(0.3);
+}, 60_000);

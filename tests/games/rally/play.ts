@@ -1,10 +1,11 @@
 import type { GameConfig, GameEvent, PlayerInput } from '../../../src/core/game.ts';
 import type { Court } from '../../../src/core/rally/ball.ts';
 import { RallyMatch, type RallyView, type Ring } from '../../../src/core/rally/match.ts';
+import { COURT as PADEL } from '../../../src/games/padel/court.ts';
+import { COURT as PICKLE } from '../../../src/games/pickle/court.ts';
 import { createRng } from '../../../src/core/rng.ts';
 
-export const PICKLE: Court = { x: 2.95, z: 5.7, net: 0.86, bounce: 0.68, kitchen: 1.9, walls: false };
-export const PADEL: Court = { x: 3.9, z: 7.2, net: 0.88, bounce: 0.74, kitchen: 0, walls: true };
+export { PADEL, PICKLE };
 export const setup = (o: Partial<GameConfig> = {}): GameConfig => ({ mode: 'singles', length: 7, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1, ...o });
 export const see = (m: RallyMatch): RallyView => m.view.scene as RallyView;
 export const flick = (x: number, y: number, ageSec = 0): PlayerInput => ({ kind: 'cut', x, y, strength: 0.6, ageSec });

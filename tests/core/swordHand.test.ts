@@ -236,3 +236,18 @@ it('tells what each move was like, with the motion before it, once', () => {
   expect(JSON.stringify(cut!.trace).length).toBeLessThan(3500);
   expect(p.hand.take()).toEqual([]);
 });
+
+it('counts a quick lift that goes away from the opponent only where a game asks for lifts', () => {
+  const lift = (lifts: boolean): SwordInput[] => {
+    const p = new Phone(1000, new Quaternion());
+    Object.assign(p, { hand: new SwordHand(lifts) });
+    p.go(0.1);
+    p.hand.aimHere();
+    p.go(0.3);
+    return p.go(0.25, 420, new Vector3(1, 0, 0)); // from level to straight up and over
+  };
+  expect(lift(false)).toEqual([]);
+  const [m] = lift(true);
+  expect(m).toMatchObject({ kind: 'cut' });
+  expect((m as { y: number }).y).toBeGreaterThan(0.9);
+});

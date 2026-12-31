@@ -37,6 +37,8 @@ export class Puppet {
   private vx = 0;
   private vz = 0;
   private goal = { x: 0, z: 0 };
+  /** The goal that this run began for. */
+  private from = { x: 0, z: 0 };
   private soon: number | null = null;
   private left = 0;
 
@@ -46,13 +48,17 @@ export class Puppet {
   get speed(): number { return Math.hypot(this.vx, this.vz); }
 
   put(x: number, z: number, turn = this.turn): this {
-    Object.assign(this, { x, z, turn, vx: 0, vz: 0, goal: { x, z }, soon: null, left: 0, clip: null, u: 0, held: false, air: 0, mood: null });
+    Object.assign(this, { x, z, turn, vx: 0, vz: 0, goal: { x, z }, from: { x, z }, soon: null, left: 0, clip: null, u: 0, held: false, air: 0, mood: null });
     return this;
   }
 
   /** Run there; `sec`: how soon they have to be there, null for no hurry. */
   go(x: number, z: number, sec: number | null = null): void {
-    if (Math.hypot(x - this.goal.x, z - this.goal.z) > 0.12) this.left = unhurried(Math.hypot(x - this.x, z - this.z));
+    // As in Stride: a goal that creeps is a new one once it has crept so far.
+    if (Math.hypot(x - this.from.x, z - this.from.z) > 0.12) {
+      this.from = { x, z };
+      this.left = unhurried(Math.hypot(x - this.x, z - this.z));
+    }
     this.goal = { x, z };
     this.soon = sec;
   }

@@ -58,6 +58,12 @@ describe('the chances to hit it', () => {
     expect(chances(dink, OPEN, -1, 2.3, false).map((c) => c.is)).toEqual(['ground']);
   });
 
+  it('are never out of reach behind the court', () => {
+    for (const shot of Object.keys(SHOTS) as Shot[]) for (const y of [0.5, 1, 1.9]) for (const z of [2.3, 5.8]) for (const q of chances(shoot(OPEN, v3(1, y, z), shot, -1, 0.5, false, 0.5), OPEN, -1, 2.3, z > 5)) {
+      expect(Math.abs(q.p.z), `${shot} ${y} ${z} ${q.is}`).toBeLessThan(OPEN.z + 1.3);
+    }
+  });
+
   it('are over the head for a ball that pops up, before the bounce', () => {
     const [first] = chances(shoot(OPEN, v3(0, 0.6, 2.3), 'pop', -1, 0, false, 0), OPEN, -1, 2.3, false);
     expect(first!.is).toBe('over');

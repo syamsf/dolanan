@@ -66,9 +66,12 @@ export class Blades {
   private readonly givenUp = new Set<string>();
   private points = new Map<string, number>();
 
+  /** A quick move upwards counts too, in a game that is not about swords. */
+  private lifts = false;
+
   private hand(id: string): SwordHand {
     let hand = this.hands.get(id);
-    if (!hand) this.hands.set(id, hand = new SwordHand());
+    if (!hand) this.hands.set(id, hand = new SwordHand(this.lifts));
     return hand;
   }
 
@@ -79,7 +82,9 @@ export class Blades {
   }
 
   /** A match begins, played by the phones `ids`. */
-  begin(ids: readonly string[], now: number): void {
+  begin(ids: readonly string[], now: number, lifts = false): void {
+    if (lifts !== this.lifts) this.hands.clear();
+    this.lifts = lifts;
     this.watches = new Map(ids.map((id) => [id, new BladeWatch(now)]));
     this.there = new Set(ids);
     for (const old of [this.lostAt, this.givenUp, this.points]) old.clear();
