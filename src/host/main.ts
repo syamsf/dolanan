@@ -32,6 +32,7 @@ import { OnTheWay } from '../core/onTheWay.ts';
 import { lineReach, near, type Reach } from '../core/reach.ts';
 import { SwingSense } from '../core/steer.ts';
 import { GamePicker } from '../core/picker.ts';
+import { PlainRecorder } from '../core/plainRecorder.ts';
 import { MatchRecorder } from '../core/recorder.ts';
 import { ActRecorder } from '../core/actRecorder.ts';
 import { SLOW_FPS } from '../core/fps.ts';
@@ -126,7 +127,7 @@ let screen: ScreenName = 'title';
 let session = attract(GAMES[0]!); // which needs nothing to be fetched
 let live = false;
 /** The record of the match a player is in, or of the last one until the next begins. */
-let record: { recorder: MatchRecorder | ThrowRecorder | ArrowRecorder | StrikeRecorder | ActRecorder; saver: MatchSaver } | null = null;
+let record: { recorder: MatchRecorder | PlainRecorder | ThrowRecorder | ArrowRecorder | StrikeRecorder | ActRecorder; saver: MatchSaver } | null = null;
 /** Each match's saver, by match: one can still be saving when the next match begins. */
 const savers = new Map<string, MatchSaver>();
 const throws = new ThrowLog('throws');
@@ -519,7 +520,7 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     game: game.id, mode: `${game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode}${cfg.special ? SPECIAL : cfg.challenge ? CHALLENGE : cfg.items ? WITH_ITEMS : ''}`, length, difficulty, seed, rules,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
-  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new StrikeRecorder(match) : game.table ? new ActRecorder(match) : new MatchRecorder(match);
+  const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new StrikeRecorder(match) : game.table ? new ActRecorder(match) : game.moves ? new PlainRecorder(match) : new MatchRecorder(match);
   const saver = new MatchSaver(matchId(), () => ({ age: recorder.age(), head: recorder.head() }), sendMatch, showSaved);
   savers.set(saver.id, saver);
   return { recorder, saver };

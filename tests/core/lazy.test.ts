@@ -15,7 +15,12 @@ it('says what a game is before it is fetched, and plays it after', async () => {
   expect([g.createMatch({} as never), g.createScene(), g.createBoard!()]).toEqual(['a match', 'a scene', 'a board']);
 });
 
+const read = (file: string): string => readFileSync(new URL(`../../src/games/${file}`, import.meta.url), 'utf8');
 it('has nothing of how a game is played in the file that the first page reads', () => {
-  for (const g of GAMES.filter((x) => x.code)) expect(readFileSync(new URL(`../../src/games/${g.id}/index.ts`, import.meta.url), 'utf8'), g.id).not.toMatch(/from '\.\/(match|render|board|blend)/);
+  const list = read('index.ts');
+  for (const g of GAMES.filter((x) => x.code)) {
+    const file = new RegExp(`from '\\./(${g.id}/\\w+\\.ts)'`).exec(list)![1]!;
+    expect(read(file), file).not.toMatch(/from '\.\/(match|render|board|blend|words)/);
+  }
   expect(GAMES.filter((x) => x.code).length).toBeGreaterThanOrEqual(10);
 });

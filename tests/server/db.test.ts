@@ -18,6 +18,8 @@ import { play } from '../games/play.ts';
 import { MATCH_ID, act, head, record, runRow, save, shot, strike, thrown } from '../shared/matchData.ts';
 import { PLAIN, playArchery, seedOf } from '../games/archery/play.ts';
 import { playBowling } from '../games/bowling/play.ts';
+import { SPECIAL } from '../../src/shared/matchData.ts';
+import { plainMatch } from '../games/plainPlay.ts';
 import { RIVALS } from '../../src/games/sword/challenge.ts';
 import { playSword } from '../games/sword/play.ts';
 import { loadPhysics } from '../../src/games/bowling/lane.ts';
@@ -612,6 +614,18 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     await pool.query('DROP VIEW player_shots; DROP VIEW player_matches');
     await pgStore(pool).ready();
   });
+
+  it('reports on the games of which only whole matches are stored', async () => {
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }]]);
+    let k = 0;
+    for (const [game, mode] of [['hoops', 'solo'], ['ping', 'singles'], ['golf', `solo${SPECIAL}`]] as const) for (const seed of [1, 2]) await store.saveMatch({ id: id(++k), age: 60, head: { ...plainMatch(game, seed, 'aaaa1111').head, mode } }, seen, 'v1');
+    const text = await report(pool);
+    expect(text.match(/^=== Sam.*$/gm)!.sort()).toEqual(['Golf against Normal AI, three holes', 'Hoop shoot-out against Normal AI', 'Table tennis singles against Normal AI'].map((g) => `=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 ${g} ===`));
+    expect(text).toMatch(/matches won +.*of 2/);
+    expect(text).toMatch(/Average +[\d.]+, best \d+/);
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
+  }, 60_000);
 
   it('reports on bowling: alone, with friends, and the computer', async () => {
     await loadPhysics();
