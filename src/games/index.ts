@@ -10,8 +10,9 @@ import { ping } from './ping/index.ts';
 import { shell } from './shell/index.ts';
 import { sword } from './sword/index.ts';
 import { tennis } from './tennis/index.ts';
+import { volley } from './volley/index.ts';
 
-export { archery, badminton, bowling, boxing, padel, pickle, ping, shell, sword, tennis };
-export const GAMES: readonly Game[] = [tennis, badminton, pickle, padel, ping, boxing, bowling, archery, sword, shell];
+export { archery, badminton, bowling, boxing, padel, pickle, ping, shell, sword, tennis, volley };
+export const GAMES: readonly Game[] = [tennis, badminton, pickle, padel, ping, volley, boxing, bowling, archery, sword, shell];
 /** What each is called, for sentences with a `game` in them. */
 export const GAME_NAMES = namesOf(GAMES);
