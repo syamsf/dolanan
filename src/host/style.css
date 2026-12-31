@@ -558,7 +558,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 /* Four of them leave no room beside them for the names of the phones; and what is said stands below what is played. */
 .stage-rows:has(> :nth-child(4)) .stage-row.barred { min-width: 10.5em; }
 .own-board:has(.stage-rows > :nth-child(4)) .chips { top: 4.2em; }
-.own-board:has(.stage-board) .toast { top: 82%; font-size: 2.6em; }
+.own-board:has(.stage-board) .toast { top: 77%; font-size: 2.6em; }
 /* Golf (games/golf/board.ts) */
 .golf-panel { position: fixed; inset: 0; pointer-events: none; color: #1d2b45; font-weight: 800; }
 .golf-panel [hidden] { display: none; }
