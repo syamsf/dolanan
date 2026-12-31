@@ -8,7 +8,7 @@ import { AimCache, aimToSave } from '../core/aim.ts';
 import { BowHand, LEAST_PULL } from '../core/bowHand.ts';
 import { CAL_READY_MS, CalibrationRun, CalibrationSave, calKeyboardSwing, calPhoneState } from '../core/calibration.ts';
 import {
-  aimSavedText, calibrationModel, calibrationSavedText, handsAt, handsOf, hasItemButton, latencyColor, lobbyState, gameConfigFrom, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, seatsWaiting, slotCards, specialNow, teamNames, viewsFor,
+  aimSavedText, calibrationModel, calibrationSavedText, handsAt, handsOf, hasItemButton, latencyColor, lobbyState, gameConfigFrom, isFull, mayCalibrate, mayStart, measuringState, keyboardsOf, modeForGame, peopleOf, personAcross, screenUrl, seatsWaiting, slotCards, specialNow, teamNames, viewsFor,
 } from '../core/helpers.ts';
 import { titleView } from '../core/title.ts';
 import { tongue, type Say } from '../core/lang.ts';
@@ -426,7 +426,7 @@ const untimed = (): boolean => game.each === true || game.sword === true || game
 function lobbyModel(): SelectorModel {
   const way = specialNow(lobby, game.special);
   const calibrates = mayCalibrate(lobby);
-  const slots = slotCards(lobby, rttOf, whyOf, game.full === true);
+  const slots = slotCards(lobby, rttOf, whyOf, isFull(game.full, way.on));
   return {
     room: code.room, url: code.url, qr: code.qr, slots,
     mode: lobby.mode, difficulty: lobby.difficulty,
@@ -481,7 +481,7 @@ function startNow(): void {
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   const swords = phonesPlaying();
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
-  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special, game.full === true), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
+  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special, game.full), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
   blades.begin(swords, performance.now(), game.moves !== undefined);
   steerHands.clear();
   senses.clear();

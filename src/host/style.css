@@ -559,3 +559,26 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .stage-rows:has(> :nth-child(4)) .stage-row.barred { min-width: 10.5em; }
 .own-board:has(.stage-rows > :nth-child(4)) .chips { top: 4.2em; }
 .own-board:has(.stage-board) .toast { top: 82%; font-size: 2.6em; }
+/* Golf (games/golf/board.ts) */
+.golf-panel { position: fixed; inset: 0; pointer-events: none; color: #1d2b45; font-weight: 800; }
+.golf-panel [hidden] { display: none; }
+.golf-info { position: absolute; right: 1em; top: 1em; display: grid; gap: 0.15em; padding: 0.7em 0.9em; border-radius: 0.9em; background: #fff; box-shadow: 0 2px 12px #0b142840; font-size: 0.8em; }
+.golf-info b { font-size: 1.25em; font-weight: 900; }
+.golf-info span { font-weight: 700; }
+.golf-wind { display: flex; align-items: center; gap: 0.5em; font-variant-numeric: tabular-nums; }
+.golf-wind em { font-style: normal; }
+.golf-wind i { width: 1.6em; height: 1.6em; }
+.golf-wind svg { display: block; width: 100%; fill: #2f86ff; }
+.golf-map { position: relative; justify-self: center; margin-top: 0.4em; height: 11em; border-radius: 0.6em; overflow: hidden; }
+.golf-map canvas { display: block; height: 100%; }
+.golf-dots { position: absolute; inset: 0; }
+.golf-dots i { position: absolute; width: 0.7em; height: 0.7em; margin: -0.35em 0 0 -0.35em; border-radius: 50%; box-shadow: 0 0 0 0.12em #fff; }
+.golf-bars { position: absolute; left: 1em; right: 1em; bottom: 1.2em; display: flex; justify-content: center; gap: 0.8em; }
+.golf-bar { display: flex; align-items: center; gap: 0.6em; padding: 0.45em 0.8em; border-radius: 1.2em; background: #fff; box-shadow: 0 2px 12px #0b142840; }
+.golf-bar b { padding: 0.1em 0.5em; border-radius: 0.5em; color: #fff; }
+.golf-track { position: relative; width: 15em; height: 0.95em; border-radius: 1em; background: #d5dce6; }
+.golf-bars:has(> :nth-child(2)) .golf-track { width: 8em; }
+.golf-bars:has(> :nth-child(3)) { font-size: 0.8em; }
+.golf-track i { display: block; height: 100%; border-radius: 1em; }
+.golf-track u { position: absolute; top: -0.35em; bottom: -0.35em; width: 0.22em; margin-left: -0.11em; border-radius: 0.1em; background: #1d2b45; }
+.own-board:has(.golf-panel) .toast { top: 72%; }

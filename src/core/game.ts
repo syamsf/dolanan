@@ -419,8 +419,8 @@ export interface Game {
   two?: true;
   /** Everyone plays for themselves, not in two teams. */
   each?: true;
-  /** ... all at once and always four: the computer has the places where nobody is. */
-  full?: true;
+  /** ... all at once and always four: the computer has the places where nobody is. `usual`: only when it is played the usual way (special). */
+  full?: true | 'usual';
   /** ... in a colour of their own, by slot. */
   colors?: readonly string[];
   /** How to play it from the keyboard, for the lobby. */

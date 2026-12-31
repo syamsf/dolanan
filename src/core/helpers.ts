@@ -56,9 +56,13 @@ export function waysOf(mode: Mode, way: Game['special']): [Special, string][] {
 /** Whether what was chosen is played with items. */
 export const withItems = (chosen: Special, way: Game['special']): boolean => chosen === 'items' || (chosen === true && way?.items === true);
 
+/** Whether the computer has the places where nobody is; `special`: it is played the other way. */
+export const isFull = (fills: Game['full'], special: boolean): boolean => fills === true || (fills === 'usual' && !special);
+
 /** `way`: Game.special. */
-export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number, way?: Game['special'], full = false): GameConfig {
+export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number, way?: Game['special'], fills?: Game['full']): GameConfig {
   const { on } = specialNow(lobby, way);
+  const full = isFull(fills, on);
   const controllers: Record<number, 'human' | 'ai'> = {};
   const pair = lobby.mode === 'solo2';
   const friends = lobby.mode === 'friends';

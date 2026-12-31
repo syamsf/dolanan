@@ -2,7 +2,7 @@ import { BLADE } from '../shared/logo.ts';
 import type { OnlineState } from '../shared/protocol.ts';
 import type { Game } from './game.ts';
 import { guideView } from './guide/view.ts';
-import { namesOf, sayOf, seatsOf, waysOf, withItems, type SlotCard, type Sport } from './helpers.ts';
+import { isFull, namesOf, sayOf, seatsOf, waysOf, withItems, type SlotCard, type Sport } from './helpers.ts';
 import { KINDS, sportOf } from './items.ts';
 import { itemsCard, type GuideAt, type GuidePicture } from './itemsCard.ts';
 import { tongue, type Lang, type Say, type Tongue } from './lang.ts';
@@ -272,7 +272,7 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
 
     const modes = MODES.filter((x) => (x === 'solo2' ? m.pair : x === 'versus' ? !m.each : x === 'doubles' ? !m.each && !m.two : x === 'friends' ? m.each : true));
     const ways = m.special ? waysOf(m.mode, sport.special) : [];
-    const ai = m.mode !== 'friends' || m.sport.full === true; // else no AI plays there
+    const ai = m.mode !== 'friends' || isFull(m.sport.full, m.special?.chosen === true); // else no AI plays there
     rowsNew([modes, ai, m.lengthTitle, m.lengths, sport.special?.title, ways], () => {
       const had = marks.find((x) => x.b === document.activeElement)?.what; // the keys stay on what was just chosen
       marks = [];
