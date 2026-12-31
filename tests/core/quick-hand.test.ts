@@ -21,6 +21,11 @@ it('a quick move counts, and neither the slow one before it nor the way back', (
   expect(hand([[-900, 120], [0, 300], [330, 300]])).toEqual([1]);
   expect(hand([[-950, 120], [0, 200], [440, 250]])).toEqual([1]); // quicker, but still only the way back
 });
+it('wound up so quickly that it looks like a swing, the real one after it still counts', () => {
+  expect(hand([[430, 200], [0, 60], [-950, 130]])).toEqual([-1, 1]); // 2026-12-31: a real one of 999 deg/s was dropped as too soon
+  expect(hand([[-900, 120], [0, 60], [700, 150]])).toEqual([1]); // but no way back is
+  expect(hand([[430, 200], [0, 60], [-950, 130]], false)).toEqual([-1]); // and a sword is as it was
+});
 it('two real ones, one to each side, both count', () => {
   expect(hand([[-800, 120], [0, 400], [750, 130]])).toEqual([1, -1]);
 });

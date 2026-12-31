@@ -8,6 +8,9 @@ const OLDEST = 0.35;
 
 /** ... and none that nobody asked for within so many pictures: it was for something before, such as the end of the last swing. */
 const KEPT = 3;
+/** A move weaker than this, some 500 deg/s, may be a wind-up: people swing at 550 to 1400 (2026-12-31). It waits so long for the real one, s. */
+const WEAK = 0.4;
+const WAITS = 0.65;
 
 /** What the new games' matches have in common: who plays, what each hand did, and what there is to tell. */
 export abstract class StageMatch implements GameMatch {
@@ -15,6 +18,8 @@ export abstract class StageMatch implements GameMatch {
   protected readonly slots: readonly number[];
   private readonly who = new Map<number, 'human' | 'ai'>();
   private readonly flicks = new Map<number, { f: Flick; step: number }[]>();
+  /** Weak moves that came too early, and when. */
+  private readonly wound = new Map<number, { f: Flick; at: number }>();
   private steps = 0;
   /** What keys did while the match stood still: whoever let go then does not hold them any more. */
   private readonly missed = new Map<string, () => void>();
@@ -34,7 +39,7 @@ export abstract class StageMatch implements GameMatch {
   protected abstract go(dt: number): void;
 
   protected human(slot: number): boolean { return this.who.get(slot) === 'human'; }
-  setController(slot: number, c: 'human' | 'ai'): void { this.who.set(slot, c); this.flicks.delete(slot); }
+  setController(slot: number, c: 'human' | 'ai'): void { this.who.set(slot, c); this.flicks.delete(slot); this.wound.delete(slot); }
   setPaused(p: boolean): void {
     this.paused = p;
     if (p) return;
@@ -59,6 +64,22 @@ export abstract class StageMatch implements GameMatch {
     const all = this.flicks.get(slot);
     this.flicks.delete(slot);
     return all?.find((q) => this.steps - q.step <= KEPT)?.f ?? null;
+  }
+  /**
+   * What that hand did about a ball, if it can be meant for it. A weak move that is too early may only be the wind-up of the real one: it waits for that, and
+   * counts after all if there is none until `last`. `early`: how much too early a move is, s; more than `good` is too early.
+   */
+  protected meant(slot: number, early: (f: Flick) => number, good: number, last: boolean): Flick | null {
+    const f = this.flick(slot);
+    if (f && f.power < WEAK && early(f) > good) {
+      this.wound.set(slot, { f, at: this.clock });
+      return null;
+    }
+    const w = this.wound.get(slot);
+    if (!f && !last) return null;
+    this.wound.delete(slot);
+    if (f || !w || this.clock - w.at > WAITS) return f;
+    return { ...w.f, ageSec: w.f.ageSec + this.clock - w.at }; // as early as it was
   }
   /** How long ago a move was made, by what its player saw then, s. */
   protected late(slot: number, f: Flick): number { return f.ageSec + (this.reach.get(slot) ?? near(this.cfg.screenDelay ?? 0, 0)).delay; }

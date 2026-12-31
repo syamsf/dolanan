@@ -203,7 +203,7 @@ export class PingMatch extends StageMatch {
     if (person || this.later) {
       if (!this.judged) {
         if (left < 0.46 && left > -0.25) me.expect(stroke, left);
-        const f = this.flick(slotOf(e));
+        const f = this.meant(slotOf(e), (q) => left + this.late(slotOf(e), q), TIMING.good, left < -TIMING.late * 0.7);
         if (f) this.swing(e, f);
       }
       if (this.later && (this.later.in -= dt) <= 0) return this.later.hits();

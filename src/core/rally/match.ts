@@ -280,7 +280,7 @@ export class RallyMatch extends StageMatch {
       if (person || this.later) {
         if (!this.judged) {
           if (left < 0.48) me.expect(clip, left);
-          const f = this.flick(b.to);
+          const f = this.meant(b.to, (q) => c.t - (b.t - this.late(b.to, q)), GOOD, left < -LATE.last * 0.7);
           if (f) this.swing(b.to, f, c);
         }
         if (this.later && (this.later.in -= dt) <= 0) {

@@ -23,7 +23,7 @@ export const pickle = onDemand({
   ],
   howTo: [
     ['ring', ['Wait for yellow', 'Tunggu kuning'], ['A ring closes on the ball. Swing when it turns yellow. Your player runs alone.', 'Lingkaran menutup ke bola. Ayun saat menjadi kuning. Pemainmu berlari sendiri.']],
-    ['heights', ['Low: lift. High: smash', 'Rendah angkat, tinggi smes'], ['The arrow shows which. Lift gently for a low ball, swing down on a high one. Sideways makes them run.', 'Panahnya memberi tahu. Angkat pelan bola rendah, ayun turun bola tinggi. Ke samping membuat lawan berlari.']],
+    ['heights', ['Low: lift. High: smash', 'Rendah angkat, tinggi smes'], ['The arrow shows which. Lift the phone for a low ball, swing down on a high one. Sideways makes them run.', 'Panahnya memberi tahu. Angkat HP untuk bola rendah, ayun turun bola tinggi. Ke samping membuat lawan berlari.']],
     ['kitchen', ['Orange: let it bounce', 'Oranye: biarkan memantul'], ['A ball into the orange strip has to bounce before you hit it. Keep it soft there, until one flies high.', 'Bola ke area oranye harus memantul dulu sebelum dipukul. Main pelan di sana, sampai ada yang melambung.']],
   ],
 }, () => import('./play.ts'));

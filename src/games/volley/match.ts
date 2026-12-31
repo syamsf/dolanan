@@ -349,7 +349,7 @@ export class VolleyMatch extends StageMatch {
     const p = mate(s);
     if (l.next === 'set' && this.human(p) && d < 0.42 && d > -0.05 && this.jumps[p] === null && this.flick(p)?.way === 'up') { this.jumps[p] = 0; this.early = true; }
     if (person && !this.judged) {
-      const f = this.flick(s);
+      const f = l.next === 'spike' ? this.flick(s) : this.meant(s, (q) => d + this.late(s, q), TIMING.good, d < -TIMING.good * 0.7);
       if (f) this.hand(s, f, l);
     }
     this.at = this.path(l, Math.min(l.t, l.sec + 0.3));

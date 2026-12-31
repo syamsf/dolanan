@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerInput } from '../../../src/core/game.ts';
 import { bindKeyboard } from '../../../src/core/keyboard.ts';
 import { flickOf } from '../../../src/core/stage/hand.ts';
+import { StageMatch } from '../../../src/core/stage/match.ts';
 import { blendPuppet, Puppet } from '../../../src/core/stage/puppet.ts';
 
 const CLIPS = { hit: { from: -0.5, wait: -0.13, to: 0.4 } };
@@ -103,5 +104,33 @@ describe('the keyboard in a game of quick moves', () => {
     sent = [];
     key('keydown', 'ArrowLeft');
     expect(sent.map(([, i]) => i.kind)).toEqual(['keys', 'cut']);
+  });
+});
+
+describe('a move that may only be the wind-up', () => {
+  /** A ball that is to be hit after 1 s. What counted for it, and how much too early that was, for moves at these times. */
+  class OneBall extends StageMatch {
+    readonly got: [way: string, early: number][] = [];
+    get view(): never { throw new Error('nothing to see'); }
+    protected go(): void {
+      const left = 1 - this.clock;
+      const f = this.got.length === 0 ? this.meant(0, (q) => left + q.ageSec, 0.17, left < -0.14) : null;
+      if (f) this.got.push([f.way, Math.round((left + f.ageSec) * 10) / 10 + 0]);
+    }
+  }
+  const after = (...moves: [at: number, x: number, strength: number][]): [string, number][] => {
+    const m = new OneBall({ mode: 'singles', length: 5, controllers: { 0: 'human' }, difficulty: 'normal', seed: 1 });
+    for (let i = 0; i < 90; i++) {
+      for (const [at, x, strength] of moves) if (i === Math.round(at * 60)) m.input(0, { kind: 'cut', x, y: 0, strength });
+      m.step(1 / 60);
+    }
+    return m.got;
+  };
+  it('waits for the real one', () => { expect(after([0.7, 1, 0.3], [1, -1, 0.9])).toEqual([['left', 0]]); });
+  it('counts after all if none comes, as early as it was', () => { expect(after([0.7, 1, 0.3])).toEqual([['right', 0.3]]); });
+  it('is forgotten once it is long ago', () => { expect(after([0.2, 1, 0.3])).toEqual([]); });
+  it('counts at once when it is strong, or comes in time', () => {
+    expect(after([0.7, 1, 0.6], [1, -1, 0.9])).toEqual([['right', 0.3]]);
+    expect(after([1, 1, 0.3])).toEqual([['right', 0]]);
   });
 });

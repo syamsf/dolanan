@@ -15,6 +15,8 @@ export const SWORD_HAND = {
   /** In a game of quick moves (`lifts`) a swing is quicker than the wind-up before it and the way back after it: people swung at 600 to 1000 there, and wound up and
    * came back at 280 to 350 (2026-12-31). And a move back within so long, at less than this part of the last one, is only that. */
   quick: 400, back: 600, backPart: 0.5,
+  /** Some wind up quicker than that, at 400 to 440: a swing the other way that is so many times as quick as the last one was what they meant, however soon it comes. */
+  meant: 1.4,
   /** No two swings within this. */
   rest: 350,
   /** A move upwards only lifts the sword, unless it passes in front of the opponent: this near to it, and so much nearer than where it began. */
@@ -42,7 +44,7 @@ const FORWARD = new Vector3(0, 0, -1);
 export interface MoveFacts { t: number; move: 'cut' | 'stab' | 'none'; why?: 'soon' | 'raised' | 'small'; speed: number; way?: number; x?: number; y?: number; yaw?: number; trace: number[][] }
 
 interface Sample { t: number; blade: Vector3; speed: number }
-interface Swing { from: Sample; peak: number; dir: Vector3; /** it began as a lift */ up: boolean; done: 'cut' | 'soon' | null }
+interface Swing { from: Sample; peak: number; dir: Vector3; /** it began as a lift */ up: boolean; done: 'cut' | 'soon' | null; /** it came too soon after the last one, unless it turns out to be the one that was meant */ soon?: true }
 
 const turn = ([w, x, y, z]: Quat, v: Vector3): Vector3 => {
   const u = new Vector3(x, y, z);
@@ -221,12 +223,13 @@ export class SwordHand {
     w.peak = Math.max(w.peak, s.speed);
     const way = between(w.from.blade, s.blade);
     if (w.done || w.peak < (this.lifts ? T.quick : T.least) || way < T.wayEnding || (way < T.way && s.speed > w.peak * 0.75)) return null;
-    if (s.t - this.struckAt < T.rest) {
-      w.done = 'soon';
-      return null;
-    }
     const { x, y } = wayOf(w.from.blade, s.blade);
     const l = this.lastCut;
+    if (w.soon || s.t - this.struckAt < T.rest) {
+      if (!this.lifts) w.done = 'soon';
+      w.soon = true;
+      if (!this.lifts || !l || x * l.x + y * l.y >= 0 || w.peak < l.speed * T.meant) return null;
+    }
     if (this.lifts && l && s.t - l.t < T.back && w.peak < l.speed * T.backPart && x * l.x + y * l.y < 0) return null;
     w.up ||= y > Math.abs(x) * 1.2 && s.blade.y > 0.55;
     const off = between(s.blade, FORWARD);
@@ -253,7 +256,7 @@ export class SwordHand {
 
   private ended(w: Swing, s: Sample): void {
     if (w.done === 'cut') return;
-    this.note({ t: s.t, move: 'none', why: w.done ?? (w.up ? 'raised' : 'small'), speed: Math.round(w.peak), way: Math.round(between(w.from.blade, s.blade)) });
+    this.note({ t: s.t, move: 'none', why: w.soon ? 'soon' : w.done ?? (w.up ? 'raised' : 'small'), speed: Math.round(w.peak), way: Math.round(between(w.from.blade, s.blade)) });
   }
 
   private note(m: Omit<MoveFacts, 'trace'>): void {
