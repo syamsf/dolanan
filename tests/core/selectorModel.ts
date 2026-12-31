@@ -20,7 +20,7 @@ export function model(game: Game, lobby: Lobby, more: Partial<SelectorModel> = {
   const cal = game.calibration ? mayCalibrate(lobby) : null;
   return {
     room: 'ABCD', url: 'http://10.0.0.2/join?room=ABCD', qr: 'data:', mode: lobby.mode, difficulty: lobby.difficulty,
-    games: SIX, sport: game, lately: [], lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
+    games: SIX.includes(game) ? SIX : [...SIX, game], sport: game, lately: [], lengths: game.lengths, lengthTitle: game.lengthTitle, length: lobby.length,
     ...(game.special && specialNow(lobby, game.special).offered ? { special: { chosen: lobby.special } } : {}),
     slots: slotCards(lobby, () => 20), bench: lobby.bench().map((p) => p.name), canStart: mayStart(lobby, game),
     calibrate: cal && (cal.ok ? { ok: true, who: cal.who.name, keys: cal.who.clientId.startsWith('kb-') } : { ok: false, reason: cal.reason }), settingUp: false,

@@ -1,0 +1,34 @@
+import type { Game, GameRules } from '../../core/game.ts';
+import type { SceneBlend } from '../../core/online/blend.ts';
+import { loadPeople } from '../../core/render/person/people.ts';
+import { blendPing } from './blend.ts';
+import { LEVELS, PingMatch, TIMING } from './match.ts';
+import { createPingScene } from './render/scene.ts';
+
+/** Everything but the scene. `cfg.length` is the number of points to win. */
+export const pingRules: GameRules = {
+  id: 'ping',
+  name: 'Table tennis',
+  kind: 'sports',
+  line: 'Read the spin: orange dives, blue floats.',
+  indonesian: {
+    name: 'Tenis meja', line: 'Baca putarannya: oranye menukik, biru melayang.', keys: 'panah mengayun ke arah itu: atas, bawah, atau samping',
+    guide: ['Pegang seperti bet: ujung atas HP adalah betnya. Gesek ke atas untuk topspin, ayun ke samping untuk bola melengkung. Bola biru: gesek ke atas.', 'Potong ke bawah untuk backspin. Bola tinggi: smes.'],
+  },
+  lengths: [{ value: 7, label: 'To 7' }, { value: 11, label: 'To 11' }],
+  defaultLength: 7,
+  lengthTitle: 'Points',
+  serve: 'swing',
+  two: true,
+  moves: { how: ['Hold it like a bat. Brush up, chop down, or swing sideways.', 'Pegang seperti bet. Gesek ke atas, potong ke bawah, atau ayun ke samping.'] },
+  keys: 'arrows swing that way: up, down or sideways',
+  guide: [
+    { clip: 'forehand', text: 'Hold it like a bat: the top end is its face. Brush up for topspin, swing sideways for a curve. A blue ball: brush up.' },
+    { clip: 'overhead', text: 'Chop down for backspin. A high ball: smash it.' },
+  ],
+  createMatch: (c) => new PingMatch(c),
+  blend: blendPing as SceneBlend,
+  tuning: (d) => ({ ai: LEVELS[d], timing: TIMING }),
+};
+
+export const ping: Game = { ...pingRules, load: () => loadPeople('court'), createScene: createPingScene };
