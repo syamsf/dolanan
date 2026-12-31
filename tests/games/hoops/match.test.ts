@@ -38,7 +38,7 @@ describe('the shoot-out', () => {
     for (const p of places) expect(p.size).toBe(4);
   });
 
-  it('gathers when the phone is lowered, and shoots with a flick; the ring closes when it is best', () => {
+  it('gathers with the key or a flick down, and shoots with a flick; the ring closes when it is best', () => {
     const m = new HoopsMatch(setup());
     run(m, TIMES.ready + 0.1);
     for (const s of m.all.slice(1)) Object.assign(s, { wait: 99, hold: null }); // no other ball in its way
@@ -53,15 +53,11 @@ describe('the shoot-out', () => {
     expect(own(m).points).toBe(1);
   });
 
-  it('knows a lowered phone by where that hand was, high or low', () => {
-    for (const from of [-0.2, 0.2, 0.7]) {
-      const m = new HoopsMatch(setup());
-      run(m, TIMES.ready + 0.1, () => m.input(0, tilt(from)));
-      expect(see(m).rings).toMatchObject([{ way: 'hold' }]);
-      lower(m, from);
-      run(m, 0.1);
-      expect(see(m).rings, String(from)).toMatchObject([{ way: 'up' }]);
-    }
+  it('begins the ring by itself for whoever plays with a phone', () => {
+    const m = new HoopsMatch(setup());
+    run(m, TIMES.ready + 0.1, () => m.input(0, tilt(0.2)));
+    expect(see(m).rings).toMatchObject([{ slot: 0, way: 'up' }]);
+    m.input(0, { kind: 'keys', x: 0, y: 0, pull: false });
   });
 
   it('counts a flick by when it was made', () => {
@@ -133,7 +129,7 @@ describe('the shoot-out', () => {
   });
 
   it('is harder on each level', () => {
-    const first = (['easy', 'normal', 'hard'] as const).map((difficulty) => Array.from({ length: 20 }, (_, i) => (play(setup({ difficulty, seed: i + 1 }), { off: 0.18, slow: 0.35 }).m.view.winners!.includes(0) ? 1 : 0)).reduce((a: number, b) => a + b, 0) / 20);
+    const first = (['easy', 'normal', 'hard'] as const).map((difficulty) => Array.from({ length: 20 }, (_, i) => (play(setup({ difficulty, seed: i + 1 }), { off: 0.24, slow: 0.08 }).m.view.winners!.includes(0) ? 1 : 0)).reduce((a: number, b) => a + b, 0) / 20);
     expect(first[0]).toBeGreaterThan(0.6);
     expect(first[0]! - first[2]!).toBeGreaterThan(0.25);
   }, 60_000);

@@ -22,8 +22,8 @@ export const volley = onDemand({
     { clip: 'overhead', text: 'To spike, lift to jump, then swing down. Lift as they spike to block.' },
   ],
   howTo: [
-    ['ring', ['Lift when it is yellow', 'Angkat saat kuning'], ['Lift the phone to receive the ball, and to set it for your partner.', 'Angkat HP untuk menerima bola, dan untuk mengumpan ke rekanmu.']],
-    ['jump', ['Jump, then spike', 'Lompat, lalu smes'], ['Lift to jump. In the air swing down, or to a side.', 'Angkat untuk melompat. Di udara ayun ke bawah, atau ke samping.']],
-    ['block', ['Block at the net', 'Blok di net'], ['When they spike, lift as the ring closes.', 'Saat lawan smes, angkat ketika lingkaran menutup.']],
+    ['ring', ['Lift when it is green', 'Angkat saat hijau'], ['Lift the phone to receive the ball, and to set it for your partner.', 'Angkat HP untuk menerima bola, dan untuk mengumpan ke rekanmu.']],
+    ['heights', ['Spike with a swing down', 'Smes: ayun ke bawah'], ['Your player jumps alone. Swing down when the ring is green, or to a side.', 'Pemainmu melompat sendiri. Ayun ke bawah saat lingkaran hijau, atau ke samping.']],
+    ['block', ['Block at the net', 'Blok di net'], ['When they spike, a ring stands over the net. Lift when it is green.', 'Saat lawan smes, ada lingkaran di atas net. Angkat saat hijau.']],
   ],
 }, () => import('./play.ts'));

@@ -3,7 +3,7 @@ import { SwordHand } from '../../src/core/swordHand.ts';
 
 /** Turns the phone about the upright, so many deg/s for so many ms, one after the other; + to the left. Which way each swing went that counted. */
 function hand(moves: readonly (readonly [dps: number, ms: number])[], lifts = true): number[] {
-  const h = new SwordHand(lifts);
+  const h = new SwordHand(lifts ? 400 : null);
   const out: number[] = [];
   let [t, a] = [1000, 0];
   for (const [dps, ms] of [[0, 300], ...moves, [0, 200]] as const) {

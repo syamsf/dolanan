@@ -1,4 +1,6 @@
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
+import type { Pad } from '../../shared/protocol.ts';
+import { aimBy, Thumb } from '../../core/stage/thumb.ts';
 import type { Flick } from '../../core/stage/hand.ts';
 import { clicked, PICK_HOW, picks } from '../../core/stage/pick.ts';
 import { StageMatch } from '../../core/stage/match.ts';
@@ -42,9 +44,9 @@ export interface PoolView {
   shots: number;
 }
 
-/** What one person's hand does. `yaw`: where the phone points, rad, and `from`: where it did when the aiming began; `aims`: where the cue was of late. */
-interface Hand { x: number; pull: boolean; lean: number; next: boolean; grow: number; pulling: boolean; yaw: number | null; from: number | null; base: number; aims: { t: number; turn: number }[] }
-const hand = (): Hand => ({ x: 0, pull: false, lean: 0, next: false, grow: 0, pulling: false, yaw: null, from: null, base: 0, aims: [] });
+/** What one person's hand does. `aims`: where the cue was of late. */
+interface Hand { x: number; pull: boolean; lean: number; next: boolean; grow: number; pulling: boolean; thumb: Thumb; aims: { t: number; turn: number }[] }
+const hand = (): Hand => ({ x: 0, pull: false, lean: 0, next: false, grow: 0, pulling: false, thumb: new Thumb(), aims: [] });
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const turnTo = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const smooth = (x: number): number => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
@@ -120,12 +122,13 @@ export class PoolMatch extends StageMatch {
     const h = this.hands[slot ? 1 : 0];
     const card = this.offers[slot ? 1 : 0] ? clicked(i, OFFERED) : null;
     if (card !== null) { this.at[slot ? 1 : 0] = card; this.took.add(slot); }
+    if (card === null && h.thumb.hears(i)) return;
     if (i.kind === 'keys') Object.assign(h, { x: i.x, pull: i.pull });
     else if (i.kind === 'hold') {
       if (i.x && i.x !== h.lean && this.aims(slot)) this.spin(Math.sign(i.x) * SPIN.step, 0);
       h.lean = i.x;
       if (i.y > 0) h.next = true;
-    } else if (i.kind === 'blade' && i.speed < AIM.quick && Math.hypot(i.way.x, i.way.z) > 0.35) h.yaw = Math.atan2(i.way.x, -i.way.z);
+    }
   }
   private aims(slot: number): boolean { return this.phase === 'aim' && this.turn * 2 === slot && this.person(); }
 
@@ -135,6 +138,15 @@ export class PoolMatch extends StageMatch {
     s.top = clamp(s.top + top, -SPIN.most, SPIN.most);
     const l = Math.hypot(s.side, s.top) / SPIN.most;
     if (l > 1) { s.side /= l; s.top /= l; }
+    this.tell({ type: 'fx', name: 'tick' });
+  }
+  /** On a phone one button goes round: the middle, above, below, left, right. */
+  private spun(): void {
+    const s = this.shot;
+    const all = [[0, 0], [0, 1], [0, -1], [-1, 0], [1, 0]] as const;
+    const now = all.findIndex(([x, y]) => Math.sign(s.side) === x && Math.sign(s.top) === y);
+    const [x, y] = all[(now + 1) % all.length]!;
+    [s.side, s.top] = [x * SPIN.most * 0.8, y * SPIN.most * 0.8];
     this.tell({ type: 'fx', name: 'tick' });
   }
   /** The next of their charms for this shot, or none. */
@@ -196,7 +208,8 @@ export class PoolMatch extends StageMatch {
     this.shot = { turn: this.aimed, power: 0, side: 0, top: 0 };
     this.setRules();
     const h = this.hands[this.turn];
-    Object.assign(h, { grow: 0, pulling: false, from: null, base: this.aimed, aims: [], next: false });
+    Object.assign(h, { grow: 0, pulling: false, aims: [], next: false });
+    h.thumb.forget();
     this.flick(this.turn * 2);
     if (this.shaky) this.tell({ type: 'toast', text: 'Shaky hands!', team: (1 - this.turn) as Team });
   }
@@ -205,29 +218,24 @@ export class PoolMatch extends StageMatch {
     const [h, s, slot] = [this.hands[this.turn], this.shot, this.turn * 2];
     const f = this.flick(slot);
     if (this.since < TIMES.ready) return;
+    const [press, went] = [h.thumb.press(), h.thumb.turned()];
+    if (press === 'charm') h.next = true;
+    if (press === 'spin') this.spun();
+    const pull = h.pull || h.thumb.holds('hit');
     if (h.next) { h.next = false; if (this.charms) this.choose(1); }
     if (f && !f.push) this.nudge(f, h);
     if (h.x && !h.pulling) {
       h.grow = Math.min(KEYS.most, h.grow + dt * KEYS.more);
       this.aimed += h.x * dt * (KEYS.slow + h.grow);
-      h.base = this.aimed;
-      h.from = null;
     } else if (!h.pulling) h.grow = 0;
-    if (h.yaw !== null && !h.x && !h.pulling) {
-      h.from ??= h.yaw;
-      const off = turnTo(h.from, h.yaw);
-      const over = Math.abs(off) - AIM.edge;
-      if (over > 0) h.base += Math.sign(off) * over * AIM.on * dt;
-      const to = h.base + clamp(off, -AIM.edge, AIM.edge) * AIM.gain;
-      this.aimed += turnTo(this.aimed, to) * (1 - Math.exp(-18 * dt));
-    }
+    if (!h.pulling) this.aimed += aimBy(went, AIM.slow, AIM.quick);
     h.aims.push({ t: this.clock, turn: this.aimed });
     if (h.aims.length > 60) h.aims.shift();
     s.turn = this.aimed + (this.shaky ? 0.035 * Math.sin(this.clock * 6.1) + 0.02 * Math.sin(this.clock * 10.7) : 0);
 
-    if (h.pull || h.pulling) {
+    if (pull || h.pulling) {
       if (!h.pulling) { h.pulling = true; h.grow = 0; }
-      if (h.pull) {
+      if (pull) {
         h.grow += dt / KEYS.pull;
         const k = h.grow % 2;
         s.power = k < 1 ? k : 2 - k;
@@ -427,6 +435,22 @@ export class PoolMatch extends StageMatch {
 
   // ---- what is seen of it
 
+  /** What there is to touch on the phones, and what they say. */
+  private phones(): Pick<GameView, 'pads' | 'hows'> {
+    const [pads, hows] = [new Map<number, Pad>(), new Map<number, readonly [string, string]>()];
+    for (const t of [0, 1] as const) {
+      if (!this.person(t) || this.phase === 'over') continue;
+      const offer = this.offers[t];
+      if (offer) {
+        pads.set(t * 2, { buttons: offer.map((c, i) => ({ id: `card:${i}`, text: [CHARMS[c].name, CHARMS[c].id] as const })) });
+        hows.set(t * 2, PICK_HOW);
+      } else if (this.phase === 'aim' && this.turn === t) {
+        pads.set(t * 2, { drag: 'turn', buttons: [{ id: 'hit', text: ['Hit', 'Sodok'], hold: true, main: true }, { id: 'spin', text: ['Spin', 'Putaran'] }, ...(this.held[t].length ? [{ id: 'charm', text: ['Charm', 'Jimat'] as const }] : [])] });
+        hows.set(t * 2, ['Slide to aim, slowly for a fine aim. Push the phone ahead to hit, or hold Hit and let go.', 'Geser untuk membidik, pelan supaya halus. Dorong HP ke depan untuk menyodok, atau tahan Sodok lalu lepas.']);
+      } else hows.set(t * 2, ['Wait for your turn.', 'Tunggu giliranmu.']);
+    }
+    return { pads, hows };
+  }
   get view(): GameView {
     const { phase, turn, since, shot, balls, won, of } = this;
     const people: [boolean, boolean] = [this.person(0), this.person(1)];
@@ -445,7 +469,7 @@ export class PoolMatch extends StageMatch {
       phase, serveWaitSlot: waits, atServeBoundary: phase === 'show' || phase === 'pick', paused: this.paused,
       players: ([0, 1] as const).map((t) => ({ slot: t * 2, team: t, pos: v3(t ? -1.95 : 1.95, 0, 0), swinging: 0, owner: t === turn })),
       scoreLabel: points.join('\u2013'), hudScore: { games: null, points, serving: turn }, resultLabel: points.join('\u2013'), winner, ball: null, contact: null, landing: null, threat: null, scene,
-      ...(phase === 'pick' ? { hows: new Map(([0, 1] as const).filter((t) => people[t] && this.offers[t]).map((t) => [t * 2, PICK_HOW] as const)) } : {}),
+      ...this.phones(),
     };
   }
 }

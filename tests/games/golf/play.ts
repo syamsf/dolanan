@@ -11,6 +11,9 @@ export const holes = (o: Partial<GameConfig> = {}): GameConfig => ({ mode: 'sing
 export const matchOf = (c: GameConfig): Links => (c.special ? new HolesMatch(c) : new PinsMatch(c));
 export const see = (m: Links): GolfView => m.view.scene as GolfView;
 export const push: PlayerInput = { kind: 'stab', strength: 0.6, ageSec: 0 };
+/** The button that is held to swing, and the thumb, so many widths of the pad from where it began. */
+export const [holds, lets]: readonly PlayerInput[] = [{ kind: 'choose', what: 'swing:down' }, { kind: 'choose', what: 'swing:up' }] as const satisfies readonly PlayerInput[];
+export const slid = (x: number): PlayerInput => ({ kind: 'pad', x, y: 0 });
 export const FPS = 60;
 /** The phone, tipped back by so much from pointing at the screen (`down`: from the ground, to the right), rad; `speed`: deg/s; `round`: how it is turned about the upright, rad/s, + to the left. */
 export function blade(back: number, speed: number, o: { down?: boolean; round?: number; aside?: number } = {}): BladeInput {
@@ -22,13 +25,15 @@ export function blade(back: number, speed: number, o: { down?: boolean; round?: 
 export const backFor = (k: number): number => HAND.begins + k * (HAND.full - HAND.begins);
 
 /** One swing with the phone, picture by picture: back to `k` of the bar in `sec`, a moment there, and through. */
-export function* swing(k: number, o: { down?: boolean; sec?: number; aside?: number } = {}): Generator<BladeInput> {
+export function* swing(k: number, o: { down?: boolean; sec?: number; aside?: number } = {}): Generator<PlayerInput> {
+  yield holds!;
   const top = backFor(k);
   const n = Math.round((o.sec ?? 0.6) * FPS);
   for (let i = 0; i < 24; i++) yield blade(0, 5, o.down ? { down: true } : {});
   for (let i = 1; i <= n; i++) yield blade(top * Math.sin((i / n) * (Math.PI / 2)), i === n ? 20 : 150, o.down ? { down: true } : {});
   for (let i = 0; i < 4; i++) yield blade(top, 15, o.down ? { down: true } : {});
   for (let i = 1; i <= 8; i++) yield blade(top * (1 - i / 7), 520, { ...(o.down ? { down: true } : {}), aside: (o.aside ?? 0) * (i / 8) });
+  yield lets!;
 }
 
 /** A pretend person with a phone: they look at the line on the bar and the wind, `off`: how unsteady, against 1. */
@@ -37,7 +42,7 @@ export function play(cfg: GameConfig, o: { off: number; wind: number }): { m: Li
   const rng = createRng(cfg.seed * 17 + 9);
   const r = (): number => rng() + rng() - 1;
   const events: GameEvent[] = [];
-  let [t, now, aimed] = [0, null as Generator<BladeInput> | null, ''];
+  let [t, now, aimed] = [0, null as Generator<PlayerInput> | null, ''];
   for (; t < 1200 && m.view.winner === null; t += 1 / FPS) {
     const v = see(m);
     const me = v.golfers[0]!;

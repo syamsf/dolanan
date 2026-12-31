@@ -19,7 +19,7 @@ export const parts: GameParts = {
   createBoard: () => createStageBoard<GasingView>((v) => ({
     rows: v.tops.map((t) => ({
       slot: t.slot, color: PLAYER_COLORS[t.slot]!, points: String(v.points[t.slot]), hot: v.phase === 'play' && t.fury >= 100 && t.out === null,
-      bars: [{ k: v.phase !== 'play' ? 0 : t.thrown === null ? t.wound : t.out !== null ? 0 : t.spin, color: '#1f9d57' }, { k: v.phase !== 'play' || t.thrown === null || t.out !== null ? 0 : 1 - t.crack / 100, color: '#2f86ff' }, { k: v.phase !== 'play' || t.out !== null ? 0 : t.fury / 100, color: '#ff7a1a' }],
+      bars: [{ k: v.phase !== 'play' ? 0 : t.thrown === null ? t.wound : t.out !== null ? 0 : t.spin, color: '#1f9d57', label: t.thrown === null ? 'cord' : 'spinning' }, { k: v.phase !== 'play' || t.thrown === null || t.out !== null ? 0 : 1 - t.crack / 100, color: '#2f86ff', label: 'whole' }, { k: v.phase !== 'play' || t.out !== null ? 0 : t.fury / 100, color: '#ff7a1a', label: 'special' }],
     })),
     middle: `${v.round + 1}/${v.rounds}`,
   }), createCards<GasingView>((v) => ({

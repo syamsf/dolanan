@@ -1,9 +1,11 @@
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
+import type { Pad } from '../../shared/protocol.ts';
 import { StageMatch } from '../../core/stage/match.ts';
+import { aimBy, Thumb } from '../../core/stage/thumb.ts';
 import { v3 } from '../../core/vec.ts';
 import { Course, far, type Spot } from './course.ts';
 import { advise, goalOf, hit, solving, step, type Heard, type Shot, type Way } from './flight.ts';
-import { CLUBS, defOf, DOWN, KEYS, LEVELS, MOST, WILD, type Club, type Lie } from './rules.ts';
+import { AIM, CLUB, CLUBS, defOf, DOWN, HAND, KEYS, LEVELS, MOST, WILD, type Club, type Lie } from './rules.ts';
 import { SwingHand } from './swing.ts';
 
 interface Go { turn: number; power: number; bend: number; club: Club; back: boolean }
@@ -17,7 +19,7 @@ export interface One {
   /** The computer's stroke: what it looks for, what it found, and when it is made. */
   look: { all: Generator<Way, Way>; best: Way | null; done: boolean } | null; plan: Go | null; wait: number;
   /** The last stroke, for the record: what it was, and from where. */ hits: { go: Go; need: number; before: number } | null;
-  hand: SwingHand; x: number; pull: boolean; pulled: boolean; grow: number; made: { back: number; bend: number } | null; leans: boolean;
+  hand: SwingHand; thumb: Thumb; x: number; pull: boolean; pulled: boolean; grow: number; made: { back: number; bend: number } | null; leans: boolean;
 }
 export interface GolferView {
   slot: number; person: boolean; at: Spot; from: Spot; strokes: number; points: number; pts: number; in: boolean; club: Club; turn: number; power: number; need: number; most: number; back: boolean; p: number;
@@ -48,7 +50,7 @@ export abstract class Links extends StageMatch {
     this.course = new Course(defOf(id));
     this.ones = slots.map((slot) => ({
       slot, at: { x: 0, z: 0 }, from: { x: 0, z: 0 }, strokes: 0, points: 0, pts: 0, in: false, shot: null, swing: null, since: 0, club: 'iron', turn: 0, power: 0, need: 0.5, most: MOST, back: false, p: 0, stand: null, look: null, plan: null, wait: 0, hits: null,
-      hand: new SwingHand(), x: 0, pull: false, pulled: false, grow: 0, made: null, leans: false,
+      hand: new SwingHand(), thumb: new Thumb(), x: 0, pull: false, pulled: false, grow: 0, made: null, leans: false,
     }));
   }
 
@@ -74,6 +76,7 @@ export abstract class Links extends StageMatch {
     const to = goalOf(this.course, o.at);
     Object.assign(o, { from: { ...o.at }, club: advise(this.course, o.at, to), turn: Math.atan2(to.x - o.at.x, -(to.z - o.at.z)), power: 0, p: 0, back: false, stand: null, shot: null, swing: null, plan: null, made: null, pulled: false, grow: 0 });
     o.hand.reset();
+    o.thumb.forget();
     this.flick(o.slot);
     this.measure(o);
   }
@@ -100,10 +103,10 @@ export abstract class Links extends StageMatch {
 
   protected override hears(slot: number, i: PlayerInput): void {
     const o = this.ones.find((q) => q.slot === slot);
-    if (!o) return;
+    if (!o || o.thumb.hears(i)) return;
     if (i.kind === 'keys') Object.assign(o, { x: i.x, pull: i.pull });
     else if (i.kind === 'hold') { if (i.y > 0 && !o.leans) o.back = !o.back; o.leans = i.y > 0; } else if (i.kind === 'blade') {
-      if (!this.aims(o) || o.swing) { o.hand.reset(); return; }
+      if (!this.aims(o) || o.swing || !o.thumb.holds('swing')) { o.hand.reset(); return; }
       o.made = o.hand.feed(i, o.club === 'putter') ?? o.made;
     }
   }
@@ -113,12 +116,17 @@ export abstract class Links extends StageMatch {
     this.looks(o);
     const f = this.flick(o.slot);
     const slow = o.club === 'putter' ? 0.45 : 1;
+    const press = o.thumb.press();
+    if (press === 'club') this.other(o, 1);
     if (o.made) {
       const { back, bend } = o.made;
       o.made = null;
-      if (back > 0.03) return this.swings(o, back * o.most, bend);
+      const power = back * o.most;
+      const off = power / o.need - 1;
+      if (back > 0.03) return this.swings(o, Math.abs(off) < HAND.near ? o.need * (1 + off / 2) : power, bend);
     }
-    o.turn += o.hand.aims(dt) * slow;
+    const went = o.thumb.turned();
+    if (!o.thumb.holds('swing')) o.turn += aimBy(went, AIM.slow, AIM.quick) * slow;
     if (o.pull || o.pulled) {
       if (!o.pulled) { o.pulled = true; o.grow = 0; }
       if (o.pull) {
@@ -134,15 +142,13 @@ export abstract class Links extends StageMatch {
       o.power = 0;
       o.grow = o.x ? Math.min(KEYS.most, o.grow + dt * KEYS.more) : 0;
       o.turn += o.x * dt * (KEYS.slow + o.grow) * slow;
-      // A push ahead takes the next club; and so do the keys up and down.
-      if (f && (f.push || o.x === 0) && (f.push || f.way === 'up' || f.way === 'down') && this.asks(o, f.push === true)) this.other(o, f.way === 'up' && !f.push ? -1 : 1);
+      // The keys up and down take another club; on a phone they are the swing.
+      if (f && o.x === 0 && (f.way === 'up' || f.way === 'down') && !this.phones.has(o.slot)) this.other(o, f.way === 'up' ? -1 : 1);
     }
     const want = o.power > 0.01 ? -this.far(o.power, o.club) : -0.02 + 0.02 * Math.sin(this.clock * 2.2);
     o.p += (want - o.p) * Math.min(1, dt * 16);
     return false;
   }
-  /** Of a phone only the push is meant for the clubs: up and down are the swing. */
-  private asks(o: One, push: boolean): boolean { return !this.phones.has(o.slot) || (push && o.hand.rests); }
   private readonly phones = new Set<number>();
   override input(slot: number, i: PlayerInput): void {
     if (i.kind === 'blade') this.phones.add(slot);
@@ -253,6 +259,19 @@ export abstract class Links extends StageMatch {
   protected abstract more(): Pick<GolfView, 'way' | 'round' | 'rounds' | 'who' | 'left'>;
   protected abstract has(o: One): boolean;
 
+  /** What there is to touch on the phones, and what they say. */
+  private touches(): Pick<GameView, 'pads' | 'hows'> {
+    const [pads, hows] = [new Map<number, Pad>(), new Map<number, readonly [string, string]>()];
+    for (const o of this.ones) {
+      if (!this.human(o.slot) || this.phase === 'over') continue;
+      if (!this.aims(o) || o.swing) { hows.set(o.slot, ['Look at the screen.', 'Lihat layarnya.']); continue; }
+      const club = CLUB[o.club].name;
+      pads.set(o.slot, { drag: 'turn', buttons: [{ id: 'swing', text: ['Hold to swing', 'Tahan & ayun'], hold: true, main: true }, { id: 'club', text: [`Club: ${club}`, `Stik: ${club}`] }] });
+      hows.set(o.slot, o.thumb.holds('swing') ? ['Swing back until the bar is at the line. Then swing through, quickly.', 'Ayun ke belakang sampai bar di garis. Lalu ayun ke depan dengan cepat.']
+        : ['Slide to aim. Then point at the ball, hold the button, and swing.', 'Geser untuk membidik. Lalu arahkan ke bola, tahan tombolnya, dan ayun.']);
+    }
+    return { pads, hows };
+  }
   get view(): GameView {
     const { phase, course } = this;
     const over = phase === 'over';
@@ -272,7 +291,7 @@ export abstract class Links extends StageMatch {
     return {
       phase, serveWaitSlot: who !== null && phase === 'aim' && this.human(who) ? who : null, atServeBoundary: true, paused: this.paused,
       players: this.ones.map((o) => ({ slot: o.slot, team: o.slot < 2 ? 0 : 1, pos: v3(o.at.x, course.high(o.at.x, o.at.z), o.at.z), swinging: 0, owner: o.slot === who && !over })),
-      scoreLabel: label, hudScore: { games: null, points: ['', ''], serving: 0 }, resultLabel: label, winner: over ? 0 : null, ...(over ? { winners: this.ones.filter((o) => this.wins(o)).map((o) => o.slot) } : {}), totals: new Map(this.ones.map((o) => [o.slot, o.points])),
+      scoreLabel: label, hudScore: { games: null, points: ['', ''], serving: 0 }, resultLabel: label, winner: over ? 0 : null, ...(over ? { winners: this.ones.filter((o) => this.wins(o)).map((o) => o.slot) } : {}), totals: new Map(this.ones.map((o) => [o.slot, o.points])), ...this.touches(),
       ball: null, contact: null, landing: null, threat: null, scene,
     };
   }

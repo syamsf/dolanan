@@ -38,11 +38,12 @@ export const PINS = 3;
 /** How unsteady the hand of the computer is, against 1; and how much of the wind it reckons with. */
 export const LEVELS: Readonly<Record<Difficulty, { off: number; wind: number }>> = { easy: { off: 2.6, wind: 0.45 }, normal: { off: 1.6, wind: 0.75 }, hard: { off: 0.85, wind: 0.95 } };
 /**
- * A swing with a phone. It is aimed with every turn about the upright, of which `gain` counts, once it is quicker than `still`, rad/s. `begins`: so far from where the hand
- * rests the club goes back, and `full`: so far is a full swing, rad. A hand slower than `calm` still chooses; one that comes back quicker than `quick`, deg/s, hits.
- * `twist`: a wrist that turns further than this meanwhile bends the ball, rad.
+ * A swing with a phone. `begins`: so far from where the hand was when the button was pressed the club goes back, and `full`: so far is a full swing, rad. A hand slower than
+ * `calm` still chooses; one that comes back quicker than `quick`, deg/s, hits. `near`: whoever is so near to what it takes is helped half of the way there.
  */
-export const HAND = { gain: 0.55, still: 0.035, begins: 0.32, full: 1.55, calm: 130, quick: 210, twist: 0.9 } as const;
+export const HAND = { begins: 0.26, full: 1.5, calm: 130, quick: 190, near: 0.16 } as const;
+/** It is aimed with a thumb: rad for a whole width of the pad, slowly and quickly. */
+export const AIM = { slow: 0.16, quick: 1.1 } as const;
 /** ... and with keys: how quickly they aim, rad/s, and how long the bar takes to its end, s. */
 export const KEYS = { slow: 0.12, more: 0.6, most: 0.5, pull: 1.5 } as const;
 /** The hardest swing, against a full one; harder than `wild` the ball bends by chance. */
@@ -51,5 +52,5 @@ export const WILD = 1.01;
 /** From the top of the swing to the ball, s. */
 export const DOWN = { swing: 0.25, putt: 0.34 } as const;
 /** s: a hole is shown; the others have thought about their stroke; for one ball at nearest the pin; and what it came to is looked at. */
-export const TIMES = { show: 3.4, think: 1.5, ball: 16, score: 2 } as const;
+export const TIMES = { show: 3.4, think: 1.5, ball: 30, score: 2 } as const;
 export const CLIPS = { swing: { from: -1.4, wait: 0, to: 1.4 } } satisfies Record<string, ClipTime>;

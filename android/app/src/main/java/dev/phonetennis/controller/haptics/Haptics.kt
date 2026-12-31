@@ -88,6 +88,9 @@ class Haptics(context: Context) {
     /** The ball has left the hand. */
     fun thrown() = play(Buzz(listOf(0, 45)))
 
+    /** A button on the screen went down. */
+    fun press() = play(Buzz(listOf(0, 12)))
+
     fun tick(n: Int, of: Int) = play(tickFor(n, of))
 
     /** The arrow has left the string, [pull] (0..1) of the way back. */

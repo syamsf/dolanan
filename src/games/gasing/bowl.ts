@@ -144,7 +144,7 @@ export class Bowl {
     }
   }
   private hurt(o: Top, k: number, by: Top): void {
-    o.crack += (0.62 * k * (o.charms.includes('rubber') ? 0.62 : 1) * (by.charms.includes('thorns') ? 1.45 : 1)) / KIND[o.kind].tough;
+    o.crack += (0.44 * k * (o.charms.includes('rubber') ? 0.62 : 1) * (by.charms.includes('thorns') ? 1.45 : 1)) / KIND[o.kind].tough;
     o.by = by.slot;
     o.byAt = this.t;
   }

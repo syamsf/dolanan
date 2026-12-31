@@ -12,7 +12,7 @@ import { RingCue } from '../../../core/stage/ring.ts';
 import { StageScene, type Aim } from '../../../core/stage/scene.ts';
 import { v3 } from '../../../core/vec.ts';
 import type { GasingView, TopView } from '../match.ts';
-import { bowl, G } from '../rules.ts';
+import { bowl, G, SLOW } from '../rules.ts';
 import { dish } from './dish.ts';
 import { fair, FAIR_SKY } from './place.ts';
 import { THROW, WATCH, WINDS } from './strokes.ts';
@@ -63,6 +63,8 @@ class GasingScene extends StageScene<GasingView> {
   private key = '';
   private readonly focus = v(0, 0, 0);
   private seat: number | null = null;
+  /** How fast each top was spinning in the picture before: a broken one goes on with that. */
+  private readonly spins = [0, 0, 0, 0];
   private readonly rng = createRng(11);
 
   constructor() {
@@ -96,7 +98,7 @@ class GasingScene extends StageScene<GasingView> {
       burst(40, 2.6, '#ff7a1a', 0.6);
     } else if (e.name === 'out' || e.name === 'burst') {
       burst(40, 2.6, e.name === 'burst' ? '#ffd21f' : '#ffb070', 1);
-      if (e.name === 'burst') this.tops[slot]?.burst(this.rng);
+      if (e.name === 'burst') this.tops[slot]?.burst(this.rng, this.spins[slot]);
       if (by !== null) this.pops.add(`+${pts}`, at.clone().add(v(0, 0.7, 0)), PLAYER_COLORS[by]!, 0.5);
       this.place.crowd?.clap();
     } else if (e.name === 'finish') { const a = this.athletes[slot]!; this.pops.add('+2', v(a.x, 2.3, a.z), PLAYER_COLORS[slot]!, 0.55); }
@@ -114,7 +116,7 @@ class GasingScene extends StageScene<GasingView> {
   }
 
   protected draw(p: GasingView, real: number): void {
-    const dt = p.slow ? real * 0.35 : real;
+    const dt = p.slow ? real * SLOW : real;
     this.pops.update(real);
     this.fx.update(null, real);
     this.set(p);
@@ -131,7 +133,7 @@ class GasingScene extends StageScene<GasingView> {
       o.material.color.set(b.kind === 'spin' ? '#5ad1ff' : '#ff8a3a');
       o.material.emissive.set(b.kind === 'spin' ? '#2aa0ff' : '#ff5a10');
     });
-    for (const t of p.tops) this.one(p, t, dt);
+    for (const t of p.tops) { this.one(p, t, dt); if (t.out === null) this.spins[t.slot] = t.spin; }
     this.look(p, real);
   }
 

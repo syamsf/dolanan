@@ -31,7 +31,12 @@ function wild(id: string, seed: number, special = false): { records: { moves: Mo
       // Swung back and through, for a club; and lowered, for a ball that is to be thrown.
       pull[k] = pull[k]! > 0 ? pull[k]! - 1 : rng() < 0.006 ? 50 : 0;
       const [n, was] = [pull[k]!, i % 7];
-      const [up, speed] = n > 12 ? [-0.9, 100] : n > 6 ? [-0.9 + (12 - n) * 0.15, 700] : [0, was];
+      const [up, speed] = n > 44 ? [0, 20] : n > 12 ? [-0.9, 100] : n > 6 ? [-0.9 + (12 - n) * 0.15, 700] : [0, was];
+      if (n === 50) m.input(slot, { kind: 'choose', what: 'swing:down' });
+      if (n === 1) m.input(slot, { kind: 'choose', what: 'swing:up' });
+      const buttons = m.view.pads?.get(slot)?.buttons?.filter((b) => b.id !== 'swing') ?? [];
+      if (buttons.length > 0 && rng() < 0.02) { const { id, hold } = buttons[Math.floor(rng() * buttons.length)]!; m.input(slot, { kind: 'choose', what: hold ? `${id}:${rng() < 0.5 ? 'down' : 'up'}` : id }); }
+      if (rng() < 0.05) m.input(slot, { kind: 'pad', x: rng() * 2 - 1, y: rng() * 2 - 1 });
       m.input(slot, { kind: 'blade', way: { x: 0, y: Math.sin(up), z: -Math.cos(up) }, spin: { x: 0, y: 0, z: 0 }, speed, sweep: null, aimed: true, ageSec } as PlayerInput);
     });
     for (const e of m.step(1 / 60)) {
@@ -71,7 +76,7 @@ describe('every move is kept, in words that are allowed', () => {
 });
 
 it('says who won the point, only where there are points', () => {
-  const won = (id: string): Set<boolean | null> => new Set(wild(id, 3).records.slice(0, -1).flatMap((r) => r.moves).map((r) => r.won));
+  const won = (id: string): Set<boolean | null> => new Set((id === 'pickle' ? wild(id, 3).records.slice(0, -1) : wild(id, 3).records).flatMap((r) => r.moves).map((r) => r.won));
   expect(won('pickle')).toEqual(new Set([true, false]));
   expect(won('boxing')).toEqual(new Set([null]));
   expect(won('hoops')).toEqual(new Set([null]));

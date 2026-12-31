@@ -65,9 +65,10 @@ describe('table tennis', () => {
     throw new Error('never');
   };
 
-  it('wants a lift against backspin, and no chop against topspin', () => {
+  it('wants no chop against backspin or topspin, and takes a swing to the side against either', () => {
     const now = (slot: number, x: number, y: number) => (m: PingMatch, i: number): boolean => { if (i > -0.07) return false; m.input(slot, flick(x, y)); return true; }; // good, not perfect
-    expect(labels(first(0, 'back', now(0, 1, 0)).e, 0).at(-1)).toBe('Backspin: brush up');
+    expect(labels(first(0, 'back', now(0, 0, -1)).e, 0).at(-1)).toBe('Backspin: brush up');
+    expect(labels(first(0, 'back', now(0, 1, 0)).e, 0).at(-1)).toBe(''); // until 2027 that popped up too: nobody who was new got one of them back
     expect(labels(first(0, 'top', now(0, 0, -1)).e, 0).at(-1)).toBe('Topspin: it popped up');
     expect(first(0, 'back', now(0, 0, 1)).v.spin).toBe('top');
   });

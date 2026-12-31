@@ -3,6 +3,7 @@ import type { View } from '../../../core/follow.ts';
 import type { CameraPose, GameEvent, SoundCue } from '../../../core/game.ts';
 import { clamp, smooth } from '../../../core/render/ease.ts';
 import { Athlete } from '../../../core/render/person/athlete.ts';
+import type { Pose } from '../../../core/render/person/strokes.ts';
 import { TEAM_COLORS } from '../../../core/render/player.ts';
 import { RingCue } from '../../../core/stage/ring.ts';
 import { StageScene, type Aim } from '../../../core/stage/scene.ts';
@@ -10,7 +11,8 @@ import { v3 } from '../../../core/vec.ts';
 import type { BoxerView, BoxView } from '../match.ts';
 import type { Hand, Punch } from '../rules.ts';
 import { arena, ARENA_SKY } from './place.ts';
-import { HIGH, LOW, OPEN, READY, STANCE, STROKES } from './strokes.ts';
+import { ROUND } from '../rules.ts';
+import { CROUCH, DAZED, FLUNG, HIGH, HUG, LIES, LOW, OPEN, READY, SITS, STANCE, STROKES } from './strokes.ts';
 
 const RING = 2.9;
 const SEE_THROUGH = 0.32;
@@ -34,6 +36,18 @@ function glove(hand: Hand, color: string): Glove {
   thumb.position.set(hand === 'R' ? -0.09 : 0.09, 0, -0.05);
   for (const o of [ball, cuff, thumb]) { o.castShadow = true; group.add(o); }
   return { group, skin, squash: 0 };
+}
+
+/** How they go down, s since they were hit: they sag, sit back, and lie with a little bounce. `tip`: how far over, 0 upright and 1 flat on the back. */
+function falls(t: number): { tip: number; pose: Pose } {
+  const over = smooth((t - 0.16) / 0.52) ** 1.35;
+  const bounce = t > 0.68 ? 0.06 * Math.sin(clamp((t - 0.68) / 0.26, 0, 1) * Math.PI) : 0;
+  return { tip: over - bounce, pose: t < 0.2 ? DAZED : t < 0.62 ? FLUNG : LIES };
+}
+/** ... and how they get up: they sit up on their hands, crouch, and stand. */
+function rises(t: number): { tip: number; pose: Pose } {
+  const k = t / ROUND.rise;
+  return { tip: k < 0.42 ? 1 - 0.72 * smooth(k / 0.42) : 0.28 * (1 - smooth((k - 0.42) / 0.24)), pose: k < 0.4 ? SITS : k < 0.72 ? CROUCH : READY };
 }
 
 interface Told { by: 0 | 1; on: 0 | 1; kind: Punch; hand: Hand; hurt: number; counter: boolean }
@@ -117,22 +131,23 @@ class BoxScene extends StageScene<BoxView> {
   private box(d: BoxView, k: BoxerView, i: 0 | 1, dt: number): void {
     const [a, o] = [this.athletes[i]!, this.athletes[1 - i]!];
     const fights = d.phase === 'fight' || d.phase === 'ready';
-    a.ready = !fights ? READY : k.open > 0 || k.cover === 'open' ? OPEN : k.cover === 'high' ? HIGH : k.cover === 'low' ? LOW : READY;
+    const lies = k.down === null ? null : k.rises !== null ? rises(k.rises) : falls(k.down);
+    a.ready = lies ? lies.pose : d.clinch ? HUG : !fights ? READY : k.open > 0 || k.cover === 'open' ? OPEN : k.cover === 'high' ? HIGH : k.cover === 'low' ? LOW : READY;
     const p = k.punch;
-    const bob = Math.sin(this.time * 6.4 + i * 2) * (fights ? 1 : 0.3);
+    const bob = lies ? 0 : Math.sin(this.time * 6.4 + i * 2) * (fights ? 1 : 0.3);
     const hurt = k.hurt < 0.4 ? 1 - k.hurt / 0.4 : 0;
     const { lean } = k;
     a.show(k.body, dt, {
       at: d.phase === 'over' || k.down !== null ? null : this.head(o).add(v(0, -0.05, 0)), meet: p && Math.abs(p.t) < 0.2 ? this.mark(o, p.kind, p.blocked, 1 - i) : null, calm: 0.05,
       add: {
         hx: lean * 0.24, htilt: -lean * 0.12, ctilt: -lean * 0.42, ntilt: lean * 0.16, hy: bob * 0.014 - Math.abs(lean) * 0.1, cbend: k.open > 0.4 ? 0.3 : 0,
-        ...(hurt > 0 ? { eye: -0.85 * hurt, open: 0.7 * hurt, brow: 0.3 * hurt } : {}), ...(k.down !== null ? { eye: -0.95, open: 0.4 } : {}),
+        ...(hurt > 0 ? { eye: -0.85 * hurt, open: 0.7 * hurt, brow: 0.3 * hurt } : {}), ...(k.down !== null && k.rises === null ? { eye: -0.95 } : {}),
       },
     });
     // Over backwards, and up again.
     const g = a.group;
     const back = this.at(0, 0, i ? -1 : 1);
-    const tip = k.down === null ? 0 : k.rises !== null ? 1 - smooth(k.rises / 0.6) : smooth(k.down / 0.5) - 0.07 * Math.sin(clamp((k.down - 0.5) / 0.3, 0, 1) * Math.PI);
+    const tip = lies?.tip ?? 0;
     g.rotation.set(0, 0, 0);
     if (tip > 0) {
       g.rotateOnWorldAxis(v(back.z, 0, -back.x).normalize(), tip * 1.45);

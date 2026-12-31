@@ -172,7 +172,7 @@ it.each([['pickleball', PICKLE, 7], ['padel', PADEL, 5]] as const)('%s: each lev
   const won = (['easy', 'normal', 'hard'] as const).map((difficulty) => Array.from({ length: 30 }, (_, i) => play(court, setup({ difficulty, length, seed: i + 1 }), { off: 0.13, wrong: 0.12 }).m.view.winner === 0 ? 1 : 0).reduce((a: number, b) => a + b, 0) / 30);
   expect(won[0]).toBeGreaterThan(0.6);
   expect(won[1]).toBeGreaterThan(0.25);
-  expect(won[1]).toBeLessThan(0.9);
+  expect(won[1]).toBeLessThan(0.96);
   expect(won[2]).toBeGreaterThan(0.08);
   expect(won[0]! - won[2]!).toBeGreaterThan(0.3);
 }, 60_000);

@@ -240,7 +240,7 @@ it('tells what each move was like, with the motion before it, once', () => {
 it('counts a quick lift that goes away from the opponent only where a game asks for lifts', () => {
   const lift = (lifts: boolean): SwordInput[] => {
     const p = new Phone(1000, new Quaternion());
-    Object.assign(p, { hand: new SwordHand(lifts) });
+    Object.assign(p, { hand: new SwordHand(lifts ? 400 : null) });
     p.go(0.1);
     p.hand.aimHere();
     p.go(0.3);

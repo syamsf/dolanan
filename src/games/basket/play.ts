@@ -6,7 +6,7 @@ import { createStageBoard } from '../../core/stage/board.ts';
 import { blendBasket } from './blend.ts';
 import { BasketMatch, type BasketView } from './match.ts';
 import { createBasketScene } from './render/scene.ts';
-import { LEVELS, SHOT, STEER } from './rules.ts';
+import { LEVELS, SHOT } from './rules.ts';
 
 /** What is needed once it is played. */
 export const parts: GameParts = {
@@ -18,5 +18,5 @@ export const parts: GameParts = {
     middle: v.phase === 'over' ? '' : String(Math.ceil(v.left)), soon: v.phase === 'play' && (v.left < 10 || v.clock < 4),
   })),
   blend: blendBasket as SceneBlend,
-  tuning: (d) => ({ ai: LEVELS[d], shot: SHOT, steer: STEER }),
+  tuning: (d) => ({ ai: LEVELS[d], shot: SHOT }),
 };

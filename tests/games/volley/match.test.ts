@@ -198,3 +198,42 @@ describe('a block', () => {
     expect(b.made).toBe(b.asked);
   });
 });
+
+it('goes at one speed all the time, also while one has to time a serve or a spike', () => { // until 2027 it slowed down just before: the ring did too, and nobody hit it
+  let spikes = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+  const m = new VolleyMatch(setup({ seed }));
+  let was: null | { hit: number; way: string; in: number } = null;
+  for (let i = 0; i < 60 * 60 && m.view.winner === null; i++) {
+    const v = see(m);
+    const r = v.rings.find((q) => q.slot === 0);
+    if (r && was && was.hit === v.hit && was.way === r.way && r.in > 0) expect(was.in - r.in).toBeCloseTo(1 / 60, 5);
+    if (r?.way === 'down' && was?.way !== 'down') spikes++;
+    was = r ? { hit: v.hit, way: r.way, in: r.in } : null;
+    if (r && (v.phase === 'serve' && v.toss === null ? v.since > 0.9 : r.in <= 0)) m.input(0, flick(0, r.way === 'down' ? -1 : 1));
+    m.step(1 / 60);
+  }
+  }
+  expect(spikes).toBeGreaterThan(3);
+});
+it('a block is best just as the ring closes', () => {
+  const at = (off: number): number => {
+    let [stopped, all] = [0, 0];
+    for (let seed = 1; seed <= 40; seed++) {
+      const m = new VolleyMatch(setup({ seed }));
+      let jumped = false;
+      for (let i = 0; i < 60 * 25; i++) {
+        const v = see(m);
+        const r = v.rings.find((q) => q.slot === 0);
+        const blocks = r && (r as { word?: string }).word === 'cueBlock';
+        if (r && !blocks && (v.phase === 'serve' && v.toss === null ? v.since > 0.9 : r.in <= 0)) m.input(0, flick(0, 1));
+        if (blocks && !jumped && r.in <= off) { m.input(0, flick(0, 1)); jumped = true; }
+        for (const e of m.step(1 / 60)) if (e.type === 'moved' && e.move.what === 'block' && e.move.slot === 0 && e.move.came !== 'tried') { all++; if (e.move.came !== 'missed') stopped++; }
+        if (!blocks) jumped = false;
+      }
+    }
+    return stopped / Math.max(1, all);
+  };
+  expect(at(0)).toBeGreaterThan(0.9);
+  expect(at(-0.25)).toBeLessThan(0.7);
+});

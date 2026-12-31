@@ -9,11 +9,14 @@ export interface Plan { chance: Chance; shot: Shot; x: number; miss: boolean; cl
 
 /** How often they go wrong, as a part of how hard the ball was; how often they smash what can be smashed; and how well they aim away from people. `mate`: beside a person. */
 export const LEVELS: Readonly<Record<Difficulty | 'mate', { slips: number; attacks: number; aims: number }>> = {
-  easy: { slips: 1.1, attacks: 0.45, aims: 0.3 }, normal: { slips: 0.5, attacks: 0.8, aims: 0.65 }, hard: { slips: 0.27, attacks: 1, aims: 0.9 }, mate: { slips: 0.95, attacks: 0.6, aims: 0.6 },
+  easy: { slips: 1.1, attacks: 0.45, aims: 0.3 }, normal: { slips: 0.62, attacks: 0.7, aims: 0.55 }, hard: { slips: 0.27, attacks: 1, aims: 0.9 }, mate: { slips: 0.95, attacks: 0.6, aims: 0.6 },
 };
 
 /** One against one: so much steadier it is, as nobody makes good for it. */
-const ALONE: Readonly<Record<Difficulty, number>> = { easy: 0.95, normal: 0.8, hard: 0.55 };
+const ALONE: Readonly<Record<Difficulty, number>> = { easy: 1.1, normal: 1.1, hard: 0.7 };
+
+/** Between walls a mistake comes back to be smashed, so there it makes more of its own. */
+const GLASS: Readonly<Record<Difficulty, number>> = { easy: 1.9, normal: 1.75, hard: 1.15 };
 
 interface Body { slot: number; x: number; z: number }
 
@@ -29,8 +32,8 @@ export function think(o: {
   const run = Math.max(0, Math.hypot(chance.p.x - me.x, (chance.p.z - me.z) * 0.7) - 1.1) / Math.max(0.35, chance.t);
   const tired = Math.min(0.3, Math.max(0, o.hits - 3) * (walls ? 0.007 : 0.011));
   // A smash is hard for anyone; the levels differ more in all that is soft.
-  const own = (SHOTS[came].hard > 0.3 ? (skill.slips + 1) / 2 : skill.slips) * (o.alone ? (walls ? 0.85 : 1) * ALONE[o.level] + (walls ? 0.15 : 0) : 1);
-  const slips = came === 'three' ? 1 : Math.min(0.9, Math.max(0, (SHOTS[came].hard + (o.fine ? 0.1 : 0) + run * 0.05) * own * (high ? 0.4 : 1) + tired));
+  const own = (SHOTS[came].hard > 0.3 ? (skill.slips + 1) / 2 : skill.slips) * (walls ? GLASS[o.level] : 1) * (o.alone ? ALONE[o.level] : 1);
+  const slips = came === 'three' ? 1 : Math.min(0.9, Math.max(0, (SHOTS[came].hard + (o.fine ? 0.16 : 0) + run * 0.05) * own * (high ? 0.4 : 1) + tired));
   const slip = rng() < slips;
   const miss = slip && rng() < (SHOTS[came].hard > 0.3 ? 0.7 : 0.2);
   const middle = o.foes.reduce((n, f) => n + f.x, 0) / Math.max(1, o.foes.length);
@@ -42,7 +45,7 @@ export function think(o: {
     const u = rng();
     if (chance.is === 'over' || chance.p.y > 1.5) {
       const close = Math.abs(chance.p.z) < (walls ? 3.6 : 4.2);
-      if (close && u < skill.attacks * (walls ? 0.7 : 1)) return ['smash', away()];
+      if (close && u < skill.attacks * (walls ? 0.55 : 1)) return ['smash', away()];
       return [walls ? 'tray' : 'deep', away()];
     }
     if (walls) {

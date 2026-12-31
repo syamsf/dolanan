@@ -25,8 +25,8 @@ export const pool = onDemand({
     { clip: 'forehand', text: 'Flick up or down to spin the white ball, and sideways to pick a charm.' },
   ],
   howTo: [
-    ['aim', ['Turn to aim', 'Putar untuk membidik'], ['Hold the phone like a cue, its top to the screen, and turn it.', 'Pegang HP seperti tongkat biliar, ujung atasnya ke layar, dan putar.']],
-    ['cue', ['Push to strike', 'Dorong untuk menyodok'], ['Straight ahead: the quicker, the harder. All your balls first, then the black one.', 'Lurus ke depan: makin cepat makin keras. Semua bolamu dulu, lalu bola hitam.']],
-    ['whiteball', ['Spin and charms', 'Putaran dan jimat'], ['Swing up or down to spin the white ball, sideways to pick a charm.', 'Ayun naik atau turun untuk memutar bola putih, ke samping untuk memilih jimat.']],
+    ['stick', ['Slide to aim', 'Geser untuk membidik'], ['Slide your thumb left or right: quickly to turn, slowly for a fine aim.', 'Geser jempol ke kiri atau kanan: cepat untuk memutar, pelan supaya halus.']],
+    ['cue', ['Push to strike', 'Dorong untuk menyodok'], ['Push the phone ahead: the quicker, the harder. Or hold Hit, and let go at the power you want.', 'Dorong HP ke depan: makin cepat makin keras. Atau tahan Sodok, lepas di tenaga yang pas.']],
+    ['whiteball', ['Spin and charms', 'Putaran dan jimat'], ['Press Spin to choose where the cue meets the white ball, and Charm to play one. Your balls first, then the black one.', 'Tekan Putaran untuk memilih titik sodok, dan Jimat untuk memakainya. Bolamu dulu, lalu bola hitam.']],
   ],
 }, () => import('./play.ts'));

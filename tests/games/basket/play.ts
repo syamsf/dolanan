@@ -1,14 +1,13 @@
 import type { GameConfig, GameEvent, PlayerInput } from '../../../src/core/game.ts';
 import { createRng } from '../../../src/core/rng.ts';
-import { v3 } from '../../../src/core/vec.ts';
 import { BasketMatch, type BasketView } from '../../../src/games/basket/match.ts';
-import { STEER } from '../../../src/games/basket/rules.ts';
 
 export const setup = (o: Partial<GameConfig> = {}): GameConfig => ({ mode: 'singles', length: 11, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1, ...o });
 export const see = (m: BasketMatch): BasketView => m.view.scene as BasketView;
 export const flick = (x: number, y: number, ageSec = 0): PlayerInput => ({ kind: 'cut', x, y, strength: 0.6, ageSec });
-/** The phone points so far to the right and up, as parts of a full run. */
-export const point = (x: number, y: number): PlayerInput => { const [a, b] = [x * STEER.full, y * STEER.full]; return { kind: 'blade', way: v3(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b)), spin: v3(0, 0, 0), speed: 20, sweep: null, aimed: true, ageSec: 0 }; };
+/** The thumb is so far to the right and up. */
+export const point = (x: number, y: number): PlayerInput => ({ kind: 'pad', x, y });
+export const press = (what: string): PlayerInput => ({ kind: 'choose', what });
 export const FPS = 60;
 
 /** A pretend person with a phone. `off`: how far from the best moment they shoot, s; `sees`: how often they do the right thing in time, 0..1. */

@@ -26,8 +26,8 @@ export const hoops = onDemand({
     { clip: 'overhead', text: 'A golden ball counts double. Three in a row, and you are on fire.' },
   ],
   howTo: [
-    ['gather', ['Lower, then flick up', 'Turunkan, lalu ayun naik'], ['Lower the phone to gather, then flick it up to shoot.', 'Turunkan HP untuk ancang-ancang, lalu ayun ke atas untuk menembak.']],
-    ['ring', ['Shoot at yellow', 'Tembak saat kuning'], ['The ring closes while you jump. The nearer to yellow, the surer it goes in.', 'Lingkaran menutup saat kamu melompat. Makin pas dengan kuning, makin pasti masuk.']],
+    ['ring', ['Shoot at green', 'Tembak saat hijau'], ['The ring closes by itself. Flick the phone up when it is green.', 'Lingkaran menutup sendiri. Ayun HP ke atas saat hijau.']],
+    ['gather', ['Again and again', 'Terus menerus'], ['The next ball comes at once: find the rhythm.', 'Bola berikutnya langsung datang: ikuti iramanya.']],
     ['fire', ['Gold and fire', 'Emas dan api'], ['A golden ball counts double. Three in a row, and you are on fire.', 'Bola emas bernilai dua kali. Tiga masuk berturut-turut, dan kamu membara.']],
   ],
 }, () => import('./play.ts'));

@@ -368,25 +368,25 @@ in Versus, and a fall is seen from the side in both halves.
 
 ### The newer games
 
-You need app 1.25 or later. For all of them you hold the phone like the thing in your hand, **its top end to the screen, and tight**. There is nothing to press: the phone says what
-to do. The game knows quick moves **up, down, sideways** and a **push ahead**; a ring closes on the ball when it is time. If left and right are mixed up, point the phone at
-the screen and press a volume button.
+You need app 1.26 or later. For all of them you hold the phone like the thing in your hand, **its top end to the screen, and tight**. The phone says what to do now, and in
+some games it also has a place for your thumb and buttons. The game knows quick moves **up, down, sideways** and a **push ahead**. A ring closes on another one when it is time, as in
+tennis and badminton: green is perfect, yellow is good. If left and right are mixed up, point the phone at the screen and press a volume button.
 
 Before the first match of each, the screen shows in three pictures how it is played; **How to play** below **Start match** shows them again. In a match a word stands beside
-the arrow: **Lift**, **Smash!**, **Jump**. Swing when the ring is yellow.
+the arrow: **Lift**, **Smash!**, **Block!**.
 
 | Game | Who | What to do |
 | --- | --- | --- |
 | **Pickleball** | 1 against 1 (Solo, Versus) or 2 against 2 | Lift for a soft ball, sideways to make them run, down to smash one that pops up. A low ball that is hit hard goes wrong. |
 | **Padel** | 1 against 1 (Solo, Versus) or 2 against 2 | Lift for a lob, sideways into the corner, down to smash. Two rings: hit it now, or wait until it comes back off the glass. |
 | **Table tennis** | 1 against 1 | Brush up, chop down, or swing sideways. The colour of the ball is its spin: orange dives, blue floats and wants a brush up. |
-| **Volleyball** | 2 against 2 | Lift to receive and to set. To spike, lift to jump, then swing down or to a side. Lift as they spike, to block. A jump while your partner still sets it is a quick spike. |
-| **Basketball** | 2 against 2 | Tilt to run, or let your player run alone. Lift to jump, then swing down as the ring closes to shoot; near the hoop it is a dunk. Sideways to cross over or to steal, down to pass. |
-| **Hoop shoot-out** | four at once | Lower the phone to gather, flick it up as the ring closes. A golden ball counts double, three in a row set you on fire, and a ball still in the air when the time at a place is up counts twice. |
-| **Boxing** | 1 against 1 | Push ahead for a straight, sideways for a hook, up or down for an uppercut or the body. Tilt to lean away, hold it upright to guard. |
-| **Golf** | four at once, or by turns | Turn to aim. Swing back until the bar is at the line, then quickly through; it is measured from where your hand rests, so you may also point at the ground, like a real club. Push ahead for another club. Nearest the pin, or three holes. |
-| **Gasing** | four at once | Choose a top, and a charm before each round: swing left or right, then down to take it (or click it). Small circles wind the string, a flick down throws. Tilt to steer, flick to lunge. When the orange bar is full, the phone buzzes and an arrow stands over your top: swing up for your special move. Along the striped rail you ride, and hit harder. |
-| **Billiards** | 1 against 1 | Turn to aim, push ahead to strike: the quicker, the harder. Flick up or down to spin the white ball, sideways for a charm. Trick shots win charms: swing left or right to one, then down to take it (or click it). |
+| **Volleyball** | 2 against 2 | Lift to receive and to set. Your player jumps alone for a spike: swing down or to a side when the ring is green. When they spike, lift as the ring over the net is green, to block. A lift while your partner still sets it is a quick spike. |
+| **Basketball** | 2 against 2 | Run with your thumb. With the ball: hold **Shoot** and let go when the ring is green (near the hoop it is a dunk), or **Pass**. Without it: **Steal**, or **Jump** when they shoot. A swing sideways crosses over. |
+| **Hoop shoot-out** | four at once | The ring closes by itself: flick the phone up when it is green. A golden ball counts double, three in a row set you on fire, and a ball still in the air when the time at a place is up counts twice. |
+| **Boxing** | 1 against 1 | Push ahead for a jab, down for the stomach, sideways for a hook, up for an uppercut. Tilt to lean away, hold it upright to guard. Punches take breath, the yellow bar: when it is empty, wait or press **Clinch** to hold on to the other one. |
+| **Golf** | four at once, or by turns | Slide your thumb to aim. Point at the ball, hold the button, swing back until the bar is at the line, then quickly through; let go before that, and nothing happens. **Club** takes another one. Nearest the pin, or three holes. |
+| **Gasing** | four at once | Choose a top, and a charm before each round, by a touch. Draw circles with your thumb to wind the string, and press **Throw** when the ring is green: the nearer, the longer it spins. Steer with your thumb. Every hit cracks your top (the blue bar), less while you **Lunge**. When the orange bar is full, press **Special**. Along the striped rail you ride, and hit harder. |
+| **Billiards** | 1 against 1 | Slide your thumb to aim, slowly for a fine aim. Push the phone ahead to strike: the quicker, the harder; or hold **Hit** and let go. **Spin** goes round where the cue meets the white ball, **Charm** plays one. Trick shots win charms. |
 
 ### Sword duel
 

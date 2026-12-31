@@ -62,6 +62,7 @@ import { FarPhones } from './farPhones.ts';
 import { helperUrl, onPhone, whereIs } from './where.ts';
 import { JoinCode } from './joinCode.ts';
 import { Screens } from './screens.ts';
+import { SWORD_HAND } from '../core/swordHand.ts';
 import { Known } from './known.ts';
 import { Lately } from './lately.ts';
 import { Twice } from './twice.ts';
@@ -490,7 +491,7 @@ function startNow(): void {
   const swords = phonesPlaying();
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
   const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special, game.full), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
-  blades.begin(swords, performance.now(), game.moves !== undefined);
+  blades.begin(swords, performance.now(), game.moves ? game.moves.quick ?? SWORD_HAND.quick : null);
   steerHands.clear();
   senses.clear();
   for (const id of swords) atTable.forget(id);
@@ -957,6 +958,7 @@ function fromPhone(clientId: string, msg: PhoneMsg & Numbered, direct = false): 
     if (along !== null) matchInput(clientId, { kind: 'reach', along });
     return;
   }
+  if (game.moves && (msg.type === 'choose' || msg.type === 'pad')) return screen !== 'match' ? undefined : matchInput(clientId, msg.type === 'pad' ? { kind: 'pad', x: msg.x, y: msg.y } : { kind: 'choose', what: msg.what });
   if (msg.type === 'choose' && !game.table) return msg.what === 'use' || msg.what === 'power' ? matchInput(clientId, { kind: msg.what }) : undefined;
   if (msg.type === 'choose') return matchInput(clientId, { kind: 'choose', what: msg.what });
   if (msg.type === 'blade' && game.throws) return steerInput(clientId, msg);

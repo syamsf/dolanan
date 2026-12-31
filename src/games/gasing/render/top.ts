@@ -1,4 +1,5 @@
-import { Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import type { Object3D } from 'three';
 import { boxMesh } from '../../../core/render/kit.ts';
 import { Trail } from '../../../core/stage/trail.ts';
 import type { TopView } from '../match.ts';
@@ -23,12 +24,16 @@ export class TopModel {
   private readonly aura: Mesh<SphereGeometry, MeshBasicMaterial>;
   private turn = 0;
   private down = 0;
+  /** Since it lies, s. */
+  private lain = 0;
   private roll = 0;
-  private bits: { v: Vector3; w: Vector3 }[] | null = null;
+  private bits: { o: Object3D; v: Vector3; w: Vector3; flat: number }[] | null = null;
+
+  private get tall(): number { return { heavy: 0.36, wide: 0.26, light: 0.32 }[this.kind]; }
 
   constructor(readonly color: string, readonly kind: Kind) {
     const s = KIND[kind].size;
-    const tall = { heavy: 0.36, wide: 0.26, light: 0.32 }[kind];
+    const { tall } = this;
     const wood = new MeshStandardMaterial({ color: '#a9672f', roughness: 0.35 });
     const white = new MeshStandardMaterial({ color: '#fff6e6', roughness: 0.35 });
     this.core = new MeshStandardMaterial({ color, roughness: 0.3 });
@@ -75,9 +80,53 @@ export class TopModel {
     this.body.rotation.y = this.turn;
     this.lean.rotation.set(0.25, 0, 0.2);
   }
-  burst(rng: () => number): void {
+  /**
+   * It splits, as wood does: the body along its grain into wedges with raw sides, the ring into bent ends, and the tip and the handle come off whole. All of it goes on
+   * the way it was turning, low over the floor, and little of it up.
+   */
+  burst(rng: () => number, spin = 0.4): void {
     if (this.bits) return;
-    this.bits = this.parts.map((o) => ({ v: new Vector3(o.position.x * 8 + (rng() - 0.5) * 2, 1.8 + rng() * 2, o.position.z * 8 + (rng() - 0.5) * 2), w: new Vector3(rng() * 14 - 7, rng() * 14 - 7, rng() * 14 - 7) }));
+    const { size: s } = KIND[this.kind];
+    const { tall } = this;
+    const raw = new MeshStandardMaterial({ color: '#d9a866', roughness: 0.85, side: DoubleSide });
+    const [tip, , handle] = this.parts;
+    const all: Object3D[] = [tip!, handle!];
+    for (const o of this.parts) if (o !== tip && o !== handle) o.visible = false;
+    const outline = [[0.001, 0.3], [0.6, 0.32], [0.94, 0.44], [0.96, 0.56], [0.7, 0.68], [0.3, 0.76], [0.001, 0.76]].map(([x, y]) => new Vector2(x! * s, (y! - 0.53) * tall));
+    let from = rng() * 6;
+    const wide = [0.9, 1.35, 0.7, 1.15, 1.05].map((w) => w * (0.85 + rng() * 0.3));
+    const sum = wide.reduce((a, b) => a + b, 0);
+    const middles: number[] = [];
+    for (const w of wide) {
+      const arc = (w / sum) * Math.PI * 2;
+      const piece = new Group();
+      piece.add(new Mesh(new LatheGeometry(outline, 8, from, arc), this.core));
+      for (const a of [from, from + arc]) piece.add(new Mesh(new ShapeGeometry(new Shape(outline)).rotateY(a - Math.PI / 2), raw)); // where it broke
+      piece.position.y = tall * 0.53;
+      middles.push(from + arc / 2);
+      all.push(piece);
+      if (rng() < 0.75) {
+        const end = new Mesh(new TorusGeometry(s * 0.94, 0.02, 8, 12, arc * 0.8).rotateX(Math.PI / 2).rotateY(from - Math.PI / 2), steel());
+        end.position.y = tall * 0.5;
+        middles.push(from + arc / 2);
+        all.push(end);
+      }
+      from += arc;
+    }
+    for (let i = 0; i < 9; i++) {
+      const chip = boxMesh(0.012 + rng() * 0.03, 0.006, 0.008 + rng() * 0.012, i % 3 ? raw : this.core, 0, tall * 0.5, 0);
+      middles.push(rng() * 7);
+      all.push(chip);
+    }
+    this.bits = all.map((o, i) => {
+      if (!o.parent) this.body.add(o);
+      o.traverse((q) => { q.castShadow = true; });
+      const a = i < 2 ? rng() * 7 : middles[i - 2]!;
+      const out = new Vector3(Math.sin(a), 0, Math.cos(a));
+      const quick = (0.5 + 1.5 * spin) * (0.6 + rng() * 0.6) * (i < 2 ? 0.25 : 1);
+      const v = out.clone().multiplyScalar(0.7 * quick).add(new Vector3(out.z, 0, -out.x).multiplyScalar(quick)).setY(0.5 + rng() * 0.9);
+      return { o, v, w: new Vector3(rng() * 10 - 5, (rng() - 0.3) * 12, rng() * 10 - 5), flat: 0.012 + rng() * 0.02 };
+    });
     this.mark.visible = this.blur.visible = false;
   }
   still(): void { this.trail.put(null, '#ffffff'); this.aura.material.opacity = 0; }
@@ -106,9 +155,12 @@ export class TopModel {
     this.core.color.set(this.color).lerp(new Color('#2a1c18'), Math.min(0.55, p.crack * 0.0055));
     this.down = live ? 0 : Math.min(1, this.down + dt * 2.6);
     if (this.down > 0) {
-      this.roll += dt * 6 * Math.max(0, p.spin);
+      this.roll += dt * 9 * Math.max(0, p.spin);
+      // It comes to rest on its tip and its rim, and rocks a little before it does.
+      const rest = Math.atan2(this.tall * 0.5, KIND[this.kind].size * 0.96);
+      const rocks = this.down >= 1 ? Math.abs(Math.sin((this.lain += dt) * 13)) * 0.22 * Math.exp(-this.lain * 4) : 0;
       this.lean.rotation.order = 'YXZ';
-      this.lean.rotation.set(0, this.roll + p.slot, this.down * this.down * 1.25 + 0.25 * (1 - this.down));
+      this.lean.rotation.set(0, this.roll + p.slot, rest * (0.35 + 0.65 * this.down * this.down) - rest * rocks);
       return;
     }
     // The slower, the more it sways.
@@ -120,16 +172,34 @@ export class TopModel {
     this.lean.rotation.set(p.tz * 0.2 + p.vz * 0.07 + Math.cos(q) * w - uz * slope, 0, -p.tx * 0.2 - p.vx * 0.07 - Math.sin(q) * w + ux * slope);
   }
   private fall(dt: number): void {
-    this.parts.forEach((o, i) => {
-      const b = this.bits![i]!;
+    const { x: gx, y: gy, z: gz } = this.group.position;
+    const [c, n] = [Math.cos(this.turn), Math.sin(this.turn)];
+    this.lean.rotation.set(0, 0, 0);
+    this.body.rotation.y = this.turn;
+    for (const b of this.bits!) {
+      const { position: p, rotation: r } = b.o;
       b.v.y -= 9.8 * dt;
-      o.position.addScaledVector(b.v, dt);
-      o.rotation.x += b.w.x * dt;
-      o.rotation.z += b.w.z * dt;
-      if (o.position.y >= 0.02) return;
-      o.position.y = 0.02;
-      b.v.set(b.v.x * 0.6, b.v.y * -0.4, b.v.z * 0.6);
-      b.w.multiplyScalar(0.5);
-    });
+      p.addScaledVector(b.v, dt);
+      r.x += b.w.x * dt;
+      r.y += b.w.y * dt;
+      r.z += b.w.z * dt;
+      // The floor is a bowl: it stands higher further out, and what lies there slides back a little.
+      const [wx, wz] = [gx + p.x * c + p.z * n, gz - p.x * n + p.z * c];
+      const far = Math.min(G.r, Math.hypot(wx, wz));
+      const floor = bowl(far) - gy + b.flat;
+      if (p.y > floor) continue;
+      p.y = floor;
+      const hard = -b.v.y;
+      b.v.y = hard > 0.5 ? hard * 0.28 : 0;
+      const rub = Math.exp(-(hard > 0.5 ? 14 : 5) * dt);
+      b.v.x *= rub;
+      b.v.z *= rub;
+      b.w.multiplyScalar(hard > 0.5 ? 0.55 : Math.exp(-9 * dt));
+      if (hard > 0.5) continue;
+      // It comes to lie on its side.
+      const lie = Math.round(r.z / (Math.PI / 2)) * (Math.PI / 2);
+      r.z += (lie - r.z) * Math.min(1, dt * 7);
+      r.x += (Math.round(r.x / Math.PI) * Math.PI - r.x) * Math.min(1, dt * 7);
+    }
   }
 }

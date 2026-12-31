@@ -15,12 +15,12 @@ export const boxing = onDemand({
   lengthTitle: 'Rounds',
   serve: 'swing',
   two: true,
-  moves: { how: ['Hold it like a fist. Punch, swing, lift. Tilt it to lean, hold it upright to guard.', 'Genggam seperti tinju. Pukul, ayun, angkat. Miringkan untuk menghindar, tegakkan untuk bertahan.'], leans: true },
+  moves: { quick: 290, how: ['Push: jab. Down: stomach. Sideways: hook. Up: uppercut. Tilt away from their punch.', 'Dorong: jab. Turun: perut. Samping: hook. Naik: uppercut. Miringkan untuk menghindar.'], leans: true },
   keys: 'arrows for hooks, uppercut and body, Space straight; A and D lean, S guards',
   guide: [{ clip: 'sword', text: 'Hold the phone like a fist. Push ahead for a straight, swing sideways for a hook, up or down for an uppercut or the body. Tilt it to lean away, upright to guard.' }],
   howTo: [
-    ['push', ['Punch', 'Pukul'], ['Push ahead for a straight, swing sideways for a hook, up for an uppercut, down for the body.', 'Dorong ke depan untuk pukulan lurus, ke samping untuk hook, naik untuk uppercut, turun untuk badan.']],
-    ['tilt', ['Lean away', 'Menghindar'], ['When they swing, an arrow shows where to. Tilt the phone that way, then hit back.', 'Saat lawan memukul, panah menunjukkan arahnya. Miringkan HP ke sana, lalu balas.']],
-    ['guard', ['Guard', 'Bertahan'], ['Hold the phone upright to guard.', 'Tegakkan HP untuk bertahan.']],
+    ['push', ['Punch', 'Pukul'], ['Push ahead for a jab, down for the stomach, sideways for a hook, up for an uppercut.', 'Dorong ke depan untuk jab, turun untuk perut, ke samping untuk hook, naik untuk uppercut.']],
+    ['tilt', ['Lean away, then hit back', 'Hindari, lalu balas'], ['When they swing, an arrow shows where to. Tilt the phone that way. Upright is your guard.', 'Saat lawan memukul, panah menunjukkan arahnya. Miringkan HP ke sana. Tegak untuk bertahan.']],
+    ['breath', ['Mind your breath', 'Jaga napasmu'], ['Each punch takes breath, the yellow bar. When it is empty, wait a moment or press Clinch to hold on.', 'Tiap pukulan memakai napas, bar kuning. Kalau habis, tunggu sebentar atau tekan Rangkul.']],
   ],
 }, () => import('./play.ts'));

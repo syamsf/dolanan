@@ -8,8 +8,8 @@ import { pointsFor } from '../../../src/games/golf/holes.ts';
 import { golf } from '../../../src/games/golf/index.ts';
 import type { GolfView, Links } from '../../../src/games/golf/links.ts';
 import { createGolfScene } from '../../../src/games/golf/render/scene.ts';
-import { BALL, CLUB, CLUBS, HOLES, ISLAND, SEA, TARGET, TIMES, type Club } from '../../../src/games/golf/rules.ts';
-import { backFor, blade, FPS, holes, matchOf, pins, play, push, see, swing } from './play.ts';
+import { AIM, BALL, CLUB, CLUBS, HOLES, ISLAND, SEA, TARGET, TIMES, type Club } from '../../../src/games/golf/rules.ts';
+import { backFor, blade, FPS, holds, holes, lets, matchOf, pins, play, push, see, slid, swing } from './play.ts';
 
 const CALM = { x: 0, z: 0 };
 const run2 = (m: Links, sec: number, each: (v: GolfView) => void = () => {}): ReturnType<Links['step']> => { const all = []; for (let i = 0; i < sec * FPS; i++) { each(see(m)); all.push(...m.step(1 / FPS)); } return all; };
@@ -85,6 +85,7 @@ describe('a swing with the phone', () => {
   });
   it('shows on the bar how far back it is, and can be let down again', () => {
     const m = ready();
+    m.input(0, holds!);
     for (let i = 0; i < 24; i++) { m.input(0, blade(0, 5)); m.step(1 / FPS); }
     for (let i = 1; i <= 40; i++) { m.input(0, blade(backFor(0.6) * (i / 40), 100)); m.step(1 / FPS); }
     expect(mine(m).power / mine(m).most).toBeCloseTo(0.6, 1);
@@ -95,38 +96,49 @@ describe('a swing with the phone', () => {
     expect(mine(m).power).toBe(0);
   });
   it('bends the ball when it comes down beside the way it went back', () => {
-    expect(Math.abs(swings(ready(), 0.6, { aside: 0.9 })!.bend)).toBeGreaterThan(0.1);
+    expect(Math.abs(swings(ready(), 0.6, { aside: 1.2 })!.bend)).toBeGreaterThan(0.1);
   });
-  it('is not one while the phone still comes back from the last, or is only waved', () => {
+  it('swings only while the button is held, and lets the club down when it is let go of', () => {
     const m = matchOf(pins());
     run2(m, 1, (v) => m.input(0, blade(Math.sin(v.since * 9) * 0.9, 400)));
-    expect(mine(m).ball).toBeNull();
-    expect(mine(m).aims).toBe(true);
+    expect([mine(m).ball, mine(m).aims]).toEqual([null, true]);
+    m.input(0, holds!);
+    for (let i = 0; i <= 30; i++) { m.input(0, blade(backFor(0.6) * (i / 30), 100)); m.step(1 / FPS); }
+    expect(mine(m).power).toBeGreaterThan(0.3);
+    m.input(0, lets!);
+    run2(m, 0.2, () => m.input(0, blade(0, 500)));
+    expect([mine(m).ball, mine(m).power]).toEqual([null, 0]);
   });
-  it('aims with every turn about the upright, but not while it swings', () => {
+  it('aims with the thumb: finely when it goes slowly, and not while it swings; the phone may be turned as one likes', () => {
+    const by = (widths: number, sec: number): number => {
+      const m = ready();
+      m.input(0, slid(3));
+      m.step(1 / FPS);
+      const from = mine(m).turn;
+      const n = Math.round(sec * FPS);
+      for (let i = 1; i <= n; i++) { m.input(0, slid(3 + (widths * i) / n)); m.input(0, blade(0, 60, { round: 2 })); m.step(1 / FPS); }
+      return mine(m).turn - from;
+    };
+    expect(by(0.4, 2)).toBeCloseTo(0.4 * AIM.slow, 2);
+    expect(by(-0.4, 2)).toBeCloseTo(-0.4 * AIM.slow, 2);
+    expect(by(0.8, 0.2)).toBeGreaterThan(0.6);
     const m = ready();
-    run2(m, 0.4, () => m.input(0, blade(0, 5)));
-    const from = mine(m).turn;
-    run2(m, 1, () => m.input(0, blade(0, 5, { round: -0.5 })));
-    expect(mine(m).turn - from).toBeCloseTo(0.27, 1);
+    m.input(0, slid(0));
+    m.input(0, holds!);
+    m.step(1 / FPS);
     const at = mine(m).turn;
-    for (let i = 0; i < 20; i++) { m.input(0, blade(backFor(0.5), 20, { round: 1 })); m.step(1 / FPS); }
-    expect(mine(m).turn).toBeCloseTo(at, 5);
+    m.input(0, slid(0.9));
+    run2(m, 0.2);
+    expect(mine(m).turn).toBe(at);
   });
-  it('takes another club with a push ahead, and not with a flick', () => {
+  it('takes another club with its button, and not with a push or a flick', () => {
     const m = ready();
-    m.input(0, blade(0, 5));
+    for (const i of [push, { kind: 'cut', x: 0, y: 1, strength: 0.5, ageSec: 0 } as const]) { m.input(0, blade(0, 5)); m.input(0, i); run2(m, 0.1); }
     expect(mine(m).club).toBe('iron');
-    m.input(0, { kind: 'cut', x: 0, y: 1, strength: 0.5, ageSec: 0 });
-    run2(m, 0.1);
-    expect(mine(m).club).toBe('iron');
-    m.input(0, push); // it has not come to rest
-    run2(m, 0.1);
-    expect(mine(m).club).toBe('iron');
-    run2(m, 0.4, () => m.input(0, blade(0, 5)));
-    m.input(0, push);
+    m.input(0, { kind: 'choose', what: 'club' });
     run2(m, 0.1);
     expect(mine(m).club).toBe('wedge');
+    expect(m.view.pads!.get(0)!.buttons!.map((b) => b.id)).toEqual(['swing', 'club']);
   });
 });
 

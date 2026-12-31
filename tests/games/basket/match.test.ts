@@ -7,7 +7,7 @@ import { BasketMatch, type BasketView } from '../../../src/games/basket/match.ts
 import { createBasketScene } from '../../../src/games/basket/render/scene.ts';
 import { BLOCK, DUNK as DUNKS, PASS, STEAL } from '../../../src/games/basket/render/strokes.ts';
 import { CLIPS, COURT, SHOT, TIMES } from '../../../src/games/basket/rules.ts';
-import { flick, FPS, play, point, see, setup } from './play.ts';
+import { flick, FPS, play, point, press, see, setup } from './play.ts';
 
 const run = (m: BasketMatch, sec: number, each: (v: BasketView) => void = () => {}): GameEvent[] => { const all: GameEvent[] = []; for (let i = 0; i < sec * FPS; i++) { each(see(m)); all.push(...m.step(1 / FPS)); } return all; };
 const said = (e: GameEvent[]): string[] => e.flatMap((q) => (q.type === 'toast' ? [q.text] : []));
@@ -217,4 +217,46 @@ it('knows a key that was let go while the match stood still', () => {
   const { x } = see(m).bodies[0]!;
   run(m, 1);
   expect(Math.abs(see(m).bodies[0]!.x - x)).toBeLessThan(0.4);
+});
+
+describe('the thumb and the buttons of a phone', () => {
+  const pads = (m: BasketMatch): string[] => m.view.pads!.get(0)!.buttons!.map((b) => b.id);
+  it('has what there is to do now, and says it', () => {
+    const m = new BasketMatch(setup());
+    const seen = new Set<string>();
+    for (let i = 0; i < 60 * 60 && m.view.winner === null; i++) {
+      m.step(1 / FPS);
+      if (m.view.winner !== null) break;
+      const { ball } = see(m);
+      const by = ball.is === 'held' ? ball.by : null;
+      if (by === 0) expect(pads(m)).toEqual(['shoot', 'pass']);
+      else if (by === 1) expect(pads(m)).toEqual(['call']);
+      else if (by !== null) expect(pads(m)).toEqual(['steal', 'block']);
+      seen.add(pads(m).join());
+      expect(m.view.hows!.get(0)![0].length).toBeGreaterThan(10);
+      expect(m.view.pads!.has(2)).toBe(false);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+  it('shoots when Shoot is let go of, and passes with a touch', () => {
+    const tries = (what: 'shoot' | 'pass'): string[] => {
+      const m = new BasketMatch(setup({ seed: 2 }));
+      const did: string[] = [];
+      for (let i = 0; i < 60 * 40 && did.length === 0; i++) {
+        const v = see(m);
+        if (v.phase === 'play' && v.ball.is === 'held' && v.ball.by === 0 && !v.clear && v.since > 0.3) {
+          if (what === 'pass') m.input(0, press('pass'));
+          else {
+            m.input(0, press('shoot:down'));
+            for (let k = 0; k < Math.round(SHOT.full * FPS); k++) did.push(...m.step(1 / FPS).flatMap((e) => (e.type === 'hit' ? [e.quality] : [])));
+            m.input(0, press('shoot:up'));
+          }
+        }
+        for (const e of m.step(1 / FPS)) if (e.type === 'hit' && e.slot === 0) did.push(e.quality); else if (e.type === 'moved' && e.move.slot === 0 && e.move.what === 'pass') did.push('pass');
+      }
+      return did;
+    };
+    expect(tries('shoot')).toEqual(['perfect']);
+    expect(tries('pass')).toEqual(['pass']);
+  });
 });

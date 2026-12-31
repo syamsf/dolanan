@@ -22,7 +22,7 @@ export const ping = onDemand({
     { clip: 'overhead', text: 'Chop down for backspin. A high ball: smash it.' },
   ],
   howTo: [
-    ['ring', ['Wait for yellow', 'Tunggu kuning'], ['A ring closes on the ball. Swing when it turns yellow. Your player moves alone.', 'Lingkaran menutup ke bola. Ayun saat menjadi kuning. Pemainmu bergerak sendiri.']],
+    ['ring', ['Wait for green', 'Tunggu hijau'], ['A ring closes on the ball. Swing when it turns green. Your player moves alone.', 'Lingkaran menutup ke bola. Ayun saat menjadi hijau. Pemainmu bergerak sendiri.']],
     ['spin', ['Read the colour', 'Baca warnanya'], ['Orange dives, blue floats. Against a blue ball, brush up.', 'Oranye menukik, biru melayang. Untuk bola biru, gesek ke atas.']],
     ['heights', ['Brush, chop or smash', 'Gesek, potong, atau smes'], ['Brush up for topspin, chop down for backspin, swing sideways for a curve. Smash a high ball.', 'Gesek naik untuk topspin, potong turun untuk backspin, ke samping untuk melengkung. Smes bola tinggi.']],
   ],

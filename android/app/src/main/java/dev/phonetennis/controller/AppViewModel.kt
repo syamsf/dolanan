@@ -34,12 +34,16 @@ import dev.phonetennis.controller.session.BowString
 import dev.phonetennis.controller.session.DropHold
 import dev.phonetennis.controller.session.HoldButton
 import dev.phonetennis.controller.session.LEAST_PULL
+import dev.phonetennis.controller.session.PadButtons
+import dev.phonetennis.controller.session.PadSender
 import dev.phonetennis.controller.session.PhoneSession
 import dev.phonetennis.controller.session.PromptTracker
 import dev.phonetennis.controller.session.Said
 import dev.phonetennis.controller.session.StripSender
 import dev.phonetennis.controller.session.calibrationActive
 import dev.phonetennis.controller.session.UiState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -97,6 +101,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** At the table: where the finger is on the strip. */
     val strip = StripSender { t, x -> session.send(PhoneMsg.Slide(t, x)) }
+
+    /** In a game of quick moves: the thumb on the pad. What it still has to say when the pad has gone is said, too. */
+    val pad: PadSender = PadSender(::tellPad) { t, x, y -> session.send(PhoneMsg.Pad(t, x, y)) }
+    /** ... and the buttons beside it. */
+    val padButtons = PadButtons(haptics::press) { session.send(PhoneMsg.Choose(it)) }
+    private var padTells: Job? = null
 
     private val _indonesian = MutableStateFlow(prefs.indonesian)
     val indonesian: StateFlow<Boolean> = _indonesian
@@ -187,6 +197,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _localError.value = null
         prefs.name = name
         if (f.key == null) prefs.lastAddress = "${addr.first}:${addr.second}" // one over the internet is new each time
+        pad.joined()
         session.join(JoinTarget(addr.first, addr.second, room, f.key), name, prefs.clientId, prefs.calibration)
     }
 
@@ -355,6 +366,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    private fun tellPad() {
+        if (padTells?.isActive == true) return
+        padTells = viewModelScope.launch {
+            while (pad.busy) {
+                pad.tick(SystemClock.elapsedRealtimeNanos() / 1e6)
+                delay(PAD_LOOK_MS)
+            }
+        }
+    }
+
     private fun rearm(prompt: Boolean) {
         synchronized(pipelineLock) {
             if (prompts.shouldRearm(prompt)) pipeline?.onPromptChanged(false)
@@ -415,5 +436,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val HINT_AFTER_MS = 5000.0
         /** About 65 a second: as smooth as the screen, and light on the Wi-Fi. */
         const val DRAW_EVERY_MS = 14.0
+        /** How often it is looked whether there is something to tell of the pad. */
+        const val PAD_LOOK_MS = 4L
     }
 }

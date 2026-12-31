@@ -14,7 +14,7 @@ export const parts: GameParts = {
   createMatch: (c) => new BoxMatch(c),
   createScene: createBoxScene,
   createBoard: () => createStageBoard<BoxView>((v) => ({
-    rows: v.boxers.map((b, i) => ({ slot: b.slot, color: TEAM_COLORS[i as 0 | 1], points: '\u2605'.repeat(v.boxers[1 - i]!.downs), bars: [{ k: b.life / 100, color: b.life < 30 ? '#e0311f' : '#1f9d57' }, { k: b.breath / 100, color: '#f0a81c' }] })),
+    rows: v.boxers.map((b, i) => ({ slot: b.slot, color: TEAM_COLORS[i as 0 | 1], points: '\u2605'.repeat(v.boxers[1 - i]!.downs), bars: [{ k: b.life / 100, color: b.life < 30 ? '#e0311f' : '#1f9d57', label: 'life' }, { k: b.breath / 100, color: '#f0a81c', label: 'breath' }] })),
     middle: String(Math.max(0, Math.ceil(v.left))), soon: v.phase === 'fight' && v.left < 10,
   })),
   blend: blendBoxing as SceneBlend,

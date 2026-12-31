@@ -28,8 +28,8 @@ export const golf = onDemand({
     { clip: 'sword', text: 'Push the phone ahead for another club. The line on the bar is how hard it takes without wind.' },
   ],
   howTo: [
-    ['aim', ['Turn to aim', 'Putar untuk membidik'], ['Turn with the phone. Mind the wind.', 'Putar badan dengan HP. Perhatikan angin.']],
-    ['club', ['Back to the line, then hit', 'Ke garis, lalu pukul'], ['Swing back until the bar is at the line, then quickly through. The line is right without wind.', 'Ayun ke belakang sampai bar di garis, lalu cepat ke depan. Garisnya pas kalau tanpa angin.']],
-    ['push', ['Another club', 'Ganti stik'], ['Push the phone ahead to change your club.', 'Dorong HP ke depan untuk mengganti stik.']],
+    ['stick', ['Slide to aim', 'Geser untuk membidik'], ['Slide your thumb left or right, slowly for a fine aim. Mind the wind.', 'Geser jempol ke kiri atau kanan, pelan supaya halus. Perhatikan angin.']],
+    ['club', ['Hold, back, and through', 'Tahan, mundur, pukul'], ['Point at the ball and hold the button. Swing back until the bar is at the line, then quickly through.', 'Arahkan ke bola dan tahan tombolnya. Ayun ke belakang sampai bar di garis, lalu cepat ke depan.']],
+    ['button', ['Changed your mind?', 'Berubah pikiran?'], ['Let go of the button before you swing through: nothing happens. Club takes another one.', 'Lepas tombol sebelum mengayun: tidak terjadi apa-apa. Stik untuk mengganti stik.']],
   ],
 }, () => import('./play.ts'));

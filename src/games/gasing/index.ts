@@ -26,8 +26,8 @@ export const gasing = onDemand({
     { clip: 'forehand', text: 'Tilt to steer, flick to lunge. When the orange bar is full, swing up for your special move.' },
   ],
   howTo: [
-    ['cards', ['Choose', 'Pilih'], ['Swing left or right to a card, then swing down to take it.', 'Ayun ke kiri atau kanan ke kartu, lalu ayun ke bawah untuk mengambil.']],
-    ['circles', ['Wind, then throw', 'Lilit, lalu lempar'], ['Draw small circles to wind the string. Swing down as the ring closes.', 'Buat lingkaran kecil untuk melilit tali. Ayun ke bawah saat lingkaran menutup.']],
-    ['special', ['Fight, then your special', 'Bertarung, lalu jurus'], ['Tilt to steer, swing to lunge. When the orange bar is full, swing up.', 'Miringkan untuk mengarahkan, ayun untuk menyeruduk. Saat bar jingga penuh, ayun ke atas.']],
+    ['cards', ['Choose with a touch', 'Pilih dengan sentuhan'], ['Press a top on your phone, then a charm. Or swing left, right and down.', 'Tekan gasing di HP, lalu jimatnya. Atau ayun kiri, kanan, dan ke bawah.']],
+    ['circles', ['Wind, then throw', 'Lilit, lalu lempar'], ['Draw circles with your thumb until Cord is full. Press Throw when the ring is green: it spins longer.', 'Buat lingkaran dengan jempol sampai Tali penuh. Tekan Lempar saat lingkaran hijau: berputar lebih lama.']],
+    ['special', ['Lunge, or be broken', 'Seruduk, atau pecah'], ['Every hit cracks your top, the blue bar. Hits hurt less while you lunge. Orange full: press Special.', 'Tiap benturan meretakkan gasingmu, bar biru. Lebih ringan saat menyeruduk. Jingga penuh: tekan Jurus.']],
   ],
 }, () => import('./play.ts'));

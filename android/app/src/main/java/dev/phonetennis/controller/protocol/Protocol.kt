@@ -1,9 +1,18 @@
 package dev.phonetennis.controller.protocol
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 // Clock contract: phone times (Swing.t, ServeReady.t, Pong.p) are milliseconds on one
 // monotonic phone clock. On Android that is SystemClock.elapsedRealtimeNanos() / 1e6.
@@ -25,7 +34,10 @@ private const val MAX_PASS = 200
 private val ADDRESS = Regex("^((25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(?!$)|$)){4}$")
 private val FELT = setOf("easy", "right", "hard")
 private val CLIENT_ID = Regex("^[A-Za-z0-9-]{1,64}$")
-private val CHOICE = Regex("^[a-z]{1,8}(:[0-9]{1,6})?$")
+private val CHOICE = Regex("^[a-z]{1,8}(:[0-9]{1,6})?(:down|:up)?$")
+private val BUTTON = Regex("^[a-z]{1,8}(:[0-9]{1,6})?$")
+private val DRAGS = setOf("stick", "turn")
+private const val MAX_BUTTONS = 4
 private val ROOM = Regex("^[A-Z]{4}$")
 
 private val json = Json {
@@ -124,7 +136,14 @@ sealed interface PhoneMsg {
     @Serializable @SerialName("skip")
     data object Skip : PhoneMsg
 
-    /** At a table something was chosen: `item:3`, `at:2`, `take:14`, `use`, `back`, `touch` or `skip`. */
+    /**
+     * The thumb on the pad at [t], + = to the right and up. On a stick: how far it is pushed, each -1..1; on a pad that turns something: how far thumbs went
+     * there in all since the app joined, in widths of the pad, so that one that is lost does not matter.
+     */
+    @Serializable @SerialName("pad")
+    data class Pad(val t: Double, val x: Double, val y: Double) : PhoneMsg
+
+    /** Something was chosen: at a table `item:3`, `at:2`, `take:14`, `use`, `back`, `touch` or `skip`; or a button of the pad, with `:down` and `:up` behind it if it is one to hold. */
     @Serializable @SerialName("choose")
     data class Choose(val what: String) : PhoneMsg
 
@@ -147,9 +166,9 @@ sealed interface PhoneMsg {
     data object Ready : PhoneMsg
 }
 
-/** About a hundred a second, for as long as it lasts: it goes one way only, as one that is lost is made up for by the next. All else goes both ways. */
+/** Many a second, for as long as it lasts: it goes one way only, as one that is lost is made up for by the next. All else goes both ways. */
 val PhoneMsg.streams: Boolean
-    get() = this is PhoneMsg.Draw || this is PhoneMsg.Blade
+    get() = this is PhoneMsg.Draw || this is PhoneMsg.Blade || this is PhoneMsg.Pad
 
 /** [n]: its number, so that the page knows the copies that came by the direct line and by the server for the same message. */
 fun encode(m: PhoneMsg, n: Int? = null): String {
@@ -176,6 +195,7 @@ fun decodePhoneMsg(raw: String): PhoneMsg? {
         is PhoneMsg.Blade -> m.q.size == 4 && m.step in 1.0..50.0 && m.g.isNotEmpty() && m.g.size % 6 == 0 && m.g.size <= MAX_BLADE
         is PhoneMsg.Choose -> CHOICE.matches(m.what)
         is PhoneMsg.Slide -> m.x in -1.0..1.0
+        is PhoneMsg.Pad -> m.x.isFinite() && m.y.isFinite()
         is PhoneMsg.Direct -> m.sdp.length in 1..MAX_SDP
         is PhoneMsg.SwingFollow, is PhoneMsg.ServeReady, is PhoneMsg.Pong, is PhoneMsg.Arm, PhoneMsg.Ready, PhoneMsg.Skip -> true
     }
@@ -247,6 +267,38 @@ data class Table(
     val who: List<Int> = emptyList(), val out: Boolean = false, val pot: Long? = null, val told: List<Int>? = null,
 )
 
+/** A button for a thumb: [text] in English and Indonesian. [hold]: the game wants to know when it is let go, too. [main]: the one that matters most. */
+data class PadButton(val id: String, val text: List<String>, val hold: Boolean = false, val main: Boolean = false)
+
+/** What the thumbs have on the screen in a game of quick moves: [drag] is stick (to run), turn (to aim) or null, and up to four [buttons]. */
+@Serializable(PadReader::class)
+data class TouchPad(val drag: String? = null, val buttons: List<PadButton> = emptyList()) {
+    val isEmpty: Boolean get() = drag == null && buttons.isEmpty()
+}
+
+/** Takes from a newer game what this app knows, and leaves out the rest: a button it cannot read must not cost the whole message. */
+internal object PadReader : KSerializer<TouchPad> {
+    override val descriptor: SerialDescriptor = JsonElement.serializer().descriptor
+
+    override fun deserialize(decoder: Decoder): TouchPad {
+        val o = (decoder as JsonDecoder).decodeJsonElement() as? JsonObject ?: return TouchPad()
+        val buttons = (o["buttons"] as? JsonArray).orEmpty().mapNotNull(::button).distinctBy { it.id }.take(MAX_BUTTONS)
+        return TouchPad(word(o["drag"])?.takeIf { it in DRAGS }, buttons)
+    }
+
+    private fun button(e: JsonElement): PadButton? {
+        val o = e as? JsonObject ?: return null
+        val id = word(o["id"])?.takeIf(BUTTON::matches) ?: return null
+        val text = (o["text"] as? JsonArray)?.mapNotNull(::word)?.takeIf { it.size == 2 } ?: return null
+        return PadButton(id, text, hold = yes(o["hold"]), main = yes(o["main"]))
+    }
+
+    private fun word(e: JsonElement?): String? = (e as? JsonPrimitive)?.takeIf { it.isString }?.content
+    private fun yes(e: JsonElement?): Boolean = (e as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
+
+    override fun serialize(encoder: Encoder, value: TouchPad) = throw UnsupportedOperationException()
+}
+
 // server/host -> phone
 @Serializable
 sealed interface ToPhone {
@@ -273,6 +325,8 @@ sealed interface ToPhone {
         val sword: String? = null,
         /** ... or another game of quick moves: how to hold it, in English and Indonesian, in place of the words about a sword. */
         val how: List<String>? = null,
+        /** ... and what it has there for the thumbs. */
+        val pad: TouchPad? = null,
         /** A game at a table, and what this phone shows of it. */
         val table: Table? = null,
         /** A match with items, and what this player's side holds of them. */

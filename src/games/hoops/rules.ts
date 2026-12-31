@@ -5,7 +5,7 @@ import type { Difficulty } from '../../core/types.ts';
 export const ARC = 5;
 export const PLACES = [-0.98, -0.33, 0.33, 0.98] as const;
 /** A shot, s: from the gathering to the best moment; how near to it is perfect or good; how long the ball can be held; how high the jump is, m; and until the next ball is in their hands. */
-export const SHOT = { full: 0.62, perfect: 0.055, good: 0.13, most: 1.05, up: 0.4, next: 0.66 } as const;
+export const SHOT = { full: 0.9, perfect: 0.065, good: 0.16, most: 1.2, up: 0.4, next: 0.6 } as const;
 /** Every fifth ball is golden and counts double. After so many in a row a player is on fire: one more for each, and a hand that is steadier. */
 export const GOLD = 5;
 export const FIRE = 3;

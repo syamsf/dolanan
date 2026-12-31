@@ -17,7 +17,7 @@ const READY = 0.7;
 export const SERVE = { sec: 0.6, up: 0.42 } as const;
 /** How often the computer goes wrong, against what it does on normal. */
 export const LEVELS: Readonly<Record<Difficulty, { slips: number; corners: number; smashes: number }>> = {
-  easy: { slips: 1.5, corners: 0.35, smashes: 0.5 }, normal: { slips: 0.5, corners: 0.75, smashes: 0.85 }, hard: { slips: 0.2, corners: 1, smashes: 1 },
+  easy: { slips: 1.5, corners: 0.35, smashes: 0.5 }, normal: { slips: 0.62, corners: 0.65, smashes: 0.7 }, hard: { slips: 0.2, corners: 1, smashes: 1 },
 };
 
 type End = 0 | 1;
@@ -128,12 +128,12 @@ export class PingMatch extends StageMatch {
     this.judged = true;
     const me = this.bodies[e];
     const far = Math.max(0, Math.abs(b.path.end.x - half(e) * 0.3 - me.x) - 0.5);
-    const [perfect, sure] = [Math.abs(off) < TIMING.perfect, Math.abs(off) < TIMING.good * (1 - Math.min(0.35, far * 0.5)) * (b.smash ? 0.65 : 1) * this.pace];
+    const [perfect, sure] = [Math.abs(off) < TIMING.perfect, Math.abs(off) < TIMING.good * (1 - Math.min(0.35, far * 0.5)) * (b.smash ? 0.9 : 1) * this.pace];
     const side = f.way === 'left' ? -1 : f.way === 'right' ? 1 : 0;
     const x = side ? side * 0.9 : clamp(f.x * 1.1, -1, 1);
     let [high, smash, note] = [!sure, false, perfect ? 'Perfect!' : sure ? '' : off > 0 ? 'Too early' : 'Too late'];
     if (b.high && sure) [smash, note] = [true, 'Smash!'];
-    else if (sure && !perfect && b.spin === 'back' && side) [high, note] = [true, 'Backspin: brush up'];
+    else if (sure && !perfect && b.spin === 'back' && f.way === 'down') [high, note] = [true, 'Backspin: brush up'];
     else if (sure && !perfect && b.spin === 'top' && f.way === 'down') [high, note] = [true, 'Topspin: it popped up'];
     // A smash that is not met in time is gone, and so, now and then, is any ball that is met far too early or late.
     const lost = !sure && (b.smash || (Math.abs(off) > TIMING.good * 1.5 && this.rng() < 0.6));

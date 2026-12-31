@@ -1,5 +1,5 @@
 import type { Desk } from './audio.ts';
-import type { BallKind, Blade, HitKind, ItemBuzz, SwordKind, TableKind, TableState } from '../shared/protocol.ts';
+import type { BallKind, Blade, HitKind, ItemBuzz, Pad, SwordKind, TableKind, TableState } from '../shared/protocol.ts';
 import type { Lane } from './aim.ts';
 import type { View } from './follow.ts';
 import type { Object3D } from 'three';
@@ -119,6 +119,8 @@ export interface BladeInput { kind: 'blade'; way: Vec3; spin: Vec3; speed: numbe
 export type TableInput =
   /** Something on the phone was chosen: 'item:<id>', 'at:<slot>', 'take:<id>', 'use', 'back', 'touch', 'skip' (a count); at a stall 'good:<id>', 'buy', 'own:<place>', 'left', 'right', 'sell', 'fresh', 'leave'; after a night 'home', 'on'. In other games 'card:<n>': a card on the screen was clicked on. */
   | { kind: 'choose'; what: string }
+  /** A thumb on the phone (Pad in src/shared/protocol.ts): where a stick is, or how far it has turned in all. In other games than those at a table also a button is `choose`. */
+  | { kind: 'pad'; x: number; y: number }
   /** Where the hand is, -1 back to 1 forward. */
   | { kind: 'reach'; along: number }
   /** `tab`: from the things to the gun, and back. */
@@ -212,6 +214,8 @@ export interface GameView {
   chance?: number | null;
   /** What the phone in each slot says to do now, in both languages, in place of Game.moves.how. */
   hows?: ReadonlyMap<number, readonly [en: string, id: string]>;
+  /** ... and what there is to touch on it. */
+  pads?: ReadonlyMap<number, Pad>;
   /** What the phone in each slot shows, in a game at a table. */
   phones?: ReadonlyMap<number, TableState>;
   /** The game's own view, for its GameScene. */
@@ -422,7 +426,7 @@ export interface Game {
    * Played with quick moves: up, down, sideways, and ahead. The phone says how it is held and turned as a sword does (SwordInput: a `cut` is such a
    * move, by the way the top of the phone goes), and the keyboard the same and which keys are held (`keys` of BowInput).
    */
-  moves?: { /** what the phone says of how to hold it */ how: readonly [en: string, id: string]; /** from the keyboard also leaning to a side and a guard (`hold`), with keys of their own */ leans?: true };
+  moves?: { /** a move slower than this, deg/s, is none; 400 where it is left out. Where nobody winds up it may be less */ quick?: number; /** what the phone says of how to hold it */ how: readonly [en: string, id: string]; /** from the keyboard also leaning to a side and a guard (`hold`), with keys of their own */ leans?: true };
   /** Played at a table: things are chosen on the phone and moved with it (TableInput). `hand`: reads one phone. */
   table?: { hand(): { feed(m: Blade, job: string | null): number | null } };
   /** Two in front of one screen see one picture of it all, not half of the screen each. */

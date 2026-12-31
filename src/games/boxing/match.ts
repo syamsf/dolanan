@@ -1,9 +1,11 @@
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
+import type { Pad } from '../../shared/protocol.ts';
+import { Thumb } from '../../core/stage/thumb.ts';
 import type { Flick } from '../../core/stage/hand.ts';
 import { StageMatch } from '../../core/stage/match.ts';
 import { Puppet, type PuppetView } from '../../core/stage/puppet.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
-import { CLIPS, FALLS, LEAN, LEVELS, OPEN, PUNCHES, READ, ROUND, stops, type Cover, type Hand, type Punch } from './rules.ts';
+import { CLINCH, CLIPS, FALLS, LEAN, LEVELS, OPEN, PUNCHES, READ, ROUND, stops, type Cover, type Hand, type Punch } from './rules.ts';
 
 /** `t`: s from when it lands. `blocked`: as it will be if nothing changes, for the picture. */
 export interface PunchView { kind: Punch; hand: Hand; t: number; wind: number; blocked: boolean }
@@ -26,6 +28,8 @@ export interface BoxView {
   winner: 0 | 1 | null;
   best: 0 | 1;
   slow: number;
+  /** One holds on to the other. */
+  clinch: boolean;
 }
 interface Boxer {
   slot: number; body: Puppet; life: number; breath: number; lean: number; want: number; guard: boolean; cover: Cover;
@@ -46,6 +50,10 @@ export class BoxMatch extends StageMatch {
   private slowFor = 0;
   private counted = 0;
   private turned = 0;
+  /** Since one holds on to the other, s, and who; and how long until each may again. */
+  private clinch: { t: number; by: 0 | 1 } | null = null;
+  private readonly again: [number, number] = [0, 0];
+  private readonly thumbs = [new Thumb(), new Thumb()] as const;
   readonly two: [Boxer, Boxer];
 
   constructor(cfg: GameConfig) {
@@ -62,6 +70,7 @@ export class BoxMatch extends StageMatch {
   /** Leaning over and guarding go on until the hand says otherwise. */
   protected override hears(slot: number, i: PlayerInput): void {
     const b = this.two[slot ? 1 : 0];
+    if (this.thumbs[slot ? 1 : 0].hears(i)) return;
     if (i.kind === 'hold') [b.want, b.guard] = [clamp(i.x, -1, 1), i.y > 0.5];
     // Upright, like a fist before the face, it guards; tilted to a side it leans over. While it swings it does neither.
     else if (i.kind === 'blade' && i.speed < 260) [b.want, b.guard] = [clamp((Math.abs(i.way.x) - 0.22) / 0.4, 0, 1) * Math.sign(i.way.x), i.way.y > 0.78 && Math.abs(i.way.x) < 0.3];
@@ -230,7 +239,7 @@ export class BoxMatch extends StageMatch {
     if (this.since < 0.9 + most * ROUND.beat + 0.5) return;
     if (out) return this.over(this.best, 'Knockout!');
     if (loser.rises === null) Object.assign(loser, { rises: 0, life: 48, breath: 100 });
-    if (loser.rises! < 0.7) return;
+    if (loser.rises! < ROUND.rise) return;
     Object.assign(loser, { down: null, rises: null });
     this.go2('ready');
     this.since = 0.5;
@@ -238,7 +247,13 @@ export class BoxMatch extends StageMatch {
 
   private fight(dt: number): void {
     this.left -= dt;
+    for (const i of [0, 1] as const) {
+      this.again[i] = Math.max(0, this.again[i] - dt);
+      if (this.thumbs[i].press() === 'clinch') this.holds(i);
+    }
+    if (this.clinch && this.left > 0) return this.held(dt);
     if (this.left <= 0) {
+      this.clinch = null;
       this.tell({ type: 'fx', name: 'bell' });
       const [a, b] = this.two;
       if (this.round >= this.cfg.length) return this.over(a.life - b.life + (b.downs - a.downs) * 60 >= 0 ? 0 : 1, 'On points');
@@ -271,6 +286,32 @@ export class BoxMatch extends StageMatch {
     }
   }
 
+  /** Arms around the other one: nobody can punch, and both get their breath back. */
+  private holds(i: 0 | 1): void {
+    const a = this.two[i];
+    if (this.clinch || this.again[i] > 0 || a.open > 0) return this.moved(a.slot, 'clinch', 'soon', { part: this.round });
+    this.clinch = { t: 0, by: i };
+    this.again[i] = CLINCH.again;
+    for (const k of this.two) { k.punch = null; k.more = 0; k.body.drop(); }
+    this.moved(a.slot, 'clinch', 'good', { part: this.round, more: { breath: a.breath } });
+    this.tell({ type: 'fx', name: 'pad', data: { by: i, on: 1 - i, kind: 'body' } }, { type: 'toast', text: 'Clinch!', team: i });
+    this.buzz(a.slot, 'block');
+  }
+  private held(dt: number): void {
+    const c = this.clinch!;
+    c.t += dt;
+    for (const i of [0, 1] as const) {
+      const k = this.two[i];
+      this.flick(k.slot);
+      k.cover = 'none';
+      k.breath = Math.min(100, k.breath + (dt / CLINCH.sec) * (i === c.by ? CLINCH.own : CLINCH.theirs));
+    }
+    if (c.t < CLINCH.sec) return;
+    this.clinch = null;
+    for (const k of this.two) k.next = 0.7 + this.rng() * 0.5;
+    this.tell({ type: 'toast', text: 'Break!' });
+  }
+
   private thinks(i: 0 | 1, dt: number): void {
     const a = this.two[i];
     const level = LEVELS[this.cfg.difficulty];
@@ -299,12 +340,26 @@ export class BoxMatch extends StageMatch {
     this.two.forEach((k, i) => {
       const z = i ? -1 : 1;
       const p = k.punch;
-      const far = this.phase === 'rest' ? 1.7 : this.phase === 'ready' && this.since < 0.5 ? 0.95 : 0.65 - (p && p.t > -0.1 && p.t < 0.2 ? 0.1 : 0) + (k.hurt < 0.35 ? 0.16 : 0);
+      const far = this.clinch ? 0.3 : this.phase === 'rest' ? 1.7 : this.phase === 'ready' && this.since < 0.5 ? 0.95 : 0.65 - (p && p.t > -0.1 && p.t < 0.2 ? 0.1 : 0) + (k.hurt < 0.35 ? 0.16 : 0);
       k.body.turn = this.angle + (i ? Math.PI : 0);
       if (k.down === null) k.body.go(z * far * s, z * far * c, fights ? 0.22 : null);
       k.body.feel(this.phase !== 'over' ? null : this.won === i ? 'glad' : k.down === null ? 'sorry' : null);
       k.body.step(dt);
     });
+  }
+
+  /** What there is to touch on the phones, and what they say. */
+  private touches(): Pick<GameView, 'pads' | 'hows'> {
+    const [pads, hows] = [new Map<number, Pad>(), new Map<number, readonly [string, string]>()];
+    if (this.phase !== 'fight') return { pads, hows };
+    for (const i of [0, 1] as const) {
+      if (!this.is(i)) continue;
+      const { slot, breath } = this.two[i];
+      pads.set(slot, { buttons: [{ id: 'clinch', text: this.again[i] > 0 ? ['Clinch: wait', 'Rangkul: tunggu'] : ['Clinch', 'Rangkul'], ...(breath < 35 && this.again[i] === 0 ? { main: true as const } : {}) }] });
+      hows.set(slot, breath < 25 ? ['Out of breath! Your punches are weak. Clinch, or wait a moment.', 'Kehabisan napas! Pukulanmu lemah. Rangkul, atau tunggu sebentar.']
+        : ['Push: jab. Down: stomach. Sideways: hook. Up: uppercut. Tilt away from their punch.', 'Dorong: jab. Turun: perut. Samping: hook. Naik: uppercut. Miringkan untuk menghindar.']);
+    }
+    return { pads, hows };
   }
 
   get view(): GameView {
@@ -313,12 +368,12 @@ export class BoxMatch extends StageMatch {
     const boxers = two.map(({ slot, body, life, breath, lean, cover, punch: p, hurt, down, rises, downs, open }): BoxerView => ({
       slot, body: body.view(), life, breath, lean, cover, punch: p && { kind: p.kind, hand: p.hand, t: p.t, wind: p.wind, blocked: p.blocked }, hurt, down, rises, downs, open,
     })) as [BoxerView, BoxerView];
-    const scene: BoxView = { phase, since: this.since, round, rounds: this.cfg.length, left, angle: this.angle, boxers, winner, best: this.best, slow: this.slowFor };
+    const scene: BoxView = { phase, since: this.since, round, rounds: this.cfg.length, left, angle: this.angle, boxers, winner, best: this.best, slow: this.slowFor, clinch: this.clinch !== null };
     const score = `${two[1].downs}\u2013${two[0].downs}`;
     return {
       phase, serveWaitSlot: null, atServeBoundary: phase === 'ready' || phase === 'rest', paused: this.paused,
       players: two.map((k, i) => ({ slot: k.slot, team: i as 0 | 1, pos: v3(k.body.x, 0, k.body.z), swinging: 0, owner: false })),
-      scoreLabel: `Round ${round}`, hudScore: { games: null, points: [String(two[1].downs), String(two[0].downs)], serving: 0 }, resultLabel: score, winner, ball: null, contact: null, landing: null, threat: null, scene,
+      scoreLabel: `Round ${round}`, hudScore: { games: null, points: [String(two[1].downs), String(two[0].downs)], serving: 0 }, resultLabel: score, winner, ball: null, contact: null, landing: null, threat: null, scene, ...this.touches(),
     };
   }
 }

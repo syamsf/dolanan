@@ -145,6 +145,11 @@ export type PhoneMsg =
   | { type: 'skip' }
   /** at a table: something was chosen, such as 'item:3', 'at:2' or 'use' (TableInput in src/core/game.ts) */
   | { type: 'choose'; what: string }
+  /**
+   * A thumb on the pad (`state.pad`), from app 1.26 on. A stick: where it is, + = right and up, from -1 to 1, and 0, 0 when it is let go of. To turn: how far it has gone in all, in
+   * widths of the pad, which goes on from one touch to the next.
+   */
+  | { type: 'pad'; t: number; x: number; y: number }
   /** ... and a finger moves what the phone should: from -1, back, to 1, forward */
   | { type: 'slide'; t: number; x: number }
   /** how the match felt, asked by `state.ask` */
@@ -154,6 +159,11 @@ export type PhoneMsg =
 
 /** What a phone that is moved about says of itself. */
 export type Blade = Pick<Extract<PhoneMsg, { type: 'blade' }>, 't' | 'q' | 'step' | 'g'>;
+
+/** A button on the phone: `id` is said by `choose` when it is pressed, or, with `hold`, `id:down` and `id:up`. `main`: the one that matters most now. */
+export interface PadButton { id: string; text: readonly [en: string, id: string]; hold?: true; main?: true }
+/** What there is to touch in a sport of quick moves: a place for the thumb, to run or to turn with, and at most four buttons. */
+export interface Pad { drag?: 'stick' | 'turn'; buttons?: readonly PadButton[] }
 
 export interface PhoneItems { held: string[]; set?: true; mix?: string; full?: true; great?: true; sent?: string[]; from?: string }
 
@@ -177,6 +187,8 @@ export type HostToPhone =
       sword?: SwordTurn;
       /** ... or another one that is played with such quick moves: how to hold it, in English and Indonesian, in place of the words about a sword (from app 1.25) */
       how?: readonly [en: string, id: string];
+      /** ... and what there is to touch in it (from app 1.26) */
+      pad?: Pad;
       /** a game at a table: what this phone shows now */
       table?: TableState;
       /** a match with items: what this player's side holds, the older one first, and whether their next hit uses it; `mix`: what those two are together, if that has a name. Pressed: `choose` with 'use'. `full`: so is their meter, and held straight up it says `choose` with 'power'; `great`: that was done. In a sport of turns `sent`: what a rival sent for this one, and `from`: who */
@@ -314,7 +326,13 @@ const MAX_SEATS = 4;
 const MAX_OTHERS = 36;
 /** For sale at once, and charms of one's own. */
 const MAX_GOODS = 8;
-const CHOICE = /^[a-z]{1,8}(:\d{1,6})?$/;
+function isPad(v: unknown): v is Pad {
+  if (v === null || typeof v !== 'object') return false;
+  const { drag, buttons } = v as Pad;
+  return (drag === undefined || drag === 'stick' || drag === 'turn')
+    && (buttons === undefined || (Array.isArray(buttons) && buttons.length <= 4 && buttons.every((b) => b && str(b.id) && CHOICE.test(b.id) && Array.isArray(b.text) && b.text.length === 2 && b.text.every((s: unknown) => str(s)))));
+}
+const CHOICE = /^[a-z]{1,8}(:(\d{1,6}|down|up))?$/;
 /** An arm is not faster than this, deg/s. */
 const MAX_DPS = 3000;
 /** Two seconds of a trace, every 10 ms. */
@@ -439,6 +457,7 @@ function hostToPhone(v: unknown): (HostToPhone & Numbered) | null {
         ...(BOW_TURNS.includes(m.bow) ? { bow: m.bow as BowTurn } : {}),
         ...(SWORD_TURNS.includes(m.sword) ? { sword: m.sword as SwordTurn } : {}),
         ...(Array.isArray(m.how) && m.how.length === 2 && m.how.every((s) => str(s)) ? { how: [m.how[0], m.how[1]] as const } : {}),
+        ...(isPad(m.pad) ? { pad: m.pad } : {}),
         ...(isTable(m.table) ? { table: m.table } : {}),
         ...(isItems(m.items) ? { items: m.items } : {}),
         ...(m.drop === true ? { drop: true } : {}),
@@ -574,6 +593,8 @@ function phoneMsg(m: Obj): PhoneMsg | null {
       return { type: 'skip' };
     case 'choose':
       return str(m.what) && CHOICE.test(m.what) ? { type: 'choose', what: m.what } : null;
+    case 'pad':
+      return num(m.t) && num(m.x) && num(m.y) && Math.abs(m.x) < 1e6 && Math.abs(m.y) < 1e6 ? { type: 'pad', t: m.t, x: m.x, y: m.y } : null;
     case 'slide':
       return num(m.t) && num(m.x) && Math.abs(m.x) <= 1 ? { type: 'slide', t: m.t, x: m.x } : null;
     case 'felt':

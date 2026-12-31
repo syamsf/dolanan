@@ -24,9 +24,8 @@ export function choose(o: { court: Court; rng: Rng; flick: Flick; off: number; c
   if (court.walls) {
     if (c.is === 'over' || c.p.y > 1.3) {
       if (flick.way === 'up') return of('lob');
-      if (side) return of('tray', 'Bandeja!', true, rough);
-      if (z >= 3.9) return of('pop', 'Too far back to smash', false);
-      return perfect ? of('three') : of('smash', 'Smash!');
+      if (z >= 4.3) return of('tray', 'Bandeja!', true, rough); // from so far back a smash would only come back off the glass
+      return perfect && !side ? of('three') : of('smash', 'Smash!');
     }
     if (flick.way === 'up') return of('lob', o.foesAtNet ? 'Over them: to the net!' : '');
     if (flick.way === 'down') return of('feet');

@@ -22,8 +22,8 @@ export const basket = onDemand({
     { clip: 'forehand', text: 'Swing sideways to cross over or to steal, down to pass. Lift when they shoot, to block.' },
   ],
   howTo: [
-    ['tilt', ['Tilt to run', 'Miringkan untuk lari'], ['Or keep it level: then your player runs alone.', 'Atau pegang rata: pemainmu berlari sendiri.']],
-    ['jump', ['Lift, then shoot', 'Angkat, lalu tembak'], ['Lift to jump, then swing down when the ring turns yellow. Near the hoop it is a dunk.', 'Angkat untuk melompat, lalu ayun turun saat lingkaran kuning. Dekat ring jadi dunk.']],
-    ['sides', ['Steal, dodge, pass', 'Rebut, kecoh, oper'], ['Swing sideways to steal, or to get past them with the ball. Down is a pass. Lift to block a shot.', 'Ayun ke samping untuk merebut, atau melewati lawan saat membawa bola. Turun untuk mengoper. Angkat untuk memblok.']],
+    ['stick', ['Run with your thumb', 'Lari dengan jempol'], ['Put your thumb on the phone and slide it to where you want to run.', 'Taruh jempol di HP dan geser ke arah kamu mau lari.']],
+    ['button', ['Shoot: hold, let go', 'Tembak: tahan, lepas'], ['Hold Shoot, and let go when the ring is green. Near the hoop it is a dunk. Pass gives it to your partner.', 'Tahan Tembak, lepas saat lingkaran hijau. Dekat ring jadi dunk. Oper untuk memberi ke rekan.']],
+    ['block', ['No ball? Steal or jump', 'Tanpa bola? Rebut, lompat'], ['Stay close and press Steal. When they shoot, press Jump.', 'Dekati lalu tekan Rebut. Saat mereka menembak, tekan Lompat.']],
   ],
 }, () => import('./play.ts'));

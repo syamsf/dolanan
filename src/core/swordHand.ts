@@ -15,6 +15,8 @@ export const SWORD_HAND = {
   /** In a game of quick moves (`lifts`) a swing is quicker than the wind-up before it and the way back after it: people swung at 600 to 1000 there, and wound up and
    * came back at 280 to 350 (2026-12-31). And a move back within so long, at less than this part of the last one, is only that. */
   quick: 400, back: 600, backPart: 0.5,
+  /** Where slower moves count as well (Game.moves.quick), the way back after one is told by this part of it. */
+  slowBack: 0.85,
   /** Some wind up quicker than that, at 400 to 440: a swing the other way that is so many times as quick as the last one was what they meant, however soon it comes. */
   meant: 1.4,
   /** No two swings within this. */
@@ -95,8 +97,15 @@ export class SwordHand {
   private stab: { from: number; most: number } | null = null;
   private moves: MoveFacts[] = [];
 
-  /** `lifts`: a quick move upwards counts wherever it goes, in a game that is not about a sword. */
-  constructor(private readonly lifts = false) {}
+  private readonly lifts: boolean;
+  private readonly quick: number;
+  private readonly backPart: number;
+  /** `quick`: how quick a move has to be, deg/s, in a game that is not about a sword; there a move upwards counts wherever it goes. */
+  constructor(quick: number | null = null) {
+    this.lifts = quick !== null;
+    this.quick = quick ?? T.least;
+    this.backPart = quick !== null && quick < T.quick ? T.slowBack : T.backPart;
+  }
 
   /** While a round is about to begin, whoever holds the sword still shows where the opponent is. */
   saluting(on: boolean): void {
@@ -222,7 +231,7 @@ export class SwordHand {
     w.dir.lerp(dir, 0.3).normalize();
     w.peak = Math.max(w.peak, s.speed);
     const way = between(w.from.blade, s.blade);
-    if (w.done || w.peak < (this.lifts ? T.quick : T.least) || way < T.wayEnding || (way < T.way && s.speed > w.peak * 0.75)) return null;
+    if (w.done || w.peak < this.quick || way < T.wayEnding || (way < T.way && s.speed > w.peak * 0.75)) return null;
     const { x, y } = wayOf(w.from.blade, s.blade);
     const l = this.lastCut;
     if (w.soon || s.t - this.struckAt < T.rest) {
@@ -230,7 +239,7 @@ export class SwordHand {
       w.soon = true;
       if (!this.lifts || !l || x * l.x + y * l.y >= 0 || w.peak < l.speed * T.meant) return null;
     }
-    if (this.lifts && l && s.t - l.t < T.back && w.peak < l.speed * T.backPart && x * l.x + y * l.y < 0) return null;
+    if (this.lifts && l && s.t - l.t < T.back && w.peak < l.speed * this.backPart && x * l.x + y * l.y < 0) return null;
     w.up ||= y > Math.abs(x) * 1.2 && s.blade.y > 0.55;
     const off = between(s.blade, FORWARD);
     if (!this.lifts && w.up && (off > T.front || between(w.from.blade, FORWARD) - off < T.nearer)) return null;

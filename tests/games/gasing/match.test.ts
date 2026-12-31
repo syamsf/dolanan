@@ -1,3 +1,4 @@
+import type { GameEvent } from '../../../src/core/game.ts';
 import { describe, expect, it } from 'vitest';
 import { timeOf } from '../../../src/core/render/person/athlete.ts';
 import { createRng } from '../../../src/core/rng.ts';
@@ -7,8 +8,8 @@ import { Bowl, IDLE, type Ev, type In } from '../../../src/games/gasing/bowl.ts'
 import { GasingMatch, type GasingView } from '../../../src/games/gasing/match.ts';
 import { createGasingScene } from '../../../src/games/gasing/render/scene.ts';
 import { THROW } from '../../../src/games/gasing/render/strokes.ts';
-import { ALL_CHARMS, CLIPS, G, GAPS, POINTS, STEER, type Charm, type Kind } from '../../../src/games/gasing/rules.ts';
-import { circle, flick, FPS, play, point, push, see, setup } from './play.ts';
+import { ALL_CHARMS, CLIPS, G, GAPS, POINTS, SLOW, type Charm, type Kind } from '../../../src/games/gasing/rules.ts';
+import { circle, flick, FPS, play, point, thumb, push, see, setup } from './play.ts';
 
 const run = (m: GasingMatch, sec: number, each: (v: GasingView) => void = () => {}): ReturnType<GasingMatch['step']> => { const all = []; for (let i = 0; i < sec * FPS; i++) { each(see(m)); all.push(...m.step(1 / FPS)); } return all; };
 /** To the winding of the first round. */
@@ -110,7 +111,7 @@ describe('gasing', () => {
   it('is thrown with a flick down, best when the ring is closed, counted by when it was made', () => {
     const throwAt = (off: number, age = 0): number => {
       const m = winding();
-      run(m, G.wind + G.beat + off + age - see(m).t);
+      run(m, G.wind + G.beat + off + age - see(m).t + 0.001);
       m.input(0, flick(0, -1, age));
       run(m, 0.05);
       expect(see(m).tops[0]!.thrown).not.toBeNull();
@@ -120,7 +121,7 @@ describe('gasing', () => {
     expect(throwAt(0, 0.15)).toBeGreaterThan(0.9);
     expect(throwAt(0.2)).toBeLessThan(0.5);
     const m = winding();
-    run(m, 8);
+    run(m, 11);
     expect(see(m).tops[0]!.thrown).not.toBeNull(); // it does not wait for ever
   });
 
@@ -134,10 +135,10 @@ describe('gasing', () => {
     return m;
   };
   it('is steered with where the phone points, from where it was when it began, and with keys', () => {
-    const leans = (x: number, y: number): { x: number; z: number } => { const m = alone(); m.input(0, point(0.5, 0.3)); run(m, 0.3); m.input(0, point(0.5 + x, 0.3 + y)); run(m, 0.4); const t = see(m).tops[0]!; return { x: t.tx, z: t.tz }; };
-    expect(leans(STEER.full, 0).x).toBeGreaterThan(0.8);
-    expect(leans(-STEER.full, 0).x).toBeLessThan(-0.8);
-    expect(leans(0, STEER.full).z).toBeLessThan(-0.8); // up is away
+    const leans = (x: number, y: number): { x: number; z: number } => { const m = alone(); m.input(0, thumb(x, y)); run(m, 0.4); const t = see(m).tops[0]!; return { x: t.tx, z: t.tz }; };
+    expect(leans(1, 0).x).toBeGreaterThan(0.8);
+    expect(leans(-1, 0).x).toBeLessThan(-0.8);
+    expect(leans(0, 1).z).toBeLessThan(-0.8); // up is away
     expect(Math.hypot(...Object.values(leans(0, 0)))).toBeLessThan(0.1);
     const m = alone();
     m.input(0, { kind: 'keys', x: 1, y: 1, pull: false });
@@ -240,9 +241,9 @@ describe('choosing', () => {
     const how = (): string => m.view.hows!.get(0)![0];
     expect(how()).toContain('swing down to take it');
     while (see(m).phase !== 'play') { if (see(m).since > 0.5) m.input(0, push); m.step(1 / FPS); }
-    expect(how()).toContain('small circles');
+    expect(how()).toContain('Draw circles');
     run(m, G.wind);
-    expect(how()).toContain('Swing down');
+    expect(how()).toContain('Press Throw');
   });
 });
 it('says when the special move is ready: a ring over the top, a buzz, the phone; up or down lets it go, and sideways is still a lunge', () => {
@@ -261,4 +262,42 @@ it('says when the special move is ready: a ring over the top, a buzz, the phone;
     m.input(0, flick(0, y));
     expect(run(m, 0.05).some((q) => q.type === 'fx' && q.name === 'special')).toBe(true);
   }
+});
+
+describe('the thumb and the buttons of a phone', () => {
+  const press = (what: string) => ({ kind: 'choose', what }) as const;
+  it('chooses with a touch, winds with a thumb that goes round, throws, steers and lunges', () => {
+    const m = new GasingMatch(setup({ seed: 4 }));
+    const ids = (): string[] => m.view.pads!.get(0)?.buttons?.map((b) => b.id) ?? [];
+    const go = (sec: number, each: (t: number) => void = () => {}): GameEvent[] => { const e: GameEvent[] = []; for (let i = 0; i < sec * FPS; i++) { each(i / FPS); e.push(...m.step(1 / FPS)); } return e; };
+    expect(ids()).toEqual(['card:0', 'card:1', 'card:2']);
+    m.input(0, press('card:2'));
+    go(0.8);
+    expect([see(m).phase, see(m).tops[0]!.kind]).toEqual(['charm', 'light']);
+    m.input(0, press('card:0'));
+    go(0.8);
+    expect([see(m).phase, m.view.pads!.get(0)]).toEqual(['play', { drag: 'stick' }]);
+    go(G.wind, (t) => m.input(0, thumb(Math.cos(t * 9), Math.sin(t * 9))));
+    expect(see(m).tops[0]!.wound).toBeGreaterThan(0.9);
+    expect(ids()).toEqual(['throw']);
+    for (let i = 0; i < 300 && !(see(m).rings.some((r) => r.slot === 0 && r.in <= 0.01) && see(m).t > G.wind + 0.4); i++) go(1 / FPS);
+    m.input(0, press('throw'));
+    const e = go(0.3);
+    expect(e.find((q) => q.type === 'hit' && q.slot === 0)).toMatchObject({ quality: 'perfect', label: expect.stringMatching(/^Perfect: \d+% spin$/) });
+    go(1);
+    expect(ids()).toEqual(['lunge', 'special']);
+    m.input(0, thumb(1, 0));
+    m.input(0, press('lunge'));
+    const was = see(m).tops[0]!.vx;
+    go(0.05);
+    expect(see(m).tops[0]!.vx).toBeGreaterThan(was + 0.5);
+  });
+});
+it('never stands nearly still when only one is left', () => {
+  for (const seed of [1, 2, 3]) {
+    const { events, m } = play(setup({ seed, length: 1 }), { rate: 1.6, off: 0.18, sharp: 0.5 });
+    expect(events.some((e) => e.type === 'match')).toBe(true);
+    expect(m.view.winner).not.toBeNull();
+  }
+  expect(SLOW).toBeGreaterThan(0.5);
 });

@@ -6,7 +6,8 @@ import { blendBoxing } from '../../../src/games/boxing/blend.ts';
 import { BoxMatch, punchOf, type BoxView } from '../../../src/games/boxing/match.ts';
 import { createBoxScene } from '../../../src/games/boxing/render/scene.ts';
 import { STROKES } from '../../../src/games/boxing/render/strokes.ts';
-import { CLIPS } from '../../../src/games/boxing/rules.ts';
+import { CLINCH, CLIPS } from '../../../src/games/boxing/rules.ts';
+import { boxing } from '../../../src/games/boxing/index.ts';
 import { flick, hold, play, push, see, setup } from './play.ts';
 
 const FPS = 60;
@@ -165,4 +166,29 @@ describe('its picture', () => {
     expect(blendBoxing(a, b, 0.5).boxers[0].punch!.t).toBeCloseTo((a.boxers[0].punch!.t + b.boxers[0].punch!.t) / 2, 6);
     expect(blendBoxing(a, { ...b, boxers: [{ ...b.boxers[0], punch: { ...b.boxers[0].punch!, kind: 'hook' } }, b.boxers[1]] }, 0.5).boxers[0].punch!.t).toBe(a.boxers[0].punch!.t);
   });
+});
+
+describe('a clinch', () => {
+  const press = { kind: 'choose', what: 'clinch' } as const;
+  it('gives breath back, and nobody is hit while it lasts; then one has to wait for the next', () => {
+    const m = new BoxMatch(setup({ difficulty: 'hard' }));
+    for (let i = 0; i < 60 * 3; i++) m.step(1 / 60);
+    m.two[0].breath = 5;
+    m.input(0, press);
+    m.step(1 / 60);
+    expect(see(m).clinch).toBe(true);
+    const life = see(m).boxers.map((b) => b.life);
+    for (let i = 0; i < 60 * CLINCH.sec - 3; i++) { m.input(0, push); m.step(1 / 60); }
+    expect(see(m).boxers.map((b) => b.life)).toEqual(life);
+    expect(see(m).boxers[0].breath).toBeGreaterThan(45);
+    for (let i = 0; i < 20; i++) m.step(1 / 60);
+    expect(see(m).clinch).toBe(false);
+    m.input(0, press);
+    m.step(1 / 60);
+    expect(see(m).clinch).toBe(false);
+    expect(m.view.pads!.get(0)!.buttons![0]!.text[0]).toBe('Clinch: wait');
+  });
+});
+it('takes a swing down for the stomach, and a slow one too', () => {
+  expect(boxing.moves!.quick).toBeLessThan(300); // until 2027 it took 400 deg/s, and most punches of whoever was new were none
 });

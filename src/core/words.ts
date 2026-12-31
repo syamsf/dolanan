@@ -69,6 +69,13 @@ export const WORDS = {
   cueThrow: ['Throw', 'Lempar'],
   cueSpecial: ['Special!', 'Jurus!'],
   cueLean: ['Lean', 'Hindari'],
+  // Beside the bars of a scoreboard
+  barCord: ['Cord', 'Tali'],
+  barSpinning: ['Spin', 'Putaran'],
+  barWhole: ['Body', 'Badan'],
+  barSpecial: ['Special', 'Jurus'],
+  barLife: ['Life', 'Nyawa'],
+  barBreath: ['Breath', 'Napas'],
   setUp: [
     'To set up: top edge up, its screen to this screen, its camera to you. Keep still until it buzzes, then do what it says.',
     'Untuk bersiap: ujung atas ke atas, layarnya menghadap layar ini, kameranya menghadap kamu. Diam sampai bergetar, lalu ikuti petunjuknya.',

@@ -25,11 +25,8 @@ export interface HoopsView {
 
 interface Ball extends Fly { id: number; by: number; gold: boolean; hot: boolean; live: boolean; t: number; /** for the record, once it is known what became of it */ told(came: 'in' | 'missed'): void }
 /** `hold`: s since they gathered, null while they do not; `wait`: s until the next ball is there; `low`: the hand is down, `armed`: and has been up before. */
-interface Shooter { slot: number; place: number; points: number; n: number; streak: number; hold: number | null; wait: number; plan: number; shot: number; good: boolean | null; low: boolean; pull: boolean; armed: boolean; /** the highest and the lowest it has pointed since it was lowered or lifted, rad */ top: number | null; foot: number | null }
+interface Shooter { slot: number; place: number; points: number; n: number; streak: number; hold: number | null; wait: number; plan: number; shot: number; good: boolean | null; low: boolean; pull: boolean; armed: boolean; /** played with a phone: then the ring begins by itself, and one move is all it takes */ phone: boolean }
 
-/** So far down is lowered, rad; and a hand that was high is forgotten by so much each second. */
-const LOWERED = 0.42;
-const FORGETS = 0.12;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const smooth = (x: number): number => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 const spotOf = (place: number): { x: number; z: number } => ({ x: Math.sin(PLACES[place]!) * ARC, z: Math.cos(PLACES[place]!) * ARC });
@@ -50,30 +47,27 @@ export class HoopsMatch extends StageMatch {
   constructor(cfg: GameConfig) {
     super(cfg);
     this.left = cfg.length;
-    this.all = this.slots.map((slot) => ({ slot, place: [1, 0, 2, 3][slot]!, points: 0, n: 0, streak: 0, hold: null, wait: 0.4 + slot * 0.15, plan: SHOT.full, shot: 9, good: null, low: false, pull: false, armed: true, top: null, foot: null }));
+    this.all = this.slots.map((slot) => ({ slot, place: [1, 0, 2, 3][slot]!, points: 0, n: 0, streak: 0, hold: null, wait: 0.4 + slot * 0.15, plan: SHOT.full, shot: 9, good: null, low: false, pull: false, armed: true, phone: false }));
     this.bodies = this.all.map((s) => { const p = spotOf(s.place); return new Puppet(s.slot, CLIPS).put(p.x, p.z, Math.atan2(p.x, p.z)); });
   }
 
   override setController(slot: number, c: 'human' | 'ai'): void {
     super.setController(slot, c);
     const s = this.all.find((q) => q.slot === slot);
-    if (s) Object.assign(s, { hold: null, low: false, pull: false, armed: true, top: null, foot: null });
+    if (s) Object.assign(s, { hold: null, low: false, pull: false, armed: true });
   }
 
   protected override hears(slot: number, i: PlayerInput): void {
     const s = this.all.find((q) => q.slot === slot);
     if (!s) return;
     if (i.kind === 'keys') {
+      s.phone = false;
       const was = s.pull;
       s.pull = i.pull || i.y < 0;
       this.lowered(s, s.pull);
       if (was && !s.pull && s.hold !== null) { if (s.hold > 0.2) this.shoot(s, s.hold - SHOT.full - this.late(slot, { way: 'up', x: 0, y: 1, power: 1, ageSec: 0 })); else s.hold = null; }
     } else if (i.kind === 'blade') {
-      // Against where this hand was just now: one holds it higher than another.
-      const up = Math.asin(clamp(i.way.y, -1, 1));
-      s.top = Math.max(up, s.top ?? up);
-      s.foot = Math.min(up, s.foot ?? up);
-      if (!s.low && up < s.top - LOWERED) { s.foot = up; this.lowered(s, true); } else if (s.low && up > s.foot + LOWERED * 0.7) { s.top = up; this.lowered(s, false); }
+      s.phone = true;
     }
   }
   private lowered(s: Shooter, low: boolean): void {
@@ -87,7 +81,6 @@ export class HoopsMatch extends StageMatch {
     this.since += dt;
     for (const s of this.all) {
       s.shot += dt;
-      if (s.top !== null) s.top -= FORGETS * dt;
     }
     if (this.phase === 'ready' && this.since > TIMES.ready) this.begins(true);
     else if (this.phase === 'move' && this.since > TIMES.move) this.begins(false);
@@ -146,7 +139,7 @@ export class HoopsMatch extends StageMatch {
     const f = this.flick(s.slot);
     if (s.hold === null) {
       if (f && !f.push && f.way === 'down') this.lowered(s, true);
-      if (s.low && s.armed && s.wait === 0) s.hold = 0;
+      if ((s.phone || (s.low && s.armed)) && s.wait === 0) s.hold = 0;
       return;
     }
     s.hold += dt;
@@ -175,7 +168,7 @@ export class HoopsMatch extends StageMatch {
     }
   }
 
-  private lift(s: Shooter): number { return s.hold !== null ? SHOT.up * smooth((s.hold - 0.34) / 0.28) : s.shot < 0.4 ? SHOT.up * (1 - smooth(s.shot / 0.4)) : 0; }
+  private lift(s: Shooter): number { return s.hold !== null ? SHOT.up * smooth((s.hold - SHOT.full + 0.28) / 0.28) : s.shot < 0.4 ? SHOT.up * (1 - smooth(s.shot / 0.4)) : 0; }
 
   /** `off`: how long after the best moment, s. */
   private shoot(s: Shooter, off: number, f: Flick | null = null): void {
@@ -193,7 +186,7 @@ export class HoopsMatch extends StageMatch {
     const told = (came: 'in' | 'missed'): void => this.moved(s.slot, 'shot', came, { asked: 'up', late: off, part, more: { gold: gold ? 1 : 0, hot: hot ? 1 : 0 } }, f);
     this.balls.push({ told, id: this.ids++, p: from, v: lob(from, to, 1.04 + l * 0.012), in: false, rim: false, floor: false, by: s.slot, gold: s.n % GOLD === GOLD - 1, hot, live: true, t: 0 });
     b.swing('shot', 0.02);
-    Object.assign(s, { n: s.n + 1, hold: null, wait: SHOT.next, shot: 0, good: null, low: false, armed: true, top: null });
+    Object.assign(s, { n: s.n + 1, hold: null, wait: SHOT.next, shot: 0, good: null, low: false, armed: true });
     const person = this.human(s.slot);
     this.tell({ type: 'fx', name: 'throw', data: { k: person ? 1 : 0.4 } });
     if (!person) return;

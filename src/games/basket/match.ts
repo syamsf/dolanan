@@ -1,11 +1,13 @@
 import type { CueWord } from '../../core/stage/ring.ts';
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
 import { fly, HOOP, lob, type Fly } from '../../core/hoop/ball.ts';
+import type { Pad } from '../../shared/protocol.ts';
+import { Thumb } from '../../core/stage/thumb.ts';
 import type { Flick } from '../../core/stage/hand.ts';
 import { StageMatch } from '../../core/stage/match.ts';
 import { Puppet, type PuppetView } from '../../core/stage/puppet.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
-import { CLIPS, COURT, DUNK, LEVELS, PER_POINT, REACH, SHOT, SPEED, STEER, TIMES } from './rules.ts';
+import { CLIPS, COURT, DUNK, LEVELS, PER_POINT, REACH, SHOT, SPEED, TIMES } from './rules.ts';
 
 /** Who has the ball, or where it is on its way to. `t`: s, for a dunk less than 0 until it is in. */
 export type Ball = { is: 'held'; by: number } | { is: 'pass'; to: number; from: number; a: Vec3; t: number; sec: number } | { is: 'air'; by: number; three: boolean } | { is: 'loose' } | { is: 'dunk'; by: number; t: number; blocked: boolean };
@@ -24,9 +26,11 @@ export interface BasketView {
 }
 /** `hold`: s since they jumped to shoot, less than 0 while they do not; `jump`: s since another jump; `stun`: s they stand yet; `dash`: s left of a quick step, that `way`; `think`: s until the computer decides again. */
 interface One { slot: number; hold: number; plan: number; think: number; jump: number; stun: number; dash: number; way: number; goal: { x: number; z: number }; asks: number; /** s since they did anything */ quiet: number }
-interface Hand { x: number; y: number; pull: boolean; lean: number; pass: boolean; way: { x: number; y: number } | null; base: { x: number; y: number } | null }
+interface Hand { x: number; y: number; pull: boolean; lean: number; pass: boolean; thumb: Thumb; /** the button to shoot with was down */ shoots: boolean }
 
-const hand = (): Hand => ({ x: 0, y: 0, pull: false, lean: 0, pass: false, way: null, base: null });
+const hand = (): Hand => ({ x: 0, y: 0, pull: false, lean: 0, pass: false, thumb: new Thumb(), shoots: false });
+/** A finger that lets go is a move too: it is as late as any other. */
+const BUTTON: Flick = { way: 'up', x: 0, y: 1, power: 1, ageSec: 0 };
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const smooth = (x: number): number => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 const turned = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -88,7 +92,7 @@ export class BasketMatch extends StageMatch {
     for (const [s, x, z] of [[by, 0, 6.3], [mate(by), -2.9, 3.4], [MAN[by]!, 0, 4.9], [mate(MAN[by]!), -2.1, 2.6]] as const) {
       this.bodies[s]!.put(x, z, s >= o && s < o + 2 ? 0 : Math.PI);
       Object.assign(this.ones[s]!, { goal: { x, z }, hold: -1, stun: 0, dash: 0, jump: 9, think: 1.2, asks: 0, quiet: 0 });
-      this.hands[s]!.base = null;
+      this.hands[s]!.thumb.forget();
       this.flick(s);
     }
     this.clear = false;
@@ -101,33 +105,30 @@ export class BasketMatch extends StageMatch {
 
   protected override hears(slot: number, i: PlayerInput): void {
     const h = this.hands[slot]!;
+    if (h.thumb.hears(i)) return;
     if (i.kind === 'keys') {
       const let0 = h.pull && !i.pull;
       Object.assign(h, { x: i.x, y: -i.y, pull: i.pull });
       const o = this.ones[slot]!;
-      if (let0 && o.hold >= 0) { if (o.hold > 0.2) this.shoot(slot, o.hold - SHOT.full - this.late(slot, { way: 'up', x: 0, y: 1, power: 1, ageSec: 0 })); else o.hold = -1; }
+      if (let0 && o.hold >= 0) { if (o.hold > 0.2) this.shoot(slot, o.hold - SHOT.full - this.late(slot, BUTTON)); else o.hold = -1; }
     } else if (i.kind === 'hold') {
       if (i.x && i.x !== h.lean) this.acts(slot, i.x > 0 ? 'right' : 'left');
       if (i.y > 0 && !h.pass) this.acts(slot, 'down');
       h.lean = i.x;
       h.pass = i.y > 0;
-    } else if (i.kind === 'blade' && i.speed < STEER.quick) h.way = { x: Math.atan2(i.way.x, -i.way.z), y: Math.asin(clamp(i.way.y, -1, 1)) };
+    }
   }
   /** Where they want to run, or null: then they go by themselves. */
   private steers(slot: number): { x: number; z: number } | null {
     const h = this.hands[slot]!;
     if (h.x || h.y) return { x: h.x, z: h.y };
-    if (!h.way) return null;
-    h.base ??= { ...h.way };
-    const most = STEER.full * 1.25;
-    const off = { x: turned(h.base.x, h.way.x), y: h.way.y - h.base.y };
-    for (const k of ['x', 'y'] as const) if (Math.abs(off[k]) > most) h.base[k] += off[k] - Math.sign(off[k]) * most;
-    const [x, z] = [clamp(off.x / STEER.full, -1, 1), clamp(-off.y / STEER.full, -1, 1)];
-    return Math.hypot(x, z) < STEER.none ? null : { x, z };
+    const { x, y } = h.thumb;
+    return x || y ? { x, z: -y } : null;
   }
 
   private byHand(s: number, dt: number): void {
     const [o, h] = [this.ones[s]!, this.hands[s]!];
+    this.buttons(s, o, h);
     const f = this.flick(s);
     const arrow = f !== null && !f.push && (h.x !== 0 || h.y !== 0); // that key says where to run
     if (o.hold >= 0) {
@@ -142,6 +143,29 @@ export class BasketMatch extends StageMatch {
       const b = this.bodies[s]!;
       o.goal = { x: clamp(b.x + w.x * 1.4, -COURT.x, COURT.x), z: clamp(b.z + w.z * 1.4, COURT.near, COURT.far) };
     } else if (o.hold < 0 && o.dash <= 0) this.goesItself(s);
+  }
+  /** What is pressed on the phone. A shot is held, and let go of when the ring closes. */
+  private buttons(s: number, o: One, h: Hand): void {
+    const press = h.thumb.press();
+    if (press === 'shoot') this.acts(s, 'up');
+    else if (press === 'pass' || press === 'call') this.acts(s, 'down');
+    else if (press === 'steal') this.acts(s, 'left');
+    else if (press === 'block') this.acts(s, 'up');
+    const holds = h.thumb.holds('shoot');
+    if (h.shoots && !holds && o.hold >= 0) { if (o.hold > 0.2) this.shoot(s, o.hold - SHOT.full - this.late(s, BUTTON)); else o.hold = -1; }
+    h.shoots = holds;
+  }
+  /** What there is to press on the phone of `s` now, and what it says. */
+  private touches(s: number): { pad: Pad; how: readonly [string, string] } {
+    const { ball } = this;
+    const by = ball.is === 'held' || ball.is === 'dunk' ? ball.by : ball.is === 'pass' ? ball.to : -1;
+    if (by === s) {
+      return { pad: { drag: 'stick', buttons: [{ id: 'shoot', text: ['Shoot', 'Tembak'], hold: true, main: true }, { id: 'pass', text: ['Pass', 'Oper'] }] },
+        how: this.clear ? ['Run behind the yellow line first.', 'Lari dulu ke belakang garis kuning.'] : ['Your ball! Hold Shoot, and let go when the ring is green. Near the hoop it is a dunk.', 'Bolamu! Tahan Tembak, lepas saat lingkaran hijau. Dekat ring jadi dunk.'] };
+    }
+    if (by === mate(s)) return { pad: { drag: 'stick', buttons: [{ id: 'call', text: ['Pass to me!', 'Oper ke aku!'], main: true }] }, how: ['Run free, and ask for the ball.', 'Cari tempat kosong, lalu minta bolanya.'] };
+    return { pad: { drag: 'stick', buttons: [{ id: 'steal', text: ['Steal', 'Rebut'], main: true }, { id: 'block', text: ['Jump', 'Lompat'] }] },
+      how: by < 0 ? ['Get the ball!', 'Kejar bolanya!'] : ['Stay close and steal. Jump when they shoot.', 'Dekati dan rebut. Lompat saat mereka menembak.'] };
   }
   /** One quick move: what it means depends on who has the ball. */
   private acts(s: number, way: Flick['way'], f?: Flick): void {
@@ -174,7 +198,7 @@ export class BasketMatch extends StageMatch {
       return this.take(s);
     }
     const near = ball.is === 'held' && teamOf(ball.by) !== teamOf(s) && this.apart(s, ball.by) < REACH.steal ? this.ones[ball.by]! : null;
-    const won = near !== null && near.hold < 0 && this.rng() < (near.dash > 0.02 ? 0.6 : 0.12);
+    const won = near !== null && near.hold < 0 && this.rng() < (near.dash > 0.02 ? 0.7 : 0.3);
     this.moved(s, 'steal', won ? 'won' : near ? 'missed' : 'far', {}, f);
     if (won) this.steal(s, near.slot);
   }
@@ -190,7 +214,7 @@ export class BasketMatch extends StageMatch {
 
   private lift(s: number): number {
     const o = this.ones[s]!;
-    if (o.hold >= 0) return SHOT.up * smooth((o.hold - 0.34) / 0.28);
+    if (o.hold >= 0) return SHOT.up * smooth((o.hold - SHOT.full + 0.28) / 0.28);
     if (o.jump >= 0.62) return 0;
     const k = o.jump / 0.62;
     return 0.62 * 4 * k * (1 - k) * (this.bodies[s]!.clip === 'shot' ? 0.68 : 1);
@@ -561,6 +585,10 @@ export class BasketMatch extends StageMatch {
     return all;
   }
 
+  private phones(): Pick<GameView, 'pads' | 'hows'> {
+    const all = this.phase === 'over' ? [] : ALL.filter((s) => this.human(s)).map((s) => [s, this.touches(s)] as const);
+    return { pads: new Map(all.map(([s, t]) => [s, t.pad])), hows: new Map(all.map(([s, t]) => [s, t.how])) };
+  }
   get view(): GameView {
     const { phase, points, ball, holder: h } = this;
     const winner = phase === 'over' ? this.won : null;
@@ -574,7 +602,7 @@ export class BasketMatch extends StageMatch {
     return {
       phase, serveWaitSlot: null, atServeBoundary: phase === 'ready' || phase === 'scored', paused: this.paused,
       players: this.bodies.map((b) => ({ slot: b.slot, team: teamOf(b.slot), pos: v3(b.x, b.air, b.z), swinging: 0, owner: b.slot === h })),
-      scoreLabel: score, hudScore: { games: null, points: [String(points[0]), String(points[1])], serving: has }, resultLabel: score, winner, ball: null, contact: null, landing: null, threat: null, scene,
+      scoreLabel: score, hudScore: { games: null, points: [String(points[0]), String(points[1])], serving: has }, resultLabel: score, winner, ball: null, contact: null, landing: null, threat: null, scene, ...this.phones(),
     };
   }
 }

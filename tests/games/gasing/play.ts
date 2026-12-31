@@ -2,7 +2,7 @@ import type { GameConfig, GameEvent, PlayerInput } from '../../../src/core/game.
 import { createRng } from '../../../src/core/rng.ts';
 import { v3 } from '../../../src/core/vec.ts';
 import { GasingMatch, type GasingView } from '../../../src/games/gasing/match.ts';
-import { G, STEER } from '../../../src/games/gasing/rules.ts';
+import { G } from '../../../src/games/gasing/rules.ts';
 
 export const setup = (o: Partial<GameConfig> = {}): GameConfig => ({ mode: 'doubles', length: 3, controllers: { 0: 'human', 1: 'ai', 2: 'ai', 3: 'ai' }, difficulty: 'normal', seed: 1, ...o });
 export const see = (m: GasingMatch): GasingView => m.view.scene as GasingView;
@@ -10,6 +10,8 @@ export const push: PlayerInput = { kind: 'stab', strength: 0.6, ageSec: 0 };
 export const flick = (x: number, y: number, ageSec = 0): PlayerInput => ({ kind: 'cut', x, y, strength: 0.6, ageSec });
 /** The phone points so far to the right and up, rad. */
 export const point = (x: number, y: number, speed = 60): PlayerInput => ({ kind: 'blade', way: v3(Math.sin(x) * Math.cos(y), Math.sin(y), -Math.cos(x) * Math.cos(y)), spin: v3(0, 0, 0), speed, sweep: null, aimed: true, ageSec: 0 });
+/** The thumb is so far to the right and up, -1..1. */
+export const thumb = (x: number, y: number): PlayerInput => ({ kind: 'pad', x, y });
 export const FPS = 60;
 /** Small circles, so many a second. */
 export const circle = (t: number, rate: number, wide = 0.2): PlayerInput => point(Math.cos(t * rate * Math.PI * 2) * wide, Math.sin(t * rate * Math.PI * 2) * wide, 260);
@@ -34,7 +36,7 @@ export function play(cfg: GameConfig, o: { rate: number; off: number; sharp: num
           aim = rng() > o.sharp ? { x: rng() * 2 - 1, y: rng() * 2 - 1 } : r > 1.2 ? { x: -me.x, y: -me.z } : { x: dx / d, y: dz / d };
           if (foe && d < 0.9 && rng() < o.sharp * 0.75) m.input(0, me.fury >= 100 ? flick(0, 1) : flick(dx / d, -dz / d));
         }
-        m.input(0, point(aim.x * STEER.full, -aim.y * STEER.full));
+        m.input(0, thumb(aim.x, -aim.y));
       }
     }
     events.push(...m.step(1 / FPS));

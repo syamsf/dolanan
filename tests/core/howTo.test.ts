@@ -45,7 +45,7 @@ describe('before the first match', () => {
     ui.shown();
     expect(Box.active).toBe(root.button('Next'));
     root.button('Next').click();
-    expect([hidden(), titles(root)[0], onGo.mock.calls.length]).toEqual([[true, false], '1. Wait for yellow', 0]);
+    expect([hidden(), titles(root)[0], onGo.mock.calls.length]).toEqual([[true, false], '1. Wait for green', 0]);
     root.button('Go').click();
     root.button('Go').click();
     expect(onGo).toHaveBeenCalledTimes(1);
@@ -61,7 +61,7 @@ describe('before the first match', () => {
     expect(made({ guide: false, how: true }).root.all('guide-keys')).toHaveLength(0);
   });
   it('in Indonesian too, and a game that has none shows nothing', () => {
-    expect(titles(made({ guide: false, how: true }, gasing, 'id').root)).toEqual(['1. Pilih', '2. Lilit, lalu lempar', '3. Bertarung, lalu jurus']);
+    expect(titles(made({ guide: false, how: true }, gasing, 'id').root)).toEqual(['1. Pilih dengan sentuhan', '2. Lilit, lalu lempar', '3. Seruduk, atau pecah']);
     const { root } = made({ guide: false, how: true }, bowling);
     expect(titles(root)).toEqual([]);
     expect(() => root.button('Go')).toThrow();
@@ -79,7 +79,7 @@ describe('from the lobby', () => {
     expect(titles(root)).toHaveLength(3);
     t.set('id');
     ui.update(m);
-    expect(titles(root)[0]).toBe('1. Tunggu kuning');
+    expect(titles(root)[0]).toBe('1. Tunggu hijau');
     root.all('how-over')[0]!.button('Tutup').click();
     expect(titles(root)).toEqual([]);
   });

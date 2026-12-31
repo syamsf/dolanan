@@ -1,3 +1,5 @@
+import type { Pad } from '../../shared/protocol.ts';
+import { Thumb } from '../../core/stage/thumb.ts';
 import type { Flick } from '../../core/stage/hand.ts';
 import type { CueWord } from '../../core/stage/ring.ts';
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
@@ -6,7 +8,7 @@ import { StageMatch } from '../../core/stage/match.ts';
 import { Puppet, type PuppetView } from '../../core/stage/puppet.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
 import { Bowl, IDLE, type Ev, type In, type Top } from './bowl.ts';
-import { ALL_CHARMS, bowl, CLIPS, EACH, G, HOMES, KINDS, LEVELS, STEER, TIMES, type Charm, type Kind } from './rules.ts';
+import { ALL_CHARMS, bowl, CLIPS, EACH, G, HOMES, KINDS, KIND, CHARMS, LEVELS, SLOW, TIMES, type Charm, type Kind } from './rules.ts';
 
 export type TopView = Pick<Top, 'slot' | 'kind' | 'wound' | 'thrown' | 'x' | 'z' | 'vx' | 'vz' | 'spin' | 'crack' | 'fury' | 'out' | 'how' | 'dash' | 'fast' | 'tx' | 'tz' | 'pts'> & { ride: boolean };
 export interface GasingView {
@@ -32,18 +34,21 @@ export interface GasingView {
   order: number[] | null;
 }
 
-/** What one person's hand does. `way`: where the phone points, to the right and up; `base`: the same where it steers nowhere; `along`: which way its tip went last, rad. */
-interface Hand { x: number; y: number; keys: boolean; way: { x: number; y: number } | null; base: { x: number; y: number } | null; along: number | null; at: { x: number; y: number } | null; turn: number; /** the move it threw the top with */ threw: Flick | null }
-const hand = (): Hand => ({ x: 0, y: 0, keys: false, way: null, base: null, along: null, at: null, turn: 0, threw: null });
+/** What one person's hand does. `along`: which way its tip went last, rad. */
+interface Hand { x: number; y: number; keys: boolean; thumb: Thumb; /** where the thumb was on its way round, rad */ round: number | null; along: number | null; at: { x: number; y: number } | null; turn: number; /** the move it threw the top with */ threw: Flick | null }
+const hand = (): Hand => ({ x: 0, y: 0, keys: false, thumb: new Thumb(), round: null, along: null, at: null, turn: 0, threw: null });
+/** A press is a move too: as late as any other. */
+const BUTTON: Flick = { way: 'down', x: 0, y: -1, power: 1, ageSec: 0 };
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const turned = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const short = (x: number): number => Math.round(x * 1e4) / 1e4 + 0; // + 0: never -0
 const SLOTS = [0, 1, 2, 3] as const;
 const HOWS = {
-  wind: ['Draw small circles to wind the string.', 'Buat lingkaran kecil untuk melilit tali.'],
-  throw: ['Swing down when the ring closes!', 'Ayun ke bawah saat lingkaran menutup!'],
-  fight: ['Tilt to steer, swing to lunge. When the orange bar is full, swing up.', 'Miringkan untuk mengarahkan, ayun untuk menyeruduk. Saat bar jingga penuh, ayun ke atas.'],
-  special: ['Your special is ready: swing UP!', 'Jurusmu siap: ayun ke ATAS!'],
+  wind: ['Draw circles with your thumb, or with the whole phone, to wind the string.', 'Buat lingkaran dengan jempol, atau dengan HP-nya, untuk melilit tali.'],
+  throw: ['Press Throw, or swing down, when the ring is green. The nearer, the longer it spins.', 'Tekan Lempar, atau ayun ke bawah, saat lingkaran hijau. Makin pas, makin lama berputar.'],
+  fight: ['Steer with your thumb. Lunge into the others: a hit hurts less while you lunge.', 'Arahkan dengan jempol. Seruduk yang lain: benturan lebih ringan saat kamu menyeruduk.'],
+  weak: ['Nearly broken! Keep away from the others.', 'Hampir pecah! Jauhi yang lain.'],
+  special: ['Your special is ready: press it near the others!', 'Jurusmu siap: tekan di dekat yang lain!'],
   wait: ['Look at the screen.', 'Lihat ke layar.'],
 } as const;
 const SPECIALS: Readonly<Record<Kind, string>> = { heavy: 'Earthquake!', wide: 'Whirlwind!', light: 'Lightning!' };
@@ -86,6 +91,10 @@ export class GasingMatch extends StageMatch {
     const card = this.offers[slot] ? clicked(i, 3) : null;
     if (card !== null) { this.at[slot] = card; this.took.add(slot); }
     const h = this.hands[slot]!;
+    if (card === null && h.thumb.hears(i)) {
+      if (i.kind === 'pad') this.winds(h);
+      return;
+    }
     if (i.kind === 'keys') Object.assign(h, { x: i.x, y: -i.y, keys: true });
     if (i.kind !== 'blade') return;
     const now = { x: Math.atan2(i.way.x, -i.way.z), y: Math.asin(clamp(i.way.y, -1, 1)) };
@@ -99,33 +108,37 @@ export class GasingMatch extends StageMatch {
       h.along = along;
       h.at = now;
     }
-    if (i.speed < STEER.quick) h.way = now;
   }
-  /** Where they lean. It is measured from where the phone was when the top began to spin, and that follows a hand that goes further. */
-  private leans(h: Hand): { x: number; y: number } {
-    if (h.x || h.y) return { x: h.x, y: h.y };
-    if (!h.way) return { x: 0, y: 0 };
-    h.base ??= { ...h.way };
-    const most = STEER.full * 1.3;
-    const off = { x: turned(h.base.x, h.way.x), y: h.way.y - h.base.y };
-    for (const k of ['x', 'y'] as const) if (Math.abs(off[k]) > most) h.base[k] += off[k] - Math.sign(off[k]) * most;
-    return { x: clamp(off.x / STEER.full, -1, 1), y: clamp(-off.y / STEER.full, -1, 1) };
+  /** A thumb that goes round winds as well as the whole phone does. */
+  private winds(h: Hand): void {
+    const { x, y } = h.thumb;
+    if (Math.hypot(x, y) < 0.3) { h.round = null; return; }
+    const at = Math.atan2(y, x);
+    if (h.round !== null) h.turn += turned(h.round, at);
+    h.round = at;
   }
+  /** Where they lean. */
+  private leans(h: Hand): { x: number; y: number } { return h.x || h.y ? { x: h.x, y: h.y } : { x: h.thumb.x, y: -h.thumb.y }; }
   private does(slot: number): In {
     const h = this.hands[slot]!;
     const p = this.game.all[slot]!;
     const f = this.flick(slot);
     const { turn } = h;
+    const press = h.thumb.press();
     h.turn = 0;
     if (this.game.t < G.wind) return { ...IDLE, turn, tap: f && h.keys ? 1 : 0 };
     if (p.thrown === null) {
-      h.base = null;
       const throws = f !== null && (f.push === true || f.way === 'down' || !h.keys);
       if (throws) h.threw = f;
-      return { ...IDLE, throws: throws ? this.late(slot, f) : null };
+      return { ...IDLE, throws: throws ? this.late(slot, f) : press === 'throw' ? this.late(slot, BUTTON) : null };
     }
     const lean = this.leans(h);
     const steers = h.x !== 0 || h.y !== 0;
+    if (press === 'special' && p.fury >= 100) return { ...IDLE, ...lean, power: true };
+    if (press === 'lunge') {
+      this.moved(slot, 'lunge', p.rest > 0 ? 'soon' : 'good', { part: this.round + 1, more: { spin: p.spin } });
+      return { ...IDLE, ...lean, dash: 'here' };
+    }
     if (!f || (steers && !f.push)) return { ...IDLE, ...lean }; // an arrow key also says that it went down
     if (p.fury >= 100 && (f.push || f.way !== 'left' && f.way !== 'right')) return { ...IDLE, ...lean, power: true };
     this.moved(slot, 'lunge', p.rest > 0 ? 'soon' : 'good', { part: this.round + 1, more: { spin: p.spin } }, f);
@@ -136,7 +149,7 @@ export class GasingMatch extends StageMatch {
 
   protected go(real: number): void {
     this.slowFor = Math.max(0, this.slowFor - real);
-    const dt = real * (this.slowFor > 0 ? 0.35 : 1);
+    const dt = real * (this.slowFor > 0 ? SLOW : 1);
     this.since += dt;
     if (this.phase === 'top' || this.phase === 'charm') this.picks();
     else if (this.phase === 'play') this.play(dt);
@@ -186,7 +199,7 @@ export class GasingMatch extends StageMatch {
     this.phase = 'play';
     this.since = 0;
     this.game = this.fresh();
-    for (const s of SLOTS) { this.flick(s); this.hands[s] = { ...this.hands[s]!, turn: 0, base: null }; }
+    for (const s of SLOTS) { this.flick(s); Object.assign(this.hands[s]!, { turn: 0, round: null }); this.hands[s]!.thumb.forget(); }
     this.tell({ type: 'fx', name: 'whistle' }, { type: 'toast', text: 'Wind it up!' });
   }
 
@@ -227,11 +240,12 @@ export class GasingMatch extends StageMatch {
     this.tell({ type: 'fx', name: e.name, pos: at, data: { slot: e.slot, k: e.k ?? 1, by: e.by ?? null, pts: e.pts ?? 0, kind: e.kind ?? '', loud: person ? 1 : 0.45 } });
     const buzz = (slot: number | null | undefined, kind: 'cut' | 'struck' | 'strike' | 'splash' | 'arrow'): void => { if (slot != null) this.tell({ type: 'buzz', slot, kind }); };
     const say = (text: string): void => this.tell({ type: 'toast', text });
-    if (e.name === 'throw' && this.human(e.slot)) this.tell({ type: 'hit', slot: e.slot, quality: e.k! > 0.75 ? 'perfect' : e.k! > 0.3 ? 'good' : 'weak', label: e.k! > 0.75 ? 'Perfect!' : '', hard: false, pos: at });
+    if (e.name === 'throw' && this.human(e.slot)) this.tell({ type: 'hit', slot: e.slot, quality: e.k! > 0.75 ? 'perfect' : e.k! > 0.3 ? 'good' : 'weak', label: `${e.k! > 0.75 ? 'Perfect' : (e.late ?? 1) < 0 ? 'Early' : 'Late'}: ${Math.round(this.game.all[e.slot]!.spin * 100)}% spin`, hard: false, pos: at });
     else if (e.name === 'clash' && e.k! > 1.2) { buzz(e.slot, 'struck'); buzz(e.by, 'struck'); } else if (e.name === 'orb') buzz(e.slot, 'arrow');
-    else if (e.name === 'special') { say(SPECIALS[e.kind as Kind]); this.slowFor = 0.35; buzz(e.slot, 'strike'); } else if (e.name === 'finish') { this.last = e.slot; say('Last one spinning!'); buzz(e.slot, 'strike'); } else if (e.name === 'out' || e.name === 'burst') {
-      say(e.name === 'burst' ? 'Burst!' : e.by == null ? 'Out!' : e.pts === 3 ? 'Knocked out, off the rail!' : 'Knocked out!');
-      this.slowFor = 0.6;
+    else if (e.name === 'special') { say(SPECIALS[e.kind as Kind]); this.slowFor = 0.2; buzz(e.slot, 'strike'); } else if (e.name === 'finish') { this.last = e.slot; say('Last one spinning!'); buzz(e.slot, 'strike'); } else if (e.name === 'out' || e.name === 'burst') {
+      say(e.name === 'burst' ? (this.human(e.slot) ? 'Broken by too many hits!' : 'Burst!') : e.by == null ? 'Out!' : e.pts === 3 ? 'Knocked out, off the rail!' : 'Knocked out!');
+      // Only for whoever it is about, and not for the last one: that looked as if the picture stood still.
+      if (person && this.game.all.filter((p) => p.out === null).length > 1) this.slowFor = 0.3;
       buzz(e.slot, 'splash');
       buzz(e.by, 'cut');
     }
@@ -276,13 +290,32 @@ export class GasingMatch extends StageMatch {
     return [...ready, ...g.all.flatMap((p) => (this.human(p.slot) && p.thrown === null ? [{ slot: p.slot, at: v3(0, 0.35, -0.2), in: sec, way: 'down' as const, word: 'cueThrow' as const }] : []))];
   }
   private special(p: Top): boolean { return p.fury >= 100 && this.game.spins(p); }
-  /** What each phone says: another thing at each moment. */
-  private hows(): NonNullable<GameView['hows']> {
+  /** What each phone says, and what there is to touch on it: another thing at each moment. */
+  private touches(): Pick<GameView, 'pads' | 'hows'> {
     const g = this.game;
-    return new Map(SLOTS.filter((s) => this.human(s)).map((s) => {
+    const [pads, hows] = [new Map<number, Pad>(), new Map<number, readonly [string, string]>()];
+    for (const s of SLOTS) {
+      if (!this.human(s)) continue;
       const p = g.all[s]!;
-      return [s, this.offers[s] ? PICK_HOW : this.phase !== 'play' ? HOWS.wait : g.t < G.wind ? HOWS.wind : p.thrown === null ? HOWS.throw : p.out !== null ? HOWS.wait : this.special(p) ? HOWS.special : HOWS.fight] as const;
-    }));
+      const offer = this.offers[s];
+      if (offer) {
+        hows.set(s, PICK_HOW);
+        pads.set(s, { buttons: offer.map((c, i) => { const { name, id } = c in KIND ? KIND[c as Kind] : CHARMS[c as Charm]; return { id: `card:${i}`, text: [name, id] as const }; }) });
+      } else if (this.phase !== 'play' || p.out !== null) hows.set(s, HOWS.wait);
+      else if (g.t < G.wind) {
+        hows.set(s, HOWS.wind);
+        pads.set(s, { drag: 'stick' });
+      } else if (p.thrown === null) {
+        hows.set(s, HOWS.throw);
+        pads.set(s, { buttons: [{ id: 'throw', text: ['Throw', 'Lempar'], main: true }] });
+      } else {
+        const full = this.special(p);
+        const part = Math.floor(p.fury / 25) * 25;
+        hows.set(s, full ? HOWS.special : p.crack > 60 ? HOWS.weak : HOWS.fight);
+        pads.set(s, { drag: 'stick', buttons: [{ id: 'lunge', text: ['Lunge', 'Seruduk'], ...(full ? {} : { main: true as const }) }, { id: 'special', text: full ? ['SPECIAL!', 'JURUS!'] : [`Special ${part}%`, `Jurus ${part}%`], ...(full ? { main: true as const } : {}) }] });
+      }
+    }
+    return { pads, hows };
   }
 
   get view(): GameView {
@@ -299,7 +332,7 @@ export class GasingMatch extends StageMatch {
     return {
       phase, serveWaitSlot: null, atServeBoundary: true, paused: this.paused,
       players: this.bodies.map((b) => ({ slot: b.slot, team: b.slot < 2 ? 0 : 1, pos: v3(b.x, 0, b.z), swinging: 0, owner: false })),
-      scoreLabel: label, hudScore: { games: null, points: ['', ''], serving: 0 }, resultLabel: label, hows: this.hows(), winner: over ? 0 : null, ...(over ? { winners: SLOTS.filter((s) => this.wins(s)) } : {}), totals: new Map(SLOTS.map((s) => [s, now[s]!])),
+      scoreLabel: label, hudScore: { games: null, points: ['', ''], serving: 0 }, resultLabel: label, ...this.touches(), winner: over ? 0 : null, ...(over ? { winners: SLOTS.filter((s) => this.wins(s)) } : {}), totals: new Map(SLOTS.map((s) => [s, now[s]!])),
       ball: null, contact: null, landing: null, threat: null, scene,
     };
   }

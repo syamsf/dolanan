@@ -5,9 +5,9 @@ import { hasIcon } from '../../../src/core/stage/cards.ts';
 import { blendPool } from '../../../src/games/pool/blend.ts';
 import { PoolMatch, type PoolView } from '../../../src/games/pool/match.ts';
 import { createPoolScene } from '../../../src/games/pool/render/scene.ts';
-import { ALL_CHARMS, MOST, SPIN, T, type Charm } from '../../../src/games/pool/rules.ts';
+import { AIM, ALL_CHARMS, MOST, SPIN, T, type Charm } from '../../../src/games/pool/rules.ts';
 import { makeBall, roll, strike, stop, type Ball } from '../../../src/games/pool/sim.ts';
-import { flick, FPS, play, point, push, run, see, setup, until } from './play.ts';
+import { flick, FPS, play, push, run, see, setup, slid, until } from './play.ts';
 
 /** Until all lie still; what fell in. */
 function settle(all: Ball[], rules = {}): Ball[] {
@@ -97,38 +97,56 @@ describe('billiards', () => {
     expect(see(m).held[1]).toEqual([b![1]]);
   });
 
-  it('has the cue turn with the phone, further than the hand can, and not with a flick', () => {
+  /** The cue turned by so much for a thumb that goes so far in so many seconds. */
+  const aims = (widths: number, sec: number, each: (m: PoolMatch) => void = () => {}): number => {
     const m = table({}, [[null, 0, 0.6], [0, 0, -0.4], [1, 0.4, -0.4], [8, -0.4, -0.4]]);
     aiming(m);
+    m.input(0, slid(7));
+    run(m, 0.1);
     const from = see(m).shot.turn;
-    m.input(0, point(1));
-    run(m, 0.2);
-    m.input(0, point(1.2));
-    run(m, 0.6);
-    const a = see(m).shot.turn - from;
-    expect(a).toBeGreaterThan(0.06);
-    expect(a).toBeLessThan(0.14);
-    m.input(0, point(0.2, 500));
-    run(m, 0.5);
-    expect(see(m).shot.turn - from).toBeCloseTo(a, 2);
-    m.input(0, point(2));
-    run(m, 3);
-    expect(see(m).shot.turn - from).toBeGreaterThan(1.5);
+    const n = Math.round(sec * FPS);
+    for (let i = 1; i <= n; i++) { m.input(0, slid(7 + (widths * i) / n)); each(m); m.step(1 / FPS); }
+    return see(m).shot.turn - from;
+  };
+  it('has the cue turn with the thumb: finely when it goes slowly, far when it is quick, and not on its own', () => {
+    expect(aims(0.5, 2)).toBeCloseTo(0.5 * AIM.slow, 2);
+    expect(aims(-0.5, 2)).toBeCloseTo(-0.5 * AIM.slow, 2);
+    expect(aims(0.8, 0.2)).toBeGreaterThan(1.2);
+    // Until 2027 it was aimed by turning the phone, and went on turning for whoever held it askew.
+    expect(aims(0, 3, (m) => m.input(0, { kind: 'blade', way: { x: 0.8, y: 0, z: -0.6 }, spin: { x: 0, y: 0, z: 0 }, speed: 10, sweep: null, aimed: true, ageSec: 0 }))).toBe(0);
   });
 
-  it('strikes where the phone pointed before the push, harder for a quicker one', () => {
+  it('strikes where it was aimed before the push, harder for a quicker one', () => {
     const speed = (k: number): number => {
       const m = table({}, [[null, 0, 0.6], [0, 0.5, -0.4], [1, 0.4, -0.4], [8, -0.4, -0.4]]);
       aiming(m);
-      run(m, 1, () => m.input(0, point(0)));
+      m.input(0, slid(0));
+      run(m, 1);
       const was = see(m).shot.turn;
-      run(m, 0.15, () => m.input(0, point(0.3)));
+      let x = 0;
+      run(m, 0.15, () => m.input(0, slid((x += 0.02))));
       m.input(0, push(k));
       until(m, (v) => v.phase === 'roll');
       expect(see(m).shot.turn).toBeCloseTo(was, 2);
       return see(m).fast;
     };
     expect(speed(0.9)).toBeGreaterThan(speed(0.2) * 2);
+  });
+
+  it('may be struck with the button, which is held for the power, and has buttons for the spin and the charms', () => {
+    const m = table({}, [[null, 0, 0.6], [0, 0, -0.4], [1, 0.4, -0.4], [8, -0.4, -0.4]]);
+    aiming(m);
+    expect(m.view.pads!.get(0)).toMatchObject({ drag: 'turn', buttons: [{ id: 'hit', hold: true }, { id: 'spin' }] });
+    m.input(0, { kind: 'choose', what: 'spin' });
+    run(m, 0.1);
+    expect(see(m).shot.top).toBeGreaterThan(0.5);
+    m.input(0, { kind: 'choose', what: 'hit:down' });
+    run(m, 0.6);
+    expect([see(m).phase, see(m).shot.power > 0.4]).toEqual(['aim', true]);
+    m.input(0, { kind: 'choose', what: 'hit:up' });
+    run(m, 0.2);
+    expect(see(m).phase).toBe('roll');
+    expect(m.view.pads!.has(0)).toBe(false);
   });
 
   it('is played from the keyboard: arrows turn, Space held is the power, and the push it also says is none', () => {

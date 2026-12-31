@@ -39,6 +39,8 @@ const mate = (s: number): number => s ^ 1;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 const HOMES = [v3(1.2, 0, 2.7), v3(-1.3, 0, 3.5), v3(-1.2, 0, -2.7), v3(1.3, 0, -3.5)] as const;
+/** Whoever jumps so long before a spike has their hands highest just as it comes, s. */
+const BLOCK = JUMP.sec * 0.48;
 const sideways = (f: Flick): number => (f.way === 'left' ? -1 : f.way === 'right' ? 1 : f.x);
 
 export class VolleyMatch extends StageMatch {
@@ -62,7 +64,6 @@ export class VolleyMatch extends StageMatch {
   private won: 0 | 1 = 0;
   private hits = 0;
   private flights = 0;
-  private slowFor = false;
   /** Who of each side goes to the net against a spike. */
   private readonly blocker: [number, number] = [0, 2];
   readonly bodies = [0, 1, 2, 3].map((s) => new Puppet(s, CLIPS).put(HOMES[s]!.x, HOMES[s]!.z, s < 2 ? 0 : Math.PI));
@@ -156,7 +157,7 @@ export class VolleyMatch extends StageMatch {
     const there = k > 0.14 && k < 0.84 && Math.abs(this.bodies[front]!.x - x) < 1.1;
     if (!there) return false;
     const well = Math.abs(k - 0.48) < 0.17;
-    const chance = this.human(front) ? (well ? 0.42 : 0.13) : this.level(front).blocks;
+    const chance = this.human(front) ? (well ? 0.5 : 0.16) : this.level(front).blocks;
     const stopped = this.rng() < chance;
     if (this.human(front) || stopped) this.moved(front, 'block', stopped ? 'stopped' : well ? 'touched' : 'missed', { faced: 'spike', late: (k - 0.48) * JUMP.sec });
     if (stopped) {
@@ -266,10 +267,7 @@ export class VolleyMatch extends StageMatch {
 
   // ---- time goes on
 
-  protected go(real: number): void {
-    // Whoever hangs in the air has a moment to see where to.
-    const dt = real * (this.slowFor ? 0.55 : 1);
-    this.slowFor = false;
+  protected go(dt: number): void {
     this.since += dt;
     this.jumps.forEach((t, s) => {
       if (t === null) return;
@@ -315,7 +313,6 @@ export class VolleyMatch extends StageMatch {
       T.x = clamp(sideways(f), -1, 1) * h;
       a.swing('spike', Math.max(0.04, d));
     } else if (d < 0.62 && T.hit === null) a.expect('spike', d, !person);
-    if (person && T.t > 0.45 && T.hit === null) this.slowFor = true;
     if (T.t >= 0) {
       const [from, to] = [v3(x, 1.78, h * (COURT.z + 0.3)), this.serveAt(s)];
       const k = T.t / TOSSED;
@@ -390,14 +387,14 @@ export class VolleyMatch extends StageMatch {
       if (this.jumps[s] === null && d < JUMP.sec * 0.48) this.jumps[s] = 0;
       if (d < 0.74) a.expect('spike', d, true);
     } else if (!this.judged && d < 0.74) {
-      a.expect('spike', this.jumps[s] !== null ? d : Math.max(d, 0.56), true);
-      if (this.jumps[s] !== null && d < 0.34) this.slowFor = true;
+      a.expect('spike', d, true);
+      if (this.jumps[s] === null && d < JUMP.sec * 0.48) this.jumps[s] = 0; // what is left to them is to hit it
     }
     const b = this.bodies[front]!;
     if (this.jumps[front] !== null) return;
     if (this.human(front)) {
-      const f = d < 0.75 ? this.flick(front) : null;
-      if (f) { this.jumps[front] = 0; b.play('block', -0.44); this.moved(front, 'block', 'tried', { faced: 'spike', asked: 'up', late: 0.34 - d - this.late(front, f) }, f); }
+      const f = d < BLOCK + 0.35 ? this.flick(front) : null;
+      if (f) { this.jumps[front] = 0; b.play('block', -0.44); this.moved(front, 'block', 'tried', { faced: 'spike', asked: 'up', late: BLOCK - d - this.late(front, f) }, f); }
     } else if (d < 0.32 && d > 0.2) { this.jumps[front] = 0; b.play('block', -0.42); }
   }
 
@@ -445,14 +442,12 @@ export class VolleyMatch extends StageMatch {
     const d = l.sec - l.t;
     const all: VolleyView['rings'] = [];
     if (this.human(l.who) && !this.judged) {
-      const b = this.bodies[l.who]!;
-      if (l.next !== 'spike') { if (d < 0.85) all.push({ slot: l.who, at: l.b, in: d, way: 'up', word: 'cueLift' }); } else if (this.jumps[l.who] !== null) all.push({ slot: l.who, at: l.b, in: d, way: 'down', word: 'cueSpike' });
-      else if (d - JUMP.sec / 2 < 0.6 && d - JUMP.sec / 2 > -0.3) all.push({ slot: l.who, at: v3(b.x, 2.1, b.z), in: d - JUMP.sec / 2, way: 'up', word: 'cueJump' });
+      if (d < 0.95) all.push(l.next === 'spike' ? { slot: l.who, at: l.b, in: d, way: 'down', word: 'cueSpike' } : { slot: l.who, at: l.b, in: d, way: 'up', word: 'cueLift' });
     }
     const front = this.blocker[1 - teamOf(l.who)]!;
-    if (l.next === 'spike' && this.human(front) && this.jumps[front] === null && d < 0.85) {
+    if (l.next === 'spike' && this.human(front) && this.jumps[front] === null && d < BLOCK + 0.85) {
       const b = this.bodies[front]!;
-      all.push({ slot: front, at: v3(b.x, 2.5, b.z - halfOf(front) * 0.3), in: d - 0.34, way: 'up', word: 'cueBlock' });
+      all.push({ slot: front, at: v3(b.x, 2.5, b.z - halfOf(front) * 0.3), in: d - BLOCK, way: 'up', word: 'cueBlock' });
     }
     return all;
   }

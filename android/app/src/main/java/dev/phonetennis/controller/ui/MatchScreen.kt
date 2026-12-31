@@ -41,7 +41,7 @@ fun MatchScreen(vm: AppViewModel, state: ToPhone.State) {
     }
     Box(Modifier.fillMaxSize()) {
         if (state.table != null) TableScreen(vm, state, state.table)
-        else if (state.sword != null && state.how?.size == 2) MoveScreen(state, state.how, vm.canAim, vm::leave)
+        else if (state.sword != null && state.how?.size == 2) MoveScreen(state, state.how, vm.canAim, vm.pad, vm.padButtons, vm::leave)
         else if (state.sword != null) SwordScreen(state, vm.canAim, vm::leave)
         else if (state.bow != null) BowScreen(state, vm.bowString, vm.canAim, { vm.useItems(first = true) }, vm.session::send)
         else if (state.lane != null) BowlScreen(state, vm.throwHold, { vm.useItems(first = true) }, vm.session::send)

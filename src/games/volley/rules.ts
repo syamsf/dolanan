@@ -10,7 +10,7 @@ export const TIMING = { good: 0.2, perfect: 0.075, spike: 0.21, best: 0.085, ear
 /** A serve: from the start until it is thrown up, and until it is hit, s. */
 export const SERVE = { up: 0.3, hit: 1.16 } as const;
 export const LEVELS: Readonly<Record<Difficulty | 'mate', { digs: number; spikes: number; blocks: number; quick: number }>> = {
-  easy: { digs: 0.3, spikes: 0.62, blocks: 0.05, quick: 0.05 }, normal: { digs: 0.49, spikes: 0.8, blocks: 0.14, quick: 0.2 }, hard: { digs: 0.7, spikes: 0.92, blocks: 0.24, quick: 0.35 }, mate: { digs: 0.5, spikes: 0.84, blocks: 0.12, quick: 0 },
+  easy: { digs: 0.3, spikes: 0.62, blocks: 0.05, quick: 0.05 }, normal: { digs: 0.49, spikes: 0.8, blocks: 0.14, quick: 0.2 }, hard: { digs: 0.8, spikes: 0.95, blocks: 0.32, quick: 0.4 }, mate: { digs: 0.5, spikes: 0.84, blocks: 0.12, quick: 0 },
 };
 export const CLIPS = {
   dig: { from: -0.5, wait: -0.09, to: 0.55 }, set: { from: -0.5, wait: -0.09, to: 0.52 }, spike: { from: -0.74, wait: -0.11, to: 0.68 }, block: { from: -0.56, wait: 0.02, to: 0.64 }, toss: { from: -0.32, wait: -0.12, to: 0.3 },

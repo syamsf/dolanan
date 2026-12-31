@@ -9,12 +9,15 @@ const TURN = { up: 0, right: 90, down: 180, left: 270 } as const;
 /** An arrow as it stands over the ball in a match. */
 const sign = (x: number, y: number, way: keyof typeof TURN, k = 1): string =>
   `<g transform="translate(${x} ${y}) scale(${k})"><circle r="14" fill="${INK}"/><path transform="rotate(${TURN[way]})" d="M0-9 7.500-.5H3V8.500H-3V-.5H-7.500Z" fill="${WHITE}"/></g>`;
-/** The ring of a match, closed (gold) or still open. */
-const ring = (x: number, y: number, r: number, now: boolean): string =>
-  `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${INK}" stroke-opacity=".5" stroke-width="7"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${now ? GOLD : WHITE}" stroke-width="4.500"/>`;
+/** The ring of a match, closed (green) or still open, with the one it closes on. */
+const ring = (x: number, y: number, r: number, now: boolean): string => (now ? '' : around(x, y, 13, WHITE)) + around(x, y, r, now ? '#3ddc63' : WHITE);
+const around = (x: number, y: number, r: number, color: string): string =>
+  `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${INK}" stroke-opacity=".5" stroke-width="7"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${color}" stroke-width="4.500"/>`;
 const ball = (x: number, y: number, r = 7, fill = '#c9e52c'): string => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${INK}" stroke-width="2"/>`;
 const phone = (x: number, y: number, turn = 0, k = 1): string =>
   `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${k})"><rect x="-13" y="-25" width="26" height="50" rx="5" fill="${INK}"/><rect x="-10" y="-20" width="20" height="40" rx="3" fill="${GOLD}"/></g>`;
+const big = (): string => `<rect x="26" y="6" width="66" height="106" rx="11" fill="${INK}"/><rect x="32" y="14" width="54" height="88" rx="6" fill="${GOLD}"/>`;
+const thumb = (x: number, y: number): string => `<path d="M${x - 9} ${y}a9 9 0 0 1 18 0V118H${x - 9}Z" fill="#e9b48a" stroke="${INK}" stroke-width="3"/>`;
 /** The way something goes. */
 const way = (d: string, color = RED): string => `<path d="${d}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
 const dots = (d: string): string => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 7"/>`;
@@ -37,6 +40,11 @@ const PICTURES = {
   jump: phone(28, 74) + way('M28 40V12M18 22 28 11l10 11') + way('M50 60h12M57 54l7 6-7 6', INK) + phone(90, 44) + way('M90 78v28M80 96l10 11 10-11'),
   /** Two hands over a net, and the ball stopped. */
   block: net(59, 48, 110) + phone(36, 34, 0, 0.9) + way('M36 100V70M27 79l9-10 9 10') + ball(76, 28) + way('M108 10 88 22M97 11 87 22l14 3', INK),
+  /** A thumb on the phone, that slides. */
+  stick: big() + `<circle cx="59" cy="66" r="19" fill="${WHITE}" stroke="${INK}" stroke-width="3"/>` + thumb(66, 78) + way('M36 40H20M27 32l-8 8 8 8') + way('M82 40h16M91 32l8 8-8 8'),
+  /** A thumb that holds a button. */
+  button: big() + `<rect x="40" y="52" width="38" height="24" rx="8" fill="${RED}" stroke="${INK}" stroke-width="3"/>` + thumb(68, 80) + ring(98, 24, 12, true) + dots('M78 46 88 34'),
+  breath: bar(12, 24, 94, 0.9, GREEN) + bar(12, 48, 94, 0.14, '#f0a81c') + `<path d="M34 104c0-16 10-22 24-22s26 8 26 22" fill="none" stroke="${SKY}" stroke-width="5" stroke-linecap="round"/><path d="M46 104c0-9 4-13 12-13s14 5 14 13" fill="none" stroke="${SKY}" stroke-width="4" stroke-linecap="round" opacity=".6"/>`,
   sides: phone(59, 59) + way('M34 59H8M18 49 7 59l11 10') + way('M84 59h26M100 49l11 10-11 10'),
   tilt: phone(59, 64, 28) + way('M30 34A42 42 0 0 1 88 30M78 22l11 8-9 10'),
   /** Lower it, then up. */

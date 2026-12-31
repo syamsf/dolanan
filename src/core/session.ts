@@ -212,6 +212,7 @@ export class MatchSession {
     else if (up !== undefined && up !== mine && this.isHuman(up)) banner = `${this.names.get(up)}\u2019s turn`;
     else if (v.unaimed?.includes(mine)) banner = 'Point your sword at the other one';
     const how = (mine === null ? undefined : v.hows?.get(mine)) ?? this.game.moves?.how;
+    const pad = !wait && mine !== null && this.isHuman(mine) ? v.pads?.get(mine) : undefined;
     return {
       type: 'state', screen: wait ? 'paused' : 'match', slot: mine, team,
       score: this.phoneScore(mine), prompt, banner,
@@ -221,6 +222,7 @@ export class MatchSession {
       ...(this.game.bow ? { bow } : {}),
       ...(this.game.sword || this.game.moves ? { sword } : {}),
       ...(how ? { how } : {}),
+      ...(pad ? { pad } : {}),
       ...(table ? { table } : {}),
       ...(holds && !wait && this.isHuman(mine!) ? { items: { held: [...holds.held], ...(holds.set ? { set: true as const } : {}), ...(mix ? { mix } : {}), ...(holds.power >= 100 ? { full: true as const } : {}), ...(holds.great ? { great: true as const } : {}), ...(v.sent?.slot === mine ? { sent: [...v.sent.items], from: v.sent.from.map((s) => this.playerNames().get(s) ?? '').join(' & ') } : {}) } } : {}),
       ...(this.game.dropShot && !wait && mine !== null && this.isHuman(mine) ? { drop: true } : {}),

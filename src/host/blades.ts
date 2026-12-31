@@ -67,7 +67,7 @@ export class Blades {
   private points = new Map<string, number>();
 
   /** A quick move upwards counts too, in a game that is not about swords. */
-  private lifts = false;
+  private lifts: number | null = null;
 
   private hand(id: string): SwordHand {
     let hand = this.hands.get(id);
@@ -82,7 +82,7 @@ export class Blades {
   }
 
   /** A match begins, played by the phones `ids`. */
-  begin(ids: readonly string[], now: number, lifts = false): void {
+  begin(ids: readonly string[], now: number, lifts: number | null = null): void {
     if (lifts !== this.lifts) this.hands.clear();
     this.lifts = lifts;
     this.watches = new Map(ids.map((id) => [id, new BladeWatch(now)]));

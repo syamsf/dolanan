@@ -1,8 +1,9 @@
+// `played`: about as the first person who played it did, by the moves that were stored (2026-12-31).
 // How hard the levels of table tennis are for a pretend person: node --experimental-transform-types scripts/pingBalance.ts [matches]
 import { play, setup } from '../tests/games/ping/play.ts';
 
 const N = Number(process.argv[2] ?? 40);
-for (const [who, off, wrong] of [['good', 0.06, 0.05], ['usual', 0.12, 0.2], ['new', 0.18, 0.5]] as const) {
+for (const [who, off, wrong] of [['good', 0.06, 0.05], ['usual', 0.12, 0.2], ['played', 0.16, 0.45], ['new', 0.18, 0.5]] as const) {
   const row = (['easy', 'normal', 'hard'] as const).map((difficulty) => {
     let [won, sec, hits, points] = [0, 0, 0, 0];
     for (let seed = 1; seed <= N; seed++) {
