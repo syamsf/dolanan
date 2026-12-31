@@ -78,6 +78,7 @@ export class HolesMatch extends Links {
     this.phase = 'after';
     this.since = 0;
     this.wait = 1.2;
+    this.tell({ type: 'round' });
     if (s.done === 'cup') {
       o.at = { x: pin.x, z: pin.z };
       this.holes(o);

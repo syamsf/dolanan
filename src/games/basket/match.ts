@@ -53,6 +53,9 @@ export class BasketMatch extends StageMatch {
   readonly ones: One[] = ALL.map((slot) => ({ slot, hold: -1, plan: SHOT.full, think: 1, jump: 9, stun: 0, dash: 0, way: 1, goal: { x: 0, z: 0 }, asks: 0, quiet: 0 }));
   readonly bodies = ALL.map((s) => new Puppet(s, CLIPS));
   private readonly hands = ALL.map(hand);
+  /** Of the shot that is in the air, for the record, once it is known what became of it. */
+  private tells: ((came: 'in' | 'missed' | 'blocked') => void) | null = null;
+  private became(came: 'in' | 'missed' | 'blocked'): void { this.tells?.(came); this.tells = null; }
 
   /** `cfg.length`: the points to win. */
   constructor(cfg: GameConfig) {
@@ -129,7 +132,7 @@ export class BasketMatch extends StageMatch {
     const arrow = f !== null && !f.push && (h.x !== 0 || h.y !== 0); // that key says where to run
     if (o.hold >= 0) {
       o.hold += dt;
-      if (f && !arrow && !h.pull && o.hold > 0.2) return this.shoot(s, o.hold - this.late(s, f) - SHOT.full);
+      if (f && !arrow && !h.pull && o.hold > 0.2) return this.shoot(s, o.hold - this.late(s, f) - SHOT.full, f);
       if (o.hold > SHOT.most) return this.shoot(s, o.hold - SHOT.full);
     } else if (f && !arrow) this.acts(s, f.push ? 'up' : f.way, f);
     const w = this.steers(s);
@@ -147,8 +150,7 @@ export class BasketMatch extends StageMatch {
     const { ball } = this;
     if (ball.is === 'held' && ball.by === s) {
       if (o.hold >= 0) return;
-      if (way === 'left' || way === 'right') { if (o.dash <= 0) this.cross(s, way === 'left' ? -1 : 1); } else if (way === 'down') this.pass(s);
-      else if (this.clear) this.say('Take it behind the line first', teamOf(s));
+      if (way === 'left' || way === 'right') { if (o.dash <= 0) this.cross(s, way === 'left' ? -1 : 1, f); } else if (way === 'down') { this.moved(s, 'pass', 'good', {}, f); this.pass(s); } else if (this.clear) { this.moved(s, 'shot', 'line', {}, f); this.say('Take it behind the line first', teamOf(s)); }
       else if (this.ring(s) < DUNK.from) this.dunk(s);
       else o.hold = f ? Math.min(0.15, this.late(s, f)) : 0;
       return;
@@ -160,6 +162,7 @@ export class BasketMatch extends StageMatch {
       o.jump = 0;
       o.stun = 0.35;
       this.bodies[s]!.play('block', -0.16);
+      this.moved(s, 'block', 'tried', {}, f);
       return;
     }
     this.bodies[s]!.play('steal', -0.1);
@@ -167,12 +170,13 @@ export class BasketMatch extends StageMatch {
     this.noise('swing', 0.5);
     if (ball.is === 'pass' && teamOf(ball.to) !== teamOf(s) && ball.t / ball.sec > 0.15 && Math.hypot(this.bodies[s]!.x - this.fly.p.x, this.bodies[s]!.z - this.fly.p.z) < REACH.pass) {
       this.say('Intercepted!', teamOf(s));
+      this.moved(s, 'steal', 'won', { faced: 'pass' }, f);
       return this.take(s);
     }
-    if (ball.is !== 'held' || teamOf(ball.by) === teamOf(s) || this.apart(s, ball.by) >= REACH.steal) return;
-    const from = this.ones[ball.by]!;
-    if (from.hold >= 0 || this.rng() >= (from.dash > 0.02 ? 0.6 : 0.12)) return;
-    this.steal(s, ball.by);
+    const near = ball.is === 'held' && teamOf(ball.by) !== teamOf(s) && this.apart(s, ball.by) < REACH.steal ? this.ones[ball.by]! : null;
+    const won = near !== null && near.hold < 0 && this.rng() < (near.dash > 0.02 ? 0.6 : 0.12);
+    this.moved(s, 'steal', won ? 'won' : near ? 'missed' : 'far', {}, f);
+    if (won) this.steal(s, near.slot);
   }
   private steal(s: number, from: number): void {
     this.say('Stolen!', teamOf(s));
@@ -192,7 +196,7 @@ export class BasketMatch extends StageMatch {
     return 0.62 * 4 * k * (1 - k) * (this.bodies[s]!.clip === 'shot' ? 0.68 : 1);
   }
   /** `off`: how long after the best moment, s. */
-  private shoot(s: number, off: number): void {
+  private shoot(s: number, off: number, f: Flick | null = null): void {
     const [o, b] = [this.ones[s]!, this.bodies[s]!];
     const l = this.ring(s) || 1;
     const foes = teamOf(s) ? [0, 1] : [2, 3];
@@ -205,6 +209,7 @@ export class BasketMatch extends StageMatch {
     const to = v3(this.r() * wild + fx * long, HOOP.high, this.r() * wild + fz * long);
     Object.assign(this.fly, { p: from, v: lob(from, to, 0.86 + l * 0.055), in: false, rim: false, floor: false });
     this.ball = { is: 'air', by: s, three: l > COURT.arc - 0.25 };
+    this.tells = (came) => this.moved(s, 'shot', came, { asked: 'down', late: off, more: { dist: l, pressed, three: l > COURT.arc - 0.25 ? 1 : 0 } }, f);
     b.swing('shot', 0.02);
     o.hold = -1;
     o.jump = 0.2;
@@ -229,6 +234,9 @@ export class BasketMatch extends StageMatch {
     }
   }
   private swat(by: number): void {
+    if (this.ball.is === 'dunk') this.moved(this.ball.by, 'dunk', 'blocked');
+    else this.became('blocked');
+    this.moved(by, 'block', 'stopped');
     this.fly.v = v3((this.rng() - 0.5) * 3, 2.4, 3.2);
     this.ball = { is: 'loose' };
     this.idle = 0;
@@ -251,12 +259,14 @@ export class BasketMatch extends StageMatch {
     this.bodies[s]!.play('dunk', -DUNK.sec);
   }
   /** The ball from one hand to the other and a quick step: whoever guards may fall for it. */
-  private cross(s: number, way: number): void {
+  private cross(s: number, way: number, f: Flick | null = null): void {
     const [o, b, d] = [this.ones[s]!, this.bodies[s]!, MAN[s]!];
     const [c, n] = [Math.cos(b.turn), Math.sin(b.turn)];
     Object.assign(o, { dash: TIMES.dash, way, think: Math.max(o.think, 0.7), goal: { x: clamp(b.x + way * c * 1.5 - n * 0.5, -COURT.x, COURT.x), z: clamp(b.z - way * n * 1.5 - c * 0.5, COURT.near, COURT.far) } });
     this.noise('swing', 0.8);
-    if (this.human(d) || this.apart(s, d) >= 1.9 || this.rng() >= this.level(d).fooled) return;
+    const fooled = !this.human(d) && this.apart(s, d) < 1.9 && this.rng() < this.level(d).fooled;
+    if (this.human(s)) this.moved(s, 'cross', fooled ? 'fooled' : 'good', {}, f);
+    if (!fooled) return;
     this.ones[d]!.stun = TIMES.fooled;
     this.tell({ type: 'fx', name: 'fooled', pos: v3(this.bodies[d]!.x, 0.1, this.bodies[d]!.z), data: { slot: d, way } });
     if (this.human(s)) this.say('Crossed over!', teamOf(s));
@@ -280,6 +290,8 @@ export class BasketMatch extends StageMatch {
   }
   private score(by: number, n: number, dunk = false): void {
     const t = teamOf(by);
+    if (dunk) this.moved(by, 'dunk', 'in');
+    else this.became('in');
     this.points[t] += n;
     this.phase = 'scored';
     this.since = 0;
@@ -338,7 +350,7 @@ export class BasketMatch extends StageMatch {
         if (ball.is === 'air' && play && this.phase === 'play') this.score(ball.by, ball.three ? 3 : 2);
       });
     }
-    if (ball.is === 'air' && play && (f.floor || (f.rim && f.p.y < 2.7)) && this.phase === 'play') { this.ball = { is: 'loose' }; this.idle = 0; }
+    if (ball.is === 'air' && play && (f.floor || (f.rim && f.p.y < 2.7)) && this.phase === 'play') { this.ball = { is: 'loose' }; this.idle = 0; this.became('missed'); }
     if (Math.abs(f.p.x) > 4.7) { f.p.x = clamp(f.p.x, -4.7, 4.7); f.v.x *= -0.6; }
     if (f.p.z > 7.5 || (f.p.z < 0.1 && f.p.y < 2.5)) { f.p.z = clamp(f.p.z, 0.1, 7.5); f.v.z = Math.abs(f.v.z) * (f.p.z > 4 ? -0.6 : 0.6); }
     if (this.ball.is !== 'loose' || this.phase !== 'play') return;
@@ -450,6 +462,7 @@ export class BasketMatch extends StageMatch {
       if (this.shotClock <= 0) {
         const t = teamOf(ball.by);
         this.say('Too slow!', t ? 0 : 1);
+        this.moved(ball.by, 'end', 'slow');
         this.noise('whistle');
         this.check(t ? 0 : 1);
         this.phase = 'ready';

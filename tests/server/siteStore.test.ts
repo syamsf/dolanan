@@ -15,7 +15,7 @@ import { play } from '../games/play.ts';
 import { facts, kept } from '../games/shell/keep.ts';
 import { both, two } from '../games/shell/pair.ts';
 import { playSword } from '../games/sword/play.ts';
-import { act, head, MATCH_ID, record, runRow, save, shot, strike, thrown } from '../shared/matchData.ts';
+import { act, head, MATCH_ID, move, record, runRow, save, shot, strike, thrown } from '../shared/matchData.ts';
 import { openTestDb } from './testDb.ts';
 
 const NAME = 'Ann Secretname';
@@ -34,7 +34,7 @@ function spoiled(rec: MatchRecord): SaveMatch {
 }
 
 describe('a match of the public site', () => {
-  it.each([record(), { throw: thrown() }, { arrow: shot() }, { strikes: [strike()] }, { acts: [act()] }] as MatchRecord[])('is kept without anyone\u2019s name or phone, whatever its page sent: %#', (rec) => {
+  it.each([record(), { throw: thrown() }, { arrow: shot() }, { strikes: [strike()] }, { acts: [act()] }, { moves: [move()] }] as MatchRecord[])('is kept without anyone\u2019s name or phone, whatever its page sent: %#', (rec) => {
     const said = JSON.stringify(withoutIdentity(spoiled(rec)));
     for (const x of ['Ann', 'Secret', ID, '4711']) expect(said, x).not.toContain(x);
     expect(said).toContain('gong');
@@ -103,7 +103,7 @@ const device = { model: 'Pixel 9', android: '16', app: '1.19' };
 describe.runIf(process.env.DB_TESTS === '1')('the database of the public site (Postgres)', () => {
   let pool: pg.Pool;
   let close: () => Promise<void>;
-  const TABLES = ['players', 'aim_profiles', 'calibration_runs', 'matches', 'match_players', 'points', 'shots', 'throws', 'arrows', 'strikes', 'shells', 'shell_runs'];
+  const TABLES = ['players', 'aim_profiles', 'calibration_runs', 'matches', 'match_players', 'points', 'shots', 'throws', 'arrows', 'strikes', 'moves', 'shells', 'shell_runs'];
   beforeAll(async () => { ({ pool, close } = await openTestDb()); }, 60_000);
   afterAll(async () => { await close(); });
   beforeEach(async () => {

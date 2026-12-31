@@ -63,6 +63,7 @@ export class PinsMatch extends Links {
     if (!this.ones.every((o) => o.shot?.done)) return;
     this.phase = 'score';
     this.since = 0;
+    this.tell({ type: 'round' });
   }
   private after(): void {
     if (++this.round < this.cfg.length) return this.begins();

@@ -253,6 +253,15 @@ export interface StrikeFacts {
   came: 'hit' | 'counter' | 'glance' | 'blocked' | 'clash'; push: number; edge: number; wild: boolean; full: boolean; timely: boolean; ageSec: number;
 }
 
+/**
+ * A move in a sport of quick moves, and what came of it: for the record only. Columns MOVE in src/shared/matchData.ts, where the words are too. `late`: how late it was,
+ * s, less than 0 when early. `age`: how long its news took. `part`: the round, hole or ball it was in, where the sport has no points.
+ */
+export interface MoveFacts {
+  slot: number; ai: boolean; what: string; came: string; faced?: string | undefined; asked?: string | undefined; way?: string | undefined; late?: number | undefined; strength?: number | undefined; age?: number | undefined; part?: number;
+  more?: Readonly<Record<string, number | null | undefined>>;
+}
+
 /** A shot at a table, or a thing that was used, and what came of it: for the record only, for it says what somebody knew. Columns ACT in src/shared/matchData.ts. */
 export interface ActFacts {
   slot: number; ai: boolean; round: number; load: number; night: number | null; what: string; target: number | null; live: boolean | null; sort: string | null;
@@ -275,6 +284,8 @@ export type GameEvent =
   | { type: 'arrow'; arrow: ArrowFacts }
   /** The same in a sport with a sword. */
   | { type: 'strike'; strike: StrikeFacts }
+  /** The same in a sport of quick moves. */
+  | { type: 'moved'; move: MoveFacts }
   /** The same at a table; `round`: one is over, and what was told of it may be stored. */
   | { type: 'act'; act: ActFacts }
   | { type: 'run'; run: RunFacts }

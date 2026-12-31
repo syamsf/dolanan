@@ -1,3 +1,4 @@
+import type { Flick } from '../../core/stage/hand.ts';
 import type { CueWord } from '../../core/stage/ring.ts';
 import type { GameConfig, GameEvent, GameView, PlayerInput } from '../../core/game.ts';
 import { fly, HOOP, lob, type Fly } from '../../core/hoop/ball.ts';
@@ -22,7 +23,7 @@ export interface HoopsView {
   order: number[] | null;
 }
 
-interface Ball extends Fly { id: number; by: number; gold: boolean; hot: boolean; live: boolean; t: number }
+interface Ball extends Fly { id: number; by: number; gold: boolean; hot: boolean; live: boolean; t: number; /** for the record, once it is known what became of it */ told(came: 'in' | 'missed'): void }
 /** `hold`: s since they gathered, null while they do not; `wait`: s until the next ball is there; `low`: the hand is down, `armed`: and has been up before. */
 interface Shooter { slot: number; place: number; points: number; n: number; streak: number; hold: number | null; wait: number; plan: number; shot: number; good: boolean | null; low: boolean; pull: boolean; armed: boolean; /** the highest and the lowest it has pointed since it was lowered or lifted, rad */ top: number | null; foot: number | null }
 
@@ -128,6 +129,7 @@ export class HoopsMatch extends StageMatch {
     this.turn++;
     this.since = 0;
     this.phase = this.turn >= PLACES.length ? 'last' : 'move';
+    this.tell({ type: 'round' });
     this.all.forEach((s, i) => {
       s.hold = null;
       const b = this.bodies[i]!;
@@ -148,7 +150,7 @@ export class HoopsMatch extends StageMatch {
       return;
     }
     s.hold += dt;
-    if (f && (f.way === 'up' || f.push) && !s.pull && s.hold > 0.12) return this.shoot(s, s.hold - this.late(s.slot, f) - SHOT.full);
+    if (f && (f.way === 'up' || f.push) && !s.pull && s.hold > 0.12) return this.shoot(s, s.hold - this.late(s.slot, f) - SHOT.full, f);
     if (s.hold < SHOT.most) return;
     // Nobody can hang in the air for ever.
     s.hold = null;
@@ -156,6 +158,7 @@ export class HoopsMatch extends StageMatch {
     s.wait = 0.25;
     this.bodies[this.all.indexOf(s)]!.drop();
     this.tell({ type: 'swingMissed', slot: s.slot, why: 'late' });
+    this.moved(s.slot, 'shot', 'none', { asked: 'up', part: this.turn + 1 });
   }
   private byItself(s: Shooter, dt: number): void {
     const { rng } = this;
@@ -175,7 +178,7 @@ export class HoopsMatch extends StageMatch {
   private lift(s: Shooter): number { return s.hold !== null ? SHOT.up * smooth((s.hold - 0.34) / 0.28) : s.shot < 0.4 ? SHOT.up * (1 - smooth(s.shot / 0.4)) : 0; }
 
   /** `off`: how long after the best moment, s. */
-  private shoot(s: Shooter, off: number): void {
+  private shoot(s: Shooter, off: number, f: Flick | null = null): void {
     const b = this.bodies[this.all.indexOf(s)]!;
     const r = (): number => this.rng() + this.rng() - 1;
     const hot = s.streak >= FIRE;
@@ -186,7 +189,9 @@ export class HoopsMatch extends StageMatch {
     const long = perfect ? -0.02 : good ? Math.sign(off || 1) * 0.08 + r() * 0.13 : clamp(off * 2.6, -1.3, 1) + r() * 0.12;
     const side = perfect ? 0 : good ? r() * 0.12 : r() * 0.32;
     const to = v3(fx * long - fz * side, HOOP.high, fz * long + fx * side);
-    this.balls.push({ id: this.ids++, p: from, v: lob(from, to, 1.04 + l * 0.012), in: false, rim: false, floor: false, by: s.slot, gold: s.n % GOLD === GOLD - 1, hot, live: true, t: 0 });
+    const [part, gold] = [this.turn + 1, s.n % GOLD === GOLD - 1];
+    const told = (came: 'in' | 'missed'): void => this.moved(s.slot, 'shot', came, { asked: 'up', late: off, part, more: { gold: gold ? 1 : 0, hot: hot ? 1 : 0 } }, f);
+    this.balls.push({ told, id: this.ids++, p: from, v: lob(from, to, 1.04 + l * 0.012), in: false, rim: false, floor: false, by: s.slot, gold: s.n % GOLD === GOLD - 1, hot, live: true, t: 0 });
     b.swing('shot', 0.02);
     Object.assign(s, { n: s.n + 1, hold: null, wait: SHOT.next, shot: 0, good: null, low: false, armed: true, top: null });
     const person = this.human(s.slot);
@@ -201,6 +206,7 @@ export class HoopsMatch extends StageMatch {
     const last = this.phase !== 'play';
     const n = ((b.gold ? 2 : 1) + (b.hot ? 1 : 0)) * (last ? 2 : 1);
     s.points += n;
+    b.told('in');
     s.streak++;
     s.good = true;
     this.tell({ type: 'fx', name: 'score', data: { slot: b.by, n, gold: b.gold, last, fire: s.streak === FIRE, clean: !b.rim } }, { type: 'buzz', slot: b.by, kind: 'pins' });
@@ -219,6 +225,7 @@ export class HoopsMatch extends StageMatch {
         });
         if (!b.floor || !b.live) continue;
         b.live = false;
+        if (!b.in) b.told('missed');
         if (!b.in) Object.assign(this.all.find((s) => s.slot === b.by)!, { streak: 0, good: false });
       }
       for (let i = 0; i < this.balls.length; i++) for (let j = i + 1; j < this.balls.length; j++) this.bump(this.balls[i]!, this.balls[j]!);

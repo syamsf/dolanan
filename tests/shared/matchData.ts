@@ -1,4 +1,4 @@
-import type { ActRow, ArrowRow, MatchHead, PointRecord, RunRow, SaveMatch, StrikeRow, ThrowRow } from '../../src/shared/matchData.ts';
+import type { ActRow, ArrowRow, MatchHead, MoveRow, PointRecord, RunRow, SaveMatch, StrikeRow, ThrowRow } from '../../src/shared/matchData.ts';
 
 /** A small valid match record. */
 export const MATCH_ID = '00000000-0000-4000-8000-000000000001';
@@ -41,3 +41,7 @@ export const act = (no = 1, over: Partial<ActRow> = {}): ActRow => ({
   no, slot: 0, by_ai: false, round: 2, load: 1, at_s: 41.5, night: null, what: 'shot', target: 2, live: true, sort: null, good_pct: 60, seen: false, lost: 1, lit: 0, left_in: 5, points: null, how: 'phone', took_s: null, ...over,
 });
 export const runRow = (over: Partial<RunRow> = {}): RunRow => ({ slot: 0, nights: 2, points: 1450, kept: true, charms: ['kendang', 'gong'], masks: ['fog'], earned: 1900, spent: 450, bought: ['saw'], ...over });
+
+export const move = (no = 1, over: Partial<MoveRow> = {}): MoveRow => ({
+  no, slot: 0, by_ai: false, part: 1, at_s: 6.52, faced: 'dink', asked: 'up', way: 'right', what: 'pop', came: 'early', timing_ms: -210, strength: 0.7, won: false, delay_ms: 28, more: { height: 0.61, run: 1.2 }, ...over,
+});

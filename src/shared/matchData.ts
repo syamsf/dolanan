@@ -115,6 +115,31 @@ export const STRIKE = {
   full_sword: 'bool?', timely: 'bool?',
 } as const satisfies Columns;
 
+/**
+ * One row per move in a sport of quick moves (Game.moves): what somebody was asked for, what their hand did, how well timed it was and what came of it; also what
+ * the computer did, and how each point ended (`what`: end, at whoever had the ball last). The words are in MOVE_WORDS, the names of the numbers in MOVE_MORE.
+ */
+export const MOVE = {
+  no: 'int', slot: 'int', by_ai: 'bool', /** the point, round, hole, ball or shot of the match, from 1 */ part: 'int', /** match time, s */ at_s: 'num',
+  /** what came at them */ faced: 'word?', /** the arrow they were shown */ asked: 'word?', /** which way they moved, null for a key and for none */ way: 'word?',
+  /** the shot, or whatever they did */ what: 'word', came: 'word',
+  /** negative is early; the way of the news and of the picture already taken off */ timing_ms: 'num?', /** 0 to 1 */ strength: 'num?', /** their side won the point; null where there are none */ won: 'bool?', delay_ms: 'num?',
+  /** numbers that only that sport has */ more: 'json?',
+} as const satisfies Columns;
+
+/** Every word that may stand in MOVE. One that is new in a sport has to be added here: a match with another one is not taken. */
+export const MOVE_WORDS = {
+  faced: 'serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat high spike ball straight hook upper body gold sight big magnet ghost bomb heavy again shaky',
+  asked: 'up down left right any',
+  way: 'up down left right push',
+  what: 'swing serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat end jump spike receive set block shot dunk steal cross pass straight hook upper body lean guard '
+    + 'charm throw lunge special out last stroke iron wedge putter wood',
+  came: 'perfect good weak early late soon low far spin kitchen missed none net out glass in stopped touched tried spike blocked line won slow fooled hit counter past struck '
+    + 'heavy wide light nail rubber thorns feather magnet second anchor ember sight big ghost bomb again shaky gap burst stop cup water tee fairway green fringe rough bunker white wrong air black foul',
+} as const;
+/** The numbers of `more`. Metres, seconds, degrees, or 0 to 1, and 1 for yes. */
+export const MOVE_MORE = 'height side run hard net jump power need bend wind before after spin top drawn pots left wound well crack by pts gold hot three pressed dist hurt breath lean downs secs helped';
+
 /** One row per shot and per thing used at a table, in the order in which they happened; only once a round is over does it leave the page. */
 export const ACT = {
   no: 'int', slot: 'int', by_ai: 'bool', /** from 1 */ round: 'int', load: 'int', /** match time, s */ at_s: 'num', /** of a run, from 1 */ night: 'int?',
@@ -138,12 +163,13 @@ export type ThrowRow = Row<typeof THROW>;
 export type ArrowRow = Row<typeof ARROW>;
 export type StrikeRow = Row<typeof STRIKE>;
 export type ActRow = Row<typeof ACT>;
+export type MoveRow = Omit<Row<typeof MOVE>, 'more'> & { more: Record<string, number> | null };
 export type RunRow = Row<typeof RUN>;
 export interface PointRecord { point: PointRow; shots: ShotRow[] }
-/** What a match is stored by: by the point, the throw, the arrow, a round's strikes or a round's shots and things, of which there is at least one. */
-export type MatchRecord = PointRecord | { throw: ThrowRow } | { arrow: ArrowRow } | { strikes: StrikeRow[] } | { acts: ActRow[] };
+/** What a match is stored by: by the point, the throw, the arrow, a round's strikes, a round's shots and things or a point's moves, of which there is at least one. */
+export type MatchRecord = PointRecord | { throw: ThrowRow } | { arrow: ArrowRow } | { strikes: StrikeRow[] } | { acts: ActRow[] } | { moves: MoveRow[] };
 /** Its number in the match, from 1, or that of the first one in it; null for none. */
-export const recordNo = (r: MatchRecord | undefined): number | null => (r === undefined ? null : ('throw' in r ? r.throw : 'arrow' in r ? r.arrow : 'strikes' in r ? r.strikes[0]! : 'acts' in r ? r.acts[0]! : r.point).no);
+export const recordNo = (r: MatchRecord | undefined): number | null => (r === undefined ? null : ('throw' in r ? r.throw : 'arrow' in r ? r.arrow : 'strikes' in r ? r.strikes[0]! : 'acts' in r ? r.acts[0]! : 'moves' in r ? r.moves[0]! : r.point).no);
 
 /** `id` is made by the host, `age` is how long ago the match began, s. Sending the same record again is harmless. */
 export interface SaveMatch { id: string; age: number; head: MatchHead; record?: MatchRecord }
@@ -188,6 +214,12 @@ function rows<C extends Columns>(cols: C, v: unknown, max: number): Row<C>[] | n
   return out.includes(null) ? null : (out as Row<C>[]);
 }
 
+const KNOWN = Object.entries(MOVE_WORDS).map(([col, words]) => [col, new Set(words.split(' '))] as const);
+const NUMBERS: ReadonlySet<string> = new Set(MOVE_MORE.split(' '));
+/** Only words and numbers of ours, so that nothing else can ever stand there. */
+const ownWords = (r: Row<typeof MOVE>): boolean => KNOWN.every(([col, words]) => { const w = r[col as keyof typeof MOVE_WORDS]; return w === null || words.has(w); })
+  && (r.more === null || (isObj(r.more) && Object.entries(r.more).every(([k, v]) => NUMBERS.has(k) && fits(v, 'num'))));
+
 /** A host's match record, or null when anything in it is not as listed above. */
 export function parseSaveMatch(m: Record<string, unknown>): SaveMatch | null {
   if (typeof m.id !== 'string' || !UUID.test(m.id) || !isObj(m.head)) return null;
@@ -217,6 +249,10 @@ export function parseSaveMatch(m: Record<string, unknown>): SaveMatch | null {
   if (m.record.acts !== undefined) {
     const acts = rows(ACT, m.record.acts, LIMITS.strikes);
     return acts && acts.length > 0 && acts.every((s) => s.no >= 1 && s.no <= LIMITS.allStrikes) ? { id: m.id, age, head: full, record: { acts } } : null;
+  }
+  if (m.record.moves !== undefined) {
+    const moves = rows(MOVE, m.record.moves, LIMITS.strikes);
+    return moves && moves.length > 0 && moves.every((s) => s.no >= 1 && s.no <= LIMITS.allStrikes && ownWords(s)) ? { id: m.id, age, head: full, record: { moves: moves as MoveRow[] } } : null;
   }
   const point = row(POINT, m.record.point);
   const shots = rows(SHOT, m.record.shots, LIMITS.shots);

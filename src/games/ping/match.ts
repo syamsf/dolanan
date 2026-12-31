@@ -60,7 +60,7 @@ export class PingMatch extends StageMatch {
   private flights = 0;
   private pace = 1;
   private last: Spin = 'flat';
-  private toss: { t: number; way: Way; x: number } | null = null;
+  private toss: { t: number; way: Way; x: number; f: Flick | null } | null = null;
   private judged = false;
   private later: { in: number; hits: () => void } | null = null;
   private foe: { stroke: Stroke; way: Way; miss: boolean } | null = null;
@@ -105,6 +105,7 @@ export class PingMatch extends StageMatch {
   }
 
   private point(to: End, why: string | null): void {
+    if (this.ball) this.moved(slotOf(this.ball.by), 'end', why === 'Out' ? 'out' : 'in', { faced: this.faces(this.ball).faced });
     this.points[to]++;
     this.won = to;
     this.phase = 'point';
@@ -114,11 +115,16 @@ export class PingMatch extends StageMatch {
     this.tell({ type: 'point', team: to });
   }
 
+  /** What comes, for the record, and which way they are asked to swing at it. */
+  private faces(b: NonNullable<PingMatch['ball']>): { faced: string; asked: string } {
+    return { faced: b.smash ? 'smash' : b.high ? 'high' : b.spin, asked: !b.high && (b.spin === 'back' || b.spin === 'top') ? 'up' : 'any' };
+  }
   /** The one at this end swings. */
   private swing(e: End, f: Flick): void {
     const b = this.ball!;
     const off = b.path.sec - (b.t - this.late(slotOf(e), f));
-    if (off > TIMING.early) return;
+    const facts = { ...this.faces(b), late: -off };
+    if (off > TIMING.early) return this.moved(slotOf(e), 'swing', 'soon', facts, f);
     this.judged = true;
     const me = this.bodies[e];
     const far = Math.max(0, Math.abs(b.path.end.x - half(e) * 0.3 - me.x) - 0.5);
@@ -136,6 +142,8 @@ export class PingMatch extends StageMatch {
     const sec = Math.max(0.055, b.path.sec - b.t);
     this.stroke = strokeFor(f.way, b.high, (b.path.end.x - me.x) * half(e));
     me.swing(this.stroke, sec);
+    const came = !sure ? (lost ? 'missed' : off > 0 ? 'early' : 'late') : high ? 'spin' : perfect ? 'perfect' : 'good';
+    this.moved(slotOf(e), smash ? 'smash' : SPINS[f.way], came, { ...facts, more: { side: x, run: far } }, f);
     this.later = { in: sec, hits: () => this.send(e, { ...this.at }, SPINS[f.way], to * half(e), { high: high && !wide, smash, fine: perfect, wide, note }) };
   }
 
@@ -158,7 +166,7 @@ export class PingMatch extends StageMatch {
     if (!this.toss) {
       if (this.is(e) ? !f || this.since < READY : this.since < THINKS) return;
       const way = this.is(e) ? f!.way : (['up', 'down', 'left'] as const)[Math.floor(this.rng() * 3)]!;
-      this.toss = { t: -SERVE.sec, way, x: this.is(e) ? (way === 'left' ? -0.5 : way === 'right' ? 0.5 : clamp(f!.x * 0.6, -0.5, 0.5)) * h : (this.rng() - 0.5) * 0.9 };
+      this.toss = { t: -SERVE.sec, way, x: this.is(e) ? (way === 'left' ? -0.5 : way === 'right' ? 0.5 : clamp(f!.x * 0.6, -0.5, 0.5)) * h : (this.rng() - 0.5) * 0.9, f: this.is(e) ? f : null };
       b.play('serve', -SERVE.sec);
     }
     const t = (this.toss.t += dt);
@@ -168,7 +176,8 @@ export class PingMatch extends StageMatch {
       this.at = v3(mix(this.at.x, to.x, k), mix(1.4, to.y, k) + 4 * 0.34 * k * (1 - k), mix(this.at.z, to.z, k));
     }
     if (t < 0) return;
-    const { way, x } = this.toss;
+    const { way, x, f: by } = this.toss;
+    this.moved(slotOf(e), 'serve', 'good', { more: { side: x } }, by);
     this.toss = null;
     this.phase = 'rally';
     Object.assign(this, { hits: 0, pace: 1, last: 'flat', at: to });
@@ -210,6 +219,7 @@ export class PingMatch extends StageMatch {
       if (!this.judged && left < -TIMING.late) {
         me.drop();
         this.judged = true;
+        this.moved(slotOf(e), 'swing', 'none', this.faces(b));
         this.miss();
         this.point(b.by, null);
       }
@@ -218,7 +228,7 @@ export class PingMatch extends StageMatch {
     const { miss, way } = this.foe!;
     if (left < 0.46) me.expect(stroke, Math.max(-0.2, left + (miss ? 0.12 : 0)), true);
     if (miss) {
-      if (left < -0.3) { this.miss(); this.point(b.by, b.smash ? 'Smash!' : null); }
+      if (left < -0.3) { this.moved(slotOf(e), 'swing', 'missed', { faced: this.faces(b).faced }); this.miss(); this.point(b.by, b.smash ? 'Smash!' : null); }
       return;
     }
     if (left > 0) return;
@@ -228,6 +238,7 @@ export class PingMatch extends StageMatch {
     const side = this.rng() < corners ? (foes > 0 ? -1 : 1) : this.rng() < 0.5 ? -1 : 1;
     const easy = !smash && !b.high && this.rng() < 0.03 + (b.fine ? 0.07 : 0) + (Math.abs(b.x) > 0.5 ? 0.05 : 0);
     this.at = { ...end };
+    this.moved(slotOf(e), smash ? 'smash' : SPINS[way], easy ? 'weak' : 'good', { faced: this.faces(b).faced });
     this.send(e, { ...end }, SPINS[way], side * (0.2 + this.rng() * 0.46), { high: easy, smash });
   }
 

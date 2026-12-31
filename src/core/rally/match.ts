@@ -74,9 +74,11 @@ export class RallyMatch extends StageMatch {
   private hits = 0;
   private flights = 0;
   private server = 0;
+  /** How a point ended, for the record: by what they are told. */
+  private endOf(why: string | null): string { return why === 'Into the net' ? 'net' : why === 'Out' ? 'out' : why === 'Straight into the glass' ? 'glass' : why?.startsWith('Kitchen') ? 'kitchen' : 'in'; }
   /** Whose turn to serve it is within each pair. */
   private turns: [number, number] = [0, 0];
-  private toss: { t: number; x: number; from: Vec3; way: Flick['way'] } | null = null;
+  private toss: { t: number; x: number; from: Vec3; way: Flick['way']; f: Flick | null } | null = null;
   private plan: Plan | null = null;
   /** A swing that is on its way to the ball. */
   private later: { in: number; hits: () => void } | null = null;
@@ -184,10 +186,14 @@ export class RallyMatch extends StageMatch {
     return b.chances.find((c) => b.t < c.t + (c === b.chances.at(-1) ? LATE.last : LATE.other)) ?? null;
   }
 
+  /** Which way they are asked to swing at it. */
+  private asks(c: Chance): Ring['way'] { return c.is === 'over' || (!this.court.walls && c.p.y > 1.3) ? 'down' : this.court.walls ? 'any' : 'up'; }
+
   private swing(slot: number, f: Flick, c: Chance): void {
     const b = this.ball!;
     const off = c.t - (b.t - this.late(slot, f));
-    if (off > EARLY) return;
+    const facts = { faced: b.shot, asked: this.asks(c), late: -off, more: { height: c.p.y, hard: SHOTS[b.shot].hard, run: Math.hypot(c.p.x - this.bodies[slot]!.x, c.p.z - this.bodies[slot]!.z), net: this.posts[teamOf(slot)] === 'net' ? 1 : 0 } };
+    if (off > EARLY) return this.moved(slot, 'swing', 'soon', facts, f);
     this.judged = true;
     const kitchen = !this.court.walls && c.is === 'ground' && Math.abs(c.p.z) < this.court.kitchen && off > GOOD && b.t < (b.f.met[0]?.t ?? 0) - 0.02;
     const side = halfOf(slot);
@@ -196,7 +202,10 @@ export class RallyMatch extends StageMatch {
     const sec = Math.max(0.06, c.t - b.t);
     this.mine = { chance: c, clip };
     this.bodies[slot]!.swing(clip, sec);
-    if (this.alone && !this.court.walls && SHOTS[b.shot].hard > 0.3 && s.shot === 'pop' && !s.good) { // it is past them, and nobody stands behind
+    const past = this.alone && !this.court.walls && SHOTS[b.shot].hard > 0.3 && s.shot === 'pop' && !s.good; // it is past them, and nobody stands behind
+    const came = kitchen ? 'kitchen' : past ? 'missed' : s.good ? (Math.abs(off) < PERFECT ? 'perfect' : 'good') : s.note.startsWith('Too low') ? 'low' : s.note.startsWith('Too far') ? 'far' : off > 0 ? 'early' : 'late';
+    this.moved(slot, s.shot, came, { ...facts, more: { ...facts.more, side: s.x } }, f);
+    if (past) {
       this.later = { in: sec, hits: () => this.tell({ type: 'swingMissed', slot, why: off > 0 ? 'early' : 'late' }) };
       return;
     }
@@ -237,7 +246,7 @@ export class RallyMatch extends StageMatch {
     b.go(side * court.x * 0.42, half * (court.walls ? court.z - 1.2 : court.z + 0.35));
     const f = this.flick(s);
     if (!this.toss && b.speed < 0.6 && (this.human(s) ? f && this.since > READY : this.since > THINKS)) {
-      this.toss = { t: -SERVE.sec, x: f ? clamp(f.x * half * 0.5, -0.4, 0.4) : (this.rng() - 0.5) * 0.7, from: this.free(s), way: f?.way ?? 'up' };
+      this.toss = { t: -SERVE.sec, x: f ? clamp(f.x * half * 0.5, -0.4, 0.4) : (this.rng() - 0.5) * 0.7, from: this.free(s), way: f?.way ?? 'up', f };
       b.play('serve', -SERVE.sec);
     }
     this.at = this.free(s);
@@ -249,7 +258,8 @@ export class RallyMatch extends StageMatch {
     const y = court.walls ? (k < 0.55 ? mix(this.toss.from.y, BALL, (k / 0.55) ** 2) : mix(BALL, to.y, 1 - (1 - (k - 0.55) / 0.45) ** 2)) : mix(this.toss.from.y, to.y, k * k);
     if (k > 0) this.at = v3(mix(this.toss.from.x, to.x, k), y, mix(this.toss.from.z, to.z, k));
     if (t < 0) return;
-    const { x, way } = this.toss;
+    const { x, way, f: by } = this.toss;
+    this.moved(s, 'serve', way === 'down' ? 'perfect' : 'good', {}, by);
     this.toss = null;
     this.phase = 'rally';
     this.hits = 0;
@@ -295,16 +305,22 @@ export class RallyMatch extends StageMatch {
         if (left <= 0 && !p.miss) {
           this.at = { ...c.p };
           me.air = 0;
+          this.moved(b.to, p.shot, p.shot === 'pop' ? 'weak' : 'good', { faced: b.shot, more: { side: p.x, height: c.p.y } });
           return this.send(b.to, { ...c.p }, p.shot, p.x);
         }
       }
     } else if (person && !this.judged && b.chances.length > 0) me.drop();
     if (b.t < b.ends) return;
     const team = teamOf(b.by);
+    const last = b.chances.at(-1);
+    if (last && !this.judged && (person || this.plan?.miss)) this.moved(b.to, 'swing', person ? 'none' : 'missed', { faced: b.shot, ...(person ? { asked: this.asks(last) } : {}), more: { height: last.p.y, hard: SHOTS[b.shot].hard } });
     this.point(team, b.shot === 'three' ? 'Out of the court! What a smash' : b.shot === 'smash' ? 'Smash!' : null);
   }
 
   private point(to: 0 | 1, why: string | null): void {
+    const b = this.ball!;
+    const end = this.endOf(why);
+    this.moved(end === 'kitchen' ? b.to : b.by, 'end', end, { faced: b.shot });
     this.points[to]++;
     this.lost = to;
     this.phase = 'point';
@@ -351,8 +367,8 @@ export class RallyMatch extends StageMatch {
     if (!c || !b) return [];
     return b.chances.slice(b.chances.indexOf(c)).filter((q) => q.t - b.t < 0.95).slice(0, 2)
       .map((q) => {
-        const high = q.is === 'over' || (!this.court.walls && q.p.y > 1.3);
-        const way = high ? 'down' : this.court.walls ? 'any' : 'up';
+        const way = this.asks(q);
+        const high = way === 'down';
         return { slot: b.to, at: q.p, in: q.t - b.t, way, word: high ? 'cueSmash' : q.is === 'glass' ? 'cueGlass' : this.court.walls ? 'cueHit' : 'cueLift' };
       });
   }

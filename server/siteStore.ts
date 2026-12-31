@@ -6,12 +6,12 @@ import { writeMatch } from './matches.ts';
 
 /** How the public site keeps matches: what was played and how, and nothing about who it was. The page leaves names out too, but whoever has the page can change it. */
 
-const GAMES: ReadonlySet<string> = new Set(['tennis', 'badminton', 'bowling', 'archery', 'sword', 'shell']);
+const GAMES: ReadonlySet<string> = new Set(['tennis', 'badminton', 'bowling', 'archery', 'sword', 'shell', 'pickle', 'padel', 'ping', 'volley', 'basket', 'hoops', 'boxing', 'golf', 'gasing', 'pool']);
 const LEVELS: ReadonlySet<string> = new Set(['easy', 'normal', 'hard']);
 const MODEL = /^[A-Za-z0-9 _.()+-]{1,40}$/;
 
-/** Scores as the sports write them: `A 2 - 1 B`, `21 \u2013 19`, `12 \u2013 9 \u2013 14`, `850`, `5 of 6 beaten`; and in a match `2-1 40-AD`. Anything else could be a message. */
-const SCORE = /^(?:A \d{1,3} - \d{1,3} B|\d{1,6}(?: ?\u2013 ?\d{1,6}){0,3}|\d{1,2} of \d{1,2} beaten)$/;
+/** Scores as the sports write them: `A 2 - 1 B`, `21 \u2013 19`, `12 \u2013 9 \u2013 14`, `12 \u00b7 9 \u00b7 14 \u00b7 3`, `850`, `5 of 6 beaten`; and in a match `2-1 40-AD`. Anything else could be a message. */
+const SCORE = /^(?:A \d{1,3} - \d{1,3} B|\d{1,6}(?: ?[\u2013\u00b7] ?\d{1,6}){0,3}|\d{1,2} of \d{1,2} beaten)$/;
 const SCORE_AFTER = /^(?:\d{1,3}-\d{1,3} )?(?:\d{1,3}|AD)-(?:\d{1,3}|AD)$/;
 const score = (s: string): string => (SCORE.test(s) || SCORE_AFTER.test(s) ? s : '');
 
@@ -57,6 +57,7 @@ function plainRecord(r: MatchRecord): MatchRecord {
   if ('arrow' in r) return { arrow: ours(r.arrow, WORDS.arrow) };
   if ('strikes' in r) return { strikes: r.strikes.map((s) => ours(s, WORDS.strike)) };
   if ('acts' in r) return { acts: r.acts.map((a) => ours(a, WORDS.act)) };
+  if ('moves' in r) return r; // only words of ours are taken at all (MOVE_WORDS)
   // Each number is stored once: without a bound there would be no end to them.
   if (r.shots.some((s) => s.no < 1 || s.no > LIMITS.shots)) throw refused('numbers');
   return { point: { ...ours(r.point, WORDS.point), score_after: score(r.point.score_after) }, shots: r.shots.map((s) => ({ ...ours(s, WORDS.shot), ai: plain(s.ai) })) };

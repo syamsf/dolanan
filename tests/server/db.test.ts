@@ -15,7 +15,7 @@ import { openTestDb } from './testDb.ts';
 import { badmintonRules } from '../../src/games/badminton/index.ts';
 import { tennisRules } from '../../src/games/tennis/index.ts';
 import { play } from '../games/play.ts';
-import { MATCH_ID, act, head, record, runRow, save, shot, strike, thrown } from '../shared/matchData.ts';
+import { MATCH_ID, act, head, move, record, runRow, save, shot, strike, thrown } from '../shared/matchData.ts';
 import { PLAIN, playArchery, seedOf } from '../games/archery/play.ts';
 import { playBowling } from '../games/bowling/play.ts';
 import { SPECIAL } from '../../src/shared/matchData.ts';
@@ -71,7 +71,7 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     await store.ready();
     const db = (await pool.query<{ db: string }>('SELECT current_database() AS db')).rows[0]!.db;
     expect(db).toBe('game_test'); // never wipe the real game database
-    await pool.query('TRUNCATE players, aim_profiles, calibration_runs, matches, match_players, points, shots, throws, arrows, strikes, shells, shell_runs RESTART IDENTITY CASCADE');
+    await pool.query('TRUNCATE players, aim_profiles, calibration_runs, matches, match_players, points, shots, throws, arrows, strikes, moves, shells, shell_runs RESTART IDENTITY CASCADE');
   });
 
   it('keeps a player\u2019s aim per game, replaces it, and drops it', async () => {
@@ -394,6 +394,22 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     expect(await all('SELECT 1 FROM strikes')).toEqual([]);
   });
 
+  it('stores the moves of a point, every column as sent and each once, lets them go with their match, and takes a database from before them along', async () => {
+    await pool.query('DROP TABLE moves');
+    const fresh = pgStore(pool);
+    await fresh.ready();
+    const h = head({ game: 'pickle' });
+    const seen = new Map([['c1', { name: 'Sam' }]]);
+    const one = [move(1), move(2, { slot: 2, by_ai: true, faced: null, asked: null, way: null, what: 'end', came: 'in', timing_ms: null, strength: null, won: true, delay_ms: null, more: null })];
+    const two = [move(3, { part: 2, won: null })];
+    for (const moves of [one, one, two]) await fresh.saveMatch({ id: id(1), age: 20, head: h, record: { moves } }, seen, null);
+    expect(await all('SELECT * FROM moves ORDER BY no')).toEqual([...one, ...two].map((r) => ({ match_id: id(1), ...r })));
+    expect(await forgetPhone(pool, 'c1')).toMatchObject({ matches: 1 });
+    expect(await all('SELECT 1 FROM moves')).toEqual([]);
+    await pool.query('DROP VIEW player_shots; DROP VIEW player_matches'); // as the game from before does
+    await pgStore(pool).ready();
+  });
+
   it('stores shots and things a round at a time, and what became of a run, each once, and lets them go with their match', async () => {
     const h = head({ game: 'shell', mode: 'solo-challenge' });
     const seen = new Map([['c1', { name: 'Sam' }]]);
@@ -620,9 +636,16 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     const seen = new Map([['aaaa1111', { name: 'Sam', device }]]);
     let k = 0;
     for (const [game, mode] of [['hoops', 'solo'], ['ping', 'singles'], ['golf', `solo${SPECIAL}`]] as const) for (const seed of [1, 2]) await store.saveMatch({ id: id(++k), age: 60, head: { ...plainMatch(game, seed, 'aaaa1111').head, mode } }, seen, 'v1');
+    const moves = [
+      move(1, { way: 'up', what: 'dink', came: 'perfect', timing_ms: -20, won: true }), move(2, { way: null, what: 'swing', came: 'none', timing_ms: null, won: true }), move(3, { part: 2 }), move(4, { part: 2, came: 'late', timing_ms: 200 }),
+      move(5, { part: 2, what: 'swing', came: 'weak', timing_ms: -400 }), move(6, { part: 3, asked: null, way: null, what: 'end', came: 'in', timing_ms: null }), move(7, { slot: 2, by_ai: true, came: 'good' }), move(8, { by_ai: true, came: 'good' }),
+    ];
+    await store.saveMatch({ id: id(++k), age: 60, head: { ...plainMatch('pickle', 1, 'aaaa1111').head, mode: 'solo' }, record: { moves } }, seen, 'v1');
     const text = await report(pool);
-    expect(text.match(/^=== Sam.*$/gm)!.sort()).toEqual(['Golf against Normal AI, three holes', 'Hoop shoot-out against Normal AI', 'Table tennis singles against Normal AI'].map((g) => `=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 ${g} ===`));
+    expect(text.match(/^=== Sam.*$/gm)!.sort()).toEqual(['Golf against Normal AI, three holes', 'Hoop shoot-out against Normal AI', 'Pickleball against Normal AI', 'Table tennis singles against Normal AI'].map((g) => `=== Sam \u00b7 Pixel 9 \u00b7 ID aaaa1111 \u00b7 ${g} ===`));
     expect(text).toMatch(/matches won +.*of 2/);
+    const pickle = text.slice(text.indexOf('Pickleball against'), text.indexOf('5. The connection', text.indexOf('Pickleball against')));
+    for (const line of [/Pop +0% \(0 of 2/, /Dink +100% \(1 of 1/, /Usually +20 ms early, over 3 moves/, /Too early +33% \(1 of 3/, /Too late +33% \(1 of 3/, /Weak and too soon +1, 0 far too soon, 1 never made/, /Asked up, and did +33% \(1 of 3/, /Moved right +67% \(2 of 3/, /Points lost after: late +100% \(1 of 1/]) expect(pickle).toMatch(line);
     expect(text).toMatch(/Average +[\d.]+, best \d+/);
     expect(text).not.toMatch(/undefined|null|NaN|\[object/);
   }, 60_000);

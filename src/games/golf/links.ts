@@ -16,6 +16,7 @@ export interface One {
   stand: { x: number; z: number; to: Spot } | null;
   /** The computer's stroke: what it looks for, what it found, and when it is made. */
   look: { all: Generator<Way, Way>; best: Way | null; done: boolean } | null; plan: Go | null; wait: number;
+  /** The last stroke, for the record: what it was, and from where. */ hits: { go: Go; need: number; before: number } | null;
   hand: SwingHand; x: number; pull: boolean; pulled: boolean; grow: number; made: { back: number; bend: number } | null; leans: boolean;
 }
 export interface GolferView {
@@ -46,7 +47,7 @@ export abstract class Links extends StageMatch {
     super(cfg);
     this.course = new Course(defOf(id));
     this.ones = slots.map((slot) => ({
-      slot, at: { x: 0, z: 0 }, from: { x: 0, z: 0 }, strokes: 0, points: 0, pts: 0, in: false, shot: null, swing: null, since: 0, club: 'iron', turn: 0, power: 0, need: 0.5, most: MOST, back: false, p: 0, stand: null, look: null, plan: null, wait: 0,
+      slot, at: { x: 0, z: 0 }, from: { x: 0, z: 0 }, strokes: 0, points: 0, pts: 0, in: false, shot: null, swing: null, since: 0, club: 'iron', turn: 0, power: 0, need: 0.5, most: MOST, back: false, p: 0, stand: null, look: null, plan: null, wait: 0, hits: null,
       hand: new SwingHand(), x: 0, pull: false, pulled: false, grow: 0, made: null, leans: false,
     }));
   }
@@ -212,10 +213,16 @@ export abstract class Links extends StageMatch {
     o.since += dt;
     const n = Math.max(1, Math.ceil(dt / 0.006));
     for (let i = 0; i < n && !s.done; i++) step(this.course, s, dt / n, this.wind, (h, k) => this.noise(o, h, k));
-    return s.done !== null;
+    if (s.done === null) return false;
+    const h = o.hits;
+    if (h) this.moved(o.slot, h.go.club, s.done === 'still' ? this.course.lie(s.x, s.z) : s.done, {
+      part: this.more().round + 1, more: { power: h.go.power, need: h.need, bend: h.go.bend, wind: Math.hypot(this.wind.x, this.wind.z), before: h.before, after: s.done === 'cup' ? 0 : far(s, this.course.pin) },
+    });
+    return true;
   }
   private strikes(o: One, go: Go): void {
     const lie = this.lie(o);
+    o.hits = { go, need: o.need, before: far(o.at, this.course.pin) };
     o.shot = hit(this.course, o.at, go.club, go.turn, go.power, go.bend, go.back);
     o.strokes++;
     o.since = 0;

@@ -8,7 +8,7 @@ import type { Got } from '../shared/protocol.ts';
 interface Screen { link: ScreenLink; /** The same by the direct line (screenLines.ts). */ near: ScreenLink; there: boolean; dark: boolean; /** How late its people see the match, ms; null until it has said so. */ late: number | null }
 
 /** For the record only, and the phones' business: not to be shown elsewhere. */
-const UNSEEN: ReadonlySet<GameEvent['type']> = new Set(['thrown', 'arrow', 'strike', 'buzz', 'act', 'run', 'round']);
+const UNSEEN: ReadonlySet<GameEvent['type']> = new Set(['thrown', 'arrow', 'strike', 'moved', 'buzz', 'act', 'run', 'round']);
 
 /** Without what each phone shows, and what is only for the first screen: it might be somebody's secret, and whoever looks for it there would find it. */
 function abroad({ phones: _, elsewhere, ...v }: GameView): GameView { return elsewhere === undefined ? v : { ...v, scene: elsewhere }; }

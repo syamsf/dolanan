@@ -770,7 +770,8 @@ what the phone measured, and the pins before and after. In archery it is every a
 it landed, and how steady the hand was. In the sword duel it is every swing and stab: its line, the guard it met, what came of it and
 how far it pushed, stored after each round. Demo matches are not stored. For now the full motion of a finished game's
 throws, arrows or sword moves is kept too, in the database and in `calibration/`, to fit how a swing becomes a ball and how a hand
-becomes an aim. In Last Shell it is every shot and every thing used: who, at whom, what the shell was, how likely that was by all they
+becomes an aim. In the ten newer games it is every move: which ball came, the arrow that was shown, which way the hand went and how strongly, how early or late, and what came
+of it, stored after each point, round, hole or shot. In Last Shell it is every shot and every thing used: who, at whom, what the shell was, how likely that was by all they
 could know, and how the hand did it, stored after each round, so that the order of the shells is never kept before they are out; and, where there is a stall, the points, what was bought and how far a run got. If the database is off, the match plays as normal
 and the results screen says it was not saved.
 
@@ -780,10 +781,10 @@ Uninstalling the app makes a new ID. The newest 5,000 matches are kept.
 
 | Command | What it does |
 | --- | --- |
-| `npm run report` | Win rate, timing, misses, controls and luck for each player and AI level; in bowling averages, strikes, spares and the spread of the throws; in archery averages, tens, misses and which way the arrows go at each distance; in the sword duel rounds, what became of the swings and stabs, and how many cuts were stopped; in Last Shell rounds and runs, how good the shots were, and what was used |
+| `npm run report` | In the newer games what went well, the timing, which way the hand went against what was asked, and what points were lost by. Win rate, timing, misses, controls and luck for each player and AI level; in bowling averages, strikes, spares and the spread of the throws; in archery averages, tens, misses and which way the arrows go at each distance; in the sword duel rounds, what became of the swings and stabs, and how many cuts were stopped; in Last Shell rounds and runs, how good the shots were, and what was used |
 | `npm run data:forget` | Lists the phones with stored data |
 | `npm run data:forget -- <ID>` | Shows what is stored for one phone; add `--yes` to delete it all |
-| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot, the `throws` table one for each ball in bowling, the `arrows` table one for each arrow, the `strikes` table one for each swing of a sword, the `shells` table one for each shot and thing in Last Shell, and `shell_runs` one for each player with a stall |
+| `npm run db:psql` | Your own questions; the `player_shots` view has one row for each shot, the `throws` table one for each ball in bowling, the `arrows` table one for each arrow, the `strikes` table one for each swing of a sword, the `moves` table one for each move in the newer games, the `shells` table one for each shot and thing in Last Shell, and `shell_runs` one for each player with a stall |
 
 After a match against the AI, the phone asks if it was too easy, about right or too hard.
 

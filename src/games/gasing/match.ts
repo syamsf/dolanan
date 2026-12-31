@@ -1,3 +1,4 @@
+import type { Flick } from '../../core/stage/hand.ts';
 import type { CueWord } from '../../core/stage/ring.ts';
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
 import { clicked, PICK_HOW, picks, PICKING } from '../../core/stage/pick.ts';
@@ -32,8 +33,8 @@ export interface GasingView {
 }
 
 /** What one person's hand does. `way`: where the phone points, to the right and up; `base`: the same where it steers nowhere; `along`: which way its tip went last, rad. */
-interface Hand { x: number; y: number; keys: boolean; way: { x: number; y: number } | null; base: { x: number; y: number } | null; along: number | null; at: { x: number; y: number } | null; turn: number }
-const hand = (): Hand => ({ x: 0, y: 0, keys: false, way: null, base: null, along: null, at: null, turn: 0 });
+interface Hand { x: number; y: number; keys: boolean; way: { x: number; y: number } | null; base: { x: number; y: number } | null; along: number | null; at: { x: number; y: number } | null; turn: number; /** the move it threw the top with */ threw: Flick | null }
+const hand = (): Hand => ({ x: 0, y: 0, keys: false, way: null, base: null, along: null, at: null, turn: 0, threw: null });
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const turned = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const short = (x: number): number => Math.round(x * 1e4) / 1e4 + 0; // + 0: never -0
@@ -119,12 +120,15 @@ export class GasingMatch extends StageMatch {
     if (this.game.t < G.wind) return { ...IDLE, turn, tap: f && h.keys ? 1 : 0 };
     if (p.thrown === null) {
       h.base = null;
-      return { ...IDLE, throws: f && (f.push || f.way === 'down' || !h.keys) ? this.late(slot, f) : null };
+      const throws = f !== null && (f.push === true || f.way === 'down' || !h.keys);
+      if (throws) h.threw = f;
+      return { ...IDLE, throws: throws ? this.late(slot, f) : null };
     }
     const lean = this.leans(h);
     const steers = h.x !== 0 || h.y !== 0;
     if (!f || (steers && !f.push)) return { ...IDLE, ...lean }; // an arrow key also says that it went down
     if (p.fury >= 100 && (f.push || f.way !== 'left' && f.way !== 'right')) return { ...IDLE, ...lean, power: true };
+    this.moved(slot, 'lunge', p.rest > 0 ? 'soon' : 'good', { part: this.round + 1, more: { spin: p.spin } }, f);
     return { ...IDLE, ...lean, dash: f.push ? 'here' : { x: f.x, y: -f.y } };
   }
 
@@ -159,6 +163,7 @@ export class GasingMatch extends StageMatch {
       }
       if (!done) continue;
       const one = own[this.at[s]!]!;
+      this.moved(s, this.phase === 'top' ? 'top' : 'charm', one, { part: this.round + 1, more: { secs: this.since } });
       if (this.phase === 'top') this.kinds[s] = one as Kind;
       else this.charms[s]!.push(one as Charm);
       this.offers[s] = null;
@@ -204,8 +209,20 @@ export class GasingMatch extends StageMatch {
     this.round++;
     this.tell({ type: 'round' });
   }
+  /** For the record: how it was thrown, what special move was used, and how each went out. */
+  private keeps(e: Ev): void {
+    const p = this.game.all[e.slot]!;
+    const part = this.round + 1;
+    if (e.name === 'throw') {
+      const by = this.human(e.slot) && e.late != null ? this.hands[e.slot]!.threw : null;
+      this.moved(e.slot, 'throw', e.late == null ? 'none' : p.well > 0.75 ? 'perfect' : p.well > 0.3 ? 'good' : 'weak', { part, asked: 'down', ...(e.late == null ? {} : { late: e.late }), more: { wound: p.wound, well: p.well } }, by);
+    } else if (e.name === 'special') this.moved(e.slot, 'special', p.kind, { part });
+    else if (e.name === 'finish') this.moved(e.slot, 'last', p.kind, { part, more: { pts: p.pts } });
+    else if (e.name === 'out' || e.name === 'burst' || e.name === 'stop') this.moved(e.slot, 'out', e.name === 'out' ? 'gap' : e.name, { part, more: { by: e.by, crack: p.crack, spin: p.spin, secs: this.game.t, pts: p.pts } });
+  }
   private heard(e: Ev): void {
     const at = v3(e.x ?? 0, bowl(Math.hypot(e.x ?? 0, e.z ?? 0)) + 0.16, e.z ?? 0);
+    this.keeps(e);
     const person = this.human(e.slot) || (e.by != null && this.human(e.by));
     this.tell({ type: 'fx', name: e.name, pos: at, data: { slot: e.slot, k: e.k ?? 1, by: e.by ?? null, pts: e.pts ?? 0, kind: e.kind ?? '', loud: person ? 1 : 0.45 } });
     const buzz = (slot: number | null | undefined, kind: 'cut' | 'struck' | 'strike' | 'splash' | 'arrow'): void => { if (slot != null) this.tell({ type: 'buzz', slot, kind }); };

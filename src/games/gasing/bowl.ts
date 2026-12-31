@@ -12,7 +12,7 @@ export interface Top {
   plan: number; mood: number;
 }
 export type Happened = 'throw' | 'dash' | 'clash' | 'wall' | 'ride' | 'fling' | 'out' | 'stop' | 'burst' | 'special' | 'second' | 'orb' | 'finish';
-export interface Ev { name: Happened; slot: number; k?: number; x?: number; z?: number; by?: number | null; pts?: number; kind?: string }
+export interface Ev { name: Happened; slot: number; k?: number; x?: number; z?: number; by?: number | null; pts?: number; kind?: string; /** how late the throw was, s; null: nobody threw it */ late?: number | null }
 /** What a person does. `x`, `y`: where they lean, to the right and towards them; `dash`: a lunge that way, or where they lean when it is `here`; `turn`: how far their hand went round, rad; `tap`: a key; `throws`: how long ago, s. */
 export interface In { x: number; y: number; dash: { x: number; y: number } | 'here' | null; power: boolean; turn: number; tap: number; throws: number | null }
 export const IDLE: In = { x: 0, y: 0, dash: null, power: false, turn: 0, tap: 0, throws: null };
@@ -69,17 +69,17 @@ export class Bowl {
     p.wound = clamp(p.wound + (h ? h.tap * WINDING.key + Math.abs(h.turn) / (Math.PI * 2 * WINDING.circles) : (this.skill[p.slot]! * 1.12 * dt) / G.wind), 0, 1);
   }
   private throws(p: Top, h: In | null): void {
-    if (this.t > G.wind + G.late) return this.goes(p, G.window);
+    if (this.t > G.wind + G.late) return this.goes(p, G.window, false);
     if (!h) { if (this.t >= G.wind + G.beat + p.plan) this.goes(p, p.plan); } else if (h.throws !== null && this.t > G.wind + 0.25) this.goes(p, this.off(this.t - h.throws));
   }
-  private goes(p: Top, off: number): void {
+  private goes(p: Top, off: number, by = true): void {
     p.well = clamp(1 - Math.abs(off) / G.window, 0, 1);
     p.thrown = this.t;
     p.spin = 0.52 + 0.3 * p.wound + 0.18 * p.well;
     const a = Math.atan2(p.z, p.x) + 1.9;
     p.vx = Math.cos(a) * 1.6;
     p.vz = Math.sin(a) * 1.6;
-    this.events.push({ name: 'throw', slot: p.slot, k: p.well });
+    this.events.push({ name: 'throw', slot: p.slot, k: p.well, late: by ? off : null });
   }
 
   // ---- what the hands do

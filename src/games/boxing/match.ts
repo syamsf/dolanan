@@ -29,7 +29,7 @@ export interface BoxView {
 }
 interface Boxer {
   slot: number; body: Puppet; life: number; breath: number; lean: number; want: number; guard: boolean; cover: Cover;
-  punch: (PunchView & { done: boolean }) | null; hurt: number; down: number | null; rises: number | null; downs: number; open: number; back: number;
+  punch: (PunchView & { done: boolean; /** the move of the hand it was made with */ f: Flick | null }) | null; hurt: number; down: number | null; rises: number | null; downs: number; open: number; back: number;
   same: { kind: Punch | null; n: number }; hand: Hand; streak: number;
   /** Of the computer's: when it covers up another way, throws the next one, and how many more after that. */
   change: number; next: number; more: number;
@@ -81,9 +81,9 @@ export class BoxMatch extends StageMatch {
     return stops(b.cover, kind) || (a.same.kind === kind && a.same.n >= READ);
   }
 
-  private hit(i: 0 | 1, kind: Punch, hand?: Hand, wind?: number): void {
+  private hit(i: 0 | 1, kind: Punch, hand?: Hand, wind?: number, f: Flick | null = null): void {
     const a = this.two[i];
-    if (a.punch && a.punch.t < 0.13) return;
+    if (a.punch && a.punch.t < 0.13) return f ? this.moved(a.slot, kind, 'soon', { part: this.round }, f) : undefined;
     const { cost, hit, seen } = PUNCHES[kind];
     const sec = wind ?? (this.is((1 - i) as 0 | 1) ? seen : hit);
     if (wind === undefined) {
@@ -92,7 +92,7 @@ export class BoxMatch extends StageMatch {
     }
     a.hand = hand ?? (a.hand === 'L' ? 'R' : 'L');
     a.same = a.same.kind === kind ? { kind, n: a.same.n + 1 } : { kind, n: 1 };
-    a.punch = { kind, hand: a.hand, t: -sec, wind: sec, blocked: this.blocks(i, kind), done: false };
+    a.punch = { kind, hand: a.hand, t: -sec, wind: sec, blocked: this.blocks(i, kind), done: false, f };
     a.back = 0;
     a.body.swing(`${kind}${a.hand}`, sec);
     this.tell({ type: 'fx', name: wind === undefined ? 'swish' : 'warn' });
@@ -104,9 +104,16 @@ export class BoxMatch extends StageMatch {
     const { kind } = p;
     const person = this.is((1 - i) as 0 | 1);
     const counter = b.open > 0;
+    const [breath, lean] = [a.breath, b.lean];
+    /** For the record: what came of it, and what whoever it came at did about it. */
+    const told = (came: string, theirs: string, hurt = 0): void => {
+      this.moved(a.slot, kind, came, { part: this.round, more: { hurt, breath, secs: p.wind } }, p.f);
+      if (person) this.moved(b.slot, b.guard ? 'guard' : 'lean', theirs, { part: this.round, faced: kind, asked: p.hand === 'R' ? 'right' : 'left', more: { lean } });
+    };
     const from = p.hand === 'R' ? -1 : 1; // to the one it comes at, the right hand is on their left
     // A hook comes round the side: only away from it helps.
     if (person && b.down === null && (kind === 'hook' ? b.lean * -from > LEAN : Math.abs(b.lean) > LEAN)) {
+      told('past', 'good');
       a.open = OPEN;
       a.streak = 0;
       this.slowFor = 0.5;
@@ -117,6 +124,7 @@ export class BoxMatch extends StageMatch {
     p.blocked = blocked;
     const tired = a.breath <= 1 && !(!this.is(i) && p.wind > 0.45);
     if (blocked) {
+      told('blocked', 'good');
       b.breath = Math.max(0, b.breath - (person ? 12 : 7));
       if (person) b.life = Math.max(1, b.life - 1);
       a.streak = 0;
@@ -133,6 +141,7 @@ export class BoxMatch extends StageMatch {
     const level = LEVELS[this.cfg.difficulty];
     const own = this.is(i) ? (person ? 1.6 : level.takes) : person ? level.hurts : 1.2;
     const hurt = PUNCHES[kind].hurt * own * (counter ? 1.7 : 1) * (tired ? 0.4 : 1) * (kind === 'hook' && b.cover === 'high' && !counter ? 0.75 : 1);
+    told(counter ? 'counter' : 'hit', 'struck', hurt);
     b.life = Math.max(0, b.life - hurt);
     b.hurt = 0;
     b.streak = 0;
@@ -161,6 +170,7 @@ export class BoxMatch extends StageMatch {
     b.body.drop();
     this.best = (1 - i) as 0 | 1;
     this.go2('down');
+    this.tell({ type: 'round' });
     this.counted = 0;
     this.slowFor = 0.8;
     this.tell({ type: 'fx', name: 'bell' }, { type: 'toast', text: 'Down!', team: this.best, big: true });
@@ -170,6 +180,7 @@ export class BoxMatch extends StageMatch {
   private over(to: 0 | 1, why: string): void {
     this.won = this.best = to;
     this.go2('over');
+    this.tell({ type: 'round' }); // before the point: nobody wins one here with each punch
     this.tell({ type: 'fx', name: 'bell' }, { type: 'toast', text: why, team: to, big: true }, { type: 'point', team: to }, { type: 'match', team: to });
   }
 
@@ -232,6 +243,7 @@ export class BoxMatch extends StageMatch {
       const [a, b] = this.two;
       if (this.round >= this.cfg.length) return this.over(a.life - b.life + (b.downs - a.downs) * 60 >= 0 ? 0 : 1, 'On points');
       this.go2('rest');
+      this.tell({ type: 'round' });
       for (const k of this.two) { k.punch = null; k.body.drop(); }
       this.tell({ type: 'toast', text: 'End of the round' });
       return;
@@ -241,7 +253,8 @@ export class BoxMatch extends StageMatch {
       if (this.is(i)) {
         a.cover = a.guard && !a.punch ? 'high' : 'none';
         const f = a.hurt > 0.2 ? this.flick(a.slot) : null;
-        if (f) this.hit(i, ...punchOf(f));
+        const [kind, by] = f ? punchOf(f) : [];
+        if (kind) this.hit(i, kind, by, undefined, f);
       } else this.thinks(i, dt);
       const p = a.punch;
       if (!p) continue;

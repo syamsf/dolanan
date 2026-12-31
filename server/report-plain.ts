@@ -1,7 +1,7 @@
-import { connection } from './report-each.ts';
-import { n, share, type Lines } from './share.ts';
+import { connection, median, ownRows } from './report-each.ts';
+import { n, share, title, type Lines } from './share.ts';
 
-/** The games of which only whole matches are stored (PlainRecorder), and what each is called. */
+/** The sports of quick moves (MoveRecorder), and what each is called. */
 export const PLAIN: Readonly<Record<string, string>> = {
   pickle: 'Pickleball', padel: 'Padel', ping: 'Table tennis', volley: 'Volleyball', basket: 'Basketball', hoops: 'Hoop shoot-out', boxing: 'Boxing', golf: 'Golf', gasing: 'Gasing', pool: 'Billiards',
 };
@@ -27,6 +27,44 @@ export async function plainPart(lines: Lines, key: unknown[]): Promise<void> {
     if (r.mean !== null) line('  Average', `${r.mean}, best ${r.best}`);
     if (n(r.easy) + n(r.fair) + n(r.hard)) line('  felt', `too easy ${r.easy}, about right ${r.fair}, too hard ${r.hard}`);
   }
-  head('2. The connection');
+  await moves(lines, key);
+  head('5. The connection');
   await connection(lines, key);
+}
+
+const WELL = "came IN ('perfect', 'good', 'in', 'won', 'stopped', 'touched', 'hit', 'counter', 'fooled', 'black', 'cup', 'green')";
+/** Not moves for a ball: how a point ended, what was chosen, and what may only have been a wind-up. */
+const MEANT = "what NOT IN ('end', 'top', 'charm', 'last', 'out') AND came NOT IN ('weak', 'soon')";
+const WAYS: Readonly<Record<string, string>> = { up: 'up', down: 'down', left: 'left', right: 'right', push: 'ahead' };
+
+/** What they did, how well timed it was, and what their points were lost by. The first matches of these games were stored without any. */
+async function moves({ all, head, line }: Lines, key: unknown[]): Promise<void> {
+  const mine = ownRows('moves');
+  head('2. Moves that went well');
+  const did = await all(`SELECT what, count(*) AS n, count(*) FILTER (WHERE ${WELL}) AS well ${mine} AND ${MEANT} GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 14`, key);
+  if (did.length === 0) line('No moves yet', '');
+  for (const r of did) line(title(r.what === 'swing' ? 'none, or not reached' : r.what), share(r.well, r.n));
+
+  head('3. Timing');
+  const [t] = await all(
+    `SELECT count(*) AS n, round(${median('timing_ms')}) AS mid, round(((percentile_cont(0.84) WITHIN GROUP (ORDER BY timing_ms) - percentile_cont(0.16) WITHIN GROUP (ORDER BY timing_ms)) / 2)::numeric) AS spread,
+            count(*) FILTER (WHERE came = 'early') AS early, count(*) FILTER (WHERE came = 'late') AS late ${mine} AND ${MEANT} AND timing_ms IS NOT NULL`, key,
+  );
+  if (n(t!.n)) {
+    line('Usually', n(t!.mid) === 0 ? 'right on time' : `${Math.abs(n(t!.mid))} ms ${n(t!.mid) < 0 ? 'early' : 'late'}, over ${t!.n} moves`);
+    line('  most of them within', `${t!.spread} ms of that`);
+    line('Too early', share(t!.early, t!.n));
+    line('Too late', share(t!.late, t!.n));
+  } else line('Nothing to time', '');
+  const [w] = await all(`SELECT count(*) FILTER (WHERE came = 'weak') AS weak, count(*) FILTER (WHERE came = 'soon') AS soon, count(*) FILTER (WHERE came = 'none') AS none ${mine} AND what NOT IN ('top', 'charm', 'last', 'out')`, key);
+  line('Weak and too soon', `${n(w!.weak)}, ${n(w!.soon)} far too soon, ${n(w!.none)} never made`);
+
+  head('4. Which way');
+  for (const r of await all(`SELECT asked, count(*) AS n, count(*) FILTER (WHERE way = asked) AS same ${mine} AND asked NOT IN ('any') AND way IS NOT NULL AND ${MEANT} GROUP BY 1 ORDER BY 1`, key)) line(`Asked ${WAYS[String(r.asked)]}, and did`, share(r.same, r.n));
+  for (const r of await all(`SELECT way, count(*) AS n, sum(count(*)) OVER () AS all_ways ${mine} AND way IS NOT NULL AND came NOT IN ('weak', 'soon') GROUP BY 1 ORDER BY 2 DESC, 1`, key)) line(`Moved ${WAYS[String(r.way)]}`, share(r.n, r.all_ways));
+  // The last thing they did in a point that they lost.
+  const lost = await all(
+    `SELECT came, count(*) AS n, sum(count(*)) OVER () AS points FROM (SELECT DISTINCT ON (match_id, slot, part) came ${mine} AND won = false AND what <> 'end' AND came <> 'weak' ORDER BY match_id, slot, part, no DESC) l GROUP BY 1 ORDER BY 2 DESC, 1`, key,
+  );
+  for (const r of lost) line(`Points lost after: ${r.came === 'none' ? 'no move' : r.came}`, share(r.n, r.points));
 }

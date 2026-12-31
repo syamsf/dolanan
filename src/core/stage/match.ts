@@ -1,4 +1,4 @@
-import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type PlayerInput } from '../game.ts';
+import { slotsOf, type GameConfig, type GameEvent, type GameMatch, type GameView, type MoveFacts, type PlayerInput } from '../game.ts';
 import { near, type Reach } from '../reach.ts';
 import { createRng, type Rng } from '../rng.ts';
 import { flickOf, type Flick } from './hand.ts';
@@ -73,6 +73,7 @@ export abstract class StageMatch implements GameMatch {
     const f = this.flick(slot);
     if (f && f.power < WEAK && early(f) > good) {
       this.wound.set(slot, { f, at: this.clock });
+      this.moved(slot, 'swing', 'weak', { late: -early(f) }, f);
       return null;
     }
     const w = this.wound.get(slot);
@@ -85,6 +86,10 @@ export abstract class StageMatch implements GameMatch {
   protected late(slot: number, f: Flick): number { return f.ageSec + (this.reach.get(slot) ?? near(this.cfg.screenDelay ?? 0, 0)).delay; }
 
   protected tell(...e: GameEvent[]): void { this.told.push(...e); }
+  /** For the record: what somebody did, with which move of the hand if with one, and what came of it. */
+  protected moved(slot: number, what: string, came: string, o: Omit<MoveFacts, 'slot' | 'ai' | 'what' | 'came'> = {}, f?: Flick | null): void {
+    this.tell({ type: 'moved', move: { slot, ai: !this.human(slot), what, came, ...(f ? { way: f.push ? 'push' : f.way, strength: f.power, age: f.ageSec } : {}), ...o } });
+  }
 
   step(dt: number): GameEvent[] {
     if (!this.paused && dt > 0) {

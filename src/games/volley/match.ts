@@ -50,7 +50,7 @@ export class VolleyMatch extends StageMatch {
   private leg: Leg | null = null;
   private at: Vec3 = v3(0, 1, 5);
   private loose = v3(0, 0, 0);
-  private toss: { t: number; hit: number | null; x: number; soft: number } | null = null;
+  private toss: { t: number; hit: number | null; x: number; soft: number; f: Flick | null } | null = null;
   /** Since when each is in the air, s; null: on the floor. */
   private jumps: (number | null)[] = [null, null, null, null];
   private judged = false;
@@ -137,6 +137,7 @@ export class VolleyMatch extends StageMatch {
 
   private point(to: 0 | 1, why: string | null): void {
     if (this.phase !== 'rally') return;
+    this.moved(this.leg?.who ?? this.server, 'end', why === 'Blocked!' ? 'blocked' : why === 'Spike!' ? 'spike' : 'in');
     this.points[to]++;
     this.won = to;
     this.phase = 'point';
@@ -156,7 +157,9 @@ export class VolleyMatch extends StageMatch {
     if (!there) return false;
     const well = Math.abs(k - 0.48) < 0.17;
     const chance = this.human(front) ? (well ? 0.42 : 0.13) : this.level(front).blocks;
-    if (this.rng() < chance) {
+    const stopped = this.rng() < chance;
+    if (this.human(front) || stopped) this.moved(front, 'block', stopped ? 'stopped' : well ? 'touched' : 'missed', { faced: 'spike', late: (k - 0.48) * JUMP.sec });
+    if (stopped) {
       this.tells(front, true, true);
       this.loose = v3((this.rng() - 0.5) * 2.5, -1.5, -halfOf(front) * 3.6);
       this.tell({ type: 'fx', name: 'block', pos: { ...this.at } });
@@ -181,7 +184,8 @@ export class VolleyMatch extends StageMatch {
       const reach = Math.max(0, Math.hypot(b.x - l.b.x, Math.abs(b.z - l.b.z) - 0.6) - 0.8);
       const ok = l.hard ? (level.digs + (this.touched ? 0.34 : 0)) * (l.q > 1.1 ? 0.6 : 1) - reach * 0.18 : 0.96;
       this.touched = false;
-      if (rng() > ok) return this.drops(s, l.hard ? 'Spike!' : null);
+      if (rng() > ok) { this.moved(s, 'receive', 'missed', { faced: l.hard ? 'spike' : 'ball' }); return this.drops(s, l.hard ? 'Spike!' : null); }
+      this.moved(s, 'receive', 'good', { faced: l.hard ? 'spike' : 'ball' });
       if (l.hard) this.tell({ type: 'fx', name: 'saved', pos: { ...l.b } });
       return this.toSet(s, l.hard ? 0.7 : 1);
     }
@@ -190,7 +194,9 @@ export class VolleyMatch extends StageMatch {
       if (!this.human(m) && rng() < level.quick) { this.early = true; this.jumps[m] = 0.1; }
       return this.toSpike(s, 1);
     }
-    if (rng() < level.spikes) {
+    const hits = rng() < level.spikes;
+    this.moved(s, 'spike', hits ? 'good' : 'weak');
+    if (hits) {
       const x = (rng() - 0.5) * 5;
       if (!this.blocked(s, l.b.x)) this.spike(s, x, l.q > 1.1 ? 1.2 : 1);
       return;
@@ -214,14 +220,17 @@ export class VolleyMatch extends StageMatch {
     if (l.next === 'spike') {
       const up = this.jumps[s];
       if (up == null) {
-        if (d < 0.95) this.jumps[s] = 0;
-        return;
+        if (d >= 0.95) return this.moved(s, 'jump', 'soon', { asked: 'up' }, f);
+        this.jumps[s] = 0;
+        const late = JUMP.sec / 2 - off;
+        return this.moved(s, 'jump', Math.abs(late) < 0.15 ? 'good' : late < 0 ? 'early' : 'late', { asked: 'up', late }, f);
       }
       if (up < 0.16) return;
       this.judged = true;
       const [perfect, ok] = [Math.abs(off) < TIMING.best, Math.abs(off) < TIMING.spike];
       const x = sideways(f) * h;
       b.swing('spike', Math.max(0.05, d));
+      this.moved(s, 'spike', perfect ? 'perfect' : ok ? 'good' : off > 0 ? 'early' : 'late', { asked: 'down', late: -off, more: { side: sideways(f) } }, f);
       this.later = {
         in: Math.max(0.05, d),
         hits: () => {
@@ -234,11 +243,13 @@ export class VolleyMatch extends StageMatch {
       };
       return;
     }
-    if (off > TIMING.early) return;
+    const facts = { faced: l.hard ? 'spike' : 'ball', asked: 'up', late: -off };
+    if (off > TIMING.early) return this.moved(s, 'swing', 'soon', facts, f);
     this.judged = true;
     const tight = l.hard ? (l.q > 1.1 ? 0.6 : 0.75) * (this.touched ? 1.35 : 1) : 1;
     const [perfect, ok] = [Math.abs(off) < TIMING.perfect * tight, Math.abs(off) < TIMING.good * tight];
     b.swing(l.next === 'receive' ? 'dig' : 'set', Math.max(0.05, d));
+    this.moved(s, l.next, perfect ? 'perfect' : ok ? 'good' : off > 0 ? 'early' : 'late', { ...facts, more: { run: Math.hypot(b.x - l.b.x, b.z - l.b.z) } }, f);
     this.later = {
       in: Math.max(0.05, d),
       hits: () => {
@@ -287,7 +298,7 @@ export class VolleyMatch extends StageMatch {
     if (!this.toss) {
       a.go(x, h * (COURT.z + 0.75));
       if (a.speed < 0.6 && (this.human(s) ? f && this.since > READY : this.since > THINKS)) {
-        this.toss = { t: -SERVE.up, hit: null, x: 0, soft: (this.rng() - 0.5) * 0.24 };
+        this.toss = { t: -SERVE.up, hit: null, x: 0, soft: (this.rng() - 0.5) * 0.24, f: null };
         a.play('toss', -SERVE.up);
       }
       return;
@@ -300,6 +311,7 @@ export class VolleyMatch extends StageMatch {
     const person = this.human(s);
     if (person && f && T.t > 0.3 && T.hit === null) {
       T.hit = d + this.late(s, f);
+      T.f = f;
       T.x = clamp(sideways(f), -1, 1) * h;
       a.swing('spike', Math.max(0.04, d));
     } else if (d < 0.62 && T.hit === null) a.expect('spike', d, !person);
@@ -314,6 +326,7 @@ export class VolleyMatch extends StageMatch {
     const off = person ? (T.hit === null ? 9 : Math.abs(T.hit)) : Math.abs(T.soft);
     const [perfect, good] = [off < TIMING.perfect, off < TIMING.good];
     if (person && T.hit === null) a.swing('spike', 0.02);
+    this.moved(s, 'serve', perfect ? 'perfect' : good || !person ? 'good' : T.hit === null ? 'none' : T.hit > 0 ? 'early' : 'late', person && T.hit !== null ? { late: -T.hit } : {}, T.f);
     this.phase = 'rally';
     this.toss = null;
     this.hits = 0;
@@ -365,6 +378,7 @@ export class VolleyMatch extends StageMatch {
     }
     if (this.judged || l.t <= l.sec + TIMING.good) return;
     this.loose = v3(0, -2, h * 0.5);
+    this.moved(s, l.next === 'spike' && this.jumps[s] === null ? 'jump' : l.next, 'none', { faced: l.hard ? 'spike' : 'ball', asked: l.next === 'spike' ? 'down' : 'up' });
     this.point((1 - teamOf(s)) as 0 | 1, l.hard ? 'Spike!' : null);
   }
 
@@ -382,7 +396,8 @@ export class VolleyMatch extends StageMatch {
     const b = this.bodies[front]!;
     if (this.jumps[front] !== null) return;
     if (this.human(front)) {
-      if (d < 0.75 && this.flick(front)) { this.jumps[front] = 0; b.play('block', -0.44); }
+      const f = d < 0.75 ? this.flick(front) : null;
+      if (f) { this.jumps[front] = 0; b.play('block', -0.44); this.moved(front, 'block', 'tried', { faced: 'spike', asked: 'up', late: 0.34 - d - this.late(front, f) }, f); }
     } else if (d < 0.32 && d > 0.2) { this.jumps[front] = 0; b.play('block', -0.42); }
   }
 

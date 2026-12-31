@@ -63,6 +63,8 @@ export class PoolMatch extends StageMatch {
   private whip: number | null = null;
   private plan: { shot: Shot; use: Charm | null } | null = null;
   private help: ReturnType<typeof helped> | null = null;
+  /** For the record: the push it was struck with, and which way they had aimed themselves. */
+  private by: { f: Flick | null; turn: number } = { f: null, turn: 0 };
   private first: Ball | null = null;
   private potted: Ball[] = [];
   private shots = 0;
@@ -174,6 +176,7 @@ export class PoolMatch extends StageMatch {
       } else if (this.since < 0.05) this.at[t] = Math.floor(this.rng() * offer.length);
       if (!done) continue;
       this.held[t].push(offer[this.at[t]!]!);
+      this.moved(t * 2, 'charm', offer[this.at[t]!]!, { part: 1, more: { secs: this.since } });
       this.offers[t] = null;
       this.tell({ type: 'fx', name: 'got' });
     }
@@ -241,7 +244,7 @@ export class PoolMatch extends StageMatch {
     const at = h.aims.findLast((a) => a.t <= t) ?? h.aims[0]!;
     s.turn += at.turn - this.aimed;
     s.power = clamp(0.16 + 0.84 * f.power, 0.16, 1);
-    this.goes(0.19);
+    this.goes(0.19, f);
   }
   private nudge(f: Flick, h: Hand): void {
     if (f.way === 'up' || f.way === 'down') this.spin(0, f.way === 'up' ? SPIN.step : -SPIN.step);
@@ -249,7 +252,8 @@ export class PoolMatch extends StageMatch {
     else if (this.charms) this.choose(f.way === 'right' ? 1 : -1);
     else this.spin(f.way === 'right' ? SPIN.step : -SPIN.step, 0);
   }
-  private goes(whip: number | null): void {
+  private goes(whip: number | null, f: Flick | null = null): void {
+    this.by = { f, turn: this.shot.turn };
     this.phase = 'strike';
     this.since = 0;
     this.whip = whip;
@@ -378,6 +382,11 @@ export class PoolMatch extends StageMatch {
     const f = this.first;
     const foul = white || !f || (f.team !== t && !(f.team === 8 && had === 0));
     const again = this.used === 'again';
+    const { shot: s, by } = this;
+    this.moved(t * 2, 'stroke', black ? (had === 0 && !foul ? 'black' : 'foul') : white ? 'white' : !f ? 'air' : foul ? 'wrong' : own ? 'in' : 'missed', {
+      part: this.shots, faced: this.used ?? undefined, strength: s.power, more: { side: s.side, top: s.top, helped: (turnTo(by.turn, s.turn) * 180) / Math.PI, pots: own, left: had - own },
+    }, by.f);
+    this.tell({ type: 'round' });
     this.phase = 'show';
     this.since = 0;
     this.hero = null;

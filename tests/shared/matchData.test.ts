@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS, parseSaveMatch, recordNo } from '../../src/shared/matchData.ts';
 import { parseHostMsg } from '../../src/shared/protocol.ts';
-import { act, head, record, runRow, save, shot, strike, thrown } from './matchData.ts';
+import { act, head, move, record, runRow, save, shot, strike, thrown } from './matchData.ts';
 
 const parse = (m: object): unknown => parseSaveMatch(JSON.parse(JSON.stringify(m)) as Record<string, unknown>);
 
@@ -41,6 +41,14 @@ describe('parseSaveMatch', () => {
     for (const acts of [[], [act(0)], [act(LIMITS.allStrikes + 1)], [act(1), { ...act(2), what: 'a b' }], [act(1), { ...act(2), lost: null }], Array.from({ length: LIMITS.strikes + 1 }, (_, i) => act(i + 1))]) expect(parse({ ...m, record: { acts } })).toBeNull();
     for (const runs of [{}, [{ ...runRow(), points: 'many' }], Array.from({ length: 5 }, () => runRow())]) expect(parse({ ...m, head: { ...m.head, runs } })).toBeNull();
     expect(parse({ ...m, head: head() }), 'none is fine').toEqual({ ...m, head: head() });
+  });
+
+  it('takes the moves of a point in place of a point, all of them or none', () => {
+    const m = { id: save().id, age: 20, head: head(), record: { moves: [move(7), move(8, { faced: null, asked: null, way: null, timing_ms: null, strength: null, won: null, delay_ms: null, more: null })] } };
+    expect(parse(m)).toEqual(m);
+    for (const moves of [[], {}, [move(0)], [move(LIMITS.allStrikes + 1)], [move(1), { ...move(2), came: 'Ann' }], [move(1), { ...move(2), part: null }], Array.from({ length: LIMITS.strikes + 1 }, (_, i) => move(i + 1))]) {
+      expect(parse({ ...m, record: { moves } })).toBeNull();
+    }
   });
 
   it('takes the strikes of a round in place of a point, all of them or none', () => {
