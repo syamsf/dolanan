@@ -271,6 +271,8 @@ sealed interface ToPhone {
         val bow: String? = null,
         /** A sport with a sword, and what this phone is for now: fight (it is one) or watch. */
         val sword: String? = null,
+        /** ... or another game of quick moves: how to hold it, in English and Indonesian, in place of the words about a sword. */
+        val how: List<String>? = null,
         /** A game at a table, and what this phone shows of it. */
         val table: Table? = null,
         /** A match with items, and what this player's side holds of them. */

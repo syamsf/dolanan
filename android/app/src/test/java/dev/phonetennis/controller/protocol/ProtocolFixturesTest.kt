@@ -115,6 +115,8 @@ class ProtocolFixturesTest {
         assertEquals(Move("saw", 0.45, touch = true, back = true), state("state of a table, move").table!!.move)
         assertEquals(mapOf("n" to JsonPrimitive(3), "i" to JsonPrimitive("saw")), state("state of a table, watch").table!!.say!!.parts)
         assertNull(state("state of a table, choose").sword)
+        assertEquals(listOf("Hold it like a paddle.", "Pegang seperti bet."), state("state of a game of quick moves").how)
+        assertNull(state("state of a sword, fight").how)
         assertEquals(emptyList<Known>(), choose.known)
         assertNull(choose.full)
     }

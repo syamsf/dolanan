@@ -443,6 +443,7 @@
         "sword": "fight"
       }
     },
+    { "name": "state of a game of quick moves", "from": "host", "json": { "type": "state", "screen": "match", "slot": 0, "team": 0, "score": "1 \u2013 0", "prompt": null, "banner": null, "debug": false, "sword": "fight", "how": ["Hold it like a paddle.", "Pegang seperti bet."] } },
     {
       "name": "state of a sword, watch",
       "from": "host",

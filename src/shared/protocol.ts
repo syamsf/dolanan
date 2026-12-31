@@ -175,8 +175,8 @@ export type HostToPhone =
       bow?: BowTurn;
       /** a sport with a sword: what this phone is for now */
       sword?: SwordTurn;
-      /** ... or another one that is played with such quick moves: the banner says how to hold it, and nothing is to be said of a sword (from app 1.25) */
-      how?: true;
+      /** ... or another one that is played with such quick moves: how to hold it, in English and Indonesian, in place of the words about a sword (from app 1.25) */
+      how?: readonly [en: string, id: string];
       /** a game at a table: what this phone shows now */
       table?: TableState;
       /** a match with items: what this player's side holds, the older one first, and whether their next hit uses it; `mix`: what those two are together, if that has a name. Pressed: `choose` with 'use'. `full`: so is their meter, and held straight up it says `choose` with 'power'; `great`: that was done. In a sport of turns `sent`: what a rival sent for this one, and `from`: who */
@@ -438,7 +438,7 @@ function hostToPhone(v: unknown): (HostToPhone & Numbered) | null {
         ...(LANE_TURNS.includes(m.lane) ? { lane: m.lane as LaneTurn } : {}),
         ...(BOW_TURNS.includes(m.bow) ? { bow: m.bow as BowTurn } : {}),
         ...(SWORD_TURNS.includes(m.sword) ? { sword: m.sword as SwordTurn } : {}),
-        ...(m.how === true ? { how: true as const } : {}),
+        ...(Array.isArray(m.how) && m.how.length === 2 && m.how.every((s) => str(s)) ? { how: [m.how[0], m.how[1]] as const } : {}),
         ...(isTable(m.table) ? { table: m.table } : {}),
         ...(isItems(m.items) ? { items: m.items } : {}),
         ...(m.drop === true ? { drop: true } : {}),
