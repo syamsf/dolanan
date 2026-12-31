@@ -1,3 +1,4 @@
+import type { CueWord } from '../../core/stage/ring.ts';
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
 import { fly, HOOP, lob, type Fly } from '../../core/hoop/ball.ts';
 import type { Flick } from '../../core/stage/hand.ts';
@@ -18,7 +19,7 @@ export interface BasketView {
   ball: { is: Ball['is']; by: number; p: Vec3; t: number };
   /** Of whom has the ball: a quick step to that side, -1 or 1. */
   cross: number;
-  rings: { slot: number; at: Vec3; in: number; way: 'up' | 'down' | 'left' | 'right' }[];
+  rings: { slot: number; at: Vec3; in: number; way: 'up' | 'down' | 'left' | 'right'; word: CueWord }[];
   winner: 0 | 1 | null;
 }
 /** `hold`: s since they jumped to shoot, less than 0 while they do not; `jump`: s since another jump; `stun`: s they stand yet; `dash`: s left of a quick step, that `way`; `think`: s until the computer decides again. */
@@ -538,11 +539,11 @@ export class BasketMatch extends StageMatch {
       if (!this.human(s)) continue;
       const o = this.ones[s]!;
       const b = this.bodies[s]!;
-      if (o.hold >= 0) { all.push({ slot: s, at: v3(b.x, 2.45, b.z), in: SHOT.full - o.hold, way: 'down' }); continue; }
+      if (o.hold >= 0) { all.push({ slot: s, at: v3(b.x, 2.45, b.z), in: SHOT.full - o.hold, way: 'down', word: 'cueShoot' }); continue; }
       if (h < 0 || teamOf(h) === teamOf(s) || this.apart(s, h) >= REACH.block + 0.15) continue;
       const [q, p] = [this.ones[h]!, this.bodies[h]!];
-      if (q.hold >= 0 && !this.human(h)) all.push({ slot: s, at: v3(p.x, 2.6, p.z), in: q.plan - q.hold - 0.24, way: 'up' });
-      else if (q.dash > 0.05) all.push({ slot: s, at: v3(p.x, 1, p.z), in: 0, way: q.way > 0 ? 'right' : 'left' });
+      if (q.hold >= 0 && !this.human(h)) all.push({ slot: s, at: v3(p.x, 2.6, p.z), in: q.plan - q.hold - 0.24, way: 'up', word: 'cueBlock' });
+      else if (q.dash > 0.05) all.push({ slot: s, at: v3(p.x, 1, p.z), in: 0, way: q.way > 0 ? 'right' : 'left', word: 'cueSteal' });
     }
     return all;
   }

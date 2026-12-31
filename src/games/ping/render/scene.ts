@@ -140,7 +140,7 @@ class PingScene extends StageScene<PingView> {
     const v = view as PingView;
     const side = at && at.camera !== 'broadcast' ? at.side : null;
     const mine = v.rings.filter((r) => side === null || (r.slot ? 1 : 0) === side);
-    this.cues.forEach((c, i) => { const r = mine[i]; c.show(r?.at ?? null, r?.in, r?.way, 0.26, 0.75); });
+    this.cues.forEach((c, i) => { const r = mine[i]; c.show(r?.at ?? null, r?.in, r?.way, 0.26, 0.75, r?.word); });
     const behind = v.phase !== 'over' && (v.phase !== 'point' || v.since < 0.5);
     this.athletes.forEach((a, i) => a.ghost(behind && side === i ? SEE_THROUGH : 1));
     return super.camera(view, dt, at);

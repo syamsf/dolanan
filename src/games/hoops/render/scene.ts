@@ -155,7 +155,7 @@ class HoopsScene extends StageScene<HoopsView> {
 
   override camera(view: unknown, dt: number): CameraPose {
     const rings = (view as HoopsView).rings.filter((r) => this.seat === null || r.slot === this.seat);
-    this.cues.forEach((c, i) => { const r = rings[i]; c.show(r?.at ?? null, r?.in, r?.way, 0.5, 0.62); });
+    this.cues.forEach((c, i) => { const r = rings[i]; c.show(r?.at ?? null, r?.in, r?.way, 0.5, 0.62, r?.word); });
     return super.camera(view, dt, { side: 0, camera: 'broadcast', ...(this.seat === null ? {} : { slot: this.seat }) });
   }
   protected aim(p: HoopsView, { slot }: View): Aim {

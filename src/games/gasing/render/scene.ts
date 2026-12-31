@@ -180,7 +180,7 @@ class GasingScene extends StageScene<GasingView> {
     const all = (view as GasingView).rings.filter((q) => this.seat === null || q.slot === this.seat);
     // All throw in one place, so one ring is enough for that.
     const rings = all.filter((r, i) => r.way !== 'down' || all.findIndex((q) => q.way === 'down') === i);
-    this.cues.forEach((c, i) => { const r = rings[i]; c.show(r?.at ?? null, r?.in, r?.way, r?.way === 'up' ? 0.3 : 0.5, 1); });
+    this.cues.forEach((c, i) => { const r = rings[i]; c.show(r?.at ?? null, r?.in, r?.way, r?.way === 'up' ? 0.3 : 0.5, 1, r?.word); });
     return super.camera(view, dt, { side: 0, camera: 'broadcast' });
   }
   protected aim(p: GasingView): Aim {

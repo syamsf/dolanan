@@ -227,7 +227,7 @@ export function modeForGame(mode: Mode, hasPair: boolean, each = false, two = fa
 export const seatsOf = (g: Pick<Game, 'two'>): 2 | 4 => (g.two ? 2 : 4);
 
 /** What the lobby says about a sport, by language. */
-export type Sport = Pick<Game, 'id' | 'name' | 'line' | 'keys' | 'guide' | 'special' | 'indonesian'>;
+export type Sport = Pick<Game, 'id' | 'name' | 'line' | 'keys' | 'guide' | 'howTo' | 'special' | 'indonesian'>;
 
 /** ... in this one. What it has no Indonesian for stays English. */
 export function sayOf(g: Sport, lang: Lang): { name: string; line: string; keys?: string; guide: readonly string[]; special?: NonNullable<Game['indonesian']['special']> } {

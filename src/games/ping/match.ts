@@ -1,3 +1,4 @@
+import type { CueWord } from '../../core/stage/ring.ts';
 import type { ContactView, GameConfig, GameView } from '../../core/game.ts';
 import type { Flick, Way } from '../../core/stage/hand.ts';
 import { StageMatch } from '../../core/stage/match.ts';
@@ -34,7 +35,7 @@ export interface PingView {
   server: End;
   /** How long until the serve is hit, s, once it has begun. */
   toss: number | null;
-  rings: { slot: number; at: Vec3; in: number; way: Way | 'any' }[];
+  rings: { slot: number; at: Vec3; in: number; way: Way | 'any'; word: CueWord }[];
   points: [number, number];
   winner: End | null;
 }
@@ -264,12 +265,12 @@ export class PingMatch extends StageMatch {
 
   private rings(): PingView['rings'] {
     const e = this.server;
-    if (this.phase === 'serve') return this.is(e) && !this.toss && this.since > READY ? [{ slot: slotOf(e), at: this.palm(e), in: 0, way: 'any' }] : [];
+    if (this.phase === 'serve') return this.is(e) && !this.toss && this.since > READY ? [{ slot: slotOf(e), at: this.palm(e), in: 0, way: 'any', word: 'cueServe' }] : [];
     const b = this.ball;
     if (this.phase !== 'rally' || !b || b.wide || this.judged) return [];
     const to = (1 - b.by) as End;
     const left = b.path.sec - b.t;
-    return this.is(to) && left < 0.75 ? [{ slot: slotOf(to), at: b.path.end, in: left, way: !b.high && (b.spin === 'back' || b.spin === 'top') ? 'up' : 'any' }] : [];
+    return this.is(to) && left < 0.75 ? [{ slot: slotOf(to), at: b.path.end, in: left, ...(b.high ? { way: 'any', word: 'cueSmash' } : b.spin === 'back' || b.spin === 'top' ? { way: 'up', word: 'cueBrush' } : { way: 'any', word: 'cueHit' }) }] : [];
   }
 
   private meet(e: End): Vec3 | null {

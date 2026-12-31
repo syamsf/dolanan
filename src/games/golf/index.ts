@@ -27,4 +27,9 @@ export const golf = onDemand({
     { clip: 'forehand', text: 'Turn with the phone to aim. Swing it back until the bar is at the line, then quickly through.' },
     { clip: 'sword', text: 'Push the phone ahead for another club. The line on the bar is how hard it takes without wind.' },
   ],
+  howTo: [
+    ['aim', ['Turn to aim', 'Putar untuk membidik'], ['Turn with the phone. Mind the wind.', 'Putar badan dengan HP. Perhatikan angin.']],
+    ['club', ['Back to the line, then hit', 'Ke garis, lalu pukul'], ['Swing back until the bar is at the line, then quickly through. The line is right without wind.', 'Ayun ke belakang sampai bar di garis, lalu cepat ke depan. Garisnya pas kalau tanpa angin.']],
+    ['push', ['Another club', 'Ganti stik'], ['Push the phone ahead to change your club.', 'Dorong HP ke depan untuk mengganti stik.']],
+  ],
 }, () => import('./play.ts'));

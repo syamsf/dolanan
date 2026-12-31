@@ -125,7 +125,7 @@ export class RallyScene extends StageScene<RallyView> {
   /** Of the two halves of a split screen each shows its own; `side` null: all. */
   private showRings(side: 0 | 1 | null): void {
     const mine = this.rings.filter((r) => side === null || (r.slot < 2 ? 0 : 1) === side);
-    this.cues.forEach((c, i) => { const r = mine[i]; c.show(r?.at ?? null, r?.in, r?.way); });
+    this.cues.forEach((c, i) => { const r = mine[i]; c.show(r?.at ?? null, r?.in, r?.way, undefined, undefined, r?.word); });
   }
 
   override camera(view: unknown, dt: number, at?: View): CameraPose {

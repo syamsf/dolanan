@@ -1,3 +1,4 @@
+import type { CueWord } from '../../core/stage/ring.ts';
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
 import { clicked, PICK_HOW, picks, PICKING } from '../../core/stage/pick.ts';
 import { StageMatch } from '../../core/stage/match.ts';
@@ -23,7 +24,7 @@ export interface GasingView {
   /** What each may choose from, and what they are at; null once they have. */
   offers: ((Kind | Charm)[] | null)[];
   at: number[];
-  rings: { slot: number; at: Vec3; in: number; way: 'up' | 'down' }[];
+  rings: { slot: number; at: Vec3; in: number; way: 'up' | 'down'; word: CueWord }[];
   /** A great moment, more slowly. */
   slow: boolean;
   /** Everyone, the best first, once it is over. */
@@ -252,10 +253,10 @@ export class GasingMatch extends StageMatch {
   private rings(): GasingView['rings'] {
     const g = this.game;
     if (this.phase !== 'play' || g.t < G.wind) return [];
-    const ready = g.all.filter((p) => this.human(p.slot) && this.special(p)).map((p) => ({ slot: p.slot, at: v3(p.x, bowl(Math.hypot(p.x, p.z)) + 0.62, p.z), in: 0, way: 'up' as const }));
+    const ready = g.all.filter((p) => this.human(p.slot) && this.special(p)).map((p) => ({ slot: p.slot, at: v3(p.x, bowl(Math.hypot(p.x, p.z)) + 0.62, p.z), in: 0, way: 'up' as const, word: 'cueSpecial' as const }));
     const off = g.off();
     const sec = off < 0 || off < 0.12 ? -off : G.beat - off;
-    return [...ready, ...g.all.flatMap((p) => (this.human(p.slot) && p.thrown === null ? [{ slot: p.slot, at: v3(0, 0.35, -0.2), in: sec, way: 'down' as const }] : []))];
+    return [...ready, ...g.all.flatMap((p) => (this.human(p.slot) && p.thrown === null ? [{ slot: p.slot, at: v3(0, 0.35, -0.2), in: sec, way: 'down' as const, word: 'cueThrow' as const }] : []))];
   }
   private special(p: Top): boolean { return p.fury >= 100 && this.game.spins(p); }
   /** What each phone says: another thing at each moment. */

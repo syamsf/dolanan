@@ -6,6 +6,7 @@ import type { Object3D } from 'three';
 import type { Say, Words } from './lang.ts';
 import type { Calibration } from './calibration.ts';
 import type { GuideStep } from './guide/clips.ts';
+import type { HowStep } from './howTo.ts';
 import type { MatchLog } from './matchlog.ts';
 import type { SceneBlend } from './online/blend.ts';
 import type { Reach } from './reach.ts';
@@ -431,6 +432,8 @@ export interface Game {
   keys?: string;
   /** How to hold the phone, in moving pictures, for the lobby. */
   guide?: readonly GuideStep[];
+  /** How it is played, in three pictures: before the first match of it, and from the lobby. */
+  howTo?: readonly HowStep[];
   /** The lobby's words about it in Indonesian; what is left out stays English. `guide`: the text of each step. */
   indonesian: { name: string; line: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on: string; more?: string; friends?: string; plus?: string } };
   /** Guided calibration for this game, if it has one. */

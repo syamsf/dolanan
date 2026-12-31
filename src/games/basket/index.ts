@@ -21,4 +21,9 @@ export const basket = onDemand({
     { clip: 'overhead', text: 'Tilt to run, or let your player run alone. Lift to jump, then swing down as the ring closes to shoot. Near the hoop it is a dunk.' },
     { clip: 'forehand', text: 'Swing sideways to cross over or to steal, down to pass. Lift when they shoot, to block.' },
   ],
+  howTo: [
+    ['tilt', ['Tilt to run', 'Miringkan untuk lari'], ['Or keep it level: then your player runs alone.', 'Atau pegang rata: pemainmu berlari sendiri.']],
+    ['jump', ['Lift, then shoot', 'Angkat, lalu tembak'], ['Lift to jump, then swing down when the ring turns yellow. Near the hoop it is a dunk.', 'Angkat untuk melompat, lalu ayun turun saat lingkaran kuning. Dekat ring jadi dunk.']],
+    ['sides', ['Steal, dodge, pass', 'Rebut, kecoh, oper'], ['Swing sideways to steal, or to get past them with the ball. Down is a pass. Lift to block a shot.', 'Ayun ke samping untuk merebut, atau melewati lawan saat membawa bola. Turun untuk mengoper. Angkat untuk memblok.']],
+  ],
 }, () => import('./play.ts'));

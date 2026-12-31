@@ -126,6 +126,7 @@
 .slow-foot .btn { min-height: calc(58 * var(--s)); padding: 0 calc(34 * var(--s)); font-size: max(16px, 22 * var(--s)); }
 /* The guide to a match with items: larger, as it has pictures. */
 .items-over .more-card { display: flex; flex-direction: column; width: min(100%, 1510 * var(--s)); height: min(100%, 850 * var(--s)); padding: calc(24 * var(--s)) calc(36 * var(--s)) calc(18 * var(--s)); }
+.how-over .more-card { height: auto; }
 .items-over .more-head { flex: none; gap: calc(16 * var(--s)); }
 .items-over .more-head h2 { flex: 1; font-size: calc(52 * var(--s)); }
 .items-over .more-head .lang { background: var(--mist); font-size: max(14px, 20 * var(--s)); }
@@ -183,6 +184,14 @@
 .ready-buttons { display: flex; align-items: center; gap: calc(16 * var(--s)); }
 .ready .guide canvas { width: calc(330 * var(--s)); }
 .ready .guide p { min-height: 4em; font-size: max(16px, 24 * var(--s)); line-height: 1.35; }
+
+.ready-card.wide { max-width: min(94vw, 1380 * var(--s)); }
+.ready-how { text-align: left; }
+.how-steps { gap: calc(28 * var(--s)); }
+.how-steps .guide-pic { height: calc(290 * var(--s)); }
+.how-steps .guide-title { font-size: max(18px, 32 * var(--s)); }
+.how-steps .guide-why { font-size: max(15px, 23 * var(--s)); }
+.how-play { background: var(--mist); }
 
 /* One below the other, and the page scrolls. */
 @media (max-width: 999px) {

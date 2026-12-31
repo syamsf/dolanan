@@ -21,4 +21,9 @@ export const padel = onDemand({
     { clip: 'forehand', text: 'Hold it like a paddle: the top end is its face. Lift it for a lob, or swing it sideways into a corner. Two rings: hit it now, or wait until it comes back off the glass.' },
     { clip: 'overhead', text: 'Swing it down to smash a high ball.' },
   ],
+  howTo: [
+    ['ring', ['Wait for yellow', 'Tunggu kuning'], ['A ring closes on the ball. Swing when it turns yellow. Your player runs alone.', 'Lingkaran menutup ke bola. Ayun saat menjadi kuning. Pemainmu berlari sendiri.']],
+    ['glass', ['Two rings? You choose', 'Dua lingkaran? Pilih'], ['Hit the ball at the first one, or wait until it comes back off the glass.', 'Pukul di lingkaran pertama, atau tunggu sampai bola memantul dari kaca.']],
+    ['heights', ['Lob, corner or smash', 'Lob, sudut, atau smes'], ['Lift for a lob over them, swing sideways into a corner, and down to smash a high ball.', 'Angkat untuk lob di atas lawan, ayun ke samping ke sudut, dan ke bawah untuk smes bola tinggi.']],
+  ],
 }, () => import('./play.ts'));

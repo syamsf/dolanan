@@ -1,5 +1,6 @@
 import type { ContactView, GameConfig, GameView } from '../game.ts';
 import type { Flick } from '../stage/hand.ts';
+import type { CueWord } from '../stage/ring.ts';
 import { StageMatch } from '../stage/match.ts';
 import { Puppet, type PuppetView } from '../stage/puppet.ts';
 import { v3, type Vec3 } from '../vec.ts';
@@ -29,7 +30,7 @@ export type Post = 'net' | 'back';
 /** Of a ball that is in play. */
 interface Ball { f: Flight; t: number; by: number; shot: Shot; fine: boolean; to: number; chances: Chance[]; bad: { t: number; why: string } | null; ends: number; heard: number }
 /** What a person's hand is asked for: where, in how long, s, and which way. */
-export interface Ring { slot: number; at: Vec3; in: number; way: 'up' | 'down' | 'any' }
+export interface Ring { slot: number; at: Vec3; in: number; way: 'up' | 'down' | 'any'; word: CueWord }
 export interface RallyView {
   phase: 'serve' | 'rally' | 'point' | 'over';
   since: number;
@@ -345,11 +346,15 @@ export class RallyMatch extends StageMatch {
 
   private rings(): Ring[] {
     const { server: s, ball: b } = this;
-    if (this.phase === 'serve') return this.human(s) && !this.toss && this.since > READY ? [{ slot: s, at: this.free(s), in: 0, way: 'any' }] : [];
+    if (this.phase === 'serve') return this.human(s) && !this.toss && this.since > READY ? [{ slot: s, at: this.free(s), in: 0, way: 'any', word: 'cueServe' }] : [];
     const c = this.now();
     if (!c || !b) return [];
     return b.chances.slice(b.chances.indexOf(c)).filter((q) => q.t - b.t < 0.95).slice(0, 2)
-      .map((q) => ({ slot: b.to, at: q.p, in: q.t - b.t, way: q.is === 'over' || (!this.court.walls && q.p.y > 1.3) ? 'down' : this.court.walls ? 'any' : 'up' }));
+      .map((q) => {
+        const high = q.is === 'over' || (!this.court.walls && q.p.y > 1.3);
+        const way = high ? 'down' : this.court.walls ? 'any' : 'up';
+        return { slot: b.to, at: q.p, in: q.t - b.t, way, word: high ? 'cueSmash' : q.is === 'glass' ? 'cueGlass' : this.court.walls ? 'cueHit' : 'cueLift' };
+      });
   }
 
   private meets(): (Vec3 | null)[] {

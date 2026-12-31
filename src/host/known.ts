@@ -1,13 +1,12 @@
-const KEPT = 'games-known';
-
-/** The games that were started in this browser before: how to hold the phone in them need not be shown again by itself. */
+/** The games that were started in this browser before: how to hold the phone in them, or how they are played, need not be shown again by itself. */
 export class Known {
   private readonly all = new Set<string>();
 
-  constructor(private readonly store: () => Pick<Storage, 'getItem' | 'setItem'>) {
+  /** `kept`: the name it is kept by. */
+  constructor(private readonly store: () => Pick<Storage, 'getItem' | 'setItem'>, private readonly kept = 'games-known') {
     try {
-      const kept: unknown = JSON.parse(store().getItem(KEPT) ?? '[]');
-      if (Array.isArray(kept)) for (const id of kept) if (typeof id === 'string') this.all.add(id);
+      const all: unknown = JSON.parse(store().getItem(kept) ?? '[]');
+      if (Array.isArray(all)) for (const id of all) if (typeof id === 'string') this.all.add(id);
     } catch { /* then none is known */ }
   }
 
@@ -18,7 +17,7 @@ export class Known {
   add(id: string): void {
     this.all.add(id);
     try {
-      this.store().setItem(KEPT, JSON.stringify([...this.all]));
+      this.store().setItem(this.kept, JSON.stringify([...this.all]));
     } catch { /* then only for this visit */ }
   }
 }

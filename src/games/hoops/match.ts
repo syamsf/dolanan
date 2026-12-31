@@ -1,3 +1,4 @@
+import type { CueWord } from '../../core/stage/ring.ts';
 import type { GameConfig, GameEvent, GameView, PlayerInput } from '../../core/game.ts';
 import { fly, HOOP, lob, type Fly } from '../../core/hoop/ball.ts';
 import { StageMatch } from '../../core/stage/match.ts';
@@ -16,7 +17,7 @@ export interface HoopsView {
   shooters: ShooterView[];
   bodies: PuppetView[];
   balls: BallView[];
-  rings: { slot: number; at: Vec3; in: number; way: 'up' | 'hold' }[];
+  rings: { slot: number; at: Vec3; in: number; way: 'up' | 'hold'; word: CueWord }[];
   /** Everyone, the best first, once it is over. */
   order: number[] | null;
 }
@@ -275,7 +276,7 @@ export class HoopsMatch extends StageMatch {
     return this.all.flatMap((s, i) => {
       if (!this.human(s.slot) || s.wait > 0) return [];
       const b = this.bodies[i]!;
-      return [{ slot: s.slot, at: v3(b.x, 2.42, b.z), ...(s.hold === null ? { in: 0, way: 'hold' as const } : { in: SHOT.full - s.hold, way: 'up' as const }) }];
+      return [{ slot: s.slot, at: v3(b.x, 2.42, b.z), ...(s.hold === null ? { in: 0, way: 'hold' as const, word: 'cueLower' as const } : { in: SHOT.full - s.hold, way: 'up' as const, word: 'cueShoot' as const }) }];
     });
   }
 

@@ -1,16 +1,25 @@
 import { CanvasTexture, Color, Group, Sprite, SpriteMaterial } from 'three';
+import { tongue } from '../lang.ts';
 import type { Vec3 } from '../vec.ts';
+import type { Word } from '../words.ts';
 
 export type RingWay = 'up' | 'down' | 'left' | 'right' | 'any' | 'hold' | 'push';
+/** The words that stand beside an arrow. */
+export type CueWord = Extract<Word, `cue${string}`>;
+/** The picture of an arrow with its word is so many times as wide as it is high. */
+const WIDE = 5;
+/** How high it is, whatever the distance: some 7 % of the screen where the camera sees 45 degrees. */
+const HIGH = 0.058;
+const FONT = '900 74px Figtree, system-ui, sans-serif';
 /** So near to the moment, s, it is now. */
 const NOW = 0.1;
 const TURN: Partial<Record<RingWay, number>> = { up: 0, right: 90, down: 180, left: 270 };
 
 /** A picture that always faces whoever looks, over everything else. In a test there is none. */
-function picture(draw: (g: CanvasRenderingContext2D) => void, order: number): Sprite {
+function picture(draw: (g: CanvasRenderingContext2D) => void, order: number, wide = 1): Sprite {
   let map: CanvasTexture | null = null;
   if (typeof document !== 'undefined') {
-    const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 });
+    const c = Object.assign(document.createElement('canvas'), { width: 128 * wide, height: 128 });
     draw(c.getContext('2d')!);
     map = new CanvasTexture(c);
   }
@@ -18,13 +27,20 @@ function picture(draw: (g: CanvasRenderingContext2D) => void, order: number): Sp
   o.renderOrder = order;
   return o;
 }
-function arrow(g: CanvasRenderingContext2D, way: RingWay): void {
+/** The arrow, and beside it what to do, in the middle of the picture. */
+function arrow(g: CanvasRenderingContext2D, way: RingWay, word: string): void {
+  g.font = FONT;
+  const long = word ? Math.min(128 * WIDE - 150, g.measureText(word).width) : 0;
+  const wide = word ? 122 + long + 24 : 116;
+  const left = (128 * (word ? WIDE : 1) - wide) / 2;
   g.fillStyle = 'rgba(29,43,69,.82)';
   g.beginPath();
-  g.arc(64, 64, 58, 0, 7);
+  g.roundRect(left, 6, wide, 116, 58);
   g.fill();
   g.fillStyle = '#ffffff';
-  g.translate(64, 64);
+  g.textBaseline = 'middle';
+  if (word) g.fillText(word, left + 108, 68, long);
+  g.translate(left + 58, 64);
   g.beginPath();
   if (way === 'hold') g.arc(0, 0, 18, 0, 7);
   else if (way === 'push') g.arc(0, 0, 26, 0, 7);
@@ -42,32 +58,39 @@ export class RingCue {
   private readonly ring = picture((g) => {
     for (const [w, c] of [[17, 'rgba(29,43,69,.55)'], [11, '#ffffff']] as const) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(64, 64, 52, 0, 7); g.stroke(); }
   }, 20);
-  private readonly ways = new Map<RingWay, Sprite>();
+  private readonly ways = new Map<string, Sprite>();
 
   constructor() { this.group.add(this.ring); this.group.visible = false; }
 
-  private way(w: RingWay): Sprite {
-    let o = this.ways.get(w);
+  private way(w: RingWay, word: CueWord | undefined): Sprite {
+    const says = word ? tongue().say(word) : '';
+    const key = `${w} ${says}`;
+    let o = this.ways.get(key);
     if (!o) {
-      o = picture((g) => arrow(g, w), 21);
-      this.ways.set(w, o);
+      o = picture((g) => arrow(g, w, says), 21, says ? WIDE : 1);
+      if (says) {
+        o.material.sizeAttenuation = false;
+        o.scale.set(HIGH * WIDE, HIGH, 1);
+        o.center.set(0.5, 0); // it stands on the ring
+      }
+      this.ways.set(key, o);
       this.group.add(o);
     }
     return o;
   }
 
-  /** `inSec`: how long until then, s; the ring is open wide `from` s before. `size`: of the closed ring, m. */
-  show(at: Vec3 | null, inSec = 0, way: RingWay = 'any', size = 0.42, from = 0.95): void {
+  /** `inSec`: how long until then, s; the ring is open wide `from` s before. `size`: of the closed ring, m. `word`: beside the arrow. */
+  show(at: Vec3 | null, inSec = 0, way: RingWay = 'any', size = 0.42, from = 0.95, word?: CueWord): void {
     this.group.visible = at !== null;
     if (!at) return;
     this.group.position.set(at.x, at.y, at.z);
     this.ring.scale.setScalar(size * (1 + 1.7 * Math.min(1, Math.max(0, inSec / from))));
     const now = Math.abs(inSec) < NOW;
     (this.ring.material.color as Color).set(now ? '#ffd21f' : '#ffffff');
-    const shown = this.way(way);
+    const shown = this.way(way, word);
     for (const o of this.ways.values()) o.visible = o === shown;
     (shown.material.color as Color).set(now ? '#ffe27a' : '#ffffff');
-    shown.scale.setScalar(size * 0.72);
-    shown.position.y = size * 1.05;
+    if (!word) shown.scale.setScalar(size * 0.72);
+    shown.position.y = size * (word ? 0.62 : 1.05);
   }
 }

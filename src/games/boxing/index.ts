@@ -18,4 +18,9 @@ export const boxing = onDemand({
   moves: { how: ['Hold it like a fist. Punch, swing, lift. Tilt it to lean, hold it upright to guard.', 'Genggam seperti tinju. Pukul, ayun, angkat. Miringkan untuk menghindar, tegakkan untuk bertahan.'], leans: true },
   keys: 'arrows for hooks, uppercut and body, Space straight; A and D lean, S guards',
   guide: [{ clip: 'sword', text: 'Hold the phone like a fist. Push ahead for a straight, swing sideways for a hook, up or down for an uppercut or the body. Tilt it to lean away, upright to guard.' }],
+  howTo: [
+    ['push', ['Punch', 'Pukul'], ['Push ahead for a straight, swing sideways for a hook, up for an uppercut, down for the body.', 'Dorong ke depan untuk pukulan lurus, ke samping untuk hook, naik untuk uppercut, turun untuk badan.']],
+    ['tilt', ['Lean away', 'Menghindar'], ['When they swing, an arrow shows where to. Tilt the phone that way, then hit back.', 'Saat lawan memukul, panah menunjukkan arahnya. Miringkan HP ke sana, lalu balas.']],
+    ['guard', ['Guard', 'Bertahan'], ['Hold the phone upright to guard.', 'Tegakkan HP untuk bertahan.']],
+  ],
 }, () => import('./play.ts'));

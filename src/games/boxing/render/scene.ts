@@ -164,7 +164,7 @@ class BoxScene extends StageScene<BoxView> {
       const h = side ? -1 : 1;
       const right = p?.hand === 'R';
       const here = p && d.phase === 'fight' && p.t < 0 ? this.at((right ? -0.5 : 0.5) * h, p.kind === 'body' || p.kind === 'upper' ? 1.12 : 1.5, -0.35 * h) : null;
-      c.show(here, p ? -p.t : 0, right ? 'right' : 'left', 0.3, Math.max(0.3, p?.wind ?? 1));
+      c.show(here, p ? -p.t : 0, right ? 'right' : 'left', 0.3, Math.max(0.3, p?.wind ?? 1), 'cueLean');
     });
     return super.camera(view, dt, at);
   }

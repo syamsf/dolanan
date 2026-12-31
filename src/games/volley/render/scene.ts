@@ -96,7 +96,7 @@ class VolleyScene extends StageScene<VolleyView> {
   override camera(view: unknown, dt: number, at?: View): CameraPose {
     const side = at && at.camera !== 'broadcast' ? at.side : null;
     const mine = (view as VolleyView).rings.filter((r) => side === null || (r.slot < 2 ? 0 : 1) === side);
-    this.cues.forEach((c, i) => { const r = mine[i]; c.show(r?.at ?? null, r?.in, r?.way, 0.5, 0.85); });
+    this.cues.forEach((c, i) => { const r = mine[i]; c.show(r?.at ?? null, r?.in, r?.way, 0.5, 0.85, r?.word); });
     return super.camera(view, dt, at);
   }
 

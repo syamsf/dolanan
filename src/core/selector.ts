@@ -4,6 +4,7 @@ import type { Game } from './game.ts';
 import { guideView } from './guide/view.ts';
 import { isFull, namesOf, sayOf, seatsOf, waysOf, withItems, type SlotCard, type Sport } from './helpers.ts';
 import { KINDS, sportOf } from './items.ts';
+import { howCard, howSteps } from './howTo.ts';
 import { itemsCard, type GuideAt, type GuidePicture } from './itemsCard.ts';
 import { tongue, type Lang, type Say, type Tongue } from './lang.ts';
 import type { Mode, Special } from './lobby.ts';
@@ -220,7 +221,7 @@ function wallPart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, he
 const short = (label: string): string => /\d+/.exec(label)?.[0] ?? label;
 
 /** The chosen game: what it is, how it will be played, and Start. */
-function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, guide: ReturnType<typeof guideView>, onItems: () => void): Part & { /** Opens the guide to the items. */ how: HTMLButtonElement } {
+function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, guide: ReturnType<typeof guideView>, onItems: () => void, onHow: () => void): Part & { /** Opens the guide to the items. */ how: HTMLButtonElement; /** Opens how it is played. */ play: HTMLButtonElement } {
   const [pics, name, line, who] = [el('div', 'pics'), el('h1', 'choice-name'), el('p', 'choice-line'), el('p', 'choice-who')];
   const held = el('div', 'choice-guide', '', [guide.root]);
   const hold = button('', () => { at.guide = !at.guide; if (last) update(last); }, 'hold');
@@ -229,6 +230,7 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
   const start = button(t.say('startMatch'), h.onStart, 'start');
   const how = button('', onItems, 'items-how');
   how.append(el('span', 'items-few', '', KINDS.slice(0, 4).map((k) => el('span', `item-icon item-${k}`))), el('span', '', t.say('itemsHow')));
+  const play = button(t.say('howTo'), onHow, 'items-how how-play');
   const reason = el('div', 'reason');
   reason.setAttribute('role', 'status');
   const [picNew, rowsNew] = [when(), when()];
@@ -289,9 +291,10 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
     const why = m.canStart.ok || !m.canStart.reason ? m.note : m.canStart.reason;
     reason.textContent = why ? t.say(why, names) : '';
     how.setAttribute('data-sport', sportOf(m.sport.id));
+    play.hidden = m.sport.howTo === undefined;
     how.hidden = !withItems(m.special?.chosen ?? false, m.sport.special);
   }
-  return { root: el('div', 'choice', '', [pic, el('div', 'choice-body', '', [name, line, who, rows, start, how, reason])]), update, how };
+  return { root: el('div', 'choice', '', [pic, el('div', 'choice-body', '', [name, line, who, rows, start, how, play, reason])]), update, how, play };
 }
 
 /** The bar for joining. `end`: what stands at its right. */
@@ -344,6 +347,8 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
   let help: { card: OverCard; go: boolean } | null = null;
   /** The guide to the items, while it is open. */
   let items: ReturnType<typeof itemsCard> | null = null;
+  /** How it is played, while it is open. */
+  let plays: ReturnType<typeof howCard> | null = null;
 
   /** `b`: says for a moment that it was done. Otherwise the link is there to be copied by hand. */
   function copyLink(b: HTMLButtonElement): void {
@@ -385,11 +390,24 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
     card.open();
   }
 
+  function openHow(): void {
+    if (!made || !last?.sport.howTo) return;
+    const { main, bar } = made;
+    const card = plays = howCard(t, {
+      steps: last.sport.howTo, keys: sayOf(last.sport, t.lang).keys,
+      again: () => { if (last) update(last); plays?.toLang(); },
+      closed: () => { main.inert = bar.root.inert = false; card.root.remove(); plays = null; made?.choice.play.focus(); },
+    });
+    main.inert = bar.root.inert = true;
+    root.append(card.root);
+    card.open();
+  }
+
   function make(): NonNullable<typeof made> {
     const wall = wallPart(t, h, pictures, at, () => openHelp(false));
     // Once, whoever begins a match on a computer without its graphics card is told before it.
     const onStart = (): void => { if (last?.slow?.why === 'card' && last.slow.ask) openHelp(true); else h.onStart(); };
-    const choice = choicePart(t, { ...h, onStart }, pictures, at, guide, openItems);
+    const choice = choicePart(t, { ...h, onStart }, pictures, at, guide, openItems, openHow);
     const more = button(t.say('more'), () => { main.inert = bar.root.inert = true; card.open(); }, 'btn more-btn');
     const copy = button(t.say('copyFriends'), () => copyLink(copy), 'btn copy');
     const github = githubLink(false);
@@ -412,9 +430,10 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
   function update(m: SelectorModel): void {
     last = m;
     if (made?.lang !== t.lang) { // also when it was changed elsewhere, on the board of a game
-      const before = made && { top: made.wall.wall.scrollTop, more: made.more.isOpen, help: help && { go: help.go }, items: items !== null };
+      const before = made && { top: made.wall.wall.scrollTop, more: made.more.isOpen, help: help && { go: help.go }, items: items !== null, plays: plays !== null };
       help?.card.close(); // it is made anew
       items?.close();
+      plays?.close();
       made = make();
       other.say();
       for (const p of [made.wall, made.choice, made.bar, made.more]) p.update(m);
@@ -422,6 +441,7 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
       if (before?.more) made.more.open();
       if (before?.help) openHelp(before.help.go);
       if (before?.items) openItems();
+      if (before?.plays) openHow();
       return;
     }
     for (const p of [made.wall, made.choice, made.bar, made.more]) p.update(m);
@@ -439,22 +459,40 @@ export function selectorView(h: SelectorHandlers, pictures: Pictures, t: Tongue 
   };
 }
 
-/** Between Start and the match: what is made ready. With `guide`, the first time here, also how to hold the phone, until somebody says Go. */
-export function readyView(o: { game: Sport; picture: string | null; guide: boolean; onGo(): void; onBack(): void }, t: Tongue = tongue()): { root: HTMLElement; note(what: Say | null): void; /** It has come on the page: it gets the keys. */ shown(): void } {
+/**
+ * Between Start and the match: what is made ready. The first time here also, one after the other, how to hold the phone (`guide`) and how it is
+ * played (`how`), until somebody says Go. `keys`: somebody plays from the keyboard.
+ */
+export function readyView(o: { game: Sport; picture: string | null; guide: boolean; how?: boolean; keys?: boolean; onGo(): void; onBack(): void }, t: Tongue = tongue()): { root: HTMLElement; note(what: Say | null): void; /** It has come on the page: it gets the keys. */ shown(): void } {
   const sport = sayOf(o.game, t.lang);
   const note = el('p', 'ready-note');
   note.setAttribute('role', 'status');
   const guide = o.guide ? guideView() : null;
   const held = heldIn(o.game, t.lang);
   guide?.set(held.steps, { title: t.say('holdPhone'), mirror: t.say('mirror'), texts: held.texts });
-  const go = button(t.say('go'), () => { go.disabled = true; o.onGo(); }, 'btn primary big');
+  const steps = o.how ? o.game.howTo : undefined;
+  const plays = steps ? el('div', 'ready-how', '', [howSteps(steps, t.lang), ...(o.keys && sport.keys ? [el('div', 'guide-keys', `${t.say('onKeys')} ${sport.keys}`)] : [])]) : null;
+  const pages = [guide?.root, plays].filter((x) => x != null);
+  let page = 0;
+  const go = button('', () => {
+    if (++page < pages.length) return turn();
+    go.disabled = true;
+    o.onGo();
+  }, 'btn primary big');
   const card = el('div', 'ready-card', '', [
-    el('h1', 'ready-name', sport.name), ...(guide ? [guide.root] : []), note,
-    el('div', 'ready-buttons', '', [button(t.say('otherGame'), o.onBack), ...(guide ? [go] : [])]),
+    el('h1', 'ready-name', sport.name), ...pages, note,
+    el('div', 'ready-buttons', '', [button(t.say('otherGame'), o.onBack), ...(pages.length > 0 ? [go] : [])]),
   ]);
+  function turn(): void {
+    pages.forEach((p, i) => { p.hidden = i !== page; });
+    go.textContent = t.say(page < pages.length - 1 ? 'next' : 'go');
+    card.className = `ready-card${pages[page] === plays && plays ? ' wide' : ''}`;
+  }
+  turn();
   card.tabIndex = -1;
+  card.addEventListener('keydown', (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }); // still held down from the page before: that one was not read
   return {
-    shown() { (guide ? go : card).focus(); }, // not on the way back: Enter may still be held down
+    shown() { (pages.length > 0 ? go : card).focus(); }, // not on the way back: Enter may still be held down
     root: el('div', 'ready', '', [...(o.picture ? [image(o.picture, false)] : []), card]),
     note(what) { note.textContent = what ? t.say(what, namesOf([o.game])) : ''; },
   };

@@ -24,4 +24,9 @@ export const pool = onDemand({
     { clip: 'sword', text: 'Hold the phone like a cue, its top to the screen. Turn to aim, then push straight ahead: the quicker, the harder.' },
     { clip: 'forehand', text: 'Flick up or down to spin the white ball, and sideways to pick a charm.' },
   ],
+  howTo: [
+    ['aim', ['Turn to aim', 'Putar untuk membidik'], ['Hold the phone like a cue, its top to the screen, and turn it.', 'Pegang HP seperti tongkat biliar, ujung atasnya ke layar, dan putar.']],
+    ['cue', ['Push to strike', 'Dorong untuk menyodok'], ['Straight ahead: the quicker, the harder. All your balls first, then the black one.', 'Lurus ke depan: makin cepat makin keras. Semua bolamu dulu, lalu bola hitam.']],
+    ['whiteball', ['Spin and charms', 'Putaran dan jimat'], ['Swing up or down to spin the white ball, sideways to pick a charm.', 'Ayun naik atau turun untuk memutar bola putih, ke samping untuk memilih jimat.']],
+  ],
 }, () => import('./play.ts'));

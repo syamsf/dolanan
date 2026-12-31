@@ -126,7 +126,7 @@ class BasketScene extends StageScene<BasketView> {
 
   override camera(view: unknown, dt: number): CameraPose {
     const rings = (view as BasketView).rings.filter((r) => this.seat === null || r.slot === this.seat);
-    this.cues.forEach((c, i) => { const r = rings[i]; c.show(r?.at ?? null, r?.in, r?.way, 0.5, 0.62); });
+    this.cues.forEach((c, i) => { const r = rings[i]; c.show(r?.at ?? null, r?.in, r?.way, 0.5, 0.62, r?.word); });
     return super.camera(view, dt, { side: 0, camera: 'broadcast' });
   }
   protected aim(p: BasketView): Aim {

@@ -82,6 +82,8 @@ const KEYBOARD_PLAYERS: [string, string][] = [[`${KEYBOARD_PREFIX}0`, `${KEYBOAR
 
 const lately = new Lately(() => localStorage);
 const known = new Known(() => localStorage);
+/** Those of which it was shown how they are played. */
+const told = new Known(() => localStorage, 'games-told');
 /** The chosen game: the lobby's pick, or in demo mode `?demo=badminton` (anything else is tennis). */
 let game: Game = (DEMO ? GAMES.find((g) => g.id === params.get('demo')) ?? GAMES[0]! : firstGame(GAMES, lately.ids));
 await loadFont(); // the scenes draw words with it, once, when they are built
@@ -385,14 +387,14 @@ let readying: { ui: ReturnType<typeof readyView>; may(): May; go(): void; there:
 const comes = (m: May): boolean => m.reason?.key === 'notReady';
 
 /** `guide`: first shows how to hold the phone, until somebody says Go. */
-function makeReady(guide: boolean, may: () => May, begin: () => void): void {
-  let gone = !guide;
+function makeReady(first: { hold: boolean; how: boolean }, may: () => May, begin: () => void): void {
+  let gone = !first.hold && !first.how;
   const go = (): void => {
     if (readying !== mine || !mine.there || !gone || !may().ok) return;
     readying = null;
     begin();
   };
-  const ui = readyView({ game, picture: pictureOf(game.id, 'panel'), guide, onBack: showLobby, onGo: () => { gone = true; go(); } });
+  const ui = readyView({ game, picture: pictureOf(game.id, 'panel'), guide: first.hold, how: first.how, keys: keysHere(), onBack: showLobby, onGo: () => { gone = true; go(); } });
   const mine: NonNullable<typeof readying> = { ui, may, go, there: false };
   readying = mine;
   screen = 'ready';
@@ -474,11 +476,12 @@ function changed(): void {
 
 /** Somebody at this screen plays with a phone. */
 const phoneHere = (): boolean => lobby.players().some((p) => p.slot >= 0 && p.screen === undefined && !isKeyboard(p.clientId));
+const keysHere = (): boolean => lobby.players().some((p) => p.slot >= 0 && isKeyboard(p.clientId));
 const mayBegin = (): May => (lost || updating ? { ok: false } : mayStart(lobby, game));
 
 function startMatch(): void {
   if (screen !== 'lobby' || !mayBegin().ok) return;
-  makeReady(phoneHere() && !known.has(game.id) && heldIn(game, words.lang).steps.length > 0, mayBegin, startNow);
+  makeReady({ hold: phoneHere() && !known.has(game.id) && heldIn(game, words.lang).steps.length > 0, how: game.howTo !== undefined && !told.has(game.id) }, mayBegin, startNow);
 }
 
 function startNow(): void {
@@ -495,6 +498,7 @@ function startNow(): void {
   onTheWay = new OnTheWay();
   play(new MatchSession(game, { ...cfg, ...(record?.recorder instanceof MatchRecorder ? { log: record.recorder } : {}) }, names));
   lately.played(game.id);
+  if (game.howTo) told.add(game.id);
   if (phoneHere()) known.add(game.id); // at the keyboard nobody has seen how to hold one
   beginMatch();
 }
@@ -616,7 +620,7 @@ function calibrate(): void {
     if (lost || updating || !p?.connected) return { ok: false };
     return p.ready ? { ok: true } : { ok: false, reason: say('notReady', { name: p.name }) };
   };
-  makeReady(false, may, () => startCalibration(clientId));
+  makeReady({ hold: false, how: false }, may, () => startCalibration(clientId));
 }
 
 /**

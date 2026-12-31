@@ -1,3 +1,4 @@
+import type { CueWord } from '../../core/stage/ring.ts';
 import type { ContactView, GameConfig, GameView, PlayerInput } from '../../core/game.ts';
 import type { Flick } from '../../core/stage/hand.ts';
 import { StageMatch } from '../../core/stage/match.ts';
@@ -27,7 +28,7 @@ export interface VolleyView {
   server: number;
   /** s since the ball was thrown up for the serve, less than 0 until then; null before it. */
   toss: number | null;
-  rings: { slot: number; at: Vec3; in: number; way: 'up' | 'down' | 'any' }[];
+  rings: { slot: number; at: Vec3; in: number; way: 'up' | 'down' | 'any'; word: CueWord }[];
   points: [number, number];
   winner: 0 | 1 | null;
 }
@@ -421,8 +422,8 @@ export class VolleyMatch extends StageMatch {
     const s = this.server;
     if (this.phase === 'serve') {
       if (!this.human(s) || this.since < READY) return [];
-      if (!this.toss) return [{ slot: s, at: this.held(s), in: 0, way: 'up' }];
-      return this.toss.t > 0.2 && this.toss.hit === null ? [{ slot: s, at: this.serveAt(s), in: TOSSED - this.toss.t, way: 'any' }] : [];
+      if (!this.toss) return [{ slot: s, at: this.held(s), in: 0, way: 'up', word: 'cueToss' }];
+      return this.toss.t > 0.2 && this.toss.hit === null ? [{ slot: s, at: this.serveAt(s), in: TOSSED - this.toss.t, way: 'any', word: 'cueHit' }] : [];
     }
     const l = this.leg;
     if (this.phase !== 'rally' || !l) return [];
@@ -430,13 +431,13 @@ export class VolleyMatch extends StageMatch {
     const all: VolleyView['rings'] = [];
     if (this.human(l.who) && !this.judged) {
       const b = this.bodies[l.who]!;
-      if (l.next !== 'spike') { if (d < 0.85) all.push({ slot: l.who, at: l.b, in: d, way: 'up' }); } else if (this.jumps[l.who] !== null) all.push({ slot: l.who, at: l.b, in: d, way: 'down' });
-      else if (d - JUMP.sec / 2 < 0.6 && d - JUMP.sec / 2 > -0.3) all.push({ slot: l.who, at: v3(b.x, 2.1, b.z), in: d - JUMP.sec / 2, way: 'up' });
+      if (l.next !== 'spike') { if (d < 0.85) all.push({ slot: l.who, at: l.b, in: d, way: 'up', word: 'cueLift' }); } else if (this.jumps[l.who] !== null) all.push({ slot: l.who, at: l.b, in: d, way: 'down', word: 'cueSpike' });
+      else if (d - JUMP.sec / 2 < 0.6 && d - JUMP.sec / 2 > -0.3) all.push({ slot: l.who, at: v3(b.x, 2.1, b.z), in: d - JUMP.sec / 2, way: 'up', word: 'cueJump' });
     }
     const front = this.blocker[1 - teamOf(l.who)]!;
     if (l.next === 'spike' && this.human(front) && this.jumps[front] === null && d < 0.85) {
       const b = this.bodies[front]!;
-      all.push({ slot: front, at: v3(b.x, 2.5, b.z - halfOf(front) * 0.3), in: d - 0.34, way: 'up' });
+      all.push({ slot: front, at: v3(b.x, 2.5, b.z - halfOf(front) * 0.3), in: d - 0.34, way: 'up', word: 'cueBlock' });
     }
     return all;
   }

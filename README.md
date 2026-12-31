@@ -372,6 +372,9 @@ You need app 1.25 or later. For all of them you hold the phone like the thing in
 to do. The game knows quick moves **up, down, sideways** and a **push ahead**; a ring closes on the ball when it is time. If left and right are mixed up, point the phone at
 the screen and press a volume button.
 
+Before the first match of each, the screen shows in three pictures how it is played; **How to play** below **Start match** shows them again. In a match a word stands beside
+the arrow: **Lift**, **Smash!**, **Jump**. Swing when the ring is yellow.
+
 | Game | Who | What to do |
 | --- | --- | --- |
 | **Pickleball** | 1 against 1 (Solo, Versus) or 2 against 2 | Lift for a soft ball, sideways to make them run, down to smash one that pops up. A low ball that is hit hard goes wrong. |
@@ -920,6 +923,6 @@ npm run pictures -- <id>                                     # 8 pictures of it 
 npm run pictures -- <id> .pictures/<id>/3.png .5 .5 2 .5 .5 1   # cuts both out of the third: the middle and the zoom of the tile, then of the panel
 ```
 
-Its `index.ts` has only what the wall says of it, and `play.ts` beside it all that plays it, which is fetched once it is picked (`onDemand` in `src/core/lazy.ts`).
+Its `index.ts` has only what the wall says of it, and `play.ts` beside it all that plays it, which is fetched once it is picked (`onDemand` in `src/core/lazy.ts`). With `howTo` it has three pictures on how it is played (`src/core/howTo.ts`).
 
 The pictures of this README are in `docs/screenshots/`, 1280 by 720. When a panel changes, take a new one.
