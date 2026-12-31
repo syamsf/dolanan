@@ -36,6 +36,9 @@ const RIGHT_KEYS: Record<string, TableKey> = { ArrowLeft: 'left', ArrowRight: 'r
 const LEFT_MOVES: Record<string, readonly [x: number, y: number]> = { KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, 1], KeyS: [0, -1] };
 const RIGHT_MOVES: Record<string, readonly [x: number, y: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 const MOVE_STRENGTH = 0.6;
+/** ... and in one with `leans`: what is held to lean over (x) or to guard (y). One player has A, S and D for it, and the arrows for the rest. */
+const ONE_LEANS: Record<string, readonly [slot: number, x: number, y: number]> = { KeyA: [0, -1, 0], KeyD: [0, 1, 0], KeyS: [0, 0, 1] };
+const TWO_LEAN: Record<string, readonly [slot: number, x: number, y: number]> = { KeyQ: [0, -1, 0], KeyE: [0, 1, 0], KeyF: [0, 0, 1], Comma: [2, -1, 0], Period: [2, 1, 0], Slash: [2, 0, 1] };
 
 /**
  * Dev keyboard controls. A swing key swings (or tosses and serves) with the shot from a held
@@ -52,7 +55,7 @@ export function bindKeyboard(
   bow: () => boolean = () => false,
   sword: () => boolean = () => false,
   table: () => readonly number[] | null = () => null,
-  moves: () => readonly number[] | null = () => null,
+  moves: () => { who: readonly number[]; leans?: boolean } | null = () => null,
 ): () => void {
   const held = new Set<string>();
   /** Those of a table, whose they are and what for: they are let go of also when that is over. */
@@ -99,6 +102,17 @@ export function bindKeyboard(
       onInput(slot, { kind: 'keys', x, y, pull });
     }
   };
+  const leaning = new Map<number, string>();
+  const sendLeans = (who: readonly number[]): void => {
+    const pair = who.length > 1;
+    for (const slot of pair ? [0, 2] : who) {
+      const all = [...held].flatMap((code) => { const k = (pair ? TWO_LEAN : ONE_LEANS)[code]; return k && (!pair || k[0] === slot) ? [k] : []; });
+      const [x, y] = [Math.sign(all.reduce((s, k) => s + k[1], 0)), all.some((k) => k[2] > 0) ? 1 : 0];
+      if (`${x} ${y}` === (leaning.get(slot) ?? '0 0')) continue;
+      leaning.set(slot, `${x} ${y}`);
+      onInput(slot, { kind: 'hold', x, y });
+    }
+  };
   /** What is held in a game of moves, by player. */
   const pushes = new Map<number, string>();
   const sendMoves = (who: readonly number[]): void => {
@@ -115,8 +129,14 @@ export function bindKeyboard(
     }
   };
   /** A key goes down in such a game. Whether it means anything there. */
-  const moved = (e: KeyboardEvent, who: readonly number[]): boolean => {
+  const moved = (e: KeyboardEvent, { who, leans }: { who: readonly number[]; leans?: boolean }): boolean => {
     const pair = who.length > 1;
+    if (leans && (pair ? TWO_LEAN : ONE_LEANS)[e.code]) {
+      e.preventDefault();
+      held.add(e.code);
+      sendLeans(who);
+      return true;
+    }
     const [left, right, pushed] = [LEFT_MOVES[e.code], RIGHT_MOVES[e.code], SWING_KEYS[e.code]];
     const slot = !pair ? who[0] ?? 0 : left ? 0 : right ? 2 : pushed;
     const way = left ?? right;
@@ -185,7 +205,7 @@ export function bindKeyboard(
     }
     held.delete(e.code);
     const quick = moves();
-    if (quick) return sendMoves(quick);
+    if (quick) { sendLeans(quick.who); return sendMoves(quick.who); }
     sendAim();
     sendBow();
     sendHold();
@@ -200,7 +220,7 @@ export function bindKeyboard(
     for (const [slot, said] of bows) if (said.endsWith('true')) onInput(slot, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     held.clear();
     const quick = moves();
-    if (quick) return sendMoves(quick);
+    if (quick) { sendLeans(quick.who); return sendMoves(quick.who); }
     sendAim();
     sendBow();
     sendHold();

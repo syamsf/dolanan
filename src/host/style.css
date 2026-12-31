@@ -514,3 +514,17 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
   .shell-burnt::before, .shell-call, .shell-first, .shell-total, .jump-0, .jump-1 { animation: none; }
   .shell-count.flies { transform: none; transition: none; }
 }
+
+/* The scoreboard of the newer games (core/stage/board.ts) */
+.stage-rows { display: flex; align-items: center; justify-content: center; gap: 0.5em; font-weight: 800; }
+.stage-row { position: relative; display: flex; align-items: center; min-width: 7.5em; height: 2.1em; padding-right: 0.7em; border-radius: 0.6em; background: #fff; color: #1d2b45; overflow: hidden; box-shadow: 0 2px 10px #0b142840; }
+.stage-row b { align-self: stretch; display: grid; place-items: center; max-width: 8em; padding: 0 0.7em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage-row em { flex: 1; text-align: right; font-style: normal; font-size: 1.25em; font-weight: 900; font-variant-numeric: tabular-nums; }
+.stage-row.barred { min-width: 15em; height: 2.9em; padding-bottom: 0.75em; }
+.stage-bars { position: absolute; left: 0; right: 0; bottom: 0; background: #d5dce6; }
+.stage-bars i { display: block; width: 100%; height: 0.52em; border-radius: 0 9px 9px 0; }
+.stage-bars i + i { height: 0.23em; }
+.stage-row.turn { outline: 3px solid #ffd21f; }
+.stage-row.lead { outline: 3px solid #ff7a1a; }
+.stage-middle { min-width: 1.9em; padding: 0.1em 0.5em; border-radius: 0.5em; background: #1d2b45; color: #fff; font-size: 1.25em; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; }
+.stage-middle.soon { background: #c8420e; }

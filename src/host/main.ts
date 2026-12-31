@@ -1113,7 +1113,7 @@ bindKeyboard(
   () => game.bow === true,
   () => game.sword === true,
   () => (game.table === undefined || screen !== 'match' ? null : keyboardsOf(lobby)),
-  () => (game.moves === undefined || screen !== 'match' ? null : keyboardsOf(lobby)),
+  () => (game.moves === undefined || screen !== 'match' ? null : { who: keyboardsOf(lobby), leans: game.moves.leans === true }),
 );
 
 /** Whether to leave a match is asked first, for as long as this. */

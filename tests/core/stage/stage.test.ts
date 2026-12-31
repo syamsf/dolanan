@@ -49,13 +49,15 @@ it('a flick is up, down, left, right or ahead, and nothing else is one', () => {
 describe('the keyboard in a game of quick moves', () => {
   let sent: [number, PlayerInput][] = [];
   let who: number[] = [0];
+  let leans = false;
   let unbind = (): void => {};
   beforeEach(() => {
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('HTMLButtonElement', class {});
     sent = [];
     who = [0];
-    unbind = bindKeyboard((slot, i) => sent.push([slot, i]), undefined, undefined, undefined, undefined, () => who);
+    leans = false;
+    unbind = bindKeyboard((slot, i) => sent.push([slot, i]), undefined, undefined, undefined, undefined, () => ({ who, leans }));
   });
   afterEach(() => { unbind(); vi.unstubAllGlobals(); });
   const key = (type: 'keydown' | 'keyup', code: string): boolean => window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, repeat: false }));
@@ -70,6 +72,20 @@ describe('the keyboard in a game of quick moves', () => {
     who = [0, 2];
     for (const c of ['ArrowDown', 'KeyD', 'Space', 'Enter']) { key('keydown', c); key('keyup', c); }
     expect(moves()).toEqual(['2 0 -1', '0 1 0', '0 ahead', '2 ahead']);
+  });
+
+  it('leans and guards with keys of its own where a game wants that', () => {
+    leans = true;
+    const lean = (): number[][] => sent.flatMap(([s, i]) => (i.kind === 'hold' ? [[s, i.x, i.y]] : []));
+    for (const c of ['KeyA', 'KeyS']) { key('keydown', c); key('keyup', c); }
+    key('keydown', 'ArrowLeft');
+    expect(lean()).toEqual([[0, -1, 0], [0, 0, 0], [0, 0, 1], [0, 0, 0]]);
+    expect(moves()).toEqual(['0 -1 0']);
+    who = [0, 2];
+    sent = [];
+    for (const c of ['KeyE', 'Slash', 'KeyA']) { key('keydown', c); key('keyup', c); }
+    expect(lean()).toEqual([[0, 1, 0], [0, 0, 0], [2, 0, 1], [2, 0, 0]]);
+    expect(moves()).toEqual(['0 -1 0']);
   });
 
   it('says which keys are held, and that none are when the page loses them', () => {

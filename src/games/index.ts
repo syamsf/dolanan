@@ -3,6 +3,7 @@ import { namesOf } from '../core/helpers.ts';
 import { archery } from './archery/index.ts';
 import { badminton } from './badminton/index.ts';
 import { bowling } from './bowling/index.ts';
+import { boxing } from './boxing/index.ts';
 import { padel } from './padel/index.ts';
 import { pickle } from './pickle/index.ts';
 import { ping } from './ping/index.ts';
@@ -10,7 +11,7 @@ import { shell } from './shell/index.ts';
 import { sword } from './sword/index.ts';
 import { tennis } from './tennis/index.ts';
 
-export { archery, badminton, bowling, padel, pickle, ping, shell, sword, tennis };
-export const GAMES: readonly Game[] = [tennis, badminton, pickle, padel, ping, bowling, archery, sword, shell];
+export { archery, badminton, bowling, boxing, padel, pickle, ping, shell, sword, tennis };
+export const GAMES: readonly Game[] = [tennis, badminton, pickle, padel, ping, boxing, bowling, archery, sword, shell];
 /** What each is called, for sentences with a `game` in them. */
 export const GAME_NAMES = namesOf(GAMES);
