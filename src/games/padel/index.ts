@@ -1,15 +1,7 @@
-import type { Game, GameRules } from '../../core/game.ts';
-import type { SceneBlend } from '../../core/online/blend.ts';
-import { blendRally } from '../../core/rally/blend.ts';
-import { LEVELS } from '../../core/rally/brain.ts';
-import { RallyMatch } from '../../core/rally/match.ts';
-import { RallyScene } from '../../core/rally/render/scene.ts';
-import { loadPeople } from '../../core/render/person/people.ts';
-import { COURT } from './court.ts';
-import { PADEL_SKY, cage } from './render/place.ts';
+import { onDemand } from '../../core/lazy.ts';
 
-/** Everything but the scene. `cfg.length` is the number of points to win. */
-export const padelRules: GameRules = {
+/** `cfg.length` is the number of points to win. */
+export const padel = onDemand({
   id: 'padel',
   name: 'Padel',
   kind: 'sports',
@@ -29,9 +21,4 @@ export const padelRules: GameRules = {
     { clip: 'forehand', text: 'Hold it like a paddle: the top end is its face. Lift it for a lob, or swing it sideways into a corner. Two rings: hit it now, or wait until it comes back off the glass.' },
     { clip: 'overhead', text: 'Swing it down to smash a high ball.' },
   ],
-  createMatch: (c) => new RallyMatch(c, COURT),
-  blend: blendRally as SceneBlend,
-  tuning: (d) => ({ ai: LEVELS[d], court: COURT }),
-};
-
-export const padel: Game = { ...padelRules, load: () => loadPeople('court'), createScene: () => new RallyScene(PADEL_SKY, cage(), COURT) };
+}, () => import('./play.ts'));

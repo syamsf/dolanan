@@ -10,6 +10,8 @@ import { timeOf } from '../../../src/core/render/person/athlete.ts';
 import { padel, pickle } from '../../../src/games/index.ts';
 import { PADEL, PICKLE, see, setup } from './play.ts';
 
+for (const g of [padel, pickle]) await g.code!();
+
 const FPS = 60;
 it('has a movement for each name the match knows, that takes as long as the match thinks', () => {
   expect(Object.keys(STROKES).sort()).toEqual(Object.keys(CLIPS).sort());

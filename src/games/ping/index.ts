@@ -1,12 +1,7 @@
-import type { Game, GameRules } from '../../core/game.ts';
-import type { SceneBlend } from '../../core/online/blend.ts';
-import { loadPeople } from '../../core/render/person/people.ts';
-import { blendPing } from './blend.ts';
-import { LEVELS, PingMatch, TIMING } from './match.ts';
-import { createPingScene } from './render/scene.ts';
+import { onDemand } from '../../core/lazy.ts';
 
-/** Everything but the scene. `cfg.length` is the number of points to win. */
-export const pingRules: GameRules = {
+/** `cfg.length` is the number of points to win. */
+export const ping = onDemand({
   id: 'ping',
   name: 'Table tennis',
   kind: 'sports',
@@ -26,9 +21,4 @@ export const pingRules: GameRules = {
     { clip: 'forehand', text: 'Hold it like a bat: the top end is its face. Brush up for topspin, swing sideways for a curve. A blue ball: brush up.' },
     { clip: 'overhead', text: 'Chop down for backspin. A high ball: smash it.' },
   ],
-  createMatch: (c) => new PingMatch(c),
-  blend: blendPing as SceneBlend,
-  tuning: (d) => ({ ai: LEVELS[d], timing: TIMING }),
-};
-
-export const ping: Game = { ...pingRules, load: () => loadPeople('court'), createScene: createPingScene };
+}, () => import('./play.ts'));

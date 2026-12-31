@@ -394,6 +394,8 @@ export interface Game {
   soloPair?: true;
   /** The AI settings and tuning numbers a match at this level is played with, for the record; `special`: played the other way. */
   tuning?: (d: Difficulty, special?: boolean) => unknown;
+  /** Its own code, for a game that is fetched only when it is picked (core/lazy.ts): `load` does it too. */
+  code?: () => Promise<void>;
   /** To be done before the first match and scene, for a sport that needs something big. */
   load?: () => Promise<void>;
   /** Aimed and thrown, with the phone's buttons for that (LaneInput), not swung at. */

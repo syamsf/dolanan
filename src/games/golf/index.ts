@@ -1,18 +1,8 @@
-import type { Game, GameRules } from '../../core/game.ts';
-import type { SceneBlend } from '../../core/online/blend.ts';
-import { loadPeople } from '../../core/render/person/people.ts';
+import { onDemand } from '../../core/lazy.ts';
 import { PLAYER_COLORS } from '../../core/render/player.ts';
-import { createStageBoard } from '../../core/stage/board.ts';
-import { blendGolf } from './blend.ts';
-import { createGolfPanel } from './board.ts';
-import { HolesMatch } from './holes.ts';
-import type { GolfView } from './links.ts';
-import { PinsMatch } from './pins.ts';
-import { createGolfScene } from './render/scene.ts';
-import { CLUB, HAND, HOLES, LEVELS } from './rules.ts';
 
-/** Everything but the scene. `cfg.length` is how many balls each has at nearest the pin, or how many holes. */
-export const golfRules: GameRules = {
+/** `cfg.length` is how many balls each has at nearest the pin, or how many holes. */
+export const golf = onDemand({
   id: 'golf',
   name: 'Golf',
   kind: 'sports',
@@ -25,7 +15,7 @@ export const golfRules: GameRules = {
   lengths: [{ value: 3, label: '3 balls' }, { value: 5, label: '5 balls' }, { value: 8, label: '8 balls' }],
   defaultLength: 5,
   lengthTitle: 'Balls each',
-  special: { title: 'Play', off: 'Nearest the pin', on: 'Three holes', length: HOLES.length },
+  special: { title: 'Play', off: 'Nearest the pin', on: 'Three holes', length: 3 },
   serve: 'swing',
   each: true,
   full: 'usual',
@@ -37,20 +27,4 @@ export const golfRules: GameRules = {
     { clip: 'forehand', text: 'Turn with the phone to aim. Swing it back until the bar is at the line, then quickly through.' },
     { clip: 'sword', text: 'Push the phone ahead for another club. The line on the bar is how hard it takes without wind.' },
   ],
-  createMatch: (c) => (c.special ? new HolesMatch(c) : new PinsMatch(c)),
-  blend: blendGolf as SceneBlend,
-  tuning: (d) => ({ ai: LEVELS[d], clubs: CLUB, hand: HAND }),
-};
-
-export const golf: Game = {
-  ...golfRules,
-  load: () => loadPeople('court'),
-  createScene: createGolfScene,
-  createBoard: () => createStageBoard<GolfView>((v) => {
-    const best = Math.max(...v.golfers.map((o) => o.points));
-    return {
-      rows: v.golfers.map((o) => ({ slot: o.slot, color: PLAYER_COLORS[o.slot]!, points: String(o.points), on: v.who === o.slot, hot: v.way === 'pins' && best > 0 && o.points === best })),
-      middle: v.left === null || v.phase !== 'aim' ? '' : String(Math.ceil(v.left)), soon: v.left !== null && v.left < 5,
-    };
-  }, createGolfPanel()),
-};
+}, () => import('./play.ts'));

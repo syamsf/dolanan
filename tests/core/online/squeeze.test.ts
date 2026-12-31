@@ -5,6 +5,8 @@ import { packShort, unpack } from '../../../src/core/online/wire.ts';
 import { GAMES } from '../../../src/games/index.ts';
 import { loadPhysics } from '../../../src/games/bowling/lane.ts';
 
+for (const g of GAMES) await g.code?.();
+
 /** What fits into one packet of a data channel, with everything that goes around it. */
 const PACKET = 1150;
 beforeAll(loadPhysics);

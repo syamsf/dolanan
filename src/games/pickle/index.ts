@@ -1,15 +1,7 @@
-import type { Game, GameRules } from '../../core/game.ts';
-import type { SceneBlend } from '../../core/online/blend.ts';
-import { blendRally } from '../../core/rally/blend.ts';
-import { LEVELS } from '../../core/rally/brain.ts';
-import { RallyMatch } from '../../core/rally/match.ts';
-import { RallyScene } from '../../core/rally/render/scene.ts';
-import { loadPeople } from '../../core/render/person/people.ts';
-import { COURT } from './court.ts';
-import { PICKLE_SKY, terrace } from './render/place.ts';
+import { onDemand } from '../../core/lazy.ts';
 
-/** Everything but the scene. `cfg.length` is the number of points to win. */
-export const pickleRules: GameRules = {
+/** `cfg.length` is the number of points to win. */
+export const pickle = onDemand({
   id: 'pickle',
   name: 'Pickleball',
   kind: 'sports',
@@ -29,9 +21,4 @@ export const pickleRules: GameRules = {
     { clip: 'forehand', text: 'Hold it like a paddle: the top end is its face. Lift it for a soft ball, or swing it sideways to make them run.' },
     { clip: 'overhead', text: 'Swing it down to smash a ball that pops up.' },
   ],
-  createMatch: (c) => new RallyMatch(c, COURT),
-  blend: blendRally as SceneBlend,
-  tuning: (d) => ({ ai: LEVELS[d], court: COURT }),
-};
-
-export const pickle: Game = { ...pickleRules, load: () => loadPeople('court'), createScene: () => new RallyScene(PICKLE_SKY, terrace(), COURT) };
+}, () => import('./play.ts'));

@@ -12,7 +12,7 @@ import { padel } from './padel/index.ts';
 import { pickle } from './pickle/index.ts';
 import { ping } from './ping/index.ts';
 import { pool } from './pool/index.ts';
-import { shell } from './shell/index.ts';
+import { shell } from './shell/lazy.ts';
 import { sword } from './sword/index.ts';
 import { tennis } from './tennis/index.ts';
 import { volley } from './volley/index.ts';

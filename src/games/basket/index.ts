@@ -1,15 +1,7 @@
-import type { Game, GameRules } from '../../core/game.ts';
-import type { SceneBlend } from '../../core/online/blend.ts';
-import { loadPeople } from '../../core/render/person/people.ts';
-import { TEAM_COLORS } from '../../core/render/player.ts';
-import { createStageBoard } from '../../core/stage/board.ts';
-import { blendBasket } from './blend.ts';
-import { BasketMatch, type BasketView } from './match.ts';
-import { createBasketScene } from './render/scene.ts';
-import { LEVELS, SHOT, STEER } from './rules.ts';
+import { onDemand } from '../../core/lazy.ts';
 
-/** Everything but the scene. `cfg.length` is the number of points to win. */
-export const basketRules: GameRules = {
+/** `cfg.length` is the number of points to win. */
+export const basket = onDemand({
   id: 'basket',
   name: 'Basketball',
   kind: 'sports',
@@ -29,17 +21,4 @@ export const basketRules: GameRules = {
     { clip: 'overhead', text: 'Tilt to run, or let your player run alone. Lift to jump, then swing down as the ring closes to shoot. Near the hoop it is a dunk.' },
     { clip: 'forehand', text: 'Swing sideways to cross over or to steal, down to pass. Lift when they shoot, to block.' },
   ],
-  createMatch: (c) => new BasketMatch(c),
-  blend: blendBasket as SceneBlend,
-  tuning: (d) => ({ ai: LEVELS[d], shot: SHOT, steer: STEER }),
-};
-
-export const basket: Game = {
-  ...basketRules,
-  load: () => loadPeople('court'),
-  createScene: createBasketScene,
-  createBoard: () => createStageBoard<BasketView>((v) => ({
-    rows: ([0, 1] as const).map((t) => ({ slot: t * 2, color: TEAM_COLORS[t], points: String(v.points[t]), on: v.phase !== 'over' && (v.ball.by < 2 ? 0 : 1) === t })),
-    middle: v.phase === 'over' ? '' : String(Math.ceil(v.left)), soon: v.phase === 'play' && (v.left < 10 || v.clock < 4),
-  })),
-};
+}, () => import('./play.ts'));

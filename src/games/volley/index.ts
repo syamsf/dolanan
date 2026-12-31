@@ -1,13 +1,7 @@
-import type { Game, GameRules } from '../../core/game.ts';
-import type { SceneBlend } from '../../core/online/blend.ts';
-import { loadPeople } from '../../core/render/person/people.ts';
-import { blendVolley } from './blend.ts';
-import { VolleyMatch } from './match.ts';
-import { createVolleyScene } from './render/scene.ts';
-import { LEVELS, TIMING } from './rules.ts';
+import { onDemand } from '../../core/lazy.ts';
 
-/** Everything but the scene. `cfg.length` is the number of points to win. */
-export const volleyRules: GameRules = {
+/** `cfg.length` is the number of points to win. */
+export const volley = onDemand({
   id: 'volley',
   name: 'Volleyball',
   kind: 'sports',
@@ -27,9 +21,4 @@ export const volleyRules: GameRules = {
     { clip: 'forehand', text: 'Lift the phone to toss, to receive and to set. Swing again to hit a serve.' },
     { clip: 'overhead', text: 'To spike, lift to jump, then swing down. Lift as they spike to block.' },
   ],
-  createMatch: (c) => new VolleyMatch(c),
-  blend: blendVolley as SceneBlend,
-  tuning: (d) => ({ ai: LEVELS[d], timing: TIMING }),
-};
-
-export const volley: Game = { ...volleyRules, load: () => loadPeople('court'), createScene: createVolleyScene };
+}, () => import('./play.ts'));

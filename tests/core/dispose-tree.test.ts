@@ -3,6 +3,8 @@ import { InstancedMesh, Mesh, type BufferGeometry, type Material, type Object3D 
 import { disposeTree } from '../../src/core/render/dispose.ts';
 import { GAMES } from '../../src/games/index.ts';
 
+for (const g of GAMES) await g.code?.();
+
 describe('disposeTree', () => {
   for (const game of GAMES) {
     it(`frees everything in the ${game.name} scene, instances included`, () => {

@@ -28,8 +28,9 @@ it.each(GAMES.map((g) => [g.id, g] as const))('%s says what it is, in both langu
   }
 });
 
-it('Last Shell is a game for the table, the others are sports', () => {
-  expect(GAMES.filter((g) => g.kind === 'table')).toEqual([shell]);
+it('Billiards and Last Shell are games for the table, gasing is a traditional one, the others are sports', () => {
+  expect(GAMES.filter((g) => g.kind === 'table').map((g) => g.id)).toEqual(['pool', shell.id]);
+  expect(GAMES.filter((g) => g.kind === 'traditional').map((g) => g.id)).toEqual(['gasing']);
   expect(GAMES.filter((g) => g.kind === 'sports').length).toBeGreaterThanOrEqual(5);
 });
 
