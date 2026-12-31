@@ -19,7 +19,7 @@ const between = (a: Vec3, b: Vec3, k: number): Vec3 => v3(mix(a.x, b.x, k), mix(
 export abstract class StageScene<V> implements OwnScene {
   readonly root = new Group();
   abstract readonly sky: Sky;
-  readonly sides = true as const;
+  readonly sides: true | undefined = true;
   protected readonly sparks = new Sparks(0.07);
   protected readonly fx = new Effects();
   protected time = 0;

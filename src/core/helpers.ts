@@ -76,14 +76,14 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
   };
 }
 
-/** One picture from behind each side that people at this screen play on, and in a sport that is seen `whole` from the place of the only one there; `controllers` as the match starts with, `here`: who sits here, `whole`: Game.whole. */
+/** One picture from behind each side that people at this screen play on, and in a sport that is seen `whole` one for all, or from the place of the only one there; `controllers` as the match starts with, `here`: who sits here, `whole`: Game.whole. */
 export function viewsFor(mode: Mode, controllers: GameConfig['controllers'], here: (slot: number) => boolean = () => true, whole = false): readonly View[] {
   if (mode === 'friends') {
     const own = whole ? Object.entries(controllers).filter(([slot, c]) => c === 'human' && here(Number(slot))).map(([slot]) => Number(slot)) : [];
     return own.length === 1 ? [{ side: sideOf(own[0]!), camera: 'solo', slot: own[0]! }] : FULL_VIEW;
   }
   const sides = ([0, 1] as const).filter((side) => Object.entries(controllers).some(([slot, c]) => c === 'human' && sideOf(Number(slot)) === side && here(Number(slot))));
-  if (sides.length === 2) return sides.map((side) => ({ side, camera: 'half' }));
+  if (sides.length === 2) return whole ? FULL_VIEW : sides.map((side) => ({ side, camera: 'half' }));
   if (sides.length === 0) return FULL_VIEW;
   return [{ side: sides[0]!, camera: mode === 'solo' || mode === 'versus' ? 'solo' : 'broadcast' }];
 }

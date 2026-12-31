@@ -7,12 +7,13 @@ import { boxing } from './boxing/index.ts';
 import { padel } from './padel/index.ts';
 import { pickle } from './pickle/index.ts';
 import { ping } from './ping/index.ts';
+import { pool } from './pool/index.ts';
 import { shell } from './shell/index.ts';
 import { sword } from './sword/index.ts';
 import { tennis } from './tennis/index.ts';
 import { volley } from './volley/index.ts';
 
-export { archery, badminton, bowling, boxing, padel, pickle, ping, shell, sword, tennis, volley };
-export const GAMES: readonly Game[] = [tennis, badminton, pickle, padel, ping, volley, boxing, bowling, archery, sword, shell];
+export { archery, badminton, bowling, boxing, padel, pickle, ping, pool, shell, sword, tennis, volley };
+export const GAMES: readonly Game[] = [tennis, badminton, pickle, padel, ping, volley, boxing, bowling, archery, sword, pool, shell];
 /** What each is called, for sentences with a `game` in them. */
 export const GAME_NAMES = namesOf(GAMES);

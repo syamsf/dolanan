@@ -519,7 +519,7 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .stage-rows { display: flex; align-items: center; justify-content: center; gap: 0.5em; font-weight: 800; }
 .stage-row { position: relative; display: flex; align-items: center; min-width: 7.5em; height: 2.1em; padding-right: 0.7em; border-radius: 0.6em; background: #fff; color: #1d2b45; overflow: hidden; box-shadow: 0 2px 10px #0b142840; }
 .stage-row b { align-self: stretch; display: grid; place-items: center; max-width: 8em; padding: 0 0.7em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stage-row em { flex: 1; text-align: right; font-style: normal; font-size: 1.25em; font-weight: 900; font-variant-numeric: tabular-nums; }
+.stage-row em { flex: 1; padding-left: 0.5em; text-align: right; font-style: normal; font-size: 1.25em; font-weight: 900; font-variant-numeric: tabular-nums; }
 .stage-row.barred { min-width: 15em; height: 2.9em; padding-bottom: 0.75em; }
 .stage-bars { position: absolute; left: 0; right: 0; bottom: 0; background: #d5dce6; }
 .stage-bars i { display: block; width: 100%; height: 0.52em; border-radius: 0 9px 9px 0; }
@@ -528,3 +528,30 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .stage-row.lead { outline: 3px solid #ff7a1a; }
 .stage-middle { min-width: 1.9em; padding: 0.1em 0.5em; border-radius: 0.5em; background: #1d2b45; color: #fff; font-size: 1.25em; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; }
 .stage-middle.soon { background: #c8420e; }
+/* ... and their cards (core/stage/cards.ts) */
+.stage-cards { position: fixed; inset: 0; pointer-events: none; color: #1d2b45; font-weight: 800; }
+.stage-cards [hidden] { display: none; }
+.stage-icon { display: block; flex: none; width: 2.4em; }
+.stage-icon svg { display: block; width: 100%; }
+.stage-offers { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-evenly; padding: 4em 3em 2em; }
+.stage-offer { display: grid; gap: 0.5em; width: 15.5em; padding: 1em; border-radius: 1.2em; background: #fff; box-shadow: 0 0.5em 2em #0b142866; }
+.stage-offers:has(> :nth-child(3)) .stage-offer { width: 11.5em; font-size: 0.86em; }
+.stage-title { display: flex; align-items: center; gap: 0.6em; }
+.stage-title b { padding: 0.15em 0.6em; border-radius: 0.5em; color: #fff; }
+.stage-pick { display: flex; align-items: center; gap: 0.7em; padding: 0.45em 0.7em; border-radius: 0.9em; background: #e8edf4; line-height: 1.15; }
+.stage-pick.on { background: #ffd21f; }
+.stage-pick strong, .stage-pick small { display: block; }
+.stage-pick strong { font-weight: 900; }
+.stage-pick small { font-size: 0.78em; font-weight: 700; color: #3d4c66; }
+.stage-hands { position: absolute; left: 1em; right: 1em; bottom: 1em; display: flex; justify-content: space-between; }
+.stage-hand { display: flex; gap: 0.4em; opacity: 0.6; transform-origin: bottom left; transform: scale(0.78); transition: transform 0.2s, opacity 0.2s; }
+.stage-hand + .stage-hand { transform-origin: bottom right; }
+.stage-hand.mine { opacity: 1; transform: none; }
+.stage-card { display: grid; justify-items: center; gap: 0.1em; width: 5.2em; padding: 0.45em 0.2em 0.4em; border-radius: 0.8em; border-bottom: 0.25em solid var(--c); background: #fff; text-align: center; line-height: 1.05; box-shadow: 0 2px 10px #0b142840; }
+.stage-card span { font-size: 0.72em; }
+.stage-card.on { background: #ffd21f; transform: translateY(-0.5em); }
+.stage-spin { position: absolute; left: calc(50% + 9.5em); bottom: 1em; width: 4.4em; height: 4.4em; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff 0 20%, #f3ecdc 60%, #cfc4ab); box-shadow: 0 0.2em 0.8em #0b142866; }
+.stage-spin i { position: absolute; width: 0.9em; height: 0.9em; margin: -0.45em 0 0 -0.45em; border-radius: 50%; background: #2f86ff; box-shadow: 0 0 0 0.14em #fff; transition: left 0.12s, top 0.12s; }
+.stage-power { position: absolute; left: 50%; bottom: 2.4em; width: 17em; height: 1.5em; margin-left: -8.5em; padding: 0.3em; border-radius: 1em; background: #fff; box-shadow: 0 2px 10px #0b142840; box-sizing: border-box; }
+.stage-power i { display: block; height: 100%; border-radius: 1em; }
+@media (prefers-reduced-motion: reduce) { .stage-hand, .stage-spin i { transition: none; } }

@@ -76,6 +76,7 @@ export class GameRenderer {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.withoutCard = withoutCard(drawer(this.renderer.getContext()));
     this.renderer.shadowMap.enabled = true;
+    this.renderer.localClippingEnabled = true; // only for whoever asks for it: Athlete.cut
     this.renderer.shadowMap.type = PCFShadowMap;
     this.develop(null);
     this.skyLights = new SkyLights(this.renderer);
