@@ -92,6 +92,14 @@ describe('a phone that is held upright', () => {
       expect(see(m).dive?.side, `${tilt} ${side} ${axis.join()}`).toBe(-side);
     }
   });
+  it('bends the ball of whoever has just shot with it', () => {
+    for (const side of [-1, 1]) {
+      const m = new PenaltyMatch(setup());
+      kick(m, 0, 0, 0.8, 0.3);
+      turned(m, 0, 90, [0, 0, -side]);
+      expect(see(m).bent, String(side)).toBe(true);
+    }
+  });
 });
 
 describe('a ball that is bent', () => {
