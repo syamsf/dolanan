@@ -1,6 +1,6 @@
 # Five party games: tarik tambang, kelereng, balap kelereng, penalty shoot-out, batting
 
-Date: 2027-01-01. Status: **kelereng is built; the other four were rebuilt in the playable mockup the same day (sections 1, 3, 4, 5 below describe that mockup) and have no game code yet**. Asked for by the user after the ten games of v1.26: "design the new tarik tambang, kelereng, baseball
+Date: 2027-01-01. Status: **all five are built (2027-01-01), on `feat/party-games`, not merged; none of the last four has been played with a real hand yet**. What is different from the mockup is under "As built" below. Asked for by the user after the ten games of v1.26: "design the new tarik tambang, kelereng, baseball
 batting, penalty shoot out, and kelereng in a spoon". Numbers marked `[A]` are my first guesses, to be changed by playing.
 
 **Why these five belong together:** each is one thing that everybody has done or seen, a round lasts a minute or two, and four of them are best with friends in the room.
@@ -77,8 +77,8 @@ Changed 2027-01-01 after the first mockup ("nothing exciting happens") and resea
 - **Walk or run.** Every step jolts the spoon, and running much more. That is the whole gamble, because a fall costs more the further one has come.
 - **The relay,** two against two: 7 m each; at the partner one tilts gently ahead and the marble rolls onto their spoon; they turn round with it and go on. First to two.
 - **The phone is the spoon, held flat,** measured against gravity, which never drifts. The first second sets what is level. The thumb walks and runs.
-- **What has to be found out first:** whether a real hand can do this. A trial with the real phone comes before anything else is built around it.
-- **For the host:** it has to be given the phone's tilt to both sides, of which today only the sword's direction is taken.
+- **Still to be found out:** whether a real hand can do this. `HAND.tilt` in `rules.ts` says how many degrees are a full tilt (45: some 8 degrees and it falls).
+- **The host** works out how far the right side and the top of the phone are lower than level (`lies` in `src/core/swordHand.ts`), so app 1.26 is enough.
 
 ### 4. Penalty shoot-out
 
@@ -104,21 +104,30 @@ Ten pitches at rings was target practice, so this is now a small match; the ten 
 - **Pitching:** fast, slow, curve or bad, then a throw when the ring is green. The computer remembers the last one: mixing them pays. The pitcher's arm shows which it is.
 - **Ten pitches, how far?** 1, 2 and 3 points by distance, 5 over the fence.
 
-### Pretend players in the mockup, on Normal
+### As built: what the mockup did not have
 
-Wins in 30 to 40 matches each (a draw is no win). Real hands will differ.
+- **All of it is played with app 1.26.** Tarik tambang and baseball use buttons and swings, the penalty the string of archery and then swings, balap kelereng the thumb pad and how the phone lies.
+- **Two people:** tarik tambang shows each their own side on the left; against a person who stands, a pull is seen coming for 0.42 s, or nobody could dig in in time. The penalty gives each half of the
+  screen, one behind the ball and one behind the goal. In baseball only the pitcher's phone shows what there is to choose. In balap kelereng everyone has a small spoon at the foot of the picture.
+- **Solo 2 against 2** in tarik tambang, and the relay with a computer as partner: the partner pulls with you; in the relay you carry it all the way.
+- **Level:** the penalty goes on one by one; baseball plays another inning with a runner on second; ten pitches go to the longest hit; the race to whoever was ahead in the last heat.
+- **A kick begins as the finger goes down** and may be taken back by sliding up to the dot.
 
-| | Good | So-so | Careless | Does nothing |
-|---|---|---|---|---|
-| Tarik tambang 2 v 2 | 100 % | 75 % | 0 % | 0 % |
-| Tarik tambang 1 v 1 | 100 % | 63 % | 0 % | 0 % |
-| Balap kelereng, 3 heats (first of four) | 70 % | 53 % | 3 % | 0 % |
-| Balap kelereng, relay | 81 % | 39 % | 39 % | 0 % |
-| Penalty | 100 % | 70 % | 37 % | 13 % |
-| Baseball, 2 innings | 83 % | 47 % | 25 % | 0 % |
-| Baseball, ten pitches | 83 % | 78 % | 50 % | 0 % |
+### Pretend players, on Normal
 
-Known to be weak: in the relay care does not pay more than carelessness yet.
+Wins in 40 to 60 matches each (`scripts/{tambang,penalty,batting,sendok}Balance.ts`). They have a phone's delay; real hands will differ.
+
+| | Good | So-so | Careless |
+|---|---|---|---|
+| Tarik tambang 2 v 2 | 100 % | 87 % | 0 % |
+| Tarik tambang 1 v 1 | 100 % | 40 % | 0 % |
+| Penalty | 97 % | 67 % | 13 % |
+| Baseball, 2 innings | 95 % | 68 % | 45 % |
+| Baseball, ten pitches | 95 % | 78 % | 48 % |
+| Balap kelereng, 3 heats (first of four) | 48 % | 27 % | 3 % |
+| Balap kelereng, relay | 52 % | 60 % | 25 % |
+
+Known to be weak: in the relay a very steady hand does not win more than a so-so one; only carelessness costs.
 
 ## What each needs that is not there yet
 
@@ -132,14 +141,9 @@ Known to be weak: in the relay care does not pay more than carelessness yet.
 
 The scoreboard, the three pictures before the first match, the words beside the arrows, what the phone says, the stored moves and the report are the shared parts that exist.
 
-## The order, and where it stops
+## The order
 
-Easiest first, as with the ten, and the doubtful one tried early:
-
-1. **A trial of the spoon** with the real phone: only a marble on a spoon on the screen, nothing else, an hour's work. If a hand cannot keep it there, the game changes before it is built.
-2. Tarik tambang. 3. Penalty shoot-out. 4. Batting. 5. Kelereng (the row). 6. Balap kelereng.
-
-After each: the pretend players for its levels, the real app in the emulator, then the user's own hand; the next one only begins when the last can be played.
+Kelereng, tarik tambang, penalty, baseball, balap kelereng: all built on 2027-01-01. Next: the user's own hand on each, then their levels from the stored moves.
 
 ## Not in it
 
