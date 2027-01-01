@@ -1,6 +1,6 @@
 # Boxing, rebuilt: a proposal
 
-Date: 2027-01-01. Status: **B with the evening ring, chosen by the user on 2027-01-01. Step 1 (rules, phone) was played that day: ducking is great; soft and hard were not felt, the hands looked odd, Normal was too hard. Step 2 (boxers, movement, camera) is built, and the falls of step 3 with it, as the old fall does not fit the new bodies; it awaits the user's word. Left of step 3: ropes, the evening ring, the other sounds.** The user asked for better control, play, movement, models and physics, a revamp if needed, and the plan and a mockup first.
+Date: 2027-01-01. Status: **B with the evening ring, chosen by the user on 2027-01-01. Step 1 (rules, phone) was played that day: ducking is great; soft and hard were not felt, the hands looked odd, Normal was too hard. Step 2 (boxers, movement, camera) is built, and the falls of step 3 with it, as the old fall does not fit the new bodies; both are in master. The rest of step 3 (ropes, the evening ring, sounds, the menu's picture) was built the same evening and awaits the user's word. Next: step 4, two people.** The user asked for better control, play, movement, models and physics, a revamp if needed, and the plan and a mockup first.
 
 Mockup and plan in one page: https://claude.ai/artifact/3S1drDif7cczX1H5ZFSDbe (private). Source: `.superpowers/sdd/2027-01-01-boxing/` in the worktree `.worktrees/boxing`, branch `feat/boxing` (not in git). The new outfit (`boxer`: gloves, vest, trunks, boots) is a change in `src/core/render/person/{cast,model,paint,people}.ts`.
 
@@ -70,3 +70,12 @@ The glove may lag or shake; ducking by thumb in one hand; slower computers (on t
 - The picture stands still for 15 to 115 ms as a punch lands, and number, sparks, shake, sound and the phone's buzz (`cut`: weak, good, perfect) grow with it.
 - Two of three falls ended the match: now shaking the phone counts for getting up too, and `moves` stores each fall (`rise`).
 - The pretend player `usual` punches on while a hard one comes and ducks everything, as the user did: 5% on the Normal of then. See `scripts/boxBalance.ts` for the levels now.
+
+## The evening ring, ropes and sounds as built (2027-01-01)
+
+- `render/place.ts`: what stands around turns about for the other side, as in every game; the corners and the ropes (`Arena.still`) do not, so each corner has the colour of whoever rests there, and a rope gives where the boxer is.
+- `render/ropes.ts`: each rope is a line of points on springs, pushed out by balls at the boxers' bones (`Fighter.balls`). `RING.rope` went from 95 to 60, so that it is seen; pretend players win as often as before (20 matches: Normal 20 for 19, Hard 6 for 6).
+- Whoever falls may lean into the ropes while they are still up, and slides down inside them (`inRing`).
+- `render/sounds.ts`: all made in code. The scene makes the sound of its hits itself (`OwnScene.ownHits`): the core's crack is a racket's. What only the picture knows, a body on the boards and boots, comes by `noises()`. Levels measured with the game's own sound code, and above 220 Hz for small speakers: soft, medium, hard -35, -26, -19 dB.
+- No bell at a knockdown any more: one stroke starts and ends a round, three end the match.
+- Between the rounds the camera shows the whole ring.

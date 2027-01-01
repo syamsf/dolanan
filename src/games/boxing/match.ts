@@ -96,25 +96,25 @@ export class BoxMatch extends StageMatch {
     const { bout } = this;
     switch (e.type) {
       case 'round': this.tell({ type: 'fx', name: 'bell' }, { type: 'toast', text: `Round ${bout.round}` }); return;
-      case 'bell': this.tell({ type: 'fx', name: 'bell' }); if (bout.phase === 'rest') this.tell({ type: 'toast', text: 'End of the round' }); this.tell({ type: 'round' }); return;
+      case 'bell': if (bout.phase === 'rest') this.tell({ type: 'fx', name: 'bell' }); if (bout.phase === 'rest') this.tell({ type: 'toast', text: 'End of the round' }); this.tell({ type: 'round' }); return;
       case 'swing': this.tell({ type: 'fx', name: 'swish', data: { power: e.power } }); return;
       case 'tell': if (e.heavy) this.tell({ type: 'fx', name: 'warn' }); return;
       case 'tired': this.toast('Out of breath!', (1 - e.who) as 0 | 1); return;
-      case 'rope': this.tell({ type: 'fx', name: 'rope' }); if (!this.human(e.who * 2)) this.toast('Off the ropes: hit now!', (1 - e.who) as 0 | 1); return;
-      case 'dizzy': this.tell({ type: 'toast', text: 'Dizzy! One hard punch', team: (1 - e.who) as 0 | 1, other: 'You are dizzy! Punch to shake it off', big: true }); return;
-      case 'count': this.tell({ type: 'toast', text: String(e.n), team: this.best }, { type: 'fx', name: 'tick' }); return;
-      case 'up': this.rose(e.who, 'good'); this.toast('Up again!', e.who); return;
+      case 'rope': this.tell({ type: 'fx', name: 'rope', data: { hard: clamp(e.hard / 3.5, 0, 1) } }); if (!this.human(e.who * 2)) this.toast('Off the ropes: hit now!', (1 - e.who) as 0 | 1); return;
+      case 'dizzy': this.tell({ type: 'fx', name: 'dizzy' }, { type: 'toast', text: 'Dizzy! One hard punch', team: (1 - e.who) as 0 | 1, other: 'You are dizzy! Punch to shake it off', big: true }); return;
+      case 'count': this.tell({ type: 'toast', text: String(e.n), team: this.best }, { type: 'fx', name: 'tick', data: { n: e.n } }); return;
+      case 'up': this.rose(e.who, 'good'); this.tell({ type: 'fx', name: 'up' }); this.toast('Up again!', e.who); return;
       case 'past': return this.past(e);
       case 'land': return this.land(e);
       case 'down':
         this.best = (1 - e.who) as 0 | 1;
-        this.tell({ type: 'round' }, { type: 'fx', name: 'bell' }, { type: 'toast', text: 'Down!', team: this.best, other: 'Punch, punch to get up!', big: true }, { type: 'fx', name: 'down', data: { who: e.who, kind: e.kind, hand: e.hand, power: e.power } });
+        this.tell({ type: 'round' }, { type: 'toast', text: 'Down!', team: this.best, other: 'Punch, punch to get up!', big: true }, { type: 'fx', name: 'down', data: { who: e.who, kind: e.kind, hand: e.hand, power: e.power } });
         this.buzz(e.who, 'splash');
         return;
       case 'over': {
         const to = this.best = bout.winner!;
         if (bout.how === 'ko') this.rose((1 - to) as 0 | 1, 'none');
-        this.tell({ type: 'round' }, { type: 'fx', name: 'bell' }, { type: 'toast', text: bout.how === 'ko' ? 'Knockout!' : 'On points', team: to, big: true }, { type: 'point', team: to }, { type: 'match', team: to });
+        this.tell({ type: 'round' }, { type: 'fx', name: 'bell', data: { n: 3 } }, { type: 'fx', name: 'won' }, { type: 'toast', text: bout.how === 'ko' ? 'Knockout!' : 'On points', team: to, big: true }, { type: 'point', team: to }, { type: 'match', team: to });
       }
     }
   }
@@ -142,7 +142,7 @@ export class BoxMatch extends StageMatch {
     }
     const k = this.bout.two[e.by], hard = e.p.power >= HEAVY;
     const label = e.counter ? 'Counter!' : e.rope ? 'Off the ropes!' : k.combo === 4 ? 'Combo!' : hard && !theirs ? 'Hard!' : '';
-    // The crack that every hit has in the core is only for the hard ones: a soft one would sound like them.
+    // The burst of light and the shake are only for the hard ones: a soft one would look like them.
     if (hard || label) this.tell({ type: 'hit', slot: e.by * 2, quality: hard || e.counter ? 'perfect' : 'good', label, hard, pos: this.mark(on, e.kind) });
     this.tell({ type: 'fx', name: 'blow', data: { by: e.by, on, kind: e.kind, hurt: Math.max(1, Math.round(e.hurt * POINTS)), counter: e.counter, hand: e.hand, power: e.power, was: 'hit' } });
     if (theirs && e.p.heavy && did === 'guard' && this.warned[on]++ < 2) this.toast('Too hard to guard: dodge!', e.by);

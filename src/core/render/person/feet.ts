@@ -47,6 +47,8 @@ export class Feet {
   private shoved = false;
   /** How far the hips are down for legs that reach far, m. */
   private low = 0;
+  /** How often a foot has come down after a step: for whoever makes it heard. */
+  steps = 0;
 
   /** What comes next has nothing to do with what was. */
   reset(): void {
@@ -125,6 +127,7 @@ export class Feet {
           f.mode = 'stand';
           f.since = 0;
           f.landed = -0.32 * onward;
+          this.steps++;
           y = 0;
         }
       }

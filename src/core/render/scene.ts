@@ -204,6 +204,9 @@ export class GameRenderer {
     return this.game?.sound(e) ?? null;
   }
 
+  /** Whether the core has to make the sound of a hit. */
+  get ownHits(): boolean { return !!this.game && isOwn(this.game) && !!this.game.ownHits; }
+
   /** What the scene has heard since it was asked last that no event tells of. */
   noises(): readonly SoundCue[] { return (this.game && isOwn(this.game) && this.game.noises?.()) || SILENCE; }
 

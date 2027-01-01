@@ -14,36 +14,24 @@ import type { BoxerView, BoxView } from '../match.ts';
 import { PUNCHES, RING, type Hand, type Punch } from '../rules.ts';
 import { Fighter } from './fighter.ts';
 import { arena, ARENA_SKY } from './place.ts';
+import type { Ropes } from './ropes.ts';
+import { boot, soundOf, thud } from './sounds.ts';
 
 const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 /** What a punch did, for the picture. `power`: how they take it, 0.15..1.2. */
 interface Told { by: 0 | 1; on: 0 | 1; kind: Punch; hand: Hand; hurt: number; counter: boolean; power: number; was: 'hit' | 'guard' | 'broken' }
 interface Fell { who: 0 | 1; kind: Punch; hand: Hand; power: number }
 
-/** A tap is short, high and quiet; a hard one is low, long and loud, with a slap on top. */
-const blow = (k: number): SoundCue => ({ own: (d) => {
-  d.tone(230 - 110 * k, 80 - 40 * k, 0.07 + 0.2 * k, 0.14 + 0.62 * k);
-  d.noise(0.05, 700 + 800 * k, 0.14 + 0.45 * k, 0.8);
-  if (k > 0.5) d.noise(0.08 + 0.14 * k, 250, 0.7 * k, 0.6, 0.008);
-} });
-const pad = (k: number): SoundCue => ({ own: (d) => { d.tone(250, 140, 0.07, 0.1 + 0.2 * k); d.noise(0.06, 520, 0.12 + 0.3 * k, 0.9); } });
-/** The body comes down on the boards so long after the blow, as it is shown slowly at first, s. */
-const LANDS = 1;
-const SOUNDS: Readonly<Record<string, SoundCue>> = {
-  past: { whoosh: 0.7 }, tick: 'bump',
-  rope: { own: (d) => { for (const f of [92, 139, 186]) d.tone(f * 1.08, f, 0.4, 0.2, 0, 'triangle'); } },
-  warn: { own: (d) => { for (const late of [0, 0.12]) d.tone(740, 700, 0.07, 0.12, late, 'triangle'); } },
-  bell: { own: (d) => { for (const f of [880, 1320, 2230]) d.tone(f, f * 0.995, 1.2, 0.12); d.tone(880, 876, 1.1, 0.12, 0.28); } },
-  down: { own: (d) => { d.tone(120, 36, 0.4, 0.7); d.tone(105, 38, 0.24, 0.8, LANDS); d.noise(0.16, 170, 0.9, 0.6, LANDS); d.noise(0.07, 620, 0.25, 0.8, LANDS); } },
-};
 /** The colours of the numbers, from a tap to a hard one. */
 const TINT = { soft: '#dbe4ef', good: '#ffffff', hard: '#ff8a3c', counter: '#ffd21f' } as const;
 
 class BoxScene extends StageScene<BoxView> {
   readonly sky = ARENA_SKY;
+  readonly ownHits = true as const;
   readonly men = [0, 1].map((i) => new Fighter(i * 2, TEAM_COLORS[i as 0 | 1])) as [Fighter, Fighter];
   private readonly trails = [new Swoosh(), new Swoosh()];
   private readonly stars = new Group();
+  get ropes(): Ropes { return this.ring.ropes; }
   private readonly cues = [new RingCue(), new RingCue()];
   private readonly pops = new Pops();
   /** Where the punch of each lands. */
@@ -51,7 +39,9 @@ class BoxScene extends StageScene<BoxView> {
   private fell: Fell | null = null;
   /** How much the picture shakes, 0..1. */
   private jar = 0;
-  protected override sounds = SOUNDS;
+  /** What is heard of the picture itself, until somebody asks. */
+  private heard: SoundCue[] = [];
+  private readonly steps = [0, 0];
 
   constructor(private readonly ring = arena(RING.half)) {
     super(ring);
@@ -60,27 +50,26 @@ class BoxScene extends StageScene<BoxView> {
       o.position.set(Math.cos(i * 1.257) * 0.3, Math.sin(i * 2.5) * 0.03, Math.sin(i * 1.257) * 0.3);
       this.stars.add(o);
     }
-    this.root.add(...Object.values(this.tags).map((t) => t.sprite), this.pops.group, this.stars, ...this.men.map((a) => a.group), ...this.trails.map((t) => t.mesh), ...this.cues.map((c) => c.group));
+    this.root.add(ring.still, ...Object.values(this.tags).map((t) => t.sprite), this.pops.group, this.stars, ...this.men.map((a) => a.group), ...this.trails.map((t) => t.mesh), ...this.cues.map((c) => c.group));
     this.men[0].warm();
   }
 
   override cut(): void {
     super.cut();
     for (const a of this.men) a.reset();
+    this.ring.ropes.reset();
     this.fell = null;
     this.jar = 0;
+    this.heard = [];
   }
 
-  override sound(e: GameEvent): SoundCue | null {
-    if (e.type !== 'fx') return null;
-    const k = Math.min(1, (e.data as { power?: number } | undefined)?.power ?? 0.5);
-    return e.name === 'blow' ? blow(k) : e.name === 'pad' ? pad(k) : e.name === 'swish' ? { whoosh: 0.15 + 0.5 * k } : super.sound(e);
-  }
+  override sound(e: GameEvent): SoundCue | null { return soundOf(e); }
+  noises(): readonly SoundCue[] { return this.heard.splice(0); }
 
   override onEvent(e: GameEvent): void {
     if (e.type === 'match' || (e.type === 'toast' && e.big)) this.place.crowd?.cheer();
     if (e.type !== 'fx' || !e.data) return;
-    if (e.name === 'down') { this.fell = e.data as Fell; this.jar = 1; }
+    if (e.name === 'down') { this.fell = e.data as Fell; this.jar = 1; this.ring.flare(1); }
     if (e.name !== 'blow' && e.name !== 'pad') return;
     const { by, on, kind, hand, hurt, counter, power, was } = e.data as Told, [a, d] = [this.men[by], this.men[on]], at = a.glove(hand);
     d.blow(kind, hand, power, was);
@@ -97,6 +86,7 @@ class BoxScene extends StageScene<BoxView> {
     if (hard) {
       this.fx.onEvent({ type: 'hit', slot: by * 2, quality: 'good', label: '', hard: true, pos: { x: at.x, y: at.y, z: at.z } });
       this.place.crowd?.clap();
+      this.ring.flare(0.5 * power);
     }
   }
 
@@ -133,6 +123,7 @@ class BoxScene extends StageScene<BoxView> {
     this.jar *= Math.exp(-7.5 * dt);
     this.pops.update(dt);
     d.boxers.forEach((b, i) => this.box(d, b, i as 0 | 1, slow));
+    this.ring.ropes.update(slow, this.men.flatMap((a) => a.balls));
     const dazed = d.phase === 'over' ? -1 : d.boxers.findIndex((b) => b.state === 'down' || b.state === 'stagger');
     this.stars.visible = dazed >= 0;
     if (dazed >= 0) {
@@ -152,8 +143,14 @@ class BoxScene extends StageScene<BoxView> {
     else if (p.t < 0.03) this.hit[i] = this.target(i, d.boxers[1 - i]!, p.kind, p.hand, p.stopped);
     const mood = d.phase === 'over' && d.since > 0.5 ? (d.winner === i ? 'glad' : o.state === 'down' ? null : 'sorry') : null;
     me.show(o, dt, foe, mood, d.phase === 'rest', this.hit[i]);
-    const thud = me.thud();
-    if (thud > 0.8) this.jar = Math.max(this.jar, clamp(thud / 6, 0.2, 0.7));
+    const fast = me.thud();
+    if (fast > 0.8) {
+      this.jar = Math.max(this.jar, clamp(fast / 6, 0.2, 0.7));
+      this.ring.ropes.jolt(clamp(fast / 4, 0, 1) * 0.9);
+      this.heard.push(thud(fast));
+    }
+    if (me.steps !== this.steps[i] && o.state === 'up') this.heard.push(boot(clamp(Math.hypot(o.vx, o.vz) / 3, 0, 1)));
+    this.steps[i] = me.steps;
     // The air behind a glove: none behind a soft one.
     const quick = p && !p.feint && p.t > -PUNCHES[p.kind].strike && p.t < 0.05 && p.power > 0.45;
     if (quick) this.trails[i]!.hit(p.power > 0.65 ? 'hard' : 'perfect');
@@ -189,9 +186,9 @@ class BoxScene extends StageScene<BoxView> {
       const here = p?.heavy && d.phase === 'fight' && p.t < 0 ? this.at((under ? 0 : right ? 0.5 : -0.5) * h, under ? 1.72 : p.kind === 'straight' ? 1.5 : 1.12, -0.35 * h) : null;
       c.show(here, p ? -p.t : 0, under ? 'down' : right ? 'right' : 'left', 0.3, Math.max(0.3, p?.wind ?? 1), under ? 'cueDuck' : 'cueLean');
     });
-    const pose = super.camera(view, dt, at), { rotation: { y } } = this.ring.group; // it is turned about for the other side
-    const s = y ? -1 : 1;
-    this.ring.clear(pose.pos.x * s, pose.pos.z * s);
+    const pose = super.camera(view, dt, at);
+    if (d.phase === 'rest') this.ring.whole();
+    else this.ring.clear(pose.pos.x, pose.pos.z);
     const k = reducedMotion() ? 0 : this.jar ** 2 * 0.05;
     return k < 1e-4 ? pose : { ...pose, pos: v3(pose.pos.x + Math.sin(this.time * 71) * k, pose.pos.y + Math.cos(this.time * 59) * k, pose.pos.z) };
   }
@@ -204,6 +201,7 @@ class BoxScene extends StageScene<BoxView> {
     const one = (i: number): Vector3 => this.men[i]!.bone('pelvis').setY(0);
     if (d.phase === 'over') { const a = one(d.best); return pose(from(a, 2.5 * w, 0.9, 1.5), from(a, 0, 0, 1.1), half ? 54 : 40, 2.4); }
     if (d.phase === 'down') { const a = one(1 - d.best).lerp(one(d.best), 0.22); return pose(from(a, -0.7 * w, 3.7, 1.35), from(a, 0.25 * w, 0, 0.72), half ? 62 : 44, 3.2); }
+    if (d.phase === 'rest') { const h = side ? -1 : 1; return pose(v(0.9 * h, 2.7, 5.5 * h), v(0, 1.35, -0.5 * h), half ? 66 : 50, 1.6); } // the whole ring, as they go to their corners
     if (camera === 'broadcast') return pose(this.at(3.2, 1.9, 1.7), this.at(0, 1.1, 0), 40, 3);
     // Over the right shoulder and well out to the side: one's own gloves must not hide theirs, as it all depends on those.
     const h = side ? -1 : 1, { slip, duck, load } = d.boxers[side], far = this.gap / 2, foe = d.boxers[1 - side]!;

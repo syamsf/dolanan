@@ -372,6 +372,8 @@ export interface OwnScene extends Scenery {
   readonly film?: { tone: 'aces'; exposure: number; near: number };
   /** From where it is seen from now on, in a scene without `sides`: `solo`, from the seat of the one player in front of this screen; else by all of them. */
   from?(view: View): void;
+  /** It makes the sound of a `hit` itself: what the core has for that is a racket's. */
+  readonly ownHits?: true;
   /** What was heard since it was asked last that no event tells of. */
   noises?(): readonly SoundCue[];
   /** `at`: the picture it is for, in a scene with `sides`: asked for once a frame, just before that picture is drawn. */

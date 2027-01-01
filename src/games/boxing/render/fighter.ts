@@ -1,6 +1,7 @@
 // How a boxer moves. A pose is made of layers: how they stand and cover, a punch that goes from the floor through the hips to the glove, and on top of it what blows do to a body on springs.
 import { Euler, Group, Quaternion, Vector3 } from 'three';
 import { glad, sad } from '../../../core/render/person/acts.ts';
+import type { BoneName } from '../../../core/render/person/bones.ts';
 import { alive, STAND, type Channels, type Part } from '../../../core/render/person/channels.ts';
 import { Feet } from '../../../core/render/person/feet.ts';
 import { Flow } from '../../../core/render/person/flow.ts';
@@ -11,6 +12,7 @@ import type { BoxerView } from '../match.ts';
 import { PUNCHES, RING, type Guard, type Hand, type Punch } from '../rules.ts';
 import { drape, Rise, segOf } from './drape.ts';
 import { hasPhysics, Ragdoll, type Seg } from './ragdoll.ts';
+import type { Ball } from './ropes.ts';
 import { Track, type Keys } from './track.ts';
 
 type Nums = Record<string, number>;
@@ -105,16 +107,21 @@ const WAY: Readonly<Record<Punch, readonly [number, number, number]>> = { straig
 const FIST = 0.175;
 /** Whoever got up walks back to where the match has them, per second. */
 const BACK = 3;
-/** No part of whoever falls gets further out than this, m; nor, in a corner, where x and z together are more than that: there is the post. */
+/** No part of whoever falls gets further out than this, m; nor, in a corner, where x and z together are more than that: there is the post. As high as the ropes they give so much more: one leans into them, and slides down. */
 const INSIDE = RING.half - 0.24;
+const GIVES = 0.24;
 const CORNER = RING.half * 2 - 0.86;
 /** The nearest place inside the ropes and clear of the posts. */
 export function inRing(p: Vector3): Vector3 {
-  p.set(clamp(p.x, -INSIDE, INSIDE), p.y, clamp(p.z, -INSIDE, INSIDE));
+  const most = INSIDE + GIVES * smooth((p.y - 0.4) / 0.4);
+  p.set(clamp(p.x, -most, most), p.y, clamp(p.z, -most, most));
   const over = (Math.abs(p.x) + Math.abs(p.z) - CORNER) / 2;
   if (over > 0) p.set(p.x - Math.sign(p.x) * over, p.y, p.z - Math.sign(p.z) * over);
   return p;
 }
+
+/** How wide they are round those bones, m. */
+const BALLS: readonly (readonly [BoneName, number])[] = [['shinR', 0.11], ['shinL', 0.11], ['pelvis', 0.19], ['chest', 0.2], ['head', 0.2], ['handR', 0.1], ['handL', 0.1]];
 
 export class Fighter {
   readonly group = new Group();
@@ -163,7 +170,16 @@ export class Fighter {
 
   private inside(p: Vector3): Vector3 { this.group.updateWorldMatrix(true, true); return this.person.group.worldToLocal(p.clone()); }
   private world(p: Vector3): Vector3 { this.group.updateWorldMatrix(true, true); return this.person.group.localToWorld(p.clone()); }
-  bone(n: 'head' | 'chest' | 'pelvis' | 'handR' | 'handL'): Vector3 { this.group.updateWorldMatrix(true, true); return this.person.bones[n].getWorldPosition(V()); }
+  bone(n: BoneName): Vector3 { this.group.updateWorldMatrix(true, true); return this.person.bones[n].getWorldPosition(V()); }
+  /** What of them the ropes can meet; nothing far from all ropes. */
+  get balls(): Ball[] {
+    const { x, z } = this.group.position;
+    if (!this.fall && Math.max(Math.abs(x), Math.abs(z)) < RING.half - 1.3) return [];
+    this.group.updateWorldMatrix(true, true);
+    return BALLS.map(([n, r]) => { const p = this.person.bones[n].getWorldPosition(V()); return { x: p.x, y: p.y, z: p.z, r: r * this.tall }; });
+  }
+  /** How often a foot came down. */
+  get steps(): number { return this.feet.steps; }
   get head(): Vector3 { return this.bone('head').add(V(0, 0.15 * this.tall, 0)); }
   /** The middle of a glove. */
   glove(S: Hand): Vector3 { this.group.updateWorldMatrix(true, true); return this.person.bones[`hand${S}`].localToWorld(V(S === 'R' ? 0.055 : -0.055, -0.073, 0)); }

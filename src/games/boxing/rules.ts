@@ -14,7 +14,7 @@ export const PUNCHES: Readonly<Record<Punch, { hurt: number; cost: number; strik
   upper: { hurt: 6.5, cost: 11, strike: 0.14, back: 0.4, near: 0.86 }, body: { hurt: 4.5, cost: 8, strike: 0.13, back: 0.34, near: 0.96 },
 };
 /** `half`: from the middle to the ropes, m. `rope`: how hard they push back, m/s2 for each m. */
-export const RING = { half: 2.9, body: 0.34, rope: 95, give: 0.72 } as const;
+export const RING = { half: 2.9, body: 0.34, rope: 60, give: 0.72 } as const;
 export const ROUND = { sec: 60, rest: 4, ready: 1.5, /** s between the numbers of the count */ beat: 0.72, /** to get up again, s */ rise: 2.1 } as const;
 /** So many falls lose the match. */
 export const FALLS = 3;
