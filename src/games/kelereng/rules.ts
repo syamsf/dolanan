@@ -24,7 +24,7 @@ export const SUIT = ['gajah', 'orang', 'semut'] as const;
 export const SIGN_WORDS = ['elephant', 'person', 'ant'] as const;
 
 /** s. `suit`: to pick a sign; `show`: the fists go three times, the signs, and who throws first; `let`: from the start of a throw until the hand lets go; `over`: until the results. */
-export const TIMES = { suit: 12, show: 3.6, beat: 0.3, signs: 0.9, order: 2.3, let: 0.22, over: 1.8, sad: 1.9 } as const;
+export const TIMES = { suit: 20, show: 3.6, beat: 0.3, signs: 0.9, order: 2.3, let: 0.22, over: 1.8, sad: 1.9 } as const;
 /** How fast time goes for a moment after something was hit. */
 export const SLOW = 0.35;
 

@@ -63,7 +63,7 @@ fun BowScreen(state: ToPhone.State, string: BowString, canAim: Boolean, onItem: 
         }
         when {
             !canAim -> Text(word("cannotAim"), color = Warn, textAlign = TextAlign.Center)
-            state.bow == "shoot" -> StringPad(string, Modifier.fillMaxWidth().weight(1f))
+            state.bow == "shoot" -> StringPad(string, state.how?.takeIf { it.size == 2 }, Modifier.fillMaxWidth().weight(1f))
         }
         if (state.bow == "skip") {
             Box(Modifier.weight(1f))
@@ -72,9 +72,9 @@ fun BowScreen(state: ToPhone.State, string: BowString, canAim: Boolean, onItem: 
     }
 }
 
-/** Only a finger put down here, in this turn, takes the string: when this goes away in a pull, nothing is shot. */
+/** [how]: what another game than archery says of it, in both languages. Only a finger put down here, in this turn, takes the string: when this goes away in a pull, nothing is shot. */
 @Composable
-private fun StringPad(string: BowString, modifier: Modifier) {
+private fun StringPad(string: BowString, how: List<String>?, modifier: Modifier) {
     /** As [BowString.pull], for drawing. */
     var shown by remember { mutableStateOf<Float?>(null) }
     Box(
@@ -123,9 +123,9 @@ private fun StringPad(string: BowString, modifier: Modifier) {
         val pull = shown
         Text(
             when {
-                pull == null -> word("stringHow")
+                pull == null -> how?.get(if (LocalIndonesian.current) 1 else 0) ?: word("stringHow")
                 pull >= 1f -> word("fullPull")
-                pull < LEAST_PULL -> word("putBack")
+                pull < LEAST_PULL -> word(if (how == null) "putBack" else "letDown")
                 else -> word("pulling")
             },
             Modifier.align(Alignment.BottomCenter).padding(24.dp),

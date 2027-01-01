@@ -77,6 +77,7 @@ internal val APP_WORDS: Map<String, Pair<String, String>> = mapOf(
         ),
     "fullPull" to ("Full pull" to "Tarikan penuh"),
     "putBack" to ("Lift now to put the arrow back" to "Angkat sekarang untuk membatalkan"),
+    "letDown" to ("Lift now to cancel" to "Angkat sekarang untuk membatalkan"),
     "pulling" to ("Pull\u2026" to "Tarik\u2026"),
     // Waiting, and afterwards
     "player" to ("Player {n}" to "Pemain {n}"),

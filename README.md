@@ -2,8 +2,8 @@
 
 ![The title screen: a tennis match with the name and Start in a band below it](docs/screenshots/title.jpg)
 
-Sixteen games that run in the browser on your laptop: tennis, badminton, pickleball, padel, table tennis, volleyball, basketball, boxing, bowling, golf, archery,
-a sword duel, gasing, billiards and more. Phones are the rackets:
+Seventeen games that run in the browser on your laptop: tennis, badminton, pickleball, padel, table tennis, volleyball, basketball, boxing, bowling, golf, archery,
+a sword duel, gasing, kelereng (marbles), billiards and more. Phones are the rackets:
 swing your phone and the player on screen swings. In bowling you swing
 your arm and the ball goes. In archery your finger pulls the string and the phone
 is the bow. Up to four people can play, and the AI fills any empty spot (in bowling and archery you play either against the computer or against each other).
@@ -17,7 +17,7 @@ and use the things before you, shoot and pump with the phone.
 | [![A spike over the net, by the sea](src/games/volley/tile.jpg)](#the-newer-games)<br>**Volleyball** | [![Two against two on half a court](src/games/basket/tile.jpg)](#the-newer-games)<br>**Basketball** | [![Four shoot at one hoop](src/games/hoops/tile.jpg)](#the-newer-games)<br>**Hoop shoot-out** |
 | [![Two boxers in soft gloves](src/games/boxing/tile.jpg)](#the-newer-games)<br>**Boxing** | [![A golfer on the tee](src/games/golf/tile.jpg)](#the-newer-games)<br>**Golf** | [![Four tops in a bowl](src/games/gasing/tile.jpg)](#the-newer-games)<br>**Gasing** |
 | [![A player bends over the table](src/games/pool/tile.jpg)](#the-newer-games)<br>**Billiards** | [![A rally at table tennis](src/games/ping/tile.jpg)](#the-newer-games)<br>**Table tennis** | [![A court of glass](src/games/padel/tile.jpg)](#the-newer-games)<br>**Padel** |
-| [![Four at the net of a small court](src/games/pickle/tile.jpg)](#the-newer-games)<br>**Pickleball** |  |  |
+| [![Four at the net of a small court](src/games/pickle/tile.jpg)](#the-newer-games)<br>**Pickleball** | [![A player bends down to flick a marble at a row of them](src/games/kelereng/tile.jpg)](#the-newer-games)<br>**Kelereng** |  |
 
 ## Requirements
 
@@ -50,7 +50,7 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
 
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis, pickleball, padel and volleyball: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four). Bowling, archery and Last Shell have
-  Solo and Friends: two to four people, everyone for themselves. The sword duel, boxing, table tennis and billiards have Solo and Versus. In golf, gasing and the hoop
+  Solo and Friends: two to four people, everyone for themselves. The sword duel, boxing, table tennis and billiards have Solo and Versus. In golf, gasing, kelereng and the hoop
   shoot-out there are always four: the computer has the places where nobody is.
 - **AI.** Easy, Normal or Hard. It plays any side without a human.
 - **Length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
@@ -139,6 +139,7 @@ arrows and Enter:
 | Hoop shoot-out | hold Space, and let go at the top of the jump |
 | Golf | left and right aim, up and down change the club, hold Space and let go to hit; S for back spin |
 | Gasing | left and right choose a card, down or Space takes it; tap Space to wind; Space throws, rams and lets the special go; the arrows steer |
+| Kelereng | left, up or right picks the sign; left and right aim, hold Space and let go to throw; A and D step along the line, or jump to the next target |
 | Billiards | left and right aim, up and down set the spin, hold Space for power; A and D spin it sideways, S picks a charm |
 
 With two at one keyboard, what A, D and S do is on Q, E and F for the first, and on the comma, the full stop and the slash for the second.
@@ -386,6 +387,7 @@ the arrow: **Lift**, **Smash!**, **Block!**.
 | **Boxing** | 1 against 1 | Push ahead for a jab, and downwards (or press **Stomach**) for the stomach; sideways for a hook, up for an uppercut. A green word shows where they are open. Tilt to lean away, hold it upright to guard. Punches take breath, the yellow bar: when it is empty, wait or press **Clinch** to hold on to the other one. |
 | **Golf** | four at once, or by turns | Slide your thumb to aim. Point at the ball, hold the button, swing back until the bar is at the line, then quickly through; let go before that, and nothing happens. **Club** takes another one. Nearest the pin, or three holes. |
 | **Gasing** | four at once | Be the last one spinning: 2 points, and 2 for each top you break or push out through a red gap. Choose a top, and a charm before each round but the first, by a touch. Draw circles with your thumb to wind the string, and press **Throw** when the ring is green: the nearer, the longer it spins. Steer with your thumb. Every hit cracks your top (the blue bar), less while you **Ram**. When the orange bar is full, press **Special**. Along the striped rail you ride, and hit harder. |
+| **Kelereng** | four, by turns | A row of twelve marbles with a gold head, three rounds. The Indonesian suit (elephant, person, ant) says who throws first. In your turn the phone is as in archery: a finger on the dot, turn the phone to aim, slide down for a longer throw, and lift; slide back up to the dot to cancel. You win the marble you hit and all behind it, down to the tail. On the first throw the head does not count and you throw again; after that you shoot from where your marble lies, and the head wins all that is left. Once you have won something you may hit another player: you **steal** what they have just won, and they are out until the next round. What you win is safe at your next turn. |
 | **Billiards** | 1 against 1 | Slide your thumb to aim, slowly for a fine aim. Push the phone ahead to strike: the quicker, the harder; or hold **Hit** and let go. **Spin** goes round where the cue meets the white ball, **Charm** plays one. Trick shots win charms. |
 
 ### Sword duel
@@ -770,7 +772,7 @@ what the phone measured, and the pins before and after. In archery it is every a
 it landed, and how steady the hand was. In the sword duel it is every swing and stab: its line, the guard it met, what came of it and
 how far it pushed, stored after each round. Demo matches are not stored. For now the full motion of a finished game's
 throws, arrows or sword moves is kept too, in the database and in `calibration/`, to fit how a swing becomes a ball and how a hand
-becomes an aim. In the ten newer games it is every move: which ball came, the arrow that was shown, which way the hand went and how strongly, how early or late, and what came
+becomes an aim. In the eleven newer games it is every move: which ball came, the arrow that was shown, which way the hand went and how strongly, how early or late, and what came
 of it, stored after each point, round, hole or shot. In Last Shell it is every shot and every thing used: who, at whom, what the shell was, how likely that was by all they
 could know, and how the hand did it, stored after each round, so that the order of the shells is never kept before they are out; and, where there is a stall, the points, what was bought and how far a run got. If the database is off, the match plays as normal
 and the results screen says it was not saved.
@@ -913,7 +915,7 @@ npm run balance:sword -- normal 600     # how often a player like the first one 
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```
 
-The levels of a newer game are measured with pretend players: `node --experimental-transform-types scripts/<game>Balance.ts 40` (`rally`, `ping`, `volley`, `basket`, `hoops`, `box`, `golf`, `gasing`, `pool`).
+The levels of a newer game are measured with pretend players: `node --experimental-transform-types scripts/<game>Balance.ts 40` (`rally`, `ping`, `volley`, `basket`, `hoops`, `box`, `golf`, `gasing`, `kelereng`, `pool`).
 
 **A new game** stands in `src/games/<id>/` and in the list in `src/games/index.ts`. For the wall it brings its `kind` (`sports`, `traditional` or `table`: a filter shows up once there is a game for it),
 a `line` about it in both languages, and two pictures of itself, `tile.jpg` and `panel.jpg`:

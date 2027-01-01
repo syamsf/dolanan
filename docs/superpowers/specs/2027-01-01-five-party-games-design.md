@@ -49,7 +49,7 @@ No new app: all of it is played with app 1.26 (swings, the thumb pad, buttons).
 ### 2. Kelereng: the row with the steal
 
 Changed 2027-01-01 after the first mockup ("nothing exciting happens") and research into the regional rules. Chosen by the user: the row game they grew up with (written down as
-*ulu-ulu* in Pangkep and *banjur* in Saparua) with the steal from Jakarta (hit a player, take all they have won). In the mockup, not yet in the game.
+*ulu-ulu* in Pangkep and *banjur* in Saparua) with the steal from Jakarta (hit a player, take all they have won). **Built on 2027-01-01** (`src/games/kelereng`), after the user's word on the mockup: "yes it's exciting".
 
 **The goal:** "Hit the row: take that marble and all down to the tail. Get hit, and they steal them all!"
 
@@ -62,8 +62,10 @@ Changed 2027-01-01 after the first mockup ("nothing exciting happens") and resea
 - **Steal** (Indonesian: **Sikat!**; the user did not want the old Jakarta word): whoever has won something from the row in this round may hit a player's marble: all that player has at risk is theirs, and the player is out until the next round.
 - **The hunt:** when the row is empty everybody has one last shot, at players only. If only one player is left, the rest of the row is theirs.
 - Three rounds, about two and a half minutes. Most marbles wins.
-- **The phone:** hold, turn to aim, pull back for strength, let go (as the bow is); a circle shows where it lands. To be tried with a real hand before anything else.
-- **Pretend players:** against three middling ones a good player wins about 50 %, an equal one 25 %, a careless one 7 %; who throws first does not matter much; two or three steals a round.
+- **The phone:** in one's turn it shows the string of archery (app 1.26 has it): a finger on the dot, turn to aim, slide down for strength, lift. The aim counts from where the phone was as the
+  pull began, and stays when the pull is put back. A circle shows where it lands. From app 1.27 the words on it are those of this game. Not yet felt by a real hand: `HAND` in `rules.ts`.
+- **The yard:** grass is round it, which stops a marble soon, so that none rolls away among the people.
+- **Pretend players** (`scripts/kelerengBalance.ts`), on Normal among three computers: a good hand is first in 73 %, a usual one in 38 %, a new one in 17 %, a careless one in 10 %.
 
 ### 3. Balap kelereng (the marble in a spoon)
 
