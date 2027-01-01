@@ -204,13 +204,13 @@ class BoxScene extends StageScene<BoxView> {
     const from = (a: Vector3, along: number, across: number, up: number): Vector3 => a.clone().add(this.way(across, 0, -along)).setY(up);
     const one = (i: number): Vector3 => this.men[i]!.bone('pelvis').setY(0);
     if (d.phase === 'over') { const a = one(d.best); return pose(from(a, 2.5 * w, 0.9, 1.5), from(a, 0, 0, 1.1), half ? 54 : 40, 2.4); }
-    if (d.phase === 'down') { const a = one(1 - d.best).lerp(one(d.best), 0.22); return pose(from(a, -0.7 * w, 3.7, 1.35), from(a, 0.25 * w, 0, 0.72), half ? 62 : 44, 3.2); }
+    if (d.phase === 'down') { const a = one(1 - d.best).lerp(one(d.best), half ? 0.3 : 0.22); return pose(from(a, half ? 0 : -0.7 * w, half ? 4.2 : 3.7, half ? 1.5 : 1.35), from(a, half ? 0 : 0.25 * w, 0, 0.72), half ? 62 : 44, 3.2); }
     if (d.phase === 'rest') { const h = side ? -1 : 1; return pose(v(0.9 * h, 2.7, 5.5 * h), v(0, 1.35, -0.5 * h), half ? 66 : 50, 1.6); } // the whole ring, as they go to their corners
     if (camera === 'broadcast') return pose(this.at(3.2, 1.9, 1.7), this.at(0, 1.1, 0), 40, 3);
     // Over the right shoulder and well out to the side: one's own gloves must not hide theirs, as it all depends on those.
     const h = side ? -1 : 1, { slip, duck, load } = d.boxers[side], far = this.gap / 2, foe = d.boxers[1 - side]!;
     const close = foe.open > 0 || foe.state === 'stagger' ? 0.35 : 0;
-    if (half) return pose(this.at((1.5 + slip * 0.1) * h, 2.05, (far + 2.5) * h), this.at(0, 1, (0.7 - far) * h), 58, 6);
+    if (half) return pose(this.at((2.05 + slip * 0.12) * h, 2, (far + 1.95 - close) * h), this.at(0.04 * h, 1.02, (0.62 - far) * h), 56 - close * 8, 6);
     return pose(this.at((1.62 + slip * 0.14) * h, 1.86 - duck * 0.2, (far + 1.72 - close + (load?.k ?? 0) * 0.12) * h), this.at((0.02 + slip * 0.08) * h, 1.2 - duck * 0.05, (0.52 - far) * h), 43 - close * 10, 7);
   }
 }

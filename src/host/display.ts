@@ -1,7 +1,7 @@
 import type { Game, GameEvent, GameView, ItemKind } from '../core/game.ts';
 import { aidsFor } from '../core/aids.ts';
 import { Sfx } from '../core/audio.ts';
-import { calloutFor, Callouts } from '../core/callouts.ts';
+import { calloutFor, Callouts, halvesFor } from '../core/callouts.ts';
 import { Fps, WholeFps } from '../core/fps.ts';
 import { FULL_VIEW, sideOf, type View } from '../core/follow.ts';
 import { sportOf, usedSay, wordFor, type ItemSport } from '../core/items.ts';
@@ -175,7 +175,12 @@ export class Display {
   /** `solo`: someone plays alone against the computer, and points are told from their side. */
   happened(events: readonly GameEvent[], view: GameView, solo: boolean): void {
     const callout = this.callouts.take(events, view.atServeBoundary, solo);
-    if (callout) this.hud.toast(calloutFor(callout, this.views), callout.team, callout.note, callout.big);
+    const halves = callout && halvesFor(callout, this.views);
+    if (halves) halves.forEach((text, i) => { if (text) this.hud.toastIn(i as 0 | 1, text, this.views[i]!.side, callout!.big); });
+    else if (callout) {
+      const text = calloutFor(callout, this.views);
+      if (text) this.hud.toast(text, callout.each && this.views.length === 1 && this.views[0]!.camera === 'solo' ? this.views[0]!.side : callout.team, callout.note, callout.big);
+    }
     this.sfx.setRally(this.callouts.rally);
     this.tips.happened(events);
     for (const e of events) {

@@ -238,6 +238,21 @@ describe('a bout', () => {
     const from = (i: 0 | 1, kind: Punch, does: Partial<Input>): string => { const { b, go } = fresh(2); const p = { ...NONE, ...throwing(kind, 0.9, 'R') }; go(0.3, i ? does : {}, i ? {} : does); const e = i ? go(0.7, does, p) : go(0.7, p, does); return JSON.stringify(e.map((x) => ({ ...x, by: 'by' in x ? (x.by === i ? 'me' : 'other') : null }))) + b.two[1 - i]!.hp.toFixed(6); };
     for (const kind of KINDS) for (const does of [{}, { slip: 1 }, { slip: -1 }, { duck: true }]) expect(from(0, kind, does)).toBe(from(1, kind, does));
   });
+  it('shows who is out of breath as open, as they cannot guard; and then a soft one gets through', () => {
+    const { b, go } = fresh(2);
+    expect(b.opens(0)).toBeNull();
+    Object.assign(b.two[1], { tired: true, breath: 1 });
+    go(0.1);
+    expect(b.opens(0)).toBe('now');
+    expect(landed(go(0.8, throwing('hook', 0.3)))[0]).toMatchObject({ was: 'hit' });
+  });
+  it('fells whoever only stands there and guards, within a round', () => {
+    const { b, go } = fresh(2);
+    let t = 0;
+    for (; t < 58 && b.two[1].downs === 0; t += 1) go(1, b.two[0].breath > 25 ? throwing('hook', 0.9) : {}); // and gets their breath back in between
+    expect(t).toBeGreaterThan(8);
+    expect(t).toBeLessThan(40);
+  });
   it('lets a person see a heavy punch of another person come', () => {
     const { b, go } = fresh(2);
     go(DT, throwing('hook', 1));

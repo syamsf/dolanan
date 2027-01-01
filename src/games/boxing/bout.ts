@@ -1,6 +1,6 @@
 import type { Rng } from '../../core/rng.ts';
 import type { Flick } from '../../core/stage/hand.ts';
-import { APART, BREATH, costOf, covering, DODGED, FALLS, GUARDS, HANGS, HEAVY, hurtOf, LATE, PUNCHES, RING, ROUND, SLOW, stopOf, STOPS, UP, type Blow, type Guard, type Hand, type Level, type Punch } from './rules.ts';
+import { APART, BREATH, costOf, covering, DODGED, DUEL, FALLS, GUARDS, HANGS, HEAVY, hurtOf, LATE, PUNCHES, RING, ROUND, SLOW, stopOf, STOPS, UP, type Blow, type Guard, type Hand, type Level, type Punch } from './rules.ts';
 import { SOFT } from './strength.ts';
 
 /** What someone does now. `slip`: from their own left, -1, to their right, 1. `load`: they wind up for it, and wait. `beat`: they moved at all, which is how one gets up. */
@@ -40,10 +40,6 @@ const KINDS = Object.keys(PUNCHES) as Punch[];
 /** To wind up all the way takes so long, s; and a punch that came too soon is kept for so long. */
 const LOAD = 0.5;
 const KEPT = 0.28;
-/** Another person has to see a punch come: so much later it lands, s. */
-const SEEN = { light: 0.13, heavy: 0.26 } as const;
-/** A person's punch takes this from a person, against the computer. */
-const DUEL = 1.5;
 /** Down for longer than this, and the computer hits from below, s. */
 const LURKS = 1;
 const clamp = (x: number, lo = 0, hi = 1): number => Math.min(hi, Math.max(lo, x));
@@ -78,6 +74,8 @@ export class Bout {
   /** When the computer gets up, by the count. */
   private rises = 6;
   private roped = -9;
+  /** How late each sees what happens, s: on a slow screen, or as a friend elsewhere does. Whatever comes at them comes so much later, and the other one stands open for so much longer. */
+  readonly late: [number, number] = [0, 0];
 
   constructor(readonly level: Level, readonly rounds: number, private readonly rng: Rng) {
     const make = (i: 0 | 1): Boxer => ({
@@ -222,7 +220,7 @@ export class Bout {
       if (!k.tired && own) this.events.push({ type: 'tired', who: i });
       k.tired = true;
     }
-    const wind = w.wind || Math.max(slow(f) ? SLOW.lands : 0, P.strike + 0.05 + 0.03 * power + (duel ? SEEN[heavy ? 'heavy' : 'light'] : 0));
+    const wind = (w.wind || Math.max(slow(f) ? SLOW.lands : 0, P.strike + 0.05 + 0.03 * power + (duel ? DUEL[heavy ? 'heavy' : 'light'] : 0))) + (this.person(other(i)) ? this.late[other(i)] : 0);
     const from = k.load?.k ?? 0;
     k.load = null;
     k.idle = 0;
@@ -259,7 +257,7 @@ export class Bout {
       const well = d.dodged < LATE;
       p.done = 'past';
       a.combo = 0;
-      a.open = theirs ? (well ? 1.5 : 1) : 0.45;
+      a.open = (theirs ? (well ? 1.5 : 1) : 0.45) + this.late[j];
       if (theirs) this.slow = well ? 0.45 : 0.22;
       Object.assign(this.brain[i], { plan: [], next: 1.1 });
       this.events.push({ type: 'past', by: i, kind: p.kind, hand: p.hand, how: aside ? 'slip' : 'duck', well, p });
@@ -285,14 +283,14 @@ export class Bout {
       return told(d.hurt.power, 0, d.hurt.was);
     }
 
-    const by = own ? hurtOf(p.power) * (theirs ? DUEL : 1) : this.level.hurts * (p.heavy ? 2.5 : 1);
-    const hurt = P.hurt * by * (theirs && guarded ? 0.6 : 1) * (counter && own ? 1.6 : 1) * (rope ? 1.35 : 1) * (a.tired ? BREATH.hurts : 1);
+    const by = own ? hurtOf(p.power) * (theirs ? DUEL.hurts : 1) : this.level.hurts * (p.heavy ? 2.5 : 1);
+    const hurt = P.hurt * by * (theirs && guarded ? (own ? DUEL.through : 0.6) : 1) * (counter && own ? 1.6 : 1) * (rope ? 1.35 : 1) * (a.tired ? (own && theirs ? DUEL.tired : BREATH.hurts) : 1);
     /** How they take it, as one sees it. */
     const power = clamp(own ? p.power * 0.8 + (counter || rope ? 0.35 : 0) : p.heavy ? 0.95 : 0.4, 0.15, 1.2);
     p.done = 'hit';
     this.stop = own ? stopOf(power) : p.heavy ? 0.07 : 0.02;
     d.hp -= hurt;
-    d.dizzy += hurt * (!theirs ? this.level.daze : own ? 3 : 2.1);
+    d.dizzy += hurt * (!theirs ? this.level.daze : own ? DUEL.daze : 2.1);
     d.hurt = { t: 0, kind: p.kind, hand: p.hand, power, was: 'hit' };
     push(0.9 + power * 2.1 + (d.state === 'stagger' ? 1.4 : 0));
     if (p.kind === 'body') d.breath = Math.max(0, d.breath - 14);
@@ -438,12 +436,12 @@ export class Bout {
     k[v] -= w * RING.rope * over * h * (going > 0 ? 1 : RING.give);
   }
 
-  /** Where `i` can hit the other one now. What a person covers is not to be seen: only that they stand open. */
+  /** Where `i` can hit the other one now. What a person covers is not to be seen: only that they stand open, as they also do out of breath. */
   opens(i: 0 | 1): Opening | null {
     const d = this.two[other(i)];
     if (this.phase !== 'fight' || d.state === 'down' || d.state === 'rise') return null;
     if (d.state === 'stagger') return 'hard';
-    if (d.open > 0 || d.spring > 0) return 'now';
+    if (d.open > 0 || d.spring > 0 || (d.tired && this.person(other(i)))) return 'now';
     return d.punch || d.shell > 0 || this.person(other(i)) ? null : d.guard;
   }
 }

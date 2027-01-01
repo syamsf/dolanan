@@ -42,6 +42,11 @@ export const costOf = (power: number): number => 0.5 + 1.2 * power;
  */
 export const BREATH = { back: 24, after: 0.4, enough: 45, panting: 9, soft: 0.5, weak: 0.55, hurts: 0.5 } as const;
 /**
+ * Between two people. `light`, `heavy`: the other one has to see it come, so it lands so much later, s. `hurts`: what a punch takes, against one at the computer; `tired`: ... out of breath; `through`: a hard one through a guard; `daze`: how soon clean ones make dizzy.
+ * Fitted with pretend people (2027-01-02): at 1.5, 0.5 and 3 someone fell every 15 s, and whoever only flailed beat whoever thought in 87 of 100 matches. Now a match is some two minutes, and flailing is beaten by timing.
+ */
+export const DUEL = { light: 0.13, heavy: 0.26, hurts: 1.2, tired: 0.2, through: 0.85, daze: 1.9 } as const;
+/**
  * A swing of a hand below this (some 430 deg/s) takes so long to land, s; and if one the other way, so much stronger, comes before that, it was only the wind-up of it. People wound up at 290 to 370 deg/s, 0.16 to 0.34 s
  * before a swing at 600 to 830 (2027-01-01), and each of those was a punch as well.
  */

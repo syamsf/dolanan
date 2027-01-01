@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GameEvent, PlayerInput } from '../../../src/core/game.ts';
+import { halvesFor } from '../../../src/core/callouts.ts';
 import { blendBoxing } from '../../../src/games/boxing/blend.ts';
 import { BoxMatch, punchOf, type BoxView } from '../../../src/games/boxing/match.ts';
 import { createBoxScene } from '../../../src/games/boxing/render/scene.ts';
@@ -105,6 +106,55 @@ describe('two people', () => {
   });
   it('do not see on the screen where the other one is open, as both look at it', () => {
     expect(see(fight()).opens).toEqual([null, null]);
+  });
+});
+
+describe('what two people read', () => {
+  type Said = Extract<GameEvent, { type: 'toast' }>;
+  const said = (e: GameEvent[]): Said[] => e.flatMap((x) => (x.type === 'toast' ? [x] : []));
+  /** What the half of `i` shows of it. */
+  const reads = (e: GameEvent[], i: 0 | 1): string[] => said(e).flatMap((t) => { const all = halvesFor({ ...t, team: t.team ?? null }, [{ side: 0, camera: 'half' }, { side: 1, camera: 'half' }]); const x = all ? all[i]! : t.text; return x ? [x] : []; });
+  it('is each their own: who lies there is told to punch, and the other one is not', () => {
+    for (const i of [0, 1] as const) {
+      const m = fight(), j = (1 - i) as 0 | 1;
+      Object.assign(m.bout.two[i], { state: 'stagger', since: 0 });
+      m.input(j * 2, flick(1, 0, 0.9));
+      const e = go(m, 4.5);
+      expect(reads(e, i)).toContain('Punch, punch to get up!');
+      expect(reads(e, i)).toContain('1: punch!');
+      expect(reads(e, j)).toEqual(expect.arrayContaining(['Down!', '1']));
+      expect(reads(e, j).join()).not.toMatch(/punch/i);
+    }
+  });
+  it('is no promise to get up after the third fall', () => {
+    const m = fight();
+    Object.assign(m.bout.two[1], { state: 'stagger', since: 0, downs: 2 });
+    m.input(0, flick(1, 0, 0.9));
+    expect(reads(go(m, 4.5), 1).join()).not.toMatch(/punch/i);
+  });
+  it('is advice for whoever was hit, in their half', () => {
+    const m = fight();
+    m.input(0, shove(0.95));
+    const e = go(m, 0.9);
+    expect(reads(e, 1)).toContain('Too hard to guard: dodge!');
+    expect(reads(e, 0)).toEqual([]);
+    go(m, 1);
+    m.input(2, hold(0, 1));
+    go(m, 0.3);
+    m.input(0, flick(0, 1, 0.9));
+    expect(reads(go(m, 0.9), 1)).toContain('That came from below: lean aside!');
+  });
+});
+
+describe('whoever sees it late', () => {
+  const lands = (late: number): number => { const m = fight(); m.setReach(2, { delay: late, transit: 0.15, waits: true, stands: false }); m.input(0, flick(1, 0, 0.9)); for (let i = 1; i < 200; i++) if (m.step(1 / FPS).some((e) => e.type === 'fx' && e.name === 'blow')) return i / FPS; return 9; };
+  it('has so much longer to dodge, and no more than some', () => {
+    expect(lands(0.2) - lands(0)).toBeCloseTo(0.2, 1);
+    expect(lands(3) - lands(0)).toBeLessThan(0.4);
+  });
+  it('is not helped when they punch themselves', () => {
+    const at = (late: number): number => { const m = fight(); m.setReach(2, { delay: late, transit: 0.15, waits: true, stands: false }); m.input(2, flick(1, 0, 0.9)); for (let i = 1; i < 200; i++) if (m.step(1 / FPS).some((e) => e.type === 'fx' && e.name === 'blow')) return i; return 999; };
+    expect(at(0.3)).toBe(at(0));
   });
 });
 

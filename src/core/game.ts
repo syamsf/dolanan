@@ -279,7 +279,7 @@ export type GameEvent =
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind; /** what was used for it: one, or a mix of two */ items?: readonly ItemKind[]; /** the great shot, or one that was answered */ great?: 'shot' | 'back' }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   /** `team`: whose good news it is, if anyone's. `other`: what the other team reads at a screen of its own. */
-  | { type: 'toast'; text: string; team?: 0 | 1; other?: string; /** smaller, below it */ note?: string; /** a great moment */ big?: boolean }
+  | { type: 'toast'; text: string; team?: 0 | 1; other?: string; /** on a split screen each half has its own, `text` in the half of `team` and `other` in the other one; '' is nothing */ each?: true; /** smaller, below it */ note?: string; /** a great moment */ big?: boolean }
   | { type: 'point'; team: 0 | 1 }
   | { type: 'match'; team: 0 | 1 }
   /** In a sport of throwing: a throw, now that it is counted. For the record only. */

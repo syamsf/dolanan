@@ -3,9 +3,10 @@ import type { Pad } from '../../shared/protocol.ts';
 import { Thumb } from '../../core/stage/thumb.ts';
 import { flickOf, type Flick } from '../../core/stage/hand.ts';
 import { StageMatch } from '../../core/stage/match.ts';
+import type { Reach } from '../../core/reach.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
 import { Bout, type Boxer, type BoutEvent, type Input, type Opening } from './bout.ts';
-import { HEAVY, LEVELS, STOPS, type Guard, type Hand, type Punch } from './rules.ts';
+import { FALLS, HEAVY, LEVELS, STOPS, type Guard, type Hand, type Punch } from './rules.ts';
 import { Strength } from './strength.ts';
 
 /** `t`: s from when it lands. `heavy`: it goes through a person's guard; `stopped`: it met a guard, or will if nothing changes: for the picture. */
@@ -36,6 +37,8 @@ const SOFTLY = 0.45;
 const POINTS = 5;
 /** What goes where a guard is. */
 const GOES: Readonly<Record<Guard, string>> = { wide: 'Gloves at the sides: push straight!', tight: 'Gloves in front: swing around them!', low: 'Gloves down: hit the head!' };
+/** ... but not for more than this, s. */
+const LATEST = 0.35;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const still = (): Held => ({ slip: 0, duck: false, load: null, x: 0, y: 0, quick: false, beats: 0 });
 /** The phone is quicker than this only in a punch, deg/s: then it does not say how it is held. */
@@ -78,6 +81,11 @@ export class BoxMatch extends StageMatch {
     this.strength[slot ? 1 : 0] = new Strength();
   }
 
+  /** Whoever sees it late, as a friend at another screen does, has so much longer for it. */
+  override setReach(slot: number, r: Reach): void {
+    super.setReach(slot, r);
+    this.bout.late[slot ? 1 : 0] = clamp(r.delay, 0, LATEST);
+  }
   private handOf(i: 0 | 1): Input | null {
     const slot = i * 2, h = this.held[i], t = this.thumbs[i];
     const f = this.flick(slot), beats = h.beats;
@@ -95,7 +103,12 @@ export class BoxMatch extends StageMatch {
   // ---- what there is to tell
 
   private buzz(i: 0 | 1, kind: 'cut' | 'block' | 'blocked' | 'struck' | 'splash', quality: 'perfect' | 'good' | 'weak' = 'good'): void { this.tell({ type: 'buzz', slot: i * 2, kind, quality }); }
-  private toast(text: string, team: 0 | 1, other?: string, big?: true): void { this.tell({ type: 'toast', text, team, ...(other ? { other } : {}), ...(big ? { big } : {}) }); }
+  /** Two people box each other. */
+  private get duel(): boolean { return this.human(0) && this.human(2); }
+  /** `text` is good news for `team`, and `other` what the other one reads. Between two people each only reads their own. */
+  private toast(text: string, team: 0 | 1, other?: string, big?: true): void { this.tell({ type: 'toast', text, team, ...(other !== undefined || this.duel ? { other: other ?? '' } : {}), ...(this.duel ? { each: true as const } : {}), ...(big ? { big } : {}) }); }
+  /** What might help `i`, who was just hit. */
+  private advise(i: 0 | 1, text: string): void { this.toast(text, this.duel ? i : ((1 - i) as 0 | 1)); }
 
   private happened(e: BoutEvent): void {
     const { bout } = this;
@@ -104,16 +117,18 @@ export class BoxMatch extends StageMatch {
       case 'bell': if (bout.phase === 'rest') this.tell({ type: 'fx', name: 'bell' }); if (bout.phase === 'rest') this.tell({ type: 'toast', text: 'End of the round' }); this.tell({ type: 'round' }); return;
       case 'swing': this.tell({ type: 'fx', name: 'swish', data: { power: e.power } }); return;
       case 'tell': if (e.heavy) this.tell({ type: 'fx', name: 'warn' }); return;
-      case 'tired': this.toast('Out of breath!', (1 - e.who) as 0 | 1); return;
-      case 'rope': this.tell({ type: 'fx', name: 'rope', data: { hard: clamp(e.hard / 3.5, 0, 1) } }); if (!this.human(e.who * 2)) this.toast('Off the ropes: hit now!', (1 - e.who) as 0 | 1); return;
-      case 'dizzy': this.tell({ type: 'fx', name: 'dizzy' }, { type: 'toast', text: 'Dizzy! One hard punch', team: (1 - e.who) as 0 | 1, other: 'You are dizzy! Punch to shake it off', big: true }); return;
-      case 'count': this.tell({ type: 'toast', text: String(e.n), team: this.best }, { type: 'fx', name: 'tick', data: { n: e.n } }); return;
+      case 'tired': if (this.duel) this.toast('They are out of breath!', (1 - e.who) as 0 | 1, 'Out of breath!'); else this.toast('Out of breath!', (1 - e.who) as 0 | 1); return;
+      case 'rope': this.tell({ type: 'fx', name: 'rope', data: { hard: clamp(e.hard / 3.5, 0, 1) } }); if (this.human((1 - e.who) * 2)) this.toast('Off the ropes: hit now!', (1 - e.who) as 0 | 1); return;
+      case 'dizzy': this.tell({ type: 'fx', name: 'dizzy' }); this.toast('Dizzy! One hard punch', (1 - e.who) as 0 | 1, 'You are dizzy! Punch to shake it off', true); return;
+      case 'count': this.toast(String(e.n), this.best, `${e.n}${bout.two[1 - this.best]!.downs < FALLS && this.human((1 - this.best) * 2) ? ': punch!' : ''}`); this.tell({ type: 'fx', name: 'tick', data: { n: e.n } }); return;
       case 'up': this.rose(e.who, 'good'); this.tell({ type: 'fx', name: 'up' }); this.toast('Up again!', e.who); return;
       case 'past': return this.past(e);
       case 'land': return this.land(e);
       case 'down':
         this.best = (1 - e.who) as 0 | 1;
-        this.tell({ type: 'round' }, { type: 'toast', text: 'Down!', team: this.best, other: 'Punch, punch to get up!', big: true }, { type: 'fx', name: 'down', data: { who: e.who, kind: e.kind, hand: e.hand, power: e.power } });
+        this.tell({ type: 'round' });
+        this.toast('Down!', this.best, bout.two[e.who].downs < FALLS ? 'Punch, punch to get up!' : 'Down for the third time', true);
+        this.tell({ type: 'fx', name: 'down', data: { who: e.who, kind: e.kind, hand: e.hand, power: e.power } });
         this.buzz(e.who, 'splash');
         return;
       case 'over': {
@@ -141,7 +156,7 @@ export class BoxMatch extends StageMatch {
     this.keeps(e, clean ? (e.counter ? 'counter' : 'hit') : 'blocked', e.hurt, did, clean ? 'struck' : 'good');
     if (!clean) {
       this.tell({ type: 'fx', name: 'pad', data: { by: e.by, on, kind: e.kind, hand: e.hand, power: e.power, hurt: 0, counter: false, was: e.was } });
-      if (e.was === 'broken') this.toast('Guard broken!', e.by);
+      if (e.was === 'broken') this.toast('Guard broken!', e.by, theirs ? 'Your guard broke!' : undefined);
       else if (!theirs && e.faced && STOPS[e.faced].includes(e.kind) && ++this.met[e.by].row >= 2 && this.met[e.by].told < 3) { Object.assign(this.met[e.by], { row: 0, told: this.met[e.by].told + 1 }); this.toast(GOES[e.faced], e.by); }
       this.buzz(e.by, 'blocked', 'weak');
       return this.buzz(on, 'block');
@@ -152,8 +167,8 @@ export class BoxMatch extends StageMatch {
     // The burst of light and the shake are only for the hard ones: a soft one would look like them.
     if (hard || label) this.tell({ type: 'hit', slot: e.by * 2, quality: hard || e.counter ? 'perfect' : 'good', label, hard, pos: this.mark(on, e.kind) });
     this.tell({ type: 'fx', name: 'blow', data: { by: e.by, on, kind: e.kind, hurt: Math.max(1, Math.round(e.hurt * POINTS)), counter: e.counter, hand: e.hand, power: e.power, was: 'hit' } });
-    if (theirs && e.p.heavy && did === 'guard' && this.warned[on]++ < 2) this.toast('Too hard to guard: dodge!', e.by);
-    if (theirs && e.p.heavy && did === 'duck' && this.below[on]++ < 3) this.toast('That came from below: lean aside!', e.by);
+    if (theirs && e.p.heavy && did === 'guard' && this.warned[on]++ < 2) this.advise(on, 'Too hard to guard: dodge!');
+    if (theirs && e.p.heavy && did === 'duck' && this.below[on]++ < 3) this.advise(on, 'That came from below: lean aside!');
     // The hand feels how hard it was: a tap, a knock or a thump.
     this.buzz(e.by, 'cut', hard ? 'perfect' : e.p.power < SOFTLY ? 'weak' : 'good');
     this.buzz(on, 'struck', hard ? 'good' : 'weak');

@@ -195,6 +195,8 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .toast { position: absolute; top: 19%; left: 0; right: 0; text-align: center; color: #fff; font-size: 2.1em; font-weight: 900; line-height: 1.1; white-space: nowrap; }
 .toast span { display: inline-block; padding: 0.2em 0.75em 0.27em; border-radius: 999px; background: var(--ink); box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); animation: pop 1.5s ease-out forwards; }
 .toast small { display: block; width: fit-content; margin: 0.45em auto 0; padding: 0.15em 0.8em 0.25em; border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 0.5em; box-shadow: 0 0.12em 0.45em rgba(29, 43, 69, 0.35); animation: pop 1.5s ease-out forwards; }
+.toast.in-0 { right: 50%; }
+.toast.in-1 { left: 50%; }
 .toast .team-0 { background: var(--orange); }
 .toast .team-1 { background: var(--blue); }
 .toast.big span { padding: 0.16em 0.7em 0.24em; background: var(--yellow); color: var(--ink); font-size: 1.7em; letter-spacing: 0.02em; border: 0.09em solid #fff; animation: big 1.5s ease-out forwards; }
@@ -566,6 +568,8 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .stage-rows:has(> :nth-child(4)) .stage-row.barred { min-width: 10.5em; }
 .own-board:has(.stage-rows > :nth-child(4)) .chips { top: 6.4em; }
 .own-board:has(.stage-board) .toast { top: 77%; font-size: 2.6em; }
+.own-board:has(.stage-board) .toast:is(.in-0, .in-1) { box-sizing: border-box; padding: 0 0.4em; font-size: 1.9em; white-space: normal; text-wrap: balance; }
+.own-board:has(.stage-board) .toast.big:is(.in-0, .in-1) { top: 72%; font-size: 1.5em; }
 /* Golf (games/golf/board.ts) */
 .golf-panel { position: fixed; inset: 0; pointer-events: none; color: #1d2b45; font-weight: 800; }
 .golf-panel [hidden] { display: none; }

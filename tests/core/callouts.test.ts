@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calloutFor, Callouts, LONG_RALLY } from '../../src/core/callouts.ts';
+import { halvesFor, calloutFor, Callouts, LONG_RALLY } from '../../src/core/callouts.ts';
 import type { GameEvent } from '../../src/core/game.ts';
 
 const hit: GameEvent = { type: 'hit', slot: 0, quality: 'good', label: '', hard: false, pos: { x: 0, y: 1, z: 0 } };
@@ -73,4 +73,12 @@ it('keeps the words for the other side of a message', () => {
   expect(calloutFor({ text: 'BLOCK! HIT NOW', team: 1, other: 'BLOCKED' }, [{ side: 1, camera: 'solo' }])).toBe('BLOCK! HIT NOW');
   expect(calloutFor({ text: 'BLOCK! HIT NOW', team: 1, other: 'BLOCKED' }, [{ side: 0, camera: 'half' }, { side: 1, camera: 'half' }])).toBe('BLOCK! HIT NOW');
   expect(calloutFor({ text: 'HIT!', team: 1 }, [{ side: 0, camera: 'solo' }])).toBe('HIT!');
+});
+
+it('gives each half of a split screen its own words, where a game asks for that', () => {
+  const both = [{ side: 0, camera: 'half' }, { side: 1, camera: 'half' }] as const;
+  const c = new Callouts().take([{ type: 'toast', text: 'Down!', team: 1, other: 'Get up!', each: true }], false, false)!;
+  expect(halvesFor(c, both)).toEqual(['Get up!', 'Down!']);
+  expect(halvesFor(c, [{ side: 1, camera: 'solo' }])).toBeNull();
+  expect(halvesFor({ text: 'BLOCK!', team: 1, other: 'BLOCKED' }, both)).toBeNull(); // the sword's stay as they are
 });
