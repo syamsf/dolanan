@@ -35,6 +35,17 @@ export const UP = { first: 6, more: 2 } as const;
 export const hurtOf = (power: number): number => 0.25 + 0.85 * power ** 1.5;
 /** ... and of one's breath, against `cost`. */
 export const costOf = (power: number): number => 0.5 + 1.2 * power;
+/**
+ * Breath, of 100. `back`: what comes back each second from `after` s behind a punch on, unless they are down in a crouch. Out of breath they stay until `enough` is there: `panting` comes back each second even while they
+ * punch, a punch takes only `soft` of its cost, is so many times as hard (`weak`) and takes so much of that (`hurts`) from the other one. Until 2027-01-02 every punch was the softest then, and whoever punched once a
+ * second had nothing back for 20 s: in both matches they fell at the end of that.
+ */
+export const BREATH = { back: 24, after: 0.4, enough: 45, panting: 9, soft: 0.5, weak: 0.55, hurts: 0.5 } as const;
+/**
+ * A swing of a hand below this (some 430 deg/s) takes so long to land, s; and if one the other way, so much stronger, comes before that, it was only the wind-up of it. People wound up at 290 to 370 deg/s, 0.16 to 0.34 s
+ * before a swing at 600 to 830 (2027-01-01), and each of those was a punch as well.
+ */
+export const SLOW = { below: 0.3, lands: 0.38, more: 0.2 } as const;
 /** The picture stands still for so long when it lands, s: the harder the longer. */
 export const stopOf = (power: number): number => 0.015 + 0.1 * clamp(power) ** 2;
 
@@ -50,9 +61,11 @@ const CLEVER: readonly (readonly Blow[])[] = [
 ];
 /**
  * How good the computer is. `most`: what it can take; `daze`: how soon clean hits make it dizzy; `wind`: how long its punches can be seen, against those above; `rest`: s between attacks; `hurts`: how hard it hits; `learns`: how
- * often it covers what was used most, 0..1; `slips`: how often it slips a punch that it has seen before.
+ * often it covers what was used most, 0..1, and more often the more of their punches are that one, see `covering`; `slips`: how often it slips a punch that it has seen before.
  */
 export interface Level { most: number; daze: number; wind: number; rest: number; hurts: number; learns: number; slips: number; plans: readonly (readonly Blow[])[] }
+/** How often the computer covers what was used most: that was `share` of their last punches, 0..1. From half of them on it rises, to nearly twice as often for whoever throws nothing else. */
+export const covering = (learns: number, share: number): number => Math.min(0.9, learns * (1 + 1.8 * Math.max(0, share - 0.5)));
 /** Fitted to a pretend player with the habits of the matches of 2027-01-01 (`usual` in scripts/boxBalance.ts): 0.62 punches a second, 45% of the hard ones dodged, and all of them by ducking. They lost both on the Normal of then, where that player wins 5%. */
 export const LEVELS: Readonly<Record<Difficulty, Level>> = {
   easy: { most: 86, daze: 6.5, wind: 1.35, rest: 1.75, hurts: 0.42, learns: 0.2, slips: 0, plans: PLAIN },

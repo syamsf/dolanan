@@ -79,3 +79,11 @@ The glove may lag or shake; ducking by thumb in one hand; slower computers (on t
 - `render/sounds.ts`: all made in code. The scene makes the sound of its hits itself (`OwnScene.ownHits`): the core's crack is a racket's. What only the picture knows, a body on the boards and boots, comes by `noises()`. Levels measured with the game's own sound code, and above 220 Hz for small speakers: soft, medium, hard -35, -26, -19 dB.
 - No bell at a knockdown any more: one stroke starts and ends a round, three end the match.
 - Between the rounds the camera shows the whole ring.
+
+## What the first two matches on the rebuilt game showed (2027-01-01 evening, Normal, both won 3-1, both "right")
+
+- Out of breath for up to 20 s: whoever punches once a second got nothing back, and 13 swings of 0.4 or more were no more than a tap. Both falls came at the end of that. Now (`BREATH`) some of it comes back while they punch (about 8 s), and a hard swing is still harder than a soft one then.
+- Slow swings of 290 to 370 deg/s, 0.16 to 0.34 s before a quick one the other way, were wind-ups and each a punch. Now a slow swing of a hand lands after 0.38 s, and the quick one takes its place and gives its breath back (`SLOW`, `Bout.undo`). On the saved movements: 5 taken for wind-ups, the other 63 swings all punches.
+- Uppercuts did 44% of the damage, and all six that were ducked hit. Now "Don't duck!" stands over the other one and "Lean aside!" beside the arrow, and a line says so after a hit. In Indonesian the arrow said "Hindari", which is as much ducking; now "Miring".
+- 86 of 89 punches were hooks or to the stomach. Not the reading of the phone: the old and the new one agree on every saved movement. The computer covers a punch more often the more of the last ones it was (`covering`), and after two stopped in a row by the same guard a line says what goes there.
+- Pretend players, before (60 matches) and after (150): with these habits (`syams`) Normal 90% and 98%, Hard 48% and 72%; `usual` Normal 97% and 92%, Hard 32% and 34%.

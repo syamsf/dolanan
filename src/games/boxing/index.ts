@@ -21,7 +21,7 @@ export const boxing = onDemand({
   guide: [{ clip: 'sword', text: 'Hold the phone like a fist. Push ahead for a straight, downwards for the stomach. Sideways is a hook, up an uppercut. Harder hurts more. Tilt it to slip aside, hold the button to duck.' }],
   howTo: [
     ['push', ['Hit what is not covered', 'Pukul yang terbuka'], ['Push: straight. Sideways: hook. Up: uppercut. Down: stomach. Swing harder and it hurts more.', 'Dorong: lurus. Samping: hook. Naik: uppercut. Turun: perut. Makin keras, makin sakit.']],
-    ['tilt', ['Dodge, then hit back', 'Hindari, lalu balas'], ['Light punches you guard by yourself. For a hard one, tilt where the arrow points, or hold to duck.', 'Pukulan ringan tertahan sendiri. Yang keras: miringkan ke arah panah, atau tahan untuk menunduk.']],
+    ['tilt', ['Dodge, then hit back', 'Hindari, lalu balas'], ['Light punches you guard by yourself. For a hard one, tilt where the arrow points, or hold to duck. Never duck an uppercut.', 'Pukulan ringan tertahan sendiri. Yang keras: miringkan ke arah panah, atau tahan untuk menunduk. Uppercut: miringkan.']],
     ['breath', ['Mind your breath', 'Jaga napasmu'], ['Hard punches take more breath, the yellow bar. When it is empty you hit softly: wait a moment.', 'Pukulan keras memakai lebih banyak napas, bar kuning. Kalau habis, pukulanmu lemah: tunggu.']],
   ],
 }, () => import('./play.ts'));

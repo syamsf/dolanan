@@ -34,6 +34,8 @@ interface Held { slip: number; duck: boolean; load: Punch | null; x: number; y: 
 /** A punch below this is a soft one; and what the numbers over their heads are, against what it takes. */
 const SOFTLY = 0.45;
 const POINTS = 5;
+/** What goes where a guard is. */
+const GOES: Readonly<Record<Guard, string>> = { wide: 'Gloves at the sides: push straight!', tight: 'Gloves in front: swing around them!', low: 'Gloves down: hit the head!' };
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const still = (): Held => ({ slip: 0, duck: false, load: null, x: 0, y: 0, quick: false, beats: 0 });
 /** The phone is quicker than this only in a punch, deg/s: then it does not say how it is held. */
@@ -51,6 +53,9 @@ export class BoxMatch extends StageMatch {
   private best: 0 | 1 = 0;
   /** How often each was told that a hard punch goes through the guard: twice will do. */
   private readonly warned: [number, number] = [0, 0];
+  /** ... that ducking does not help against what comes from below; and how often in a row the same guard stopped them, and that they were told what goes there. */
+  private readonly below: [number, number] = [0, 0];
+  private readonly met: [{ row: number; told: number }, { row: number; told: number }] = [{ row: 0, told: 0 }, { row: 0, told: 0 }];
 
   constructor(cfg: GameConfig) {
     super(cfg);
@@ -137,15 +142,18 @@ export class BoxMatch extends StageMatch {
     if (!clean) {
       this.tell({ type: 'fx', name: 'pad', data: { by: e.by, on, kind: e.kind, hand: e.hand, power: e.power, hurt: 0, counter: false, was: e.was } });
       if (e.was === 'broken') this.toast('Guard broken!', e.by);
+      else if (!theirs && e.faced && STOPS[e.faced].includes(e.kind) && ++this.met[e.by].row >= 2 && this.met[e.by].told < 3) { Object.assign(this.met[e.by], { row: 0, told: this.met[e.by].told + 1 }); this.toast(GOES[e.faced], e.by); }
       this.buzz(e.by, 'blocked', 'weak');
       return this.buzz(on, 'block');
     }
+    this.met[e.by].row = 0;
     const k = this.bout.two[e.by], hard = e.p.power >= HEAVY;
     const label = e.counter ? 'Counter!' : e.rope ? 'Off the ropes!' : k.combo === 4 ? 'Combo!' : hard && !theirs ? 'Hard!' : '';
     // The burst of light and the shake are only for the hard ones: a soft one would look like them.
     if (hard || label) this.tell({ type: 'hit', slot: e.by * 2, quality: hard || e.counter ? 'perfect' : 'good', label, hard, pos: this.mark(on, e.kind) });
     this.tell({ type: 'fx', name: 'blow', data: { by: e.by, on, kind: e.kind, hurt: Math.max(1, Math.round(e.hurt * POINTS)), counter: e.counter, hand: e.hand, power: e.power, was: 'hit' } });
     if (theirs && e.p.heavy && did === 'guard' && this.warned[on]++ < 2) this.toast('Too hard to guard: dodge!', e.by);
+    if (theirs && e.p.heavy && did === 'duck' && this.below[on]++ < 3) this.toast('That came from below: lean aside!', e.by);
     // The hand feels how hard it was: a tap, a knock or a thump.
     this.buzz(e.by, 'cut', hard ? 'perfect' : e.p.power < SOFTLY ? 'weak' : 'good');
     this.buzz(on, 'struck', hard ? 'good' : 'weak');

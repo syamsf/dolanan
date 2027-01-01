@@ -50,7 +50,7 @@ class BoxScene extends StageScene<BoxView> {
       o.position.set(Math.cos(i * 1.257) * 0.3, Math.sin(i * 2.5) * 0.03, Math.sin(i * 1.257) * 0.3);
       this.stars.add(o);
     }
-    this.root.add(ring.still, ...Object.values(this.tags).map((t) => t.sprite), this.pops.group, this.stars, ...this.men.map((a) => a.group), ...this.trails.map((t) => t.mesh), ...this.cues.map((c) => c.group));
+    this.root.add(ring.still, this.below.sprite, ...Object.values(this.tags).map((t) => t.sprite), this.pops.group, this.stars, ...this.men.map((a) => a.group), ...this.trails.map((t) => t.mesh), ...this.cues.map((c) => c.group));
     this.men[0].warm();
   }
 
@@ -160,6 +160,8 @@ class BoxScene extends StageScene<BoxView> {
 
   /** Where the other one is open, and what goes there. */
   private readonly tags = { hook: new Tag('tagHook', '#1f9d57', 0.058), low: new Tag('tagStomach', '#1f9d57', 0.058), straight: new Tag('tagStraight', '#1f9d57', 0.058), head: new Tag('tagHead', '#1f9d57', 0.058), now: new Tag('tagNow', '#d1430b', 0.07), hard: new Tag('tagHard', '#d1430b', 0.07) };
+  /** Over the other one while something hard comes from below: to duck is what most do, and the one thing that does not help. */
+  private readonly below = new Tag('tagBelow', '#c01f2e', 0.066);
   private opens(d: BoxView, side: 0 | 1 | null): void {
     const open = side === null ? null : d.opens[side];
     const head = open ? this.men[1 - side!]!.head : null;
@@ -177,6 +179,8 @@ class BoxScene extends StageScene<BoxView> {
     const d = view as BoxView;
     const side = at && at.camera !== 'broadcast' ? at.side : null;
     this.opens(d, side);
+    const low = side === null ? null : d.boxers[1 - side]!.punch;
+    this.below.put(low?.heavy && d.phase === 'fight' && low.t < 0 && (low.kind === 'upper' || low.kind === 'body') ? this.men[1 - side!]!.head.clone().add(v(0, 0.24, 0)) : null);
     // Which way to lean, for whoever a punch comes at.
     this.cues.forEach((c, i) => {
       const p = i === 0 && side !== null ? d.boxers[1 - side]!.punch : null;
@@ -184,7 +188,7 @@ class BoxScene extends StageScene<BoxView> {
       const right = p?.hand === 'R', under = p?.kind === 'hook';
       // Only for what no guard stops. Away from the hand it comes with, or down under a hook.
       const here = p?.heavy && d.phase === 'fight' && p.t < 0 ? this.at((under ? 0 : right ? 0.5 : -0.5) * h, under ? 1.72 : p.kind === 'straight' ? 1.5 : 1.12, -0.35 * h) : null;
-      c.show(here, p ? -p.t : 0, under ? 'down' : right ? 'right' : 'left', 0.3, Math.max(0.3, p?.wind ?? 1), under ? 'cueDuck' : 'cueLean');
+      c.show(here, p ? -p.t : 0, under ? 'down' : right ? 'right' : 'left', 0.3, Math.max(0.3, p?.wind ?? 1), under ? 'cueDuck' : p?.kind === 'straight' ? 'cueLean' : 'cueAside');
     });
     const pose = super.camera(view, dt, at);
     if (d.phase === 'rest') this.ring.whole();

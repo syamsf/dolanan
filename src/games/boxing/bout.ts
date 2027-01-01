@@ -1,6 +1,7 @@
 import type { Rng } from '../../core/rng.ts';
 import type { Flick } from '../../core/stage/hand.ts';
-import { APART, costOf, DODGED, FALLS, GUARDS, HANGS, HEAVY, hurtOf, LATE, PUNCHES, RING, ROUND, stopOf, STOPS, UP, type Blow, type Guard, type Hand, type Level, type Punch } from './rules.ts';
+import { APART, BREATH, costOf, covering, DODGED, FALLS, GUARDS, HANGS, HEAVY, hurtOf, LATE, PUNCHES, RING, ROUND, SLOW, stopOf, STOPS, UP, type Blow, type Guard, type Hand, type Level, type Punch } from './rules.ts';
+import { SOFT } from './strength.ts';
 
 /** What someone does now. `slip`: from their own left, -1, to their right, 1. `load`: they wind up for it, and wait. `beat`: they moved at all, which is how one gets up. */
 export interface Input { slip: number; duck: boolean; load: Punch | null; punch: { kind: Punch; hand?: Hand; power: number; /** the move of the hand, for the record */ f?: Flick | null } | null; beat: boolean }
@@ -9,7 +10,7 @@ export const NONE: Input = { slip: 0, duck: false, load: null, punch: null, beat
 /** What came of a punch: a clean one, one that was stopped, and the one that broke through a worn guard. */
 export type Was = 'hit' | 'guard' | 'broken';
 /** `t`: s from when it lands. */
-export interface Live { kind: Punch; hand: Hand; power: number; heavy: boolean; t: number; wind: number; /** how far it was wound up when it was let go, 0..1 */ from: number; feint: boolean; done: Was | 'past' | null; f: Flick | null }
+export interface Live { kind: Punch; hand: Hand; power: number; heavy: boolean; t: number; wind: number; /** how far it was wound up when it was let go, 0..1 */ from: number; feint: boolean; done: Was | 'past' | null; f: Flick | null; /** the breath it took, and whether that was the last */ cost: number; last: boolean }
 export interface Boxer {
   x: number; z: number; vx: number; vz: number; turn: number;
   hp: number; most: number; breath: number; /** out of breath: weak until it is back */ tired: boolean; /** how much their guard still takes, 0..100 */ wall: number; /** at 100 they are dizzy */ dizzy: number;
@@ -47,6 +48,10 @@ const DUEL = 1.5;
 const LURKS = 1;
 const clamp = (x: number, lo = 0, hi = 1): number => Math.min(hi, Math.max(lo, x));
 const other = (i: 0 | 1): 0 | 1 => (1 - i) as 0 | 1;
+
+/** A slow swing of a hand, and not a push or a key; and whether `f` is the quick one the other way that such a swing was the wind-up of. */
+const slow = (f: Flick | null): f is Flick => f !== null && !f.push && !f.keyed && f.power < SLOW.below;
+const woundUp = (p: Live, f: Flick): boolean => p.done === null && p.t < 0 && slow(p.f) && !f.push && f.x * p.f.x + f.y * p.f.y < 0 && f.power > p.f.power + SLOW.more;
 
 /** A bout by its rules, and how the two push each other about. The same from both corners; in each is a person or the computer. Nothing in here knows of phones, screens or words. */
 export class Bout {
@@ -125,8 +130,8 @@ export class Bout {
     k.dizzy = Math.max(0, k.dizzy - dt * 6);
     k.wall = Math.min(100, k.wall + dt * 7);
     if (k.hurt) k.hurt.t += dt;
-    if (k.idle > 0.45 && k.ducked < 0.4) k.breath = Math.min(100, k.breath + dt * 24);
-    if (k.tired && k.breath > 45) k.tired = false;
+    if (k.ducked < 0.4) k.breath = Math.min(100, k.breath + dt * (k.idle > BREATH.after ? BREATH.back : k.tired ? BREATH.panting : 0));
+    if (k.tired && k.breath > BREATH.enough) k.tired = false;
   }
   private dodges(i: 0 | 1, dt: number): void {
     const k = this.two[i], me = this.hands[i];
@@ -184,6 +189,7 @@ export class Bout {
       if (k.load?.kind !== me.load) k.load = { kind: me.load, hand: this.handFor(i, me.load), k: 0 };
       k.load!.k = Math.min(1, k.load!.k + dt / LOAD);
     } else if (!me.load && !me.punch && !k.punch) k.load = null;
+    if (me.punch?.f && k.punch && woundUp(k.punch, me.punch.f)) this.undo(i, k.punch);
     if (me.punch) this.kept[i] = { ...me.punch, at: this.clock };
     const q = this.kept[i];
     if (!q) return;
@@ -193,25 +199,35 @@ export class Bout {
     const low = k.duck > 0.5 && q.kind !== 'body';
     this.throws(i, { kind: low ? 'body' : q.kind, hand: (low ? undefined : q.hand) ?? (k.load?.kind === q.kind ? k.load.hand : this.handFor(i, q.kind)), wind: 0 }, q.power, q.f ?? null);
   }
+  /** It was no punch, and took nothing. */
+  private undo(i: 0 | 1, p: Live): void {
+    const k = this.two[i];
+    k.punch = null;
+    k.breath = Math.min(100, k.breath + p.cost);
+    if (p.last) k.tired = false;
+    this.used[i].pop();
+  }
   private handFor(i: 0 | 1, kind: Punch): Hand { return kind === 'hook' ? 'R' : this.last[i] === 'L' ? 'R' : 'L'; }
 
   /** `w.wind` 0: as soon as it can. */
   throws(i: 0 | 1, w: Blow, power: number, f: Flick | null = null): void {
     const k = this.two[i], P = PUNCHES[w.kind], own = this.person(i), duel = own && this.person(other(i));
-    if (k.tired) power = Math.min(power, 0.25);
+    const tired = k.tired;
+    if (tired) power = Math.max(Math.min(power, SOFT), power * BREATH.weak);
     const heavy = own ? power >= HEAVY : w.heavy === true;
-    k.breath -= P.cost * (own ? costOf(power) : 0.6);
+    const cost = P.cost * (tired ? BREATH.soft : own ? costOf(power) : 0.6);
+    k.breath -= cost;
     if (k.breath <= 0) {
       k.breath = 0;
       if (!k.tired && own) this.events.push({ type: 'tired', who: i });
       k.tired = true;
     }
-    const wind = w.wind || P.strike + 0.05 + 0.03 * power + (duel ? SEEN[heavy ? 'heavy' : 'light'] : 0);
+    const wind = w.wind || Math.max(slow(f) ? SLOW.lands : 0, P.strike + 0.05 + 0.03 * power + (duel ? SEEN[heavy ? 'heavy' : 'light'] : 0));
     const from = k.load?.k ?? 0;
     k.load = null;
     k.idle = 0;
     this.last[i] = w.hand;
-    k.punch = { kind: w.kind, hand: w.hand, power, heavy, t: -wind, wind, from, feint: w.feint === true, done: null, f };
+    k.punch = { kind: w.kind, hand: w.hand, power, heavy, t: -wind, wind, from, feint: w.feint === true, done: null, f, cost, last: k.tired && !tired };
     const used = this.used[i];
     used.push(w.kind);
     if (used.length > 6) used.shift();
@@ -270,7 +286,7 @@ export class Bout {
     }
 
     const by = own ? hurtOf(p.power) * (theirs ? DUEL : 1) : this.level.hurts * (p.heavy ? 2.5 : 1);
-    const hurt = P.hurt * by * (theirs && guarded ? 0.6 : 1) * (counter && own ? 1.6 : 1) * (rope ? 1.35 : 1) * (a.tired ? 0.5 : 1);
+    const hurt = P.hurt * by * (theirs && guarded ? 0.6 : 1) * (counter && own ? 1.6 : 1) * (rope ? 1.35 : 1) * (a.tired ? BREATH.hurts : 1);
     /** How they take it, as one sees it. */
     const power = clamp(own ? p.power * 0.8 + (counter || rope ? 0.35 : 0) : p.heavy ? 0.95 : 0.4, 0.15, 1.2);
     p.done = 'hit';
@@ -353,7 +369,7 @@ export class Bout {
     // What was used most of late is what it covers; the gloves take a moment to get there.
     if ((b.look -= dt) <= 0) {
       const used = this.used[j], n = (q: Punch): number => used.filter((u) => u === q).length, top = KINDS.reduce((p, q) => (n(q) > n(p) ? q : p));
-      const good = GUARDS.filter((g) => STOPS[g].includes(top)), pool = used.length > 1 && this.rng() < level.learns ? good : GUARDS.filter((g) => g !== k.guard);
+      const good = GUARDS.filter((g) => STOPS[g].includes(top)), pool = used.length > 1 && this.rng() < covering(level.learns, used.length > 3 ? n(top) / used.length : 0) ? good : GUARDS.filter((g) => g !== k.guard);
       k.guard = pool[Math.floor(this.rng() * pool.length)]!;
       b.look = 1.5 + this.rng() * 1.3;
     }

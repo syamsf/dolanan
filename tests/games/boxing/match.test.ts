@@ -252,6 +252,23 @@ describe('its picture', () => {
   });
 });
 
+describe('what it says to someone who goes on with what does not help', () => {
+  const texts = (e: GameEvent[]): string[] => e.flatMap((x) => (x.type === 'toast' ? [x.text] : []));
+  it('is what goes there, once the same guard stopped two in a row', () => {
+    const m = fight(setup());
+    const hook = (): string[] => { Object.assign(m.bout.two[1], { guard: 'wide', dodged: 0.9, wall: 100 }); Object.assign(m.bout.brain[1], { next: 9, look: 9 }); m.input(0, flick(-1, 0, 0.5)); return texts(go(m, 0.9)); };
+    expect(hook()).toEqual([]);
+    expect(hook()).toEqual(['Gloves at the sides: push straight!']);
+  });
+  it('is to lean, after they ducked into a hard one from below', () => {
+    const m = fight(setup());
+    m.bout.brain[1].next = 9;
+    m.input(0, hold(0, 1));
+    m.bout.throws(1, { kind: 'upper', hand: 'R', wind: 0.6, heavy: true }, 0.95);
+    expect(texts(go(m, 0.8))).toContain('That came from below: lean aside!');
+  });
+});
+
 it('takes a slow swing too', () => {
   expect(boxing.moves!.quick).toBeLessThan(300); // until 2027 it took 400 deg/s, and most punches of whoever was new were none
 });

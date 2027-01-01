@@ -13,7 +13,7 @@ export const hold = (x: number, y = 0): PlayerInput => ({ kind: 'hold', x, y });
  * A pretend person, as quick and as strong as the one of the stored matches. `sees`: how often they see a hard punch come and dodge the right way; `reads`: how often they hit where it is open;
  * `rate`: punches a second while they have breath; `hooks`: nothing else.
  */
-export interface Pretend { sees: number; reads: number; rate: number; hooks?: true; /** punches on while a hard one comes, and ducks it whatever it is, as in the matches of 2027-01-01 */ rash?: true }
+export interface Pretend { sees: number; reads: number; rate: number; hooks?: true; /** punches on while a hard one comes, and ducks it whatever it is, as in the matches of 2027-01-01 */ rash?: true; /** ... and also when out of breath */ tireless?: true }
 export function play(cfg: GameConfig, o: Pretend): { m: BoxMatch; events: GameEvent[]; sec: number } {
   const m = new BoxMatch(cfg);
   const rng = createRng(cfg.seed * 7 + 5);
@@ -30,7 +30,7 @@ export function play(cfg: GameConfig, o: Pretend): { m: BoxMatch; events: GameEv
     const comes = p && p.t > -0.3 && p.t < 0.05;
     m.input(0, o.rash ? hold(0, comes && dodges ? 1 : 0) : hold(comes && dodges ? (p.hand === 'R' ? 1 : -1) : 0));
     next -= 1 / 60;
-    if (a.state === 'down' || a.state === 'rise') { if (o.rate > 0 && a.state === 'down' && next <= 0) { m.input(0, at.hook()); next = 0.55; } } else if (o.rate > 0 && v.phase === 'fight' && (o.rash || !(p && p.t < 0.05)) && next <= 0 && (a.breath > 0.25 || rng() < 0.01)) {
+    if (a.state === 'down' || a.state === 'rise') { if (o.rate > 0 && a.state === 'down' && next <= 0) { m.input(0, at.hook()); next = 0.55; } } else if (o.rate > 0 && v.phase === 'fight' && (o.rash || !(p && p.t < 0.05)) && next <= 0 && (o.tireless || a.breath > 0.25 || rng() < 0.01)) {
       const u = rng(), open = v.opens[0];
       const right = open === 'tight' ? (u < 0.6 ? at.hook() : at.low()) : open === 'wide' ? at.straight() : open === 'low' ? at.hook() : at.hook();
       m.input(0, o.hooks || rng() < o.reads ? (o.hooks ? at.hook() : right) : u < 0.4 ? at.hook() : u < 0.7 ? at.straight() : u < 0.85 ? at.upper() : at.low());
