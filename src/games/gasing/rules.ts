@@ -26,7 +26,7 @@ export const ALL_CHARMS = Object.keys(CHARMS) as Charm[];
  * The bowl. `r`: how wide, and `rail`: where its rail runs, m. `wind`: how long there is to wind, `beat`: how often the ring closes then, `window`: how far from it a
  * throw is worth something, `late`: when it goes by itself, `air`: how long it flies, `lasts`: how long the best one spins, s. `gap`: half as wide as one in the rim, rad.
  */
-export const G = { r: 1.78, rail: 1.5, wind: 5.5, beat: 1.2, window: 0.36, late: 4, air: 0.6, lasts: 56, push: 3.3, slope: 2.5, drag: 0.6, dash: 2.7, again: 0.95, ride: 4.6, gap: 0.27 } as const;
+export const G = { r: 1.78, rail: 1.5, wind: 5.5, beat: 1.2, window: 0.36, late: 4, air: 0.6, lasts: 56, push: 3.3, slope: 2.5, drag: 0.6, dash: 2.7, again: 0.95, ride: 4.6, gap: 0.23 } as const;
 /** How many small circles with the hand wind the whole string, and how much of it a key does. */
 export const WINDING = { circles: 7, key: 0.085 } as const;
 /** Three gaps in the rim: whoever slides through one is out. */
@@ -43,5 +43,5 @@ export const EACH = [0.04, 0.06, -0.07, 0] as const;
 /** How fast time goes for a moment after something great. */
 export const SLOW = 0.6;
 /** s: to look at who won a round. */
-export const TIMES = { point: 2.3 } as const;
+export const TIMES = { point: 5 } as const;
 export const CLIPS = { throw: { from: -0.5, wait: -0.12, to: 0.6 } } satisfies Record<string, ClipTime>;

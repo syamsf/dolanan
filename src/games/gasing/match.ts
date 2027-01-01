@@ -8,9 +8,10 @@ import { StageMatch } from '../../core/stage/match.ts';
 import { Puppet, type PuppetView } from '../../core/stage/puppet.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
 import { Bowl, IDLE, type Ev, type In, type Top } from './bowl.ts';
-import { ALL_CHARMS, bowl, CLIPS, EACH, G, HOMES, KINDS, KIND, CHARMS, LEVELS, SLOW, TIMES, type Charm, type Kind } from './rules.ts';
+import type { Word } from '../../core/words.ts';
+import { ALL_CHARMS, bowl, CLIPS, EACH, G, GAPS, HOMES, KINDS, KIND, CHARMS, LEVELS, SLOW, TIMES, type Charm, type Kind } from './rules.ts';
 
-export type TopView = Pick<Top, 'slot' | 'kind' | 'wound' | 'thrown' | 'x' | 'z' | 'vx' | 'vz' | 'spin' | 'crack' | 'fury' | 'out' | 'how' | 'dash' | 'fast' | 'tx' | 'tz' | 'pts'> & { ride: boolean };
+export type TopView = Pick<Top, 'slot' | 'kind' | 'wound' | 'thrown' | 'x' | 'z' | 'vx' | 'vz' | 'spin' | 'crack' | 'fury' | 'out' | 'how' | 'dash' | 'fast' | 'tx' | 'tz' | 'pts'> & { ride: boolean; /** who put it out */ by: number | null };
 export interface GasingView {
   phase: 'top' | 'charm' | 'play' | 'point' | 'over';
   since: number;
@@ -28,12 +29,18 @@ export interface GasingView {
   offers: ((Kind | Charm)[] | null)[];
   at: number[];
   rings: { slot: number; at: Vec3; in: number; way: 'up' | 'down'; word: CueWord }[];
+  /** How many rounds are over, and who was left in the last one, or -1. */
+  played: number;
+  last: number;
+  /** What whoever plays alone should do now. */
+  tip: TipWord | null;
   /** A great moment, more slowly. */
   slow: boolean;
   /** Everyone, the best first, once it is over. */
   order: number[] | null;
 }
 
+export type TipWord = Extract<Word, 'tipGoal' | 'tipCrack' | 'tipSlow' | 'tipReady' | 'tipFoe' | 'tipGapNear'>;
 /** What one person's hand does. `along`: which way its tip went last, rad. */
 interface Hand { x: number; y: number; keys: boolean; thumb: Thumb; /** where the thumb was on its way round, rad */ round: number | null; along: number | null; at: { x: number; y: number } | null; turn: number; /** the move it threw the top with */ threw: Flick | null }
 const hand = (): Hand => ({ x: 0, y: 0, keys: false, thumb: new Thumb(), round: null, along: null, at: null, turn: 0, threw: null });
@@ -65,6 +72,8 @@ export class GasingMatch extends StageMatch {
   private readonly at = [1, 1, 1, 1];
   private readonly hands = SLOTS.map(hand);
   private last = -1;
+  private tip: TipWord | null = null;
+  private tipFor = 0;
   /** Whose special move is ready: they were told. */
   private readonly full = new Set<number>();
   /** Who took a card with the mouse. */
@@ -183,7 +192,9 @@ export class GasingMatch extends StageMatch {
       if (this.human(s)) this.tell({ type: 'fx', name: 'got' });
     }
     if (this.offers.some((o) => o)) return;
-    if (this.phase === 'top') this.deal();
+    // The first round is played without charms: there is enough to learn.
+    if (this.phase === 'top' && this.cfg.length > 1) this.begin();
+    else if (this.phase === 'top') this.deal();
     else this.begin();
   }
   private deal(): void {
@@ -207,6 +218,7 @@ export class GasingMatch extends StageMatch {
     const g = this.game;
     const wound = g.t >= G.wind;
     g.step(dt, SLOTS.map((s) => (this.human(s) ? this.does(s) : null)));
+    this.tips(dt);
     if (!wound && g.t >= G.wind) this.tell({ type: 'toast', text: 'Throw!' });
     for (const e of g.events.splice(0)) this.heard(e);
     for (const p of g.all) {
@@ -218,6 +230,7 @@ export class GasingMatch extends StageMatch {
     if (!g.over) return;
     for (const p of g.all) this.points[p.slot]! += p.pts;
     this.phase = 'point';
+    this.tip = null;
     this.since = 0;
     this.round++;
     this.tell({ type: 'round' });
@@ -232,6 +245,21 @@ export class GasingMatch extends StageMatch {
     } else if (e.name === 'special') this.moved(e.slot, 'special', p.kind, { part });
     else if (e.name === 'finish') this.moved(e.slot, 'last', p.kind, { part, more: { pts: p.pts } });
     else if (e.name === 'out' || e.name === 'burst' || e.name === 'stop') this.moved(e.slot, 'out', e.name === 'out' ? 'gap' : e.name, { part, more: { by: e.by, crack: p.crack, spin: p.spin, secs: this.game.t, pts: p.pts } });
+  }
+  /** What matters most for the only person there is; it stays for a while, so that it can be read. */
+  private tips(dt: number): void {
+    const people = SLOTS.filter((s) => this.human(s));
+    const p = people.length === 1 ? this.game.all[people[0]!]! : null;
+    this.tipFor -= dt;
+    if (!p || !this.game.spins(p)) { this.tip = null; return; }
+    const r = Math.hypot(p.x, p.z);
+    const a = Math.atan2(p.z, p.x);
+    const nearGap = r > G.r * 0.66 && p.vx * p.x + p.vz * p.z > 0 && GAPS.some((q) => Math.abs(turned(a, q)) < G.gap * 1.5);
+    const foe = this.game.all.some((o) => o !== p && this.game.spins(o) && o.crack > 62);
+    const now: TipWord | null = nearGap ? 'tipGapNear' : this.game.t < p.thrown! + 5 ? 'tipGoal' : p.crack > 60 ? 'tipCrack' : this.special(p) ? 'tipReady' : p.spin < 0.35 ? 'tipSlow' : foe ? 'tipFoe' : null;
+    if (now === this.tip || (this.tipFor > 0 && now !== 'tipGapNear')) return;
+    this.tip = now;
+    this.tipFor = now === null ? 0 : 1.6;
   }
   private heard(e: Ev): void {
     const at = v3(e.x ?? 0, bowl(Math.hypot(e.x ?? 0, e.z ?? 0)) + 0.16, e.z ?? 0);
@@ -324,9 +352,9 @@ export class GasingMatch extends StageMatch {
     const now = SLOTS.map((s) => this.points[s]! + (phase === 'play' ? g.all[s]!.pts : 0));
     const scene: GasingView = {
       phase, since, round: Math.min(this.round, this.cfg.length - 1), rounds: this.cfg.length, t: g.t, people: SLOTS.map((s) => this.human(s)),
-      tops: g.all.map((p) => ({ slot: p.slot, kind: this.kinds[p.slot]!, wound: p.wound, thrown: p.thrown, x: short(p.x), z: short(p.z), vx: short(p.vx), vz: short(p.vz), spin: p.spin, crack: p.crack, fury: p.fury, out: p.out, how: p.how, dash: p.dash, fast: p.fast, tx: short(p.tx), tz: short(p.tz), pts: p.pts, ride: p.ride !== null })),
+      tops: g.all.map((p) => ({ slot: p.slot, kind: this.kinds[p.slot]!, wound: p.wound, thrown: p.thrown, x: short(p.x), z: short(p.z), vx: short(p.vx), vz: short(p.vz), spin: p.spin, crack: p.crack, fury: p.fury, out: p.out, how: p.how, dash: p.dash, fast: p.fast, tx: short(p.tx), tz: short(p.tz), pts: p.pts, ride: p.ride !== null, by: p.how === null ? null : p.ended })),
       orbs: g.orbs.map((o) => ({ ...o })), bodies: this.bodies.map((b) => b.view()), points: now, charms: this.charms.map((c) => [...c]),
-      offers: this.offers.map((o) => o && [...o]), at: [...this.at], rings: this.rings(), slow: this.slowFor > 0, order: over ? this.order : null,
+      offers: this.offers.map((o) => o && [...o]), at: [...this.at], rings: this.rings(), slow: this.slowFor > 0, played: this.round, last: this.last, tip: this.tip, order: over ? this.order : null,
     };
     const label = now.join(' \u00b7 ');
     return {

@@ -61,7 +61,7 @@ describe('before the first match', () => {
     expect(made({ guide: false, how: true }).root.all('guide-keys')).toHaveLength(0);
   });
   it('in Indonesian too, and a game that has none shows nothing', () => {
-    expect(titles(made({ guide: false, how: true }, gasing, 'id').root)).toEqual(['1. Pilih dengan sentuhan', '2. Lilit, lalu lempar', '3. Seruduk, atau pecah']);
+    expect(titles(made({ guide: false, how: true }, gasing, 'id').root)).toEqual(['1. Terakhir yang berputar', '2. Lilit, lalu lempar', '3. Seruduk yang lain']);
     const { root } = made({ guide: false, how: true }, bowling);
     expect(titles(root)).toEqual([]);
     expect(() => root.button('Go')).toThrow();

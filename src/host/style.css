@@ -590,3 +590,16 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .golf-track u { position: absolute; top: -0.35em; bottom: -0.35em; width: 0.22em; margin-left: -0.11em; border-radius: 0.1em; background: #1d2b45; }
 .own-board:has(.golf-panel) .toast { top: 72%; }
 @media (max-width: 1000px) { .stage-board { font-size: 0.62em; } }
+
+/* Gasing: what to do now, and after a round what became of each. */
+.stage-both { display: contents; }
+.gasing-panel { position: fixed; inset: 0; pointer-events: none; }
+.gasing-tip { position: absolute; left: 50%; bottom: 1.1em; transform: translateX(-50%); width: max-content; max-width: 88%; padding: 0.45em 1.1em; border-radius: 999px; background: #1d2b45e6; color: #fff; font-size: 1.15em; font-weight: 800; text-align: center; text-wrap: balance; }
+.gasing-ends { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 25em; padding: 1em 1.2em; border-radius: 1.1em; background: #fff; color: #1d2b45; box-shadow: 0 6px 30px #0b142855; }
+.gasing-title { margin-bottom: 0.5em; font-size: 1.3em; font-weight: 900; }
+.gasing-row { display: flex; align-items: center; gap: 0.7em; padding: 0.3em 0.4em; border-radius: 0.6em; }
+.gasing-row.own { background: #fff3bf; }
+.gasing-row b { flex: none; min-width: 7em; padding: 0.2em 0.6em; border-radius: 0.5em; color: #fff; text-align: center; }
+.gasing-row span { flex: 1; font-weight: 700; }
+.gasing-row em { font-style: normal; font-size: 1.25em; font-weight: 900; }
+.gasing-tip[hidden], .gasing-ends[hidden] { display: none; }

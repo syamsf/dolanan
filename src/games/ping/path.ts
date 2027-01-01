@@ -20,7 +20,7 @@ export function pathOf(from: Vec3, way: 1 | -1, o: Sent): Path {
   const side = spin === 'side' ? Math.sign(o.x - from.x || 1) : 0;
   const b = v3(wide ? Math.sign(o.x || 1) * 0.7 : clamp(o.x, -0.66, 0.66), wide ? 0.3 : on, way * deep);
   const end = v3(clamp(b.x + (b.x - from.x) * (smash ? 0.42 : 0.3) + side * 0.26, -1.25, 1.25), high ? 1.42 : spin === 'back' ? 0.92 : smash ? 1.12 : 1.04, way * (TABLE.half + TABLE.back));
-  const [t1, t2, h1, h2] = smash ? [0.25, 0.23, 0.01, 0.05] : high ? [0.7, 0.64, 0.66, 0.34] : spin === 'top' ? [0.42, 0.31, 0.25, 0.05] : spin === 'back' ? [0.56, 0.54, 0.15, 0.08] : [0.46, 0.4, 0.2, 0.08];
+  const [t1, t2, h1, h2] = smash ? [0.34, 0.3, 0.02, 0.06] : high ? [0.7, 0.64, 0.66, 0.34] : spin === 'top' ? [0.42, 0.31, 0.25, 0.05] : spin === 'back' ? [0.56, 0.54, 0.15, 0.08] : [0.46, 0.4, 0.2, 0.08];
   const pieces: Piece[] = [];
   let a = { ...from };
   if (o.serve) {

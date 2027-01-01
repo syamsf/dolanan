@@ -3,7 +3,7 @@ import type { View } from '../../follow.ts';
 import type { CameraPose, GameEvent, Sky, SoundCue } from '../../game.ts';
 import { canvasTexture } from '../../render/kit.ts';
 import { Athlete } from '../../render/person/athlete.ts';
-import { TEAM_COLORS } from '../../render/player.ts';
+import { TEAM_COLORS, TEAM_KITS } from '../../render/player.ts';
 import { Swoosh } from '../../render/swoosh.ts';
 import { RingCue } from '../../stage/ring.ts';
 import { StageScene, type Aim, type Place } from '../../stage/scene.ts';
@@ -15,7 +15,7 @@ import { paddle } from './paddle.ts';
 import { READY, STROKES } from './strokes.ts';
 
 /** Partners wear another colour than each other, near enough to belong together. */
-export const KITS = [TEAM_COLORS[0], '#ffb02e', TEAM_COLORS[1], '#12a594'] as const;
+export const KITS = TEAM_KITS;
 const FACES = ['#ff6a2b', '#ffb02e', '#2f86ff', '#12a594'] as const;
 const TRAIL: Partial<Record<Shot, string>> = {
   dink: '#5ad1ff', wide: '#5ad1ff', drop: '#5ad1ff', corner: '#5ad1ff', tray: '#5ad1ff', drive: '#ff9a2e', feet: '#ff9a2e', speed: '#ff7a1a', lob: '#b98cff', smash: '#ffd21f', three: '#ffd21f',

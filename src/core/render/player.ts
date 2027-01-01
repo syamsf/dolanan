@@ -3,6 +3,8 @@ import type { NextHit } from './person/swingTrack.ts';
 
 export type { NextHit } from './person/swingTrack.ts';
 export const TEAM_COLORS = ['#ff6a2b', '#2f86ff'] as const;
+/** The shirts of two against two, by slot: partners wear the same colour, one of them a lighter one. */
+export const TEAM_KITS = [TEAM_COLORS[0], '#ff9a55', TEAM_COLORS[1], '#64aaff'] as const;
 /** Each player's own in a sport without teams, by slot. */
 export const PLAYER_COLORS = [TEAM_COLORS[0], '#8a4fd8', TEAM_COLORS[1], '#12a594'] as const;
 

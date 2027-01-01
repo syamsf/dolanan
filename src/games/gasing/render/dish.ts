@@ -47,6 +47,23 @@ export function dish(): Group {
       c.arc(512, 512, rail - 17, a + 0.0873, a, true);
       c.fill();
     }
+    // The ways out: red, with arrows that go over the edge.
+    for (const q of GAPS) {
+      c.save();
+      c.translate(512, 512);
+      c.rotate(q);
+      c.fillStyle = 'rgba(216,32,47,.38)';
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.arc(0, 0, 512, -G.gap, G.gap);
+      c.arc(0, 0, 372, G.gap, -G.gap, true);
+      c.fill();
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 15;
+      c.lineCap = c.lineJoin = 'round';
+      for (const r of [402, 442, 482]) { c.beginPath(); c.moveTo(r - 20, -34); c.lineTo(r, 0); c.lineTo(r - 20, 34); c.stroke(); }
+      c.restore();
+    }
   });
   const geo = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(at), 3)).setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)).setIndex(index);
   geo.computeVertexNormals();

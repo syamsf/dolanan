@@ -102,7 +102,7 @@ describe('table tennis', () => {
   });
 
   it('is harder on each level', () => {
-    const won = (['easy', 'normal', 'hard'] as const).map((difficulty) => Array.from({ length: 24 }, (_, i) => play(setup({ difficulty, seed: i + 1 }), { off: 0.14, wrong: 0.3 }).m.view.winner === 0 ? 1 : 0).reduce((a: number, b) => a + b, 0) / 24);
+    const won = (['easy', 'normal', 'hard'] as const).map((difficulty) => Array.from({ length: 24 }, (_, i) => play(setup({ difficulty, seed: i + 1 }), { off: 0.08, wrong: 0.6, wild: 0.45 }).m.view.winner === 0 ? 1 : 0).reduce((a: number, b) => a + b, 0) / 24);
     expect(won[0]).toBeGreaterThan(0.6);
     expect(won[2]).toBeLessThan(0.6);
     expect(won[0]! - won[2]!).toBeGreaterThan(0.3);
@@ -149,4 +149,13 @@ describe('its picture', () => {
     expect(blendPing(a, b, 0.5).ball.z).toBeCloseTo((a.ball.z + b.ball.z) / 2, 6);
     expect(blendPing(a, { ...b, hit: 99 }, 0.5).ball).toEqual(a.ball);
   });
+});
+
+it('sends no ball out that was met in time, however far to the side it was swung', () => { // until 2027 one in eight did, and six of seven points were lost by it
+  for (let seed = 1; seed <= 12; seed++) {
+    const { events } = play(setup({ seed }), { off: 0.05, wrong: 1 });
+    const own = events.flatMap((e) => (e.type === 'moved' && e.move.slot === 0 ? [e.move] : []));
+    own.forEach((m, i) => { if (m.what === 'end' && m.came === 'out') expect(own[i - 1]!.came).toBe('missed'); });
+    expect(own.filter((m) => m.came === 'missed' && Math.abs(m.late ?? 0) < 0.2)).toEqual([]);
+  }
 });

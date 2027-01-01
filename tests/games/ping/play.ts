@@ -7,7 +7,7 @@ export const see = (m: PingMatch): PingView => m.view.scene as PingView;
 export const flick = (x: number, y: number, ageSec = 0): PlayerInput => ({ kind: 'cut', x, y, strength: 0.6, ageSec });
 
 /** A pretend person: `off`: how far their timing goes wrong, s; `wrong`: how often they do not look at the spin. */
-export function play(cfg: GameConfig, o: { off: number; wrong: number; slots?: readonly number[] }): { m: PingMatch; events: GameEvent[]; sec: number } {
+export function play(cfg: GameConfig, o: { off: number; wrong: number; /** how often they are quite out of time, as people are who are well in time otherwise */ wild?: number; slots?: readonly number[] }): { m: PingMatch; events: GameEvent[]; sec: number } {
   const m = new PingMatch(cfg);
   const rng = createRng(cfg.seed * 7 + 5);
   const events: GameEvent[] = [];
@@ -16,7 +16,7 @@ export function play(cfg: GameConfig, o: { off: number; wrong: number; slots?: r
     const v = see(m);
     const r = v.rings[0];
     if (r && (o.slots ?? [0]).includes(r.slot)) {
-      if (key !== `${v.hit} ${v.phase}`) [key, late] = [`${v.hit} ${v.phase}`, (rng() + rng() - 1) * o.off * 1.6];
+      if (key !== `${v.hit} ${v.phase}`) [key, late] = [`${v.hit} ${v.phase}`, o.wild && rng() < o.wild ? (rng() < 0.6 ? 1 : -1) * (0.13 + rng() * 0.15) : (rng() + rng() - 1) * o.off * 1.6];
       if (v.phase === 'serve' ? v.since > 0.9 : r.in <= late) {
         const side = rng() < 0.5 ? -1 : 1;
         const blind = rng() < o.wrong;

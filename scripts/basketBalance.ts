@@ -2,7 +2,7 @@
 import { play, see, setup } from '../tests/games/basket/play.ts';
 
 const N = Number(process.argv[2] ?? 40);
-for (const [who, o] of [['good', { off: 0.09, sees: 0.85 }], ['usual', { off: 0.18, sees: 0.6 }], ['new', { off: 0.34, sees: 0.35 }], ['idle', { off: 0, sees: 0 }]] as const) {
+for (const [who, o] of [['good', { off: 0.09, sees: 0.85 }], ['usual', { off: 0.18, sees: 0.6 }], ['new', { off: 0.34, sees: 0.35 }], ['played', { off: 0.6, sees: 0.14 }], ['idle', { off: 0, sees: 0 }]] as const) {
   const row = (['easy', 'normal', 'hard'] as const).map((difficulty) => {
     let [won, a, b, sec] = [0, 0, 0, 0];
     for (let seed = 1; seed <= N; seed++) {

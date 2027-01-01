@@ -9,15 +9,15 @@ import { CLIPS, SPINS, STAND, strokeFor, type Stroke } from './moves.ts';
 import { along, bounces, pathOf, TABLE, type Path, type Spin } from './path.ts';
 
 /** A swing this near to the moment, s, is good, and one that near is perfect; so long after it the ball is gone, and so long before it no swing counts. */
-export const TIMING = { good: 0.14, perfect: 0.055, late: 0.2, early: 0.36 } as const;
+export const TIMING = { good: 0.165, perfect: 0.06, late: 0.22, early: 0.36 } as const;
 const AFTER = 2;
 const THINKS = 1.3;
 const READY = 0.7;
 /** A serve: from the start to the hit, s, and when the ball leaves the hand, before the hit. */
 export const SERVE = { sec: 0.6, up: 0.42 } as const;
 /** How often the computer goes wrong, against what it does on normal. */
-export const LEVELS: Readonly<Record<Difficulty, { slips: number; corners: number; smashes: number }>> = {
-  easy: { slips: 1.5, corners: 0.35, smashes: 0.5 }, normal: { slips: 0.62, corners: 0.65, smashes: 0.7 }, hard: { slips: 0.2, corners: 1, smashes: 1 },
+export const LEVELS: Readonly<Record<Difficulty, { slips: number; corners: number; smashes: number; /** how long the ball takes at first, against 1 */ pace: number }>> = {
+  easy: { slips: 1.5, corners: 0.35, smashes: 0.25, pace: 1.22 }, normal: { slips: 0.55, corners: 0.6, smashes: 0.4, pace: 1.14 }, hard: { slips: 0.1, corners: 1, smashes: 0.85, pace: 0.96 },
 };
 
 type End = 0 | 1;
@@ -135,14 +135,14 @@ export class PingMatch extends StageMatch {
     if (b.high && sure) [smash, note] = [true, 'Smash!'];
     else if (sure && !perfect && b.spin === 'back' && f.way === 'down') [high, note] = [true, 'Backspin: brush up'];
     else if (sure && !perfect && b.spin === 'top' && f.way === 'down') [high, note] = [true, 'Topspin: it popped up'];
-    // A smash that is not met in time is gone, and so, now and then, is any ball that is met far too early or late.
-    const lost = !sure && (b.smash || (Math.abs(off) > TIMING.good * 1.5 && this.rng() < 0.6));
-    const wide = lost || (sure && !perfect && Math.abs(x) > 0.86 && this.rng() < 0.12);
+    // Only what is met at quite the wrong time goes out, and then it says why. Until 2027 so did good ones, by chance, and that was most of what people lost by.
+    const wide = !sure && Math.abs(off) > TIMING.good * (b.smash ? 1.35 : 1.9) && this.rng() < 0.55;
+    if (wide) note = off > 0 ? 'Too early: out' : 'Too late: out';
     const to = perfect || smash ? x * 0.66 : high ? x * 0.25 : x * 0.56 + (this.rng() - 0.5) * 0.12;
     const sec = Math.max(0.055, b.path.sec - b.t);
     this.stroke = strokeFor(f.way, b.high, (b.path.end.x - me.x) * half(e));
     me.swing(this.stroke, sec);
-    const came = !sure ? (lost ? 'missed' : off > 0 ? 'early' : 'late') : high ? 'spin' : perfect ? 'perfect' : 'good';
+    const came = !sure ? (wide ? 'missed' : off > 0 ? 'early' : 'late') : high ? 'spin' : perfect ? 'perfect' : 'good';
     this.moved(slotOf(e), smash ? 'smash' : SPINS[f.way], came, { ...facts, more: { side: x, run: far } }, f);
     this.later = { in: sec, hits: () => this.send(e, { ...this.at }, SPINS[f.way], to * half(e), { high: high && !wide, smash, fine: perfect, wide, note }) };
   }
@@ -180,7 +180,7 @@ export class PingMatch extends StageMatch {
     this.moved(slotOf(e), 'serve', 'good', { more: { side: x } }, by);
     this.toss = null;
     this.phase = 'rally';
-    Object.assign(this, { hits: 0, pace: 1, last: 'flat', at: to });
+    Object.assign(this, { hits: 0, pace: LEVELS[this.cfg.difficulty].pace, last: 'flat', at: to });
     this.send(e, to, SPINS[way], x, { serve: true });
   }
 

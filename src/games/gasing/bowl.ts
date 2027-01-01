@@ -6,7 +6,7 @@ export interface Top {
   slot: number; kind: Kind; charms: readonly Charm[]; wound: number; thrown: number | null; well: number;
   x: number; z: number; vx: number; vz: number; spin: number; crack: number; fury: number;
   out: number | null; how: 'stop' | 'gap' | 'burst' | null;
-  rest: number; dash: number; fast: number; tx: number; tz: number; by: number | null; byAt: number;
+  rest: number; dash: number; fast: number; tx: number; tz: number; by: number | null; byAt: number; /** who put it out */ ended: number | null;
   ride: { a: number; w: number; t: number } | null; special: number; left: number; second: boolean; pts: number;
   /** For the computer: how far from the beat it throws, and what it is about. */
   plan: number; mood: number;
@@ -34,7 +34,7 @@ export class Bowl {
   constructor(kinds: readonly Kind[], charms: readonly (readonly Charm[])[], private readonly skill: readonly number[], private readonly rng: Rng) {
     this.all = [0, 1, 2, 3].map((slot) => ({
       slot, kind: kinds[slot]!, charms: [...(charms[slot] ?? [])], wound: 0, thrown: null, well: 0, x: HOMES[slot]![0] * 0.36, z: HOMES[slot]![1] * 0.36, vx: 0, vz: 0, spin: 0, crack: 0, fury: 0, out: null, how: null,
-      rest: 0, dash: 0, fast: 0, tx: 0, tz: 0, by: null, byAt: -9, ride: null, special: 0, left: 0, second: false, pts: 0, plan: (rng() - 0.5) * (1 - skill[slot]!) * 1.1, mood: slot * 1.9 + rng(),
+      rest: 0, dash: 0, fast: 0, tx: 0, tz: 0, by: null, byAt: -9, ended: null, ride: null, special: 0, left: 0, second: false, pts: 0, plan: (rng() - 0.5) * (1 - skill[slot]!) * 1.1, mood: slot * 1.9 + rng(),
     }));
   }
 
@@ -107,7 +107,7 @@ export class Bowl {
     } else if (Math.sin(this.t * 0.8 + p.mood) < -0.2 + (p.spin < 0.3 ? 0.7 : 0)) [x, y] = [(-p.z / (r || 1)) * 0.6 - p.x * 0.7, (p.x / (r || 1)) * 0.6 - p.z * 0.7]; // round the others for a while
     if (r > 1.25) { x -= p.x * 0.9; y -= p.z * 0.9; }
     const dashes = (d < 0.95 && this.rng() < 0.022 * s * often) || (r > 0.9 && r < 1.3 && this.rng() < 0.004 * s * often);
-    return { ...IDLE, x, y, dash: dashes ? 'here' : null, power: p.fury >= 100 && d < 1.1 && this.rng() < 0.03 * s * often };
+    return { ...IDLE, x, y, dash: dashes ? 'here' : null, power: p.fury >= 100 && d < 1.1 && this.rng() < 0.012 * s * often };
   }
   private unleash(p: Top): void {
     p.fury = 0;
@@ -144,16 +144,18 @@ export class Bowl {
     }
   }
   private hurt(o: Top, k: number, by: Top): void {
-    o.crack += (0.44 * k * (o.charms.includes('rubber') ? 0.62 : 1) * (by.charms.includes('thorns') ? 1.45 : 1)) / KIND[o.kind].tough;
+    o.crack += (0.36 * k * (o.charms.includes('rubber') ? 0.62 : 1) * (by.charms.includes('thorns') ? 1.45 : 1)) / KIND[o.kind].tough;
     o.by = by.slot;
     o.byAt = this.t;
   }
   private lose(p: Top, how: 'stop' | 'gap' | 'burst'): void {
+    if (this.end !== null && how !== 'stop') return; // the last one is known: nothing that is done to it now counts
     p.out = this.t;
     p.how = how;
     p.ride = null;
     const by = p.by !== null && this.t - p.byAt < 2.4 ? p.by : null;
     const pts = how === 'stop' ? 0 : how === 'burst' ? POINTS.burst : by !== null && this.all[by]!.fast > 0 ? POINTS.rail : POINTS.gap;
+    p.ended = how === 'stop' ? null : by;
     if (by !== null) this.all[by]!.pts += pts;
     this.events.push({ name: how === 'gap' ? 'out' : how, slot: p.slot, by, pts, x: p.x, z: p.z });
   }

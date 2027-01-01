@@ -25,12 +25,16 @@ export interface BasketView {
   winner: 0 | 1 | null;
 }
 /** `hold`: s since they jumped to shoot, less than 0 while they do not; `jump`: s since another jump; `stun`: s they stand yet; `dash`: s left of a quick step, that `way`; `think`: s until the computer decides again. */
-interface One { slot: number; hold: number; plan: number; think: number; jump: number; stun: number; dash: number; way: number; goal: { x: number; z: number }; asks: number; /** s since they did anything */ quiet: number }
+interface One { slot: number; hold: number; plan: number; think: number; jump: number; stun: number; dash: number; way: number; goal: { x: number; z: number }; asks: number; /** s since they did anything */ quiet: number; /** s left to run after whoever has the ball, to take it from them */ hunt: number }
 interface Hand { x: number; y: number; pull: boolean; lean: number; pass: boolean; thumb: Thumb; /** the button to shoot with was down */ shoots: boolean }
 
 const hand = (): Hand => ({ x: 0, y: 0, pull: false, lean: 0, pass: false, thumb: new Thumb(), shoots: false });
 /** A finger that lets go is a move too: it is as late as any other. */
 const BUTTON: Flick = { way: 'up', x: 0, y: 1, power: 1, ageSec: 0 };
+/** A press shorter than this is a tap, s. */
+const TAP = 0.32;
+/** Whoever wants to steal from further off runs there first, so long at most, s. */
+const HUNT = 1.2;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const smooth = (x: number): number => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 const turned = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -54,7 +58,7 @@ export class BasketMatch extends StageMatch {
   private taught = false;
   ball: Ball = { is: 'held', by: 0 };
   readonly fly: Fly = { p: v3(0, 1, 6), v: v3(0, 0, 0), in: false, rim: false, floor: false };
-  readonly ones: One[] = ALL.map((slot) => ({ slot, hold: -1, plan: SHOT.full, think: 1, jump: 9, stun: 0, dash: 0, way: 1, goal: { x: 0, z: 0 }, asks: 0, quiet: 0 }));
+  readonly ones: One[] = ALL.map((slot) => ({ slot, hold: -1, plan: SHOT.full, think: 1, jump: 9, stun: 0, dash: 0, way: 1, goal: { x: 0, z: 0 }, asks: 0, quiet: 0, hunt: 0 }));
   readonly bodies = ALL.map((s) => new Puppet(s, CLIPS));
   private readonly hands = ALL.map(hand);
   /** Of the shot that is in the air, for the record, once it is known what became of it. */
@@ -91,7 +95,7 @@ export class BasketMatch extends StageMatch {
     this.ball = { is: 'held', by };
     for (const [s, x, z] of [[by, 0, 6.3], [mate(by), -2.9, 3.4], [MAN[by]!, 0, 4.9], [mate(MAN[by]!), -2.1, 2.6]] as const) {
       this.bodies[s]!.put(x, z, s >= o && s < o + 2 ? 0 : Math.PI);
-      Object.assign(this.ones[s]!, { goal: { x, z }, hold: -1, stun: 0, dash: 0, jump: 9, think: 1.2, asks: 0, quiet: 0 });
+      Object.assign(this.ones[s]!, { goal: { x, z }, hold: -1, stun: 0, dash: 0, jump: 9, think: 1.2, asks: 0, quiet: 0, hunt: 0 });
       this.hands[s]!.thumb.forget();
       this.flick(s);
     }
@@ -137,7 +141,14 @@ export class BasketMatch extends StageMatch {
       if (o.hold > SHOT.most) return this.shoot(s, o.hold - SHOT.full);
     } else if (f && !arrow) this.acts(s, f.push ? 'up' : f.way, f);
     const w = this.steers(s);
-    o.quiet = f || w || h.pull ? 0 : o.quiet + dt;
+    if (o.hunt > 0) {
+      o.hunt -= dt;
+      const { ball } = this;
+      if (this.reaches(s)) { o.hunt = 0; return this.acts(s, 'left'); }
+      if (ball.is === 'held' && teamOf(ball.by) !== teamOf(s)) { const q = this.bodies[ball.by]!; o.goal = { x: q.x, z: q.z }; return; }
+      o.hunt = 0;
+    }
+    o.quiet = f || w || h.pull || o.hold >= 0 ? 0 : o.quiet + dt;
     if (o.quiet > TIMES.quiet && !this.clear && this.ball.is === 'held' && this.ball.by === s) { o.quiet = 0; return this.pass(s); }
     if (w && o.hold < 0 && o.dash <= 0) {
       const b = this.bodies[s]!;
@@ -147,21 +158,26 @@ export class BasketMatch extends StageMatch {
   /** What is pressed on the phone. A shot is held, and let go of when the ring closes. */
   private buttons(s: number, o: One, h: Hand): void {
     const press = h.thumb.press();
+    if (press !== null || h.thumb.holds('shoot')) o.quiet = 0; // until 2027 a button was nothing: after 5 s without the thumb Shoot became a pass
+    // Whoever only taps it jumps too, and taps once more when the ring is green.
+    if (press === 'shoot' && o.hold > 0.2) return this.shoot(s, o.hold - SHOT.full - this.late(s, BUTTON));
     if (press === 'shoot') this.acts(s, 'up');
     else if (press === 'pass' || press === 'call') this.acts(s, 'down');
-    else if (press === 'steal') this.acts(s, 'left');
+    else if (press === 'steal') { if (this.reaches(s)) this.acts(s, 'left'); else if (o.stun <= 0) o.hunt = HUNT; }
     else if (press === 'block') this.acts(s, 'up');
     const holds = h.thumb.holds('shoot');
-    if (h.shoots && !holds && o.hold >= 0) { if (o.hold > 0.2) this.shoot(s, o.hold - SHOT.full - this.late(s, BUTTON)); else o.hold = -1; }
+    if (h.shoots && !holds && o.hold >= 0) { if (o.hold > TAP) this.shoot(s, o.hold - SHOT.full - this.late(s, BUTTON)); }
     h.shoots = holds;
   }
+  /** Whoever has the ball is near enough to take it from them. */
+  private reaches(s: number): boolean { const { ball } = this; return ball.is === 'held' && teamOf(ball.by) !== teamOf(s) && this.apart(s, ball.by) < REACH.steal - 0.35; }
   /** What there is to press on the phone of `s` now, and what it says. */
   private touches(s: number): { pad: Pad; how: readonly [string, string] } {
     const { ball } = this;
     const by = ball.is === 'held' || ball.is === 'dunk' ? ball.by : ball.is === 'pass' ? ball.to : -1;
     if (by === s) {
       return { pad: { drag: 'stick', buttons: [{ id: 'shoot', text: ['Shoot', 'Tembak'], hold: true, main: true }, { id: 'pass', text: ['Pass', 'Oper'] }] },
-        how: this.clear ? ['Run behind the yellow line first.', 'Lari dulu ke belakang garis kuning.'] : ['Your ball! Hold Shoot, and let go when the ring is green. Near the hoop it is a dunk.', 'Bolamu! Tahan Tembak, lepas saat lingkaran hijau. Dekat ring jadi dunk.'] };
+        how: this.clear ? ['Run behind the yellow line first.', 'Lari dulu ke belakang garis kuning.'] : ['Your ball! Hold Shoot and let go on green, or tap, and tap again on green. Near the hoop: a dunk.', 'Bolamu! Tahan Tembak lalu lepas saat hijau, atau ketuk, lalu ketuk lagi saat hijau. Dekat ring: dunk.'] };
     }
     if (by === mate(s)) return { pad: { drag: 'stick', buttons: [{ id: 'call', text: ['Pass to me!', 'Oper ke aku!'], main: true }] }, how: ['Run free, and ask for the ball.', 'Cari tempat kosong, lalu minta bolanya.'] };
     return { pad: { drag: 'stick', buttons: [{ id: 'steal', text: ['Steal', 'Rebut'], main: true }, { id: 'block', text: ['Jump', 'Lompat'] }] },
@@ -190,7 +206,7 @@ export class BasketMatch extends StageMatch {
       return;
     }
     this.bodies[s]!.play('steal', -0.1);
-    o.stun = TIMES.slip;
+    o.stun = this.human(s) ? TIMES.slip * 0.6 : TIMES.slip;
     this.noise('swing', 0.5);
     if (ball.is === 'pass' && teamOf(ball.to) !== teamOf(s) && ball.t / ball.sec > 0.15 && Math.hypot(this.bodies[s]!.x - this.fly.p.x, this.bodies[s]!.z - this.fly.p.z) < REACH.pass) {
       this.say('Intercepted!', teamOf(s));
@@ -228,7 +244,7 @@ export class BasketMatch extends StageMatch {
     const [perfect, good] = [Math.abs(off) < SHOT.perfect, Math.abs(off) < SHOT.good];
     const [fx, fz] = [-b.x / l, -b.z / l];
     const from = v3(b.x + fx * 0.34, 2.24 + this.lift(s), b.z + fz * 0.34);
-    const wild = (perfect ? 0.05 : good ? 0.14 : 0.4) + pressed * 0.24 + (l > COURT.arc - 0.25 ? 0.05 : 0);
+    const wild = (perfect ? 0.05 : good ? 0.14 : 0.4) + pressed * (this.human(s) ? 0.16 : 0.22) + (l > COURT.arc - 0.25 ? (this.human(s) ? 0.03 : 0.06) : 0);
     const long = perfect || good ? 0 : clamp(off * 2, -0.9, 0.8);
     const to = v3(this.r() * wild + fx * long, HOOP.high, this.r() * wild + fz * long);
     Object.assign(this.fly, { p: from, v: lob(from, to, 0.86 + l * 0.055), in: false, rim: false, floor: false });
@@ -321,7 +337,7 @@ export class BasketMatch extends StageMatch {
     this.since = 0;
     this.won = t;
     this.tell({ type: 'fx', name: 'score', data: { team: t, n } }, { type: 'point', team: t }, { type: 'buzz', slot: by, kind: 'strike' });
-    this.say(dunk ? 'Slam dunk!' : n === 3 ? 'Three!' : 'In!', t, dunk || n === 3);
+    this.say(`${dunk ? 'Slam dunk!' : n === 3 ? 'Three!' : 'In!'} ${t ? 'Blue' : 'Orange'} +${n}`, t, dunk || n === 3);
   }
 
   // ---- the ball on its way
@@ -421,7 +437,7 @@ export class BasketMatch extends StageMatch {
     if (this.human(m) ? q < 0.5 : q > 0.84 && this.apart(s, m) > 1.8) return this.pass(s);
     if (q < (foe > 1.35 ? (l < 4.4 ? 0.7 : 0.3) : 0.12) || this.left < 2 || this.shotClock < 2) {
       o.hold = 0;
-      o.plan = SHOT.full + (rng() < this.level(s).shot ? 0.03 : (rng() - 0.5) * 0.36);
+      o.plan = SHOT.full + (rng() < this.level(s).shot ? 0.09 : (rng() < 0.5 ? -1 : 1) * (0.18 + rng() * 0.16)); // good, but never perfect
       return;
     }
     if (q < 0.76 && o.dash <= 0) this.cross(s, rng() < 0.5 ? -1 : 1);
@@ -543,7 +559,7 @@ export class BasketMatch extends StageMatch {
       const dunks = ball.is === 'dunk' && ball.by === b.slot;
       if (this.phase === 'play' && !dunks) {
         const d = Math.hypot(o.goal.x - b.x, o.goal.z - b.z);
-        const top = o.stun > 0 ? SPEED.slip : o.dash > 0.18 ? SPEED.dash : b.slot === h ? SPEED.ball : SPEED.free;
+        const top = o.stun > 0 ? SPEED.slip : o.dash > 0.18 || o.hunt > 0 ? SPEED.dash : b.slot === h ? SPEED.ball : SPEED.free;
         if (o.hold >= 0) b.go(b.x, b.z);
         else b.go(o.goal.x, o.goal.z, d < 0.05 ? null : Math.max(0.12, (d / top) * 1.5));
       }

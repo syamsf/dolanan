@@ -7,9 +7,10 @@ import { park, PARK_SKY } from '../../../core/hoop/park.ts';
 import { SHOT as SHOOTS } from '../../../core/hoop/strokes.ts';
 import { ease, mix, smooth } from '../../../core/render/ease.ts';
 import { Athlete, type Look } from '../../../core/render/person/athlete.ts';
-import { TEAM_COLORS } from '../../../core/render/player.ts';
+import { TEAM_COLORS, TEAM_KITS } from '../../../core/render/player.ts';
 import { Pops } from '../../../core/stage/pops.ts';
 import { RingCue } from '../../../core/stage/ring.ts';
+import { Tag } from '../../../core/stage/tag.ts';
 import { StageScene, type Aim } from '../../../core/stage/scene.ts';
 import { v3 } from '../../../core/vec.ts';
 import type { BasketView } from '../match.ts';
@@ -17,7 +18,7 @@ import { COURT } from '../rules.ts';
 import { BLOCK, DUNK, GUARDS, PASS, RUNS, STEAL, WAITS } from './strokes.ts';
 
 /** The two of a side, by slot. */
-export const KITS = [TEAM_COLORS[0], '#ffb02e', TEAM_COLORS[1], '#12a594'] as const;
+export const KITS = TEAM_KITS;
 const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 const teamOf = (s: number): 0 | 1 => (s < 2 ? 0 : 1);
 const SOUNDS: Readonly<Record<string, (k: number) => SoundCue>> = {
@@ -42,12 +43,16 @@ class BasketScene extends StageScene<BasketView> {
   private bounce = 0;
   private side = 1;
 
+  /** Over the only person there is, and over the computer that plays with them. */
+  private readonly you = new Tag('tagYou', TEAM_COLORS[0]);
+  private readonly ally = new Tag('tagPartner', '#e0762f');
+
   constructor() {
     super(park(COURT.arc));
     this.ball.castShadow = true;
     this.arc.position.y = 0.02;
     this.arc.visible = false;
-    this.root.add(this.hoop.group, ...this.athletes.flatMap((a) => [a.group, a.mark]), this.ball, this.arc, ...this.cues.map((c) => c.group), this.pops.group);
+    this.root.add(this.you.sprite, this.ally.sprite, this.hoop.group, ...this.athletes.flatMap((a) => [a.group, a.mark]), this.ball, this.arc, ...this.cues.map((c) => c.group), this.pops.group);
   }
 
   from(view: View): void { this.seat = view.camera === 'solo' ? view.slot ?? view.side * 2 : null; }
@@ -78,6 +83,8 @@ class BasketScene extends StageScene<BasketView> {
     }
   }
 
+  private head(a: Athlete): Vector3 { return a.person.bones.head.getWorldPosition(v(0, 0, 0)).add(v(0, 0.36, 0)); }
+
   protected draw(p: BasketView, dt: number): void {
     this.hoop.update(dt, this.time);
     this.pops.update(dt);
@@ -85,6 +92,9 @@ class BasketScene extends StageScene<BasketView> {
     const has = is === 'held' ? by : -1;
     const pt = v(p.ball.p.x, p.ball.p.y, p.ball.p.z);
     if (has >= 0) this.dribbles(p, this.athletes[has]!, dt, pt);
+    // Whoever plays alone is told who they are, and who is with them.
+    const me = p.people.filter((q) => q).length === 1 ? p.people.indexOf(true) : -1;
+    if (me < 0) { this.you.put(null); this.ally.put(null); }
     this.athletes.forEach((a, s) => {
       const b = p.bodies[s]!;
       const own = s === has;
@@ -98,6 +108,9 @@ class BasketScene extends StageScene<BasketView> {
       a.show(b, dt, look);
       a.mark.visible = p.phase !== 'over' && ((p.people[s]! && (this.seat === null || this.seat === s)) || own);
       a.mark.material.opacity = p.people[s] ? 0.95 : 0.4;
+      const up = p.phase !== 'over' && b.clip === null ? this.head(a) : null;
+      if (s === me) this.you.put(up);
+      if (me >= 0 && s === (me ^ 1)) this.ally.put(up);
       if (shoots) {
         const up = smooth((a.u + 0.34) / 0.2);
         pt.copy(a.hand('R').add(a.hand('L')).multiplyScalar(0.5));

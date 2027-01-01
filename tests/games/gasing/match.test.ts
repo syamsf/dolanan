@@ -27,6 +27,9 @@ function bowlOf(tops: Partial<Bowl['all'][number]>[], charms: Charm[][] = [], ki
 }
 const steps = (b: Bowl, sec: number, h: (i: number) => (In | null)[] = () => [IDLE, IDLE, IDLE, IDLE]): Ev[] => { for (let i = 0; i < sec * FPS; i++) b.step(1 / FPS, h(i)); return b.events; };
 
+/** A match of one round: then there is a charm in it at once. With more, the first is played without. */
+const one = (o: Parameters<typeof setup>[0] = {}): ReturnType<typeof setup> => setup({ length: 1, ...o });
+
 describe('tops in a bowl', () => {
   it('stay in the bowl and slow down, a wide one last', () => {
     const last = (kind: Kind, charms: Charm[] = []): number => { const b = bowlOf([{ x: 0.3 }], [charms], [kind, kind, kind, kind]); b.all[1]!.out = null; b.all[1]!.x = -1; b.all[1]!.spin = 99; for (let i = 0; b.all[0]!.out === null; i++) b.step(1 / 30, [IDLE, IDLE, IDLE, IDLE]); return b.t; };
@@ -80,7 +83,7 @@ describe('gasing', () => {
   });
 
   it('lets everyone choose a top and then a charm, and does not wait for ever', () => {
-    const m = new GasingMatch(setup({ controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' } }));
+    const m = new GasingMatch(one({ controllers: { 0: 'human', 1: 'human', 2: 'ai', 3: 'ai' } }));
     run(m, 0.7);
     m.input(0, flick(-1, 0));
     run(m, 0.05);
@@ -213,7 +216,7 @@ describe('its picture', () => {
 });
 
 describe('choosing', () => {
-  const fresh = (): GasingMatch => { const m = new GasingMatch(setup()); run(m, 0.5); return m; };
+  const fresh = (): GasingMatch => { const m = new GasingMatch(one()); run(m, 0.5); return m; };
   it('goes sideways from card to card and takes one with a swing down; a swing up is none', () => {
     const m = fresh();
     m.input(0, flick(1, 0));
@@ -267,7 +270,7 @@ it('says when the special move is ready: a ring over the top, a buzz, the phone;
 describe('the thumb and the buttons of a phone', () => {
   const press = (what: string) => ({ kind: 'choose', what }) as const;
   it('chooses with a touch, winds with a thumb that goes round, throws, steers and lunges', () => {
-    const m = new GasingMatch(setup({ seed: 4 }));
+    const m = new GasingMatch(one({ seed: 4 }));
     const ids = (): string[] => m.view.pads!.get(0)?.buttons?.map((b) => b.id) ?? [];
     const go = (sec: number, each: (t: number) => void = () => {}): GameEvent[] => { const e: GameEvent[] = []; for (let i = 0; i < sec * FPS; i++) { each(i / FPS); e.push(...m.step(1 / FPS)); } return e; };
     expect(ids()).toEqual(['card:0', 'card:1', 'card:2']);
@@ -300,4 +303,26 @@ it('never stands nearly still when only one is left', () => {
     expect(m.view.winner).not.toBeNull();
   }
   expect(SLOW).toBeGreaterThan(0.5);
+});
+
+describe('what it says', () => {
+  it('has no charm in the first of several rounds, and one before each of the others', () => {
+    const m = new GasingMatch(setup({ controllers: {}, length: 3 }));
+    const phases: string[] = [];
+    for (let i = 0; i < 60 * 400 && m.view.winner === null; i++) { m.step(1 / FPS); const { phase } = see(m); if (phases.at(-1) !== phase) phases.push(phase); }
+    expect(phases).toEqual(['top', 'play', 'point', 'charm', 'play', 'point', 'charm', 'play', 'point', 'over']);
+  });
+  it('tells whoever plays alone what matters, and after a round how each top ended and by whom', () => {
+    const tips = new Set<string>();
+    for (const seed of [1, 2, 3]) {
+      const m = new GasingMatch(setup({ seed }));
+      m.input(0, { kind: 'choose', what: 'card:1' });
+      for (let i = 0; i < 60 * 90 && see(m).phase !== 'point'; i++) { m.step(1 / FPS); const { tip } = see(m); if (tip) tips.add(tip); }
+      const ends = see(m).tops;
+      expect(ends.every((t) => t.how !== null || t.pts >= POINTS.last)).toBe(true);
+      for (const t of ends) if (t.by !== null) expect(ends[t.by]!.pts).toBeGreaterThan(0);
+    }
+    expect([...tips]).toContain('tipGoal');
+    expect(tips.size).toBeGreaterThan(1);
+  });
 });

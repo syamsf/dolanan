@@ -18,6 +18,7 @@ const phone = (x: number, y: number, turn = 0, k = 1): string =>
   `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${k})"><rect x="-13" y="-25" width="26" height="50" rx="5" fill="${INK}"/><rect x="-10" y="-20" width="20" height="40" rx="3" fill="${GOLD}"/></g>`;
 const big = (): string => `<rect x="26" y="6" width="66" height="106" rx="11" fill="${INK}"/><rect x="32" y="14" width="54" height="88" rx="6" fill="${GOLD}"/>`;
 const thumb = (x: number, y: number): string => `<path d="M${x - 9} ${y}a9 9 0 0 1 18 0V118H${x - 9}Z" fill="#e9b48a" stroke="${INK}" stroke-width="3"/>`;
+const top = (x: number, y: number, color: string): string => `<path d="M${x - 20} ${y - 4}Q${x} ${y - 18} ${x + 20} ${y - 4}Q${x + 10} ${y + 8} ${x} ${y + 22}Q${x - 10} ${y + 8} ${x - 20} ${y - 4}Z" fill="${color}" stroke="${INK}" stroke-width="3"/><path d="M${x} ${y - 12}V${y - 22}" stroke="#a9672f" stroke-width="7" stroke-linecap="round"/>`;
 /** The way something goes. */
 const way = (d: string, color = RED): string => `<path d="${d}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
 const dots = (d: string): string => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 7"/>`;
@@ -45,6 +46,10 @@ const PICTURES = {
   /** A thumb that holds a button. */
   button: big() + `<rect x="40" y="52" width="38" height="24" rx="8" fill="${RED}" stroke="${INK}" stroke-width="3"/>` + thumb(68, 80) + ring(98, 24, 12, true) + dots('M78 46 88 34'),
   breath: bar(12, 24, 94, 0.9, GREEN) + bar(12, 48, 94, 0.14, '#f0a81c') + `<path d="M34 104c0-16 10-22 24-22s26 8 26 22" fill="none" stroke="${SKY}" stroke-width="5" stroke-linecap="round"/><path d="M46 104c0-9 4-13 12-13s14 5 14 13" fill="none" stroke="${SKY}" stroke-width="4" stroke-linecap="round" opacity=".6"/>`,
+  /** A bowl from above with its ways out, and one top that is left. */
+  goal: `<circle cx="59" cy="59" r="48" fill="#f0a35c" stroke="${RED}" stroke-width="7"/><path d="M98 86 112 96M20 86 6 96M59 11V-4" stroke="#dfe6f1" stroke-width="13"/>` + top(59, 62, '#ff6a2b') + way('M88 78l16 11M92 92l12-3-3-12') + way('M30 78 14 89M26 92l-12-3 3-12') + `<path d="M59 18l4 8 9 1-6.500 6 1.500 9-8-4-8 4 1.500-9-6.500-6 9-1Z" fill="${GOLD}" stroke="${INK}" stroke-width="2"/>`,
+  /** One top runs into another one, which cracks. */
+  bump: top(38, 66, '#ff6a2b') + top(86, 66, SKY) + way('M6 44h14M4 62h12M6 80h14', INK) + `<path d="M84 50l-5 9 7 4-5 10" fill="none" stroke="${WHITE}" stroke-width="3.500" stroke-linejoin="round"/><path d="M62 30l3 9 9-3-5 8 8 5-9 2 2 9-8-6-7 6 1-9-9-2 8-5-5-8 9 3Z" fill="${GOLD}" stroke="${INK}" stroke-width="2"/>`,
   sides: phone(59, 59) + way('M34 59H8M18 49 7 59l11 10') + way('M84 59h26M100 49l11 10-11 10'),
   tilt: phone(59, 64, 28) + way('M30 34A42 42 0 0 1 88 30M78 22l11 8-9 10'),
   /** Lower it, then up. */

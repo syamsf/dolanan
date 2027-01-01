@@ -26,8 +26,8 @@ export const gasing = onDemand({
     { clip: 'forehand', text: 'Steer with your thumb, and press Lunge to ram the others. When the orange bar is full, press Special.' },
   ],
   howTo: [
-    ['cards', ['Choose with a touch', 'Pilih dengan sentuhan'], ['Press a top on your phone, then a charm. Or swing left, right and down.', 'Tekan gasing di HP, lalu jimatnya. Atau ayun kiri, kanan, dan ke bawah.']],
+    ['goal', ['Be the last one spinning', 'Terakhir yang berputar'], ['That is worth 2 points. So is each top you break, or push out through a red gap.', 'Nilainya 2 poin. Begitu juga tiap gasing yang kamu pecahkan, atau dorong keluar lewat celah merah.']],
     ['circles', ['Wind, then throw', 'Lilit, lalu lempar'], ['Draw circles with your thumb until Cord is full. Press Throw when the ring is green: it spins longer.', 'Buat lingkaran dengan jempol sampai Tali penuh. Tekan Lempar saat lingkaran hijau: berputar lebih lama.']],
-    ['special', ['Lunge, or be broken', 'Seruduk, atau pecah'], ['Every hit cracks your top, the blue bar. Hits hurt less while you lunge. Orange full: press Special.', 'Tiap benturan meretakkan gasingmu, bar biru. Lebih ringan saat menyeruduk. Jingga penuh: tekan Jurus.']],
+    ['bump', ['Lunge at the others', 'Seruduk yang lain'], ['Steer with your thumb and press Lunge. Whoever lunges cracks the other. A blue ball gives spin, an orange one your special.', 'Arahkan dengan jempol, tekan Seruduk. Yang menyeruduk meretakkan lawan. Bola biru menambah putaran, oranye jurus.']],
   ],
 }, () => import('./play.ts'));

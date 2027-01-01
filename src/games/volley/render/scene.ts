@@ -4,7 +4,7 @@ import type { CameraPose, GameEvent, SoundCue } from '../../../core/game.ts';
 import { canvasTexture, surface } from '../../../core/render/kit.ts';
 import { buildNet } from '../../../core/render/net.ts';
 import { Athlete } from '../../../core/render/person/athlete.ts';
-import { TEAM_COLORS } from '../../../core/render/player.ts';
+import { TEAM_COLORS, TEAM_KITS } from '../../../core/render/player.ts';
 import { RingCue } from '../../../core/stage/ring.ts';
 import { StageScene, type Aim } from '../../../core/stage/scene.ts';
 import { v3 } from '../../../core/vec.ts';
@@ -13,7 +13,7 @@ import { COURT } from '../rules.ts';
 import { beach, BEACH_SKY } from './place.ts';
 import { READY, STROKES } from './strokes.ts';
 
-export const KITS = [TEAM_COLORS[0], '#ffb02e', TEAM_COLORS[1], '#12a594'] as const;
+export const KITS = TEAM_KITS;
 const SOUNDS: Readonly<Record<string, SoundCue>> = {
   bop: { own: (d) => { d.tone(260, 150, 0.12, 0.4); d.noise(0.06, 700, 0.3); } }, set: { own: (d) => { d.tone(420, 330, 0.09, 0.22); d.noise(0.05, 1300, 0.16); } },
   spike: { own: (d) => { d.tone(200, 70, 0.16, 0.6); d.noise(0.14, 1500, 0.6, 0.8, 0, 500); } }, block: { own: (d) => { d.tone(160, 60, 0.16, 0.6); d.noise(0.1, 900, 0.5); } },
