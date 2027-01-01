@@ -8,8 +8,10 @@ Three of them make the Traditional filter four games strong (with gasing).
 
 ## What the first ten games taught, and what follows from it here
 
-1. **A timed swing works; a phone that steers by being turned does not.** So nothing here is aimed or steered by turning the phone. Aiming is a thumb that slides; hitting is a swing
-   or a push at a ring that closes on another one (green is perfect, yellow is good).
+1. **A timed swing works. Aiming by the phone works where it is done as in archery** (the user, 2027-01-01: "aiming by phone is possible, look at archery ... but should be tested
+   carefully"): only while something is held, and counted from where the phone was when the hold began, so that nothing drifts. What failed in golf and billiards was a phone that
+   aimed all the time. Kelereng is aimed the archery way, with the sliding thumb kept as the other way until a real hand has tried both. Hitting is a swing or a push at a ring that
+   closes on another one (green is perfect, yellow is good).
 2. **Nobody reads rules.** Each game says its goal in one sentence before the first match (three pictures, as now), a word stands beside every arrow, and the phone says what to
    do at this moment.
 3. **No slow motion before a moment that has to be timed**, only after it.
@@ -27,7 +29,7 @@ No new app: all of it is played with app 1.26 (swings, the thumb pad, buttons).
 | **Kelereng** | `kelereng`, Traditional | 1 to 4, by turns | Until the ring is empty | Slide to aim; push, or hold **Flick** |
 | **Balap kelereng** | `sendok`, Traditional | 1 to 4, all at once | One race of about 40 s | The phone is the spoon: keep it level; thumb to walk |
 | **Penalty shoot-out** | `penalty`, Sports | 1 against 1 | 5 kicks each, then one by one | Swing left, right or up at the ring; the keeper dives the same way |
-| **Batting** | `batting`, Sports | 1 to 4, by turns; or one pitches | 10 pitches each | Swing when the ring is green |
+| **Batting** (Indonesian: Bisbol) | `batting`, Sports | 1 to 4, by turns; or one pitches | 10 pitches each | Swing when the ring is green |
 
 ### 1. Tarik tambang
 
@@ -52,8 +54,8 @@ No new app: all of it is played with app 1.26 (swings, the thumb pad, buttons).
 - **A turn:** shoot from anywhere on the ring's edge (the first time), afterwards from where your shooter lies. A marble that leaves the ring is yours, and you shoot again.
   Miss, and it is the next one's turn. A shooter that stays inside the ring stays there: others may knock it out for 2 points, and its owner shoots from the edge again.
 - It is over when the ring is empty; most marbles wins. With 13, nobody can draw alone against one other.
-- **The phone:** slide to aim (as in billiards, slowly for a fine aim), a dotted line shows the first 40 cm. Push the phone ahead to shoot, the quicker the harder, or hold **Flick** and let
-  go. A thumb that slides up or down on the pad moves the place on the edge before the first shot.
+- **The phone:** hold **Aim** and turn the phone: the shooter turns with it, counted from where the phone was when the hold began, as the bow is. Let go, and the aim stays. A thumb
+  that slides aims too, for whoever likes that better. A dotted line shows the first 40 cm. Push the phone ahead to shoot, the quicker the harder, or hold **Flick** and let go. A thumb that slides up or down on the pad moves the place on the edge before the first shot.
 - **Dirt:** the ground is not a table. Marbles slow down quickly, and small bumps bend a slow one a little `[A: 2 cm over a metre]`, so a hard straight shot is surer than a soft one.
 - **Ways to play (Play, in the lobby):** *Ring*, as above, and *Holes*: three holes in a row, there and back, whoever is round first wins (the old "kelereng lubang"). Holes only if
   Ring is liked.
@@ -135,8 +137,8 @@ After each: the pretend players for its levels, the real app in the emulator, th
 - Playing with a friend at another screen works as in every game, but nothing is made for it specially.
 - No running, fielding or bases in batting; no free kicks, no passing in the shoot-out.
 
-## Open questions for the user
+## Decided by the user (2027-01-01)
 
-1. A mockup of all five to play first, as before, or build straight away, one after the other?
-2. Batting: is the pitcher for a second person worth having, or is it by turns only?
-3. Names on the wall: "Tarik tambang", "Kelereng" and "Balap kelereng" in both languages, and "Penalty shoot-out" / "Adu penalti", "Batting" / "Pukul bola"?
+- A mockup of all five to play first.
+- In batting a second person can pitch.
+- In Indonesian: "Bisbol" for batting. ("Adu penalti" for the shoot-out is mine, not answered.)
