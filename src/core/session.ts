@@ -199,7 +199,7 @@ export class MatchSession {
     const lane: LaneTurn = serve ? 'throw' : steers ? 'steer' : skip ? 'skip' : 'watch';
     const bow: BowTurn = serve ? 'shoot' : lane === 'skip' ? 'skip' : 'watch';
     const sword: SwordTurn = mine !== null && this.isHuman(mine) ? 'fight' : 'watch';
-    const prompt = !serve || this.game.throws || this.game.bow ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';
+    const prompt = !serve || v.pulls !== undefined || this.game.throws || this.game.bow ? null : this.game.serve === 'toss' ? 'serve' : 'serveSwing';
     const up = each ? v.players.find((p) => p.owner)?.slot : undefined;
     const table = this.game.table && !wait && mine !== null && this.isHuman(mine) ? v.phones?.get(mine) : undefined;
     const holds = mine === null ? undefined : v.bags?.get(mine) ?? v.hudScore.items?.[mine < 2 ? 0 : 1];
@@ -211,6 +211,8 @@ export class MatchSession {
     else if (this.takeover.isPending(mine)) banner = `You\u2019re back in at the next ${each || this.game.table ? 'turn' : this.game.sword ? 'round' : 'serve'}`;
     else if (up !== undefined && up !== mine && this.isHuman(up)) banner = `${this.names.get(up)}\u2019s turn`;
     else if (v.unaimed?.includes(mine)) banner = 'Point your sword at the other one';
+    /** In their turn the phone is a bow, and not a sword (the app shows the sword first). */
+    const pulls = !wait && mine !== null && v.pulls === mine && this.isHuman(mine);
     const how = (mine === null ? undefined : v.hows?.get(mine)) ?? this.game.moves?.how;
     const pad = !wait && mine !== null && this.isHuman(mine) ? v.pads?.get(mine) : undefined;
     return {
@@ -219,8 +221,8 @@ export class MatchSession {
       // For now, so that the numbers a throw is judged by can be fitted to real ones.
       debug: this.game.throws === true,
       ...(this.game.throws ? { lane } : {}),
-      ...(this.game.bow ? { bow } : {}),
-      ...(this.game.sword || this.game.moves ? { sword } : {}),
+      ...(this.game.bow ? { bow } : pulls ? { bow: 'shoot' as const } : {}),
+      ...(!pulls && (this.game.sword || this.game.moves) ? { sword } : {}),
       ...(how ? { how } : {}),
       ...(pad ? { pad } : {}),
       ...(table ? { table } : {}),

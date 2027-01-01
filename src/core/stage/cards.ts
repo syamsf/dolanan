@@ -1,5 +1,6 @@
 import { tongue } from '../lang.ts';
 import { el } from '../ui.ts';
+import type { Word } from '../words.ts';
 
 /** Drawn 60 by 60. */
 const ICONS: Readonly<Record<string, string>> = {
@@ -17,6 +18,9 @@ const ICONS: Readonly<Record<string, string>> = {
   bomb: '<circle cx="27" cy="35" r="18" fill="#1d2433"/><path d="M36 17l6-7 4 4-6 7z" fill="#8a5a34"/><circle cx="48" cy="9" r="5" fill="#ff7a1a"/>',
   heavy: '<circle cx="30" cy="30" r="20" fill="#fdfaf0" stroke="#55637b" stroke-width="5"/><path d="M22 26h16l3 14H19z" fill="#55637b"/>',
   again: '<path d="M30 10a20 20 0 1 1-19 14l-6-2 12-10 5 14-5-1a13 13 0 1 0 13-8z" fill="#c8420e"/>',
+  gajah: '<path d="M10 46V27C10 17 18 12 29 12s18 7 18 15v6H36v13h-8V36h-9v10z" fill="#8a9bb2"/><path d="M47 27v12c0 6 6 6 6 1" fill="none" stroke="#8a9bb2" stroke-width="6" stroke-linecap="round"/><path d="M28 18c8-2 12 4 10 12-6 2-11-2-10-12z" fill="#6b7c93"/><circle cx="42" cy="22" r="2" fill="#1d2b45"/>',
+  orang: '<circle cx="30" cy="15" r="8" fill="#b9784a"/><path d="M15 50c0-16 5-24 15-24s15 8 15 24z" fill="#2f86ff"/>',
+  semut: '<g fill="#8a3a22"><ellipse cx="15" cy="32" rx="9" ry="7.500"/><circle cx="29" cy="32" r="5.500"/><circle cx="42" cy="30" r="7"/></g><path d="M26 36l-6 10M30 37v10M33 36l6 9M26 28l-5-9M31 27l3-9M45 24l4-8M40 24l1-8" fill="none" stroke="#8a3a22" stroke-width="2.600" stroke-linecap="round"/>',
   shaky: '<path d="M8 22q5-9 11 0t11 0 11 0 11 0M8 38q5-9 11 0t11 0 11 0 11 0" fill="none" stroke="#8a4fd8" stroke-width="6" stroke-linecap="round"/>',
 };
 /** A spinning top, as broad and high as its kind is. */
@@ -28,6 +32,8 @@ export interface Card { key: string; name: string; what?: string }
 /** What there is to choose from and to use. `offers`: everyone who has yet to choose; `hands`: what each holds, `on`: what is used now, `mine`: it is their turn. `spin`: where a ball is struck, -1..1; `power`: 0..1. */
 export interface CardsModel {
   title?: string;
+  /** How to choose, where that is not as usual. */
+  how?: Word;
   /** Whole seconds left to choose. */
   left?: number;
   offers?: readonly { slot: number; color: string; cards: readonly Card[]; at: number }[];
@@ -62,7 +68,7 @@ export function createCards<V>(of: (v: V) => CardsModel): { root: HTMLElement; u
             const pick = el('div', `stage-pick${i === o.at ? ' on' : ''}`, '', [picture(c.key), el('strong', '', c.name), el('small', '', c.what ?? '')]);
             pick.addEventListener('pointerdown', () => { document.dispatchEvent(new CustomEvent<CardClick>(CARD, { detail: { slot: o.slot, at: i } })); });
             return pick;
-          })), el('small', 'stage-how', tongue().say('pickCard'))]);
+          })), el('small', 'stage-how', tongue().say(m.how ?? 'pickCard'))]);
         }));
       }
       const now = JSON.stringify(m.hands ?? []);

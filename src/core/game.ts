@@ -216,6 +216,8 @@ export interface GameView {
   hows?: ReadonlyMap<number, readonly [en: string, id: string]>;
   /** ... and what there is to touch on it. */
   pads?: ReadonlyMap<number, Pad>;
+  /** Whose phone has the string of a bow to pull instead, in a game of quick moves: aimed and let go as there (`draw` and `loose` of BowInput). */
+  pulls?: number;
   /** What the phone in each slot shows, in a game at a table. */
   phones?: ReadonlyMap<number, TableState>;
   /** The game's own view, for its GameScene. */

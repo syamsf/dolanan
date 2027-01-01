@@ -65,6 +65,12 @@ const PICTURES = {
   circles: phone(59, 59, 0, 0.8) + way('M59 12A47 47 0 1 1 18 36M14 54l3-19 18 7'),
   cards: `<rect x="6" y="22" width="30" height="42" rx="5" fill="${WHITE}" stroke="${INK}" stroke-width="2.500"/><rect x="82" y="22" width="30" height="42" rx="5" fill="${WHITE}" stroke="${INK}" stroke-width="2.500"/><rect x="42" y="14" width="34" height="50" rx="5" fill="${GOLD}" stroke="${INK}" stroke-width="3"/>` + sign(24, 92, 'left') + sign(59, 92, 'down') + sign(94, 92, 'right'),
   special: bar(12, 14, 94, 1, '#ff7a1a') + phone(59, 84, 0, 0.95) + way('M59 52V36M49 45l10-10 10 10') + `<path d="M30 70q-7 14 0 28M88 70q7 14 0 28" fill="none" stroke="${RED}" stroke-width="4" stroke-linecap="round"/>`,
+  /** The row with its gold head; the one that is hit, and all behind it. */
+  marbles: `<path d="M12 78H108" stroke="${INK}" stroke-width="3" stroke-dasharray="2 6"/>` + [0, 1, 2, 3, 4].map((i) => ball(20 + i * 20, 78, 8.5, ['#ffd21f', '#2fbf63', '#ff5f93', '#8a4fd8', '#19b8c4'][i])).join('') + ball(60, 46, 10, '#ff6a2b') + dots('M14 22Q40 6 56 34') + `<path d="M52 94v8h56v-8" fill="none" stroke="${RED}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  /** A finger that pulls a string down, and the phone that turns. */
+  pull: big() + `<path d="M32 32 59 76 86 32" fill="none" stroke="${RED}" stroke-width="5" stroke-linejoin="round"/>` + thumb(59, 76) + way('M20 74A50 50 0 0 1 14 44M6 54l8-11 9 9') + way('M98 74A50 50 0 0 0 104 44M112 54l-8-11-9 9'),
+  /** One's own runs into another one's, and what that one had won comes over. */
+  steal: ball(30, 84, 13, '#ff6a2b') + way('M6 96 14 92M4 82h9', INK) + ball(60, 72, 13, SKY) + `<circle cx="84" cy="34" r="20" fill="${SKY}" stroke="${WHITE}" stroke-width="5"/><text x="84" y="42" text-anchor="middle" font-size="24" font-weight="900" fill="${WHITE}">4</text>` + way('M62 26Q36 22 30 54M21 46l9 11 10-10'),
   cue: `<path d="M6 92 74 52" stroke="#8a5a2b" stroke-width="7" stroke-linecap="round"/><path d="M68 55.500 74 52" stroke="${SKY}" stroke-width="7" stroke-linecap="round"/>` + ball(90, 43, 12, WHITE) + way('M24 54 52 38M40 36l13 1-5 12'),
   whiteball: ball(59, 59, 30, WHITE) + `<circle cx="59" cy="42" r="6" fill="${RED}"/>` + sign(59, 14, 'up', 0.8) + sign(59, 104, 'down', 0.8) + sign(14, 59, 'left', 0.8) + sign(104, 59, 'right', 0.8),
 } as const;

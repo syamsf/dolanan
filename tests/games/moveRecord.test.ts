@@ -36,6 +36,8 @@ function wild(id: string, seed: number, special = false): { records: { moves: Mo
       if (n === 1) m.input(slot, { kind: 'choose', what: 'swing:up' });
       const buttons = m.view.pads?.get(slot)?.buttons?.filter((b) => b.id !== 'swing') ?? [];
       if (buttons.length > 0 && rng() < 0.02) { const { id, hold } = buttons[Math.floor(rng() * buttons.length)]!; m.input(slot, { kind: 'choose', what: hold ? `${id}:${rng() < 0.5 ? 'down' : 'up'}` : id }); }
+      // A string that is pulled for a while, and let go.
+      if (m.view.pulls === slot) { const p = (i % 90) / 80; m.input(slot, { kind: p < 1 ? 'draw' : 'loose', pull: Math.min(1, p), yaw: rng() * 30 - 15, pitch: 0, ...(p < 1 ? {} : { phone: { hold: 'flat', shake: 0.4, jerk: 0.2, sec: 1, ageSec } }) } as PlayerInput); }
       if (rng() < 0.05) m.input(slot, { kind: 'pad', x: rng() * 2 - 1, y: rng() * 2 - 1 });
       m.input(slot, { kind: 'blade', way: { x: 0, y: Math.sin(up), z: -Math.cos(up) }, spin: { x: 0, y: 0, z: 0 }, speed, sweep: null, aimed: true, ageSec } as PlayerInput);
     });
@@ -68,9 +70,9 @@ describe('every move is kept, in words that are allowed', () => {
     }
     const own = rows.filter((r) => !r.by_ai);
     expect(own.length, 'moves of people').toBeGreaterThan(8);
-    if (id !== 'golf') expect(own.some((r) => r.way !== null && r.strength !== null && r.delay_ms !== null)).toBe(true); // a club is swung in its own way
-    // The billiards and the golf have no moment to hit.
-    if (id !== 'pool' && id !== 'golf' && id !== 'boxing') expect(own.some((r) => r.timing_ms !== null)).toBe(true);
+    if (id !== 'golf' && id !== 'kelereng') expect(own.some((r) => r.way !== null && r.strength !== null && r.delay_ms !== null)).toBe(true); // a club is swung in its own way, a marble thrown by a string
+    // The billiards, the golf and the marbles have no moment to hit.
+    if (id !== 'pool' && id !== 'kelereng' && id !== 'golf' && id !== 'boxing') expect(own.some((r) => r.timing_ms !== null)).toBe(true);
     if (process.env.SHOW_MOVES) appendFileSync(process.env.SHOW_MOVES, `${id} ${special} ${rows.length} rows, ${Math.round(JSON.stringify(rows).length / 2048)} KB a match: ${[...rows.reduce((n, r) => n.set(`${r.by_ai ? 'ai-' : ''}${r.what}:${r.came}`, (n.get(`${r.by_ai ? 'ai-' : ''}${r.what}:${r.came}`) ?? 0) + 1), new Map<string, number>())].map(([k, v]) => `${k} ${v}`).join(', ')}\n`);
   }, 60_000);
 });
