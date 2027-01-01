@@ -13,7 +13,7 @@ import { Trail } from '../../../core/stage/trail.ts';
 import { v3, type Vec3 } from '../../../core/vec.ts';
 import type { KelerengView, MarbleView } from '../match.ts';
 import { flight, near, reach, rolls, way } from '../row.ts';
-import { K, SLOW, SUIT, TIMES } from '../rules.ts';
+import { K, SLOW, SUIT, SUIT_AT, TIMES } from '../rules.ts';
 import { Badge, glass, GLASS, HEAD, shade } from './marbles.ts';
 import { ARM_BACK, drawn, LUNGE, suited, toss, TOSS_FOR, WATCH } from './moves.ts';
 import { yard } from './place.ts';
@@ -87,13 +87,17 @@ class KelerengScene extends StageScene<KelerengView> {
     if (e.type === 'match') this.place.crowd?.cheer();
     if (e.type !== 'fx') return;
     const at = v(e.pos?.x ?? 0, e.pos?.y ?? 0, e.pos?.z ?? 0);
-    const { k = 0, n = 0, by = 0, whose = 0 } = (e.data ?? {}) as Told;
+    const { k = 0, n = 0, by = 0, whose = 0, over: ended = false, all = [] } = (e.data ?? {}) as Told;
     const pop = (text: string, high: number, color: string, size: number, stay: number): void => this.pops.add(text, v(at.x, high, at.z), color, size, stay);
     const say = tongue();
-    if (e.name === 'click' && k > 0.6) this.shaking = Math.max(this.shaking, 0.2);
+    const over = (i: number, text: string, color: string, size: number, stay: number): void => this.pops.add(text, v(SUIT_AT(i).x, 1.98, SUIT_AT(i).z + 0.05), color, size, stay);
+    // What each has shown, and then who throws first, over their heads.
+    if (e.name === 'signs') all.forEach((s, i) => over(i, say.say(SUIT[s]!), PLAYER_COLORS[i]!, 0.4, 0.9));
+    else if (e.name === 'order') all.forEach((i, n1) => over(i, String(n1 + 1), HEAD, 0.5, 0.5));
+    else if (e.name === 'click' && k > 0.6) this.shaking = Math.max(this.shaking, 0.2);
     else if (e.name === 'land') this.sparks.burst(at, 7, 0.8, '#e8c48e', 0.3);
     else if (e.name === 'flick') this.sparks.burst(at, 8, 0.9, '#e8c48e', 0.3);
-    else if (e.name === 'head') pop(say.say('klAgain'), 0.5, '#ffffff', 0.4, 0.3);
+    else if (e.name === 'head') pop(say.say(ended ? 'klHeadPop' : 'klAgain'), 0.5, '#ffffff', 0.4, 0.3);
     else if (e.name === 'safe') pop(say.say('klSafePop'), 0.45, '#8ff0a8', 0.34, 0.5);
     else if (e.name === 'rest') this.gladFor = GLAD;
     else if (e.name === 'row') {
@@ -116,21 +120,10 @@ class KelerengScene extends StageScene<KelerengView> {
     this.fx.update(null, real);
     this.gladFor = Math.max(0, this.gladFor - dt);
     this.shaking = Math.max(0, this.shaking - real * 1.6);
-    this.suit(p, real);
     const d = way(p.aim);
     this.mates.forEach((m, i) => { m.x = p.men[i]!.x; m.z = p.men[i]!.z; this.person(p, m, i, d, dt); });
     this.marbles(p, dt);
     this.aids(p, d);
-  }
-
-  /** What each has shown, and then who throws first, over their heads. */
-  private suit(p: KelerengView, dt: number): void {
-    if (p.phase !== 'show') return;
-    const passed = (at: number): boolean => p.since >= at && p.since - dt < at;
-    const over = (i: number): Vector3 => v(p.men[i]!.x, 1.98, p.men[i]!.z + 0.05);
-    const say = tongue();
-    if (passed(TIMES.signs)) p.signs!.forEach((s, i) => this.pops.add(say.say(SUIT[s]!), over(i), PLAYER_COLORS[i]!, 0.4, 0.9));
-    if (passed(TIMES.order)) p.order.forEach((i, k) => this.pops.add(String(k + 1), over(i), HEAD, 0.5, 0.5));
   }
 
   // ---- the marbles

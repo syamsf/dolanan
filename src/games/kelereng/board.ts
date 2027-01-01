@@ -23,6 +23,7 @@ export function newsOf(p: KelerengView, names: Names, seat: number | null): { sa
   switch (e.is) {
     case 'first': return mine ? say('klFirst', true) : say('klFirstBy');
     case 'again': return mine ? say('klHead', false) : say('klHeadBy');
+    case 'thrice': return mine ? say('klThrice', false) : say('klThriceBy');
     case 'row': return mine ? say(e.n >= GREAT ? 'klGreat' : 'klRow', true) : say('klRowBy');
     case 'head': return mine ? say('klAll', true) : say('klAllBy', seat === null ? null : false);
     case 'rest': return mine ? say('klRest', true) : say('klRestBy');
@@ -42,7 +43,7 @@ export function tipOf(p: KelerengView, names: Names, seat: number | null): Say |
   const parts = { name: names.get(p.turn) ?? '' };
   if (!p.people[p.turn] || (seat !== null && seat !== p.turn)) return { key: 'klTipWait', parts };
   if (p.phase !== 'aim') return null;
-  const key: Word = p.power !== null ? (p.throws ? 'klTipFar' : 'klTipHard') : p.throws ? 'klTipThrow' : p.hunt ? 'klTipHunt' : p.prey ? 'klTipPrey' : 'klTipFlick';
+  const key: Word = p.power !== null ? (p.throws ? 'klTipFar' : 'klTipHard') : p.throws ? (p.last ? 'klTipLast' : 'klTipThrow') : p.hunt ? 'klTipHunt' : p.prey ? 'klTipPrey' : 'klTipFlick';
   return { key };
 }
 

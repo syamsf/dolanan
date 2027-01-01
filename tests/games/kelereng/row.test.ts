@@ -28,10 +28,19 @@ describe('the first throw', () => {
     for (let i = 0; i < K.tries; i++) {
       expect([g.turn, g.throws]).toEqual([0, true]);
       g.shoot(0, place(0));
-      expect(kinds(done(g))).toContain('head');
+      expect(done(g).find((e) => e.is === 'head')).toMatchObject({ over: i === K.tries - 1 });
       expect(g.row()).toHaveLength(K.n);
     }
     expect(g.turn).toBe(1);
+  });
+  it('wins the head when nothing else is left of the row', () => {
+    const g = game();
+    lay(g, [[9, 9], [2, -3]]);
+    g.shooters[0]!.gone = true;
+    gives(g, 1, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    g.shoot(0, place(0));
+    expect(done(g).find((e) => e.is === 'row')).toMatchObject({ place: 0, n: 1 });
+    expect(g.points(0)).toBe(1);
   });
   it('can be too short for the head, and longer than the row', () => {
     expect(K.line - K.ahead - reach(0)).toBeGreaterThan(K.head + 0.5);
@@ -150,6 +159,15 @@ describe('a round', () => {
       for (const m of g.shooters) expect(Number.isFinite(m.x + m.z)).toBe(true);
     }
   });
+});
+
+it('nobody who would have to throw from the line gets a last shot in the hunt: a throw steals nothing', () => {
+  const g = game();
+  lay(g, [[0, 2.4], [9, 9], [2, -2], [-2, -2]]);
+  g.shooters[1]!.gone = true; // three times on the head
+  g.shoot(0, flick(1.5, 1.5));
+  done(g);
+  expect([g.hunt, g.turn]).toEqual([true, 2]);
 });
 
 describe('suit', () => {

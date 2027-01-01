@@ -211,6 +211,28 @@ describe('a table from the keyboard', () => {
   });
 });
 
+describe('a game of quick moves with leans, for one player', () => {
+  let all: PlayerInput[] = [];
+  let off = (): void => {};
+  beforeEach(() => { all = []; off = bindKeyboard((_, i) => all.push(i), undefined, undefined, undefined, undefined, () => ({ who: [0], leans: true })); });
+  afterEach(() => off());
+  const keys = (): PlayerInput[] => all.filter((i) => i.kind === 'keys');
+
+  it('A and D only lean, also while another key goes down', () => {
+    key('keydown', 'KeyA');
+    key('keydown', 'Space');
+    key('keydown', 'ArrowRight');
+    expect(all.filter((i) => i.kind === 'hold')).toEqual([{ kind: 'hold', x: -1, y: 0 }]);
+    expect(keys()).toEqual([{ kind: 'keys', x: 0, y: 0, pull: true }, { kind: 'keys', x: 1, y: 0, pull: true }]);
+  });
+  it('lets a pull down, and not go, when the page loses the keyboard', () => {
+    key('keydown', 'Space');
+    all = [];
+    window.dispatchEvent(new Event('blur'));
+    expect(all).toEqual([{ kind: 'draw', pull: null, yaw: 0, pitch: 0 }, { kind: 'keys', x: 0, y: 0, pull: false }]);
+  });
+});
+
 it('keeps a held trigger from firing when the page loses the keyboard', () => {
   const m = new ShellMatch({ mode: 'singles', length: 1, controllers: { 0: 'human', 2: 'ai' }, difficulty: 'normal', seed: 1 });
   unbind();

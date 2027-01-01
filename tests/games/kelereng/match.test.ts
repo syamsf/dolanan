@@ -17,11 +17,14 @@ describe('suit', () => {
     const m = new KelerengMatch(setup({ controllers: { 0: 'human', 1: 'human', 2: 'human', 3: 'ai' } }));
     run(m, 0.6);
     m.input(0, { kind: 'choose', what: 'card:2' });
+    m.input(2, { kind: 'cut', x: 1, y: 0, strength: 0.9 }); // a phone that is shaken picks nothing
+    m.input(1, { kind: 'keys', x: -1, y: 0, pull: false });
     m.input(1, { kind: 'cut', x: -1, y: 0, strength: 0.6 });
     run(m, 0.1);
     expect(see(m)).toMatchObject({ phase: 'suit', picked: [true, true, false, true], signs: null });
     expect(m.view.pads!.has(0)).toBe(false);
     expect(m.view.pads!.get(2)!.buttons).toHaveLength(3);
+    m.input(2, { kind: 'keys', x: 0, y: 0, pull: true });
     m.input(2, { kind: 'stab', strength: 0.6 });
     run(m, 0.1);
     expect(see(m).phase).toBe('show');
@@ -105,6 +108,40 @@ describe('with a phone', () => {
     m.input(0, loose(0.9, 30));
     expect(see(m)).toMatchObject({ turn, aim, phase: 'aim' });
   });
+  it('follows the hand all the way round to somebody behind one, also while one walks round one\u2019s marble', () => {
+    for (const [far, speed] of [[35, 60], [45, 90], [70, 90], [-70, 120]] as const) {
+      const m = at();
+      Object.assign(m.game.shooters[0]!, { x: 0.8, z: -1, gone: false });
+      run(m, 0.1);
+      until(m, (v) => v.since > v.ready + 0.1, 5);
+      m.input(0, draw(0.5, 0));
+      const was = see(m).aim;
+      for (let yaw = 0; Math.abs(yaw) < Math.abs(far); yaw += (Math.sign(far) * speed) / 60) {
+        m.input(0, draw(0.5, yaw));
+        m.step(1 / 60);
+        expect(Math.abs(near(see(m).aim, was + aimed(yaw))), `${far} ${yaw}`).toBeLessThan(1e-6);
+        expect(see(m).power).not.toBeNull();
+      }
+    }
+  });
+  it('goes on from the same aim when the phone was not heard for a moment and counts from 0 again', () => {
+    const m = at();
+    m.input(0, draw(0.5, 0));
+    m.input(0, draw(0.5, 12));
+    const { aim } = see(m);
+    run(m, 0.35);
+    m.input(0, draw(0.5, 0));
+    expect(see(m).aim).toBeCloseTo(aim, 6);
+  });
+  it('throws nothing that was pulled when the match stopped', () => {
+    const m = at();
+    m.input(0, draw(0.9, 4));
+    m.setPaused(true);
+    m.setPaused(false);
+    m.input(0, loose(0.9, 4));
+    run(m, 0.2);
+    expect(see(m)).toMatchObject({ phase: 'aim', power: null });
+  });
   it('turns finely at first, and gets round to somebody behind one', () => {
     expect(aimed(5)).toBeCloseTo((3.5 * Math.PI) / 180, 6);
     expect(aimed(-80)).toBeLessThan(-Math.PI * 0.8);
@@ -121,6 +158,19 @@ describe('with keys', () => {
     m.input(0, { kind: 'keys', x: 0, y: 0, pull: false });
     run(m, 0.05);
     expect(see(m).phase).toBe(see(m).tossed ? 'swing' : 'roll');
+  });
+  it('a key that was let go because the window or the match stopped does not throw', () => {
+    for (const stop of ['blur', 'pause'] as const) {
+      const m = at();
+      m.input(0, { kind: 'keys', x: 0, y: 0, pull: true });
+      run(m, 0.5);
+      if (stop === 'blur') m.input(0, { kind: 'draw', pull: null, yaw: 0, pitch: 0 }); // as bindKeyboard says it
+      else m.setPaused(true);
+      m.input(0, { kind: 'keys', x: 0, y: 0, pull: false });
+      m.setPaused(false);
+      run(m, 0.3);
+      expect(see(m), stop).toMatchObject({ phase: 'aim', power: null });
+    }
   });
   it('a key that is still held from before does not throw', () => {
     const m = new KelerengMatch(setup());
@@ -186,6 +236,8 @@ describe('a match', () => {
     m.input(0, draw(0.6));
     m.setController(0, 'ai');
     expect(m.view.pulls).toBeUndefined();
+    run(m, 0.5);
+    expect(see(m).phase).toBe('aim'); // it draws back before it throws
     until(m, (v) => v.turn !== 0 || v.phase !== 'aim', 6);
     m.setController(0, 'human');
     turnOf(m, 0);

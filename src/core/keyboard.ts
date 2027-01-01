@@ -115,11 +115,12 @@ export function bindKeyboard(
   };
   /** What is held in a game of moves, by player. */
   const pushes = new Map<number, string>();
-  const sendMoves = (who: readonly number[]): void => {
+  const sendMoves = (who: readonly number[], leans = false): void => {
     const pair = who.length > 1;
+    const moves = (code: string): boolean => !(leans && !pair && ONE_LEANS[code]); // those only lean
     for (const slot of pair ? [0, 2] : who) {
       const keys = !pair ? { ...LEFT_MOVES, ...RIGHT_MOVES } : slot ? RIGHT_MOVES : LEFT_MOVES;
-      const all = [...held].flatMap((code) => (keys[code] ? [keys[code]!] : []));
+      const all = [...held].flatMap((code) => (keys[code] && moves(code) ? [keys[code]!] : []));
       const [x, y] = [0, 1].map((n) => Math.sign(all.reduce((s, k) => s + k[n]!, 0)) as -1 | 0 | 1) as [-1 | 0 | 1, -1 | 0 | 1];
       const pull = Object.entries(SWING_KEYS).some(([code, s]) => held.has(code) && (!pair || s === slot));
       const now = `${x} ${y} ${pull}`;
@@ -146,7 +147,7 @@ export function bindKeyboard(
     e.preventDefault();
     if (e.repeat) return true;
     held.add(e.code);
-    sendMoves(who);
+    sendMoves(who, leans);
     onInput(slot, way ? { kind: 'cut', x: way[0], y: way[1], strength: MOVE_STRENGTH } : { kind: 'stab', strength: MOVE_STRENGTH });
     return true;
   };
@@ -208,7 +209,7 @@ export function bindKeyboard(
     }
     held.delete(e.code);
     const quick = moves();
-    if (quick) { sendLeans(quick.who); return sendMoves(quick.who); }
+    if (quick) { sendLeans(quick.who); return sendMoves(quick.who, quick.leans); }
     letGo();
     sendAim();
     sendBow();
@@ -221,10 +222,10 @@ export function bindKeyboard(
     for (const { slot, key } of all) onInput(slot, { kind: 'key', key, down: false });
     heldThere.clear();
     // Nobody let go on purpose: the string is let down, not shot.
-    for (const [slot, said] of bows) if (said.endsWith('true')) onInput(slot, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
+    for (const [slot, said] of [...bows, ...pushes]) if (said.endsWith('true')) onInput(slot, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     held.clear();
     const quick = moves();
-    if (quick) { sendLeans(quick.who); return sendMoves(quick.who); }
+    if (quick) { sendLeans(quick.who); return sendMoves(quick.who, quick.leans); }
     letGo();
     sendAim();
     sendBow();

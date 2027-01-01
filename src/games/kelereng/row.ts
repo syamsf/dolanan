@@ -41,8 +41,8 @@ export function suitOrder(signs: readonly number[], rng: () => number): number[]
 export type Ev =
   | { is: 'hit'; k: number; x: number; z: number }
   | { is: 'land'; x: number; z: number; k: number }
-  /** The first throw met the head: it does not count. */
-  | { is: 'head'; by: number }
+  /** The first throw met the head: it does not count. `over`: once too often, so the turn is over. */
+  | { is: 'head'; by: number; over: boolean }
   /** So many of the row were won, from this place down to the tail. */
   | { is: 'row'; by: number; place: number; n: number; x: number; z: number }
   | { is: 'steal'; by: number; whose: number; n: number; x: number; z: number }
@@ -221,9 +221,10 @@ export class RowGame {
   private meetsRow(o: Marble): void {
     if (this.first !== null) return;
     this.first = o.place;
-    if (o.place === 0 && this.thrown) {
+    // With nothing else left to throw at, the head counts after all.
+    if (o.place === 0 && this.thrown && this.row().length > 1) {
       this.nothing = true;
-      this.events.push({ is: 'head', by: this.by });
+      this.events.push({ is: 'head', by: this.by, over: this.tries + 1 >= K.tries });
       return;
     }
     const won = this.row().filter((m) => m.place >= o.place);
@@ -265,8 +266,8 @@ export class RowGame {
     const R = s.r + K.r;
     if (Math.abs(s.x) < R + 0.03 && this.row().some((m) => Math.abs(m.z - s.z) < R + 0.01)) s.x = (s.x < 0 ? -1 : 1) * (R + 0.04);
   }
-  /** Whether a player could still win something. */
-  private may(i: number): boolean { return this.row().length > 0 || this.shooters.some((o, j) => j !== i && !o.gone && this.hand(j) > 0); }
+  /** Whether a player could still win something: from the line only from the row, as a throw steals nothing. */
+  private may(i: number): boolean { return this.row().length > 0 || (!this.shooters[i]!.gone && this.shooters.some((o, j) => j !== i && !o.gone && this.hand(j) > 0)); }
   private pass(): void {
     if (this.hunt && this.got === 0) this.lasts.push(this.by);
     const at = this.order.indexOf(this.by);
@@ -329,7 +330,7 @@ export class RowGame {
     };
     if (throws) {
       const k = Math.min(row.length - 1, 1 + Math.round(off * 45 + rng() * 2));
-      if (k > 0) look(0, K.head - k * K.gap, K.r + K.big, row.length - k);
+      if (row.length) look(0, K.head - k * K.gap, K.r + K.big, row.length - k);
     } else for (const m of row) look(m.x, m.z, K.r + K.big, row.length - m.place);
     if (!throws && (this.armed[this.turn] || this.hunt)) for (const o of foes) look(o.x, o.z, K.big * 2, this.hand(o.owner!) + (this.hunt ? 0 : 0.2));
     return { turn: best.turn + spread() * off * (throws ? 0.5 : 1), power: clamp(best.power + spread() * (throws ? off * 1.1 : 0.05), 0.06, 1) };

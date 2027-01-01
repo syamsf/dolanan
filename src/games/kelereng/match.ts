@@ -9,7 +9,7 @@ import { near, RowGame, suitOrder, turnTo, way, type Ev, type Marble } from './r
 
 export type MarbleView = Pick<Marble, 'x' | 'y' | 'z' | 'vx' | 'vz' | 'gone' | 'won' | 'safe'>;
 /** What there is to say, and of whom. `n`: how many marbles, or the round. */
-export interface News { no: number; is: 'first' | 'again' | 'row' | 'head' | 'rest' | 'steal' | 'out' | 'safe' | 'hunt' | 'round' | 'turn' | 'missed'; by: number; whose: number | null; n: number }
+export interface News { no: number; is: 'first' | 'again' | 'thrice' | 'row' | 'head' | 'rest' | 'steal' | 'out' | 'safe' | 'hunt' | 'round' | 'turn' | 'missed'; by: number; whose: number | null; n: number }
 export interface KelerengView {
   phase: 'suit' | 'show' | 'aim' | 'swing' | 'roll' | 'over';
   since: number;
@@ -25,6 +25,8 @@ export interface KelerengView {
   throws: boolean;
   from: { x: number; z: number };
   hunt: boolean;
+  /** Nothing is left of the row but the head. */
+  last: boolean;
   /** They may hit players, and there is somebody to take something from. */
   prey: boolean;
   /** The way they aim, rad, and how hard, 0..1, null while nobody pulls; how far the arm is back; and from when they are at their marble, s. */
@@ -51,10 +53,10 @@ export interface KelerengView {
 }
 
 /** What one person's hand does. `fresh`: the keys for a pull went down and have not been used yet. */
-interface Hand { x: number; lean: number; stepped: number; pull: boolean; fresh: boolean; held: number }
+interface Hand { /** they have pressed a key */ keys: boolean; x: number; lean: number; stepped: number; pull: boolean; fresh: boolean; held: number }
 /** `at`, `aim`: for which marble and which way that is. */
 type Stand = KelerengView['stand'] & { at: { x: number; z: number }; aim: number };
-const hand = (): Hand => ({ x: 0, lean: 0, stepped: 0, pull: false, fresh: false, held: 0 });
+const hand = (): Hand => ({ keys: false, x: 0, lean: 0, stepped: 0, pull: false, fresh: false, held: 0 });
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const smooth = (x: number): number => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 const short = (x: number): number => Math.round(x * 1e3) / 1e3 + 0; // + 0: never -0
@@ -68,6 +70,8 @@ const ROOM = 1.7;
 const APART = 0.9;
 /** ... and so wide is a person with their arms. */
 const WIDE = 0.5;
+/** So far turned, degrees, and then at 0: that was no hand. */
+const ANEW = 0.5;
 /** News is there for so long, s, and at least so long when there is more. */
 const SHOWN = { long: 1.9, least: 1 } as const;
 const SIGNS: readonly { id: string; text: readonly [string, string] }[] = [{ id: 'card:0', text: ['Elephant', 'Gajah'] }, { id: 'card:1', text: ['Person', 'Orang'] }, { id: 'card:2', text: ['Ant', 'Semut'] }];
@@ -104,9 +108,9 @@ export class KelerengMatch extends StageMatch {
   private readonly picks: (number | null)[] = [null, null, null, null];
   private readonly men = SLOTS.map((s) => ({ ...SUIT_AT(s), sad: TIMES.sad as number }));
   private readonly hands = SLOTS.map(hand);
-  /** Where they aim, rad; where that was as a pull with a phone began, how the phone was turned then, degrees, how far it is, and when it was heard of last. */
+  /** Where they aim, rad; where that was as a pull with a phone began, how the phone was turned then and is now, degrees, how far it is, and when it was heard of last. */
   private aim = 0;
-  private string: { aim: number; yaw: number; pull: number; at: number } | null = null;
+  private string: { aim: number; yaw: number; now: number; pull: number; at: number } | null = null;
   /** For how long the keys for the power are held, s. */
   private charge: number | null = null;
   private plan: { turn: number; power: number } | null = null;
@@ -135,6 +139,17 @@ export class KelerengMatch extends StageMatch {
     if (this.game.turn !== slot) return;
     this.string = this.plan = null;
     this.charge = null;
+    if (this.phase === 'aim') this.ready = Math.max(this.ready, this.since + SETTLES); // whoever takes over draws back first
+  }
+  /** What was pulled as the match stopped is put back: nobody let go of it on purpose. */
+  override setPaused(p: boolean): void {
+    if (p) this.letDown();
+    super.setPaused(p);
+  }
+  private letDown(): void {
+    this.string = null;
+    this.charge = null;
+    for (const h of this.hands) h.fresh = false;
   }
 
   // ---- what the hands do
@@ -146,7 +161,7 @@ export class KelerengMatch extends StageMatch {
     const h = this.hands[slot]!;
     if (i.kind === 'keys') {
       if (i.pull && !h.pull) h.fresh = true;
-      Object.assign(h, { x: i.x, pull: i.pull });
+      Object.assign(h, { x: i.x, pull: i.pull, keys: true });
     } else if (i.kind === 'hold') h.lean = Math.sign(i.x);
     else if (i.kind === 'draw') this.draws(slot, i.pull, i.yaw);
     else if (i.kind === 'loose') this.looses(slot, i.pull, i.yaw, i.phone ?? null);
@@ -157,11 +172,13 @@ export class KelerengMatch extends StageMatch {
   }
   /** A finger holds the string. What it did before its player was ready goes for nothing. */
   private draws(slot: number, pull: number | null, yaw: number): void {
-    if (!this.aims(slot) || !this.there) return;
-    if (pull === null) { this.string = null; return; }
-    this.string ??= { aim: this.aim, yaw, pull, at: this.clock };
+    if (!this.aims(slot) || (!this.string && !this.there)) return;
+    if (pull === null) return this.letDown();
+    // After a break in what the phone says the hand counts from 0 again: then it is a pull of its own, from the aim there is.
+    if (this.string && yaw === 0 && Math.abs(this.string.now) > ANEW) this.string = null;
+    this.string ??= { aim: this.aim, yaw, now: yaw, pull, at: this.clock };
     const s = this.string;
-    Object.assign(s, { pull, at: this.clock });
+    Object.assign(s, { pull, now: yaw, at: this.clock });
     this.turns(s.aim + aimed(yaw - s.yaw));
   }
   private looses(slot: number, pull: number, yaw: number, phone: ArrowPhone | null): void {
@@ -195,7 +212,7 @@ export class KelerengMatch extends StageMatch {
     else if (was < TIMES.over && this.since >= TIMES.over) this.tell({ type: 'match', team: 0 });
     this.walk(dt);
     // Whoever has to go round the row, or round somebody, takes a little longer.
-    if (this.phase !== 'aim' || this.since < this.ready - SETTLES || this.since > LATEST) return;
+    if (this.phase !== 'aim' || this.string || this.charge !== null || this.since < this.ready - SETTLES || this.since > LATEST) return;
     const [m, to] = [this.men[this.game.turn]!, this.stands()];
     if (Math.hypot(to.x - m.x, to.z - m.z) > 0.2) this.ready = this.since + SETTLES;
   }
@@ -204,8 +221,8 @@ export class KelerengMatch extends StageMatch {
     for (const s of SLOTS) {
       if (this.picks[s] !== null) { this.flick(s); continue; }
       const f = this.human(s) ? this.flick(s) : null;
-      // Left, the middle and right, as they stand on the screen.
-      if (f && this.since > 0.3) this.pick(s, f.way === 'left' ? 0 : f.way === 'right' ? 2 : 1);
+      // By keys only: people shake their phone at the suit. Left, the middle and right, as they stand on the screen.
+      if (f && this.hands[s]!.keys && this.since > 0.3) this.pick(s, f.way === 'left' ? 0 : f.way === 'right' ? 2 : 1);
       else if (this.human(s) ? this.since > TIMES.suit : this.since > 0.5) this.pick(s, Math.floor(this.rng() * SIGNS.length));
     }
     if (this.picks.includes(null)) return;
@@ -218,10 +235,10 @@ export class KelerengMatch extends StageMatch {
     for (const k of [1, 2]) if (passed(k * TIMES.beat)) this.tell({ type: 'fx', name: 'beat' });
     if (passed(TIMES.signs)) {
       this.game = new RowGame(this.cfg.length, SLOTS.length, suitOrder(this.picks as number[], this.rng));
-      this.tell({ type: 'fx', name: 'signs' });
+      this.tell({ type: 'fx', name: 'signs', data: { all: [...this.picks] } });
     }
     if (passed(TIMES.order)) {
-      this.tell({ type: 'fx', name: 'order' });
+      this.tell({ type: 'fx', name: 'order', data: { all: [...this.game.order] } });
       this.add('first', this.game.order[0]!);
     }
     if (since > TIMES.show) this.begin(true);
@@ -324,8 +341,8 @@ export class KelerengMatch extends StageMatch {
     else if (e.is === 'land') fx('land', e, { k: e.k });
     else if (e.is === 'head') {
       this.came = { how: 'head', place: 0, n: 0 };
-      fx('head', { x: 0, z: K.head }, {});
-      this.add('again', e.by);
+      fx('head', { x: 0, z: K.head }, { over: e.over });
+      this.add(e.over ? 'thrice' : 'again', e.by);
     } else if (e.is === 'row') {
       this.won(e.n, e.n > 3 ? 0.4 : 0.15);
       this.came = { how: 'row', place: e.place, n: this.came.n + e.n };
@@ -461,7 +478,7 @@ export class KelerengMatch extends StageMatch {
     const scene: KelerengView = {
       phase, since, round: g.round, rounds: this.cfg.length, turn: g.turn, people: SLOTS.map((s) => this.human(s)),
       picked: this.picks.map((p) => p !== null), signs: phase === 'suit' ? null : (this.picks as number[]).slice(), order: [...g.order],
-      throws: g.throws, from: { x: short(at.x), z: short(at.z) }, hunt: g.hunt, prey: phase === 'aim' && g.prey().length > 0,
+      throws: g.throws, from: { x: short(at.x), z: short(at.z) }, hunt: g.hunt, last: g.row().length === 1, prey: phase === 'aim' && g.prey().length > 0,
       aim: this.aim + this.sway, power: this.power, drawn: this.drawn, ready: this.ready, stand: { x: short(stand.x), z: short(stand.z), turn: stand.turn }, tossed: this.shot?.tossed ?? false, got: this.got,
       men: this.men.map((m) => ({ x: short(m.x), z: short(m.z), sad: m.sad < TIMES.sad ? m.sad : null })),
       row: g.marbles.map(seen), own: g.shooters.map(seen), hands: SLOTS.map((s) => g.hand(s)), points, out: [...g.out], slow: this.slowFor > 0, news: this.news, best: over ? best : null,

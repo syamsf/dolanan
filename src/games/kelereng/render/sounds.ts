@@ -2,7 +2,7 @@ import type { Desk } from '../../../core/audio.ts';
 import type { SoundCue } from '../../../core/game.ts';
 
 /** What an event tells. `k`: how hard; `n`: how many marbles; `by`: whose doing; `own`: a person's. */
-export interface Told { k?: number; n?: number; by?: number; whose?: number; own?: boolean }
+export interface Told { k?: number; n?: number; by?: number; whose?: number; own?: boolean; over?: boolean; all?: readonly number[] }
 
 const own = (f: (d: Desk) => void): SoundCue => ({ own: f });
 const NOTES = [392, 440, 494, 587, 659] as const;
