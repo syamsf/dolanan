@@ -7,14 +7,14 @@ export const KINDS: readonly Kind[] = ['heavy', 'wide', 'light'];
 export const KIND: Readonly<Record<Kind, { name: string; /** in Indonesian, on the phone */ id: string; what: string; mass: number; lasts: number; dash: number; push: number; tough: number; size: number }>> = {
   heavy: { name: 'Heavy', id: 'Berat', what: 'Hard to push. Special: an earthquake', mass: 1.5, lasts: 0.92, dash: 0.88, push: 0.84, tough: 1.3, size: 0.2 },
   wide: { name: 'Wide', id: 'Lebar', what: 'Spins longest. Special: a whirlwind', mass: 1.05, lasts: 1.32, dash: 0.92, push: 0.95, tough: 1, size: 0.23 },
-  light: { name: 'Light', id: 'Ringan', what: 'Quick lunges. Special: lightning', mass: 0.78, lasts: 0.95, dash: 1.32, push: 1.28, tough: 0.8, size: 0.17 },
+  light: { name: 'Light', id: 'Ringan', what: 'Rams quickly. Special: lightning', mass: 0.78, lasts: 0.95, dash: 1.32, push: 1.28, tough: 0.8, size: 0.17 },
 };
 export type Charm = 'nail' | 'rubber' | 'thorns' | 'feather' | 'magnet' | 'second' | 'anchor' | 'ember';
 export const CHARMS: Readonly<Record<Charm, { name: string; id: string; what: string }>> = {
   nail: { name: 'Iron tip', id: 'Ujung besi', what: 'Spins a quarter longer' },
   rubber: { name: 'Rubber rim', id: 'Tepi karet', what: 'Cracks less' },
   thorns: { name: 'Thorns', id: 'Duri', what: 'Your hits crack more' },
-  feather: { name: 'Feather', id: 'Bulu', what: 'Lunge twice as often' },
+  feather: { name: 'Feather', id: 'Bulu', what: 'Ram twice as often' },
   magnet: { name: 'Magnet', id: 'Magnet', what: 'Rides the rail longer' },
   second: { name: 'Second wind', id: 'Napas kedua', what: 'Spins up again, once a round' },
   anchor: { name: 'Anchor', id: 'Jangkar', what: 'Harder to push' },

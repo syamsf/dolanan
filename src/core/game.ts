@@ -105,7 +105,7 @@ export type SwordInput =
   | { kind: 'hold'; x: number; y: number }
   /** A swing, by the way its tip goes. */
   | { kind: 'cut'; x: number; y: number; strength: number; /** how long before now it was made */ ageSec?: number }
-  | { kind: 'stab'; strength: number; ageSec?: number }
+  | { kind: 'stab'; strength: number; ageSec?: number; /** how far its tip came down meanwhile, deg; less than 0: it went up */ dip?: number }
   | BladeInput;
 
 /**

@@ -53,7 +53,7 @@ const SLOTS = [0, 1, 2, 3] as const;
 const HOWS = {
   wind: ['Draw circles with your thumb, or with the whole phone, to wind the string.', 'Buat lingkaran dengan jempol, atau dengan HP-nya, untuk melilit tali.'],
   throw: ['Press Throw, or swing down, when the ring is green. The nearer, the longer it spins.', 'Tekan Lempar, atau ayun ke bawah, saat lingkaran hijau. Makin pas, makin lama berputar.'],
-  fight: ['Steer with your thumb. Lunge into the others: a hit hurts less while you lunge.', 'Arahkan dengan jempol. Seruduk yang lain: benturan lebih ringan saat kamu menyeruduk.'],
+  fight: ['Steer with your thumb. Ram the others: a hit hurts less while you ram.', 'Arahkan dengan jempol. Seruduk yang lain: benturan lebih ringan saat kamu menyeruduk.'],
   weak: ['Nearly broken! Keep away from the others.', 'Hampir pecah! Jauhi yang lain.'],
   special: ['Your special is ready: press it near the others!', 'Jurusmu siap: tekan di dekat yang lain!'],
   wait: ['Look at the screen.', 'Lihat ke layar.'],
@@ -340,7 +340,7 @@ export class GasingMatch extends StageMatch {
         const full = this.special(p);
         const part = Math.floor(p.fury / 25) * 25;
         hows.set(s, full ? HOWS.special : p.crack > 60 ? HOWS.weak : HOWS.fight);
-        pads.set(s, { drag: 'stick', buttons: [{ id: 'lunge', text: ['Lunge', 'Seruduk'], ...(full ? {} : { main: true as const }) }, { id: 'special', text: full ? ['SPECIAL!', 'JURUS!'] : [`Special ${part}%`, `Jurus ${part}%`], ...(full ? { main: true as const } : {}) }] });
+        pads.set(s, { drag: 'stick', buttons: [{ id: 'lunge', text: ['Ram', 'Seruduk'], ...(full ? {} : { main: true as const }) }, { id: 'special', text: full ? ['SPECIAL!', 'JURUS!'] : [`Special ${part}%`, `Jurus ${part}%`], ...(full ? { main: true as const } : {}) }] });
       }
     }
     return { pads, hows };

@@ -28,6 +28,8 @@ export const SWORD_HAND = {
   /** A stab: pushed along the blade to this speed, up to that for the strongest, m/s, while turning no faster than this. The push is forgotten in so
    * long. It counts at its quickest, or this long after it began. */
   stab: 0.75, stabMost: 1.6, stabTurn: 350, forget: 350, stabWait: 70, stabRest: 800, stabOff: 65,
+  /** How far a push came down is told from this long before, ms. */
+  dipFor: 200,
   /** A stab goes straight at the opponent: go this much towards its direction, at most so far. */
   learn: 0.5, learnMost: 20,
   /** The salute: slower than `still` for so long, and pointing no further down than this. */
@@ -214,7 +216,9 @@ export class SwordHand {
     const yaw = Math.atan2(s.blade.x, -s.blade.z) * DEG;
     this.ahead! += clamp(yaw * T.learn, -T.learnMost, T.learnMost) / DEG;
     this.note({ t, move: 'stab', speed: round(w.most, 100), yaw: Math.round(yaw) });
-    return { kind: 'stab', strength: clamp((w.most - T.stab) / (T.stabMost - T.stab), 0.15, 1), ageSec };
+    const was = this.samples.findLast((p) => t - p.t >= T.dipFor) ?? this.samples[0];
+    const dip = was ? (Math.asin(clamp(was.blade.y, -1, 1)) - Math.asin(clamp(s.blade.y, -1, 1))) * DEG : 0;
+    return { kind: 'stab', strength: clamp((w.most - T.stab) / (T.stabMost - T.stab), 0.15, 1), ageSec, ...(this.lifts ? { dip: round(dip, 10) } : {}) };
   }
 
   private follow(s: Sample, before: Sample, ageSec: number): SwordInput | null {

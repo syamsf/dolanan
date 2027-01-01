@@ -138,7 +138,7 @@ arrows and Enter:
 | Basketball | arrows run; hold Space and let go at the top to shoot, Space blocks; A and D cross over or steal, S passes |
 | Hoop shoot-out | hold Space, and let go at the top of the jump |
 | Golf | left and right aim, up and down change the club, hold Space and let go to hit; S for back spin |
-| Gasing | left and right choose a card, down or Space takes it; tap Space to wind; Space throws, lunges and lets the special go; the arrows steer |
+| Gasing | left and right choose a card, down or Space takes it; tap Space to wind; Space throws, rams and lets the special go; the arrows steer |
 | Billiards | left and right aim, up and down set the spin, hold Space for power; A and D spin it sideways, S picks a charm |
 
 With two at one keyboard, what A, D and S do is on Q, E and F for the first, and on the comma, the full stop and the slash for the second.
@@ -383,9 +383,9 @@ the arrow: **Lift**, **Smash!**, **Block!**.
 | **Volleyball** | 2 against 2 | Lift to receive and to set. Your player jumps alone for a spike: swing down or to a side when the ring is green. When they spike, lift as the ring over the net is green, to block. A lift while your partner still sets it is a quick spike. |
 | **Basketball** | 2 against 2 | Run with your thumb. Your side wears orange, the other one blue. With the ball: hold **Shoot** and let go when the ring is green, or tap it, and tap again on green (near the hoop it is a dunk), or **Pass**. Without it: **Steal** runs to whoever has the ball and tries to take it, **Jump** when they shoot. A swing sideways crosses over. |
 | **Hoop shoot-out** | four at once | The ring closes by itself: flick the phone up when it is green. A golden ball counts double, three in a row set you on fire, and a ball still in the air when the time at a place is up counts twice. |
-| **Boxing** | 1 against 1 | Push ahead for a jab, down for the stomach, sideways for a hook, up for an uppercut. Tilt to lean away, hold it upright to guard. Punches take breath, the yellow bar: when it is empty, wait or press **Clinch** to hold on to the other one. |
+| **Boxing** | 1 against 1 | Push ahead for a jab, and downwards (or press **Stomach**) for the stomach; sideways for a hook, up for an uppercut. A green word shows where they are open. Tilt to lean away, hold it upright to guard. Punches take breath, the yellow bar: when it is empty, wait or press **Clinch** to hold on to the other one. |
 | **Golf** | four at once, or by turns | Slide your thumb to aim. Point at the ball, hold the button, swing back until the bar is at the line, then quickly through; let go before that, and nothing happens. **Club** takes another one. Nearest the pin, or three holes. |
-| **Gasing** | four at once | Be the last one spinning: 2 points, and 2 for each top you break or push out through a red gap. Choose a top, and a charm before each round but the first, by a touch. Draw circles with your thumb to wind the string, and press **Throw** when the ring is green: the nearer, the longer it spins. Steer with your thumb. Every hit cracks your top (the blue bar), less while you **Lunge**. When the orange bar is full, press **Special**. Along the striped rail you ride, and hit harder. |
+| **Gasing** | four at once | Be the last one spinning: 2 points, and 2 for each top you break or push out through a red gap. Choose a top, and a charm before each round but the first, by a touch. Draw circles with your thumb to wind the string, and press **Throw** when the ring is green: the nearer, the longer it spins. Steer with your thumb. Every hit cracks your top (the blue bar), less while you **Ram**. When the orange bar is full, press **Special**. Along the striped rail you ride, and hit harder. |
 | **Billiards** | 1 against 1 | Slide your thumb to aim, slowly for a fine aim. Push the phone ahead to strike: the quicker, the harder; or hold **Hit** and let go. **Spin** goes round where the cue meets the white ball, **Charm** plays one. Trick shots win charms. |
 
 ### Sword duel

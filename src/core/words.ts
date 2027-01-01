@@ -72,10 +72,10 @@ export const WORDS = {
   pickCard: ['Touch one on your phone, or click it. On a keyboard: left and right, then down', 'Sentuh di HP-mu, atau klik. Di keyboard: kiri dan kanan, lalu bawah'],
   // Gasing: what to do now, and how each ended
   tipGoal: ['Be the last one spinning! Break the others, or push them out through a gap.', 'Jadilah yang terakhir berputar! Pecahkan yang lain, atau dorong keluar lewat celah.'],
-  tipCrack: ['Your top is cracking! Get away, or lunge first: then it hurts less.', 'Gasingmu mulai retak! Menjauh, atau seruduk duluan: lebih ringan.'],
+  tipCrack: ['Your top is cracking! Get away, or ram first: then it hurts less.', 'Gasingmu mulai retak! Menjauh, atau seruduk duluan: lebih ringan.'],
   tipSlow: ['You are slowing down: roll over a blue ball for more spin.', 'Putaranmu melemah: lewati bola biru untuk menambah putaran.'],
   tipReady: ['Your special is ready: go close to another one and press it!', 'Jurusmu siap: dekati yang lain lalu tekan!'],
-  tipFoe: ['One of them is nearly broken: lunge at it!', 'Ada yang hampir pecah: seruduk!'],
+  tipFoe: ['One of them is nearly broken: ram it!', 'Ada yang hampir pecah: seruduk!'],
   tipGapNear: ['Careful, a gap! Steer back to the middle.', 'Awas, celah! Kembali ke tengah.'],
   endRound: ['Round {n}', 'Ronde {n}'],
   endLast: ['Last one spinning: 2 points', 'Terakhir berputar: 2 poin'],
@@ -88,6 +88,8 @@ export const WORDS = {
   // Who is who, and which side
   tagYou: ['You', 'Kamu'],
   tagPartner: ['Partner', 'Rekan'],
+  tagHead: ['Head!', 'Kepala!'],
+  tagStomach: ['Stomach!', 'Perut!'],
   sideOrange: ['Orange team', 'Tim oranye'],
   sideBlue: ['Blue team', 'Tim biru'],
   // Beside the bars of a scoreboard

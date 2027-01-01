@@ -40,6 +40,9 @@ interface Boxer {
 }
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 
+/** What the button for the stomach is, as a move of the hand. */
+const LOW: Flick = { way: 'down', x: 0, y: -1, power: 0.6, ageSec: 0 };
+
 export class BoxMatch extends StageMatch {
   private phase: BoxView['phase'] = 'ready';
   private since = 0;
@@ -249,7 +252,9 @@ export class BoxMatch extends StageMatch {
     this.left -= dt;
     for (const i of [0, 1] as const) {
       this.again[i] = Math.max(0, this.again[i] - dt);
-      if (this.thumbs[i].press() === 'clinch') this.holds(i);
+      const press = this.thumbs[i].press();
+      if (press === 'clinch') this.holds(i);
+      else if (press === 'body' && !this.clinch && this.two[i].hurt > 0.2) this.hit(i, 'body', undefined, undefined, LOW);
     }
     if (this.clinch && this.left > 0) return this.held(dt);
     if (this.left <= 0) {
@@ -355,9 +360,9 @@ export class BoxMatch extends StageMatch {
     for (const i of [0, 1] as const) {
       if (!this.is(i)) continue;
       const { slot, breath } = this.two[i];
-      pads.set(slot, { buttons: [{ id: 'clinch', text: this.again[i] > 0 ? ['Clinch: wait', 'Rangkul: tunggu'] : ['Clinch', 'Rangkul'], ...(breath < 35 && this.again[i] === 0 ? { main: true as const } : {}) }] });
+      pads.set(slot, { buttons: [{ id: 'body', text: ['Stomach', 'Perut'], ...(breath >= 35 || this.again[i] > 0 ? { main: true as const } : {}) }, { id: 'clinch', text: this.again[i] > 0 ? ['Clinch: wait', 'Rangkul: tunggu'] : ['Clinch', 'Rangkul'], ...(breath < 35 && this.again[i] === 0 ? { main: true as const } : {}) }] });
       hows.set(slot, breath < 25 ? ['Out of breath! Your punches are weak. Clinch, or wait a moment.', 'Kehabisan napas! Pukulanmu lemah. Rangkul, atau tunggu sebentar.']
-        : ['Push: jab. Down: stomach. Sideways: hook. Up: uppercut. Tilt away from their punch.', 'Dorong: jab. Turun: perut. Samping: hook. Naik: uppercut. Miringkan untuk menghindar.']);
+        : ['Push: jab. Push downwards, or press: stomach. Sideways: hook. Up: uppercut. Tilt to dodge.', 'Dorong: jab. Dorong ke bawah, atau tekan: perut. Samping: hook. Naik: uppercut. Miringkan: hindar.']);
     }
     return { pads, hows };
   }
@@ -378,9 +383,11 @@ export class BoxMatch extends StageMatch {
   }
 }
 
+/** A push whose tip comes down so far meanwhile, deg, is meant for the stomach: that is how people hit there, and not with a swing down. Of 49 pushes ten did, and the rest hardly (2027-01-01). */
+const LOW_PUSH = 9;
 /** To the left is the right hand's hook, as it comes round from the right. */
 export function punchOf(f: Flick): [Punch, Hand?] {
-  if (f.push) return ['straight'];
+  if (f.push) return [(f.dip ?? 0) >= LOW_PUSH ? 'body' : 'straight'];
   if (f.way === 'left') return ['hook', 'R'];
   if (f.way === 'right') return ['hook', 'L'];
   return [f.way === 'up' ? 'upper' : 'body'];

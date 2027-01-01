@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import type { SwordInput } from '../../src/core/game.ts';
 import { SwordHand } from '../../src/core/swordHand.ts';
 
 /** Turns the phone about the upright, so many deg/s for so many ms, one after the other; + to the left. Which way each swing went that counted. */
@@ -31,4 +32,21 @@ it('two real ones, one to each side, both count', () => {
 });
 it('a sword is as it was', () => {
   expect(hand([[320, 220]], false)).toEqual([-1]);
+});
+it('says how far down a push went, in a game of quick moves only', () => {
+  const pushed = (from: number, to: number, quick: number | null): SwordInput | undefined => {
+    const h = new SwordHand(quick);
+    let t = 1000;
+    for (let k = 0; k < 60; k++) {
+      const moves = k > 30 && k < 52;
+      const a = ((from + (to - from) * Math.min(1, Math.max(0, (k - 30) / 20))) * Math.PI) / 360;
+      const stab = h.feed({ t: t += 10, q: [Math.cos(a), Math.sin(a), 0, 0], step: 10, g: [0, 0, 0, 0, moves ? 1500 : 0, 0] }, 0).find((i) => i.kind === 'stab');
+      if (stab) return stab;
+    }
+    return undefined;
+  };
+  expect(pushed(30, 5, 290)).toMatchObject({ kind: 'stab' });
+  expect((pushed(30, 5, 290) as { dip: number }).dip).toBeGreaterThan(6);
+  expect(Math.abs((pushed(20, 20, 290) as { dip: number }).dip)).toBeLessThan(1);
+  expect(pushed(20, 20, null)).not.toHaveProperty('dip');
 });

@@ -5,7 +5,7 @@ import type { Word } from '../words.ts';
 /** A word over somebody's head, that says who they are; the same size however far away they are. */
 export class Tag {
   readonly sprite: Sprite;
-  constructor(word: Word, color: string) {
+  constructor(word: Word, color: string, high = 0.042) {
     let map: CanvasTexture | null = null;
     if (typeof document !== 'undefined') {
       const c = Object.assign(document.createElement('canvas'), { width: 384, height: 112 });
@@ -30,7 +30,7 @@ export class Tag {
       map.colorSpace = SRGBColorSpace;
     }
     this.sprite = new Sprite(new SpriteMaterial({ ...(map ? { map } : {}), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, sizeAttenuation: false }));
-    this.sprite.scale.set((384 / 112) * 0.042, 0.042, 1);
+    this.sprite.scale.set((384 / 112) * high, high, 1);
     this.sprite.center.set(0.5, 0);
     this.sprite.renderOrder = 18;
     this.sprite.visible = false;

@@ -186,9 +186,26 @@ describe('a clinch', () => {
     m.input(0, press);
     m.step(1 / 60);
     expect(see(m).clinch).toBe(false);
-    expect(m.view.pads!.get(0)!.buttons![0]!.text[0]).toBe('Clinch: wait');
+    expect(m.view.pads!.get(0)!.buttons![1]!.text[0]).toBe('Clinch: wait');
   });
 });
 it('takes a swing down for the stomach, and a slow one too', () => {
   expect(boxing.moves!.quick).toBeLessThan(300); // until 2027 it took 400 deg/s, and most punches of whoever was new were none
+});
+
+describe('the stomach', () => {
+  const kinds = (i: PlayerInput): string[] => {
+    const m = new BoxMatch(setup());
+    for (let k = 0; k < 60 * 2.5; k++) m.step(1 / 60);
+    m.input(0, i);
+    const all: string[] = [];
+    for (let k = 0; k < 40; k++) for (const e of m.step(1 / 60)) if (e.type === 'moved' && e.move.slot === 0 && ['straight', 'body'].includes(e.move.what)) all.push(e.move.what);
+    return all;
+  };
+  it('is hit by a push that goes down, by the button, and by a swing down; a level push is a jab', () => {
+    expect(kinds({ kind: 'stab', strength: 0.7, dip: 18 })).toEqual(['body']);
+    expect(kinds({ kind: 'choose', what: 'body' })).toEqual(['body']);
+    expect(kinds(flick(0, -1))).toEqual(['body']);
+    for (const dip of [undefined, 0, 5, -25]) expect(kinds({ kind: 'stab', strength: 0.7, ...(dip === undefined ? {} : { dip }) }), String(dip)).toEqual(['straight']);
+  });
 });

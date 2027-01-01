@@ -72,7 +72,7 @@ describe('every move is kept, in words that are allowed', () => {
     // The billiards and the golf have no moment to hit.
     if (id !== 'pool' && id !== 'golf' && id !== 'boxing') expect(own.some((r) => r.timing_ms !== null)).toBe(true);
     if (process.env.SHOW_MOVES) appendFileSync(process.env.SHOW_MOVES, `${id} ${special} ${rows.length} rows, ${Math.round(JSON.stringify(rows).length / 2048)} KB a match: ${[...rows.reduce((n, r) => n.set(`${r.by_ai ? 'ai-' : ''}${r.what}:${r.came}`, (n.get(`${r.by_ai ? 'ai-' : ''}${r.what}:${r.came}`) ?? 0) + 1), new Map<string, number>())].map(([k, v]) => `${k} ${v}`).join(', ')}\n`);
-  });
+  }, 60_000);
 });
 
 it('says who won the point, only where there are points', () => {

@@ -6,6 +6,7 @@ import { Athlete } from '../../../core/render/person/athlete.ts';
 import type { Pose } from '../../../core/render/person/strokes.ts';
 import { TEAM_COLORS } from '../../../core/render/player.ts';
 import { RingCue } from '../../../core/stage/ring.ts';
+import { Tag } from '../../../core/stage/tag.ts';
 import { StageScene, type Aim } from '../../../core/stage/scene.ts';
 import { v3 } from '../../../core/vec.ts';
 import type { BoxerView, BoxView } from '../match.ts';
@@ -68,7 +69,7 @@ class BoxScene extends StageScene<BoxView> {
       o.position.set(Math.cos(i * 1.257) * 0.32, 0, Math.sin(i * 1.257) * 0.32);
       this.stars.add(o);
     }
-    this.root.add(this.stars, ...this.athletes.map((a) => a.group), ...this.cues.map((c) => c.group));
+    this.root.add(this.head1.sprite, this.low1.sprite, this.stars, ...this.athletes.map((a) => a.group), ...this.cues.map((c) => c.group));
   }
 
   override cut(): void {
@@ -168,8 +169,22 @@ class BoxScene extends StageScene<BoxView> {
     }
   }
 
+  /** Where the computer is open, for whoever fights it. */
+  private readonly head1 = new Tag('tagHead', '#1f9d57', 0.062);
+  private readonly low1 = new Tag('tagStomach', '#1f9d57', 0.062);
+  private opens(d: BoxView, side: 0 | 1 | null): void {
+    const foe = side === null ? null : d.boxers[1 - side]!;
+    const a = side === null ? null : this.athletes[1 - side]!;
+    const on = foe !== null && d.phase === 'fight' && !d.clinch && foe.down === null && !foe.punch;
+    const at = on ? this.head(a!) : null;
+    const beside = at?.add(this.at(side ? -0.52 : 0.52, 0, 0));
+    this.head1.put(on && foe.cover === 'low' ? beside!.clone() : null);
+    this.low1.put(on && foe.cover === 'high' ? beside!.clone().add(v(0, -0.62, 0)) : null);
+  }
+
   override camera(view: unknown, dt: number, at?: View): CameraPose {
     const d = view as BoxView;
+    this.opens(d, at && at.camera !== 'broadcast' ? at.side : null);
     const side = at && at.camera !== 'broadcast' ? at.side : null;
     const stands = d.phase !== 'over' && d.phase !== 'down';
     this.athletes.forEach((a, i) => a.ghost(stands && side === i ? SEE_THROUGH : 1));
