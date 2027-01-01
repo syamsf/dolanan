@@ -18,6 +18,8 @@ export const SOUNDS: Readonly<Record<string, (e: Told) => SoundCue>> = {
   hop: ({ own: mine }) => own((d) => { const k = mine ? 1 : 0.3; d.tone(240, 150, 0.09, 0.6 * k); d.tone(1900, 1700, 0.05, 0.14 * k, 0.05, 'triangle'); }),
   /** A marble on hard earth. */
   drop: ({ own: mine }) => own((d) => { const k = mine ? 1 : 0.35; [[900, 0.3, 0], [700, 0.25, 0.13], [560, 0.2, 0.24]].forEach(([f, loud, late]) => d.tone(f!, f! * 0.55, 0.08, loud! * k, late!, 'triangle')); }),
+  /** It clinks against the rim, and hangs there. */
+  edge: () => own((d) => { for (const late of [0, 0.09, 0.18, 0.27]) d.tone(1900, 1750, 0.05, 0.16, late, 'triangle'); }),
   close: () => own((d) => { for (const late of [0, 0.12]) d.tone(740, 700, 0.07, 0.14, late, 'triangle'); }),
   again: () => own((d) => { d.tone(420, 330, 0.09, 0.2); d.noise(0.05, 1300, 0.14); }),
   pass: () => own((d) => d.tone(660, 640, 0.07, 0.12)),

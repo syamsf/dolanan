@@ -91,7 +91,7 @@ describe('what is said', () => {
     const p = base();
     const with_ = (o: object, way: SendokView['way'] = 'plain'): SendokView => ({ ...p, way, men: p.men.map((m) => (m.slot === 0 ? { ...m, ...o } : m)) });
     expect(tipOf(p, 0)).toBe('sdTipWalk');
-    expect(tipOf(with_({ mx: 0.8 }), 0)).toBe('sdTipEdge');
+    expect(tipOf(with_({ mx: 0.85 }), 0)).toBe('sdTipEdge');
     expect(tipOf(with_({ z: 3 }, 'wild'), 0)).toBe('sdTipPlank');
     expect(tipOf(with_({ z: 8 }, 'wild'), 0)).toBe('sdTipGust');
     expect(tipOf(with_({ does: 'pass' }), 0)).toBe('sdTipPass');

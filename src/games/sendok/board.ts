@@ -30,6 +30,7 @@ export function newsOf(p: SendokView, names: Names, seat: number | null): { say:
   const say = (key: Word, by: Word, good: boolean): { say: Line; good: boolean | null } => ({ say: { key: own ? key : by, parts }, good: seat === null ? null : own ? good : false });
   switch (e.is) {
     case 'dropped': return say('sdDropped', 'sdDroppedBy', false);
+    case 'edge': return own ? { say: 'sdEdge', good: false } : null;
     case 'again': return own ? { say: 'sdAgain', good: true } : null;
     case 'bounce': return own ? { say: 'sdBounce', good: false } : null;
     case 'close': return own ? { say: 'sdClose', good: true } : null;
@@ -55,7 +56,7 @@ export function tipOf(p: SendokView, seat: number | null): Line | null {
     case 'turn': return 'sdTipTurn';
     default:
   }
-  if (far > 0.74) return 'sdTipEdge';
+  if (far > 0.8) return 'sdTipEdge';
   if (p.way === 'cones' && m.z > 0.6 && m.z < S.long - 1) return 'sdTipCurve';
   if (p.way === 'wild' && m.z > S.plank[0] - 1.2 && m.z < S.plank[1]) return 'sdTipPlank';
   if (gustAt(p.way, m.z + 0.5) > 0) return 'sdTipGust';
@@ -85,7 +86,8 @@ function createBowls(): { root: HTMLElement; update(p: SendokView, names: Names,
         marble.hidden = !on;
         marble.style.background = PLAYER_COLORS[hand]!;
         if (m) { marble.style.left = `${50 + m.mx * 40}%`; marble.style.top = `${50 - m.my * 40}%`; }
-        bowl.classList.toggle('edge', on && far > 0.68);
+        bowl.classList.toggle('edge', on && far > 0.8);
+        bowl.classList.toggle('hangs', on && m.hung > 0 && far > 0.9);
       }
     },
   };

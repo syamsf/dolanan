@@ -161,7 +161,7 @@ class SendokScene extends StageScene<SendokView> {
     const bites = !(m.does === 'home' || m.does === 'put' || (m.does === 'lost' && m.t >= 0.2));
     const pose = this.poseOf(m);
     const far = Math.hypot(m.mx, m.my);
-    const fear = bites ? smooth((far - 0.6) / 0.35) : 0;
+    const fear = bites ? Math.max(smooth((far - 0.7) / 0.3) * 0.7, m.hung > 0 && far > 0.9 ? 1 : 0) : 0;
     const t = bites && m.does !== 'wait' ? { x: m.tx, y: m.ty } : { x: 0, y: 0 };
     if (bites) Object.assign(pose, this.leans(pose, t, fear));
     const reach = m.does === 'lost' && m.t > 0.4 && spoon.loose.visible ? smooth((m.t - 0.4) / 0.25) : 0;

@@ -27,6 +27,6 @@ export const sendok = onDemand({
   howTo: [
     ['spoon', ['The phone is the spoon', 'HP-mu adalah sendok'], ['Hold it flat. The marble rolls where you tilt: keep it in the middle.', 'Pegang mendatar. Kelereng menggelinding ke arah miringnya: jaga di tengah.']],
     ['ahead', ['Walk, or dare to run', 'Jalan, atau nekat lari'], ['Push your thumb forward to walk, further to run. Running shakes the spoon a lot more.', 'Dorong jempol ke depan untuk jalan, lebih jauh untuk lari. Berlari jauh lebih goyang.']],
-    ['dropped', ['Dropped? Back again', 'Jatuh? Ulang dari awal'], ['A marble that falls goes back to the start. Slow down for curves and for the plank.', 'Kalau jatuh, kembali ke awal. Pelan-pelan di tikungan dan di papan.']],
+    ['dropped', ['Save it on the rim', 'Selamatkan di bibir'], ['On the rim it hangs for a moment: tilt back at once. If it falls, you lose time. Slow down for curves and the plank.', 'Di bibir sendok kelereng tertahan sebentar: cepat miringkan balik. Kalau jatuh, waktumu hilang. Pelan di tikungan dan papan.']],
   ],
 }, () => import('./play.ts'));

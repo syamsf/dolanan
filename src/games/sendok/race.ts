@@ -1,5 +1,5 @@
 import type { Rng } from '../../core/rng.ts';
-import { S, type Skill, type Way } from './rules.ts';
+import { S, SPOONS, type Ease, type Skill, type Way } from './rules.ts';
 
 const clamp = (x: number, a = 0, b = 1): number => Math.min(b, Math.max(a, x));
 const ease = (x: number): number => { const k = clamp(x); return k * k * (3 - 2 * k); };
@@ -28,6 +28,11 @@ export interface Racer {
   done: number | null;
   /** it was at the rim, and has not come back yet; and where it left the spoon */
   rim: boolean;
+  /** how long it has hung at the rim, s; and for how long it can */
+  hung: number;
+  ease: Ease;
+  /** where they go back to with it */
+  from: number;
   out: { x: number; y: number };
   /** where in a step; and how this one's head sways */
   step: number;
@@ -37,10 +42,11 @@ export interface Racer {
   sees: { x: number; y: number };
   shakes: { x: number; y: number };
 }
-export interface Input { walk: boolean; run: boolean; tx: number; ty: number }
-export type RaceEvent = 'step' | 'plank' | 'hop' | 'drop' | 'close' | 'home' | 'again' | 'done' | 'pass' | 'over';
+export interface Input { walk: boolean; run: boolean; tx: number; ty: number; /** as a part of the usual speed */ pace?: number }
+export type RaceEvent = 'step' | 'plank' | 'hop' | 'drop' | 'edge' | 'close' | 'home' | 'again' | 'done' | 'pass' | 'over';
 
-export const racer = (rng: Rng, does: Does): Racer => ({
+export const racer = (rng: Rng, does: Does, ease: Ease = SPOONS.normal): Racer => ({
+  hung: 0, ease, from: 0,
   does, t: 0, z: 0, v: 0, mx: 0, my: 0, ux: 0, uy: 0, h: 0, uh: 0, tx: 0, ty: 0, drops: 0, done: null, rim: false, out: { x: 0, y: 0 }, step: 0, a: rng() * 6, b: rng() * 6, sees: { x: 0, y: 0 }, shakes: { x: 0, y: 0 },
 });
 
@@ -64,15 +70,15 @@ export function stepRacer(r: Racer, dt: number, i: Input, clock: number, rng: Rn
   switch (r.does) {
     case 'wait': return told;
     case 'done': r.v = Math.max(0, r.v - S.brake * dt); r.z += r.v * dt; return told;
-    case 'lost': r.v = Math.max(0, r.v - 6 * dt); if (r.t >= S.lost) { to('home'); told.push('home'); } return told;
+    case 'lost': r.v = Math.max(0, r.v - 6 * dt); if (r.t >= S.lost) { r.from = Math.max(0, r.z - r.ease.back); to('home'); told.push('home'); } return told;
     case 'home':
       r.v = Math.min(S.home, r.v + 9 * dt);
-      r.z = Math.max(0, r.z - r.v * dt);
-      if (r.z <= 0) { r.v = 0; to('put'); }
+      r.z = Math.max(r.from, r.z - r.v * dt);
+      if (r.z <= r.from) { r.v = 0; to('put'); }
       return told;
     case 'put':
       if (r.t < S.put) return told;
-      Object.assign(r, { mx: 0, my: 0, ux: 0, uy: 0, h: 0, uh: 0, rim: false });
+      Object.assign(r, { mx: 0, my: 0, ux: 0, uy: 0, h: 0, uh: 0, rim: false, hung: 0 });
       to('go');
       return ['again'];
     case 'turn': if (r.t >= S.turn) to('go'); break;
@@ -80,7 +86,7 @@ export function stepRacer(r: Racer, dt: number, i: Input, clock: number, rng: Rn
   }
   const passing = r.does === 'pass';
   const turning = r.does === 'turn';
-  const want = passing || turning || !i.walk ? 0 : i.run ? S.run : S.walk;
+  const want = passing || turning || !i.walk ? 0 : (i.run ? S.run : S.walk) * (i.pace ?? 1);
   const was = r.v;
   r.v = r.v < want ? Math.min(want, r.v + S.gain * dt) : Math.max(want, r.v - (passing ? 4 : S.brake) * dt);
   if (hands && !passing && long - r.z < 0.35) { to('pass'); told.push('pass'); }
@@ -92,14 +98,23 @@ export function stepRacer(r: Racer, dt: number, i: Input, clock: number, rng: Rn
   r.mx += r.ux * dt;
   r.my += r.uy * dt;
   const far = Math.hypot(r.mx, r.my);
+  if (far < 0.93) r.hung = Math.max(0, r.hung - dt * 0.8);
   if (far > 0.86) r.rim = true;
   else if (r.rim && far < 0.55) { r.rim = false; told.push('close'); }
   if (far > 1 && r.h < 0.5) {
     if (passing && r.my > 0 && Math.abs(Math.atan2(r.mx, r.my)) < S.over && Math.hypot(r.ux, r.uy) < S.soft) { to('done'); told.push('over'); return told; }
-    r.out = { x: r.mx, y: r.my };
-    r.drops++;
-    to('lost');
-    told.push('drop');
+    const [nx, ny] = [r.mx / far, r.my / far];
+    const out = r.ux * nx + r.uy * ny;
+    if (out < S.flies && r.hung < r.ease.hangs) { // it hangs there
+      if (r.hung === 0) told.push('edge');
+      r.hung += dt;
+      Object.assign(r, { mx: nx, my: ny, ux: r.ux - nx * Math.max(0, out), uy: r.uy - ny * Math.max(0, out) });
+    } else {
+      r.out = { x: r.mx, y: r.my };
+      r.drops++;
+      to('lost');
+      told.push('drop');
+    }
   } else if (!hands && r.z >= long) { r.done = clock; to('done'); told.push('done'); }
   return told;
 }
@@ -147,8 +162,8 @@ export function pilot(r: Racer, k: Skill, dt: number, clock: number, rng: Rng, w
   const gust = gustAt(way, r.z);
   if (r.v > 0.2 && rng() < k.slip * (r.v > S.walk + 0.1 ? 1 : 0.35) * (gust > 0.3 ? 2 : 1) * dt) { // it stumbles
     const a = rng() * Math.PI * 2;
-    r.ux += Math.cos(a) * 4.5;
-    r.uy += Math.sin(a) * 4.5;
+    r.ux += Math.cos(a) * 6.2;
+    r.uy += Math.sin(a) * 6.2;
   }
   const far = Math.hypot(r.mx, r.my);
   const near = way === 'wild' && r.z > S.plank[0] - 0.9 && r.z < S.plank[1];

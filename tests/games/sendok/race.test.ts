@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
 import { aside, bendAt, gustAt, onPlank, pilot, racer, stepRacer, type Input, type Racer, type RaceEvent } from '../../../src/games/sendok/race.ts';
-import { S, type Way } from '../../../src/games/sendok/rules.ts';
-import { HANDS } from './play.ts';
+import { S, SPOONS, type Way } from '../../../src/games/sendok/rules.ts';
+
+/** Two computers. */
+const HANDS = { good: { dare: 0.9, shake: 0.06, care: 1, slip: 0.02 }, careless: { dare: 1, shake: 0.55, care: 0, slip: 0.3 } } as const;
 
 const H = 1 / 60;
 const still: Input = { walk: false, run: false, tx: 0, ty: 0 };
@@ -29,13 +31,38 @@ describe('the marble', () => {
     const r = fresh();
     go(r, 4, { walk: true });
     const at = r.z;
-    const all = go(r, 2, { walk: true, tx: 0.35 });
+    const all: RaceEvent[] = [];
+    while (r.does === 'go') all.push(...go(r, H, { walk: true, tx: 0.5 }));
     expect(all).toContain('drop');
     expect(r.drops).toBe(1);
     expect(at).toBeGreaterThan(1);
+    const fell = r.z;
     expect(all.concat(go(r, 6, {}))).toEqual(expect.arrayContaining(['home', 'again']));
-    expect(r).toMatchObject({ does: 'go', z: 0 });
+    expect(r.does).toBe('go');
+    expect(r.z).toBeCloseTo(fell - SPOONS.normal.back, 0);
     expect(Math.hypot(r.mx, r.my)).toBeLessThan(0.1);
+  });
+  it('hangs at the rim for a moment: tilted back at once it is saved, and else it goes over', () => {
+    for (const saves of [true, false]) {
+      const r = fresh();
+      const all: RaceEvent[] = [];
+      for (let t = 0; t < 4 && !all.includes('edge'); t += H) all.push(...go(r, H, { tx: 0.5 }));
+      expect(all).toContain('edge');
+      all.push(...go(r, SPOONS.normal.hangs * 0.6, { tx: 0.5 }));
+      expect(r.does).toBe('go');
+      all.push(...go(r, 1.2, { tx: saves ? -0.3 : 0.5 }));
+      expect(all.includes('drop')).toBe(!saves);
+      if (saves) expect(all).toContain('close');
+    }
+  });
+  it('goes back to the start with it on the hard level only', () => {
+    for (const [level, back] of [['easy', 0], ['normal', SPOONS.normal.back], ['hard', 99]] as const) {
+      const r = racer(createRng(5), 'go', SPOONS[level]);
+      r.z = 6;
+      r.does = 'lost';
+      go(r, 4, {});
+      expect(r.z).toBeCloseTo(Math.max(0, 6 - back), 1);
+    }
   });
   it('is pushed back by speeding up and ahead by stopping, outwards by a curve, and to the right by the wind', () => {
     const r = fresh();
@@ -71,7 +98,7 @@ describe('the relay', () => {
   it('to the side it falls', () => {
     const r = fresh('pass');
     r.z = S.leg;
-    expect(go(r, 3, { tx: 0.35 }, 'plain', { long: S.leg, hands: true })).toContain('drop');
+    expect(go(r, 4, { tx: 0.5 }, 'plain', { long: S.leg, hands: true })).toContain('drop');
   });
 });
 

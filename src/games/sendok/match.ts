@@ -4,10 +4,10 @@ import { Thumb } from '../../core/stage/thumb.ts';
 import { v3 } from '../../core/vec.ts';
 import type { Pad } from '../../shared/protocol.ts';
 import { aside, pilot, racer, stepRacer, type Does, type Input, type Racer, type RaceEvent } from './race.ts';
-import { HAND, KEYS, LANES, LEVELS, PAIRS, S, SKILLS, type Skill, type Way } from './rules.ts';
+import { HAND, KEYS, LANES, LEVELS, PAIRS, S, SKILLS, SPOONS, type Skill, type Way } from './rules.ts';
 
 /** `slot`: who it is about. `n`: their place, from 1, or which heat. */
-export interface News { no: number; is: 'go' | 'dropped' | 'again' | 'bounce' | 'close' | 'pass' | 'over' | 'done' | 'heat' | 'final'; slot: number; n: number }
+export interface News { no: number; is: 'go' | 'dropped' | 'edge' | 'again' | 'bounce' | 'close' | 'pass' | 'over' | 'done' | 'heat' | 'final'; slot: number; n: number }
 export interface ManView {
   slot: number;
   does: Does;
@@ -17,6 +17,8 @@ export interface ManView {
   mx: number;
   my: number;
   h: number;
+  /** hanging at the rim: how much of its time there is gone, 0..1 */
+  hung: number;
   tx: number;
   ty: number;
   out: { x: number; y: number };
@@ -64,6 +66,8 @@ class Hold {
   keys = { x: 0, y: 0, pull: false };
   private tilt = { x: 0, y: 0 };
 
+  /** For the record: how far off level the phone is, degrees. */
+  get told(): { offX: number; offY: number } | object { return this.lies ? { offX: short(this.lies.x - this.level.x), offY: short(this.lies.y - this.level.y) } : {}; }
   /** They hold still now: this is level. */
   rests(): void { if (!this.lies) return; this.sum.x += this.lies.x; this.sum.y += this.lies.y; this.sum.n++; }
   settles(): void {
@@ -71,14 +75,23 @@ class Hold {
     if (n > 0) this.level = { x: x / n, y: y / n };
     this.sum = { x: 0, y: 0, n: 0 };
   }
-  input(dt: number, passing: boolean): Input {
+  /** Begins again with how it is held now. */
+  anew(): void { this.sum = { x: 0, y: 0, n: 0 }; }
+  input(dt: number, passing: boolean, tiltOf: number): Input {
     const { keys, thumb, lies, level, tilt } = this;
+    const per = passing ? HAND.over : tiltOf;
+    const leans = (c: 'x' | 'y'): number => {
+      if (!lies) return 0;
+      const d = lies[c] - level[c];
+      if (!passing) level[c] += d * (1 - Math.exp(-dt / HAND.learns));
+      return (Math.sign(d) * Math.max(0, Math.abs(d) - HAND.calm)) / per;
+    };
     const k = 1 - Math.exp(-KEYS.rate * dt);
     tilt.x += (keys.x * KEYS.tilt - tilt.x) * k;
     tilt.y += ((passing && keys.y > 0 ? KEYS.ahead : Math.min(0, keys.y) * KEYS.tilt) - tilt.y) * k;
     return {
       walk: keys.y > 0 || thumb.y > HAND.walk, run: (keys.y > 0 && keys.pull) || thumb.y > HAND.run,
-      tx: clamp((lies ? (lies.x - level.x) / HAND.tilt : 0) + tilt.x), ty: clamp((lies ? (lies.y - level.y) / HAND.tilt : 0) + tilt.y),
+      tx: clamp(leans('x') + tilt.x), ty: clamp(leans('y') + tilt.y),
     };
   }
 }
@@ -122,7 +135,7 @@ export class SendokMatch extends StageMatch {
 
   private begin(): void {
     Object.assign(this, { phase: 'still', since: 0, clock_: 0, order: [], first: null, gust: false });
-    this.men.splice(0, 4, ...SLOTS.map((s) => racer(this.rng, this.relay && s % 2 === 1 ? 'wait' : 'go')));
+    this.men.splice(0, 4, ...SLOTS.map((s) => racer(this.rng, this.relay && s % 2 === 1 ? 'wait' : 'go', SPOONS[this.cfg.difficulty])));
   }
   private says(is: News['is'], slot: number, n = 0): void { this.news = { no: ++this.no, is, slot, n }; }
   private shows(name: string, slot: number | null, more: object = {}): void { this.tell({ type: 'fx', name, data: { slot, own: slot !== null && this.handOf(slot) !== null, ...more } }); }
@@ -165,7 +178,7 @@ export class SendokMatch extends StageMatch {
       const hands = this.relay && s % 2 === 0;
       if (r.does === 'wait' || (hands && r.does === 'done')) continue;
       const by = this.handOf(s);
-      const i = by === null ? pilot(r, this.skill(s), dt, this.clock_, this.rng, this.way, this.part) : this.holds[by]!.input(dt, r.does === 'pass');
+      const i = by === null ? { ...pilot(r, this.skill(s), dt, this.clock_, this.rng, this.way, this.part), pace: this.relay && this.human(mate(s)) ? 1 : LEVELS[this.cfg.difficulty].pace } : this.hold(by, r).input(dt, r.does === 'pass', SPOONS[this.cfg.difficulty].tilt);
       for (const e of stepRacer(r, dt, i, this.clock_, this.rng, this.way, this.part, hands)) this.hearsOf(e, s, r, by);
     }
     const blows = this.men.some((r, s) => this.handOf(s) !== null && r.does === 'go' && this.way === 'wild' && r.z > S.gust[0] && r.z < S.gust[1]);
@@ -174,17 +187,24 @@ export class SendokMatch extends StageMatch {
     const left = this.men.some((r, s) => r.does !== 'done' && !(this.relay && s % 2 === 0));
     if (!left || this.clock_ > S.most || (this.first !== null && this.since - this.first > (this.relay ? S.relayRest : S.follow))) this.closes();
   }
+  /** While they fetch it and put it back they hold still again: that is level from then on. */
+  private hold(by: number, r: Racer): Hold {
+    const h = this.holds[by]!;
+    if (r.does === 'put') { if (r.t < 0.05) h.anew(); h.rests(); }
+    return h;
+  }
   private hearsOf(e: RaceEvent, s: number, r: Racer, by: number | null): void {
     const buzz = (kind: 'tick' | 'struck' | 'item' | 'block' | 'beat'): void => { if (by !== null) this.tell({ type: 'buzz', slot: by, kind }); };
     const own = by !== null;
-    const record = (came: string): void => this.moved(s, 'carry', came, { part: this.heat, more: { dist: short(r.z), secs: short(this.clock_), run: short(r.v), x: short(r.mx), z: short(r.my), place: this.order.length } });
+    const record = (came: string): void => this.moved(s, 'carry', came, { part: this.heat, more: { dist: short(r.z), secs: short(this.clock_), run: short(r.v), x: short(r.mx), z: short(r.my), place: this.order.length, ...(by !== null ? this.holds[by]!.told : {}) } });
     switch (e) {
       case 'step': if (own) this.shows('step', s); break;
       case 'plank': this.shows('plank', s); break;
       case 'hop': this.shows('hop', s); if (own) this.says('bounce', s); buzz('tick'); break;
       case 'drop': this.shows('drop', s); if (own) this.says('dropped', s); buzz('struck'); record('drop'); break;
       case 'close': if (own) { this.says('close', s); this.shows('close', s); } buzz('beat'); break;
-      case 'again': if (own) this.says('again', s); this.shows('again', s); break;
+      case 'edge': if (own) { this.says('edge', s); this.shows('edge', s); } buzz('beat'); break;
+      case 'again': if (by !== null) this.holds[by]!.settles(); if (own) this.says('again', s); this.shows('again', s); break;
       case 'pass': if (own) this.says('pass', s); this.shows('pass', s); buzz('tick'); break;
       case 'over': {
         const next = this.men[mate(s)]!;
@@ -238,7 +258,7 @@ export class SendokMatch extends StageMatch {
     const persons = SLOTS.filter((s) => people[s]);
     const scene: SendokView = {
       relay: this.relay, phase, since: short(this.since), heat: this.heat, heats: this.cfg.length, way: this.way,
-      men: this.men.map((r, slot) => ({ slot, does: r.does, t: short(r.t), z: short(r.z), v: short(r.v), mx: short(r.mx), my: short(r.my), h: short(r.h), tx: short(r.tx), ty: short(r.ty), out: { x: short(r.out.x), y: short(r.out.y) }, hand: this.handOf(slot) })),
+      men: this.men.map((r, slot) => ({ slot, does: r.does, t: short(r.t), z: short(r.z), v: short(r.v), mx: short(r.mx), my: short(r.my), h: short(r.h), hung: short(Math.min(1, r.hung / r.ease.hangs)), tx: short(r.tx), ty: short(r.ty), out: { x: short(r.out.x), y: short(r.out.y) }, hand: this.handOf(slot) })),
       points: [...points], order: [...this.order], first: this.first === null ? null : short(this.since - this.first), people, alone: persons.length === 1 ? persons[0]! : null, best: this.best, news: this.news, keys: this.cfg.keys ?? [],
     };
     const label = (this.relay ? [points[0]!, points[2]!] : points).join(' \u00b7 ');

@@ -638,3 +638,6 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .gasing-row span { flex: 1; font-weight: 700; }
 .gasing-row em { font-style: normal; font-size: 1.25em; font-weight: 900; }
 .gasing-tip[hidden], .gasing-ends[hidden] { display: none; }
+.sendok-bowl.hangs b { box-shadow: 0 0 0 0.45em #ff6a4a, 0 3px 12px #0b142866; animation: sendok-hangs 0.16s linear infinite; }
+@keyframes sendok-hangs { 50% { transform: translate(0.12em, -0.08em) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { .sendok-bowl.hangs b { animation: none; } }

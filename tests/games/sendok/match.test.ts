@@ -1,9 +1,10 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SwordHand } from '../../../src/core/swordHand.ts';
+import { createRng } from '../../../src/core/rng.ts';
 import { blendSendok } from '../../../src/games/sendok/blend.ts';
 import { SendokMatch } from '../../../src/games/sendok/match.ts';
-import { HAND, S } from '../../../src/games/sendok/rules.ts';
+import { HAND, S, SPOONS } from '../../../src/games/sendok/rules.ts';
 import { carries, HANDS, lies, play, RELAY, run, see, setup, thumb, until } from './play.ts';
 
 describe('the phone is the spoon', () => {
@@ -23,8 +24,27 @@ describe('the phone is the spoon', () => {
     until(m, (v) => v.phase === 'race', () => m.input(0, lies(5, -12)));
     run(m, 1, () => m.input(0, lies(5, -12)));
     expect(see(m).men[0]).toMatchObject({ tx: 0, ty: 0, does: 'go' });
-    run(m, 0.1, () => m.input(0, lies(5 + HAND.tilt / 10, -12)));
+    run(m, 0.1, () => m.input(0, lies(5 + HAND.calm + SPOONS.normal.tilt / 10, -12)));
     expect(see(m).men[0]!.tx).toBeCloseTo(0.1);
+  });
+  it('is no spirit level: a hand that stands still for a person, and wanders as hands do, keeps the marble', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const m = new SendokMatch(setup({ seed }));
+      const rng = createRng(seed);
+      const off = { x: 0, y: 0 };
+      // Some 5 degrees about level, and nobody does anything about the marble: it fell within 2 s (played 2027-01-01).
+      const all = [...until(m, (v) => v.phase === 'race', () => m.input(0, lies(3, -9))), ...run(m, 6, () => { for (const c of ['x', 'y'] as const) off[c] += -off[c] / 96 + (rng() + rng() + rng() - 1.5) * 2 * 5 * Math.sqrt(2 / 96); m.input(0, lies(3 + off.x, -9 + off.y)); })];
+      expect(all.filter((e) => e.type === 'fx' && e.name === 'drop' && (e.data as { slot: number }).slot === 0), String(seed)).toHaveLength(0);
+    }
+  });
+  it('is held anew while the marble is put back: that is level then', () => {
+    const m = new SendokMatch(setup());
+    until(m, (v) => v.phase === 'race', () => m.input(0, lies(0, 0)));
+    until(m, (v) => v.men[0]!.does === 'lost', () => m.input(0, lies(60, 0)));
+    until(m, (v) => v.men[0]!.does === 'put', () => m.input(0, lies(20, -15)));
+    until(m, (v) => v.men[0]!.does === 'go', () => m.input(0, lies(20, -15)));
+    run(m, 0.3, () => m.input(0, lies(20, -15)));
+    expect(see(m).men[0]).toMatchObject({ tx: 0, ty: 0 });
   });
   it('the thumb walks, further it runs, and back at the middle it stops', () => {
     const m = new SendokMatch(setup());
