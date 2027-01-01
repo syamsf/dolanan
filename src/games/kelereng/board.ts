@@ -1,10 +1,8 @@
-import type { View } from '../../core/follow.ts';
 import type { GameBoard } from '../../core/game.ts';
 import { tongue, type Say } from '../../core/lang.ts';
 import { PLAYER_COLORS } from '../../core/render/player.ts';
-import { createStageBoard } from '../../core/stage/board.ts';
 import { createCards } from '../../core/stage/cards.ts';
-import { el } from '../../core/ui.ts';
+import { createTellingBoard } from '../../core/stage/panel.ts';
 import type { Word } from '../../core/words.ts';
 import type { KelerengView } from './match.ts';
 import { SUIT, TIMES } from './rules.ts';
@@ -47,36 +45,7 @@ export function tipOf(p: KelerengView, names: Names, seat: number | null): Say |
   return { key };
 }
 
-/** What just happened, below the scoreboard; what to do, at the foot of the picture; and in the first round the rule that nobody would guess. */
-function createPanel(): { root: HTMLElement; seat: number | null; update(p: KelerengView, names: Names): void } {
-  const [news, tip, rule] = [el('div', 'kelereng-news'), el('div', 'kelereng-tip'), el('div', 'kelereng-rule')];
-  const put = (o: HTMLElement, s: string): void => { o.hidden = s === ''; if (s && o.textContent !== s) o.textContent = s; };
-  let shown = -1;
-  return {
-    root: el('div', 'kelereng-panel', '', [rule, news, tip]),
-    seat: null,
-    update(p, names) {
-      const t = tongue();
-      const n = newsOf(p, names, this.seat);
-      put(news, n ? t.say(n.say) : '');
-      news.classList.toggle('good', n?.good === true);
-      news.classList.toggle('bad', n?.good === false);
-      if (n && p.news!.no !== shown) { // it pops up anew
-        shown = p.news!.no;
-        news.style.animation = 'none';
-        void news.offsetWidth;
-        news.style.animation = '';
-      }
-      const now = tipOf(p, names, this.seat);
-      put(tip, now ? t.say(now) : '');
-      tip.classList.toggle('up', p.power !== null);
-      put(rule, p.round === 1 && p.phase !== 'suit' && p.phase !== 'show' && p.phase !== 'over' ? t.say('klRule') : '');
-    },
-  };
-}
-
 export function createKelerengBoard(): GameBoard {
-  const panel = createPanel();
   const cards = createCards<KelerengView>((p) => {
     const t = tongue();
     return {
@@ -85,12 +54,15 @@ export function createKelerengBoard(): GameBoard {
       power: p.people[p.turn] ? p.power : null,
     };
   });
-  const board = createStageBoard<KelerengView>((p) => {
+  return createTellingBoard<KelerengView>((p) => {
     const most = Math.max(...p.hands);
     return {
       rows: p.points.map((n, slot) => ({ slot, color: PLAYER_COLORS[slot]!, points: String(n), on: slot === p.turn && ['aim', 'swing', 'roll'].includes(p.phase), hot: most > 0 && p.hands[slot] === most })),
       middle: `${p.round}/${p.rounds}`,
     };
-  }, { root: el('div', 'stage-both', '', [cards.root, panel.root]), update(p, names) { cards.update(p, names); panel.update(p, names); } });
-  return { ...board, from(view: View) { panel.seat = view.slot ?? (view.camera === 'solo' ? view.side * 2 : null); } };
+  }, (p, names, seat) => {
+    const news = newsOf(p, names, seat);
+    const begun = p.phase !== 'suit' && p.phase !== 'show' && p.phase !== 'over';
+    return { news: news && { no: p.news!.no, ...news }, tip: tipOf(p, names, seat), up: p.power !== null, rule: p.round === 1 && begun ? 'klRule' : null };
+  }, cards);
 }

@@ -71,6 +71,8 @@ const PICTURES = {
   pull: big() + `<path d="M32 32 59 76 86 32" fill="none" stroke="${RED}" stroke-width="5" stroke-linejoin="round"/>` + thumb(59, 76) + way('M20 74A50 50 0 0 1 14 44M6 54l8-11 9 9') + way('M98 74A50 50 0 0 0 104 44M112 54l-8-11-9 9'),
   /** One's own runs into another one's, and what that one had won comes over. */
   steal: ball(30, 84, 13, '#ff6a2b') + way('M6 96 14 92M4 82h9', INK) + ball(60, 72, 13, SKY) + `<circle cx="84" cy="34" r="20" fill="${SKY}" stroke="${WHITE}" stroke-width="5"/><text x="84" y="42" text-anchor="middle" font-size="24" font-weight="900" fill="${WHITE}">4</text>` + way('M62 26Q36 22 30 54M21 46l9 11 10-10'),
+  /** A rope with its flag, and a phone that is pulled back along it. */
+  rope: `<path d="M4 34H114" stroke="#a9672f" stroke-width="8" stroke-linecap="round"/><path d="M4 34H114" stroke="#d9ad6a" stroke-width="3.500" stroke-dasharray="5 6"/><path d="M76 34v30l-8-7-8 7V34Z" fill="${RED}" stroke="${INK}" stroke-width="2.500"/>` + ring(92, 84, 15, true) + phone(40, 80, -18, 0.95) + way('M24 104H4M13 95l-9 9 9 9'),
   cue: `<path d="M6 92 74 52" stroke="#8a5a2b" stroke-width="7" stroke-linecap="round"/><path d="M68 55.500 74 52" stroke="${SKY}" stroke-width="7" stroke-linecap="round"/>` + ball(90, 43, 12, WHITE) + way('M24 54 52 38M40 36l13 1-5 12'),
   whiteball: ball(59, 59, 30, WHITE) + `<circle cx="59" cy="42" r="6" fill="${RED}"/>` + sign(59, 14, 'up', 0.8) + sign(59, 104, 'down', 0.8) + sign(14, 59, 'left', 0.8) + sign(104, 59, 'right', 0.8),
 } as const;

@@ -129,13 +129,13 @@ export const MOVE = {
 
 /** Every word that may stand in MOVE. One that is new in a sport has to be added here: a match with another one is not taken. */
 export const MOVE_WORDS = {
-  faced: 'serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat high spike ball straight hook upper body gold sight big magnet ghost bomb heavy again shaky tight low',
+  faced: 'serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat high spike ball straight hook upper body gold sight big magnet ghost bomb heavy again shaky tight low hold load heave open brace slide',
   asked: 'up down left right any',
   way: 'up down left right push',
   what: 'swing serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat end jump spike receive set block shot dunk steal cross pass straight hook upper body lean guard clinch duck rise '
-    + 'charm throw lunge special out last stroke iron wedge putter wood suit flick',
+    + 'charm throw lunge special out last stroke iron wedge putter wood suit flick heave brace',
   came: 'perfect good weak early late soon low far spin kitchen missed none net out glass in stopped touched tried spike blocked line won slow fooled hit counter past struck '
-    + 'heavy wide light nail rubber thorns feather magnet second anchor ember sight big ghost bomb again shaky gap burst stop cup water tee fairway green fringe rough bunker white wrong air black foul row head steal elephant person ant',
+    + 'heavy wide light nail rubber thorns feather magnet second anchor ember sight big ghost bomb again shaky gap burst stop cup water tee fairway green fringe rough bunker white wrong air black foul row head steal elephant person ant slid held',
 } as const;
 /** The numbers of `more`. Metres, seconds, degrees, or 0 to 1, and 1 for yes. */
 export const MOVE_MORE = 'height side run hard net jump power need bend wind before after spin top drawn pots left wound well crack by pts gold hot three pressed dist hurt breath lean downs secs helped place turn x z shake jerk';

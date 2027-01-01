@@ -3,7 +3,7 @@
 ![The title screen: a tennis match with the name and Start in a band below it](docs/screenshots/title.jpg)
 
 Seventeen games that run in the browser on your laptop: tennis, badminton, pickleball, padel, table tennis, volleyball, basketball, boxing, bowling, golf, archery,
-a sword duel, gasing, kelereng (marbles), billiards and more. Phones are the rackets:
+a sword duel, gasing, kelereng (marbles), tarik tambang (tug of war), billiards and more. Phones are the rackets:
 swing your phone and the player on screen swings. In bowling you swing
 your arm and the ball goes. In archery your finger pulls the string and the phone
 is the bow. Up to four people can play, and the AI fills any empty spot (in bowling and archery you play either against the computer or against each other).
@@ -17,7 +17,7 @@ and use the things before you, shoot and pump with the phone.
 | [![A spike over the net, by the sea](src/games/volley/tile.jpg)](#the-newer-games)<br>**Volleyball** | [![Two against two on half a court](src/games/basket/tile.jpg)](#the-newer-games)<br>**Basketball** | [![Four shoot at one hoop](src/games/hoops/tile.jpg)](#the-newer-games)<br>**Hoop shoot-out** |
 | [![Two boxers in soft gloves](src/games/boxing/tile.jpg)](#the-newer-games)<br>**Boxing** | [![A golfer on the tee](src/games/golf/tile.jpg)](#the-newer-games)<br>**Golf** | [![Four tops in a bowl](src/games/gasing/tile.jpg)](#the-newer-games)<br>**Gasing** |
 | [![A player bends over the table](src/games/pool/tile.jpg)](#the-newer-games)<br>**Billiards** | [![A rally at table tennis](src/games/ping/tile.jpg)](#the-newer-games)<br>**Table tennis** | [![A court of glass](src/games/padel/tile.jpg)](#the-newer-games)<br>**Padel** |
-| [![Four at the net of a small court](src/games/pickle/tile.jpg)](#the-newer-games)<br>**Pickleball** | [![A player bends down to flick a marble at a row of them](src/games/kelereng/tile.jpg)](#the-newer-games)<br>**Kelereng** |  |
+| [![Four at the net of a small court](src/games/pickle/tile.jpg)](#the-newer-games)<br>**Pickleball** | [![A player bends down to flick a marble at a row of them](src/games/kelereng/tile.jpg)](#the-newer-games)<br>**Kelereng** | [![Two against two on a rope over a pit of mud](src/games/tambang/tile.jpg)](#the-newer-games)<br>**Tarik tambang** |
 
 ## Requirements
 
@@ -140,6 +140,7 @@ arrows and Enter:
 | Golf | left and right aim, up and down change the club, hold Space and let go to hit; S for back spin |
 | Gasing | left and right choose a card, down or Space takes it; tap Space to wind; Space throws, rams and lets the special go; the arrows steer |
 | Kelereng | left, up or right picks the sign; left and right aim, hold Space and let go to throw; A and D step along the line, or jump to the next target |
+| Tarik tambang | the down arrow or Space pulls, hold S to dig in; for two: S or Space and F, the down arrow or Enter and / |
 | Billiards | left and right aim, up and down set the spin, hold Space for power; A and D spin it sideways, S picks a charm |
 
 With two at one keyboard, what A, D and S do is on Q, E and F for the first, and on the comma, the full stop and the slash for the second.
@@ -388,6 +389,7 @@ the arrow: **Lift**, **Smash!**, **Block!**.
 | **Golf** | four at once, or by turns | Slide your thumb to aim. Point at the ball, hold the button, swing back until the bar is at the line, then quickly through; let go before that, and nothing happens. **Club** takes another one. Nearest the pin, or three holes. |
 | **Gasing** | four at once | Be the last one spinning: 2 points, and 2 for each top you break or push out through a red gap. Choose a top, and a charm before each round but the first, by a touch. Draw circles with your thumb to wind the string, and press **Throw** when the ring is green: the nearer, the longer it spins. Steer with your thumb. Every hit cracks your top (the blue bar), less while you **Ram**. When the orange bar is full, press **Special**. Along the striped rail you ride, and hit harder. |
 | **Kelereng** | four, by turns | A row of twelve marbles with a gold head, three rounds. The Indonesian suit (elephant, person, ant) says who throws first. In your turn the phone is as in archery: a finger on the dot, turn the phone to aim, slide down for a longer throw, and lift; slide back up to the dot to cancel. You win the marble you hit and all behind it, down to the tail. On the first throw the head does not count and you throw again; after that you shoot from where your marble lies, and the head wins all that is left. Once you have won something you may hit another player: you **steal** what they have just won, and they are out until the next round. What you win is safe at your next turn. |
+| **Tarik tambang** | 1 against 1 (Solo, Versus) or 2 against 2 | Nobody moves until somebody slips. Hold the button to **dig in** while the others pull: then they are open for a moment. Swing the phone back to your shoulder to **pull** when the ring over them is green, and they slide. Pull at the wrong time, and you are the one who is open. Pulling and digging in cost breath. Whoever is pulled over their line falls into the mud. With a partner, pull together; a computer beside you pulls when you do. |
 | **Billiards** | 1 against 1 | Slide your thumb to aim, slowly for a fine aim. Push the phone ahead to strike: the quicker, the harder; or hold **Hit** and let go. **Spin** goes round where the cue meets the white ball, **Charm** plays one. Trick shots win charms. |
 
 ### Sword duel
@@ -915,7 +917,7 @@ npm run balance:sword -- normal 600     # how often a player like the first one 
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```
 
-The levels of a newer game are measured with pretend players: `node --experimental-transform-types scripts/<game>Balance.ts 40` (`rally`, `ping`, `volley`, `basket`, `hoops`, `box`, `golf`, `gasing`, `kelereng`, `pool`).
+The levels of a newer game are measured with pretend players: `node --experimental-transform-types scripts/<game>Balance.ts 40` (`rally`, `ping`, `volley`, `basket`, `hoops`, `box`, `golf`, `gasing`, `kelereng`, `tambang`, `pool`).
 
 **A new game** stands in `src/games/<id>/` and in the list in `src/games/index.ts`. For the wall it brings its `kind` (`sports`, `traditional` or `table`: a filter shows up once there is a game for it),
 a `line` about it in both languages, and two pictures of itself, `tile.jpg` and `panel.jpg`:

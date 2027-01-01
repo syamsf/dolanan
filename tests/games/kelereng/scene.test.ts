@@ -105,7 +105,7 @@ describe('what is said', () => {
         b.from!(view);
         for (const is of ['first', 'again', 'row', 'head', 'rest', 'steal', 'out', 'safe', 'hunt', 'round', 'missed'] as const) for (const by of [0, 1]) {
           b.update(about(is, by, 1 - by), names);
-          const text = all(b, 'kelereng-news')[0]!.textContent;
+          const text = all(b, 'stage-news')[0]!.textContent;
           expect(text, `${is} ${by}`).not.toMatch(/[{}]/);
           expect(text.length).toBeGreaterThan(3);
         }

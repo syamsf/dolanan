@@ -44,6 +44,8 @@ export interface How { hard?: Part; holds?: { R?: Hold; L?: Hold }; calm?: numbe
 /** One of the four who walks about, stands, bends down and takes hold of things: each pose is asked for anew in every picture, and they get there softly. */
 export class Mate {
   readonly group = new Group();
+  /** All of them, to lean or to fall over as one: the feet are its origin. */
+  readonly tip = new Group();
   readonly person: Person;
   x = 0;
   z = 0;
@@ -64,7 +66,8 @@ export class Mate {
     this.person.dye.set(color);
     this.mover = new Mover(this.person);
     this.time = slot * 1.7;
-    this.group.add(this.person.group);
+    this.group.add(this.tip);
+    this.tip.add(this.person.group);
   }
   get tall(): number { return this.person.who.tall; }
 
@@ -73,6 +76,8 @@ export class Mate {
     this.flow.put({ ...STAND });
     this.feet.reset();
     this.mover.reset();
+    this.tip.rotation.set(0, 0, 0);
+    this.tip.position.set(0, 0, 0);
     this.was = null;
     this.vx = this.vz = this.speed = 0;
   }
@@ -109,6 +114,8 @@ export class Mate {
   }
   /** All of a movement that is written out, exactly as written. */
   act(pose: Part, dt: number): void { this.still(); this.pose(pose, dt, { calm: 0, hard: pose }); }
+  /** In `pose` where they are put, without a step: their place is part of what they do. */
+  keep(pose: Part, dt: number, how: How = {}): void { this.still(); this.pose(pose, dt, how); }
   cheer(age: number, dt: number): void { this.still(); this.pose(glad(this.slot, age), dt, { act: age, calm: 0.1 }); }
   sorry(age: number, dt: number): void { this.still(); this.pose(sad(this.slot, age), dt, { act: age, calm: 0.1 }); }
   private still(): void { this.place(); this.was = { x: this.x, z: this.z }; this.vx = this.vz = this.speed = 0; }

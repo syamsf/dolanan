@@ -15,10 +15,11 @@ import { ping } from './ping/index.ts';
 import { pool } from './pool/index.ts';
 import { shell } from './shell/lazy.ts';
 import { sword } from './sword/index.ts';
+import { tambang } from './tambang/index.ts';
 import { tennis } from './tennis/index.ts';
 import { volley } from './volley/index.ts';
 
-export { archery, badminton, basket, bowling, boxing, gasing, golf, hoops, kelereng, padel, pickle, ping, pool, shell, sword, tennis, volley };
-export const GAMES: readonly Game[] = [tennis, badminton, pickle, padel, ping, volley, basket, hoops, boxing, bowling, golf, archery, sword, gasing, kelereng, pool, shell];
+export { archery, badminton, basket, bowling, boxing, gasing, golf, hoops, kelereng, padel, pickle, ping, pool, shell, sword, tambang, tennis, volley };
+export const GAMES: readonly Game[] = [tennis, badminton, pickle, padel, ping, volley, basket, hoops, boxing, bowling, golf, archery, sword, gasing, kelereng, tambang, pool, shell];
 /** What each is called, for sentences with a `game` in them. */
 export const GAME_NAMES = namesOf(GAMES);

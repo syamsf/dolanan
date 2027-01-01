@@ -3,7 +3,7 @@ import { n, share, title, type Lines } from './share.ts';
 
 /** The sports of quick moves (MoveRecorder), and what each is called. */
 export const PLAIN: Readonly<Record<string, string>> = {
-  pickle: 'Pickleball', padel: 'Padel', ping: 'Table tennis', volley: 'Volleyball', basket: 'Basketball', hoops: 'Hoop shoot-out', boxing: 'Boxing', golf: 'Golf', gasing: 'Gasing', kelereng: 'Kelereng', pool: 'Billiards',
+  pickle: 'Pickleball', padel: 'Padel', ping: 'Table tennis', volley: 'Volleyball', basket: 'Basketball', hoops: 'Hoop shoot-out', boxing: 'Boxing', golf: 'Golf', gasing: 'Gasing', kelereng: 'Kelereng', tambang: 'Tarik tambang', pool: 'Billiards',
 };
 const GROUP = 'who = $1 AND game = $2 AND mode = $3 AND level = $4';
 
