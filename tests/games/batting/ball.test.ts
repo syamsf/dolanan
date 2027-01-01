@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
-import { bat, flightOf, MEET, on, pathFrom, pathOf, playOut, pointsFor, theirPitch, walk, type Bases, type Launch } from '../../../src/games/batting/ball.ts';
+import { bat, fielded, flightOf, MEET, pathFrom, pathOf, pointsFor, theirPitch, walk, type Bases, type Launch } from '../../../src/games/batting/ball.ts';
 import { B, BASES, KINDS, LEVELS } from '../../../src/games/batting/rules.ts';
 
 const none: Bases = [false, false, false];
@@ -14,7 +14,7 @@ describe('a swing', () => {
     expect(hit(-0.09).turn).toBeLessThan(-0.3);
     expect(hit(0.09).turn).toBeGreaterThan(0.3);
     expect(hit(0, 1).v).toBeGreaterThan(hit(0, 0.2).v + 8);
-    expect([hit(0, 0.7, 1).up, hit(0, 0.7, 0).up, hit(0, 0.7, -1).up].map((x) => Math.round(x * 100))).toEqual([56, 28, 2]);
+    expect([hit(0, 0.7, 1).up, hit(0, 0.7, 0).up, hit(0, 0.7, -1).up].map((x) => Math.round(x * 100))).toEqual([56, 23, 2]);
   });
   it('misses when it is not, and a bad pitch nearly always', () => {
     expect(bat('fast', 0.25, 1, 0, half)).toEqual({ is: 'miss' });
@@ -43,33 +43,18 @@ describe('the ball', () => {
   });
   it('is worked out the same at another screen, out of what is sent there', () => {
     const l: Launch = { v: 19.123456789, up: 0.4321, turn: -0.234567, q: 0.77 };
-    const a = playOut(pathFrom(MEET, l), [true, false, true], 1);
-    expect(playOut(pathFrom(MEET, JSON.parse(JSON.stringify(l)) as Launch), [true, false, true], 1)).toEqual(a);
+    expect(pathFrom(MEET, JSON.parse(JSON.stringify(l)) as Launch)).toEqual(pathFrom(MEET, l));
   });
-});
-
-describe('the field', () => {
-  it('gets to every ball that is not over the fence, some of them in the air', () => {
-    const rng = createRng(5);
-    let caught = 0;
-    for (let i = 0; i < 300; i++) {
-      const r = bat('fast', (rng() - 0.5) * 0.2, rng(), rng() < 0.4 ? 1 : rng() < 0.7 ? 0 : -1, rng);
-      if (r.is !== 'ball') continue;
-      const p = playOut(pathFrom(MEET, r.l), none, 0);
-      if (p.path.foul || p.path.home) continue;
-      expect(p.by, JSON.stringify(r.l)).not.toBe(null);
-      expect(p.seconds).toBeLessThan(15);
-      expect(p.outs === 1).toBe(p.caught || p.bases === 0);
-      if (p.caught) caught++; else expect(Math.hypot(on(p.path, p.t).x - p.spot.x, on(p.path, p.t).z - p.spot.z)).toBeLessThan(1e-9);
+  it('that is met just right goes between those who stand there, and up it goes over the fence', () => {
+    const rng = createRng(4);
+    let [caught, home] = [0, 0];
+    for (let i = 0; i < 200; i++) {
+      const [flat, up] = [0, 1].map((loft) => { const r = bat('fast', (rng() - 0.5) * 0.08, 0.95, loft, rng); if (r.is !== 'ball') throw new Error(r.is); return pathFrom(MEET, r.l); });
+      if (!flat!.home && fielded(flat!).t < flat!.down) caught++;
+      if (up!.home) home++;
     }
-    expect(caught).toBeGreaterThan(20);
-    expect(caught).toBeLessThan(200);
-  });
-  it('sends everybody on as far as the batter gets, and home', () => {
-    const p = playOut(pathFrom(MEET, ball(25.8, 0.56)), [true, false, true], 0);
-    expect(p).toMatchObject({ runs: 3, bases: 4, on: [false, false, false] });
-    const out = playOut(pathFrom(MEET, ball(11, 0)), [false, false, true], 2);
-    if (out.outs) expect(out.runs).toBe(0); // the third out: nobody comes home on it
+    expect(caught).toBeLessThan(40); // it was nearly always caught (played 2027-01-01)
+    expect(home).toBeGreaterThan(140);
   });
 });
 

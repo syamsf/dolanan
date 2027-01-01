@@ -14,10 +14,16 @@ export const B = {
   rings: [14, 24, 34], fence: 40, wall: 2.5, mound: 12, base: 15,
   /** the ball off the bat, m/s: the softest and the hardest; gravity, air, how it bounces and how it rolls */
   soft: 11, hard: 25.8, g: 9.8, air: 0.0052, bounce: 0.45, grip: 0.74, roll: 3.2,
-  /** a runner and a fielder, m/s; until each goes; how far a fielder reaches, and how high, m; a throw, m/s, and until it leaves the hand */
-  run: 5.6, field: 3.5, off: 0.35, sees: 0.45, reach: 0.55, high: 2.2, throws: 17, turn: 0.75,
+  /** a runner, a part of that for whoever only has to get there, and a fielder, m/s; until each goes; how far a fielder reaches, and how high, m; a throw, m/s, */
+  run: 5.3, jog: 0.85, field: 3.9, off: 0.4, sees: 0.42, reach: 0.6, high: 2.3, throws: 19,
+  /** met just right: so much harder, and so far beside the middle, rad: between those who stand there */
+  rocket: 1.07, gaps: [0.16, 0.34],
+  /** a hand that closes the glove within so many s of the ball always holds it; and how long it takes to pick one up that was dropped, s */
+  grabs: 0.24, fumble: 0.85,
   /** until a pitch is chosen for somebody who does not; between two sides; and after the last ball until the results */
   picks: 14, swap: 2.4, over: 1.6,
+  /** so many runs in one turn at bat, and the sides change: nobody stands in the field for ever */
+  most: 5,
   /** so many bad ones may a person pitch in the contest; and so many more innings at most when it is level */
   bads: 3, extra: 4,
 } as const;
@@ -39,9 +45,18 @@ export interface Level {
   chase: number;
   /** how it mixes its pitches: fast, slow, curve, bad */
   mix: readonly [number, number, number, number];
+  /** its field: how often it holds a high ball, and one on the ground, and how long it has it before it throws, s; and how fast its runners are, against the usual */
+  holds: number;
+  picks: number;
+  turn: number;
+  legs: number;
 }
+/** A person's field: what it does when the hand does nothing; and how fast they run who do not pump at all, and with all they have, against the usual. */
+export const OWN = { holds: 0.5, picks: 0.8, turn: 0.85, legs: [0.84, 1.24] } as const;
+/** The phone is pumped: from so many deg/s on, and with all one has; how fast that is told, 1/s; and what one push of a key is worth, and how fast that goes, 1/s. */
+export const PUMP = { from: 110, full: 430, rate: 4.5, key: 0.34, fades: 0.8 } as const;
 export const LEVELS: Readonly<Record<Difficulty, Level>> = {
-  easy: { off: 0.14, chase: 0.55, mix: [4, 3, 1, 3] },
-  normal: { off: 0.1, chase: 0.4, mix: [3, 3, 2.4, 2.4] },
-  hard: { off: 0.072, chase: 0.22, mix: [3, 3, 3.4, 2] },
+  easy: { off: 0.14, chase: 0.55, mix: [4, 3, 1, 3], holds: 0.78, picks: 0.9, turn: 0.85, legs: 0.92 },
+  normal: { off: 0.1, chase: 0.4, mix: [3, 3, 2.4, 2.4], holds: 0.88, picks: 0.95, turn: 0.62, legs: 0.98 },
+  hard: { off: 0.072, chase: 0.22, mix: [3, 3, 3.4, 2], holds: 0.95, picks: 0.98, turn: 0.5, legs: 1.05 },
 };

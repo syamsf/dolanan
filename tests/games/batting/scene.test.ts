@@ -106,7 +106,7 @@ describe('what is said', () => {
       const b = createBattingBoard();
       for (const view of [SOLO, ALL]) {
         b.from!(view);
-        for (const is of ['perfect', 'miss', 'looked', 'strike', 'ball', 'walk', 'struck', 'foul', 'caught', 'out', 'hit', 'home', 'take', 'fooled', 'let', 'far', 'short', 'turn', 'last', 'extra', 'threw'] as const) for (const side of [0, 1] as const) {
+        for (const is of ['perfect', 'miss', 'looked', 'strike', 'ball', 'walk', 'struck', 'foul', 'caught', 'out', 'hit', 'home', 'dropped', 'two', 'take', 'fooled', 'let', 'far', 'short', 'turn', 'last', 'extra', 'most', 'threw'] as const) for (const side of [0, 1] as const) {
           b.update({ ...about(is, side), strikes: 2, balls: 1, outs: 1 }, names);
           const news = (b.root as unknown as Box).all('stage-news')[0]!;
           if ((is === 'threw' && side === 0) || (is === 'perfect' && side === 1)) continue; // not for whoever sits here

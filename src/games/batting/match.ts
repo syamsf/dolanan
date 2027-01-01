@@ -4,21 +4,22 @@ import { StageMatch } from '../../core/stage/match.ts';
 import { Thumb } from '../../core/stage/thumb.ts';
 import { v3 } from '../../core/vec.ts';
 import type { Pad, PadButton } from '../../shared/protocol.ts';
-import { bat, baseAt, flightOf, MEET, pathFrom, playOut, pointsFor, theirPitch, theirSwing, walk, type Bases, type Launch, type Play, type Swung } from './ball.ts';
-import { B, KINDS, LEVELS, type Pitch } from './rules.ts';
+import { bat, flightOf, MEET, pathFrom, pointsFor, theirPitch, theirSwing, walk, type Bases, type Launch, type Path, type Swung } from './ball.ts';
+import { Field, runnerAt, type FieldEvent, type Man, type Had, type Runner } from './field.ts';
+import { B, KINDS, LEVELS, OWN, PUMP, type Pitch } from './rules.ts';
+
+export type { Had, Man, Runner } from './field.ts';
 
 export type Side = 0 | 1;
 /** `side`: who bats. `n`: how many bases, points or runs. */
 export interface News {
   no: number;
-  is: 'perfect' | 'miss' | 'looked' | 'strike' | 'ball' | 'walk' | 'struck' | 'foul' | 'caught' | 'out' | 'hit' | 'home' | 'take' | 'fooled' | 'let' | 'far' | 'short' | 'turn' | 'last' | 'extra' | 'threw' | 'threwWell' | 'threwBadly';
+  is: 'perfect' | 'miss' | 'looked' | 'strike' | 'ball' | 'walk' | 'struck' | 'foul' | 'caught' | 'out' | 'hit' | 'home' | 'take' | 'fooled' | 'let' | 'far' | 'short' | 'turn' | 'last' | 'extra' | 'threw' | 'threwWell' | 'threwBadly' | 'dropped' | 'two' | 'most';
   side: Side;
   n: number;
 }
-/** A runner: who of the batters (0 to 3), from which base to which; back home, or out. */
-export interface Runner { m: number; from: number; to: number; home: boolean; out: boolean }
-/** A ball that was hit into the field, and how it stood then: what comes of it is worked out from that, at every screen alike. */
-export interface HitView { no: number; l: Launch; was: Bases; outs: number }
+/** A ball that was hit: its way is worked out from that, at every screen alike. */
+export interface HitView { no: number; l: Launch }
 export interface BattingView {
   contest: boolean;
   phase: 'pick' | 'wind' | 'pitch' | 'gone' | 'play' | 'swap' | 'over';
@@ -37,6 +38,16 @@ export interface BattingView {
   /** of the swing: s since it began, until it meets the ball, and which way that goes then, rad; null when it does not */
   swing: { t: number; lead: number; turn: number | null } | null;
   hit: HitView | null;
+  /** the ball, once somebody has it; and the six in the field, as long as it is in play */
+  ball: Had | null;
+  men: readonly Man[] | null;
+  /** until the ball is in the glove, s; null: it is there, or nobody will have it */
+  due: number | null;
+  /** for a hand that is to close the glove: where the ball will be, and when, s; and that it is to throw now */
+  grab: { x: number; y: number; z: number; in: number } | null;
+  throws: boolean;
+  /** how hard the one at bat pumps, 0..1; null: nobody has to */
+  pump: number | null;
   /** s since it was hit, and since a walk began */
   run: number;
   walk: number | null;
@@ -60,6 +71,7 @@ const short = (x: number): number => Math.round(x * 1000) / 1000;
 /** The news of a hand takes no longer than that, s, beside what lies between it and the screen. */
 const NEWS = 0.15;
 const NONE: Flick = { way: 'up', x: 0, y: 0, power: 0, ageSec: 0 };
+const clamp = (x: number, a = 0, b = 1): number => Math.min(b, Math.max(a, x));
 const other = (s: Side): Side => (1 - s) as Side;
 const BUTTONS: Readonly<Record<Pitch, PadButton>> = {
   fast: { id: 'fast', text: ['Fast', 'Cepat'], main: true }, slow: { id: 'slow', text: ['Slow', 'Lambat'] }, curve: { id: 'curve', text: ['Curve', 'Melengkung'] }, bad: { id: 'bad', text: ['Bad', 'Ngawur'] },
@@ -87,15 +99,22 @@ export class BattingMatch extends StageMatch {
   private res: Swung | null = null;
   private hand: { f: Flick | null; off: number } | null = null;
   private hit: HitView | null = null;
-  private play: Play | null = null;
+  private field: Field | null = null;
+  /** In the contest: where it goes. */
+  private path: Path | null = null;
   private run = 0;
-  private ran = 0;
+  /** How hard each hand pumps; how fast its phone is now, deg/s; and the sum of it in this play, for the record. */
+  private readonly pumps = [0, 0];
+  private readonly quick = [0, 0];
+  private pumped = { sum: 0, n: 0 };
   private walked: number | null = null;
   private hold = 0;
   private up = 0;
   private turn = 0;
   private another = false;
   private runners: Runner[] = [];
+  /** Runs in this turn of theirs. */
+  private gained = 0;
   private strikes = 0;
   private balls = 0;
   private outs = 0;
@@ -105,7 +124,6 @@ export class BattingMatch extends StageMatch {
   private rivalWas: Pitch | null = null;
   /** ... and how many pitches each has had. */
   private readonly batted: [number, number] = [0, 0];
-  private seen: 0 | 1 | 2 = 0;
   private winner: Side | null = null;
   private closed = false;
   private news: News | null = null;
@@ -134,7 +152,18 @@ export class BattingMatch extends StageMatch {
 
   // ---- what the hands do
 
-  protected override hears(slot: number, i: PlayerInput): void { this.thumbs[(slot / 2) as Side].hears(i); }
+  protected override hears(slot: number, i: PlayerInput): void {
+    const side = (slot / 2) as Side;
+    if (i.kind === 'blade') this.quick[side] = Math.max(this.quick[side]!, i.speed);
+    else this.thumbs[side].hears(i);
+  }
+  /** A phone that is pumped says so all the time; a key with each push. */
+  private pumping(dt: number, side: Side, f: Flick | null): void {
+    const k = clamp((this.quick[side]! - PUMP.from) / (PUMP.full - PUMP.from));
+    this.quick[side]! *= Math.exp(-9 * dt);
+    const now = this.pumps[side]!;
+    this.pumps[side] = clamp(Math.max(now + (k - now) * (1 - Math.exp(-PUMP.rate * (k > now ? 1 : 0.5) * dt)), f && f.ageSec === 0 ? now + PUMP.key : now - PUMP.fades * dt));
+  }
   private get picks(): Pitch[] { return KINDS.filter((k) => k !== 'bad' || !this.contest || this.bads < B.bads); }
   /** A person chooses what to pitch: a button on the phone, a card on the screen, or an arrow. */
   private chooses(): void {
@@ -163,7 +192,10 @@ export class BattingMatch extends StageMatch {
   protected go(dt: number): void {
     this.since += dt;
     if (this.swing) this.swing.t += dt;
-    if (this.walked !== null) this.walked += dt;
+    if (this.walked !== null) {
+      this.walked += dt;
+      for (const r of this.runners) { r.v = r.at < r.to ? B.run * B.jog : 0; r.at = Math.min(r.to, r.at + (r.v * dt) / B.base); }
+    }
     switch (this.phase) {
       case 'pick': this.chooses(); break;
       case 'wind': this.winds(); break;
@@ -226,28 +258,34 @@ export class BattingMatch extends StageMatch {
   /** The bat meets the ball. */
   private meets(): void {
     const { l } = this.res as { l: Launch };
-    const was = this.bases();
-    const path = pathFrom(MEET, l);
-    this.play = playOut(path, this.contest ? [false, false, false] : was, this.outs);
-    this.hit = { no: ++this.hits, l, was: this.contest ? [false, false, false] : was, outs: this.outs };
+    this.hit = { no: ++this.hits, l };
     this.phase = 'play';
-    this.since = this.run = this.ran = 0;
-    this.seen = 0;
+    this.since = this.run = 0;
+    this.pumped = { sum: 0, n: 0 };
+    this.pumps[this.half] = this.quick[this.half] = 0;
+    const path = this.contest ? (this.path = pathFrom(MEET, l)) : this.takesField(l);
     this.shows('crack', { k: l.q, home: path.home });
     this.feels(this.half, l.q >= 1 ? 'bang' : 'cut');
     if (l.q >= 1) this.says('perfect');
-    const p = this.play;
-    this.record(path.foul ? 'foul' : path.home ? 'home' : this.contest ? (pointsFor(path) ? 'hit' : 'low') : p.caught ? 'caught' : p.outs ? 'out' : (['out', 'single', 'double', 'triple'] as const)[p.bases]!, { dist: short(path.far), turn: short(l.turn), pts: this.contest ? pointsFor(path) : p.runs });
-    if (this.contest) { this.longest[this.half] = Math.max(this.longest[this.half], path.foul ? 0 : path.far); return; }
-    if (path.foul) return;
-    const third = p.outs > 0 && this.outs + 1 >= B.outs; // nobody comes home on that
-    for (const q of this.runners) { q.from = q.to; if (!third) q.to = Math.min(4, q.to + p.move); }
-    this.runners.push({ m: this.up % 4, from: 0, to: p.caught ? 0.6 : p.outs ? 1 : p.bases, home: false, out: p.outs > 0 });
+    if (!this.contest) return;
+    this.record(path.foul ? 'foul' : path.home ? 'home' : pointsFor(path) ? 'hit' : 'low', { dist: short(path.far), turn: short(l.turn), pts: pointsFor(path) });
+    this.longest[this.half] = Math.max(this.longest[this.half], path.foul ? 0 : path.far);
+  }
+  private takesField(l: Launch): Path {
+    const own = this.person(this.pitching);
+    const { holds, picks, turn } = own ? OWN : this.level;
+    for (const r of this.runners) Object.assign(r, { at: r.to, v: 0, t: 0, slides: false });
+    this.runners.push(runnerAt(this.up % 4, 0));
+    this.field = new Field(l, this.runners, this.outs, { holds, picks, turn, throws: B.throws, person: own }, this.rng);
+    if (this.field.path.foul) this.runners.pop();
+    this.flick(slotOf(this.half));
+    this.flick(slotOf(this.pitching));
+    return this.field.path;
   }
   private record(came: string, more: Record<string, number> = {}): void {
     this.moved(slotOf(this.half), 'bat', came, { faced: this.kind, asked: this.kind === 'bad' ? undefined : 'any', ...(this.hand ? { late: this.hand.off } : {}), more: { ...more, well: this.well } }, this.hand?.f);
   }
-  private bases(): Bases { return [1, 2, 3].map((b) => this.runners.some((r) => !r.out && r.to === b)) as unknown as Bases; }
+  private bases(): Bases { return [1, 2, 3].map((b) => this.runners.some((r) => !r.out && !r.home && r.to === b)) as unknown as Bases; }
 
   /** What a pitch was that nobody hit into the field. */
   private called(): void {
@@ -264,14 +302,13 @@ export class BattingMatch extends StageMatch {
       this.says('walk');
       for (const q of this.runners) {
         const pushed = q.to === 1 || (q.to === 2 && here[0]) || (q.to === 3 && here[0] && here[1]);
-        q.from = q.to;
         if (pushed) q.to++;
       }
-      this.runners.push({ m: this.up % 4, from: 0, to: 1, home: false, out: false });
+      this.runners.push({ ...runnerAt(this.up % 4, 0), to: 1 });
       this.scores(w.runs);
       this.anew();
       this.walked = 0;
-      this.hold = 3.1;
+      this.hold = B.base / (B.run * B.jog) + 0.5;
       return;
     }
     if (++this.strikes < B.strikes) { this.says(k === 'look' ? 'looked' : 'strike'); this.shows('strike'); return; }
@@ -288,46 +325,75 @@ export class BattingMatch extends StageMatch {
   private scores(n: number): void {
     if (n <= 0) return;
     this.points[this.half] += n;
-    this.ran += n;
+    this.gained += n;
     this.shows('run', { n });
   }
 
   private plays(dt: number): void {
-    const p = this.play!;
-    const { path } = p;
     const was = this.run;
-    const t = this.run += dt;
-    const passed = (at: number): boolean => was < at && t >= at;
-    if (passed(Math.min(path.down, p.by === null ? 99 : p.t))) {
-      if (!p.caught) this.shows('grass');
-      if (path.foul) { this.says('foul'); if (!this.contest && this.strikes < B.strikes - 1) this.strikes++; }
-      if (path.home) { this.says('home'); this.shows('boom'); this.feels(this.half, 'bang'); }
+    this.run += dt;
+    if (this.contest) { const { down } = this.path!; return this.lands(was < down && this.run >= down); }
+    const f = this.field!;
+    const [b, p] = [this.half, this.pitching];
+    const fly = f.goal === null && was < f.path.down && this.run >= f.path.down;
+    const own = this.flick(slotOf(b));
+    if (this.person(b)) { this.pumping(dt, b, own); this.pumped.sum += this.pumps[b]!; this.pumped.n++; }
+    const swung = this.person(p) ? this.flick(slotOf(p)) : null;
+    if (swung) this.grabs(f, swung);
+    const legs = this.person(b) ? OWN.legs[0] + (OWN.legs[1] - OWN.legs[0]) * this.pumps[b]! : this.level.legs;
+    // A partner nobody pumps for runs as they usually do.
+    f.step(dt, () => B.run * legs);
+    for (const e of f.events.splice(0)) this.heard(f, e);
+    if (fly) {
+      this.shows(f.path.home ? 'boom' : 'grass');
+      if (f.path.home) { this.says('home'); this.feels(b, 'bang'); } else { this.says('foul'); if (this.strikes < B.strikes - 1) this.strikes++; }
     }
-    if (this.contest) return this.lands(passed(path.down));
-    if (p.by !== null) {
-      if (passed(p.t)) {
-        this.shows('mitt');
-        if (p.caught) { this.outs++; this.says('caught'); this.feels(this.half, 'struck'); this.feels(this.pitching, 'block'); }
+    if (f.done) this.done();
+  }
+  /** Whoever pitched moves their hand while the ball is in play. */
+  private grabs(f: Field, q: Flick): void {
+    const slot = slotOf(this.pitching);
+    const due = f.due;
+    const late = this.late(slot, q);
+    const what = f.press(late);
+    if (!what) return;
+    if (what === 'catch') this.moved(slot, 'field', due === null || Math.abs(due + late) <= B.grabs ? 'good' : 'early', { asked: 'any', late: late - (due ?? 0) }, q);
+    this.feels(this.pitching, 'tick');
+  }
+  private heard(f: Field, e: FieldEvent): void {
+    const [b, p] = [this.half, this.pitching];
+    switch (e.is) {
+      case 'caught': this.outs++; this.shows('mitt'); this.says('caught'); this.feels(b, 'struck'); this.feels(p, 'block'); break;
+      case 'got': case 'mitt': this.shows('mitt'); this.feels(p, 'tick'); break;
+      case 'dropped': this.shows('grass'); this.says('dropped'); this.feels(p, 'blocked'); break;
+      case 'threw': this.shows('throw'); break;
+      case 'out': {
+        this.outs++;
+        this.says(f.outs > 1 ? 'two' : 'out', e.at);
+        this.shows('out', { at: e.at, close: e.close });
+        this.feels(b, 'struck');
+        this.feels(p, 'block');
+        break;
       }
-      if (!p.caught) {
-        if (passed(p.there)) this.shows('mitt');
-        // The ball and the runner at the base: who was first?
-        if (passed(p.outs ? Math.max(p.there, p.runner) : Math.min(Math.max(p.there, p.runner), p.runner + 0.05))) {
-          if (p.outs) { this.outs++; this.says('out'); } else this.says('hit', p.bases);
-          this.shows(p.outs ? 'out' : 'safe', { at: p.to, close: p.close < 0.35 });
-          this.feels(this.half, p.outs ? 'struck' : 'cut');
-          this.feels(this.pitching, p.outs ? 'block' : 'blocked');
-        }
-      }
+      case 'safe':
+        if (e.m === f.batter.m && e.at < 4) this.says('hit', e.at);
+        if (e.close || e.m === f.batter.m) this.shows('safe', { at: e.at % 4, close: e.close });
+        this.feels(b, 'cut');
+        break;
+      case 'run': this.scores(1); break;
+      default:
     }
-    for (const r of this.runners) if (r.to >= 4 && !r.home && !r.out && t >= baseAt(r.to - r.from) * (path.home ? 0.62 : 1)) { r.home = true; this.scores(1); }
-    if (t < p.seconds || (path.home && this.ran < p.runs)) return;
-    this.scores(p.runs - this.ran);
-    this.done();
+  }
+  /** For the record: what came of a ball in play. */
+  private tells(f: Field): void {
+    const { path, l, batter: r } = f;
+    const came = path.foul ? 'foul' : path.home ? 'home' : f.caught ? 'caught' : r.out && r.to === 1 ? 'out' : (['out', 'single', 'double', 'triple', 'home'] as const)[r.out ? r.to - 1 : r.to]!;
+    const { sum, n } = this.pumped;
+    this.record(came, { dist: short(path.far), turn: short(l.turn), up: short(l.up), pts: this.runners.filter((q) => q.home).length, ...(this.person(this.half) && n ? { pump: short(sum / n), secs: short(this.run) } : {}) });
   }
   /** In the contest: how far it came. */
   private lands(now: boolean): void {
-    const { path } = this.play!;
+    const path = this.path!;
     if (now && !path.foul) {
       const n = pointsFor(path);
       if (!path.home) this.says(n ? 'far' : 'short', n);
@@ -338,23 +404,25 @@ export class BattingMatch extends StageMatch {
 
   /** It is over: another pitch, another batter, or the other side. */
   private done(): void {
-    const ball = this.play;
+    const f = this.field;
+    if (f) this.tells(f);
     this.was = this.kind;
     this.tell({ type: 'round' });
-    if (ball && !this.contest && !ball.path.foul) this.anew();
-    this.runners = this.runners.filter((r) => !r.out && r.to < 4);
-    for (const r of this.runners) r.from = r.to;
+    if (f && !f.path.foul) this.anew();
+    this.runners = this.runners.filter((r) => !r.out && !r.home && r.to < 4).map((r) => runnerAt(r.m, r.to));
+    this.field = null;
     this.walked = null;
     if (this.contest) return this.counts();
     const last = this.half === 0 && this.inning >= this.innings;
-    if (this.outs < B.outs && !(last && this.points[0] > this.points[1])) return this.next(false);
+    const enough = this.gained >= B.most;
+    if (this.outs < B.outs && !enough && !(last && this.points[0] > this.points[1])) return this.next(false);
     if (last && this.points[0] !== this.points[1]) return this.ends(this.points[0] > this.points[1] ? 0 : 1);
     if (last) { // level: one more inning, with somebody on second from the beginning
       if (this.inning >= this.cfg.length + B.extra) return this.ends(this.rng() < 0.5 ? 0 : 1);
       this.innings++;
     }
     if (this.half === 0) this.inning++;
-    this.changes(this.inning > this.cfg.length ? 'extra' : this.half === 1 && this.inning === this.innings ? 'last' : 'turn');
+    this.changes(this.inning > this.cfg.length ? 'extra' : this.half === 1 && this.inning === this.innings ? 'last' : enough ? 'most' : 'turn');
   }
   private counts(): void {
     const rival = other(this.half);
@@ -377,23 +445,23 @@ export class BattingMatch extends StageMatch {
     this.points[side] += pointsFor(q);
     if (!q.foul) this.longest[side] = Math.max(this.longest[side], q.far);
   }
-  private changes(why: 'turn' | 'last' | 'extra'): void {
+  private changes(why: 'turn' | 'last' | 'extra' | 'most'): void {
     this.half = other(this.half);
-    Object.assign(this, { phase: 'swap', since: 0, n: 0, bads: 0, outs: 0, strikes: 0, balls: 0, runners: [], was: null, up: 0, hit: null, play: null, swing: null });
+    Object.assign(this, { phase: 'swap', since: 0, n: 0, gained: 0, bads: 0, outs: 0, strikes: 0, balls: 0, runners: [], was: null, up: 0, hit: null, field: null, path: null, swing: null });
     if (this.contest) this.n = this.batted[this.half];
     this.turn++;
-    if (this.inning > this.cfg.length && !this.contest) { this.runners = [{ m: 3, from: 2, to: 2, home: false, out: false }]; }
+    if (this.inning > this.cfg.length && !this.contest) { this.runners = [runnerAt(3, 2)]; }
     this.says(why);
     this.shows('whistle');
   }
   private ends(side: Side): void {
-    Object.assign(this, { phase: 'over', since: 0, hit: null, play: null, swing: null, runners: [] });
+    Object.assign(this, { phase: 'over', since: 0, hit: null, field: null, path: null, swing: null, runners: [] });
     this.winner = side;
     this.shows('won', { won: side });
   }
   /** The next pitch, and another batter if the last one is gone. */
   private next(first: boolean): void {
-    Object.assign(this, { res: null, hit: null, play: null, swing: null, hand: null, plan: null, threw: false, well: 0.45, t: 0, since: 0 });
+    Object.assign(this, { res: null, hit: null, field: null, path: null, swing: null, hand: null, plan: null, threw: false, well: 0.45, t: 0, since: 0 });
     if (this.another && !first) { this.up++; this.turn++; }
     this.another = false;
     while (this.runners.some((r) => r.m === this.up % 4)) this.up++;
@@ -408,9 +476,14 @@ export class BattingMatch extends StageMatch {
     const { phase, points } = this;
     const people = [this.person(0), this.person(1)] as const;
     const swing = this.swing && { t: short(this.swing.t), lead: this.swing.lead, turn: this.swing.turn };
+    const f = this.field;
+    const grabs = f !== null && f.goal !== null && this.person(this.pitching);
+    const due = grabs ? f.due : null;
+    const spot = f?.goal?.spot;
     const scene: BattingView = {
       contest: this.contest, phase, since: short(this.since), half: this.half, inning: this.inning, innings: this.innings, n: this.n, kind: phase === 'pick' || phase === 'swap' ? null : this.kind, fly: this.fly, t: short(this.t),
-      threw: this.threw, swing, hit: phase === 'play' ? this.hit : null, run: short(this.run), walk: this.walked === null ? null : short(this.walked), up: this.up % 4, turn: this.turn, runners: this.runners.map((r) => ({ ...r })),
+      threw: this.threw, swing, hit: phase === 'play' ? this.hit : null, run: short(this.run), ball: f && f.ball.is !== 'path' ? { ...f.ball } : null, men: f && f.men.map((m) => ({ ...m, x: short(m.x), z: short(m.z), t: short(m.t) })),
+      due: f && f.due !== null ? short(f.due) : null, grab: due !== null && spot ? { x: short(spot.x), y: short(spot.y), z: short(spot.z), in: short(due) } : null, throws: grabs && f.ready, pump: f && !f.path.foul && !f.path.home && this.person(this.half) ? short(this.pumps[this.half]!) : null, walk: this.walked === null ? null : short(this.walked), up: this.up % 4, turn: this.turn, runners: this.runners.map((r) => ({ ...r, at: short(r.at), v: short(r.v), t: short(r.t) })),
       strikes: this.strikes, balls: this.balls, outs: this.outs, points: [...points], picks: phase === 'pick' ? this.picks : [], people, alone: people[0] !== people[1] ? (people[0] ? 0 : 2) : null, winner: this.winner, news: this.news,
     };
     const label = `${points[0]}\u2013${points[1]}`;
@@ -425,9 +498,10 @@ export class BattingMatch extends StageMatch {
     const [hows, pads] = [new Map<number, readonly [string, string]>(), new Map<number, Pad>()];
     if (this.phase === 'over') return { hows, pads };
     const [b, p] = [slotOf(this.half), slotOf(this.pitching)];
-    if (this.person(this.half)) hows.set(b, this.contest ? ['You bat! Swing when the ring is green. Let a bad one go by.', 'Kamu memukul! Ayun saat lingkaran hijau. Biarkan bola ngawur lewat.'] : ['You bat! Swing up for a high ball, sideways for a flat one. Let a bad one go by.', 'Kamu memukul! Ayun ke atas untuk tinggi, ke samping untuk datar. Biarkan bola ngawur lewat.']);
+    const plays = this.phase === 'play' && !this.contest;
+    if (this.person(this.half)) hows.set(b, plays ? ['Run! Pump your phone as fast as you can.', 'Lari! Ayunkan HP secepat mungkin.'] : this.contest ? ['You bat! Swing when the ring is green. Let a bad one go by.', 'Kamu memukul! Ayun saat lingkaran hijau. Biarkan bola ngawur lewat.'] : ['You bat! Swing up for a high ball, sideways for a flat one. Let a bad one go by.', 'Kamu memukul! Ayun ke atas untuk tinggi, ke samping untuk datar. Biarkan bola ngawur lewat.']);
     if (this.person(this.pitching)) {
-      hows.set(p, this.phase === 'pick' ? ['You pitch! Touch one. The other one does not see which.', 'Kamu melempar! Sentuh salah satu. Lawan tidak melihat pilihanmu.'] : ['Swing down to throw, when the ring is green.', 'Ayun ke bawah untuk melempar, saat lingkaran hijau.']);
+      hows.set(p, plays ? ['Swing to catch it, and swing again to throw.', 'Ayun untuk menangkap, ayun lagi untuk melempar.'] : this.phase === 'pick' ? ['You pitch! Touch one. The other one does not see which.', 'Kamu melempar! Sentuh salah satu. Lawan tidak melihat pilihanmu.'] : ['Swing down to throw, when the ring is green.', 'Ayun ke bawah untuk melempar, saat lingkaran hijau.']);
       if (this.phase === 'pick') pads.set(p, { buttons: this.picks.map((k) => BUTTONS[k]) });
     }
     return { hows, pads };

@@ -31,7 +31,9 @@ export function newsOf(p: BattingView, names: Names, seat: number | null): { say
     case 'struck': return say(mine ? 'btStruck' : 'btStruckBy', false);
     case 'foul': return say('btFoul', false);
     case 'caught': return say(mine ? 'btCaught' : 'btCaughtBy', false);
-    case 'out': return say(mine ? 'btOut' : 'btOutBy', false);
+    case 'out': return say(e.n > 1 ? 'btOutOn' : mine ? 'btOut' : 'btOutBy', false);
+    case 'dropped': return say(mine ? 'btDropped' : 'btDroppedBy', true);
+    case 'two': return say('btTwoOut', false);
     case 'hit': return say(mine ? BASE[e.n]! : 'btHitBy', true);
     case 'home': return say('btHome', true);
     case 'take': return say('btTake', true);
@@ -39,6 +41,7 @@ export function newsOf(p: BattingView, names: Names, seat: number | null): { say
     case 'let': return say('btLet', false);
     case 'far': return say((['btOne', 'btOne', 'btTwo', 'btThree'] as const)[e.n]!, true);
     case 'short': return say('btShort', false);
+    case 'most': return { say: { key: mine === null ? 'btMostBy' : mine ? 'btMostBat' : 'btMostPitch', parts }, good: mine };
     case 'turn': case 'last': case 'extra': {
       const first = e.is === 'extra' && p.half === 1;
       if (first) return { say: 'btExtra', good: true };
@@ -52,8 +55,15 @@ export function newsOf(p: BattingView, names: Names, seat: number | null): { say
 }
 /** What to do at this moment, for whoever sits here; with several people, who bats and who pitches. */
 export function tipOf(p: BattingView, names: Names, seat: number | null): Line | null {
-  if (!['pick', 'wind', 'pitch'].includes(p.phase)) return null;
   const pitcher = (1 - p.half) as Side;
+  if (p.phase === 'play') {
+    const mine = seat === null ? null : sideOf(seat) === p.half;
+    const runs = p.pump !== null && p.runners.some((r) => !r.out && !r.home && r.at < r.to);
+    const by = (on: Side, one: Word, name: Word): Line | null => (seat === null ? { key: name, parts: { name: names.get(on * 2) ?? '' } } : sideOf(seat) === on ? one : null);
+    if (mine !== true && (p.grab || p.throws)) return by(pitcher, p.grab ? 'btTipCatch' : 'btTipOn', p.grab ? 'btTipCatchBy' : 'btTipOnBy');
+    return runs && mine !== false ? by(p.half, 'btTipRun', 'btTipRunBy') : null;
+  }
+  if (!['pick', 'wind', 'pitch'].includes(p.phase)) return null;
   if (seat === null) return p.people[pitcher] || p.people[p.half] ? { key: p.phase === 'pick' ? 'btTipPicks' : 'btTipBy', parts: { name: names.get(p.half * 2) ?? '', name2: names.get(pitcher * 2) ?? '' } } : null;
   if (sideOf(seat) === p.half) return p.phase === 'pick' ? { key: 'btTipWait', parts: { name2: names.get(pitcher * 2) ?? '' } } : p.contest ? 'btTipFar' : 'btTipBat';
   return p.phase === 'pick' ? 'btTipPick' : p.phase === 'wind' && !p.threw ? 'btTipThrow' : null;
@@ -65,7 +75,7 @@ export function createBattingBoard(): GameBoard {
   const cards = createCards<BattingView>((p) => {
     const t = tongue();
     const side = (1 - p.half) as Side;
-    return { title: t.say('btPick'), how: 'btPickHow', left: Math.max(0, Math.ceil(B.picks - p.since)), offers: p.phase === 'pick' && p.alone === side * 2 ? [{ slot: side * 2, color: TEAM_COLORS[side], at: -1, cards: p.picks.map((key) => ({ key, name: t.say(key), what: t.say(`${key}Does`) })) }] : [] };
+    return { title: t.say('btPick'), how: 'btPickHow', left: Math.max(0, Math.ceil(B.picks - p.since)), offers: p.phase === 'pick' && p.alone === side * 2 ? [{ slot: side * 2, color: TEAM_COLORS[side], at: -1, cards: p.picks.map((key) => ({ key, name: t.say(key), what: t.say(`${key}Does`) })) }] : [], power: p.pump !== null && p.runners.some((r) => r.v > 0.5) ? p.pump : null };
   });
   return createTellingBoard<BattingView>((p) => ({
     rows: ([0, 1] as Side[]).map((s) => ({ slot: s * 2, color: TEAM_COLORS[s], points: String(p.points[s]), on: p.phase !== 'over' && p.half === s })),

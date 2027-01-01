@@ -5,6 +5,7 @@ import { Feet } from './feet.ts';
 import { Flow } from './flow.ts';
 import { Mover, type Hold } from './mover.ts';
 import { Person } from './person.ts';
+import { pairSec, RUNS, sprint } from './sprint.ts';
 import { smooth } from '../ease.ts';
 
 /** From one pose to another. What neither names is as in standing. */
@@ -15,6 +16,7 @@ export function between(a: Part, b: Part, k: number): Part {
   return out;
 }
 
+const between1 = (a: number, b: number, k: number): number => a + (b - a) * k;
 const CYCLE = (v: number): number => 1.12 - 0.28 * Math.min(1, v / 1.55);
 /** Steps that never slide: the feet go back under them just as fast as they go ahead. `v`: m/s, `k`: where in a pair of steps, 0..1, `sec`: how long one pair takes. */
 function steps(v: number, k: number, tall: number, sec: number): Record<'Rx' | 'Lx' | 'Rz' | 'Ry' | 'Rh' | 'Lz' | 'Ly' | 'Lh', number> {
@@ -104,8 +106,10 @@ export class Mate {
     const [c, n] = [Math.cos(this.turn), Math.sin(this.turn)];
     const [lx, lz] = [(this.vx * c - this.vz * n) / s, (this.vx * n + this.vz * c) / s];
     const pace = Math.min(1.5, s);
-    const sec = CYCLE(pace) / QUICK;
+    const fast = smooth((s - RUNS.from) / (RUNS.to - RUNS.from)) * Math.max(0, lz * -1); // only ahead: nobody sprints backwards
+    const sec = (CYCLE(pace) / QUICK) * (1 - fast) + pairSec(s / this.tall) * fast;
     this.beat = (this.beat + dt / sec) % 1;
+    if (fast > 0.02) return this.sprints(pose, dt, how, s / this.tall, fast, [lx, lz]);
     const w = steps(pace, this.beat, this.tall, sec);
     const long = (1 - 0.45 * Math.abs(lx)) * runs;
     const hard = {
@@ -113,6 +117,20 @@ export class Mate {
       Lx: -0.1 - lx * w.Lz * long, Lz: -lz * w.Lz * long, Ly: w.Ly * 0.75 * runs, Lh: Math.max(0, w.Lh * runs),
     };
     this.pose({ ...pose, hbend: (pose.hbend ?? 0) - 0.1 * runs * lz, htilt: (pose.htilt ?? 0) - 0.08 * runs * lx, hy: (pose.hy ?? 0) - 0.03 * runs }, dt, { ...how, stands: false, hard: { ...hard, ...how.hard } });
+  }
+  /** A run that one sees: what the pose says of the arms stays as it is, for whoever carries something. */
+  private sprints(pose: Part, dt: number, how: How, v: number, k: number, [lx, lz]: readonly [number, number]): void {
+    const { now } = this.flow;
+    const w = steps(1.5, this.beat, this.tall, pairSec(v));
+    const run: Part = sprint(v, this.beat);
+    const walk: Part = { Rx: 0.1 - lx * w.Rz, Rz: -lz * w.Rz, Ry: w.Ry * 0.75, Rh: Math.max(0, w.Rh), Lx: -0.1 - lx * w.Lz, Lz: -lz * w.Lz, Ly: w.Ly * 0.75, Lh: Math.max(0, w.Lh) };
+    const hard: Part = {};
+    for (const n of Object.keys(run) as (keyof Channels)[]) {
+      const keeps = /^[rl]/.test(n) ? pose[`${n[0]}x` as 'rx' | 'lx'] !== undefined : pose[n] !== undefined && !/^[RL]/.test(n);
+      if (!keeps) hard[n] = between1(walk[n] ?? now[n], run[n]!, k);
+    }
+    this.pose({ rg: 0.85, lg: 0.85, ...pose }, dt, { ...how, stands: false, hard: { ...hard, ...how.hard } });
+    Object.assign(this.flow.now, hard); // whatever comes next goes on from here
   }
   /** All of a movement that is written out, exactly as written. */
   act(pose: Part, dt: number, how: How = {}): void { this.still(); this.pose(pose, dt, { calm: 0, ...how, hard: pose, stands: false }); }

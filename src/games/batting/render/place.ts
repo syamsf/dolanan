@@ -71,10 +71,16 @@ const LONG = 0.84;
 export function stick(): Group {
   const wood = matte('#d9a35c', 0.5);
   const part = (a: number, b: number, r0: number, r1: number): Mesh => mesh(new CylinderGeometry(r1, r0, b - a, 12).translate(0, (a + b) / 2, 0), wood);
-  return new Group().add(part(-0.06, -0.035, 0.026, 0.026), part(-0.035, 0.3, 0.014, 0.016), part(0.3, 0.55, 0.016, 0.033), part(0.55, LONG - 0.06, 0.033, 0.033));
+  return new Group().add(part(-0.065, -0.035, 0.032, 0.03), part(-0.035, 0.26, 0.018, 0.02), part(0.26, 0.5, 0.02, 0.045), part(0.5, LONG - 0.03, 0.045, 0.047), mesh(new SphereGeometry(0.047, 12, 8).scale(1, 0.6, 1), wood, 0, LONG - 0.03, 0),
+    mesh(new CylinderGeometry(0.0215, 0.0205, 0.24, 12).translate(0, 0.09, 0), matte('#1d2b45', 0.8)), mesh(new CylinderGeometry(0.0462, 0.0458, 0.05, 12).translate(0, 0.56, 0), matte('#c8420e', 0.5)));
 }
+/** A glove on the left hand: a deep leather pocket, four fingers and a thumb. Its origin is the palm; the fingers go to -y, and it opens towards -x. */
 export function glove(): Group {
-  const leather = matte('#9a5a2a', 0.7);
-  const pad = ([x, y, z]: readonly number[], [a, b, c]: readonly number[]): Mesh => mesh(new SphereGeometry(1, 12, 8).scale(a!, b!, c!), leather, x, y, z);
-  return new Group().add(pad([0, 0, 0], [0.05, 0.1, 0.085]), pad([0, -0.085, -0.03], [0.035, 0.065, 0.03]), pad([0, -0.09, 0.02], [0.035, 0.065, 0.03]), pad([0, -0.03, -0.09], [0.035, 0.06, 0.03]));
+  const leather = matte('#a8622d', 0.65);
+  const dark = matte('#7c431b', 0.75);
+  const pad = ([x, y, z]: readonly number[], [a, b, c]: readonly number[], m = leather): Mesh => mesh(new SphereGeometry(1, 14, 10).scale(a!, b!, c!), m, x, y, z);
+  return new Group().add(
+    pad([0.018, -0.02, 0], [0.05, 0.105, 0.1]), pad([-0.012, -0.035, -0.005], [0.04, 0.07, 0.066], dark), pad([0.01, 0.075, 0], [0.05, 0.045, 0.07]),
+    ...[-0.06, -0.02, 0.02, 0.06].map((z, i) => pad([0.004, -0.135 + Math.abs(i - 1.3) * 0.012, z], [0.032, 0.07, 0.027])), pad([-0.01, -0.05, -0.115], [0.034, 0.075, 0.032]),
+  );
 }

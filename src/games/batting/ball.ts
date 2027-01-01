@@ -1,6 +1,6 @@
 import type { Rng } from '../../core/rng.ts';
 import type { Vec3 } from '../../core/vec.ts';
-import { B, BASES, FIELD, KINDS, type Level, type Pitch } from './rules.ts';
+import { B, FIELD, KINDS, type Level, type Pitch } from './rules.ts';
 
 const clamp = (x: number, a = 0, b = 1): number => Math.min(b, Math.max(a, x));
 const gauss = (rng: Rng): number => (rng() + rng() + rng() - 1.5) * 1.15;
@@ -24,8 +24,10 @@ export function bat(pitch: Pitch, off: number | null, power: number, loft: numbe
   if (a > B.good || bad) return { is: 'ball', l: { v: 10 + 9 * rng(), up: 0.4 + rng() * 0.7, turn: (Math.sign(off) || 1) * (0.85 + rng() * 0.5), q: 0.2 } };
   const q = a <= B.perfect ? 1 : Math.max(0.25, 1 - (0.62 * (a - B.perfect)) / (B.good - B.perfect));
   const up = (loft > 0 ? 0.56 : loft < 0 ? 0.02 : 0.28) + j() * 0.06 + (1 - q) * j() * 0.55;
-  const turn = (off / B.good) * 0.58 + j() * 0.07;
-  return { is: 'ball', l: { v: (B.soft + (B.hard - B.soft) * clamp(power)) * (0.55 + 0.45 * q), up: Math.max(-0.12, up), turn, q } };
+  // Met just right it goes where nobody stands, and harder than any other.
+  const turn = q >= 1 ? (off >= 0 ? 1 : -1) * (B.gaps[0] + (B.gaps[1] - B.gaps[0]) * rng()) : (off / B.good) * 0.58 + j() * 0.07;
+  const v = (B.soft + (B.hard - B.soft) * clamp(power)) * (0.55 + 0.45 * q) * (q >= 1 ? B.rocket : 1);
+  return { is: 'ball', l: { v, up: Math.max(-0.12, q >= 1 && loft === 0 ? up - 0.05 : up), turn, q } };
 }
 
 export interface Path {
@@ -92,55 +94,9 @@ export function on(p: Path, t: number): Vec3 {
   return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k };
 }
 
-/** When a runner is so many bases on, s. */
-export const baseAt = (n: number): number => B.off + (n * B.base) / B.run;
 export type Bases = readonly [boolean, boolean, boolean];
-export interface Play {
-  path: Path;
-  /** who gets to it, where and when; null: nobody has to */
-  by: number | null;
-  spot: Vec3;
-  t: number;
-  /** caught before it came down */
-  caught: boolean;
-  /** how many bases the batter gets; 0: out */
-  bases: number;
-  /** where they throw it, when it is there, when the batter is there, and how close that was, s */
-  to: number;
-  there: number;
-  runner: number;
-  close: number;
-  runs: number;
-  outs: number;
-  /** who stands on first, second and third after it, and how far everybody went who was on a base */
-  on: Bases;
-  move: number;
-  /** until all of it is over, s */
-  seconds: number;
-}
-/** Everything that comes of a ball in play. `was`: who is on first, second, third. */
-export function playOut(path: Path, was: Bases, outs: number): Play {
-  const base = { path, by: null, caught: false, to: 0, there: 0, runner: 0, close: 9, runs: 0, outs: 0, bases: 0, on: was, move: 0 };
-  if (path.foul) return { ...base, spot: on(path, path.down), t: path.down, seconds: path.down + 0.5 };
-  if (path.home) return { ...base, spot: on(path, 9), t: path.down, bases: 4, runs: was.filter(Boolean).length + 1, on: [false, false, false], move: 4, seconds: Math.max(path.down + 1, 5.2) };
-  const { by, t, spot } = fielded(path);
-  if (t < path.down) return { ...base, by, spot, t, caught: true, outs: 1, seconds: t + 1.3 };
-  const ball = (n: number): number => t + B.turn + (by > 2 ? 0.35 : 0) + Math.hypot(spot.x - BASES[n]!.x, spot.z - BASES[n]!.z) / B.throws;
-  // Nobody runs for second when it would be close.
-  const room = [0, 0, 0.5, 0.1];
-  let bases = 0;
-  while (bases < 3 && baseAt(bases + 1) < ball(bases + 1) + room[bases + 1]!) bases++;
-  const out = bases === 0;
-  const move = out ? 1 : bases;
-  const [there, runner] = [ball(move), baseAt(move)];
-  const next: [boolean, boolean, boolean] = [false, false, false];
-  let runs = 0;
-  if (!out || outs + 1 < B.outs) was.forEach((w, i) => { if (!w) return; if (i + 1 + move >= 4) runs++; else next[i + move] = true; });
-  if (!out) next[bases - 1] = true;
-  return { path, by, spot, t, caught: false, bases, to: move, there, runner, close: Math.abs(there - runner), runs, outs: out ? 1 : 0, on: next, move, seconds: Math.max(there, runner) + 1.1 };
-}
 /** Who of the six gets to it first. */
-function fielded(path: Path): { by: number; t: number; spot: Vec3 } {
+export function fielded(path: Path): { by: number; t: number; spot: Vec3 } {
   for (let i = 6; i < path.at.length + 600; i++) {
     const s = i * H;
     const p = on(path, s);

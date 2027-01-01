@@ -19,7 +19,7 @@ export function createCount(): { root: HTMLElement; update(p: BattingView): void
     root,
     update(p) {
       root.hidden = p.contest || p.phase === 'over';
-      const on = [1, 2, 3].map((b) => p.runners.some((r) => !r.out && r.from === b));
+      const on = [1, 2, 3].map((b) => p.runners.some((r) => !r.out && !r.home && Math.floor(r.at + 0.02) === b));
       const now = JSON.stringify([tongue().lang, on, p.strikes, p.balls, p.outs]);
       if (now === shown) return;
       shown = now;

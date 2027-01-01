@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { GameEvent, MoveFacts } from '../../../src/core/game.ts';
 import { blendBatting } from '../../../src/games/batting/blend.ts';
 import { BattingMatch } from '../../../src/games/batting/match.ts';
+import { runnerAt } from '../../../src/games/batting/field.ts';
 import { B } from '../../../src/games/batting/rules.ts';
-import { choose, due, inside, play, run, see, setup, SKILLS, swing, TWO, until } from './play.ts';
+import { choose, due, inside, play, pump, run, see, setup, SKILLS, swing, TWO, until } from './play.ts';
 
 const moves = (all: readonly GameEvent[]): MoveFacts[] => all.flatMap((e) => (e.type === 'moved' ? [e.move] : []));
 /** A match in which the person in the first seat is at bat, and a pitch of that kind is on its way. */
@@ -94,14 +95,14 @@ describe('at bat', () => {
       until(m, (v) => v.phase === 'gone');
       if (i < 3) { expect(see(m).balls).toBe(i); until(m, (v) => v.phase === 'wind'); (inside(m) as { kind: string }).kind = 'bad'; }
     }
-    expect(see(m)).toMatchObject({ balls: 0, outs: 0, runners: [{ from: 0, to: 1, out: false }] });
+    expect(see(m)).toMatchObject({ balls: 0, outs: 0, runners: [{ to: 1, out: false }] });
     until(m, (v) => v.phase === 'wind');
-    expect(see(m).runners).toEqual([{ m: 0, from: 1, to: 1, home: false, out: false }]);
+    expect(see(m).runners).toMatchObject([{ m: 0, at: 1, to: 1, home: false, out: false }]);
     expect(see(m).up).toBe(1); // another one is at bat
   });
   it('a home run brings everybody home, one after the other', () => {
     const m = atBat('fast');
-    inside(m).runners.push({ m: 2, from: 1, to: 1, home: false, out: false }, { m: 3, from: 3, to: 3, home: false, out: false });
+    inside(m).runners.push(runnerAt(3, 3), runnerAt(2, 1));
     swings(m, 'up', 0, 1);
     expect(see(m).hit).not.toBe(null);
     const all = until(m, (v) => v.phase !== 'play');
@@ -124,7 +125,14 @@ describe('a match', () => {
     Object.assign(inside(m), { outs: 2 });
     inside(m).points[0] = inside(m).points[1] = 2;
     for (let i = 0; i < 3; i++) { until(m, (v) => v.phase === 'pitch' || v.phase === 'swap'); (inside(m) as { kind: string }).kind = 'fast'; until(m, (v) => v.phase !== 'pitch'); until(m, (v) => v.phase !== 'gone'); }
-    expect(see(m)).toMatchObject({ phase: 'swap', inning: 2, half: 1, innings: 2, runners: [{ from: 2, to: 2 }], news: { is: 'extra' } });
+    expect(see(m)).toMatchObject({ phase: 'swap', inning: 2, half: 1, innings: 2, runners: [{ at: 2, to: 2 }], news: { is: 'extra' } });
+  });
+  it('changes the sides after five runs: nobody stands in the field for ever', () => {
+    const m = atBat('fast', { length: 2 });
+    (m as unknown as { gained: number }).gained = 4;
+    swings(m, 'up', 0, 1);
+    until(m, (v) => v.phase === 'swap');
+    expect(see(m)).toMatchObject({ outs: 0, half: 1, news: { is: 'most' } });
   });
   it('ends as soon as the home side is ahead in the last inning', () => {
     const m = atBat('fast', { length: 1 });
@@ -176,25 +184,49 @@ it('a view for another screen is small, and between two of them nothing jumps', 
   const a = see(m);
   run(m, 0.05);
   const b = see(m);
-  expect(JSON.stringify(b).length).toBeLessThan(1500);
+  expect(JSON.stringify(b).length).toBeLessThan(2300);
   expect(blendBatting(a, b, 0.5).run).toBeCloseTo((a.run + b.run) / 2);
 });
 
-it('nobody comes home on the third out', () => {
-  let seen = 0;
-  for (let seed = 1; seed < 60 && seen < 5; seed++) {
-    const m = atBat('fast', { seed });
-    Object.assign(inside(m), { outs: 2 });
-    inside(m).runners.push({ m: 2, from: 3, to: 3, home: false, out: false });
-    swings(m, 'down', 0, 0.3);
-    const { play: p } = m as unknown as { play: { outs: number; caught: boolean } | null };
-    if (!p || p.outs === 0 || p.caught) continue;
-    seen++;
-    until(m, (v) => v.phase === 'swap' || v.phase === 'over');
-    expect(see(m).points[0]).toBe(0);
-  }
-  expect(seen).toBeGreaterThan(0);
+describe('a ball in play', () => {
+  it('is run for by pumping the phone: harder is quicker, and the phone is told so', () => {
+    const first = (k: number): number => {
+      const m = atBat('fast', { seed: 5 });
+      swings(m, 'down', 0, 0.5);
+      expect(see(m).phase).toBe('play');
+      let t = 0;
+      for (; t < 8 && see(m).phase === 'play' && !(see(m).runners.at(-1)?.at! >= 1) && !see(m).runners.at(-1)?.out; t += 1 / 60) { m.input(0, pump(k)); m.step(1 / 60); }
+      return see(m).runners.at(-1)!.at / t;
+    };
+    expect(first(1)).toBeGreaterThan(first(0) * 1.15);
+    const m = atBat('fast');
+    swings(m, 'down', 0, 0.4);
+    expect(m.view.hows!.get(0)![0]).toMatch(/Pump/);
+  });
+  it('can be run for with a key that is pushed again and again', () => {
+    const m = atBat('fast');
+    swings(m, 'down', 0, 0.5);
+    for (let i = 0; i < 6; i++) { m.input(0, swing('up', 0.5, 0)); run(m, 0.1); }
+    expect(see(m).pump).toBeGreaterThan(0.6);
+  });
+  it('is held by whoever pitched, with a swing on the ring', () => {
+    const held = (swingsToo: boolean): number => {
+      let [n, of] = [0, 0];
+      for (let seed = 1; seed <= 14; seed++) {
+        const m = new BattingMatch(setup({ seed, controllers: { 0: 'human', 2: 'ai' } }));
+        for (let i = 0; i < 60 * 60 && see(m).half === 1; i++) {
+          const v = see(m);
+          if (v.phase === 'pick') m.input(0, choose('fast'));
+          if (swingsToo && v.grab && v.grab.in < 0.05 && v.grab.in > 0) m.input(0, swing('up', 0.6, 0.02));
+          for (const e of m.step(1 / 60)) if (e.type !== 'moved') continue; else if (e.move.what === 'bat' && !['foul', 'home', 'let', 'looked', 'missed'].includes(e.move.came)) { of++; if (e.move.came === 'caught') n++; } else if (e.move.what === 'field') expect(['good', 'early']).toContain(e.move.came);
+        }
+      }
+      return n / of;
+    };
+    expect(held(true)).toBeGreaterThan(held(false) + 0.1);
+  });
 });
+
 it('a swing in time counts also when its news is very late', () => {
   const m = atBat('fast');
   until(m, (v) => -due(v) >= 0.26);
