@@ -13,8 +13,12 @@ export const P = {
   stand: 0.35, step: 1, push: 0.14, quick: 6.8, reach: 2.6, catches: 18.5,
   /** s: until a computer begins to run; until somebody who does nothing has to; after a kick; after the last one until the results */
   ready: 1.1, waits: 14, after: 2.3, over: 2.2,
-  /** how fast time goes once both have moved */
-  slow: 0.42,
+  /** how fast time goes once both have moved; and from `sees` s after the kick until a person who keeps has gone: nobody else has the time to see a ball and swing (0.7 s, measured 2027-01-01) */
+  slow: 0.42, calm: 0.33, sees: 0.03,
+  /** a person's own dive: until they are off the ground, s, and how fast, m/s */
+  ownPush: 0.08, ownQuick: 8.5,
+  /** a ball that is bent after the kick: so far aside at the line, m, with a small swing and a big one; never nearer to the post than this; and not any more when it is so near, s */
+  bend: [0.45, 1.15], inside: 0.2, late: 0.1,
   /** where one may look: to a side, and up, m */
   wide: 3.7, low: 0.12, high: 2.9,
 } as const;
@@ -29,7 +33,7 @@ export const HAND = { side: 0.17, up: 0.13, wide: 9, more: 0.16, least: 0.2, los
 /** ... and with keys: m/s to a side and up; s until the power is full; and how fast one steps aside as keeper, m/s. */
 export const KEYS = { side: 3, up: 2.2, full: 1.15, step: 2 } as const;
 /** As keeper: a move made so long before the kick is a guess, and counts as it is struck, s. */
-export const GUESS = 0.3;
+export const GUESS = 0.5;
 
 export interface Level {
   /** how often the keeper goes where one looks, and does not just guess */
@@ -44,9 +48,11 @@ export interface Level {
   power: readonly [number, number];
   feint: number;
   off: number;
+  /** how often it bends a shot */
+  bends: number;
 }
 export const LEVELS: Readonly<Record<Difficulty, Level>> = {
-  easy: { trust: 0.9, late: 0.62, blur: 0.8, slow: 0.1, early: 0.7, corner: 0.55, power: [0, 0.22], feint: 0, off: 0.42 },
-  normal: { trust: 0.74, late: 0.48, blur: 0.66, slow: 0.02, early: 0.5, corner: 0.76, power: [0.06, 0.36], feint: 0.24, off: 0.42 },
-  hard: { trust: 0.66, late: 0.34, blur: 0.5, slow: -0.05, early: 0.3, corner: 0.88, power: [0.14, 0.44], feint: 0.45, off: 0.34 },
+  easy: { trust: 0.8, late: 0.55, blur: 0.8, slow: 0.08, early: 0.7, corner: 0.55, power: [0, 0.28], feint: 0, off: 0.42, bends: 0 },
+  normal: { trust: 0.82, late: 0.42, blur: 0.56, slow: 0, early: 0.5, corner: 0.76, power: [0.2, 0.5], feint: 0.24, off: 0.42, bends: 0.18 },
+  hard: { trust: 0.86, late: 0.32, blur: 0.44, slow: -0.05, early: 0.3, corner: 0.88, power: [0.36, 0.66], feint: 0.45, off: 0.34, bends: 0.4 },
 };

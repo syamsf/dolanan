@@ -24,6 +24,6 @@ export const batting = onDemand({
   howTo: [
     ['ring', ['Swing on green', 'Ayun saat hijau'], ['Up sends it high and far, but it can be caught. Sideways is flat and quick. Let a wide one go by.', 'Ke atas: tinggi dan jauh, tapi bisa ditangkap. Ke samping: datar dan cepat. Bola yang melebar, biarkan lewat.']],
     ['run', ['Pump to run', 'Ayun untuk lari'], ['After a hit, pump your phone as fast as you can: that is how fast you run, and how many bases you get.', 'Setelah kena, ayunkan HP secepat mungkin: secepat itu kamu lari, dan sebanyak itu base yang kamu dapat.']],
-    ['cards', ['Then you pitch and catch', 'Lalu kamu melempar dan menangkap'], ['Choose a pitch and swing down on green. When they hit it, swing on the ring to catch it, and swing again to throw.', 'Pilih lemparan dan ayun ke bawah saat hijau. Kalau bolanya kena, ayun saat lingkaran pas untuk menangkap, lalu ayun lagi untuk melempar.']],
+    ['cards', ['Pitch, then catch', 'Lempar, lalu tangkap'], ['Choose a pitch and swing down on green. When they hit it, swing on the ring to catch it, and swing again to throw.', 'Pilih lemparan dan ayun ke bawah saat hijau. Kalau bolanya kena, ayun saat lingkaran pas untuk menangkap, lalu ayun lagi untuk melempar.']],
   ],
 }, () => import('./play.ts'));

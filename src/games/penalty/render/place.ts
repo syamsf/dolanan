@@ -1,4 +1,4 @@
-import { BoxGeometry, CircleGeometry, CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type BufferAttribute } from 'three';
+import { BoxGeometry, CapsuleGeometry, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, SphereGeometry, type BufferAttribute } from 'three';
 import { at, mesh, sign, stands } from '../../../core/render/around.ts';
 import { canvasTexture, instances, matte, type Instance } from '../../../core/render/kit.ts';
 import { ground, lawn, lines, trees } from '../../../core/render/sportsGround.ts';
@@ -58,6 +58,17 @@ export class Net {
   }
 }
 
+/** What a keeper wears on that hand: thick fingers, a broad back, and a strap. Its origin is the palm, the fingers go to -y. */
+export function keeperGlove(S: 'R' | 'L'): Group {
+  const s = S === 'R' ? -1 : 1; // the palm looks that way
+  const [back, palm, strap] = [matte('#ffd21f', 0.6), matte('#fbfaf6', 0.9), matte('#1d2b45', 0.6)];
+  const pad = ([x, y, z]: readonly number[], [a, b, c]: readonly number[], m = back): Mesh => mesh(new SphereGeometry(1, 14, 10).scale(a!, b!, c!), m, x, y, z);
+  const o = new Group().add(pad([0, 0.01, 0], [0.042, 0.075, 0.07]), pad([s * 0.016, 0.0, 0], [0.036, 0.064, 0.06], palm), mesh(new CylinderGeometry(0.046, 0.05, 0.055, 14).translate(0, 0.085, 0), strap));
+  for (const [i, z] of [-0.05, -0.017, 0.017, 0.05].entries()) o.add(mesh(new CapsuleGeometry(0.0205, 0.07, 4, 10).translate(s * 0.004, -0.095 + Math.abs(i - 1.4) * 0.011, z), back));
+  const thumb = mesh(new CapsuleGeometry(0.021, 0.045, 4, 10), back, s * 0.012, -0.03, -0.08);
+  thumb.rotation.x = 0.7;
+  return o.add(thumb);
+}
 /** A small football field with its goal, and people on all sides. */
 export function pitch(): { place: Place; net: Net } {
   const rng = createRng(21);

@@ -24,6 +24,7 @@ export function newsOf(p: PenaltyView, names: Names, seat: number | null): { say
     case 'post': return say('pnPost', false);
     case 'wide': return say('pnWide', false);
     case 'over': return say('pnOver', false);
+    case 'bent': return say(mine ? 'pnBent' : 'pnBentBy', true);
     case 'early': return say('pnEarly', true);
     case 'sudden': return { say: 'pnSudden', good: true };
   }
@@ -34,7 +35,8 @@ export function tipOf(p: PenaltyView, names: Names, seat: number | null): Line |
   if (seat === null) return { key: 'pnTipBy', parts: { name: names.get(p.who * 2) ?? '', name2: names.get((1 - p.who) * 2) ?? '' } };
   if (sideOf(seat) !== p.who) return p.phase === 'fly' ? (p.dive ? null : 'pnTipDive') : 'pnTipKeep';
   if (p.phase === 'aim') return p.keys.includes(seat) ? 'pnTipAimKeys' : 'pnTipAim';
-  return p.phase !== 'run' || p.set ? null : p.held > P.shaky - 0.2 ? 'pnTipShaky' : 'pnTipHold';
+  if (p.phase === 'fly' || p.set) return p.bent || p.goal !== null ? null : p.keys.includes(seat) ? 'pnTipBendKeys' : 'pnTipBend';
+  return p.phase !== 'run' ? null : p.held > P.shaky - 0.2 ? 'pnTipShaky' : 'pnTipHold';
 }
 
 export const createPenaltyBoard = (): GameBoard => createTellingBoard<PenaltyView>((p) => {

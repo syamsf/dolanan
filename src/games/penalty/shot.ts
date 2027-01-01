@@ -11,6 +11,8 @@ export interface Ball {
   wood: boolean;
   hand: boolean;
   net: boolean;
+  /** how it is bent through the air, to the right, m/s2 */
+  bend: number;
   /** over the line between the posts; and past the line of the goal, wherever */
   in: boolean;
   past: boolean;
@@ -29,13 +31,13 @@ export const spreadOf = (rng: Rng): number => (rng() + rng() + rng() - 1.5) * 1.
 /** How high the hands of a keeper are who stands, m. */
 const CHEST = 1.05;
 
-export const ballAt = (): Ball => ({ p: { x: 0, y: P.r, z: 0 }, v: { x: 0, y: 0, z: 0 }, wood: false, hand: false, net: false, in: false, past: false });
+export const ballAt = (): Ball => ({ p: { x: 0, y: P.r, z: 0 }, v: { x: 0, y: 0, z: 0 }, wood: false, hand: false, net: false, bend: 0, in: false, past: false });
 
-export function diveTo(from: number, x: number, y: number, at: number): Dive {
+export function diveTo(from: number, x: number, y: number, at: number, push: number = P.push, quick: number = P.quick): Dive {
   const dx = x - from;
   const k = Math.min(1, P.reach / Math.max(0.01, Math.hypot(dx, y - CHEST)));
   const to = { x: from + dx * k, y: clamp(CHEST + (y - CHEST) * k, 0.2, 2.5) };
-  return { from, ...to, at, sec: P.push + Math.max(0, Math.hypot(to.x - from, to.y - CHEST) - 0.45) / P.quick, side: Math.abs(dx) < 0.45 ? 0 : dx < 0 ? -1 : 1 };
+  return { from, ...to, at, sec: push + Math.max(0, Math.hypot(to.x - from, to.y - CHEST) - 0.45) / quick, side: Math.abs(dx) < 0.45 ? 0 : dx < 0 ? -1 : 1 };
 }
 /** Where the keeper is, `t` s after the kick; without a dive they stand at `x`. */
 export function bodyAt(d: Dive | null, x: number, t: number): Body {
@@ -74,6 +76,7 @@ function off(b: Ball, c: Vec3, R: number, bounce: number): number {
 /** Through the air, and off the grass: how hard it met that, or 0. */
 function falls(b: Ball, h: number): number {
   const a = P.air * length(b.v);
+  if (b.bend && !b.hand && !b.wood && !b.past) b.v.x += b.bend * h;
   b.v.x -= a * b.v.x * h; b.v.z -= a * b.v.z * h; b.v.y -= (P.g + a * b.v.y) * h;
   b.p.x += b.v.x * h; b.p.y += b.v.y * h; b.p.z += b.v.z * h;
   if (b.p.y >= P.r) return 0;
@@ -160,6 +163,17 @@ export function aimed(x: number, y: number, power: number): Vec3 {
   }
   return v;
 }
+/** Bent after it was kicked, to a side and so much, 0..1: it goes round whoever keeps, and never past the post by that alone. Whether there was still time for it. */
+export function bends(b: Ball, side: number, k: number): boolean {
+  const c = crosses({ ...b, bend: 0 }, LINE);
+  if (!c || c.t < P.late || b.hand || b.wood || b.past) return false;
+  const to = c.x + Math.sign(side) * (P.bend[0] + (P.bend[1] - P.bend[0]) * clamp(k));
+  const most = P.post - P.inside;
+  // One that would go wide may come back in; one that goes in stays in.
+  const x = Math.abs(c.x) < most || Math.sign(to - c.x) === Math.sign(c.x) ? Math.sign(to) * Math.min(Math.abs(to), Math.max(most, Math.abs(c.x))) : to;
+  b.bend = (2 * (x - c.x)) / (c.t * c.t);
+  return true;
+}
 /** How far off it may go, m. `held`: for how long the leg was held back, s. */
 export const spread = (power: number, held: number): number => P.off + (P.wild * Math.max(0, power - P.from)) / (1 - P.from) + 0.3 * Math.max(0, held - P.shaky);
 /** A person's shot. */
@@ -181,12 +195,12 @@ export function theirDive(lv: Level, seen: Spot, rng: Rng): Spot {
   if (rng() < lv.trust) return { x: seen.x + spreadOf(rng) * lv.blur, y: Math.max(0.2, seen.y + spreadOf(rng) * lv.blur) };
   return { x: (rng() < 0.5 ? -1 : 1) * (1.5 + rng() * 0.9), y: 0.3 + rng() * 1.5 };
 }
-export interface Plan { look: Spot; to: Spot; power: number }
+export interface Plan { look: Spot; to: Spot; power: number; /** bent to that side; 0: straight */ bend: number }
 /** The computer's kick: where it looks first, where it shoots, how hard. */
 export function theirs(lv: Level, rng: Rng): Plan {
   const side = rng() < 0.5 ? -1 : 1;
   const x = rng() < 0.12 ? spreadOf(rng) * 0.3 : side * (0.9 + (P.post - 1.25) * lv.corner * (0.75 + 0.35 * rng()));
   const y = rng() < 0.55 ? 0.3 + rng() * 0.4 : 1.1 + rng() * 0.8;
   const feint = rng() < lv.feint;
-  return { look: { x: (feint ? -1 : 1) * x + spreadOf(rng) * 0.2, y: y + spreadOf(rng) * 0.2 }, to: { x, y }, power: lv.power[0] + (lv.power[1] - lv.power[0]) * rng() };
+  return { look: { x: (feint ? -1 : 1) * x + spreadOf(rng) * 0.2, y: y + spreadOf(rng) * 0.2 }, to: { x, y }, power: lv.power[0] + (lv.power[1] - lv.power[0]) * rng(), bend: rng() < lv.bends ? (rng() < 0.5 ? -1 : 1) : 0 };
 }

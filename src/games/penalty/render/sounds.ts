@@ -13,6 +13,7 @@ export const SOUNDS: Readonly<Record<string, (e: Told) => SoundCue | null>> = {
   whistle: () => own((d) => { for (const late of [0, 0.02]) d.tone(2350, 2300, 0.34, 0.1, late, 'triangle'); d.noise(0.34, 2400, 0.16, 12); }),
   run: ({ own: mine }) => (mine ? own((d) => d.tone(210, 260, 0.12, 0.08, 0, 'triangle')) : null),
   kick: ({ k = 0.5 }) => own((d) => { const loud = 0.6 + 0.6 * k; d.tone(210, 70, 0.13, 0.8 * loud); d.noise(0.06, 900, 0.6 * loud, 0.8); }),
+  bend: () => own((d) => d.tone(520, 980, 0.22, 0.16, 0, 'triangle')),
   swish: () => own((d) => d.noise(0.18, 900, 0.18, 1.1, 0, 2200)),
   wood: () => own((d) => { d.tone(620, 580, 0.35, 0.4, 0, 'triangle'); d.tone(1240, 1200, 0.2, 0.15); }),
   catch: () => own(thud),

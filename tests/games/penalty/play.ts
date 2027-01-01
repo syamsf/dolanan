@@ -25,12 +25,12 @@ export function kick(m: PenaltyMatch, slot: number, x: number, y: number, power:
   return all.concat(until(m, (v) => v.phase === 'fly'));
 }
 
-/** How a pretend person plays. `tricks`: how often they look the other way until the last moment; `off`: how far off their aim is, m; `power`: the softest and the hardest; `sees` and `spread`: s until they throw themselves; `right`: how often to the right side. */
-export interface Skill { tricks: number; off: number; power: readonly [number, number]; sees: number; spread: number; right: number }
+/** How a pretend person plays. `tricks`: how often they look the other way until the last moment; `off`: how far off their aim is, m; `power`: the softest and the hardest; `sees` and `spread`: s until they throw themselves, as a clock on the wall says; `right`: how often to the right side. */
+export interface Skill { tricks: number; off: number; power: readonly [number, number]; sees: number; spread: number; right: number; /** how often they bend a shot */ bends: number }
 export const SKILLS = {
-  good: { tricks: 0.5, off: 0.15, power: [0.4, 0.6], sees: 0.27, spread: 0.07, right: 0.95 },
-  usual: { tricks: 0.1, off: 0.35, power: [0.25, 0.8], sees: 0.34, spread: 0.1, right: 0.85 },
-  careless: { tricks: 0, off: 0.9, power: [0, 1], sees: 0.45, spread: 0.15, right: 0.55 },
+  good: { tricks: 0.5, off: 0.15, power: [0.4, 0.6], sees: 0.55, spread: 0.12, right: 0.95, bends: 0.8 },
+  usual: { tricks: 0.1, off: 0.35, power: [0.25, 0.8], sees: 0.72, spread: 0.18, right: 0.85, bends: 0.4 },
+  careless: { tricks: 0, off: 0.9, power: [0, 1], sees: 0.95, spread: 0.3, right: 0.6, bends: 0 },
 } as const satisfies Record<string, Skill>;
 const ON_THE_WAY = 0.05;
 export function play(cfg: GameConfig, k: Skill): { m: PenaltyMatch; events: GameEvent[]; sec: number } {
@@ -39,6 +39,7 @@ export function play(cfg: GameConfig, k: Skill): { m: PenaltyMatch; events: Game
   const events: GameEvent[] = [];
   let plan = { kick: 0, x: 0, y: 0, first: 0, power: 0, at: 0, sec: 1 };
   let go = { kick: 0, at: 0, right: true };
+  let bent = { kick: 0, at: 0, side: 0 };
   const about = (by: number): number => (rng() + rng() + rng() - 1.5) * by;
   let t = 0;
   for (; t < 900 && m.view.winner === null; t += 1 / FPS) {
@@ -51,8 +52,12 @@ export function play(cfg: GameConfig, k: Skill): { m: PenaltyMatch; events: Game
       m.input(0, q < 1 ? draw(Math.max(0.01, pull), yaw, pitch) : loose(pull, yaw, pitch));
     }
     if (v.who === 1 && v.phase === 'fly' && v.target) {
-      if (go.kick !== v.kick) go = { kick: v.kick, at: k.sees + Math.abs(about(k.spread * 2)), right: rng() < k.right };
-      if (!v.dive && v.since >= go.at + ON_THE_WAY) { const [x, y] = [-(v.target.x - v.step), v.target.y - 1.05]; m.input(0, swing(go.right ? x : -x, y, ON_THE_WAY)); }
+      if (go.kick !== v.kick) go = { kick: v.kick, at: t + k.sees + Math.abs(about(k.spread * 2)), right: rng() < k.right };
+      if (!v.dive && t >= go.at + ON_THE_WAY) { const [x, y] = [-(v.target.x - v.step), v.target.y - 1.05]; m.input(0, swing(go.right ? x : -x, y, ON_THE_WAY)); }
+    }
+    if (v.who === 0 && v.phase === 'fly') {
+      if (bent.kick !== v.kick) bent = { kick: v.kick, at: t + 0.35, side: rng() < k.bends ? -Math.sign(v.dive?.x ?? 1) : 0 };
+      if (bent.side && !v.bent && t >= bent.at) { m.input(0, swing(bent.side, 0, ON_THE_WAY)); bent.side = 0; }
     }
     events.push(...m.step(1 / FPS));
   }

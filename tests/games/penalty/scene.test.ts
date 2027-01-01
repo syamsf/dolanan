@@ -6,7 +6,7 @@ import { saveLang } from '../../../src/core/lang.ts';
 import { createPenaltyBoard, newsOf, tipOf } from '../../../src/games/penalty/board.ts';
 import { PenaltyMatch, type News, type PenaltyView } from '../../../src/games/penalty/match.ts';
 import { createPenaltyScene } from '../../../src/games/penalty/render/scene.ts';
-import { LINE, P } from '../../../src/games/penalty/rules.ts';
+import { KEEPER_Z, LINE, P } from '../../../src/games/penalty/rules.ts';
 import { Box, page } from '../shell/page.ts';
 import { FPS, kick, run, see, setup, until } from './play.ts';
 
@@ -46,7 +46,20 @@ describe('the scene', () => {
     const solo = new PenaltyMatch(setup());
     run(solo, 0.5);
     expect(CORNERS.every((p) => onPicture(scene.camera(see(solo), 1 / FPS, SOLO), p, 16 / 9))).toBe(true);
-    expect(onPicture(scene.camera(see(solo), 1 / FPS, SOLO), new Vector3(-1.25, 1, 2.9), 16 / 9)).toBe(true); // and the shooter, before they run
+    expect(onPicture(scene.camera(see(solo), 1 / FPS, SOLO), new Vector3(-1.55, 1, 3.9), 16 / 9)).toBe(true); // and the shooter, before they run
+  });
+  it('never hides the ball behind the keeper from whoever keeps', () => {
+    const scene = createPenaltyScene();
+    const m = new PenaltyMatch(setup(TWO));
+    run(m, 0.5);
+    scene.update(see(m), 1 / FPS);
+    for (const camera of ['half', 'solo'] as const) {
+      const { pos } = scene.camera(see(m), 1 / FPS, { side: 1, camera });
+      for (const [y, z] of [[0.1, 0], [1.6, 2]] as const) { // the ball, and the face of whoever runs up
+        const k = (KEEPER_Z - pos.z) / (z - pos.z);
+        expect(pos.y + (y - pos.y) * k).toBeGreaterThan(2);
+      }
+    }
   });
   it('is behind the ball for whoever shoots and behind the goal for whoever keeps, and they change over', () => {
     const scene = createPenaltyScene();
@@ -91,7 +104,7 @@ describe('what is said', () => {
     expect(tipOf({ ...see(m), keys: [0] }, names, 0)).toBe('pnTipAimKeys');
     expect(tipOf(see(m), names, null)).toMatchObject({ key: 'pnTipBy', parts: { name: 'Ann', name2: 'Cid' } });
     kick(m, 0, 1, 1, 0.3);
-    expect([tipOf(see(m), names, 0), tipOf(see(m), names, 2)]).toEqual([null, 'pnTipDive']);
+    expect([tipOf(see(m), names, 0), tipOf(see(m), names, 2)]).toEqual(['pnTipBend', 'pnTipDive']);
   });
   it('is there for everything that can happen, in both languages, with a lamp for each kick', () => {
     for (const lang of ['en', 'id'] as const) {
@@ -99,7 +112,7 @@ describe('what is said', () => {
       const b = createPenaltyBoard();
       for (const view of [SOLO, HALVES[0]!]) {
         b.from!(view);
-        for (const is of ['goal', 'rocket', 'corner', 'saved', 'tip', 'post', 'wide', 'over', 'early', 'sudden'] as const) for (const side of [0, 1] as const) {
+        for (const is of ['goal', 'rocket', 'corner', 'saved', 'tip', 'post', 'wide', 'over', 'early', 'bent', 'sudden'] as const) for (const side of [0, 1] as const) {
           b.update(about(is, side), names);
           const text = (b.root as unknown as Box).all('stage-news')[0]!.textContent;
           expect(text, `${is} ${side}`).not.toMatch(/[{}]/);

@@ -5,13 +5,13 @@ import { Thumb } from '../../core/stage/thumb.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
 import type { Pad } from '../../shared/protocol.ts';
 import { GUESS, HAND, KEEPER_Z, KEYS, LEVELS, LINE, P } from './rules.ts';
-import { ballAt, bodyAt, crosses, decided, diveTo, fly, shoot, speedOf, spreadOf, theirDive, theirs, aimed as sent, type Ball, type Dive, type Hit, type Plan, type Spot } from './shot.ts';
+import { ballAt, bends, bodyAt, crosses, decided, diveTo, fly, shoot, speedOf, spreadOf, theirDive, theirs, aimed as sent, type Ball, type Dive, type Hit, type Plan, type Spot } from './shot.ts';
 
 export type Side = 0 | 1;
 /** How a kick ended. */
 export type End = 'goal' | 'saved' | 'post' | 'wide' | 'over';
 /** `side`: who shot. */
-export interface News { no: number; is: End | 'rocket' | 'corner' | 'tip' | 'early' | 'sudden'; side: Side }
+export interface News { no: number; is: End | 'rocket' | 'corner' | 'tip' | 'early' | 'sudden' | 'bent'; side: Side }
 export interface PenaltyView {
   phase: 'aim' | 'run' | 'fly' | 'after' | 'over';
   /** s in it */
@@ -46,7 +46,10 @@ export interface PenaltyView {
   alone: number | null;
   /** who plays by keyboard */
   keys: readonly number[];
-  slow: boolean;
+  /** how fast time goes, 0..1 */
+  pace: number;
+  /** whoever shot has bent it, or still can */
+  bent: boolean;
   winner: Side | null;
   news: News | null;
 }
@@ -96,6 +99,7 @@ export class PenaltyMatch extends StageMatch {
   private news: News | null = null;
   private no = 0;
   private readonly hands = [hand(), hand()] as const;
+  private bent = 0;
   private dived: { f: Flick | null; late: number } | null = null;
 
   constructor(cfg: GameConfig) {
@@ -125,7 +129,7 @@ export class PenaltyMatch extends StageMatch {
     const plan = this.person(this.shoots) ? null : theirs(this.level, this.rng);
     Object.assign(this, {
       phase: 'aim', since: 0, t: 0, strikeAt: null, look: plan ? { ...plan.look } : { x: 0, y: 1.1 }, power: 0, held: 0, set: false, ball: ballAt(), step_: 0, dive: null, early: null, guess: null,
-      target: null, caught: false, goal: null, plan, seen: [], string: null, spent: 0, phone: null, closed: false, dived: null,
+      target: null, caught: false, goal: null, plan, seen: [], string: null, spent: 0, phone: null, closed: false, dived: null, bent: 0,
     });
     this.hands[this.shoots].fresh = false;
     for (const s of this.slots) this.flick(s);
@@ -179,7 +183,7 @@ export class PenaltyMatch extends StageMatch {
   // ---- time goes on
 
   protected go(real: number): void {
-    const dt = this.slow ? real * P.slow : real;
+    const dt = real * this.pace;
     this.since += dt;
     if (this.phase === 'aim' || this.phase === 'run') {
       if (this.person(this.shoots)) this.byHand(dt); else this.byItself(dt);
@@ -189,8 +193,12 @@ export class PenaltyMatch extends StageMatch {
     else if (this.phase === 'after') this.ends(dt);
     else if (!this.closed && this.since >= P.over) { this.closed = true; this.tell({ type: 'match', team: this.winner! }); }
   }
-  /** Slowly only once both have moved. */
-  private get slow(): boolean { return this.phase === 'fly' && this.dive !== null && this.since > Math.max(0.06, this.dive.at) && !this.ball.past && this.since < 0.9; }
+  /** Slowly once both have moved; and for a person who keeps from the kick on, so that there is time to see it and go. */
+  private get pace(): number {
+    if (this.phase !== 'fly' || this.ball.past) return 1;
+    if (this.dive) return this.since > Math.max(0.06, this.dive.at) && this.since < 0.9 ? P.slow : 1;
+    return this.person(this.keeper) && this.since > P.sees && this.since < 1.1 ? P.calm : 1;
+  }
 
   private runs(): void { this.phase = 'run'; this.since = 0; this.t = 0; this.shows('run', null); }
   private byHand(dt: number): void {
@@ -275,23 +283,38 @@ export class PenaltyMatch extends StageMatch {
   }
   /** A person throws themselves, `before` s before the kick or after it. If it is about the right way, the hands find the ball; a guess finds it only when it was right. */
   private dives(f: Flick, before = 0): void {
-    const at = before > 0 ? 0 : Math.max(0, this.since - this.late(slotOf(this.keeper), f));
+    const at = before > 0 ? 0 : Math.max(0, this.since - this.late(slotOf(this.keeper), f) * P.calm);
     const [dx, dy] = [-f.x, f.push ? 1 : f.y]; // seen from behind the goal
     const c = this.target ?? { x: 0, y: 1, t: 0 };
     const [sx, sy] = [c.x - this.step_, c.y - 1.05];
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - Math.atan2(sy, sx)), Math.cos(Math.atan2(dy, dx) - Math.atan2(sy, sx))));
     const right = (Math.abs(f.x) > 0.5 && Math.sign(dx) === Math.sign(sx || 1)) || off < 0.75 || Math.hypot(sx, sy) < 0.5;
-    this.dive = right && before === 0 ? diveTo(this.step_, c.x, c.y, at) : diveTo(this.step_, this.step_ + dx * 2.2, 1.05 + dy * 1.1 - (before > 0 ? 0.3 : 0), at);
+    // A guess has the side, and only half of the height.
+    const [x, y] = !right ? [this.step_ + dx * 2.2, 1.05 + dy * 1.1] : before > 0 ? [c.x, (c.y + 1.05 + dy * 0.9) / 2] : [c.x, c.y];
+    this.dive = diveTo(this.step_, x, y, at, P.ownPush, P.ownQuick);
     this.dived = { f, late: before > 0 ? -before : at };
     this.shows('swish', null);
   }
   private flies(dt: number): void {
+    this.bending();
     if (this.person(this.keeper) && !this.dive) {
       const f = this.flick(slotOf(this.keeper));
       if (f) this.dives(f);
     }
     for (const e of fly(this.ball, dt, this.caught ? null : bodyAt(this.dive, this.step_, this.since))) this.hits(e);
     this.judge();
+  }
+  /** A swing to a side while it flies bends it; the computer does that at once, before anybody has gone. */
+  private bending(): void {
+    if (this.bent || this.since < 0.05) return;
+    const own = this.person(this.shoots);
+    const f = own ? this.flick(slotOf(this.shoots)) : null;
+    const side = own ? (f && !f.push && Math.abs(f.x) > 0.5 ? f.x : 0) : this.plan?.bend ?? 0;
+    if (!side || !bends(this.ball, side, own ? f!.power : 0.4)) return;
+    this.bent = Math.sign(side);
+    this.target = crosses(this.ball, KEEPER_Z);
+    this.shows('bend', this.ball.p);
+    if (own) this.tell({ type: 'buzz', slot: slotOf(this.shoots), kind: 'tick' });
   }
   private hits(e: Hit): void {
     this.shows(e.is, e.at, { k: e.k });
@@ -310,16 +333,16 @@ export class PenaltyMatch extends StageMatch {
     this.phase = 'after';
     this.since = 0;
     const end: End = b.in ? 'goal' : b.hand ? 'saved' : b.wood ? 'post' : b.p.y > P.bar ? 'over' : 'wide';
-    this.says(end !== 'goal' ? end : speedOf(this.power) > 21 ? 'rocket' : Math.abs(b.p.x) > 2 ? 'corner' : 'goal');
+    this.says(end !== 'goal' ? end : this.bent && this.person(this.shoots) ? 'bent' : speedOf(this.power) > 21 ? 'rocket' : Math.abs(b.p.x) > 2 ? 'corner' : 'goal');
     this.shows('end', b.p, { end });
     const [s, k] = [slotOf(this.shoots), slotOf(this.keeper)];
     if (this.person(this.shoots)) this.tell({ type: 'buzz', slot: s, kind: b.in ? 'cut' : 'blocked' });
     if (this.person(this.keeper) && b.in) this.tell({ type: 'buzz', slot: k, kind: 'struck' });
     this.moved(s, 'kick', end, {
       strength: short(this.power), ...(this.phone ? { age: this.phone.ageSec } : {}), part: this.kick,
-      more: { power: short(this.power), x: short(this.look.x), height: short(this.look.y), secs: short(this.held), ...(this.phone ? { shake: short(this.phone.shake), jerk: short(this.phone.jerk) } : {}) },
+      more: { power: short(this.power), x: short(this.look.x), height: short(this.look.y), secs: short(this.held), bend: this.bent, ...(this.phone ? { shake: short(this.phone.shake), jerk: short(this.phone.jerk) } : {}) },
     });
-    if (this.person(this.keeper)) this.moved(k, 'dive', this.dived ? end : 'missed', { part: this.kick, ...(this.dived ? { late: short(this.dived.late) } : {}), more: { x: short(this.target?.x ?? 0), height: short(this.target?.y ?? 0) } }, this.dived?.f);
+    if (this.person(this.keeper)) this.moved(k, 'dive', this.dived ? end : 'missed', { part: this.kick, ...(this.dived ? { late: short(this.dived.late) } : {}), more: { step: short(this.step_), x: short(this.target?.x ?? 0), height: short(this.target?.y ?? 0) } }, this.dived?.f);
     this.tell({ type: 'round' });
   }
   private ends(dt: number): void {
@@ -349,7 +372,7 @@ export class PenaltyMatch extends StageMatch {
       phase, since: short(this.since), kick: this.kick, who, t: short(this.t), strikeAt: this.strikeAt, look: { x: short(this.look.x), y: short(this.look.y) }, power: short(this.power), held: short(this.held), set: this.set,
       ball: at(this.ball.p), v: at(this.ball.v), step: short(this.step_), dive: this.dive && { ...this.dive }, early: this.early === null || phase !== 'run' ? null : short(this.t - this.early),
       target: phase === 'fly' ? this.target : null, hand: this.ball.hand, caught: this.caught, goal: this.goal, kicks: [[...kicks[0]], [...kicks[1]]], each: this.cfg.length,
-      people, alone: people[0] !== people[1] ? (people[0] ? 0 : 2) : null, keys: this.cfg.keys ?? [], slow: this.slow, winner: this.winner, news: this.news,
+      people, alone: people[0] !== people[1] ? (people[0] ? 0 : 2) : null, keys: this.cfg.keys ?? [], pace: this.pace, bent: this.bent !== 0, winner: this.winner, news: this.news,
     };
     const label = `${goals[0]}\u2013${goals[1]}`;
     return {
@@ -364,7 +387,7 @@ export class PenaltyMatch extends StageMatch {
     if (this.phase === 'over') return { hows, pads };
     const [s, k] = [slotOf(this.shoots), slotOf(this.keeper)];
     const aims = this.aims(this.shoots) && this.person(this.shoots);
-    if (this.person(this.shoots)) hows.set(s, aims ? ['Finger on the dot, turn to aim, slide down for power, lift to shoot.', 'Jari di titik, putar untuk membidik, geser ke bawah untuk tenaga, angkat untuk menendang.'] : ['Your turn to keep comes next.', 'Setelah ini giliranmu jadi kiper.']);
+    if (this.person(this.shoots)) hows.set(s, aims ? ['Finger on the dot, turn to aim, slide down for power, lift to shoot.', 'Jari di titik, putar untuk membidik, geser ke bawah untuk tenaga, angkat untuk menendang.'] : this.phase !== 'after' ? ['Swing left or right now: it bends the ball!', 'Ayun ke kiri atau kanan sekarang: bolanya melengkung!'] : ['Your turn to keep comes next.', 'Setelah ini giliranmu jadi kiper.']);
     if (this.person(this.keeper)) {
       hows.set(k, ['You keep! Swing to the side of the ball, or up. Your thumb steps aside.', 'Kamu kiper! Ayun ke arah bola, atau ke atas. Jempol untuk bergeser.']);
       if (this.phase !== 'after') pads.set(k, THUMB);

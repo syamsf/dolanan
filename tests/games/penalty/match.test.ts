@@ -70,6 +70,42 @@ describe('a shot with a phone', () => {
   });
 });
 
+describe('a ball that is bent', () => {
+  const shot = (x: number, side: number | null, power = 0.4): { m: PenaltyMatch; x: number } => {
+    const m = new PenaltyMatch(setup({ controllers: { 0: 'human', 2: 'human' } }));
+    kick(m, 0, x, 0.8, power);
+    run(m, 0.25);
+    if (side !== null) m.input(0, swing(side));
+    run(m, 0.05);
+    return { m, x: see(m).target!.x };
+  };
+  it('goes to the side of the swing, once, and not past the post by that alone', () => {
+    const straight = shot(0.5, null).x;
+    const { m, x } = shot(0.5, 1);
+    expect(x).toBeGreaterThan(straight + 0.35);
+    expect(shot(0.5, -1).x).toBeLessThan(straight - 0.35);
+    expect(see(m).bent).toBe(true);
+    m.input(0, swing(-1));
+    run(m, 0.05);
+    expect(see(m).target!.x).toBe(x);
+    expect(Math.abs(shot(2.5, 1).x)).toBeLessThan(P.post);
+  });
+  it('beats somebody who has gone already', () => {
+    const goal = (side: number | null): boolean => {
+      const m = new PenaltyMatch(setup({ controllers: { 0: 'human', 2: 'human' } }));
+      kick(m, 0, 1.2, 0.8, 0.35);
+      run(m, 0.3);
+      m.input(2, swing(-1));
+      run(m, 0.05);
+      if (side !== null) m.input(0, swing(side));
+      until(m, (v) => v.phase === 'after');
+      return see(m).goal!;
+    };
+    expect([goal(null), goal(-1)]).toEqual([false, true]);
+  });
+  it('tells the phone how', () => { expect(shot(0, null).m.view.hows!.get(0)![0]).toMatch(/bends/); });
+});
+
 it('with keys the arrows aim, and Space fills the power until it is let go', () => {
   const m = new PenaltyMatch(setup());
   run(m, 0.5);
@@ -106,6 +142,22 @@ describe('the keeper', () => {
     expect(until(m, (v) => v.phase === 'after')).toContainEqual(expect.objectContaining({ type: 'moved', move: expect.objectContaining({ slot: 2, what: 'dive', came: 'goal' }) }));
     const n = faces(1.8);
     expect(until(n, (v) => v.phase === 'after')).toContainEqual(expect.objectContaining({ type: 'moved', move: expect.objectContaining({ slot: 2, what: 'dive', came: 'missed' }) }));
+  });
+  it('has the time to see it and swing: 0.7 s as a clock on the wall says are enough for most shots', () => {
+    let [kept, all] = [0, 0];
+    for (let seed = 1; seed <= 24; seed++) {
+      const m = new PenaltyMatch(setup({ seed, controllers: { 0: 'human', 2: 'ai' } }));
+      kick(m, 0, 0, 1, 0.3);
+      until(m, (v) => v.who === 1 && v.phase === 'fly');
+      run(m, 0.7);
+      const v = see(m);
+      expect(v.phase, 'the ball is still on its way').toBe('fly');
+      m.input(0, swing(-(v.target!.x - v.step), v.target!.y - 1.05, 0.05));
+      until(m, (q) => q.phase === 'after');
+      all++;
+      if (!see(m).goal) kept++;
+    }
+    expect(kept / all).toBeGreaterThan(0.5); // none of four was even heard (played 2027-01-01)
   });
   it('may guess just before the kick, but a swing long before it counts for nothing', () => {
     for (const [before, is] of [[0.15, true], [0.7, false]] as const) {

@@ -1,4 +1,4 @@
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3 } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, RingGeometry, SphereGeometry, Vector3 } from 'three';
 import { sideOf, type View } from '../../../core/follow.ts';
 import type { CameraPose, GameEvent, SoundCue } from '../../../core/game.ts';
 import { reducedMotion } from '../../../core/motion.ts';
@@ -15,7 +15,7 @@ import type { PenaltyView, Side } from '../match.ts';
 import { KEEPER_Z, LINE, P } from '../rules.ts';
 import { spread, type Dive } from '../shot.ts';
 import { CATCH, dive, KEEP, KICK } from './moves.ts';
-import { pitch, type Net } from './place.ts';
+import { keeperGlove, pitch, type Net } from './place.ts';
 import { SOUNDS, type Told } from './sounds.ts';
 
 const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
@@ -62,6 +62,7 @@ class PenaltyScene extends StageScene<PenaltyView> {
   readonly sky = FIELD_SKY;
   private readonly net: Net;
   private readonly mates = [new Mate(0, TEAM_COLORS[0]), new Mate(2, TEAM_COLORS[1])] as const;
+  private readonly gloves = { R: keeperGlove('R'), L: keeperGlove('L') } as const;
   private readonly ball = football();
   private readonly shade = new Mesh(new SphereGeometry(1, 20, 4).scale(1, 0.001, 1), new MeshBasicMaterial({ color: '#0c1a2c', transparent: true, opacity: 0.3, depthWrite: false }));
   private readonly trail = new Trail(P.r * 0.8, 16);
@@ -84,7 +85,7 @@ class PenaltyScene extends StageScene<PenaltyView> {
     const { place, net } = pitch();
     super(place);
     this.net = net;
-    this.root.add(...this.mates.map((m) => m.group), this.ball, this.shade, this.trail.group, this.sight.group, this.ring.group);
+    this.root.add(...this.mates.map((m) => m.group), this.gloves.R, this.gloves.L, this.ball, this.shade, this.trail.group, this.sight.group, this.ring.group);
   }
   override cut(): void { super.cut(); this.kick = 0; this.shown.clear(); this.shaking = 0; this.net.still(); }
 
@@ -94,6 +95,7 @@ class PenaltyScene extends StageScene<PenaltyView> {
     const at = v(e.pos?.x ?? 0, e.pos?.y ?? 0, e.pos?.z ?? 0);
     const { k = 0, end } = (e.data ?? {}) as Told;
     if (e.name === 'kick') { this.sparks.burst(at, 10, 1.6, '#bfe08a', 0.4); this.shakes(0.25 + 0.3 * k); }
+    else if (e.name === 'bend') this.sparks.burst(at, 12, 1.4, '#ffb02e', 0.3);
     else if (e.name === 'wood') { this.sparks.burst(at, 14, 2, '#ffffff', 0.3); this.shakes(0.6); }
     else if (e.name === 'catch' || e.name === 'hand' || e.name === 'body') this.sparks.burst(at, 13, 1.7, '#ffffff', 0.3);
     else if (e.name === 'net') this.net.hit(at.x, at.y, k);
@@ -103,7 +105,7 @@ class PenaltyScene extends StageScene<PenaltyView> {
   private shakes(k: number): void { this.shaking = Math.max(this.shaking, k); }
 
   protected draw(p: PenaltyView, real: number): void {
-    const dt = p.slow ? real * P.slow : real;
+    const dt = real * p.pace;
     this.fx.update(null, real);
     this.net.update(real);
     this.shaking = Math.max(0, this.shaking - real * 1.6);
@@ -117,7 +119,19 @@ class PenaltyScene extends StageScene<PenaltyView> {
       this.keeps(p, this.mates[1 - p.who]!, dt);
     }
     this.flight(p, dt);
+    this.wears(p);
     this.aids(p);
+  }
+  private wears(p: PenaltyView): void {
+    const m = this.mates[1 - p.who]!;
+    for (const S of ['R', 'L'] as const) {
+      const [o, hand] = [this.gloves[S], m.person.bones[`hand${S}`]];
+      o.visible = p.phase !== 'over';
+      hand.updateWorldMatrix(true, false);
+      o.position.copy(m.palm(S));
+      o.quaternion.copy(hand.getWorldQuaternion(new Quaternion()));
+      o.rotateZ(S === 'R' ? 0.645 : -0.645);
+    }
   }
   private begins(p: PenaltyView): void {
     this.kick = p.kick;
@@ -135,7 +149,7 @@ class PenaltyScene extends StageScene<PenaltyView> {
     if (!p.caught) this.ball.position.set(p.ball.x, p.ball.y, p.ball.z);
     const speed = Math.hypot(p.v.x, p.v.y, p.v.z);
     if (speed > 0.1 && !p.caught) this.ball.rotateOnWorldAxis(this.spin, Math.min(18, speed * 1.6) * dt);
-    this.trail.put(p.phase === 'fly' && speed > 2 ? this.ball.position : null, '#ffffff', 0.8);
+    this.trail.put(p.phase === 'fly' && speed > 2 ? this.ball.position : null, p.bent ? '#ffb02e' : '#ffffff', 0.8);
     const { x, y, z } = this.ball.position;
     this.shade.position.set(x, 0.01, z);
     this.shade.scale.set(0.16 * (1 + y * 0.25), 1, 0.16 * (1 + y * 0.25));
@@ -285,9 +299,10 @@ class PenaltyScene extends StageScene<PenaltyView> {
     this.shown.set(key, `${p.kick}`);
     const half = at.camera === 'half';
     if (p.phase === 'over') return { pos: v3(0.9, 1.6, 2.1), look: v3(0.25, 1.05, -2.2), fov: half ? 48 : 38, rate: 2 };
-    if (this.keepsAt(p, at)) return { pos: v3(p.step * 0.3, 2.15, LINE - 5.05 + (p.phase === 'after' ? 0.7 : 0)), look: v3(p.step * 0.2, 0.95, LINE + 3), fov: half ? 72 : 40, rate: 4, now };
+    // Over the keeper's head and over the bar: from any lower they would hide the ball, and whoever shoots it.
+    if (this.keepsAt(p, at)) return { pos: v3(p.step * 0.3, 4.1, LINE - 5 + (p.phase === 'after' ? 0.5 : 0)), look: v3(p.step * 0.2, 0.75, LINE + 2.9), fov: half ? 76 : 42, rate: 4, now };
     if (p.phase === 'after' && p.since > 0.15) return { pos: v3(1.1, 1.75, 2.2), look: v3(clamp(p.ball.x, -2, 2) * 0.5, 0.95, LINE), fov: half ? 40 : 32, rate: 1.6 };
-    return { pos: v3(1, 2.15, 7.5), look: v3(0, 0.5, LINE), fov: half ? 36 : 30, rate: 4, now };
+    return { pos: v3(1.1, 2.35, 8.9), look: v3(-0.1, 0.45, LINE), fov: half ? 34 : 29, rate: 4, now };
   }
 }
 export const createPenaltyScene = (): PenaltyScene => new PenaltyScene();
