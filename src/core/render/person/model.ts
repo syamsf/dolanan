@@ -6,7 +6,7 @@ import type { Shape } from './file.ts';
 import { hairClay } from './hair.ts';
 
 /** What a point is of; the paint (paint.ts) goes by it. */
-export const PART = { skin: 0, face: 1, shirt: 2, shorts: 3, sock: 4, shoe: 5, hair: 6, trim: 7, helmet: 8, vest: 9, strap: 10, band: 11, skirt: 12 } as const;
+export const PART = { skin: 0, face: 1, shirt: 2, shorts: 3, sock: 4, shoe: 5, hair: 6, trim: 7, helmet: 8, vest: 9, strap: 10, band: 11, skirt: 12, glove: 13, belt: 14 } as const;
 
 /** Which bones a place goes with, and how much with each. */
 type Pull = [BoneName, number][];
@@ -79,10 +79,13 @@ function headClay(): Clay {
 }
 
 /** `g`: how strong the arms are. */
-function armClay(s: number, shoulders: number, g: number): Clay {
+function armClay(s: number, shoulders: number, g: number, bare = false): Clay {
   const to = armSpace(s, shoulders);
   const along = (at: number, rings: readonly Hoop[], square?: number): Clay => hoops([at, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], rings, square);
-  const arm = along(0, [
+  const arm = along(0, bare ? [ // a boxer's: the shoulder, the upper arm and the forearm each stand out
+    [-0.03, 0.04 * g, 0.042 * g], [0.01, 0.05 * g, 0.05 * g], [0.05, 0.056 * g, 0.055 * g], [0.09, 0.053 * g, 0.051 * g], [0.13, 0.055 * g, 0.05 * g], [0.17, 0.056 * g, 0.051 * g], [0.215, 0.048 * g, 0.046 * g], [0.265, 0.044 * g, 0.042 * g],
+    [0.315, 0.053 * g, 0.048 * g], [0.35, 0.053 * g, 0.048 * g], [0.41, 0.045 * g, 0.041 * g], [0.46, 0.037 * g, 0.034 * g], [0.51, 0.034 * g, 0.03 * g], [0.545, 0.032, 0.026],
+  ] : [
     [0.1, 0.03 * g, 0.03 * g], [0.125, 0.041 * g, 0.041 * g], [0.15, 0.044 * g, 0.043 * g], [0.21, 0.04 * g, 0.039 * g], [0.265, 0.0385 * g, 0.037 * g],
     [0.32, 0.0425 * g, 0.039 * g], [0.38, 0.039 * g, 0.036 * g], [0.45, 0.031 * g, 0.027 * g], [0.51, 0.029 * g, 0.022 * g], [0.545, 0.03, 0.02],
   ]);
@@ -95,6 +98,7 @@ function armClay(s: number, shoulders: number, g: number): Clay {
   const thumb = rope([[ARM + 0.018, 0.025, 0.006, 0.015], [ARM + 0.046, 0.05, 0.012, 0.0135], [ARM + 0.077, 0.06, 0.017, 0.0105]], 3);
   return (x, y, z) => {
     const [u, v, w] = to(x, y, z);
+    if (bare) return within(arm(u, v, w), u - ARM + 0.03, 0.01); // the hand is in a glove
     let hand = 1;
     for (const f of fingers) hand = melt(hand, f(u, v, w), 0.0035);
     let d = melt(arm(u, v, w), palm(u, v, w), 0.03);
@@ -119,7 +123,7 @@ function trunkClay(who: Who, kit: Kit, more: number): Clay {
 function shirt(who: Who, kit: Kit): Piece {
   const [sx, G] = [shouldersOf(who), who.girth];
   // Under the vest the sleeves are narrower and leave the trunk alone, or a raised arm pulls the shirt out through it.
-  const [hem, cuff, wide, soft, reach] = ({ bowler: [0.856, 0.185, 1.12, 0.05, 0.022], archer: [0.872, 0.17, 1, 0.05, 0.022], fighter: [0.872, 0.17, 0.92, 0.028, 0.002], court: [0.868, 0.158, 1.04, 0.05, 0.022] } as const)[kit];
+  const [hem, cuff, wide, soft, reach] = ({ bowler: [0.856, 0.185, 1.12, 0.05, 0.022], archer: [0.872, 0.17, 1, 0.05, 0.022], fighter: [0.872, 0.17, 0.92, 0.028, 0.002], court: [0.868, 0.158, 1.04, 0.05, 0.022], boxer: [0.905, 0.034, 1.02, 0.04, 0.016] } as const)[kit];
   const trunk = trunkClay(who, kit, 0);
   const sleeves = ([1, -1] as const).map((s) => {
     const a = armRest(s);
@@ -170,14 +174,15 @@ function collar(kit: Kit): Piece {
 }
 
 /** Shorts, the bowler's long trousers, or what is worn under a skirt: `up` m shorter. */
-function trousers(who: Who, long: boolean, up = 0): Piece {
+/** `wide`: how much more room there is for the thighs. */
+function trousers(who: Who, long: boolean, up = 0, wide = 0): Piece {
   const [G, H] = [who.girth, who.hips];
   const seat = upright(0, [[-0.955, 0.1 * H, 0.07, 0.004], [-0.93, 0.146 * H, 0.1, 0.006], [-0.87, 0.17 * H, 0.122, 0.01], [-0.8, 0.165 * H, 0.112, 0.012], [-0.765, 0.13 * H, 0.09, 0.01]], 2.3);
   const legs = [1, -1].map((s) => upright(s * BODY.hipX, long ? [
     [-0.88, 0.075, 0.09, 0.006], [-0.78, 0.087 * G, 0.099 * G, 0.006], [-0.62, 0.08 * G, 0.087 * G, 0.002], [-0.475, 0.068 * G, 0.072 * G, -0.002],
     [-0.32, 0.066 * G, 0.071 * G, 0.01], [-0.17, 0.062, 0.067, 0.008], [-0.09, 0.063, 0.074], [-0.06, 0.063, 0.076],
-  ] : [[-0.88, 0.075, 0.09, 0.006], [-0.78, 0.087 * G, 0.1 * G, 0.006], [-0.66, 0.09 * G, 0.099 * G, 0.002], [-0.56, 0.093 * G, 0.1 * G], [-0.5, 0.095 * G, 0.102 * G]]));
-  const holes = [1, -1].map((s) => cone([s * (BODY.hipX + 0.008), 0.6 + up, 0], [s * (BODY.hipX + 0.01), 0.5 + up, 0], 0.062 * G, 0.07 * G));
+  ] : [[-0.88, 0.075, 0.09, 0.006], [-0.78, 0.087 * G, 0.1 * G, 0.006], [-0.66, 0.09 * G + wide, 0.099 * G + wide, 0.002], [-0.56, 0.093 * G + wide * 1.3, 0.1 * G + wide * 1.3], [-0.5, 0.095 * G + wide * 1.4, 0.102 * G + wide * 1.4]]));
+  const holes = [1, -1].map((s) => cone([s * (BODY.hipX + 0.008), 0.6 + up, 0], [s * (BODY.hipX + 0.01), 0.5 + up, 0], 0.062 * G + wide, 0.07 * G + wide * 1.3));
   const clay: Clay = (x, y, z) => {
     const i = x > 0 ? 0 : 1;
     const leg = long ? within(legs[i]!(x, y, z), 0.075 - y, 0.008) : carve(within(legs[i]!(x, y, z), 0.565 + up - y, 0.006), holes[i]!(x, y, z), 0.006);
@@ -195,16 +200,19 @@ function trousers(who: Who, long: boolean, up = 0): Piece {
 function bareLeg(who: Who, kit: Kit, S: Side): Piece[] {
   const [X, G] = [signOf(S) * BODY.hipX, who.girth];
   const pull = (_x: number, y: number): Pull => legPull(y, S);
-  const leg = upright(X, [
+  const leg = upright(X, kit === 'boxer' ? [ // thighs and calves that carry someone
+    [-0.7, 0.083 * G, 0.086 * G], [-0.6, 0.075 * G, 0.08 * G], [-0.53, 0.063 * G, 0.067 * G, -0.003], [-0.475, 0.061 * G, 0.065 * G, -0.007], [-0.42, 0.058 * G, 0.062 * G, 0.003],
+    [-0.345, 0.065 * G, 0.073 * G, 0.014], [-0.26, 0.055 * G, 0.061 * G, 0.011], [-0.17, 0.041, 0.045, 0.004], [-0.1, 0.036, 0.04, 0.002],
+  ] : [
     [-0.7, 0.074 * G, 0.077 * G], [-0.6, 0.066 * G, 0.07 * G], [-0.52, 0.055 * G, 0.059 * G, -0.002], [-0.475, 0.054 * G, 0.058 * G, -0.006], [-0.42, 0.051 * G, 0.054 * G, 0.002],
     [-0.34, 0.056 * G, 0.063 * G, 0.012], [-0.26, 0.048 * G, 0.053 * G, 0.01], [-0.17, 0.036, 0.04, 0.004], [-0.1, 0.034, 0.038, 0.002],
   ]);
-  const top = kit === 'fighter' ? 0.3 : 0.205;
-  const more = (top - 0.2) * 0.1;
-  const sock = upright(X, [[-top, 0.044 + more, 0.048 + more, 0.007], [-top + 0.02, 0.045 + more, 0.05 + more, 0.007], [-0.15, 0.04, 0.044, 0.004], [-0.09, 0.041, 0.047, 0.004], [-0.06, 0.04, 0.05]]);
+  const top = kit === 'fighter' ? 0.3 : kit === 'boxer' ? 0.27 : 0.205;
+  const more = kit === 'boxer' ? 0.018 * G : (top - 0.2) * 0.1;
+  const sock = upright(X, [[-top, 0.044 + more, 0.048 + more, 0.007], [-top + 0.02, 0.045 + more, 0.05 + more, 0.007], [-0.15, kit === 'boxer' ? 0.047 : 0.04, kit === 'boxer' ? 0.051 : 0.044, 0.004], [-0.09, 0.041, 0.047, 0.004], [-0.06, 0.04, 0.05]]);
   return [
-    { part: PART.skin, clay: leg, lo: [X - 0.1, 0.1, -0.1], hi: [X + 0.1, 0.72, 0.1], cell: 0.012, off: 0.0006, pull },
-    { part: PART.sock, clay: sock, lo: [X - 0.08, 0.05, -0.08], hi: [X + 0.08, 0.33, 0.1], cell: 0.008, off: 0.00054, pull },
+    { part: PART.skin, clay: kit === 'boxer' ? (x, y, z) => within(leg(x, y, z), (0.026 - signOf(S) * x) * smooth(0.5, 0.56, y) - 0.03 * (1 - smooth(0.5, 0.56, y)), 0.012) : leg, ...(kit === 'boxer' ? { lo: [X - 0.11, 0.1, -0.11] as V3, hi: [X + 0.11, 0.72, 0.11] as V3 } : { lo: [X - 0.1, 0.1, -0.1] as V3, hi: [X + 0.1, 0.72, 0.1] as V3 }), cell: 0.012, off: 0.0006, pull },
+    { part: PART.sock, clay: sock, ...(kit === 'boxer' ? { lo: [X - 0.09, 0.05, -0.09] as V3, hi: [X + 0.09, 0.33, 0.11] as V3 } : { lo: [X - 0.08, 0.05, -0.08] as V3, hi: [X + 0.08, 0.33, 0.1] as V3 }), cell: 0.008, off: 0.00054, pull },
   ];
 }
 
@@ -346,6 +354,30 @@ function pads(who: Who): Piece[] {
   return [helmet, vest, ...knees];
 }
 
+/** Padded gloves, with the thumb beside the fist, and a broad belt. The glove goes with the hand alone, so that it can be squeezed by it. */
+function boxing(who: Who): Piece[] {
+  const sx = shouldersOf(who);
+  const gloves = SIDES.map((S): Piece => {
+    const s = signOf(S);
+    const [to, a] = [armSpace(s, sx), armRest(s)];
+    const [fist, knuckles, back] = [egg([ARM + 0.07, -0.008, 0.004], [0.088, 0.084, 0.078]), egg([ARM + 0.118, -0.006, -0.008], [0.072, 0.088, 0.08]), egg([ARM + 0.06, -0.004, -0.03], [0.085, 0.07, 0.056])];
+    const thumb = rope([[ARM + 0.012, 0.05, 0.016, 0.03], [ARM + 0.06, 0.083, 0.03, 0.033], [ARM + 0.108, 0.078, 0.036, 0.029]], 3);
+    const cuff = hoops([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [[ARM - 0.092, 0.05, 0.047], [ARM - 0.08, 0.057, 0.054], [ARM - 0.03, 0.055, 0.052], [ARM + 0.015, 0.058, 0.054], [ARM + 0.03, 0.05, 0.05]]);
+    const clay: Clay = (x, y, z) => {
+      const [u, v, w] = to(x, y, z);
+      let d = melt(melt(fist(u, v, w), knuckles(u, v, w), 0.05), back(u, v, w), 0.03);
+      // The fold of the fist, on the side of the palm.
+      d += 0.011 * hump(u, ARM + 0.085, 0.011) * smooth(0.03, 0.06, w);
+      d = melt(d, thumb(u, v, w), 0.007);
+      return melt(d, cuff(u, v, w), 0.012) + 0.004 * hump(u, ARM - 0.02, 0.005);
+    };
+    const [x, y] = [s * sx + a[0] * (ARM + 0.05), BODY.shoulder + a[1] * (ARM + 0.05)];
+    return { part: PART.glove, clay, lo: [x - 0.19, y - 0.19, -0.14], hi: [x + 0.19, y + 0.19, 0.12], cell: 0.0068, off: 0.00036, pull: (p, q, r) => chain(to(p, q, r)[0], [[ARM - 0.1, `tw2${S}`], [ARM - 0.02, `hand${S}`], [ARM, `hand${S}`]]) };
+  });
+  const trunk = trunkClay(who, 'boxer', 0.012);
+  return [...gloves, { part: PART.belt, lo: [-0.26, 0.86, -0.19], hi: [0.26, 1, 0.2], cell: 0.0088, off: 0.0005, pull: () => [['pelvis', 1]], clay: (x, y, z) => within(trunk(x, y, z), Math.abs(y - 0.933) - 0.036, 0.016) + 0.0015 * hump(y, 0.933, 0.004) }];
+}
+
 /** The guard on the bow arm, and the quiver. */
 function straps(who: Who): Piece[] {
   const [sx, G, H] = [shouldersOf(who), who.girth, who.hips];
@@ -374,14 +406,14 @@ export function piecesOf(who: Who, kit: Kit): Piece[] {
   const arms = SIDES.map((S): Piece => {
     const s = signOf(S);
     const [near, far] = [s * 0.17, s * sx + armRest(s)[0] * (ARM + 0.18)];
-    return { part: PART.skin, clay: armClay(s, sx, who.girth), lo: [Math.min(near, far) - 0.05, 0.86, -0.085], hi: [Math.max(near, far) + 0.05, 1.4, 0.06], cell: 0.006, off: 0.00036, pull: armPull(S, sx) };
+    return { part: PART.skin, clay: armClay(s, sx, who.girth, kit === 'boxer'), lo: [Math.min(near, far) - 0.05, 0.86, -0.085], hi: [Math.max(near, far) + 0.05, kit === 'boxer' ? 1.46 : 1.4, kit === 'boxer' ? 0.085 : 0.06], cell: 0.006, off: 0.00036, pull: armPull(S, sx) };
   });
   return [
     { part: PART.face, clay: headClay(), lo: [-0.21, 1.36, -0.22], hi: [0.21, 1.87, 0.21], cell: 0.0095, off: 0.0003, pull: (_x, y) => trunkPull(Math.max(y, 1.38)) },
-    shirt(who, kit), collar(kit), ...arms, trousers(who, long, skirted ? 0.105 : 0), ...(skirted ? [skirt(who)] : []),
+    shirt(who, kit), collar(kit), ...arms, trousers(who, long, skirted ? 0.105 : 0, kit === 'boxer' ? 0.012 : 0), ...(skirted ? [skirt(who)] : []),
     ...SIDES.flatMap((S) => [...(long ? [] : bareLeg(who, kit, S)), shoe(S)]),
     ...hair(who, kit === 'fighter'),
-    ...(kit === 'fighter' ? pads(who) : kit === 'archer' ? straps(who) : kit === 'court' ? bands(who) : []),
+    ...(kit === 'fighter' ? pads(who) : kit === 'archer' ? straps(who) : kit === 'court' ? bands(who) : kit === 'boxer' ? boxing(who) : []),
   ];
 }
 

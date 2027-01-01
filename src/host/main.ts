@@ -491,7 +491,7 @@ function startNow(): void {
   const swords = phonesPlaying();
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
   const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special, game.full), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
-  blades.begin(swords, performance.now(), game.moves ? game.moves.quick ?? SWORD_HAND.quick : null);
+  blades.begin(swords, performance.now(), game.moves ? game.moves.quick ?? SWORD_HAND.quick : null, game.moves?.push);
   steerHands.clear();
   senses.clear();
   for (const id of swords) atTable.forget(id);
@@ -1124,7 +1124,7 @@ bindKeyboard(
   () => game.bow === true,
   () => game.sword === true,
   () => (game.table === undefined || screen !== 'match' ? null : keyboardsOf(lobby)),
-  () => (game.moves === undefined || screen !== 'match' ? null : { who: keyboardsOf(lobby), leans: game.moves.leans === true }),
+  () => (game.moves === undefined || screen !== 'match' ? null : { who: keyboardsOf(lobby), leans: game.moves.leans === true, winds: game.moves.winds === true }),
 );
 
 /** Whether to leave a match is asked first, for as long as this. */

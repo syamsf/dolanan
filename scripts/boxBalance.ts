@@ -2,7 +2,7 @@
 import { play, setup } from '../tests/games/boxing/play.ts';
 
 const N = Number(process.argv[2] ?? 40);
-for (const [who, o] of [['good', { sees: 0.8, reads: 0.85, rate: 2.6 }], ['usual', { sees: 0.5, reads: 0.6, rate: 2.2 }], ['new', { sees: 0.2, reads: 0.3, rate: 1.8 }], ['idle', { sees: 0, reads: 0, rate: 0 }]] as const) {
+for (const [who, o] of Object.entries({ good: { sees: 0.8, reads: 0.85, rate: 0.95 }, usual: { sees: 0.45, reads: 0.7, rate: 0.62, rash: true as const }, new: { sees: 0.2, reads: 0.3, rate: 0.5, rash: true as const }, hooks: { sees: 0.4, reads: 1, rate: 0.7, hooks: true as const }, wild: { sees: 0, reads: 0.25, rate: 1.8 }, idle: { sees: 0, reads: 0, rate: 0 } })) {
   const row = (['easy', 'normal', 'hard'] as const).map((difficulty) => {
     let [won, sec, out] = [0, 0, 0];
     for (let seed = 1; seed <= N; seed++) {

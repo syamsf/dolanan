@@ -36,6 +36,8 @@ const RIGHT_KEYS: Record<string, TableKey> = { ArrowLeft: 'left', ArrowRight: 'r
 const LEFT_MOVES: Record<string, readonly [x: number, y: number]> = { KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, 1], KeyS: [0, -1] };
 const RIGHT_MOVES: Record<string, readonly [x: number, y: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 const MOVE_STRENGTH = 0.6;
+/** In one with `winds`: held no longer than `tap`, ms, a key makes the softest move, and after so much more the hardest. */
+const WIND = { tap: 90, full: 420 } as const;
 /** ... and in one with `leans`: what is held to lean over (x) or to guard (y). One player has A, S and D for it, and the arrows for the rest. */
 const ONE_LEANS: Record<string, readonly [slot: number, x: number, y: number]> = { KeyA: [0, -1, 0], KeyD: [0, 1, 0], KeyS: [0, 0, 1] };
 const TWO_LEAN: Record<string, readonly [slot: number, x: number, y: number]> = { KeyQ: [0, -1, 0], KeyE: [0, 1, 0], KeyF: [0, 0, 1], Comma: [2, -1, 0], Period: [2, 1, 0], Slash: [2, 0, 1] };
@@ -46,7 +48,7 @@ const TWO_LEAN: Record<string, readonly [slot: number, x: number, y: number]> = 
  * drop shot. E and P use the items of the first and the second, R and O their great shot. In a sport of aiming and throwing the left and right arrows step aside, A and D turn, and Z and X
  * throw a curve; these go to both keyboard players, as the match knows whose turn it is. With a `bow` the arrows aim
  * and a held swing key pulls that player's string. With a `sword` the arrows hold it, for both, a swing key swings it
- * along the way it is held, and S stabs for the first. At a `table`, which says who of them plays, there are only TABLE_KEYS, or, for two, LEFT_KEYS for 0 and RIGHT_KEYS for 2. In a game of quick `moves`, which says who plays, each arrow and each of W, A, S and D is one, for the only player or, for two, WASD and Space for 0 and the arrows and Enter for 2; Space and Enter push ahead. "K" calls onAddPlayer.
+ * along the way it is held, and S stabs for the first. At a `table`, which says who of them plays, there are only TABLE_KEYS, or, for two, LEFT_KEYS for 0 and RIGHT_KEYS for 2. In a game of quick `moves`, which says who plays, each arrow and each of W, A, S and D is one, for the only player or, for two, WASD and Space for 0 and the arrows and Enter for 2; Space and Enter push ahead; with `winds` it is made when the key is let go, the harder the longer it was held. "K" calls onAddPlayer.
  * Keys pressed on a focused button are left to the button, but for K. Returns an unbind function.
  */
 export function bindKeyboard(
@@ -55,7 +57,7 @@ export function bindKeyboard(
   bow: () => boolean = () => false,
   sword: () => boolean = () => false,
   table: () => readonly number[] | null = () => null,
-  moves: () => { who: readonly number[]; leans?: boolean } | null = () => null,
+  moves: () => { who: readonly number[]; leans?: boolean; winds?: boolean } | null = () => null,
 ): () => void {
   const held = new Set<string>();
   /** Those of a table, whose they are and what for: they are let go of also when that is over. */
@@ -113,6 +115,8 @@ export function bindKeyboard(
       onInput(slot, { kind: 'hold', x, y });
     }
   };
+  /** Keys that wind up now: whose, and since when. */
+  const wound = new Map<string, { slot: number; at: number }>();
   /** What is held in a game of moves, by player. */
   const pushes = new Map<number, string>();
   const sendMoves = (who: readonly number[]): void => {
@@ -129,9 +133,9 @@ export function bindKeyboard(
     }
   };
   /** No such game is played: the next one knows nothing of what was held in this one. */
-  const letGo = (): void => { pushes.clear(); leaning.clear(); };
+  const letGo = (): void => { pushes.clear(); leaning.clear(); wound.clear(); };
   /** A key goes down in such a game. Whether it means anything there. */
-  const moved = (e: KeyboardEvent, { who, leans }: { who: readonly number[]; leans?: boolean }): boolean => {
+  const moved = (e: KeyboardEvent, { who, leans, winds }: { who: readonly number[]; leans?: boolean; winds?: boolean }): boolean => {
     const pair = who.length > 1;
     if (leans && (pair ? TWO_LEAN : ONE_LEANS)[e.code]) {
       e.preventDefault();
@@ -147,8 +151,18 @@ export function bindKeyboard(
     if (e.repeat) return true;
     held.add(e.code);
     sendMoves(who);
-    onInput(slot, way ? { kind: 'cut', x: way[0], y: way[1], strength: MOVE_STRENGTH } : { kind: 'stab', strength: MOVE_STRENGTH });
+    if (winds) wound.set(e.code, { slot, at: performance.now() });
+    else onInput(slot, way ? { kind: 'cut', x: way[0], y: way[1], strength: MOVE_STRENGTH } : { kind: 'stab', strength: MOVE_STRENGTH });
     return true;
+  };
+  /** ... and is let go: the harder the longer it was held. */
+  const thrown = (code: string): void => {
+    const w = wound.get(code);
+    if (!w) return;
+    wound.delete(code);
+    const way = LEFT_MOVES[code] ?? RIGHT_MOVES[code];
+    const strength = Math.min(1, Math.max(0, (performance.now() - w.at - WIND.tap) / WIND.full));
+    onInput(w.slot, way ? { kind: 'cut', x: way[0], y: way[1], strength, keyed: true } : { kind: 'stab', strength, keyed: true });
   };
   const toBoth = (i: PlayerInput): void => { for (const slot of new Set(Object.values(SWING_KEYS))) onInput(slot, i); };
 
@@ -208,6 +222,7 @@ export function bindKeyboard(
     }
     held.delete(e.code);
     const quick = moves();
+    if (quick) thrown(e.code);
     if (quick) { sendLeans(quick.who); return sendMoves(quick.who); }
     letGo();
     sendAim();
@@ -223,6 +238,7 @@ export function bindKeyboard(
     // Nobody let go on purpose: the string is let down, not shot.
     for (const [slot, said] of bows) if (said.endsWith('true')) onInput(slot, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
     held.clear();
+    wound.clear(); // nobody let go on purpose
     const quick = moves();
     if (quick) { sendLeans(quick.who); return sendMoves(quick.who); }
     letGo();

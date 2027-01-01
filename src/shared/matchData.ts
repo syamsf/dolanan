@@ -129,10 +129,10 @@ export const MOVE = {
 
 /** Every word that may stand in MOVE. One that is new in a sport has to be added here: a match with another one is not taken. */
 export const MOVE_WORDS = {
-  faced: 'serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat high spike ball straight hook upper body gold sight big magnet ghost bomb heavy again shaky',
+  faced: 'serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat high spike ball straight hook upper body gold sight big magnet ghost bomb heavy again shaky tight low',
   asked: 'up down left right any',
   way: 'up down left right push',
-  what: 'swing serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat end jump spike receive set block shot dunk steal cross pass straight hook upper body lean guard clinch '
+  what: 'swing serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat end jump spike receive set block shot dunk steal cross pass straight hook upper body lean guard clinch duck rise '
     + 'charm throw lunge special out last stroke iron wedge putter wood',
   came: 'perfect good weak early late soon low far spin kitchen missed none net out glass in stopped touched tried spike blocked line won slow fooled hit counter past struck '
     + 'heavy wide light nail rubber thorns feather magnet second anchor ember sight big ghost bomb again shaky gap burst stop cup water tee fairway green fringe rough bunker white wrong air black foul',

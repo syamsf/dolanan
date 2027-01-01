@@ -5,18 +5,20 @@ import { TEAM_COLORS } from '../../core/render/player.ts';
 import { createStageBoard } from '../../core/stage/board.ts';
 import { blendBoxing } from './blend.ts';
 import { BoxMatch, type BoxView } from './match.ts';
+import { loadPhysics } from './render/ragdoll.ts';
 import { createBoxScene } from './render/scene.ts';
-import { LEVELS, PUNCHES, ROUND } from './rules.ts';
+import { LEVELS, PUNCHES, ROUND, UP } from './rules.ts';
+import { PUSH_MOST } from './strength.ts';
 
 /** What is needed once it is played. */
 export const parts: GameParts = {
-  load: () => loadPeople('court'),
+  load: () => Promise.all([loadPhysics(), loadPeople('boxer')]).then(() => {}),
   createMatch: (c) => new BoxMatch(c),
   createScene: createBoxScene,
   createBoard: () => createStageBoard<BoxView>((v) => ({
-    rows: v.boxers.map((b, i) => ({ slot: b.slot, color: TEAM_COLORS[i as 0 | 1], points: '\u2605'.repeat(v.boxers[1 - i]!.downs), bars: [{ k: b.life / 100, color: b.life < 30 ? '#e0311f' : '#1f9d57', label: 'life' }, { k: b.breath / 100, color: '#f0a81c', label: 'breath' }] })),
+    rows: v.boxers.map((b, i) => ({ slot: b.slot, color: TEAM_COLORS[i as 0 | 1], points: '\u2605'.repeat(v.boxers[1 - i]!.downs), bars: [b.beats === null ? { k: b.life, color: b.life < 0.3 ? '#e0311f' : '#1f9d57', label: 'life' } : { k: b.beats, color: '#ffd21f', label: 'up' }, { k: b.breath, color: b.tired ? '#b9bfca' : '#f0a81c', label: 'breath' }] })),
     middle: String(Math.max(0, Math.ceil(v.left))), soon: v.phase === 'fight' && v.left < 10,
   })),
   blend: blendBoxing as SceneBlend,
-  tuning: (d) => ({ ai: LEVELS[d], punches: PUNCHES, round: ROUND }),
+  tuning: (d) => ({ ai: LEVELS[d], punches: PUNCHES, round: ROUND, push: PUSH_MOST, up: UP }),
 };

@@ -101,9 +101,11 @@ export class SwordHand {
 
   private readonly lifts: boolean;
   private readonly quick: number;
+  private readonly pushMost: number;
   private readonly backPart: number;
-  /** `quick`: how quick a move has to be, deg/s, in a game that is not about a sword; there a move upwards counts wherever it goes. */
-  constructor(quick: number | null = null) {
+  /** `quick`: how quick a move has to be, deg/s, in a game that is not about a sword; there a move upwards counts wherever it goes. `pushMost`: the speed of the strongest push, m/s. */
+  constructor(quick: number | null = null, pushMost: number = T.stabMost) {
+    this.pushMost = pushMost;
     this.lifts = quick !== null;
     this.quick = quick ?? T.least;
     this.backPart = quick !== null && quick < T.quick ? T.slowBack : T.backPart;
@@ -210,7 +212,7 @@ export class SwordHand {
     }
     const w = this.stab;
     w.most = Math.max(w.most, this.pushed);
-    if (this.pushed >= w.most * 0.97 && w.most < T.stabMost && t - w.from < T.stabWait) return null;
+    if (this.pushed >= w.most * 0.97 && w.most < this.pushMost && t - w.from < T.stabWait) return null;
     this.stab = null;
     this.stabAt = this.struckAt = t;
     const yaw = Math.atan2(s.blade.x, -s.blade.z) * DEG;
@@ -218,7 +220,7 @@ export class SwordHand {
     this.note({ t, move: 'stab', speed: round(w.most, 100), yaw: Math.round(yaw) });
     const was = this.samples.findLast((p) => t - p.t >= T.dipFor) ?? this.samples[0];
     const dip = was ? (Math.asin(clamp(was.blade.y, -1, 1)) - Math.asin(clamp(s.blade.y, -1, 1))) * DEG : 0;
-    return { kind: 'stab', strength: clamp((w.most - T.stab) / (T.stabMost - T.stab), 0.15, 1), ageSec, ...(this.lifts ? { dip: round(dip, 10) } : {}) };
+    return { kind: 'stab', strength: clamp((w.most - T.stab) / (this.pushMost - T.stab), 0.15, 1), ageSec, ...(this.lifts ? { dip: round(dip, 10) } : {}) };
   }
 
   private follow(s: Sample, before: Sample, ageSec: number): SwordInput | null {

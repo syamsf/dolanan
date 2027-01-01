@@ -144,6 +144,19 @@ describe('a stab', () => {
     expect(p.go(0.2)).toMatchObject([{ kind: 'stab' }]);
   });
 
+  it('is told apart further up in a game that asks for it, and is not later for a soft one', () => {
+    /** `push`: 0.01 m/s2, for 120 ms. */
+    const one = (push: number, most?: number): { strength: number; at: number } => {
+      const p = aimed(level());
+      Object.assign(p, { hand: new SwordHand(290, most) });
+      for (let at = 0; at < 300; at += 10) { p.push = at < 120 ? push : 0; const [m] = p.go(0.01); if (m) return { strength: (m as { strength: number }).strength, at }; }
+      throw new Error('no push');
+    };
+    expect([one(2000).strength, one(3000).strength]).toEqual([1, 1]);
+    expect(one(3000, 3).strength).toBeGreaterThan(one(2000, 3).strength + 0.2);
+    expect(one(3000, 3).at).toBeLessThan(140);
+    expect(one(900, 3).at).toBe(one(900).at);
+  });
   it('is none to the side, and none while the sword turns quickly', () => {
     const side = aimed(level());
     side.go(0.6, 150, RIGHT);

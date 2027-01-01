@@ -1,388 +1,194 @@
 import type { GameConfig, GameView, PlayerInput } from '../../core/game.ts';
 import type { Pad } from '../../shared/protocol.ts';
 import { Thumb } from '../../core/stage/thumb.ts';
-import type { Flick } from '../../core/stage/hand.ts';
+import { flickOf, type Flick } from '../../core/stage/hand.ts';
 import { StageMatch } from '../../core/stage/match.ts';
-import { Puppet, type PuppetView } from '../../core/stage/puppet.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
-import { CLINCH, CLIPS, FALLS, LEAN, LEVELS, OPEN, PUNCHES, READ, ROUND, stops, type Cover, type Hand, type Punch } from './rules.ts';
+import { Bout, type Boxer, type BoutEvent, type Input, type Opening } from './bout.ts';
+import { HEAVY, LEVELS, STOPS, type Guard, type Hand, type Punch } from './rules.ts';
+import { Strength } from './strength.ts';
 
-/** `t`: s from when it lands. `blocked`: as it will be if nothing changes, for the picture. */
-export interface PunchView { kind: Punch; hand: Hand; t: number; wind: number; blocked: boolean }
+/** `t`: s from when it lands. `heavy`: it goes through a person's guard; `stopped`: it met a guard, or will if nothing changes: for the picture. */
+export interface PunchView { kind: Punch; hand: Hand; t: number; wind: number; from: number; power: number; heavy: boolean; feint: boolean; stopped: boolean }
 export interface BoxerView {
-  slot: number; body: PuppetView; life: number; breath: number; lean: number; cover: Cover;
+  slot: number; x: number; z: number; vx: number; vz: number; turn: number; /** 0..1 */ life: number; breath: number; tired: boolean; guard: Guard; /** hands up */ covers: boolean;
+  slip: number; duck: number; load: { kind: Punch; hand: Hand; k: number } | null; /** the glove follows the hand that holds the phone: right and up, -1..1 */ hand: { x: number; y: number };
   punch: PunchView | null; /** s since they were hit */ hurt: number;
-  /** s since they fell; `rises`: s since they began to get up */ down: number | null; rises: number | null;
-  downs: number; /** how long they still stand open, s */ open: number;
+  state: Boxer['state']; /** s since that began */ since: number;
+  downs: number; /** how long they still stand open, s */ open: number; /** 0..1: how near they are to getting up; null for the computer */ beats: number | null;
 }
 export interface BoxView {
-  phase: 'ready' | 'fight' | 'down' | 'rest' | 'over';
-  since: number;
-  round: number;
-  rounds: number;
-  left: number;
-  /** The two go round each other: how far, rad. */
-  angle: number;
+  phase: Bout['phase']; since: number; round: number; rounds: number; left: number;
   boxers: [BoxerView, BoxerView];
-  /** Who hit last, or fell another one. */
+  /** Where each can hit the other one now. */
+  opens: [Opening | null, Opening | null];
   winner: 0 | 1 | null;
+  /** Who stands while the other one is down, or has won. */
   best: 0 | 1;
-  slow: number;
-  /** One holds on to the other. */
-  clinch: boolean;
+  /** How fast the time goes, 1 as the clock does. */
+  rate: number;
 }
-interface Boxer {
-  slot: number; body: Puppet; life: number; breath: number; lean: number; want: number; guard: boolean; cover: Cover;
-  punch: (PunchView & { done: boolean; /** the move of the hand it was made with */ f: Flick | null }) | null; hurt: number; down: number | null; rises: number | null; downs: number; open: number; back: number;
-  same: { kind: Punch | null; n: number }; hand: Hand; streak: number;
-  /** Of the computer's: when it covers up another way, throws the next one, and how many more after that. */
-  change: number; next: number; more: number;
-}
-const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
+/** What a hand does, beside its punches. */
+interface Held { slip: number; duck: boolean; load: Punch | null; x: number; y: number; /** it moves quickly now, and so many times it began to since the last step */ quick: boolean; beats: number }
 
-/** What the button for the stomach is, as a move of the hand. */
-const LOW: Flick = { way: 'down', x: 0, y: -1, power: 0.6, ageSec: 0 };
+/** A punch below this is a soft one; and what the numbers over their heads are, against what it takes. */
+const SOFTLY = 0.45;
+const POINTS = 5;
+const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
+const still = (): Held => ({ slip: 0, duck: false, load: null, x: 0, y: 0, quick: false, beats: 0 });
+/** The phone is quicker than this only in a punch, deg/s: then it does not say how it is held. */
+const CALM = 260;
+/** To and fro with the phone, for whoever lies there: quick above the one, and over below the other, deg/s. */
+const SHAKE = { on: 240, off: 130 } as const;
+/** Tilted this far it begins to count, and so much further is all the way: of 1, the phone flat on its side. */
+const TILT = { from: 0.22, more: 0.4 } as const;
 
 export class BoxMatch extends StageMatch {
-  private phase: BoxView['phase'] = 'ready';
-  private since = 0;
-  private round = 1;
-  private left: number = ROUND.sec;
+  readonly bout: Bout;
+  private readonly held: [Held, Held] = [still(), still()];
+  private readonly thumbs: [Thumb, Thumb] = [new Thumb(), new Thumb()];
+  private readonly strength: [Strength, Strength] = [new Strength(), new Strength()];
   private best: 0 | 1 = 0;
-  private won: 0 | 1 = 0;
-  private slowFor = 0;
-  private counted = 0;
-  private turned = 0;
-  /** Since one holds on to the other, s, and who; and how long until each may again. */
-  private clinch: { t: number; by: 0 | 1 } | null = null;
-  private readonly again: [number, number] = [0, 0];
-  private readonly thumbs = [new Thumb(), new Thumb()] as const;
-  readonly two: [Boxer, Boxer];
+  /** How often each was told that a hard punch goes through the guard: twice will do. */
+  private readonly warned: [number, number] = [0, 0];
 
   constructor(cfg: GameConfig) {
     super(cfg);
-    const make = (i: 0 | 1): Boxer => ({
-      slot: i ? 2 : 0, body: new Puppet(i ? 2 : 0, CLIPS).put(0, i ? -1.2 : 1.2, i ? Math.PI : 0), life: 100, breath: 100, lean: 0, want: 0, guard: false, cover: 'none', punch: null, hurt: 9, down: null, rises: null, downs: 0, open: 0, back: 0,
-      same: { kind: null, n: 0 }, hand: 'L', streak: 0, change: 1, next: 1 + i * 0.4, more: 0,
-    });
-    this.two = [make(0), make(1)];
+    this.bout = new Bout(LEVELS[cfg.difficulty], cfg.length, this.rng);
   }
 
-  private is(i: 0 | 1): boolean { return this.human(this.two[i].slot); }
-
-  /** Leaning over and guarding go on until the hand says otherwise. */
+  /** Leaning over goes on until the hand says otherwise; a thumb, or a key, holds them down. */
   protected override hears(slot: number, i: PlayerInput): void {
-    const b = this.two[slot ? 1 : 0];
-    if (this.thumbs[slot ? 1 : 0].hears(i)) return;
-    if (i.kind === 'hold') [b.want, b.guard] = [clamp(i.x, -1, 1), i.y > 0.5];
-    // Upright, like a fist before the face, it guards; tilted to a side it leans over. While it swings it does neither.
-    else if (i.kind === 'blade' && i.speed < 260) [b.want, b.guard] = [clamp((Math.abs(i.way.x) - 0.22) / 0.4, 0, 1) * Math.sign(i.way.x), i.way.y > 0.78 && Math.abs(i.way.x) < 0.3];
+    const n = slot ? 1 : 0, h = this.held[n];
+    if (this.thumbs[n].hears(i)) return;
+    if (i.kind === 'blade' && (h.quick ? i.speed < SHAKE.off : i.speed > SHAKE.on)) { h.quick = !h.quick; if (h.quick) h.beats++; }
+    if (i.kind === 'hold') Object.assign(h, { slip: clamp(i.x, -1, 1), duck: i.y > 0.5 });
+    else if (i.kind === 'keys') h.load = loadOf(i);
+    else if (i.kind === 'blade' && i.speed < CALM) Object.assign(h, { slip: clamp((Math.abs(i.way.x) - TILT.from) / TILT.more, 0, 1) * Math.sign(i.way.x), x: clamp(i.way.x * 1.3, -1, 1), y: clamp(i.way.y * 1.2, -1, 1) });
   }
   override setController(slot: number, c: 'human' | 'ai'): void {
     super.setController(slot, c);
-    Object.assign(this.two[slot ? 1 : 0], { want: 0, guard: false });
+    this.held[slot ? 1 : 0] = still();
+    this.thumbs[slot ? 1 : 0] = new Thumb();
+    this.strength[slot ? 1 : 0] = new Strength();
   }
 
-  // ---- punches
-
-  /** Whether `kind` thrown now by `i` would be stopped. */
-  private blocks(i: 0 | 1, kind: Punch): boolean {
-    const [a, b] = [this.two[i], this.two[1 - i]!];
-    if (b.open > 0) return false;
-    if (this.is((1 - i) as 0 | 1)) return b.guard && kind !== 'body';
-    return stops(b.cover, kind) || (a.same.kind === kind && a.same.n >= READ);
+  private handOf(i: 0 | 1): Input | null {
+    const slot = i * 2, h = this.held[i], t = this.thumbs[i];
+    const f = this.flick(slot), beats = h.beats;
+    h.beats = 0;
+    t.press(); // its one button is held, not pressed
+    if (!this.human(slot)) return null;
+    const [kind, hand] = f ? punchOf(f) : [];
+    return { slip: h.slip, duck: h.duck || t.holds('duck'), load: h.load, punch: f && kind ? { kind, ...(hand ? { hand } : {}), power: this.strength[i].of(f), f } : null, beat: f !== null || beats > 0 };
   }
 
-  private hit(i: 0 | 1, kind: Punch, hand?: Hand, wind?: number, f: Flick | null = null): void {
-    const a = this.two[i];
-    if (a.punch && a.punch.t < 0.13) return f ? this.moved(a.slot, kind, 'soon', { part: this.round }, f) : undefined;
-    const { cost, hit, seen } = PUNCHES[kind];
-    const sec = wind ?? (this.is((1 - i) as 0 | 1) ? seen : hit);
-    if (wind === undefined) {
-      if (a.breath < cost) this.tell({ type: 'fx', name: 'note', data: { slot: a.slot, text: 'Out of breath' } });
-      a.breath = Math.max(0, a.breath - cost);
-    }
-    a.hand = hand ?? (a.hand === 'L' ? 'R' : 'L');
-    a.same = a.same.kind === kind ? { kind, n: a.same.n + 1 } : { kind, n: 1 };
-    a.punch = { kind, hand: a.hand, t: -sec, wind: sec, blocked: this.blocks(i, kind), done: false, f };
-    a.back = 0;
-    a.body.swing(`${kind}${a.hand}`, sec);
-    this.tell({ type: 'fx', name: wind === undefined ? 'swish' : 'warn' });
+  protected go(dt: number): void {
+    const { bout } = this;
+    for (const e of bout.step(dt, [this.handOf(0), this.handOf(1)])) this.happened(e);
   }
+  // ---- what there is to tell
 
-  private lands(i: 0 | 1): void {
-    const [a, b] = [this.two[i], this.two[1 - i]!];
-    const p = a.punch!;
-    const { kind } = p;
-    const person = this.is((1 - i) as 0 | 1);
-    const counter = b.open > 0;
-    const [breath, lean] = [a.breath, b.lean];
-    /** For the record: what came of it, and what whoever it came at did about it. */
-    const told = (came: string, theirs: string, hurt = 0): void => {
-      this.moved(a.slot, kind, came, { part: this.round, more: { hurt, breath, secs: p.wind } }, p.f);
-      if (person) this.moved(b.slot, b.guard ? 'guard' : 'lean', theirs, { part: this.round, faced: kind, asked: p.hand === 'R' ? 'right' : 'left', more: { lean } });
-    };
-    const from = p.hand === 'R' ? -1 : 1; // to the one it comes at, the right hand is on their left
-    // A hook comes round the side: only away from it helps.
-    if (person && b.down === null && (kind === 'hook' ? b.lean * -from > LEAN : Math.abs(b.lean) > LEAN)) {
-      told('past', 'good');
-      a.open = OPEN;
-      a.streak = 0;
-      this.slowFor = 0.5;
-      this.tell({ type: 'fx', name: 'past' }, { type: 'toast', text: 'Now hit back!', team: (1 - i) as 0 | 1, other: 'It went past' });
-      return;
-    }
-    const blocked = !counter && this.blocks(i, kind);
-    p.blocked = blocked;
-    const tired = a.breath <= 1 && !(!this.is(i) && p.wind > 0.45);
-    if (blocked) {
-      told('blocked', 'good');
-      b.breath = Math.max(0, b.breath - (person ? 12 : 7));
-      if (person) b.life = Math.max(1, b.life - 1);
-      a.streak = 0;
-      this.tell({ type: 'fx', name: 'pad', data: { by: i, on: 1 - i, kind } });
-      if (!person && a.same.n >= READ) this.tell({ type: 'fx', name: 'note', data: { slot: a.slot, text: 'They read you: mix your punches' } });
-      if (b.breath <= 0) {
-        Object.assign(b, { cover: 'open', change: 1.3, breath: 40, open: OPEN, guard: false });
-        this.tell({ type: 'toast', text: 'Guard broken!', team: i });
+  private buzz(i: 0 | 1, kind: 'cut' | 'block' | 'blocked' | 'struck' | 'splash', quality: 'perfect' | 'good' | 'weak' = 'good'): void { this.tell({ type: 'buzz', slot: i * 2, kind, quality }); }
+  private toast(text: string, team: 0 | 1, other?: string, big?: true): void { this.tell({ type: 'toast', text, team, ...(other ? { other } : {}), ...(big ? { big } : {}) }); }
+
+  private happened(e: BoutEvent): void {
+    const { bout } = this;
+    switch (e.type) {
+      case 'round': this.tell({ type: 'fx', name: 'bell' }, { type: 'toast', text: `Round ${bout.round}` }); return;
+      case 'bell': this.tell({ type: 'fx', name: 'bell' }); if (bout.phase === 'rest') this.tell({ type: 'toast', text: 'End of the round' }); this.tell({ type: 'round' }); return;
+      case 'swing': this.tell({ type: 'fx', name: 'swish', data: { power: e.power } }); return;
+      case 'tell': if (e.heavy) this.tell({ type: 'fx', name: 'warn' }); return;
+      case 'tired': this.toast('Out of breath!', (1 - e.who) as 0 | 1); return;
+      case 'rope': this.tell({ type: 'fx', name: 'rope' }); if (!this.human(e.who * 2)) this.toast('Off the ropes: hit now!', (1 - e.who) as 0 | 1); return;
+      case 'dizzy': this.tell({ type: 'toast', text: 'Dizzy! One hard punch', team: (1 - e.who) as 0 | 1, other: 'You are dizzy! Punch to shake it off', big: true }); return;
+      case 'count': this.tell({ type: 'toast', text: String(e.n), team: this.best }, { type: 'fx', name: 'tick' }); return;
+      case 'up': this.rose(e.who, 'good'); this.toast('Up again!', e.who); return;
+      case 'past': return this.past(e);
+      case 'land': return this.land(e);
+      case 'down':
+        this.best = (1 - e.who) as 0 | 1;
+        this.tell({ type: 'round' }, { type: 'fx', name: 'bell' }, { type: 'toast', text: 'Down!', team: this.best, other: 'Punch, punch to get up!', big: true }, { type: 'fx', name: 'down', data: { who: e.who, kind: e.kind, hand: e.hand, power: e.power } });
+        this.buzz(e.who, 'splash');
+        return;
+      case 'over': {
+        const to = this.best = bout.winner!;
+        if (bout.how === 'ko') this.rose((1 - to) as 0 | 1, 'none');
+        this.tell({ type: 'round' }, { type: 'fx', name: 'bell' }, { type: 'toast', text: bout.how === 'ko' ? 'Knockout!' : 'On points', team: to, big: true }, { type: 'point', team: to }, { type: 'match', team: to });
       }
-      this.buzz(b.slot, 'block');
-      return;
     }
-    a.streak++;
-    const level = LEVELS[this.cfg.difficulty];
-    const own = this.is(i) ? (person ? 1.6 : level.takes) : person ? level.hurts : 1.2;
-    const hurt = PUNCHES[kind].hurt * own * (counter ? 1.7 : 1) * (tired ? 0.4 : 1) * (kind === 'hook' && b.cover === 'high' && !counter ? 0.75 : 1);
-    told(counter ? 'counter' : 'hit', 'struck', hurt);
-    b.life = Math.max(0, b.life - hurt);
-    b.hurt = 0;
-    b.streak = 0;
-    if (b.punch && b.punch.t < -0.06 && (counter || kind !== 'straight')) {
-      b.punch = null;
-      b.body.drop();
-    }
-    if (!person && b.cover !== 'open' && a.streak % 2 === 0) b.change = Math.min(b.change, 0.14);
-    this.tell({ type: 'hit', slot: a.slot, quality: counter ? 'perfect' : 'good', label: counter ? 'Counter!' : a.streak === 4 ? 'Combo!' : '', hard: counter, pos: this.mark((1 - i) as 0 | 1, kind) }, { type: 'fx', name: 'blow', data: { by: i, on: 1 - i, kind, hurt: Math.round(hurt), counter, hand: p.hand } });
-    this.buzz(b.slot, 'struck');
-    if (b.life <= 0) this.falls((1 - i) as 0 | 1);
   }
-  private buzz(slot: number, kind: 'block' | 'struck'): void { this.tell({ type: 'buzz', slot, kind }); }
-
+  /** For the record: what a punch came to, and what the one it came at did about it. */
+  private keeps(e: Extract<BoutEvent, { type: 'past' | 'land' }>, came: string, hurt: number, did: string, theirs: string): void {
+    const [a, d] = [this.bout.two[e.by], this.bout.two[1 - e.by]!], { p } = e, part = this.bout.round;
+    this.moved(e.by * 2, p.kind, came, { part, faced: 'faced' in e && e.faced ? e.faced : undefined, more: { hurt, breath: a.breath, secs: p.wind, power: p.power } }, p.f);
+    if (this.human((1 - e.by) * 2)) this.moved((1 - e.by) * 2, did, theirs, { part, faced: p.kind, asked: p.hand === 'R' ? 'right' : 'left', late: -d.dodged, more: { lean: d.slip, secs: p.wind, power: p.power, hurt } });
+  }
+  private past(e: Extract<BoutEvent, { type: 'past' }>): void {
+    this.keeps(e, 'past', 0, e.how === 'duck' ? 'duck' : 'lean', e.well ? 'perfect' : 'good');
+    this.tell({ type: 'fx', name: 'past' });
+    if (this.human((1 - e.by) * 2)) this.toast(e.well ? 'Perfect! Hit back!' : 'Now hit back!', (1 - e.by) as 0 | 1, 'It went past');
+    else this.toast('Slipped it!', (1 - e.by) as 0 | 1);
+  }
+  private land(e: Extract<BoutEvent, { type: 'land' }>): void {
+    const on = (1 - e.by) as 0 | 1, d = this.bout.two[on], theirs = this.human(on * 2), did = d.duck > 0.5 ? 'duck' : Math.abs(d.slip) > 0.3 ? 'lean' : 'guard';
+    const clean = e.was === 'hit';
+    this.keeps(e, clean ? (e.counter ? 'counter' : 'hit') : 'blocked', e.hurt, did, clean ? 'struck' : 'good');
+    if (!clean) {
+      this.tell({ type: 'fx', name: 'pad', data: { by: e.by, on, kind: e.kind, hand: e.hand, power: e.power, hurt: 0, counter: false, was: e.was } });
+      if (e.was === 'broken') this.toast('Guard broken!', e.by);
+      this.buzz(e.by, 'blocked', 'weak');
+      return this.buzz(on, 'block');
+    }
+    const k = this.bout.two[e.by], hard = e.p.power >= HEAVY;
+    const label = e.counter ? 'Counter!' : e.rope ? 'Off the ropes!' : k.combo === 4 ? 'Combo!' : hard && !theirs ? 'Hard!' : '';
+    // The crack that every hit has in the core is only for the hard ones: a soft one would sound like them.
+    if (hard || label) this.tell({ type: 'hit', slot: e.by * 2, quality: hard || e.counter ? 'perfect' : 'good', label, hard, pos: this.mark(on, e.kind) });
+    this.tell({ type: 'fx', name: 'blow', data: { by: e.by, on, kind: e.kind, hurt: Math.max(1, Math.round(e.hurt * POINTS)), counter: e.counter, hand: e.hand, power: e.power, was: 'hit' } });
+    if (theirs && e.p.heavy && did === 'guard' && this.warned[on]++ < 2) this.toast('Too hard to guard: dodge!', e.by);
+    // The hand feels how hard it was: a tap, a knock or a thump.
+    this.buzz(e.by, 'cut', hard ? 'perfect' : e.p.power < SOFTLY ? 'weak' : 'good');
+    this.buzz(on, 'struck', hard ? 'good' : 'weak');
+  }
+  /** For the record: whether whoever lay there got up in time, and how near they were. */
+  private rose(i: 0 | 1, came: 'good' | 'none'): void { if (this.human(i * 2)) this.moved(i * 2, 'rise', came, { part: this.bout.round, more: { need: this.bout.need(i), downs: this.bout.two[i].downs, pts: this.bout.two[i].beats } }); }
   /** About where a punch meets them. */
-  private mark(i: 0 | 1, kind: Punch): Vec3 {
-    const b = this.two[i].body;
-    return v3(b.x + this.two[i].lean * 0.24 * Math.cos(b.turn), kind === 'body' ? 1.05 : 1.55, b.z);
-  }
-
-  private falls(i: 0 | 1): void {
-    const [b, a] = [this.two[i], this.two[1 - i]!];
-    if (b.down !== null) return;
-    Object.assign(b, { down: 0, rises: null, downs: b.downs + 1, punch: null });
-    a.punch = null;
-    b.body.drop();
-    this.best = (1 - i) as 0 | 1;
-    this.go2('down');
-    this.tell({ type: 'round' });
-    this.counted = 0;
-    this.slowFor = 0.8;
-    this.tell({ type: 'fx', name: 'bell' }, { type: 'toast', text: 'Down!', team: this.best, big: true });
-  }
-  private go2(p: BoxView['phase']): void { this.phase = p; this.since = 0; }
-
-  private over(to: 0 | 1, why: string): void {
-    this.won = this.best = to;
-    this.go2('over');
-    this.tell({ type: 'round' }); // before the point: nobody wins one here with each punch
-    this.tell({ type: 'fx', name: 'bell' }, { type: 'toast', text: why, team: to, big: true }, { type: 'point', team: to }, { type: 'match', team: to });
-  }
-
-  // ---- time goes on
-
-  protected go(real: number): void {
-    // A moment that matters is seen slowly, by everybody.
-    const dt = real * (this.slowFor > 0 ? 0.4 : 1);
-    this.slowFor = Math.max(0, this.slowFor - real * 1.2);
-    this.since += dt;
-    this.turned += this.phase === 'fight' ? dt : 0;
-    for (const b of this.two) {
-      b.hurt += dt;
-      b.back += dt;
-      b.open = Math.max(0, b.open - dt);
-      if (b.down !== null) b.down += dt;
-      if (b.rises !== null) b.rises += dt;
-      b.breath = Math.min(100, b.breath + dt * (b.guard ? 9 : b.back > 0.25 ? 32 : 6));
-      b.lean += (b.want - b.lean) * (1 - Math.exp(-16 * dt));
-    }
-    if (this.phase === 'ready') { if (this.since > ROUND.ready) this.begin(); } else if (this.phase === 'down') this.count();
-    else if (this.phase === 'rest') { if (this.since > ROUND.rest) this.anew(); } else if (this.phase === 'fight') this.fight(dt);
-    this.stand(dt);
-  }
-
-  private begin(): void {
-    this.go2('fight');
-    this.tell({ type: 'fx', name: 'bell' }, { type: 'toast', text: `Round ${this.round}` });
-    for (const b of this.two) { b.next = 0.8 + this.rng() * 0.6; this.flick(b.slot); }
-  }
-  private anew(): void {
-    this.round++;
-    this.left = ROUND.sec;
-    for (const b of this.two) Object.assign(b, { life: Math.min(100, b.life + 22), breath: 100, punch: null });
-    this.go2('ready');
-  }
-
-  private count(): void {
-    const loser = this.two[1 - this.best]!;
-    const out = loser.downs >= FALLS;
-    const most = out ? ROUND.count : 6;
-    const n = Math.floor((this.since - 0.9) / ROUND.beat);
-    if (n > this.counted && this.counted < most) {
-      this.counted = n;
-      this.tell({ type: 'toast', text: String(n), team: this.best }, { type: 'fx', name: 'tick' });
-    }
-    if (this.since < 0.9 + most * ROUND.beat + 0.5) return;
-    if (out) return this.over(this.best, 'Knockout!');
-    if (loser.rises === null) Object.assign(loser, { rises: 0, life: 48, breath: 100 });
-    if (loser.rises! < ROUND.rise) return;
-    Object.assign(loser, { down: null, rises: null });
-    this.go2('ready');
-    this.since = 0.5;
-  }
-
-  private fight(dt: number): void {
-    this.left -= dt;
-    for (const i of [0, 1] as const) {
-      this.again[i] = Math.max(0, this.again[i] - dt);
-      const press = this.thumbs[i].press();
-      if (press === 'clinch') this.holds(i);
-      else if (press === 'body' && !this.clinch && this.two[i].hurt > 0.2) this.hit(i, 'body', undefined, undefined, LOW);
-    }
-    if (this.clinch && this.left > 0) return this.held(dt);
-    if (this.left <= 0) {
-      this.clinch = null;
-      this.tell({ type: 'fx', name: 'bell' });
-      const [a, b] = this.two;
-      if (this.round >= this.cfg.length) return this.over(a.life - b.life + (b.downs - a.downs) * 60 >= 0 ? 0 : 1, 'On points');
-      this.go2('rest');
-      this.tell({ type: 'round' });
-      for (const k of this.two) { k.punch = null; k.body.drop(); }
-      this.tell({ type: 'toast', text: 'End of the round' });
-      return;
-    }
-    for (const i of [0, 1] as const) {
-      const a = this.two[i];
-      if (this.is(i)) {
-        a.cover = a.guard && !a.punch ? 'high' : 'none';
-        const f = a.hurt > 0.2 ? this.flick(a.slot) : null;
-        const [kind, by] = f ? punchOf(f) : [];
-        if (kind) this.hit(i, kind, by, undefined, f);
-      } else this.thinks(i, dt);
-      const p = a.punch;
-      if (!p) continue;
-      p.t += dt;
-      if (!p.done && p.t >= 0) {
-        p.done = true;
-        this.lands(i);
-        if ((this.phase as string) !== 'fight') return;
-      }
-      if (p.t > 0.32 && a.punch === p) {
-        a.punch = null;
-        if (a.more > 0 && a.open <= 0 && !this.is(i)) { a.more--; this.throws(i, 0.4); }
-      }
-    }
-  }
-
-  /** Arms around the other one: nobody can punch, and both get their breath back. */
-  private holds(i: 0 | 1): void {
-    const a = this.two[i];
-    if (this.clinch || this.again[i] > 0 || a.open > 0) return this.moved(a.slot, 'clinch', 'soon', { part: this.round });
-    this.clinch = { t: 0, by: i };
-    this.again[i] = CLINCH.again;
-    for (const k of this.two) { k.punch = null; k.more = 0; k.body.drop(); }
-    this.moved(a.slot, 'clinch', 'good', { part: this.round, more: { breath: a.breath } });
-    this.tell({ type: 'fx', name: 'pad', data: { by: i, on: 1 - i, kind: 'body' } }, { type: 'toast', text: 'Clinch!', team: i });
-    this.buzz(a.slot, 'block');
-  }
-  private held(dt: number): void {
-    const c = this.clinch!;
-    c.t += dt;
-    for (const i of [0, 1] as const) {
-      const k = this.two[i];
-      this.flick(k.slot);
-      k.cover = 'none';
-      k.breath = Math.min(100, k.breath + (dt / CLINCH.sec) * (i === c.by ? CLINCH.own : CLINCH.theirs));
-    }
-    if (c.t < CLINCH.sec) return;
-    this.clinch = null;
-    for (const k of this.two) k.next = 0.7 + this.rng() * 0.5;
-    this.tell({ type: 'toast', text: 'Break!' });
-  }
-
-  private thinks(i: 0 | 1, dt: number): void {
-    const a = this.two[i];
-    const level = LEVELS[this.cfg.difficulty];
-    if (a.open > 0) a.cover = 'open';
-    if ((a.change -= dt) <= 0) {
-      const u = this.rng();
-      a.cover = u < 0.1 ? 'open' : a.cover === 'high' ? (u < 0.78 ? 'low' : 'high') : u < 0.78 ? 'high' : 'low';
-      a.change = a.cover === 'open' ? 0.5 + this.rng() * 0.3 : (0.9 + this.rng() * 1.1) * level.cover;
-    }
-    if (a.punch || a.open > 0 || a.hurt < 0.4 || (a.next -= dt) > 0) return;
-    this.throws(i, level.wind - (this.round - 1) * 0.04);
-    a.more = this.rng() < level.twice + this.round * 0.05 ? 1 : 0;
-    a.next = (0.75 + this.rng() * 0.9) * level.pause;
-  }
-  private throws(i: 0 | 1, wind: number): void {
-    const u = this.rng();
-    const kind: Punch = u < 0.36 ? 'straight' : u < 0.64 ? 'hook' : u < 0.82 ? 'body' : 'upper';
-    this.hit(i, kind, this.rng() < 0.5 ? 'L' : 'R', wind + (kind === 'upper' ? 0.12 : 0));
-  }
-
-  /** The two go round each other; a place in the line between them. */
-  private get angle(): number { return Math.sin(this.turned * 0.23) * 0.5; }
-  private stand(dt: number): void {
-    const [c, s] = [Math.cos(this.angle), Math.sin(this.angle)];
-    const fights = this.phase === 'fight' || this.phase === 'ready';
-    this.two.forEach((k, i) => {
-      const z = i ? -1 : 1;
-      const p = k.punch;
-      const far = this.clinch ? 0.3 : this.phase === 'rest' ? 1.7 : this.phase === 'ready' && this.since < 0.5 ? 0.95 : 0.65 - (p && p.t > -0.1 && p.t < 0.2 ? 0.1 : 0) + (k.hurt < 0.35 ? 0.16 : 0);
-      k.body.turn = this.angle + (i ? Math.PI : 0);
-      if (k.down === null) k.body.go(z * far * s, z * far * c, fights ? 0.22 : null);
-      k.body.feel(this.phase !== 'over' ? null : this.won === i ? 'glad' : k.down === null ? 'sorry' : null);
-      k.body.step(dt);
-    });
-  }
+  private mark(i: 0 | 1, kind: Punch): Vec3 { const k = this.bout.two[i]; return v3(k.x + k.slip * 0.24 * Math.cos(k.turn), kind === 'body' ? 1.05 : 1.55 - k.duck * 0.3, k.z); }
 
   /** What there is to touch on the phones, and what they say. */
   private touches(): Pick<GameView, 'pads' | 'hows'> {
-    const [pads, hows] = [new Map<number, Pad>(), new Map<number, readonly [string, string]>()];
-    if (this.phase !== 'fight') return { pads, hows };
+    const [pads, hows] = [new Map<number, Pad>(), new Map<number, readonly [string, string]>()], { bout } = this;
     for (const i of [0, 1] as const) {
-      if (!this.is(i)) continue;
-      const { slot, breath } = this.two[i];
-      pads.set(slot, { buttons: [{ id: 'body', text: ['Stomach', 'Perut'], ...(breath >= 35 || this.again[i] > 0 ? { main: true as const } : {}) }, { id: 'clinch', text: this.again[i] > 0 ? ['Clinch: wait', 'Rangkul: tunggu'] : ['Clinch', 'Rangkul'], ...(breath < 35 && this.again[i] === 0 ? { main: true as const } : {}) }] });
-      hows.set(slot, breath < 25 ? ['Out of breath! Your punches are weak. Clinch, or wait a moment.', 'Kehabisan napas! Pukulanmu lemah. Rangkul, atau tunggu sebentar.']
-        : ['Push: jab. Push downwards, or press: stomach. Sideways: hook. Up: uppercut. Tilt to dodge.', 'Dorong: jab. Dorong ke bawah, atau tekan: perut. Samping: hook. Naik: uppercut. Miringkan: hindar.']);
+      const slot = i * 2, k = bout.two[i];
+      if (!this.human(slot)) continue;
+      if (bout.phase === 'fight' || bout.phase === 'ready') pads.set(slot, { buttons: [{ id: 'duck', text: ['Hold to duck', 'Tahan: menunduk'], hold: true, main: true }] });
+      if (k.state === 'down') hows.set(slot, ['Punch, punch, punch to get up!', 'Pukul, pukul, pukul untuk bangun!']);
+      else if (k.state === 'stagger') hows.set(slot, ['You are dizzy! Punch to shake it off.', 'Kamu pusing! Pukul-pukul supaya sadar.']);
+      else if (k.tired) hows.set(slot, ['Out of breath: your punches are weak. Wait a moment.', 'Kehabisan napas: pukulanmu lemah. Tunggu sebentar.']);
+      else if (bout.phase === 'fight') hows.set(slot, ['Hit where the gloves are not. Harder hurts more. Tilt or hold to dodge.', 'Pukul yang tidak tertutup sarung. Lebih keras lebih sakit. Miringkan atau tahan untuk menghindar.']);
     }
     return { pads, hows };
   }
 
   get view(): GameView {
-    const { phase, round, left, two } = this;
-    const winner = phase === 'over' ? this.won : null;
-    const boxers = two.map(({ slot, body, life, breath, lean, cover, punch: p, hurt, down, rises, downs, open }): BoxerView => ({
-      slot, body: body.view(), life, breath, lean, cover, punch: p && { kind: p.kind, hand: p.hand, t: p.t, wind: p.wind, blocked: p.blocked }, hurt, down, rises, downs, open,
-    })) as [BoxerView, BoxerView];
-    const scene: BoxView = { phase, since: this.since, round, rounds: this.cfg.length, left, angle: this.angle, boxers, winner, best: this.best, slow: this.slowFor, clinch: this.clinch !== null };
-    const score = `${two[1].downs}\u2013${two[0].downs}`;
+    const { bout } = this, { phase, round, two } = bout, winner = bout.winner;
+    const boxers = two.map((k, n): BoxerView => {
+      const i = n as 0 | 1, p = k.punch, me = this.human(i * 2), theirs = this.human((1 - i) * 2), d = two[1 - i]!;
+      const stopped = p !== null && (p.done ? p.done === 'guard' : theirs ? d.covers && !p.heavy : d.state === 'up' && (d.shell > 0 || bout.opens(i) !== 'now') && STOPS[d.guard].includes(p.kind));
+      return {
+        slot: i * 2, x: k.x, z: k.z, vx: k.vx, vz: k.vz, turn: k.turn, life: Math.max(0, k.hp / k.most), breath: k.breath / 100, tired: k.tired, guard: me || k.shell > 0 ? 'tight' : k.guard, covers: me ? k.covers : k.state === 'up' && k.open <= 0 && !p, slip: k.slip, duck: k.duck, load: k.load && { ...k.load },
+        hand: me && !p ? { x: this.held[i].x, y: this.held[i].y } : { x: 0, y: 0 }, punch: p ? { kind: p.kind, hand: p.hand, t: p.t, wind: p.wind, from: p.from, power: p.power, heavy: p.heavy, feint: p.feint, stopped } : null, hurt: k.hurt && k.hurt.was !== 'guard' ? k.hurt.t : 9,
+        state: k.state, since: k.since, downs: k.downs, open: k.open, beats: me && k.state === 'down' ? Math.min(1, k.beats / bout.need(i)) : null,
+      };
+    }) as [BoxerView, BoxerView];
+    const scene: BoxView = { phase, since: bout.since, round, rounds: bout.rounds, left: bout.left, boxers, opens: [bout.opens(0), bout.opens(1)], winner, best: this.best, rate: bout.rate };
     return {
       phase, serveWaitSlot: null, atServeBoundary: phase === 'ready' || phase === 'rest', paused: this.paused,
-      players: two.map((k, i) => ({ slot: k.slot, team: i as 0 | 1, pos: v3(k.body.x, 0, k.body.z), swinging: 0, owner: false })),
-      scoreLabel: `Round ${round}`, hudScore: { games: null, points: [String(two[1].downs), String(two[0].downs)], serving: 0 }, resultLabel: score, winner, ball: null, contact: null, landing: null, threat: null, scene, ...this.touches(),
+      players: two.map((k, i) => ({ slot: i * 2, team: i as 0 | 1, pos: v3(k.x, 0, k.z), swinging: 0, owner: false })),
+      scoreLabel: `Round ${round}`, hudScore: { games: null, points: [String(two[1].downs), String(two[0].downs)], serving: 0 }, resultLabel: `${two[1].downs}\u2013${two[0].downs}`, winner, ball: null, contact: null, landing: null, threat: null, scene, ...this.touches(),
     };
   }
 }
-
 /** A push whose tip comes down so far meanwhile, deg, is meant for the stomach: that is how people hit there, and not with a swing down. Of 49 pushes ten did, and the rest hardly (2027-01-01). */
 const LOW_PUSH = 9;
 /** To the left is the right hand's hook, as it comes round from the right. */
@@ -391,4 +197,10 @@ export function punchOf(f: Flick): [Punch, Hand?] {
   if (f.way === 'left') return ['hook', 'R'];
   if (f.way === 'right') return ['hook', 'L'];
   return [f.way === 'up' ? 'upper' : 'body'];
+}
+/** Which punch a held key winds up for. */
+function loadOf(i: Extract<PlayerInput, { kind: 'keys' }>): Punch | null {
+  if (i.pull) return 'straight';
+  const f = i.x || i.y ? flickOf({ kind: 'cut', x: i.x, y: i.y, strength: 1 }) : null;
+  return f && punchOf(f)[0];
 }
