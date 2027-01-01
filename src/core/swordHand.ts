@@ -66,6 +66,12 @@ function headingOf(q: Quat, top: Vector3): number {
   return Math.atan2(v.x, v.y);
 }
 
+/** How far its right side and its top are lower than they would be if it lay flat, degrees. */
+function liesOf(q: Quat): { x: number; y: number } {
+  const down = (v: Vector3): number => -Math.asin(clamp(turn(q, v).z, -1, 1)) * DEG;
+  return { x: down(new Vector3(1, 0, 0)), y: down(new Vector3(0, 1, 0)) };
+}
+
 /** The way from blade `a` to `b`, seen along the middle of it, so it does not matter where the opponent is: to the right and up. */
 function wayOf(a: Vector3, b: Vector3): { x: number; y: number } {
   const m = a.clone().add(b).normalize();
@@ -164,7 +170,7 @@ export class SwordHand {
     const done = (before && this.follow(s, before, ageSec)) ?? this.stabbed(s, ageSec);
     const spin = this.see(turn(q, new Vector3(x, y, z))).divideScalar(DEG);
     return [
-      { kind: 'blade', way: v3(s.blade.x, s.blade.y, s.blade.z), spin: v3(spin.x, spin.y, spin.z), speed, sweep: this.sweep(s), aimed: this.aimed, ageSec },
+      { kind: 'blade', way: v3(s.blade.x, s.blade.y, s.blade.z), spin: v3(spin.x, spin.y, spin.z), speed, sweep: this.sweep(s), aimed: this.aimed, ageSec, lies: liesOf(q) },
       ...(done ? [done] : []),
     ];
   }

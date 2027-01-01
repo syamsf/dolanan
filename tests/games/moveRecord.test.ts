@@ -69,10 +69,10 @@ describe('every move is kept, in words that are allowed', () => {
       expect(records.flatMap((r) => r.moves).map((r) => r.no)).toEqual(records.flatMap((r) => r.moves).map((_, i) => i + 1));
     }
     const own = rows.filter((r) => !r.by_ai);
-    expect(own.length, 'moves of people').toBeGreaterThan(8);
-    if (id !== 'golf' && id !== 'kelereng') expect(own.some((r) => r.way !== null && r.strength !== null && r.delay_ms !== null)).toBe(true); // a club is swung in its own way, a marble thrown by a string
+    expect(own.length, 'moves of people').toBeGreaterThan(id === 'sendok' ? 3 : 8); // a marble that is carried tells only how that ended
+    if (id !== 'golf' && id !== 'kelereng' && id !== 'sendok') expect(own.some((r) => r.way !== null && r.strength !== null && r.delay_ms !== null)).toBe(true); // a club is swung in its own way, a marble thrown by a string or carried
     // The billiards, the golf and the marbles have no moment to hit.
-    if (id !== 'pool' && id !== 'kelereng' && id !== 'golf' && id !== 'boxing') expect(own.some((r) => r.timing_ms !== null)).toBe(true);
+    if (id !== 'pool' && id !== 'kelereng' && id !== 'golf' && id !== 'boxing' && id !== 'sendok') expect(own.some((r) => r.timing_ms !== null)).toBe(true);
     if (process.env.SHOW_MOVES) appendFileSync(process.env.SHOW_MOVES, `${id} ${special} ${rows.length} rows, ${Math.round(JSON.stringify(rows).length / 2048)} KB a match: ${[...rows.reduce((n, r) => n.set(`${r.by_ai ? 'ai-' : ''}${r.what}:${r.came}`, (n.get(`${r.by_ai ? 'ai-' : ''}${r.what}:${r.came}`) ?? 0) + 1), new Map<string, number>())].map(([k, v]) => `${k} ${v}`).join(', ')}\n`);
   }, 60_000);
 });

@@ -111,9 +111,10 @@ export type SwordInput =
 /**
  * The sword as a phone holds it, about 100 times a second. `way`: where it points, of length 1: right, up, and back, as its player sees it.
  * `spin`: how it turns, rad/s, about the same three. `speed`: how fast its tip goes, deg/s, and `sweep`: which way, while it is quick.
- * `aimed`: the player has shown where the other one is since the salute began.
+ * `aimed`: the player has shown where the other one is since the salute began. `lies`: how far the phone's right side and its top are lower than they would be if it lay flat, its
+ * screen up, degrees: against gravity, so this never drifts.
  */
-export interface BladeInput { kind: 'blade'; way: Vec3; spin: Vec3; speed: number; sweep: { x: number; y: number } | null; aimed: boolean; ageSec: number }
+export interface BladeInput { kind: 'blade'; way: Vec3; spin: Vec3; speed: number; sweep: { x: number; y: number } | null; aimed: boolean; ageSec: number; lies?: { x: number; y: number } }
 
 /** What a game at a table is played with. */
 export type TableInput =

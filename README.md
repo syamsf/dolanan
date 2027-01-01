@@ -18,7 +18,7 @@ and use the things before you, shoot and pump with the phone.
 | [![Two boxers in soft gloves](src/games/boxing/tile.jpg)](#the-newer-games)<br>**Boxing** | [![A golfer on the tee](src/games/golf/tile.jpg)](#the-newer-games)<br>**Golf** | [![Four tops in a bowl](src/games/gasing/tile.jpg)](#the-newer-games)<br>**Gasing** |
 | [![A player bends over the table](src/games/pool/tile.jpg)](#the-newer-games)<br>**Billiards** | [![A rally at table tennis](src/games/ping/tile.jpg)](#the-newer-games)<br>**Table tennis** | [![A court of glass](src/games/padel/tile.jpg)](#the-newer-games)<br>**Padel** |
 | [![Four at the net of a small court](src/games/pickle/tile.jpg)](#the-newer-games)<br>**Pickleball** | [![A player bends down to flick a marble at a row of them](src/games/kelereng/tile.jpg)](#the-newer-games)<br>**Kelereng** | [![Two against two on a rope over a pit of mud](src/games/tambang/tile.jpg)](#the-newer-games)<br>**Tarik tambang** |
-| [![A kick from the spot, and a keeper who dives](src/games/penalty/tile.jpg)](#the-newer-games)<br>**Penalty shoot-out** | [![A batter waits for the pitch](src/games/batting/tile.jpg)](#the-newer-games)<br>**Baseball** |  |
+| [![A kick from the spot, and a keeper who dives](src/games/penalty/tile.jpg)](#the-newer-games)<br>**Penalty shoot-out** | [![A batter waits for the pitch](src/games/batting/tile.jpg)](#the-newer-games)<br>**Baseball** | [![Four carry a marble in a spoon round the cones](src/games/sendok/tile.jpg)](#the-newer-games)<br>**Balap kelereng** |
 
 ## Requirements
 
@@ -51,7 +51,7 @@ Behind the title plays the game you played last. Press Start to reach the lobby:
 
 - **Mode.** Solo (you against the AI), Solo 2v2 (tennis, pickleball, padel and volleyball: you swing for both of your players,
   whichever one the ball goes to), Versus (one player per side) or Doubles (up to four). Bowling, archery and Last Shell have
-  Solo and Friends: two to four people, everyone for themselves. The sword duel, boxing, table tennis, the penalty shoot-out, baseball and billiards have Solo and Versus. In golf, gasing, kelereng and the hoop
+  Solo and Friends: two to four people, everyone for themselves. The sword duel, boxing, table tennis, the penalty shoot-out, baseball and billiards have Solo and Versus. In golf, gasing, kelereng, balap kelereng and the hoop
   shoot-out there are always four: the computer has the places where nobody is.
 - **AI.** Easy, Normal or Hard. It plays any side without a human.
 - **Length.** Tennis: 1, 3 or 5 games (first to win 1, 2 or 3). Badminton: 5, 11, 15 or 21
@@ -142,6 +142,7 @@ arrows and Enter:
 | Gasing | left and right choose a card, down or Space takes it; tap Space to wind; Space throws, rams and lets the special go; the arrows steer |
 | Kelereng | left, up or right picks the sign; left and right aim, hold Space and let go to throw; A and D step along the line, or jump to the next target |
 | Baseball | at bat the up arrow swings high, left or right flat, down low; to pitch choose with left, up, right or down, then the down arrow on the ring; for two: WASD and the arrows |
+| Balap kelereng | the up arrow walks, with Space it runs; left, right and down tilt the spoon; for two: WASD and Space, and the arrows and Enter |
 | Penalty shoot-out | the arrows aim, hold Space and let go to shoot; as keeper an arrow dives, A and D step aside; for two: WASD and Space, and the arrows and Enter |
 | Tarik tambang | the down arrow or Space pulls, hold S to dig in; for two: S or Space and F, the down arrow or Enter and / |
 | Billiards | left and right aim, up and down set the spin, hold Space for power; A and D spin it sideways, S picks a charm |
@@ -395,6 +396,7 @@ the arrow: **Lift**, **Smash!**, **Block!**.
 | **Tarik tambang** | 1 against 1 (Solo, Versus) or 2 against 2 | Nobody moves until somebody slips. Hold the button to **dig in** while the others pull: then they are open for a moment. Swing the phone back to your shoulder to **pull** when the ring over them is green, and they slide. Pull at the wrong time, and you are the one who is open. Pulling and digging in cost breath. Whoever is pulled over their line falls into the mud. With a partner, pull together; a computer beside you pulls when you do. |
 | **Penalty shoot-out** | 1 against 1 | Three or five kicks each, then one by one. **Shooting,** the phone is as in archery: a finger on the dot, turn the phone to aim anywhere in the goal, slide down for power, and lift. You begin to run as the finger goes down, and until it lifts you can still change your aim. More power is faster and wilder, and a leg that is held back too long shakes. The keeper sees where you look: look one way, and change at the last moment. **Keeping,** you see it from behind the goal: swing the phone to the side of the ball, or up, as soon as the ring shows where; your thumb steps aside before the kick. Two people at one screen have half of it each. |
 | **Baseball** | 1 against 1, each with a team | One to three innings; you pitch first and bat last. **At bat,** swing when the ring is green: up for a high ball that goes far but can be caught, sideways for a flat one, down for one along the ground. Early goes to the left, late to the right, and hard goes far. Let a bad pitch go by: three of them are a walk. Your player runs by themselves, and the six in the field catch and throw by themselves. Three strikes are an out, and three outs change the sides. **Pitching,** choose Fast, Slow, Curve or Bad on your phone, where the other one does not see it, and swing down when the ring is green. Do not pitch the same one twice. Level after the last inning: one more, with a runner on second. **Ten pitches** is the other way to play it: as far as you can, for 1, 2 or 3 points, and 5 over the fence. |
+| **Balap kelereng** | four at once, or a relay of two pairs | The marble race of the 17th of August: the spoon is in your mouth. **Hold the phone flat, its screen up:** it is the spoon. While the drum beats keep still, that is level. Push your thumb forward to walk, and further to run, which shakes the spoon a lot more. Tilt to keep the marble in the middle. If it falls you begin again at the start. Three heats: a plain one, one round cones, and one over a plank with a gust of wind after it; 3, 2, 1 and 0 points, and the last heat counts double. **Relay:** the first two players are partners, and so are the other two; at your partner tilt gently ahead, and the marble rolls onto their spoon. With a computer as partner you carry it all the way. |
 | **Billiards** | 1 against 1 | Slide your thumb to aim, slowly for a fine aim. Push the phone ahead to strike: the quicker, the harder; or hold **Hit** and let go. **Spin** goes round where the cue meets the white ball, **Charm** plays one. Trick shots win charms. |
 
 ### Sword duel
@@ -922,7 +924,7 @@ npm run balance:sword -- normal 600     # how often a player like the first one 
 npm run build      # bundle check only: the relay runs in the dev server (npm run dev), so a build alone does not serve the game
 ```
 
-The levels of a newer game are measured with pretend players: `node --experimental-transform-types scripts/<game>Balance.ts 40` (`rally`, `ping`, `volley`, `basket`, `hoops`, `box`, `golf`, `gasing`, `kelereng`, `tambang`, `penalty`, `batting`, `pool`).
+The levels of a newer game are measured with pretend players: `node --experimental-transform-types scripts/<game>Balance.ts 40` (`rally`, `ping`, `volley`, `basket`, `hoops`, `box`, `golf`, `gasing`, `kelereng`, `tambang`, `penalty`, `batting`, `sendok`, `pool`).
 
 **A new game** stands in `src/games/<id>/` and in the list in `src/games/index.ts`. For the wall it brings its `kind` (`sports`, `traditional` or `table`: a filter shows up once there is a game for it),
 a `line` about it in both languages, and two pictures of itself, `tile.jpg` and `panel.jpg`:

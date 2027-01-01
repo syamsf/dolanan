@@ -6,7 +6,7 @@ import { writeMatch } from './matches.ts';
 
 /** How the public site keeps matches: what was played and how, and nothing about who it was. The page leaves names out too, but whoever has the page can change it. */
 
-const GAMES: ReadonlySet<string> = new Set(['tennis', 'badminton', 'bowling', 'archery', 'sword', 'shell', 'pickle', 'padel', 'ping', 'volley', 'basket', 'hoops', 'boxing', 'golf', 'gasing', 'kelereng', 'tambang', 'penalty', 'batting', 'pool']);
+const GAMES: ReadonlySet<string> = new Set(['tennis', 'badminton', 'bowling', 'archery', 'sword', 'shell', 'pickle', 'padel', 'ping', 'volley', 'basket', 'hoops', 'boxing', 'golf', 'gasing', 'kelereng', 'tambang', 'penalty', 'batting', 'sendok', 'pool']);
 const LEVELS: ReadonlySet<string> = new Set(['easy', 'normal', 'hard']);
 const MODEL = /^[A-Za-z0-9 _.()+-]{1,40}$/;
 

@@ -28,9 +28,9 @@ it.each(GAMES.map((g) => [g.id, g] as const))('%s says what it is, in both langu
   }
 });
 
-it('Billiards and Last Shell are games for the table, gasing, kelereng and tarik tambang are traditional ones, the others are sports', () => {
+it('Billiards and Last Shell are games for the table, gasing, kelereng, tarik tambang and balap kelereng are traditional ones, the others are sports', () => {
   expect(GAMES.filter((g) => g.kind === 'table').map((g) => g.id)).toEqual(['pool', shell.id]);
-  expect(GAMES.filter((g) => g.kind === 'traditional').map((g) => g.id)).toEqual(['gasing', 'kelereng', 'tambang']);
+  expect(GAMES.filter((g) => g.kind === 'traditional').map((g) => g.id)).toEqual(['gasing', 'kelereng', 'tambang', 'sendok']);
   expect(GAMES.filter((g) => g.kind === 'sports').length).toBeGreaterThanOrEqual(5);
 });
 

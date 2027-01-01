@@ -43,6 +43,8 @@ const PICTURES = {
   block: net(59, 48, 110) + phone(36, 34, 0, 0.9) + way('M36 100V70M27 79l9-10 9 10') + ball(76, 28) + way('M108 10 88 22M97 11 87 22l14 3', INK),
   /** A thumb on the phone, that slides. */
   stick: big() + `<circle cx="59" cy="66" r="19" fill="${WHITE}" stroke="${INK}" stroke-width="3"/>` + thumb(66, 78) + way('M36 40H20M27 32l-8 8 8 8') + way('M82 40h16M91 32l8 8-8 8'),
+  /** ... ahead: a little, and further. */
+  ahead: big() + `<circle cx="59" cy="72" r="19" fill="${WHITE}" stroke="${INK}" stroke-width="3"/>` + thumb(59, 76) + way('M59 46V24M49 33 59 22l10 11') + way('M102 84V58M95 65l7-8 7 8', INK) + way('M102 46V12M92 23l10-12 10 12'),
   /** A thumb that holds a button. */
   button: big() + `<rect x="40" y="52" width="38" height="24" rx="8" fill="${RED}" stroke="${INK}" stroke-width="3"/>` + thumb(68, 80) + ring(98, 24, 12, true) + dots('M78 46 88 34'),
   breath: bar(12, 24, 94, 0.9, GREEN) + bar(12, 48, 94, 0.14, '#f0a81c') + `<path d="M34 104c0-16 10-22 24-22s26 8 26 22" fill="none" stroke="${SKY}" stroke-width="5" stroke-linecap="round"/><path d="M46 104c0-9 4-13 12-13s14 5 14 13" fill="none" stroke="${SKY}" stroke-width="4" stroke-linecap="round" opacity=".6"/>`,
@@ -79,6 +81,10 @@ const PICTURES = {
   dive: `<path d="M10 62V14H108V62" fill="none" stroke="${WHITE}" stroke-width="7" stroke-linejoin="round"/><path d="M10 62V14H108V62" fill="none" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>` + ring(90, 36, 15, true) + ball(90, 36, 8, WHITE) + phone(36, 90, 20, 0.85) + way('M60 92h42M90 80l13 12-13 12'),
   /** Home plate, a good ball over it, and a bad one beside it. */
   plate: `<path d="M34 84H70V98L52 110 34 98Z" fill="${WHITE}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>` + dots('M52 10V46') + ring(52, 58, 15, true) + ball(52, 58, 8, WHITE) + dots('M62 8Q96 22 98 50') + ball(98, 62, 8, WHITE) + `<path d="M86 50l24 24M110 50 86 74" stroke="${RED}" stroke-width="5" stroke-linecap="round"/>`,
+  /** A phone that lies flat with a marble on it, and how it is tilted. */
+  spoon: `<path d="M26 76 46 44H98L86 76Z" fill="${INK}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/><path d="M34 71 49 49H90L81 71Z" fill="${GOLD}"/>` + ball(64, 58, 9, '#ff6a2b') + way('M14 92A52 26 0 0 0 100 92M20 104 13 91l15-1M94 104l7-13-15-1') + dots('M64 16V40'),
+  /** It has fallen, and one goes back with it. */
+  dropped: `<path d="M8 96H112" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><ellipse cx="88" cy="38" rx="20" ry="8" fill="#dfe5ea" stroke="${INK}" stroke-width="3"/><path d="M70 36 44 28" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>` + dots('M102 46Q112 62 104 84') + ball(102, 88, 7, '#ff6a2b') + way('M84 78Q50 60 22 78M32 66 20 79l17 5') + `<path d="M14 84V104" stroke="${RED}" stroke-width="5" stroke-linecap="round"/>`,
   cue: `<path d="M6 92 74 52" stroke="#8a5a2b" stroke-width="7" stroke-linecap="round"/><path d="M68 55.500 74 52" stroke="${SKY}" stroke-width="7" stroke-linecap="round"/>` + ball(90, 43, 12, WHITE) + way('M24 54 52 38M40 36l13 1-5 12'),
   whiteball: ball(59, 59, 30, WHITE) + `<circle cx="59" cy="42" r="6" fill="${RED}"/>` + sign(59, 14, 'up', 0.8) + sign(59, 104, 'down', 0.8) + sign(14, 59, 'left', 0.8) + sign(104, 59, 'right', 0.8),
 } as const;
