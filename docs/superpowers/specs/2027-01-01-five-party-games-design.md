@@ -26,7 +26,7 @@ No new app: all of it is played with app 1.26 (swings, the thumb pad, buttons).
 | Game | id, filter | Who | One match | The phone |
 |---|---|---|---|---|
 | **Tarik tambang** | `tambang`, Traditional | 1 against 1, or 2 against 2 | Best of 3 pulls | Swing back on the beat; hold **Brace** |
-| **Kelereng** | `kelereng`, Traditional | 1 to 4, by turns | Until the ring is empty | Slide to aim; push, or hold **Flick** |
+| **Kelereng** | `kelereng`, Traditional | 1 to 4, by turns | 3 rounds of a row of 12 | Hold and turn to aim, pull back, let go |
 | **Balap kelereng** | `sendok`, Traditional | 1 to 4, all at once | One race of about 40 s | The phone is the spoon: keep it level; thumb to walk |
 | **Penalty shoot-out** | `penalty`, Sports | 1 against 1 | 5 kicks each, then one by one | Swing left, right or up at the ring; the keeper dives the same way |
 | **Batting** (Indonesian: Bisbol) | `batting`, Sports | 1 to 4, by turns; or one pitches | 10 pitches each | Swing when the ring is green |
@@ -46,22 +46,24 @@ No new app: all of it is played with app 1.26 (swings, the thumb pad, buttons).
 - **The computer:** how near to the beat it is, how often it leaves one out, and whether it braces against a big heave (Hard does, Easy never).
 - **Feel:** the rope sags and snaps tight, feet dig in and slide, the losers go into the mud head first. The phone buzzes on the beat, stronger on a perfect heave.
 
-### 2. Kelereng
+### 2. Kelereng: the row with muntah
 
-**The goal:** "Knock marbles out of the ring. Each one is a point."
+Changed 2027-01-01 after the first mockup ("nothing exciting happens") and research into the regional rules. Chosen by the user: the row game they grew up with (written down as
+*ulu-ulu* in Pangkep and *banjur* in Saparua) with *muntah* from Jakarta. In the mockup, not yet in the game.
 
-- A ring of 1.1 m in the dirt with 13 marbles in a cross `[A]`. Each player has a bigger shooter marble, in their colour.
-- **A turn:** shoot from anywhere on the ring's edge (the first time), afterwards from where your shooter lies. A marble that leaves the ring is yours, and you shoot again.
-  Miss, and it is the next one's turn. A shooter that stays inside the ring stays there: others may knock it out for 2 points, and its owner shoots from the edge again.
-- It is over when the ring is empty; most marbles wins. With 13, nobody can draw alone against one other.
-- **The phone:** hold **Aim** and turn the phone: the shooter turns with it, counted from where the phone was when the hold began, as the bow is. Let go, and the aim stays. A thumb
-  that slides aims too, for whoever likes that better. A dotted line shows the first 40 cm. Push the phone ahead to shoot, the quicker the harder, or hold **Flick** and let go. A thumb that slides up or down on the pad moves the place on the edge before the first shot.
-- **Dirt:** the ground is not a table. Marbles slow down quickly, and small bumps bend a slow one a little `[A: 2 cm over a metre]`, so a hard straight shot is surer than a soft one.
-- **Ways to play (Play, in the lobby):** *Ring*, as above, and *Holes*: three holes in a row, there and back, whoever is round first wins (the old "kelereng lubang"). Holes only if
-  Ring is liked.
-- **The computer:** how far off its aim is, and whether it thinks of where its shooter will stay.
-- The ball physics of billiards is used again (`pool/sim.ts`: balls on a plane), without cushions and pockets.
-- **Feel:** a close camera behind the shooter, down in the dust; a clack that depends on the speed; a marble rolling out over the line slowly, for the one that decides.
+**The goal:** "Hit the row: take that marble and all down to the tail. Get hit, and you lose them all: muntah!"
+
+- **The row** has 12 marbles and points away from the players; the head is the nearest, 3.6 m from the line (the user's word: facing the head, from quite far).
+- **Who throws first:** suit, with the Indonesian signs (gajah beats orang, orang beats semut, semut beats gajah), all at the same moment. Later rounds: whoever has the fewest.
+- **The first throw** flies, standing, from the line. How hard it is decides where it lands, and so how much it wins. On the head it does not count, and one throws again (the user's rule); after
+  three times the turn is over `[A]`.
+- **Later shots** are flicked from where one's marble lies. The head counts then, and wins all that is left.
+- **One shot a turn.** What one wins is at risk until one's next turn; then it is safe in the pocket `[A]`. Without this, every round ended 12 to 0 and aiming well did not pay.
+- **Muntah:** whoever has won something from the row in this round may hit a player's marble: all that player has at risk is theirs, and the player is out until the next round.
+- **The hunt:** when the row is empty everybody has one last shot, at players only. If only one player is left, the rest of the row is theirs.
+- Three rounds, about two and a half minutes. Most marbles wins.
+- **The phone:** hold, turn to aim, pull back for strength, let go (as the bow is); a circle shows where it lands. To be tried with a real hand before anything else.
+- **Pretend players:** against three middling ones a good player wins about 50 %, an equal one 25 %, a careless one 7 %; who throws first does not matter much; two or three muntah a round.
 
 ### 3. Balap kelereng (the marble in a spoon)
 
@@ -127,7 +129,7 @@ The scoreboard, the three pictures before the first match, the words beside the 
 Easiest first, as with the ten, and the doubtful one tried early:
 
 1. **A trial of the spoon** with the real phone: only a marble on a spoon on the screen, nothing else, an hour's work. If a hand cannot keep it there, the game changes before it is built.
-2. Tarik tambang. 3. Penalty shoot-out. 4. Batting. 5. Kelereng (Ring). 6. Balap kelereng. 7. Kelereng (Holes), if wanted.
+2. Tarik tambang. 3. Penalty shoot-out. 4. Batting. 5. Kelereng (the row). 6. Balap kelereng.
 
 After each: the pretend players for its levels, the real app in the emulator, then the user's own hand; the next one only begins when the last can be played.
 
