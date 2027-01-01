@@ -1,4 +1,4 @@
-import { K, SUIT, TAIL } from './rules.ts';
+import { K, ROUNDS, STRAIGHT, SUIT, TAIL, type Lay, type Stone } from './rules.ts';
 
 /** `owner`: whose it is to shoot with, null for one of the row; `place`: in the row, 0 is the head; `gone`: not on the ground; `won`: by whom in this round, and `safe`: it is in their pocket; `y`: how high it is off the ground. */
 export interface Marble { id: number; owner: number | null; place: number; r: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; gone: boolean; won: number | null; safe: boolean }
@@ -31,6 +31,24 @@ const speedOf = (power: number): number => K.least + (K.most - K.least) * clamp(
 export const rolls = (power: number): number => speedOf(power) ** 2 / (2 * K.slow);
 export const flick = (far: number, left = 0): number => (Math.sqrt(left * left + 2 * K.slow * far) - K.least) / (K.most - K.least);
 
+/** Where a place of the row is. */
+export const placeAt = (l: Lay, k: number): { x: number; z: number } => ({ x: l.x + Math.sin(l.turn) * k * K.gap, z: l.z - Math.cos(l.turn) * k * K.gap });
+/** How the rows of a match lie, one for each round. */
+export function laysFor(rounds: number, rng: () => number): Lay[] {
+  return Array.from({ length: rounds }, (_, i) => {
+    const r = ROUNDS[Math.min(i, ROUNDS.length - 1)]!;
+    const turn = (rng() < 0.5 ? -1 : 1) * (r.turn[0] + (r.turn[1] - r.turn[0]) * rng());
+    // The head is to one side, and the row crosses the middle near its tail: whoever throws straight ahead as before wins little.
+    const lay = { x: i ? -Math.sin(turn) * (K.n - 1) * K.gap * 0.75 : 0, z: K.head - r.off * (0.5 + 0.5 * rng()), turn: i ? turn : 0, stones: [] as Stone[] };
+    for (let n = 0; n < 60 && lay.stones.length < r.stones; n++) {
+      const s = { x: (rng() * 2 - 1) * 1.5, z: TAIL + 0.3 + rng() * (K.head + 1 - TAIL), r: 0.1 + rng() * 0.06 };
+      const free = Array.from({ length: K.n }, (_, k) => placeAt(lay, k)).every((m) => Math.hypot(m.x - s.x, m.z - s.z) > s.r + K.big * 2 + K.r + 0.06) && lay.stones.every((o) => Math.hypot(o.x - s.x, o.z - s.z) > 0.6);
+      if (free) lay.stones.push(s);
+    }
+    return lay;
+  });
+}
+
 export const beats = (a: number, b: number): boolean => (a + 1) % SUIT.length === b;
 /** Who throws first: whoever beats the most others; equal ones by chance. */
 export function suitOrder(signs: readonly number[], rng: () => number): number[] {
@@ -40,6 +58,7 @@ export function suitOrder(signs: readonly number[], rng: () => number): number[]
 
 export type Ev =
   | { is: 'hit'; k: number; x: number; z: number }
+  | { is: 'stone'; x: number; z: number; k: number }
   | { is: 'land'; x: number; z: number; k: number }
   /** The first throw met the head: it does not count. `over`: once too often, so the turn is over. */
   | { is: 'head'; by: number; over: boolean }
@@ -89,7 +108,7 @@ export class RowGame {
   /** Who had their last shot of the hunt. */
   private lasts: number[] = [];
 
-  constructor(readonly rounds: number, readonly players = 4, order?: readonly number[]) {
+  constructor(readonly rounds: number, readonly players = 4, order?: readonly number[], private readonly lays: readonly Lay[] = []) {
     const made = (id: number, owner: number | null, place: number, r: number): Marble => ({ id, owner, place, r, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, gone: true, won: null, safe: false });
     this.marbles = Array.from({ length: K.n }, (_, i) => made(i, null, i, K.r));
     this.shooters = Array.from({ length: players }, (_, i) => made(100 + i, i, -1, K.big));
@@ -108,8 +127,10 @@ export class RowGame {
     this.out.fill(false);
     this.armed.fill(false);
   }
+  /** How the row lies now. */
+  get lay(): Lay { return this.lays[this.round - 1] ?? STRAIGHT; }
   /** A marble of the row lies at its own place again. */
-  private back(m: Marble): void { Object.assign(m, { x: 0, y: 0, z: K.head - m.place * K.gap, vx: 0, vy: 0, vz: 0, gone: false }); }
+  private back(m: Marble): void { Object.assign(m, { ...placeAt(this.lay, m.place), y: 0, vx: 0, vy: 0, vz: 0, gone: false }); }
 
   get shooter(): Marble { return this.shooters[this.turn]!; }
   /** Whether the one whose turn it is throws from the line; else they flick from where their marble lies. */
@@ -166,6 +187,7 @@ export class RowGame {
       m.x += m.vx * dt;
       m.z += m.vz * dt;
     }
+    for (const s of this.lay.stones) for (const m of all) this.bumps(m, s);
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) this.meet(all[i]!, all[j]!);
     return moves;
   }
@@ -182,6 +204,20 @@ export class RowGame {
     m.vx *= hard ? 0.58 : 0.9;
     m.vz *= hard ? 0.58 : 0.9;
     if (k > 0.6) this.events.push({ is: 'land', x: m.x, z: m.z, k: k / 5 });
+  }
+  /** Off a stone, unless it flies over it. */
+  private bumps(m: Marble, s: Stone): void {
+    const [dx, dz] = [m.x - s.x, m.z - s.z];
+    const d = Math.hypot(dx, dz);
+    if (d >= s.r + m.r || d < 1e-7 || m.y > s.r * 0.9 || (m.owner === null && m.won === null)) return;
+    const [nx, nz] = [dx / d, dz / d];
+    m.x = s.x + nx * (s.r + m.r);
+    m.z = s.z + nz * (s.r + m.r);
+    const into = m.vx * nx + m.vz * nz;
+    if (into >= 0) return;
+    m.vx -= (1 + K.stone) * into * nx;
+    m.vz -= (1 + K.stone) * into * nz;
+    if (into < -0.3) this.events.push({ is: 'stone', k: -into / 4, x: m.x, z: m.z });
   }
   /** What lies nearer the head than the one that was hit stays where it is: it still belongs to the row. */
   private still(m: Marble): boolean { return m.owner === null && m.won === null && !this.nothing && this.first !== null; }
@@ -264,7 +300,14 @@ export class RowGame {
     s.x = clamp(s.x, -K.side - K.edge, K.side + K.edge);
     s.z = clamp(s.z, TAIL - K.back - K.edge, K.front + K.edge);
     const R = s.r + K.r;
-    if (Math.abs(s.x) < R + 0.03 && this.row().some((m) => Math.abs(m.z - s.z) < R + 0.01)) s.x = (s.x < 0 ? -1 : 1) * (R + 0.04);
+    const l = this.lay;
+    // Across the row, and along it.
+    const [ax, az] = [Math.cos(l.turn), Math.sin(l.turn)];
+    const over = (s.x - l.x) * ax + (s.z - l.z) * az;
+    if (Math.abs(over) >= R + 0.03 || !this.row().some((m) => Math.hypot(m.x - s.x, m.z - s.z) < R + 0.03)) return;
+    const by = (over < 0 ? -1 : 1) * (R + 0.04) - over;
+    s.x += ax * by;
+    s.z += az * by;
   }
   /** Whether a player could still win something: from the line only from the row, as a throw steals nothing. */
   private may(i: number): boolean { return this.row().length > 0 || (!this.shooters[i]!.gone && this.shooters.some((o, j) => j !== i && !o.gone && this.hand(j) > 0)); }
@@ -314,13 +357,13 @@ export class RowGame {
     const [s, row, throws] = [this.from, this.row(), this.throws];
     const foes = this.shooters.filter((o, j) => j !== this.turn && !o.gone);
     const spread = (): number => (rng() + rng() + rng() - 1.5) * 1.15;
-    let best = { worth: 0, turn: turnTo(-s.x, K.head - 1 - s.z), power: throws ? 0.6 : 0.3 };
+    let best = { worth: 0, turn: turnTo(placeAt(this.lay, 3).x - s.x, placeAt(this.lay, 3).z - s.z), power: throws ? 0.6 : 0.3 };
     /** What one may hope for from a shot at something `R` wide, if it were hit for `gain`. */
     const look = (x: number, z: number, R: number, gain: number): void => {
       const [dx, dz] = [x - s.x, z - s.z];
       const d = Math.hypot(dx, dz);
       const [ux, uz] = [dx / d, dz / d];
-      const shut = !throws && [...row, ...foes].some((o) => {
+      const shut = !throws && [...row, ...foes, ...this.lay.stones].some((o) => {
         const on = (o.x - s.x) * ux + (o.z - s.z) * uz;
         return on > 0.02 && on < d - 0.03 && Math.abs((o.x - s.x) * uz - (o.z - s.z) * ux) < o.r + K.big && !(o.x === x && o.z === z);
       });
@@ -330,7 +373,8 @@ export class RowGame {
     };
     if (throws) {
       const k = Math.min(row.length - 1, 1 + Math.round(off * 45 + rng() * 2));
-      if (row.length) look(0, K.head - k * K.gap, K.r + K.big, row.length - k);
+      const at = placeAt(this.lay, k);
+      if (row.length) look(at.x, at.z, K.r + K.big, row.length - k);
     } else for (const m of row) look(m.x, m.z, K.r + K.big, row.length - m.place);
     if (!throws && (this.armed[this.turn] || this.hunt)) for (const o of foes) look(o.x, o.z, K.big * 2, this.hand(o.owner!) + (this.hunt ? 0 : 0.2));
     return { turn: best.turn + spread() * off * (throws ? 0.5 : 1), power: clamp(best.power + spread() * (throws ? off * 1.1 : 0.05), 0.06, 1) };

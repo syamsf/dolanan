@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
-import { beats, flick, reach, rolls, RowGame, strength, suitOrder, turnTo, type Ev } from '../../../src/games/kelereng/row.ts';
-import { K, TAIL } from '../../../src/games/kelereng/rules.ts';
+import { beats, flick, laysFor, placeAt, reach, rolls, RowGame, strength, suitOrder, turnTo, type Ev } from '../../../src/games/kelereng/row.ts';
+import { K, TAIL, type Lay } from '../../../src/games/kelereng/rules.ts';
 
 /** The strength of a throw that lands on a place of the row. */
 const place = (k: number): number => strength(K.line - K.ahead - (K.head - k * K.gap));
+const lay2 = (g: RowGame, at: readonly (readonly [x: number, z: number])[]): void => lay(g, at);
 /** Until it all lies still. */
 function done(g: RowGame): Ev[] { for (let i = 0; i < 1200 && g.phase === 'roll'; i++) g.step(1 / 60); return g.events.splice(0); }
 const kinds = (all: readonly Ev[]): string[] => all.map((e) => e.is);
@@ -23,7 +24,7 @@ describe('the first throw', () => {
     expect(g.row().map((m) => [m.place, m.x, m.z])).toEqual(Array.from({ length: k }, (_, i) => [i, 0, K.head - i * K.gap]));
     expect(g.turn).toBe(1);
   });
-  it('on the head does not count: again, and after three times it is the next one', () => {
+  it('on the head does not count: again, and after the second time it is the next one', () => {
     const g = game();
     for (let i = 0; i < K.tries; i++) {
       expect([g.turn, g.throws]).toEqual([0, true]);
@@ -96,6 +97,50 @@ describe('a flick from where one\u2019s marble lies', () => {
     g.shoot(0, flick(1.2, 1.7));
     expect(kinds(done(g))).not.toContain('steal');
     expect(g.points(1)).toBe(3);
+  });
+});
+
+describe('the rounds', () => {
+  it('are harder one after the other: straight at first, then askew, further away, and with stones', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const [a, b, c] = laysFor(3, createRng(seed)) as [Lay, Lay, Lay];
+      expect([a.turn, a.x, a.z, a.stones.length]).toEqual([0, 0, K.head, 0]);
+      expect(Math.abs(b.turn)).toBeGreaterThan(0.19);
+      expect(Math.abs(c.turn)).toBeGreaterThan(0.29);
+      expect(c.z).toBeLessThan(K.head - 0.2);
+      expect([b.stones.length, c.stones.length]).toEqual([2, 4]);
+      for (const l of [b, c]) for (let k = 0; k < K.n; k++) {
+        const m = placeAt(l, k);
+        expect(Math.abs(m.x)).toBeLessThan(K.side - 0.4);
+        // Every one can be thrown at from the line, with some of the strength to spare.
+        const far = Math.hypot(m.x, K.line - K.ahead - m.z);
+        expect(far).toBeGreaterThan(reach(0) + 0.3);
+        expect(far).toBeLessThan(reach(1) - 0.05);
+        for (const s of l.stones) expect(Math.hypot(s.x - m.x, s.z - m.z)).toBeGreaterThan(s.r + K.r + K.big);
+      }
+    }
+  });
+  it('the same throw does not win again in the next one', () => {
+    let same = 0;
+    for (let seed = 1; seed <= 20; seed++) for (const lay of laysFor(3, createRng(seed)).slice(1)) {
+      const g = new RowGame(1, 4, undefined, [lay]);
+      g.shoot(0, place(1)); // straight ahead, just behind the head: eleven of twelve, each time (played 2027-01-01)
+      if (done(g).some((e) => e.is === 'row' && e.n > 8)) same++;
+    }
+    expect(same).toBeLessThan(6);
+  });
+  it('a stone is in the way of what rolls, and not of what flies over it', () => {
+    const lay: Lay = { x: 0, z: K.head, turn: 0, stones: [{ x: 1.2, z: 1.4, r: 0.14 }] };
+    const g = new RowGame(1, 4, undefined, [lay]);
+    lay2(g, [[1.2, 2.2]]);
+    g.shoot(0, flick(2, 1));
+    const e = done(g);
+    expect(kinds(e)).toContain('stone');
+    expect(g.shooters[0]!.z).toBeGreaterThan(1.4);
+    const f = new RowGame(1, 4, undefined, [lay]);
+    f.move(1.2);
+    f.shoot(0, strength(K.line - K.ahead - 0.4));
+    expect(kinds(done(f)).indexOf('land')).toBe(0);
   });
 });
 

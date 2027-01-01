@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3 } from 'three';
+import { type Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3 } from 'three';
 import type { View } from '../../../core/follow.ts';
 import type { CameraPose, GameEvent, SoundCue } from '../../../core/game.ts';
 import { tongue } from '../../../core/lang.ts';
@@ -16,7 +16,7 @@ import { flight, near, reach, rolls, way } from '../row.ts';
 import { K, SLOW, SUIT, SUIT_AT, TIMES } from '../rules.ts';
 import { Badge, glass, GLASS, HEAD, shade } from './marbles.ts';
 import { ARM_BACK, drawn, LUNGE, suited, toss, TOSS_FOR, WATCH } from './moves.ts';
-import { yard } from './place.ts';
+import { stone, yard } from './place.ts';
 import { SOUNDS, type Told } from './sounds.ts';
 
 const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
@@ -48,6 +48,8 @@ class KelerengScene extends StageScene<KelerengView> {
   /** Of the picture before: who had what, to see what flies where. */
   private was: readonly Pick<MarbleView, 'won' | 'gone'>[] = [];
   private readonly flies = new Map<number, Fly>();
+  private readonly chalk: Group;
+  private readonly stones = Array.from({ length: 4 }, (_, i) => stone(i));
   private gladFor = 0;
   private shaking = 0;
   /** The way one faced as the turn began, rad, and which turn that is. */
@@ -55,7 +57,10 @@ class KelerengScene extends StageScene<KelerengView> {
   private eye: CameraPose | null = null;
 
   constructor() {
-    super(yard());
+    const { place, row } = yard();
+    super(place);
+    this.chalk = row;
+    this.root.add(...this.stones);
     const flat = (a: number, b: number, color: string, opacity = 1): Flat => new Mesh(new RingGeometry(a, b, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
     this.halo = flat(K.big * 1.55, K.big * 1.95, '#ffffff');
     this.mark = flat(0.13, 0.2, '#ffffff');
@@ -190,18 +195,21 @@ class KelerengScene extends StageScene<KelerengView> {
     const thrown = p.throws && power !== null;
     const far = power === null ? (p.throws ? 2.2 : 1.1) : p.throws ? reach(power) : Math.min(3.2, rolls(power) * 0.6);
     this.dots.forEach((o, i) => {
+      const k = ((i + 0.6) / this.dots.length) * (thrown ? p.shown : 1);
       o.visible = aims && p.since > p.ready * 0.6;
-      const k = (i + 0.6) / this.dots.length;
       const f = thrown ? flight(power, flight(power, 0).done * k) : null;
       const on = f ? f.on : K.big + 0.09 + k * far;
       o.position.set(at.x + d.x * on, f ? f.up : 0.014, at.z + d.z * on);
       o.scale.setScalar((f ? 0.85 : 1) * (1 - k * 0.35));
     });
     const [x, z] = [at.x + d.x * far, at.z + d.z * far];
-    this.mark.visible = aims && thrown;
+    this.mark.visible = aims && thrown && p.shown >= 1;
     this.mark.position.set(x, 0.016, z);
     this.mark.scale.setScalar(1 + Math.sin(this.time * 9) * 0.07);
-    this.mark.material.color.set(Math.abs(x) < K.r + K.big && p.row.some((m, i) => i > 0 && m.won === null && Math.abs(m.z - z) < K.gap / 2) ? '#5dff8a' : '#ffffff');
+    this.mark.material.color.set(p.row.some((m, i) => i > 0 && m.won === null && Math.hypot(m.x - x, m.z - z) < K.r + K.big) ? '#5dff8a' : '#ffffff');
+    this.chalk.position.set(p.lay.x, 0, p.lay.z);
+    this.chalk.rotation.y = -p.lay.turn;
+    this.stones.forEach((o, i) => { const s = p.lay.stones[i]; o.visible = s !== undefined; if (s) { o.position.set(s.x, s.r * 0.25, s.z); o.scale.setScalar(s.r); } });
     const head = p.row[0]!;
     this.crown.visible = !head.gone && head.won === null && p.phase !== 'over';
     this.crown.position.set(head.x, 0.012, head.z);

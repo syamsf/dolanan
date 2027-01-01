@@ -13,10 +13,24 @@ export const K = {
   /** the trodden ground: so far to a side, behind the tail, and up to here towards the line, m; grass is round it, where a marble loses this much more, m/s2, and it never gets further than `edge` m into that; how far one may step along the line */
   side: 2.3, back: 1.6, front: 3.6, grass: 14, edge: 0.7, step: 1.5,
   /** so many throws on the head, and the turn is over; and no round has more shots than this */
-  tries: 3, shots: 40,
+  tries: 2, shots: 40,
+  /** glass on a stone */
+  stone: 0.55,
 } as const;
 /** Where the last one of the row lies. */
 export const TAIL = K.head - (K.n - 1) * K.gap;
+
+/** How the row lies in a round: where its head is, and which way it goes from there, rad (0: straight away from whoever throws); and the stones that lie about in the yard. */
+export interface Stone { x: number; z: number; r: number }
+export interface Lay { x: number; z: number; turn: number; stones: readonly Stone[] }
+export const STRAIGHT: Lay = { x: 0, z: K.head, turn: 0, stones: [] };
+/** Each round is harder: the row lies so far askew, rad, and so much further away, m, and there are so many stones. From the third on it stays like that. */
+export const ROUNDS = [{ turn: [0, 0], off: 0, stones: 0 }, { turn: [0.2, 0.3], off: 0.3, stones: 2 }, { turn: [0.3, 0.42], off: 0.5, stones: 4 }] as const;
+/**
+ * Nobody's arm is still: while one holds a throw back, where it will land goes to and fro, so far on, m, and to the side, rad, in so many s, and further after `tires` s. One lets go at the right
+ * moment. In the last round one sees only so much of the way, and not where it ends. By level: how much of it.
+ */
+export const SWAY = { on: 0.38, side: 0.03, sec: [1.6, 2.3], grows: 0.5, tires: 3.2, more: 0.35, last: 0.62, level: { easy: 0.45, normal: 1, hard: 1.25 } } as const;
 
 /** The Indonesian suit: the elephant beats the person, the person the ant, the ant the elephant. */
 export const SUIT = ['gajah', 'orang', 'semut'] as const;
@@ -29,7 +43,7 @@ export const TIMES = { suit: 20, show: 3.6, beat: 0.3, signs: 0.9, order: 2.3, l
 export const SLOW = 0.35;
 
 /** How far off the aim of a computer is, rad, by level; and each a little different. */
-export const LEVELS: Readonly<Record<Difficulty, number>> = { easy: 0.26, normal: 0.165, hard: 0.09 };
+export const LEVELS: Readonly<Record<Difficulty, number>> = { easy: 0.22, normal: 0.105, hard: 0.075 };
 export const EACH = [1, 1.03, 0.85, 1.3] as const;
 
 /**

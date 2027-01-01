@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../../src/core/game.ts';
+import { createRng } from '../../../src/core/rng.ts';
 import { pack, unpack } from '../../../src/core/online/wire.ts';
 import { blendKelereng } from '../../../src/games/kelereng/blend.ts';
 import { aimed, KelerengMatch, round } from '../../../src/games/kelereng/match.ts';
-import { near, reach, strength } from '../../../src/games/kelereng/row.ts';
-import { HAND, K, TAIL, TIMES, WAIT } from '../../../src/games/kelereng/rules.ts';
+import { laysFor, near, reach, strength } from '../../../src/games/kelereng/row.ts';
+import { HAND, K, STRAIGHT, TAIL, TIMES, WAIT } from '../../../src/games/kelereng/rules.ts';
 import { draw, loose, play, pullFor, run, see, setup, turnOf, until, yawFor } from './play.ts';
 
 const fx = (all: readonly GameEvent[]): string[] => all.flatMap((e) => (e.type === 'fx' ? [e.name] : []));
@@ -73,6 +74,29 @@ describe('with a phone', () => {
     expect(moves(e).find((x) => x.slot === 0)).toMatchObject({ what: 'throw', came: 'row', age: 0.03, more: { place: 6, pts: 6, shake: 0.3 } });
     expect(see(m).points[0]).toBe(6);
   });
+  it('swings to and fro while a throw is held back, and the news of letting go counts for when it was', () => {
+    const m = at({}, true);
+    const seen: number[] = [];
+    m.input(0, draw(0.5, 0));
+    for (let i = 0; i < 150; i++) { m.input(0, draw(0.5, 0)); m.step(1 / 60); seen.push(reach(see(m).power!)); }
+    expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(0.5);
+    expect(Math.max(...seen) - Math.min(...seen)).toBeLessThan(1.1);
+    const then = see(m).power!;
+    run(m, 0.1, () => m.input(0, draw(0.5, 0)));
+    expect(Math.abs(see(m).power! - then)).toBeGreaterThan(0.01);
+    m.input(0, { kind: 'loose', pull: 0.5, yaw: 0, pitch: 0, phone: { hold: 'upright', shake: 0, jerk: 0, sec: 2, ageSec: 0.1 } });
+    const e = until(m, (v) => v.phase === 'aim' && v.turn !== 0);
+    expect(moves(e).find((x) => x.slot === 0 && x.what === 'throw')!.strength).toBeCloseTo(then, 2);
+  });
+  it('shows less of the way in the last round', () => {
+    const m = at({}, true);
+    expect(see(m).shown).toBe(1);
+    m.game.round = 3;
+    expect(see(m).shown).toBeLessThan(0.8);
+    const easy = at({ difficulty: 'easy' }, true);
+    easy.game.round = 3;
+    expect(see(easy).shown).toBe(1);
+  });
   it('puts the marble back when the string is let down, and goes on from that aim', () => {
     const m = at();
     m.input(0, draw(0.3, 0));
@@ -128,10 +152,11 @@ describe('with a phone', () => {
     const m = at();
     m.input(0, draw(0.5, 0));
     m.input(0, draw(0.5, 12));
-    const { aim } = see(m);
+    const aimOf = (): number => (m as unknown as { aim: number }).aim; // without the arm that swings
+    const aim = aimOf();
     run(m, 0.35);
     m.input(0, draw(0.5, 0));
-    expect(see(m).aim).toBeCloseTo(aim, 6);
+    expect(aimOf()).toBeCloseTo(aim, 6);
   });
   it('throws nothing that was pulled when the match stopped', () => {
     const m = at();
@@ -276,16 +301,20 @@ it('two who meet on their way walk round each other, and both get there', () => 
   expect(near, where).toBeGreaterThan(0.3);
 });
 
-it('nobody walks over the row', () => {
-  for (const [x, z] of WAIT) for (const [tx, tz] of WAIT) {
+it('nobody walks over the row, however it lies', () => {
+  const lays = [STRAIGHT, ...laysFor(3, createRng(6)), ...laysFor(3, createRng(9))];
+  for (const l of lays) for (const [x, z] of WAIT) for (const [tx, tz] of WAIT) {
     let [px, pz] = [x as number, z as number];
     for (let i = 0; i < 400 && Math.hypot(tx - px, tz - pz) > 0.02; i++) {
-      const [gx, gz] = round(px, pz, tx, tz);
+      const [gx, gz] = round(px, pz, tx, tz, l);
       const d = Math.hypot(gx - px, gz - pz) || 1;
       const k = Math.min(1, 0.05 / d);
-      const was = px;
+      const side = (qx: number, qz: number): number => (qx - l.x) * Math.cos(l.turn) + (qz - l.z) * Math.sin(l.turn);
+      const was = side(px, pz);
       [px, pz] = [px + (gx - px) * k, pz + (gz - pz) * k];
-      if (was * px <= 0 && was !== px) expect(pz > K.head + 0.3 || pz < TAIL - 0.3).toBe(true);
+      const now = side(px, pz);
+      const on = K.head - (px - l.x) * Math.sin(l.turn) + (pz - l.z) * Math.cos(l.turn);
+      if (was * now <= 0 && was !== now) expect(on > K.head + 0.3 || on < TAIL - 0.3).toBe(true);
     }
     expect(Math.hypot(tx - px, tz - pz)).toBeLessThan(0.03);
   }

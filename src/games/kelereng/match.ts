@@ -4,8 +4,8 @@ import { StageMatch } from '../../core/stage/match.ts';
 import { clicked } from '../../core/stage/pick.ts';
 import { v3 } from '../../core/vec.ts';
 import type { Pad } from '../../shared/protocol.ts';
-import { ASKEW, EACH, HAND, K, KEYS, LEVELS, REACH, SIGN_WORDS, SLOW, SUIT_AT, TAIL, TIMES, WAIT, WALK } from './rules.ts';
-import { near, RowGame, suitOrder, turnTo, way, type Ev, type Marble } from './row.ts';
+import { ASKEW, EACH, HAND, K, KEYS, LEVELS, REACH, SIGN_WORDS, SLOW, STRAIGHT, SUIT_AT, SWAY, TAIL, TIMES, type Lay, WAIT, WALK } from './rules.ts';
+import { laysFor, near, RowGame, suitOrder, turnTo, way, type Ev, type Marble } from './row.ts';
 
 export type MarbleView = Pick<Marble, 'x' | 'y' | 'z' | 'vx' | 'vz' | 'gone' | 'won' | 'safe'>;
 /** What there is to say, and of whom. `n`: how many marbles, or the round. */
@@ -25,6 +25,10 @@ export interface KelerengView {
   throws: boolean;
   from: { x: number; z: number };
   hunt: boolean;
+  /** How the row lies, and the stones about it. */
+  lay: Lay;
+  /** How much of the way of a throw is shown, 0..1; 1: also where it lands. */
+  shown: number;
   /** Nothing is left of the row but the head. */
   last: boolean;
   /** They may hit players, and there is somebody to take something from. */
@@ -90,7 +94,14 @@ export const aimed = (yaw: number): number => (Math.sign(yaw) * (HAND.fine * Mat
 export const hardness = (pull: number): number => clamp((pull - HAND.least) / (1 - HAND.least), 0, 1);
 
 /** Where to go next on the way from one side of the row to the other, without walking over it. */
-export function round(x: number, z: number, tx: number, tz: number): [x: number, z: number] {
+export function round(x: number, z: number, tx: number, tz: number, l: Lay = STRAIGHT): [x: number, z: number] {
+  // As the row sees it: its head at its usual place, and the rest straight behind that.
+  const [c, s] = [Math.cos(l.turn), Math.sin(l.turn)];
+  const into = (px: number, pz: number): [number, number] => [(px - l.x) * c + (pz - l.z) * s, K.head - (px - l.x) * s + (pz - l.z) * c];
+  const [gx, gz] = along(...into(x, z), ...into(tx, tz));
+  return [l.x + gx * c - (gz - K.head) * s, l.z + gx * s + (gz - K.head) * c];
+}
+function along(x: number, z: number, tx: number, tz: number): [x: number, z: number] {
   const [a, b] = [K.head + 0.55, TAIL - 0.5];
   if (x * tx >= 0 || Math.abs(x - tx) < 0.05) return [tx, tz];
   const at = z + ((tz - z) * -x) / (tx - x);
@@ -113,6 +124,8 @@ export class KelerengMatch extends StageMatch {
   private string: { aim: number; yaw: number; now: number; pull: number; at: number } | null = null;
   /** For how long the keys for the power are held, s. */
   private charge: number | null = null;
+  /** For how long a throw is held back, s. */
+  private holds = 0;
   private plan: { turn: number; power: number } | null = null;
   private drawn = 0;
   private ready = 0;
@@ -184,10 +197,12 @@ export class KelerengMatch extends StageMatch {
   private looses(slot: number, pull: number, yaw: number, phone: ArrowPhone | null): void {
     const s = this.string;
     if (!s || !this.aims(slot)) return;
+    // Where it was to and fro as the finger lifted, and not as the news of that came.
+    const w = this.swing(this.late(slot, { way: 'up', x: 0, y: 0, power: 0, ageSec: phone?.ageSec ?? 0 }));
     this.string = null;
     this.turns(s.aim + aimed(yaw - s.yaw));
     // Put back: the aim stays where it is, for the next pull to go on from.
-    if (pull >= HAND.least) this.shoot(this.aim, hardness(pull), phone);
+    if (pull >= HAND.least) this.shoot(this.aim + w.side, clamp(hardness(pull) + w.on, 0, 1), phone);
   }
   /** A throw from the line goes about ahead. */
   private turns(to: number): void { this.aim = this.game.throws ? clamp(to, -HAND.most, HAND.most) : to; }
@@ -234,7 +249,7 @@ export class KelerengMatch extends StageMatch {
     const passed = (at: number): boolean => was < at && since >= at;
     for (const k of [1, 2]) if (passed(k * TIMES.beat)) this.tell({ type: 'fx', name: 'beat' });
     if (passed(TIMES.signs)) {
-      this.game = new RowGame(this.cfg.length, SLOTS.length, suitOrder(this.picks as number[], this.rng));
+      this.game = new RowGame(this.cfg.length, SLOTS.length, suitOrder(this.picks as number[], this.rng), laysFor(this.cfg.length, this.rng));
       this.tell({ type: 'fx', name: 'signs', data: { all: [...this.picks] } });
     }
     if (passed(TIMES.order)) {
@@ -256,8 +271,8 @@ export class KelerengMatch extends StageMatch {
     const slot = g.turn;
     this.phase = 'aim';
     this.since = 0;
-    this.aim = (g.throws ? 0 : this.targets()[0] ?? turnTo(-g.from.x, -g.from.z)) + this.askew(g.throws ? ASKEW.throw : ASKEW.flick);
-    Object.assign(this, { string: null, charge: null, plan: null, drawn: 0, got: 0, stand: null, shot: null, came: { how: null, place: null, n: 0 } });
+    this.aim = (g.throws ? this.targets()[0] ?? 0 : this.targets()[0] ?? turnTo(-g.from.x, -g.from.z)) + this.askew(g.throws ? ASKEW.throw : ASKEW.flick);
+    Object.assign(this, { string: null, charge: null, plan: null, drawn: 0, got: 0, stand: null, shot: null, holds: 0, came: { how: null, place: null, n: 0 } });
     this.hands[slot]!.fresh = false;
     this.flick(slot);
     const [m, to] = [this.men[slot]!, this.stands()];
@@ -280,6 +295,7 @@ export class KelerengMatch extends StageMatch {
     } else if (h.fresh && h.pull && this.there) this.charge = 0;
     if (!h.pull) h.fresh = false;
     const p = this.power;
+    this.holds = p === null ? 0 : this.holds + dt;
     this.drawn = p === null ? this.drawn * Math.exp(-8 * dt) : this.drawn + (0.25 + 0.75 * p - this.drawn) * Math.min(1, dt * 12);
   }
   /** To the next one to aim at on that side, and a little beside it. */
@@ -289,15 +305,22 @@ export class KelerengMatch extends StageMatch {
     this.aim += d + this.askew(ASKEW.next);
     this.tell({ type: 'fx', name: 'tick' });
   }
+  /** An arm that holds a throw back is never still: so much stronger, and so much to the side, rad, `ago` s before now. */
+  private swing(ago = 0): { on: number; side: number } {
+    const t = this.holds - ago;
+    if (!this.game.throws || !this.string && this.charge === null || t <= 0) return { on: 0, side: 0 };
+    const k = SWAY.level[this.cfg.difficulty] * Math.min(1, t / SWAY.grows) * (1 + SWAY.more * Math.max(0, t - SWAY.tires));
+    return { on: (k * SWAY.on * Math.sin((2 * Math.PI * t) / SWAY.sec[0])) / (K.far - K.near), side: k * SWAY.side * Math.sin((2 * Math.PI * t) / SWAY.sec[1] + 0.9) };
+  }
   /** How hard it would be now; null while nobody pulls. With keys it goes up and down. */
   private get power(): number | null {
-    if (this.string) return this.string.pull >= HAND.least ? hardness(this.string.pull) : null;
+    if (this.string) return this.string.pull >= HAND.least ? clamp(hardness(this.string.pull) + this.swing().on, 0, 1) : null;
     if (this.charge === null) return null;
     const k = (this.charge / (this.game.throws ? KEYS.throwSweep : KEYS.flickSweep)) % 2;
     return clamp(k < 1 ? k : 2 - k, 0.02, 1);
   }
   /** A held arm is never quite still; a phone says so itself. */
-  private get sway(): number { return this.charge === null ? 0 : (this.game.throws ? KEYS.throwSway : KEYS.flickSway) * Math.sin(this.clock * 2.1); }
+  private get sway(): number { return this.string ? this.swing().side : this.charge === null ? 0 : (this.game.throws ? KEYS.throwSway : KEYS.flickSway) * Math.sin(this.clock * 2.1); }
 
   private byItself(dt: number): void {
     const g = this.game;
@@ -338,10 +361,11 @@ export class KelerengMatch extends StageMatch {
   private heard(e: Ev): void {
     const fx = (name: string, at: { x: number; z: number } | null, data: object): void => this.tell({ type: 'fx', name, ...(at ? { pos: v3(at.x, 0.03, at.z) } : {}), data });
     if (e.is === 'hit') fx('click', e, { k: clamp(e.k / 3.6, 0.15, 1.2) });
+    else if (e.is === 'stone') fx('stone', e, { k: clamp(e.k, 0.2, 1) });
     else if (e.is === 'land') fx('land', e, { k: e.k });
     else if (e.is === 'head') {
       this.came = { how: 'head', place: 0, n: 0 };
-      fx('head', { x: 0, z: K.head }, { over: e.over });
+      fx('head', this.game.lay, { over: e.over });
       this.add(e.over ? 'thrice' : 'again', e.by);
     } else if (e.is === 'row') {
       this.won(e.n, e.n > 3 ? 0.4 : 0.15);
@@ -426,7 +450,7 @@ export class KelerengMatch extends StageMatch {
       const acts = i === g.turn;
       if (acts ? phase !== 'aim' : m.sad < TIMES.sad) return;
       const [x, z] = acts ? [this.stands().x, this.stands().z] : this.waits(i);
-      const [gx, gz] = !acts || Math.hypot(x - m.x, z - m.z) > 1 ? round(m.x, m.z, x, z) : [x, z];
+      const [gx, gz] = !acts || Math.hypot(x - m.x, z - m.z) > 1 ? round(m.x, m.z, x, z, g.lay) : [x, z];
       const d = Math.hypot(gx - m.x, gz - m.z);
       if (d < 1e-4) return;
       const k = Math.min(1, (Math.min(WALK, d * 7) * dt) / d);
@@ -478,7 +502,8 @@ export class KelerengMatch extends StageMatch {
     const scene: KelerengView = {
       phase, since, round: g.round, rounds: this.cfg.length, turn: g.turn, people: SLOTS.map((s) => this.human(s)),
       picked: this.picks.map((p) => p !== null), signs: phase === 'suit' ? null : (this.picks as number[]).slice(), order: [...g.order],
-      throws: g.throws, from: { x: short(at.x), z: short(at.z) }, hunt: g.hunt, last: g.row().length === 1, prey: phase === 'aim' && g.prey().length > 0,
+      throws: g.throws, from: { x: short(at.x), z: short(at.z) }, hunt: g.hunt, lay: { x: short(g.lay.x), z: short(g.lay.z), turn: short(g.lay.turn), stones: g.lay.stones.map((s) => ({ x: short(s.x), z: short(s.z), r: short(s.r) })) },
+      shown: g.round > 1 && g.round === this.cfg.length && this.cfg.difficulty !== 'easy' ? SWAY.last : 1, last: g.row().length === 1, prey: phase === 'aim' && g.prey().length > 0,
       aim: this.aim + this.sway, power: this.power, drawn: this.drawn, ready: this.ready, stand: { x: short(stand.x), z: short(stand.z), turn: stand.turn }, tossed: this.shot?.tossed ?? false, got: this.got,
       men: this.men.map((m) => ({ x: short(m.x), z: short(m.z), sad: m.sad < TIMES.sad ? m.sad : null })),
       row: g.marbles.map(seen), own: g.shooters.map(seen), hands: SLOTS.map((s) => g.hand(s)), points, out: [...g.out], slow: this.slowFor > 0, news: this.news, best: over ? best : null,

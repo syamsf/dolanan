@@ -20,6 +20,8 @@ export const SOUNDS: Readonly<Record<string, (e: Told) => SoundCue>> = {
   flick: ({ k = 1 }) => own((d) => { d.tone(900, 500, 0.06, 0.4 * k, 0, 'triangle'); d.noise(0.03, 1800, 0.4 * k); }),
   /** Glass on glass. */
   click: ({ k = 1 }) => own((d) => { d.tone(2300, 2150, 0.05, 0.42 * k, 0, 'triangle'); d.noise(0.02, 4600, 0.5 * k, 1.5); }),
+  /** Glass on a stone. */
+  stone: ({ k = 1 }) => own((d) => { d.tone(1150, 800, 0.06, 0.4 * k, 0, 'triangle'); d.noise(0.04, 1500, 0.5 * k, 1); }),
   land: ({ k = 1 }) => own((d) => { d.tone(120, 70, 0.07, 0.35 * k); d.noise(0.05, 900, 0.2 * k); }),
   head: () => own((d) => { d.tone(740, 700, 0.07, 0.16, 0, 'triangle'); d.tone(740, 700, 0.07, 0.16, 0.12, 'triangle'); }),
   row: ({ own: mine }) => won(mine ? 0.9 : 0.4),
