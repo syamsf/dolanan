@@ -22,7 +22,7 @@ const titles = (root: Box): string[] => root.all('guide-title').map((x) => x.tex
 
 it('every game of quick moves says how it is played, in three short steps and both languages', () => {
   const those = GAMES.filter((g) => g.moves);
-  expect(those).toHaveLength(12);
+  expect(those).toHaveLength(13);
   for (const g of those) {
     expect(g.howTo, g.id).toHaveLength(3);
     for (const [, title, why] of g.howTo!) for (const [text, most] of [...title.map((t) => [t, 26] as const), ...why.map((t) => [t, 125] as const)]) {

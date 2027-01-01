@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import { blendPenalty } from '../../../src/games/penalty/blend.ts';
+import { PenaltyMatch } from '../../../src/games/penalty/match.ts';
+import { HAND, P } from '../../../src/games/penalty/rules.ts';
+import { draw, FPS, kick, loose, play, pullFor, run, see, setup, SKILLS, swing, turnFor, until } from './play.ts';
+
+const TWO = { controllers: { 0: 'human', 2: 'human' } } as const;
+/** The first player has shot, and it is the other one's turn. */
+const second = (m: PenaltyMatch): void => { kick(m, 0, 0, 1, 0.3); until(m, (v) => v.who === 1 && v.phase === 'aim' && v.since > 0.4); };
+
+describe('a shot with a phone', () => {
+  it('shows a string to pull in one\u2019s turn only, and then a thumb to step aside', () => {
+    const m = new PenaltyMatch(setup(TWO));
+    run(m, 0.5);
+    expect(m.view.pulls).toBe(0);
+    expect(m.view.pads!.get(2)).toEqual({ drag: 'stick' });
+    second(m);
+    expect(m.view.pulls).toBe(2);
+    expect(m.view.pads!.has(0)).toBe(true);
+  });
+  it('is aimed by how the hand turns, from where the pull began', () => {
+    const m = new PenaltyMatch(setup());
+    run(m, 0.5);
+    m.input(0, draw(0.05, 40, -10));
+    run(m, 0.05);
+    expect(see(m).look).toEqual({ x: 0, y: 1.1 });
+    m.input(0, draw(0.05, 40 + turnFor(2, HAND.side), -10 + turnFor(0.6, HAND.up)));
+    run(m, 0.05);
+    expect(see(m).look.x).toBeCloseTo(2);
+    expect(see(m).look.y).toBeCloseTo(1.7);
+    expect(see(m).phase).toBe('aim'); // the finger has not gone down yet
+  });
+  it('begins to run as the finger goes down, may still change, and is shot when it lifts', () => {
+    const m = new PenaltyMatch(setup());
+    run(m, 0.5);
+    m.input(0, draw(0.05));
+    for (let i = 1; i < 30; i++) { m.input(0, draw(0.6, -i * 0.4)); run(m, 1 / FPS); }
+    expect(see(m)).toMatchObject({ phase: 'run', strikeAt: null, set: false });
+    expect(see(m).power).toBeCloseTo((0.6 - HAND.least) / (1 - HAND.least));
+    for (let i = 0; i < 40; i++) { m.input(0, draw(0.6, turnFor(2, HAND.side))); run(m, 1 / FPS); }
+    m.input(0, loose(0.6, turnFor(2, HAND.side)));
+    const all = until(m, (v) => v.phase === 'after');
+    expect(see(m).look.x).toBeCloseTo(2);
+    expect(all.find((e) => e.type === 'moved')).toMatchObject({ move: { slot: 0, what: 'kick', more: { x: 2, shake: 0.3 } } });
+  });
+  it('is not made when the finger slides back first, when the phone goes silent, or when the match stops', () => {
+    for (const how of ['back', 'let down', 'silent', 'stops'] as const) {
+      const m = new PenaltyMatch(setup());
+      run(m, 0.5);
+      m.input(0, draw(0.05));
+      m.input(0, draw(0.7));
+      run(m, 0.3);
+      expect(see(m).phase).toBe('run');
+      if (how === 'back') m.input(0, loose(0.05));
+      if (how === 'let down') m.input(0, { kind: 'draw', pull: null, yaw: 0, pitch: 0 });
+      if (how === 'stops') { m.setPaused(true); m.input(0, loose(0.7)); m.setPaused(false); }
+      run(m, how === 'silent' ? 1 : 0.1);
+      expect(see(m).phase, how).toBe('aim');
+      run(m, 3);
+      expect(see(m).kicks[0], how).toEqual([]);
+    }
+  });
+  it('goes by itself when one waits too long, or does nothing at all', () => {
+    const m = new PenaltyMatch(setup());
+    run(m, 0.5);
+    for (let i = 0; i < FPS * (P.most + 0.5) && see(m).phase !== 'fly'; i++) { m.input(0, draw(0.6)); run(m, 1 / FPS); }
+    expect(see(m).phase).toBe('fly');
+    const idle = new PenaltyMatch(setup());
+    until(idle, (v) => v.phase === 'after', P.waits + 6);
+  });
+});
+
+it('with keys the arrows aim, and Space fills the power until it is let go', () => {
+  const m = new PenaltyMatch(setup());
+  run(m, 0.5);
+  m.input(0, { kind: 'keys', x: 1, y: 0, pull: false });
+  m.input(0, { kind: 'cut', x: 1, y: 0, strength: 0.6 });
+  run(m, 0.5);
+  expect(see(m).look.x).toBeCloseTo(1.5, 1);
+  m.input(0, { kind: 'keys', x: 0, y: 0, pull: true });
+  run(m, 0.6);
+  expect(see(m)).toMatchObject({ phase: 'run' });
+  expect(see(m).power).toBeGreaterThan(0.4);
+  m.input(0, { kind: 'keys', x: 0, y: 0, pull: false });
+  run(m, 1);
+  expect(['fly', 'after']).toContain(see(m).phase);
+});
+
+describe('the keeper', () => {
+  const faces = (x: number): PenaltyMatch => { const m = new PenaltyMatch(setup(TWO)); kick(m, 0, x, 0.8, 0.15); return m; };
+  it('goes where they swing, as they see it from behind the goal', () => {
+    for (const x of [-1.6, 1.6]) {
+      const m = faces(x);
+      run(m, 0.15);
+      m.input(2, swing(-Math.sign(x)));
+      run(m, 0.05);
+      expect(see(m).dive!.side).toBe(Math.sign(x));
+      until(m, (v) => v.phase === 'after');
+      expect(see(m).goal).toBe(false);
+    }
+  });
+  it('is beaten when they go the other way, or not at all', () => {
+    const m = faces(1.8);
+    run(m, 0.15);
+    m.input(2, swing(1));
+    expect(until(m, (v) => v.phase === 'after')).toContainEqual(expect.objectContaining({ type: 'moved', move: expect.objectContaining({ slot: 2, what: 'dive', came: 'goal' }) }));
+    const n = faces(1.8);
+    expect(until(n, (v) => v.phase === 'after')).toContainEqual(expect.objectContaining({ type: 'moved', move: expect.objectContaining({ slot: 2, what: 'dive', came: 'missed' }) }));
+  });
+  it('may guess just before the kick, but a swing long before it counts for nothing', () => {
+    for (const [before, is] of [[0.15, true], [0.7, false]] as const) {
+      const m = new PenaltyMatch(setup(TWO));
+      run(m, 0.5);
+      m.input(0, draw(0.05));
+      m.input(0, draw(pullFor(0.3)));
+      run(m, 0.2);
+      m.input(0, loose(pullFor(0.3)));
+      until(m, (v) => v.strikeAt !== null && v.t >= v.strikeAt - before);
+      m.input(2, swing(1));
+      until(m, (v) => v.phase === 'fly');
+      expect(see(m).dive !== null, String(before)).toBe(is);
+    }
+  });
+  it('steps aside with the thumb, to their own right', () => {
+    const m = new PenaltyMatch(setup(TWO));
+    run(m, 0.3);
+    m.input(2, { kind: 'pad', x: 1, y: 0 });
+    run(m, 2);
+    expect(see(m).step).toBe(-P.step);
+  });
+  it('that is a computer is fooled by a look the other way', () => {
+    const kept = (trick: boolean): number => {
+      let n = 0;
+      for (let seed = 1; seed <= 60; seed++) {
+        const m = new PenaltyMatch(setup({ seed }));
+        run(m, 0.5);
+        m.input(0, draw(0.01));
+        for (let i = 0; i < 80; i++) { m.input(0, draw(Math.min(0.6, i / 50), turnFor(trick && i < 66 ? -2 : 2, HAND.side))); run(m, 1 / FPS); }
+        m.input(0, loose(0.6, turnFor(2, HAND.side)));
+        until(m, (v) => v.phase === 'after');
+        if (!see(m).goal) n++;
+      }
+      return n;
+    };
+    expect(kept(true)).toBeLessThan(kept(false) * 0.6);
+  });
+});
+
+it('somebody who leaves in the middle of their kick is played by the computer, and gets it back', () => {
+  const m = new PenaltyMatch(setup());
+  run(m, 0.5);
+  m.input(0, draw(0.05));
+  m.input(0, draw(0.7));
+  run(m, 0.2);
+  m.setController(0, 'ai');
+  until(m, (v) => v.who === 1);
+  m.setController(0, 'human');
+  until(m, (v) => v.who === 0 && v.phase === 'aim');
+  expect(m.view.pulls).toBe(0);
+});
+
+it('ends with a winner, in turns, and tells it once', () => {
+  for (const length of [3, 5]) {
+    const { m, events } = play(setup({ length, seed: 3 }), SKILLS.good);
+    const { kicks } = see(m);
+    expect(Math.abs(kicks[0].length - kicks[1].length)).toBeLessThan(2);
+    expect(events.filter((e) => e.type === 'match')).toHaveLength(1);
+    expect(events.filter((e) => e.type === 'round')).toHaveLength(kicks[0].length + kicks[1].length);
+    expect(m.view.winner).not.toBe(null);
+  }
+});
+it('a good player wins more often than a careless one', () => {
+  const won = (k: keyof typeof SKILLS): number => Array.from({ length: 20 }, (_, i) => play(setup({ seed: i + 1 }), SKILLS[k]).m.view.winner === 0).filter(Boolean).length;
+  expect(won('good')).toBeGreaterThan(won('careless') + 8);
+}, 30_000);
+
+it('a view for another screen is small, and shows one\u2019s own aim at once', () => {
+  const m = new PenaltyMatch(setup());
+  run(m, 0.5);
+  const a = see(m);
+  m.input(0, draw(0.05));
+  m.input(0, draw(0.05, 5));
+  run(m, 0.05);
+  const b = see(m);
+  expect(JSON.stringify(b).length).toBeLessThan(1500);
+  expect(blendPenalty(a, b, 0.5, b, [0]).look.x).toBe(b.look.x);
+  expect(blendPenalty(a, b, 0.5, b, [2]).look.x).toBeCloseTo(b.look.x / 2);
+});

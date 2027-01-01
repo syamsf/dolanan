@@ -526,6 +526,10 @@ h1 { margin: 0; font-size: 3.6rem; font-weight: 900; line-height: 1; }
 .stage-bars { flex: 1 0 100%; display: grid; gap: 0.16em; padding: 0.24em 0.5em 0.34em; background: #eef2f7; }
 .stage-bar { display: flex; align-items: center; gap: 0.4em; }
 .stage-bar small { flex: none; width: 4.6em; font-size: max(10px, 0.58em); line-height: 1; font-weight: 800; color: #55617a; }
+.stage-lamps { flex: 1 0 100%; display: flex; justify-content: center; gap: 0.4em; padding: 0.28em 0.5em 0.34em; background: #eef2f7; }
+.stage-lamps i { width: 0.62em; height: 0.62em; border-radius: 50%; background: #cfd7e3; }
+.stage-lamps .in { background: #2f9e5a; }
+.stage-lamps .out { background: #e0311f; }
 .stage-track { flex: 1; height: 0.46em; border-radius: 9px; background: #cfd7e3; overflow: hidden; }
 .stage-bars i { display: block; width: 100%; height: 100%; border-radius: 9px; }
 .stage-row.turn { outline: 3px solid #ffd21f; }

@@ -133,9 +133,9 @@ export const MOVE_WORDS = {
   asked: 'up down left right any',
   way: 'up down left right push',
   what: 'swing serve deep dink wide drop drive speed lob smash three corner tray feet pop top back side flat end jump spike receive set block shot dunk steal cross pass straight hook upper body lean guard clinch duck rise '
-    + 'charm throw lunge special out last stroke iron wedge putter wood suit flick heave brace',
+    + 'charm throw lunge special out last stroke iron wedge putter wood suit flick heave brace kick dive',
   came: 'perfect good weak early late soon low far spin kitchen missed none net out glass in stopped touched tried spike blocked line won slow fooled hit counter past struck '
-    + 'heavy wide light nail rubber thorns feather magnet second anchor ember sight big ghost bomb again shaky gap burst stop cup water tee fairway green fringe rough bunker white wrong air black foul row head steal elephant person ant slid held',
+    + 'heavy wide light nail rubber thorns feather magnet second anchor ember sight big ghost bomb again shaky gap burst stop cup water tee fairway green fringe rough bunker white wrong air black foul row head steal elephant person ant slid held goal saved post over',
 } as const;
 /** The numbers of `more`. Metres, seconds, degrees, or 0 to 1, and 1 for yes. */
 export const MOVE_MORE = 'height side run hard net jump power need bend wind before after spin top drawn pots left wound well crack by pts gold hot three pressed dist hurt breath lean downs secs helped place turn x z shake jerk';

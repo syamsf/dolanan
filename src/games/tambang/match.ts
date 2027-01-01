@@ -48,6 +48,7 @@ export class TambangMatch extends StageMatch {
   private phase: TambangView['phase'] = 'ready';
   private since = 0;
   private news: News | null = null;
+  private no = 0;
   private stop = 0;
   private readonly thumbs = new Map<number, Thumb>();
   /** By slot: a key is held to dig in; and since when they dig in, s of the match. */
@@ -74,7 +75,7 @@ export class TambangMatch extends StageMatch {
     if (i.kind === 'hold') this.keyed.set(slot, i.y > 0.5);
   }
 
-  private says(is: News['is'], side: Side, slot: number | null = null): void { this.news = { no: (this.news?.no ?? 0) + 1, is, side, slot }; }
+  private says(is: News['is'], side: Side, slot: number | null = null): void { this.news = { no: ++this.no, is, side, slot }; }
   private feels(side: Side, kind: SwordKind | TableKind): void { for (const p of this.tug.side(side)) if (!p.level) this.tell({ type: 'buzz', slot: p.slot, kind }); }
   /** `slot`: whose doing it is. */
   private shows(name: string, side: Side, slot: number | null = null, more: object = {}): void {

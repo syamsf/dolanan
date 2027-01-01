@@ -37,9 +37,9 @@ const QUICK = 1.6;
 
 /**
  * `hard`: goes past the soft movement, at once; `holds`: what each hand is on; `calm`: how much they breathe and sway; `stands`: the feet stay where they stand, and step after the body;
- * `act`: how long this movement has gone on, s, for one that is a movement of its own.
+ * `act`: how long this movement has gone on, s, for one that is a movement of its own; `dangle`: the feet are off the ground, and go where the legs take them.
  */
-export interface How { hard?: Part; holds?: { R?: Hold; L?: Hold }; calm?: number; stands?: boolean; act?: number }
+export interface How { hard?: Part; holds?: { R?: Hold; L?: Hold }; calm?: number; stands?: boolean; act?: number; dangle?: boolean }
 
 /** One of the four who walks about, stands, bends down and takes hold of things: each pose is asked for anew in every picture, and they get there softly. */
 export class Mate {
@@ -50,6 +50,8 @@ export class Mate {
   x = 0;
   z = 0;
   turn = 0;
+  /** How high they are, m. */
+  y = 0;
   /** m/s */
   speed = 0;
   private readonly mover: Mover;
@@ -79,10 +81,10 @@ export class Mate {
     this.tip.rotation.set(0, 0, 0);
     this.tip.position.set(0, 0, 0);
     this.was = null;
-    this.vx = this.vz = this.speed = 0;
+    this.vx = this.vz = this.speed = this.y = 0;
   }
   private place(): void {
-    this.group.position.set(this.x, 0, this.z);
+    this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.turn;
   }
 
@@ -113,14 +115,20 @@ export class Mate {
     this.pose({ ...pose, hbend: (pose.hbend ?? 0) - 0.1 * runs * lz, htilt: (pose.htilt ?? 0) - 0.08 * runs * lx, hy: (pose.hy ?? 0) - 0.03 * runs }, dt, { ...how, stands: false, hard: { ...hard, ...how.hard } });
   }
   /** All of a movement that is written out, exactly as written. */
-  act(pose: Part, dt: number): void { this.still(); this.pose(pose, dt, { calm: 0, hard: pose }); }
+  act(pose: Part, dt: number, how: How = {}): void { this.still(); this.pose(pose, dt, { calm: 0, ...how, hard: pose, stands: false }); }
+  /** The pose as it is now, from a place that is so far on (right, back; in the person's own space): they are put there, and nobody sees it. */
+  rebase(x: number, z: number): void {
+    const n = this.flow.now;
+    this.flow.put({ ...n, hx: n.hx - x, hz: n.hz - z, Rx: n.Rx - x, Rz: n.Rz - z, Lx: n.Lx - x, Lz: n.Lz - z });
+    this.feet.reset();
+  }
   /** In `pose` where they are put, without a step: their place is part of what they do. */
   keep(pose: Part, dt: number, how: How = {}): void { this.still(); this.pose(pose, dt, how); }
   cheer(age: number, dt: number): void { this.still(); this.pose(glad(this.slot, age), dt, { act: age, calm: 0.1 }); }
   sorry(age: number, dt: number): void { this.still(); this.pose(sad(this.slot, age), dt, { act: age, calm: 0.1 }); }
   private still(): void { this.place(); this.was = { x: this.x, z: this.z }; this.vx = this.vz = this.speed = 0; }
 
-  private pose(goal: Part, dt: number, { hard, holds, calm = 0.3, stands, act }: How): void {
+  private pose(goal: Part, dt: number, { hard, holds, calm = 0.3, stands, act, dangle }: How): void {
     this.time += dt;
     const to = { ...STAND, ...goal };
     const now = act === undefined ? this.flow.step(to, dt) : this.flow.act(to, act, dt);
@@ -128,6 +136,9 @@ export class Mate {
     this.group.updateWorldMatrix(true, false);
     if (stands) this.feet.step(p, { x: this.x, z: this.z, turn: this.turn, tall: this.tall }, dt);
     else this.feet.reset();
+    this.mover.lifted.R = this.mover.lifted.L = dangle === true;
+    this.mover.over = this.y;
+    this.mover.shade.visible = this.y < 0.8 && Math.hypot(this.tip.rotation.x, this.tip.rotation.z) < 0.9;
     this.mover.trunk(p);
     this.mover.limbs(p, dt, holds);
   }
@@ -142,6 +153,8 @@ export class Mate {
     const turned = (d: Vector3): Vector3 => d.clone().transformDirection(back);
     return { at: () => inside.clone(), thumb: turned(thumb), k, ...(fingers ? { fingers: turned(fingers) } : {}) };
   }
+  /** A place in the world, in the person's own space. */
+  inside(at: Vector3): Vector3 { this.ready(); return this.person.group.worldToLocal(at.clone()); }
   /** Where the palm is in the world, as it was drawn last. */
   palm(S: 'R' | 'L'): Vector3 {
     const o = this.person.palms[S];
