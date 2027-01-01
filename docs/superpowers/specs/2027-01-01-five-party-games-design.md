@@ -46,12 +46,12 @@ No new app: all of it is played with app 1.26 (swings, the thumb pad, buttons).
 - **The computer:** how near to the beat it is, how often it leaves one out, and whether it braces against a big heave (Hard does, Easy never).
 - **Feel:** the rope sags and snaps tight, feet dig in and slide, the losers go into the mud head first. The phone buzzes on the beat, stronger on a perfect heave.
 
-### 2. Kelereng: the row with muntah
+### 2. Kelereng: the row with the steal
 
 Changed 2027-01-01 after the first mockup ("nothing exciting happens") and research into the regional rules. Chosen by the user: the row game they grew up with (written down as
-*ulu-ulu* in Pangkep and *banjur* in Saparua) with *muntah* from Jakarta. In the mockup, not yet in the game.
+*ulu-ulu* in Pangkep and *banjur* in Saparua) with the steal from Jakarta (hit a player, take all they have won). In the mockup, not yet in the game.
 
-**The goal:** "Hit the row: take that marble and all down to the tail. Get hit, and you lose them all: muntah!"
+**The goal:** "Hit the row: take that marble and all down to the tail. Get hit, and they steal them all!"
 
 - **The row** has 12 marbles and points away from the players; the head is the nearest, 3.6 m from the line (the user's word: facing the head, from quite far).
 - **Who throws first:** suit, with the Indonesian signs (gajah beats orang, orang beats semut, semut beats gajah), all at the same moment. Later rounds: whoever has the fewest.
@@ -59,11 +59,11 @@ Changed 2027-01-01 after the first mockup ("nothing exciting happens") and resea
   three times the turn is over `[A]`.
 - **Later shots** are flicked from where one's marble lies. The head counts then, and wins all that is left.
 - **One shot a turn.** What one wins is at risk until one's next turn; then it is safe in the pocket `[A]`. Without this, every round ended 12 to 0 and aiming well did not pay.
-- **Muntah:** whoever has won something from the row in this round may hit a player's marble: all that player has at risk is theirs, and the player is out until the next round.
+- **Steal** (Indonesian: **Sikat!**; the user did not want the old Jakarta word): whoever has won something from the row in this round may hit a player's marble: all that player has at risk is theirs, and the player is out until the next round.
 - **The hunt:** when the row is empty everybody has one last shot, at players only. If only one player is left, the rest of the row is theirs.
 - Three rounds, about two and a half minutes. Most marbles wins.
 - **The phone:** hold, turn to aim, pull back for strength, let go (as the bow is); a circle shows where it lands. To be tried with a real hand before anything else.
-- **Pretend players:** against three middling ones a good player wins about 50 %, an equal one 25 %, a careless one 7 %; who throws first does not matter much; two or three muntah a round.
+- **Pretend players:** against three middling ones a good player wins about 50 %, an equal one 25 %, a careless one 7 %; who throws first does not matter much; two or three steals a round.
 
 ### 3. Balap kelereng (the marble in a spoon)
 
