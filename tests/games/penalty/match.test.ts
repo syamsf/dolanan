@@ -186,3 +186,45 @@ it('a view for another screen is small, and shows one\u2019s own aim at once', (
   expect(blendPenalty(a, b, 0.5, b, [0]).look.x).toBe(b.look.x);
   expect(blendPenalty(a, b, 0.5, b, [2]).look.x).toBeCloseTo(b.look.x / 2);
 });
+
+it('the aim does not jump when the phone counts from 0 again after a short break', () => {
+  const m = new PenaltyMatch(setup());
+  run(m, 0.5);
+  m.input(0, draw(0.05));
+  m.input(0, draw(0.6, 12));
+  run(m, 0.3);
+  const { x } = see(m).look;
+  expect(x).toBeGreaterThan(1.5);
+  m.input(0, draw(0.6, 0));
+  run(m, 0.05);
+  expect(see(m).look.x).toBeCloseTo(x);
+  m.input(0, draw(0.6, 2));
+  run(m, 0.05);
+  expect(see(m).look.x).toBeGreaterThan(x);
+});
+it('a finger that is put back leaves the keeper where they are, and does not stall for ever', () => {
+  const m = new PenaltyMatch(setup(TWO));
+  run(m, 0.3);
+  m.input(2, { kind: 'pad', x: 1, y: 0 });
+  run(m, 1);
+  const { step } = see(m);
+  m.input(0, draw(0.05));
+  m.input(0, draw(0.7));
+  run(m, 0.3);
+  m.input(0, loose(0.05));
+  m.input(2, { kind: 'pad', x: 0, y: 0 });
+  run(m, 0.1);
+  expect(see(m)).toMatchObject({ phase: 'aim', step });
+  for (let i = 0; i < 60 && see(m).phase !== 'fly'; i++) { m.input(0, draw(0.05)); m.input(0, draw(0.7)); run(m, 0.3); m.input(0, loose(0.05)); run(m, 0.1); }
+  expect(['run', 'fly', 'after']).toContain(see(m).phase);
+  until(m, (v) => v.kicks[0].length === 1, 5);
+});
+it('two people who do nothing get to an end', () => {
+  const m = new PenaltyMatch(setup({ ...TWO, length: 3 }));
+  until(m, () => m.view.winner !== null, 1500);
+});
+it('tells somebody at the keyboard which keys', () => {
+  const m = new PenaltyMatch(setup({ keys: [0] }));
+  run(m, 0.5);
+  expect(see(m).keys).toEqual([0]);
+});

@@ -179,3 +179,43 @@ it('a view for another screen is small, and between two of them nothing jumps', 
   expect(JSON.stringify(b).length).toBeLessThan(1500);
   expect(blendBatting(a, b, 0.5).run).toBeCloseTo((a.run + b.run) / 2);
 });
+
+it('nobody comes home on the third out', () => {
+  let seen = 0;
+  for (let seed = 1; seed < 60 && seen < 5; seed++) {
+    const m = atBat('fast', { seed });
+    Object.assign(inside(m), { outs: 2 });
+    inside(m).runners.push({ m: 2, from: 3, to: 3, home: false, out: false });
+    swings(m, 'down', 0, 0.3);
+    const { play: p } = m as unknown as { play: { outs: number; caught: boolean } | null };
+    if (!p || p.outs === 0 || p.caught) continue;
+    seen++;
+    until(m, (v) => v.phase === 'swap' || v.phase === 'over');
+    expect(see(m).points[0]).toBe(0);
+  }
+  expect(seen).toBeGreaterThan(0);
+});
+it('a swing in time counts also when its news is very late', () => {
+  const m = atBat('fast');
+  until(m, (v) => -due(v) >= 0.26);
+  m.input(0, swing('left', 0.8, 0.24));
+  run(m, 0.1);
+  expect(see(m).phase).toBe('play');
+});
+it('in ten pitches each side gets ten, also when somebody drops out', () => {
+  const fair = (drops: 0 | 2, after: number): void => {
+    const m = new BattingMatch(setup({ ...TWO, special: true, length: 1, seed: 3 }));
+    let n = 0;
+    const batted = (m as unknown as { batted: [number, number] }).batted;
+    for (let i = 0; i < 60 * 600 && m.view.winner === null; i++) {
+      const v = see(m);
+      if (v.phase === 'pick') for (const s of [0, 2]) m.input(s, choose('fast'));
+      if (batted[0] + batted[1] >= after && n++ === 0) m.setController(drops, 'ai');
+      m.step(1 / 60);
+      expect(Math.max(...batted)).toBeLessThanOrEqual(10);
+    }
+    expect(batted).toEqual([10, 10]);
+  };
+  fair(0, 13);
+  fair(2, 8);
+});

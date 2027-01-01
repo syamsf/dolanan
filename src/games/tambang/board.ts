@@ -41,10 +41,11 @@ export function tipOf(p: TambangView, seat: number | null): Line | null {
   if (!me) return 'ttTipAll';
   const them = (1 - sideOf(me.slot)) as Side;
   const open = p.opens[them];
-  if (me.does === 'slide') return 'ttTipSlide';
+  const keys = p.keys.includes(me.slot);
+  if (me.does === 'slide') return keys ? 'ttTipSlideKeys' : 'ttTipSlide';
   if (open !== null && open <= 0 && me.does !== 'open') return 'ttTipNow';
   if (me.does === 'brace') return 'ttTipBrace';
-  if (p.comes[them] && me.does !== 'heave') return 'ttTipCome';
+  if (p.comes[them] && me.does !== 'heave') return keys ? 'ttTipComeKeys' : 'ttTipCome';
   if (me.does === 'open') return 'ttTipOpen';
   if (me.tired) return 'ttTipRest';
   return p.men.filter((m) => sideOf(m.slot) === them).every((m) => m.tired) ? 'ttTipTired' : 'ttTipStill';

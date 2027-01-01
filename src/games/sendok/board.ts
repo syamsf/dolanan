@@ -25,7 +25,7 @@ export function newsOf(p: SendokView, names: Names, seat: number | null): { say:
   if (e.is === 'heat') return { say: { key: 'sdHeat', parts }, good: true };
   if (e.is === 'final') return { say: 'sdFinal', good: true };
   const own = seat !== null && p.men[e.slot]!.hand === seat;
-  if (e.is === 'done' && p.relay && seat !== null && e.slot >> 1 === seat >> 1) return { say: 'sdFirst', good: true };
+  if (e.is === 'done' && e.n === 1 && p.relay && seat !== null && e.slot >> 1 === seat >> 1) return { say: 'sdFirst', good: true };
   if (seat !== null && !own && e.is !== 'done') return null; // that is somebody else's trouble
   const say = (key: Word, by: Word, good: boolean): { say: Line; good: boolean | null } => ({ say: { key: own ? key : by, parts }, good: seat === null ? null : own ? good : false });
   switch (e.is) {
@@ -40,10 +40,12 @@ export function newsOf(p: SendokView, names: Names, seat: number | null): { say:
 }
 /** What to do at this moment, for whoever sits here. */
 export function tipOf(p: SendokView, seat: number | null): Line | null {
-  if (p.phase === 'still') return 'sdTipStill';
+  const keys = seat !== null && p.keys.includes(seat);
+  if (p.phase === 'still') return keys ? 'sdTipReady' : 'sdTipStill';
   if (p.phase !== 'race') return null;
   const m = seat === null ? undefined : mine(p, seat);
-  if (!m) return 'sdTipWalk';
+  const walks = keys ? 'sdTipKeys' : 'sdTipWalk';
+  if (!m) return walks;
   const far = Math.hypot(m.mx, m.my);
   switch (m.does) {
     case 'wait': return 'sdTipWait';
@@ -57,7 +59,7 @@ export function tipOf(p: SendokView, seat: number | null): Line | null {
   if (p.way === 'cones' && m.z > 0.6 && m.z < S.long - 1) return 'sdTipCurve';
   if (p.way === 'wild' && m.z > S.plank[0] - 1.2 && m.z < S.plank[1]) return 'sdTipPlank';
   if (gustAt(p.way, m.z + 0.5) > 0) return 'sdTipGust';
-  return m.v > S.walk + 0.1 ? 'sdTipRun' : 'sdTipWalk';
+  return m.v > S.walk + 0.1 ? 'sdTipRun' : walks;
 }
 
 /** The spoon of everyone who plays here, from above: where the marble is, and how near to the rim. */

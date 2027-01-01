@@ -88,6 +88,7 @@ describe('what is said', () => {
     const m = new PenaltyMatch(setup(TWO));
     run(m, 0.5);
     expect([tipOf(see(m), names, 0), tipOf(see(m), names, 2)]).toEqual(['pnTipAim', 'pnTipKeep']);
+    expect(tipOf({ ...see(m), keys: [0] }, names, 0)).toBe('pnTipAimKeys');
     expect(tipOf(see(m), names, null)).toMatchObject({ key: 'pnTipBy', parts: { name: 'Ann', name2: 'Cid' } });
     kick(m, 0, 1, 1, 0.3);
     expect([tipOf(see(m), names, 0), tipOf(see(m), names, 2)]).toEqual([null, 'pnTipDive']);

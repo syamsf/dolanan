@@ -40,6 +40,8 @@ export interface SendokView {
   first: number | null;
   people: readonly boolean[];
   alone: number | null;
+  /** who plays by keyboard */
+  keys: readonly number[];
   /** the best first, once it is over */
   best: readonly number[] | null;
   news: News | null;
@@ -237,7 +239,7 @@ export class SendokMatch extends StageMatch {
     const scene: SendokView = {
       relay: this.relay, phase, since: short(this.since), heat: this.heat, heats: this.cfg.length, way: this.way,
       men: this.men.map((r, slot) => ({ slot, does: r.does, t: short(r.t), z: short(r.z), v: short(r.v), mx: short(r.mx), my: short(r.my), h: short(r.h), tx: short(r.tx), ty: short(r.ty), out: { x: short(r.out.x), y: short(r.out.y) }, hand: this.handOf(slot) })),
-      points: [...points], order: [...this.order], first: this.first === null ? null : short(this.since - this.first), people, alone: persons.length === 1 ? persons[0]! : null, best: this.best, news: this.news,
+      points: [...points], order: [...this.order], first: this.first === null ? null : short(this.since - this.first), people, alone: persons.length === 1 ? persons[0]! : null, best: this.best, news: this.news, keys: this.cfg.keys ?? [],
     };
     const label = (this.relay ? [points[0]!, points[2]!] : points).join(' \u00b7 ');
     const done = phase === 'over' && this.since >= S.ends;

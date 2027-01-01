@@ -23,9 +23,9 @@ export const KEEPER_Z = LINE + P.stand;
 
 /**
  * A hand that holds the string. So far goes the aim for each degree it turns, m: a little up to `wide` degrees, and `more` for each one after that. Less of a pull than `least` is none, and
- * after so long without news from the phone nobody holds it, s.
+ * after so long without news from the phone nobody holds it, s. After a shorter break the phone counts from 0 again: from further than `anew` degrees that is another pull.
  */
-export const HAND = { side: 0.17, up: 0.13, wide: 9, more: 0.16, least: 0.2, lost: 0.6 } as const;
+export const HAND = { side: 0.17, up: 0.13, wide: 9, more: 0.16, least: 0.2, lost: 0.6, anew: 2 } as const;
 /** ... and with keys: m/s to a side and up; s until the power is full; and how fast one steps aside as keeper, m/s. */
 export const KEYS = { side: 3, up: 2.2, full: 1.15, step: 2 } as const;
 /** As keeper: a move made so long before the kick is a guess, and counts as it is struck, s. */

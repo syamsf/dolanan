@@ -57,6 +57,9 @@ export interface BattingView {
 }
 const slotOf = (side: Side): number => side * 2;
 const short = (x: number): number => Math.round(x * 1000) / 1000;
+/** The news of a hand takes no longer than that, s, beside what lies between it and the screen. */
+const NEWS = 0.15;
+const NONE: Flick = { way: 'up', x: 0, y: 0, power: 0, ageSec: 0 };
 const other = (s: Side): Side => (1 - s) as Side;
 const BUTTONS: Readonly<Record<Pitch, PadButton>> = {
   fast: { id: 'fast', text: ['Fast', 'Cepat'], main: true }, slow: { id: 'slow', text: ['Slow', 'Lambat'] }, curve: { id: 'curve', text: ['Curve', 'Melengkung'] }, bad: { id: 'bad', text: ['Bad', 'Ngawur'] },
@@ -100,6 +103,8 @@ export class BattingMatch extends StageMatch {
   /** The longest hit of each side, for a contest that ends level; and what a computer that nobody sees bats there. */
   private readonly longest: [number, number] = [0, 0];
   private rivalWas: Pitch | null = null;
+  /** ... and how many pitches each has had. */
+  private readonly batted: [number, number] = [0, 0];
   private seen: 0 | 1 | 2 = 0;
   private winner: Side | null = null;
   private closed = false;
@@ -207,7 +212,9 @@ export class BattingMatch extends StageMatch {
     }
     const s = this.swing;
     if (s && s.turn !== null && s.t >= s.lead) return this.meets();
-    if (this.t >= this.fly * 1.4) { this.shows('mitt'); this.called(); }
+    // The news of a swing may still be on its way.
+    const news = !s && this.person(this.half) ? B.edge + NEWS + this.late(slotOf(this.half), NONE) : 0;
+    if (this.t >= this.fly * 1.4 && -this.due > news && (!s || s.turn === null)) { this.shows('mitt'); this.called(); }
   }
   private swings(off: number, power: number, loft: number, f: Flick | null): void {
     this.res = bat(this.kind, off, power, loft, this.rng);
@@ -233,7 +240,8 @@ export class BattingMatch extends StageMatch {
     this.record(path.foul ? 'foul' : path.home ? 'home' : this.contest ? (pointsFor(path) ? 'hit' : 'low') : p.caught ? 'caught' : p.outs ? 'out' : (['out', 'single', 'double', 'triple'] as const)[p.bases]!, { dist: short(path.far), turn: short(l.turn), pts: this.contest ? pointsFor(path) : p.runs });
     if (this.contest) { this.longest[this.half] = Math.max(this.longest[this.half], path.foul ? 0 : path.far); return; }
     if (path.foul) return;
-    for (const q of this.runners) { q.from = q.to; q.to = Math.min(4, q.to + p.move); }
+    const third = p.outs > 0 && this.outs + 1 >= B.outs; // nobody comes home on that
+    for (const q of this.runners) { q.from = q.to; if (!third) q.to = Math.min(4, q.to + p.move); }
     this.runners.push({ m: this.up % 4, from: 0, to: p.caught ? 0.6 : p.outs ? 1 : p.bases, home: false, out: p.outs > 0 });
   }
   private record(came: string, more: Record<string, number> = {}): void {
@@ -350,10 +358,12 @@ export class BattingMatch extends StageMatch {
   }
   private counts(): void {
     const rival = other(this.half);
+    this.n = ++this.batted[this.half];
+    const more = this.n < B.pitches;
     // A computer bats its own while the person does: nobody has to look on.
-    if (!this.person(rival)) this.rival(rival);
-    if (++this.n < B.pitches) return this.next(false);
-    if (this.person(rival) && this.half === 0) return this.changes('turn');
+    if (!this.person(rival)) for (; this.batted[rival] < this.n; this.batted[rival]++) this.rival(rival);
+    if (more) return this.next(false);
+    if (this.batted[rival] < B.pitches) return this.changes('turn');
     const [a, b] = this.points;
     this.ends(a === b ? (this.longest[0] === this.longest[1] ? (this.rng() < 0.5 ? 0 : 1) : this.longest[0] > this.longest[1] ? 0 : 1) : a > b ? 0 : 1);
   }
@@ -370,6 +380,7 @@ export class BattingMatch extends StageMatch {
   private changes(why: 'turn' | 'last' | 'extra'): void {
     this.half = other(this.half);
     Object.assign(this, { phase: 'swap', since: 0, n: 0, bads: 0, outs: 0, strikes: 0, balls: 0, runners: [], was: null, up: 0, hit: null, play: null, swing: null });
+    if (this.contest) this.n = this.batted[this.half];
     this.turn++;
     if (this.inning > this.cfg.length && !this.contest) { this.runners = [{ m: 3, from: 2, to: 2, home: false, out: false }]; }
     this.says(why);

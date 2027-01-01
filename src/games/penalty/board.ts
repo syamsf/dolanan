@@ -33,7 +33,7 @@ export function tipOf(p: PenaltyView, names: Names, seat: number | null): Line |
   if (p.phase === 'after' || p.phase === 'over') return null;
   if (seat === null) return { key: 'pnTipBy', parts: { name: names.get(p.who * 2) ?? '', name2: names.get((1 - p.who) * 2) ?? '' } };
   if (sideOf(seat) !== p.who) return p.phase === 'fly' ? (p.dive ? null : 'pnTipDive') : 'pnTipKeep';
-  if (p.phase === 'aim') return 'pnTipAim';
+  if (p.phase === 'aim') return p.keys.includes(seat) ? 'pnTipAimKeys' : 'pnTipAim';
   return p.phase !== 'run' || p.set ? null : p.held > P.shaky - 0.2 ? 'pnTipShaky' : 'pnTipHold';
 }
 

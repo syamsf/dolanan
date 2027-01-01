@@ -490,7 +490,7 @@ function startNow(): void {
   for (const p of lobby.players()) if (p.slot >= 0) names[p.slot] = p.name;
   const swords = phonesPlaying();
   const gentle = game.sword === true && playsAlone() && swords.length === 1 && isNew(() => localStorage, swords[0]!);
-  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special, game.full), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : {}) };
+  const cfg: GameConfig = { ...gameConfigFrom(lobby, Date.now(), screenDelay, game.special, game.full), ...(gentle ? { gentle } : {}), ...(game.table ? peopleOf(lobby) : game.moves ? { keys: peopleOf(lobby).keys } : {}) };
   blades.begin(swords, performance.now(), game.moves ? game.moves.quick ?? SWORD_HAND.quick : null, game.moves?.push);
   steerHands.clear();
   senses.clear();

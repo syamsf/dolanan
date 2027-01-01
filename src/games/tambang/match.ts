@@ -32,6 +32,8 @@ export interface TambangView {
   won: Side | null;
   /** the only person in the match: whoever sits before it is them */
   alone: number | null;
+  /** who plays by keyboard */
+  keys: readonly number[];
   /** by side: a person is in it */
   people: readonly [boolean, boolean];
   /** time goes slowly now */
@@ -169,7 +171,7 @@ export class TambangMatch extends StageMatch {
       phase, since: this.since, t: tug.t, pull: tug.pull, pulls: this.cfg.length, x: short(tug.x), v: short(tug.v), tension: short(tug.tension), slides: tug.slides,
       men: tug.all.map((p) => ({ slot: p.slot, does: p.does, t: short(p.t), long: short(p.long), breath: short(p.breath), tired: tug.tired(p), strain: short(p.strain) })),
       opens: on ? [tug.opens(0), tug.opens(1)] : [null, null], comes: on ? [tug.comes(0), tug.comes(1)] : [false, false],
-      wins: [...tug.wins], won: tug.won, alone: persons.length === 1 ? persons[0]!.slot : null, people, slow: phase === 'fall' && this.since < SLOW.fall, news: this.news,
+      wins: [...tug.wins], won: tug.won, alone: persons.length === 1 ? persons[0]!.slot : null, keys: this.cfg.keys ?? [], people, slow: phase === 'fall' && this.since < SLOW.fall, news: this.news,
     };
     const [a, b] = tug.wins;
     const label = `${a}\u2013${b}`;

@@ -136,3 +136,14 @@ it('a view for another screen is small, and between two of them nothing jumps', 
   expect(blendTambang(b, { ...a, pull: 2 }, 0.5)).toBe(b);
   expect(T.sec).toBeGreaterThan(c.t);
 });
+
+it('whoever lets go while the match stands still has let go', () => {
+  const m = quiet(new TambangMatch(setup()));
+  m.input(0, press(true));
+  run(m, 0.1);
+  m.setPaused(true);
+  m.input(0, press(false));
+  m.setPaused(false);
+  run(m, 0.1);
+  expect(doing(m, 0)).toBe('hold');
+});

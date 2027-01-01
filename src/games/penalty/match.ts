@@ -44,6 +44,8 @@ export interface PenaltyView {
   /** by side: a person plays it; and the only person in the match */
   people: readonly [boolean, boolean];
   alone: number | null;
+  /** who plays by keyboard */
+  keys: readonly number[];
   slow: boolean;
   winner: Side | null;
   news: News | null;
@@ -85,7 +87,9 @@ export class PenaltyMatch extends StageMatch {
   /** Where the shooter has looked, for a keeper who sees it late. */
   private seen: (Spot & { t: number })[] = [];
   /** A finger on the string: how far back, where the hand and the aim were as it began, and when the phone said so. */
-  private string: { pull: number; yaw: number; pitch: number; from: Spot; at: number } | null = null;
+  private string: { pull: number; yaw: number; pitch: number; from: Spot; at: number; turned: number } | null = null;
+  /** How long they have had for this kick, also when they put the finger back, s. */
+  private spent = 0;
   private phone: ArrowPhone | null = null;
   private winner: Side | null = null;
   private closed = false;
@@ -111,7 +115,7 @@ export class PenaltyMatch extends StageMatch {
   override setPaused(p: boolean): void {
     if (p) {
       for (const h of this.hands) h.fresh = h.pull = false;
-      if (this.person(this.shoots) && this.phase === 'run' && !this.set) this.begin();
+      if (this.person(this.shoots) && this.phase === 'run' && !this.set) this.again();
       this.string = null;
     }
     super.setPaused(p);
@@ -121,10 +125,16 @@ export class PenaltyMatch extends StageMatch {
     const plan = this.person(this.shoots) ? null : theirs(this.level, this.rng);
     Object.assign(this, {
       phase: 'aim', since: 0, t: 0, strikeAt: null, look: plan ? { ...plan.look } : { x: 0, y: 1.1 }, power: 0, held: 0, set: false, ball: ballAt(), step_: 0, dive: null, early: null, guess: null,
-      target: null, caught: false, goal: null, plan, seen: [], string: null, phone: null, closed: false, dived: null,
+      target: null, caught: false, goal: null, plan, seen: [], string: null, spent: 0, phone: null, closed: false, dived: null,
     });
     this.hands[this.shoots].fresh = false;
     for (const s of this.slots) this.flick(s);
+  }
+  /** The finger was put back: the same kick from the beginning, but the keeper stays where they are, and the time goes on. */
+  private again(): void {
+    const [step, spent, string] = [this.step_, this.spent, this.string];
+    this.begin();
+    Object.assign(this, { step_: step, spent, string });
   }
   private says(is: News['is']): void { this.news = { no: ++this.no, is, side: this.shoots }; }
   private shows(name: string, at: Vec3 | null, more: object = {}): void { this.tell({ type: 'fx', name, ...(at ? { pos: { ...at } } : {}), data: { side: this.shoots, own: this.person(this.shoots), ...more } }); }
@@ -145,16 +155,17 @@ export class PenaltyMatch extends StageMatch {
   private aims(side: Side): boolean { return side === this.shoots && !this.set && (this.phase === 'aim' || this.phase === 'run'); }
   private draws(side: Side, pull: number | null, yaw: number, pitch: number): void {
     if (!this.aims(side)) return;
-    if (pull === null) { this.string = null; if (this.phase === 'run') this.begin(); return; }
-    this.string ??= { pull, yaw, pitch, from: { ...this.look }, at: this.clock };
-    Object.assign(this.string, { pull, at: this.clock });
+    if (pull === null) { this.string = null; if (this.phase === 'run') this.again(); return; }
+    if (this.string && yaw === 0 && pitch === 0 && this.string.turned > HAND.anew) this.string = null;
+    this.string ??= { pull, yaw, pitch, from: { ...this.look }, at: this.clock, turned: 0 };
+    Object.assign(this.string, { pull, at: this.clock, turned: Math.hypot(yaw, pitch) });
     this.turns(yaw, pitch);
   }
   private looses(side: Side, pull: number, yaw: number, pitch: number, phone: ArrowPhone | null): void {
     if (!this.string || !this.aims(side)) return;
     this.turns(yaw, pitch);
     this.string = null;
-    if (pull < HAND.least) { if (this.phase === 'run') this.begin(); return; } // put back: not now
+    if (pull < HAND.least) { if (this.phase === 'run') this.again(); return; } // put back: not now
     if (this.phase === 'aim') this.runs();
     this.power = hardness(pull);
     this.phone = phone;
@@ -187,11 +198,15 @@ export class PenaltyMatch extends StageMatch {
     this.flick(slotOf(this.shoots)); // the keys that aim say that they went down, too
     this.look = { x: clamp(this.look.x + h.x * KEYS.side * dt, -P.wide, P.wide), y: clamp(this.look.y + h.y * KEYS.up * dt, P.low, P.high) };
     const s = this.string;
-    if (s && this.clock - s.at > HAND.lost) { this.string = null; if (this.phase === 'run') return this.begin(); }
+    if (s && this.clock - s.at > HAND.lost) { this.string = null; if (this.phase === 'run') return this.again(); }
     const pulls = s ? s.pull >= HAND.least : h.fresh && h.pull;
+    this.spent += dt;
     if (this.phase === 'aim') {
-      if (pulls && this.since > 0.3) this.runs();
-      else if (this.since > P.waits) { this.runs(); this.power = 0.3; this.set = true; }
+      if (this.spent > P.waits) { // it goes by itself, anywhere
+        this.string = null;
+        this.runs();
+        Object.assign(this, { look: { x: (this.rng() * 2 - 1) * 2.6, y: 0.3 + this.rng() * 1.5 }, power: 0.3, set: true });
+      } else if (pulls && this.since > 0.3) this.runs();
       return;
     }
     this.t += dt;
@@ -334,7 +349,7 @@ export class PenaltyMatch extends StageMatch {
       phase, since: short(this.since), kick: this.kick, who, t: short(this.t), strikeAt: this.strikeAt, look: { x: short(this.look.x), y: short(this.look.y) }, power: short(this.power), held: short(this.held), set: this.set,
       ball: at(this.ball.p), v: at(this.ball.v), step: short(this.step_), dive: this.dive && { ...this.dive }, early: this.early === null || phase !== 'run' ? null : short(this.t - this.early),
       target: phase === 'fly' ? this.target : null, hand: this.ball.hand, caught: this.caught, goal: this.goal, kicks: [[...kicks[0]], [...kicks[1]]], each: this.cfg.length,
-      people, alone: people[0] !== people[1] ? (people[0] ? 0 : 2) : null, slow: this.slow, winner: this.winner, news: this.news,
+      people, alone: people[0] !== people[1] ? (people[0] ? 0 : 2) : null, keys: this.cfg.keys ?? [], slow: this.slow, winner: this.winner, news: this.news,
     };
     const label = `${goals[0]}\u2013${goals[1]}`;
     return {

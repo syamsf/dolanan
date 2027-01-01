@@ -84,6 +84,8 @@ describe('what is said', () => {
     expect(newsOf(about('dropped', 2), names, null)).toMatchObject({ say: { key: 'sdDroppedBy', parts: { name: 'Cid' } }, good: null });
     expect(newsOf(about('done', 2), names, 0)).toMatchObject({ say: { key: 'sdFirstBy', parts: { name: 'Cid' } }, good: false });
     expect(newsOf(about('done', 1, RELAY), names, 0)).toMatchObject({ say: 'sdFirst', good: true });
+    const second = about('done', 1, RELAY);
+    expect(newsOf({ ...second, news: { ...second.news!, n: 2 } }, names, 0)!.say).not.toBe('sdFirst');
   });
   it('says what to do at each moment', () => {
     const p = base();

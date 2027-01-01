@@ -137,9 +137,10 @@ function steps(r: Racer, rng: Rng, way: Way): RaceEvent[] {
 /** How somebody carries it who is a computer, or only pretends to be a person. */
 export function pilot(r: Racer, k: Skill, dt: number, clock: number, rng: Rng, way: Way, long: number): Input {
   const [q, w] = [Math.min(1, dt / 0.2), Math.min(1, dt / 0.45)];
+  const noise = k.shake * 2.2 * Math.sqrt(1 / 60 / Math.max(1e-4, dt)); // as much at any speed of the picture
   for (const [c, m] of [['x', r.mx], ['y', r.my]] as const) {
     r.sees[c] += (m - r.sees[c]) * q;
-    r.shakes[c] += ((rng() * 2 - 1) * k.shake * 2.2 - r.shakes[c]) * w;
+    r.shakes[c] += ((rng() * 2 - 1) * noise - r.shakes[c]) * w;
   }
   const { sees, shakes } = r;
   if (r.does === 'pass') return { walk: false, run: false, tx: -0.5 * sees.x - 0.08 * r.ux + shakes.x * 0.5, ty: r.t > 0.35 ? 0.22 + shakes.y * 0.4 : -0.4 * sees.y };

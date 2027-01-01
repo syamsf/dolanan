@@ -133,3 +133,20 @@ it('a view for another screen is small, and shows one\u2019s own marble as late 
   expect(blendSendok(a, b, 0.5, b, [0]).men[0]!.z).toBe(b.men[0]!.z);
   expect(blendSendok(a, b, 0.5, b, [0]).men[1]!.z).toBeCloseTo((a.men[1]!.z + b.men[1]!.z) / 2);
 });
+
+it('a thumb that is lifted while the match stands still walks no further', () => {
+  const m = new SendokMatch(setup());
+  until(m, (v) => v.phase === 'race');
+  m.input(0, thumb(1));
+  run(m, 0.5);
+  m.setPaused(true);
+  m.input(0, thumb(0));
+  m.setPaused(false);
+  run(m, 1.5);
+  expect(see(m).men[0]!.v).toBe(0);
+});
+it('the computers are as steady at any speed of the picture, more or less', () => {
+  const drops = (fps: number): number => { let n = 0; for (let seed = 1; seed <= 25; seed++) { const m = new SendokMatch(setup({ controllers: {}, seed, length: 1 })); for (let i = 0; i < fps * 90 && m.view.winner === null; i++) m.step(1 / fps); n += m.men.reduce((k, r) => k + r.drops, 0); } return n; };
+  const [slow, usual] = [drops(30), drops(60)];
+  expect(slow).toBeLessThan(usual * 1.5 + 6);
+}, 30_000);

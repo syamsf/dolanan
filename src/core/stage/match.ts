@@ -21,7 +21,7 @@ export abstract class StageMatch implements GameMatch {
   /** Weak moves that came too early, and when. */
   private readonly wound = new Map<number, { f: Flick; at: number }>();
   private steps = 0;
-  /** What keys did while the match stood still: whoever let go then does not hold them any more. */
+  /** What keys, a thumb and buttons that are held did while the match stood still: whoever let go then does not hold them any more. */
   private readonly missed = new Map<string, () => void>();
   private readonly reach = new Map<number, Reach>();
   private told: GameEvent[] = [];
@@ -50,7 +50,8 @@ export abstract class StageMatch implements GameMatch {
   setReach(slot: number, r: Reach): void { this.reach.set(slot, r); }
 
   input(slot: number, i: PlayerInput): void {
-    if (this.paused && (i.kind === 'keys' || i.kind === 'hold')) this.missed.set(`${slot} ${i.kind}`, () => this.input(slot, i));
+    const held = i.kind === 'keys' || i.kind === 'hold' || i.kind === 'pad' ? i.kind : i.kind === 'choose' && /:(up|down)$/.test(i.what) ? i.what.split(':')[0]! : null;
+    if (this.paused && held) this.missed.set(`${slot} ${held}`, () => this.input(slot, i));
     if (this.paused || !this.human(slot)) return;
     const f = flickOf(i);
     if (f && f.ageSec < OLDEST) this.flicks.set(slot, [...(this.flicks.get(slot) ?? []), { f, step: this.steps }].slice(-3));
