@@ -21,6 +21,10 @@ const ICONS: Readonly<Record<string, string>> = {
   gajah: '<path d="M10 46V27C10 17 18 12 29 12s18 7 18 15v6H36v13h-8V36h-9v10z" fill="#8a9bb2"/><path d="M47 27v12c0 6 6 6 6 1" fill="none" stroke="#8a9bb2" stroke-width="6" stroke-linecap="round"/><path d="M28 18c8-2 12 4 10 12-6 2-11-2-10-12z" fill="#6b7c93"/><circle cx="42" cy="22" r="2" fill="#1d2b45"/>',
   orang: '<circle cx="30" cy="15" r="8" fill="#b9784a"/><path d="M15 50c0-16 5-24 15-24s15 8 15 24z" fill="#2f86ff"/>',
   semut: '<g fill="#8a3a22"><ellipse cx="15" cy="32" rx="9" ry="7.500"/><circle cx="29" cy="32" r="5.500"/><circle cx="42" cy="30" r="7"/></g><path d="M26 36l-6 10M30 37v10M33 36l6 9M26 28l-5-9M31 27l3-9M45 24l4-8M40 24l1-8" fill="none" stroke="#8a3a22" stroke-width="2.600" stroke-linecap="round"/>',
+  fast: '<path d="M8 30h34M29 15l16 15-16 15" fill="none" stroke="#e0311f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>',
+  slow: '<path d="M6 30h10m9 0h10m9 0h10" fill="none" stroke="#2f86ff" stroke-width="7" stroke-linecap="round"/>',
+  curve: '<path d="M8 14c26 0 38 10 42 34M40 38l10 12 6-15" fill="none" stroke="#8a4fd8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>',
+  bad: '<path d="M15 15l30 30M45 15 15 45" fill="none" stroke="#55637b" stroke-width="8" stroke-linecap="round"/>',
   shaky: '<path d="M8 22q5-9 11 0t11 0 11 0 11 0M8 38q5-9 11 0t11 0 11 0 11 0" fill="none" stroke="#8a4fd8" stroke-width="6" stroke-linecap="round"/>',
 };
 /** A spinning top, as broad and high as its kind is. */

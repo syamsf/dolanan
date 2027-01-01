@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import type { GameEvent, MoveFacts } from '../../../src/core/game.ts';
+import { blendBatting } from '../../../src/games/batting/blend.ts';
+import { BattingMatch } from '../../../src/games/batting/match.ts';
+import { B } from '../../../src/games/batting/rules.ts';
+import { choose, due, inside, play, run, see, setup, SKILLS, swing, TWO, until } from './play.ts';
+
+const moves = (all: readonly GameEvent[]): MoveFacts[] => all.flatMap((e) => (e.type === 'moved' ? [e.move] : []));
+/** A match in which the person in the first seat is at bat, and a pitch of that kind is on its way. */
+function atBat(kind: string, o = {}): BattingMatch {
+  const m = new BattingMatch(setup(o));
+  const q = inside(m) as unknown as { half: number; next(first: boolean): void; kind: string };
+  q.half = 0;
+  q.next(true);
+  if (see(m).phase === 'pick') m.input(2, choose(kind));
+  q.kind = kind;
+  until(m, (v) => v.phase === 'pitch');
+  return m;
+}
+const swings = (m: BattingMatch, way: 'up' | 'left' | 'down', off = 0, strength = 0.9): GameEvent[] => { const all = until(m, (v) => -due(v) >= off + 0.03); m.input(0, swing(way, strength)); return all.concat(run(m, 0.15)); };
+
+describe('pitching', () => {
+  it('is chosen with the phone\u2019s buttons, and nobody else is shown it', () => {
+    const m = new BattingMatch(setup(TWO));
+    run(m, 0.5);
+    expect(see(m)).toMatchObject({ phase: 'pick', half: 1, kind: null });
+    expect(m.view.pads!.get(0)!.buttons!.map((b) => b.id)).toEqual(['fast', 'slow', 'curve', 'bad']);
+    expect(m.view.pads!.has(2)).toBe(false);
+    m.input(2, choose('fast')); // not theirs to choose
+    run(m, 0.1);
+    expect(see(m).phase).toBe('pick');
+    m.input(0, choose('curve'));
+    run(m, 0.1);
+    expect(see(m)).toMatchObject({ phase: 'wind', kind: 'curve' });
+    expect(m.view.pads!.has(0)).toBe(false);
+  });
+  it('is chosen with a card that is clicked, or an arrow; a phone that is moved about chooses nothing', () => {
+    for (const [i, kind] of [[choose('card:1'), 'slow'], [{ kind: 'cut', x: 1, y: 0, strength: 0.6 }, 'curve'], [{ kind: 'cut', x: 0, y: -1, strength: 0.6 }, 'bad'], [swing('right'), null]] as const) {
+      const m = new BattingMatch(setup());
+      run(m, 0.5);
+      m.input(0, i);
+      run(m, 0.1);
+      expect(see(m).kind).toBe(kind);
+    }
+  });
+  it('goes on by itself when nobody chooses', () => {
+    const m = new BattingMatch(setup());
+    until(m, (v) => v.phase === 'pitch', B.picks + 3);
+  });
+  it('is better on the ring: it says so, and it comes sooner', () => {
+    const thrown = (at: number | null): { fly: number; all: GameEvent[] } => {
+      const m = new BattingMatch(setup());
+      run(m, 0.3);
+      m.input(0, choose('fast'));
+      const all: GameEvent[] = [];
+      if (at !== null) { all.push(...until(m, (v) => v.phase === 'wind' && v.since >= B.wind - B.closes + at + 0.03)); m.input(0, swing('down')); }
+      all.push(...until(m, (v) => v.phase === 'pitch'));
+      return { fly: see(m).fly, all };
+    };
+    const [well, badly, not] = [thrown(0), thrown(-0.3), thrown(null)];
+    expect(moves(well.all)).toContainEqual(expect.objectContaining({ slot: 0, what: 'pitch', came: 'perfect', faced: 'fast' }));
+    expect(moves(badly.all).at(-1)).toMatchObject({ came: 'weak' });
+    expect(well.fly).toBeLessThan(badly.fly);
+    expect(not.fly).toBe(badly.fly);
+  });
+});
+
+describe('at bat', () => {
+  it('a swing in time meets it, and up sends it higher than down', () => {
+    const up = (way: 'up' | 'down'): number => { const m = atBat('fast'); swings(m, way); expect(see(m).phase).toBe('play'); return see(m).hit!.l.up; };
+    expect(up('up')).toBeGreaterThan(up('down') + 0.3);
+  });
+  it('the way of the news is taken off: a swing that comes late was made in time', () => {
+    const m = atBat('slow');
+    until(m, (v) => -due(v) >= 0.1);
+    m.input(0, swing('left', 0.8, 0.1));
+    run(m, 0.15);
+    expect(see(m).hit!.l.q).toBe(1);
+  });
+  it('too early or too late is a strike, and three of them are out', () => {
+    const m = atBat('fast');
+    for (let i = 1; i <= 3; i++) {
+      (inside(m) as { kind: string }).kind = 'fast';
+      until(m, (v) => v.phase === 'pitch' && due(v) < 0.3);
+      m.input(0, swing('left'));
+      until(m, (v) => v.phase === 'gone');
+      expect([see(m).strikes, see(m).outs]).toEqual(i < 3 ? [i, 0] : [0, 1]);
+      if (i < 3) { until(m, (v) => v.phase === 'wind'); (inside(m) as { kind: string }).kind = 'fast'; }
+    }
+  });
+  it('a bad one that is let go by is a ball, and three of them a walk to first', () => {
+    const m = atBat('bad');
+    for (let i = 1; i <= 3; i++) {
+      until(m, (v) => v.phase === 'gone');
+      if (i < 3) { expect(see(m).balls).toBe(i); until(m, (v) => v.phase === 'wind'); (inside(m) as { kind: string }).kind = 'bad'; }
+    }
+    expect(see(m)).toMatchObject({ balls: 0, outs: 0, runners: [{ from: 0, to: 1, out: false }] });
+    until(m, (v) => v.phase === 'wind');
+    expect(see(m).runners).toEqual([{ m: 0, from: 1, to: 1, home: false, out: false }]);
+    expect(see(m).up).toBe(1); // another one is at bat
+  });
+  it('a home run brings everybody home, one after the other', () => {
+    const m = atBat('fast');
+    inside(m).runners.push({ m: 2, from: 1, to: 1, home: false, out: false }, { m: 3, from: 3, to: 3, home: false, out: false });
+    swings(m, 'up', 0, 1);
+    expect(see(m).hit).not.toBe(null);
+    const all = until(m, (v) => v.phase !== 'play');
+    expect(see(m).points[0]).toBe(3);
+    expect(all.filter((e) => e.type === 'fx' && e.name === 'run')).toHaveLength(3);
+    expect(see(m).runners).toEqual([]);
+  });
+});
+
+describe('a match', () => {
+  it('has three outs for each side, and whoever is at home bats last', () => {
+    const m = new BattingMatch(setup({ controllers: {}, seed: 7 }));
+    const halves: string[] = [];
+    for (let i = 0; i < 60 * 900 && m.view.winner === null; i++) { m.step(1 / 60); const v = see(m); const now = `${v.inning}${v.half}`; if (v.phase !== 'over' && halves.at(-1) !== now) halves.push(now); expect(v.outs).toBeLessThanOrEqual(3); }
+    expect(halves.slice(0, 4)).toEqual(['11', '10', '21', '20'].slice(0, halves.length));
+    expect(m.view.winner).not.toBe(null);
+  });
+  it('that is level goes on for one more inning, with a runner on second', () => {
+    const m = atBat('fast', { length: 1 });
+    Object.assign(inside(m), { outs: 2 });
+    inside(m).points[0] = inside(m).points[1] = 2;
+    for (let i = 0; i < 3; i++) { until(m, (v) => v.phase === 'pitch' || v.phase === 'swap'); (inside(m) as { kind: string }).kind = 'fast'; until(m, (v) => v.phase !== 'pitch'); until(m, (v) => v.phase !== 'gone'); }
+    expect(see(m)).toMatchObject({ phase: 'swap', inning: 2, half: 1, innings: 2, runners: [{ from: 2, to: 2 }], news: { is: 'extra' } });
+  });
+  it('ends as soon as the home side is ahead in the last inning', () => {
+    const m = atBat('fast', { length: 1 });
+    swings(m, 'up', 0, 1);
+    until(m, (v) => v.phase === 'over');
+    run(m, 2);
+    expect(m.view.winner).toBe(0);
+  });
+  it('is won more often by a good player than by a careless one', () => {
+    const won = (k: keyof typeof SKILLS): number => Array.from({ length: 16 }, (_, i) => play(setup({ seed: i + 1, length: 1 }), SKILLS[k]).m.view.winner === 0).filter(Boolean).length;
+    expect(won('good')).toBeGreaterThan(won('careless') + 3);
+  }, 30_000);
+  it('gives the turn of somebody who leaves to the computer, also when they were choosing', () => {
+    const m = new BattingMatch(setup());
+    run(m, 0.5);
+    m.setController(0, 'ai');
+    until(m, (v) => v.phase === 'pitch');
+    m.setController(0, 'human');
+    until(m, (v) => v.phase === 'pick');
+  });
+});
+
+describe('ten pitches', () => {
+  it('are batted by the person, and the computer\u2019s are counted beside them', () => {
+    const { m, events } = play(setup({ special: true, length: 1, seed: 2 }), SKILLS.good);
+    expect(moves(events).filter((x) => x.what === 'bat')).toHaveLength(B.pitches);
+    expect(m.view.winner).not.toBe(null);
+    expect(see(m).points[1]).toBeGreaterThan(0);
+  });
+  it('are batted by each of two people in turn, and only three of them may be bad', () => {
+    const m = new BattingMatch(setup({ ...TWO, special: true, length: 1 }));
+    expect(see(m).half).toBe(0);
+    for (let i = 0; i < 20; i++) {
+      until(m, (v) => v.phase === 'pick');
+      const { half, n, picks } = see(m);
+      expect([half, n]).toEqual(i < 10 ? [0, i] : [1, i - 10]);
+      expect(picks.includes('bad')).toBe(i % 10 < B.bads);
+      m.input(half === 0 ? 2 : 0, choose(picks.at(-1)!));
+      until(m, (v) => v.phase === 'pitch');
+      until(m, (v) => v.phase !== 'pitch');
+    }
+    until(m, (v) => v.phase === 'over');
+  });
+});
+
+it('a view for another screen is small, and between two of them nothing jumps', () => {
+  const m = atBat('fast');
+  swings(m, 'left');
+  const a = see(m);
+  run(m, 0.05);
+  const b = see(m);
+  expect(JSON.stringify(b).length).toBeLessThan(1500);
+  expect(blendBatting(a, b, 0.5).run).toBeCloseTo((a.run + b.run) / 2);
+});
