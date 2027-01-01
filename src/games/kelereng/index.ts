@@ -9,7 +9,7 @@ export const kelereng = onDemand({
   line: 'Hit the row of marbles, and keep what you win.',
   indonesian: {
     name: 'Kelereng', line: 'Kenai barisan kelereng, dan jaga hasilmu.', keys: 'kiri dan kanan membidik, tahan Spasi lalu lepas untuk melempar; A dan D geser di garis, atau pindah ke sasaran berikutnya',
-    guide: ['Arahkan HP ke layar. Taruh jari di titik, putar HP untuk membidik, dan geser jari ke bawah: makin jauh ditarik, makin jauh lemparannya.', 'Angkat jari untuk melempar. Kalau batal, geser kembali ke titik dulu, baru angkat.'],
+    guide: ['Pegang HP tegak, punggungnya menghadap layar. Taruh jari di titik, putar HP untuk membidik, dan geser jari ke bawah: makin jauh ditarik, makin jauh lemparannya.', 'Angkat jari untuk melempar. Kalau batal, geser kembali ke titik dulu, baru angkat.'],
   },
   lengths: [{ value: 1, label: '1 round' }, { value: 3, label: '3 rounds' }, { value: 5, label: '5 rounds' }],
   defaultLength: 3,
@@ -22,7 +22,7 @@ export const kelereng = onDemand({
   moves: { how: ['Finger on the dot, turn the phone to aim, slide down, and lift to throw.', 'Jari di titik, putar HP untuk membidik, geser ke bawah, lalu angkat untuk melempar.'], leans: true },
   keys: 'left and right aim, hold Space and let go to throw; A and D step along the line, or jump to the next target',
   guide: [
-    { clip: 'bow', text: 'Point the phone at the screen. Put a finger on the dot, turn the phone to aim, and slide the finger down: the further, the longer the throw.' },
+    { clip: 'bow', text: 'Hold the phone upright, its back to the screen. Put a finger on the dot, turn with the phone to aim, and slide the finger down: the further, the longer the throw.' },
     { clip: 'bow', text: 'Lift the finger to throw. Changed your mind? Slide back up to the dot first, then lift.' },
   ],
   howTo: [

@@ -59,6 +59,15 @@ const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(
 const smooth = (x: number): number => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 const short = (x: number): number => Math.round(x * 1e3) / 1e3 + 0; // + 0: never -0
 const SLOTS = [0, 1, 2, 3] as const;
+/** From being at one's marble until one is ready to shoot, and the longest way there, s. */
+const SETTLES = 0.36;
+const LATEST = 4;
+/** So near do two people not want to walk past each other, m. */
+const ROOM = 1.7;
+/** ... and so much room has whoever shoots. */
+const APART = 0.9;
+/** ... and so wide is a person with their arms. */
+const WIDE = 0.5;
 /** News is there for so long, s, and at least so long when there is more. */
 const SHOWN = { long: 1.9, least: 1 } as const;
 const SIGNS: readonly { id: string; text: readonly [string, string] }[] = [{ id: 'card:0', text: ['Elephant', 'Gajah'] }, { id: 'card:1', text: ['Person', 'Orang'] }, { id: 'card:2', text: ['Ant', 'Semut'] }];
@@ -185,6 +194,10 @@ export class KelerengMatch extends StageMatch {
     else if (this.phase === 'aim') { if (this.human(this.game.turn)) this.byHand(dt); else this.byItself(dt); } else if (this.phase === 'swing') { if (this.since >= TIMES.let) this.leaves(); } else if (this.phase === 'roll') this.rolls(dt);
     else if (was < TIMES.over && this.since >= TIMES.over) this.tell({ type: 'match', team: 0 });
     this.walk(dt);
+    // Whoever has to go round the row, or round somebody, takes a little longer.
+    if (this.phase !== 'aim' || this.since < this.ready - SETTLES || this.since > LATEST) return;
+    const [m, to] = [this.men[this.game.turn]!, this.stands()];
+    if (Math.hypot(to.x - m.x, to.z - m.z) > 0.2) this.ready = this.since + SETTLES;
   }
 
   private suit(): void {
@@ -231,7 +244,7 @@ export class KelerengMatch extends StageMatch {
     this.hands[slot]!.fresh = false;
     this.flick(slot);
     const [m, to] = [this.men[slot]!, this.stands()];
-    this.ready = Math.min(1.7, Math.hypot(to.x - m.x, to.z - m.z) / WALK) + 0.3;
+    this.ready = Math.hypot(to.x - m.x, to.z - m.z) / WALK + SETTLES;
     if (next && this.human(slot)) this.tell({ type: 'fx', name: 'turn' }, { type: 'buzz', slot, kind: 'item' });
   }
 
@@ -380,19 +393,43 @@ export class KelerengMatch extends StageMatch {
     if (was && Math.hypot(was.at.x - at.x, was.at.z - at.z) < 0.02 && Math.abs(near(t, was.aim)) < 0.2) return was;
     return (this.stand = { x: at.x + (d.z * REACH.x + d.x * REACH.z) * tall, z: at.z + (-d.x * REACH.x + d.z * REACH.z) * tall, turn, at, aim: t });
   }
+  /** Where one waits: out of the way of whoever shoots, should their marble lie there. */
+  private waits(i: number): [x: number, z: number] {
+    const [x, z] = WAIT[i]!;
+    const s = this.stand;
+    if (!s) return [x, z];
+    const [dx, dz] = [x - s.x, z - s.z];
+    const d = Math.hypot(dx, dz);
+    return d >= APART ? [x, z] : d < 1e-6 ? [x + APART, z] : [x + (dx / d) * (APART - d), z + (dz / d) * (APART - d)];
+  }
   private walk(dt: number): void {
     const { phase, game: g } = this;
     if (phase === 'suit' || phase === 'show' || phase === 'over') return;
     this.men.forEach((m, i) => {
       const acts = i === g.turn;
       if (acts ? phase !== 'aim' : m.sad < TIMES.sad) return;
-      const [x, z] = acts ? [this.stands().x, this.stands().z] : WAIT[i]!;
+      const [x, z] = acts ? [this.stands().x, this.stands().z] : this.waits(i);
       const [gx, gz] = !acts || Math.hypot(x - m.x, z - m.z) > 1 ? round(m.x, m.z, x, z) : [x, z];
       const d = Math.hypot(gx - m.x, gz - m.z);
       if (d < 1e-4) return;
       const k = Math.min(1, (Math.min(WALK, d * 7) * dt) / d);
       m.x += (gx - m.x) * k;
       m.z += (gz - m.z) * k;
+      // Nobody walks through somebody else: each goes round on the side where there is more room.
+      const [ux, uz] = [(gx - m.x) / d, (gz - m.z) / d];
+      for (const o of this.men) {
+        const [ox, oz] = [o.x - m.x, o.z - m.z];
+        const off = Math.hypot(ox, oz);
+        if (o !== m && off < WIDE && off > 1e-6) {
+          m.x -= (ox / off) * Math.min(WIDE - off, WALK * dt);
+          m.z -= (oz / off) * Math.min(WIDE - off, WALK * dt);
+        }
+        if (o === m || off > ROOM || d < 0.35 || ox * ux + oz * uz < 0) continue;
+        const side = ux * oz - uz * ox > 0.02 ? -1 : 1;
+        const by = side * WALK * dt * (1 - off / ROOM);
+        m.x -= uz * by;
+        m.z += ux * by;
+      }
     });
   }
 

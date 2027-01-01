@@ -209,6 +209,21 @@ describe('a match', () => {
   });
 });
 
+it('two who meet on their way walk round each other, and both get there', () => {
+  let [near, where] = [9, ''];
+  for (let seed = 1; seed <= 6; seed++) {
+    const m = new KelerengMatch(setup({ seed, controllers: {}, length: 1 }));
+    for (let i = 0; i < 60 * 200 && m.view.winner === null; i++) {
+      m.step(1 / 60);
+      const v = see(m);
+      if (v.phase !== 'aim') continue;
+      if (v.since > v.ready && Math.hypot(v.men[v.turn]!.x - v.stand.x, v.men[v.turn]!.z - v.stand.z) > 0.25 && v.since < v.ready + 0.02) throw new Error(`${v.turn} is not there yet: ${JSON.stringify([v.men[v.turn], v.stand, v.ready])}`);
+      for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) { const d = Math.hypot(v.men[a]!.x - v.men[b]!.x, v.men[a]!.z - v.men[b]!.z); if (d < near) { near = d; where = JSON.stringify([seed, v.round, v.since, v.turn, a, b, v.men, v.stand]); } }
+    }
+  }
+  expect(near, where).toBeGreaterThan(0.3);
+});
+
 it('nobody walks over the row', () => {
   for (const [x, z] of WAIT) for (const [tx, tz] of WAIT) {
     let [px, pz] = [x as number, z as number];

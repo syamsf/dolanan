@@ -324,7 +324,7 @@ class KelerengScene extends StageScene<KelerengView> {
   }
   protected aim(p: KelerengView): Aim {
     if (p.best) { const w = p.men[p.best[0]!]!; return { pos: v3(w.x * 0.45 + 0.3, 1.7, w.z + 3.5), look: v3(w.x, 1, w.z), fov: 42, rate: 2 }; }
-    if (p.phase === 'suit' || p.phase === 'show') return { pos: v3(0, 1.95, 7.3), look: v3(0, 0.95, 2.2), fov: 34, rate: 3 };
+    if (p.phase === 'suit' || p.phase === 'show') return { pos: v3(0, 1.95, 7.5), look: v3(0, 1.13, 2.2), fov: 36, rate: 3 };
     const rolling = p.phase === 'roll';
     const air = rolling && p.tossed;
     const line = p.throws || p.tossed || p.phase === 'swing';
