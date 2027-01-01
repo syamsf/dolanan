@@ -39,7 +39,7 @@ function wild(id: string, seed: number, special = false): { records: { moves: Mo
       // A string that is pulled for a while, and let go.
       if (m.view.pulls === slot) { const p = (i % 90) / 80; m.input(slot, { kind: p < 1 ? 'draw' : 'loose', pull: Math.min(1, p), yaw: rng() * 30 - 15, pitch: 0, ...(p < 1 ? {} : { phone: { hold: 'flat', shake: 0.4, jerk: 0.2, sec: 1, ageSec } }) } as PlayerInput); }
       if (rng() < 0.05) m.input(slot, { kind: 'pad', x: rng() * 2 - 1, y: rng() * 2 - 1 });
-      m.input(slot, { kind: 'blade', way: { x: 0, y: Math.sin(up), z: -Math.cos(up) }, spin: { x: 0, y: 0, z: 0 }, speed, sweep: null, aimed: true, ageSec } as PlayerInput);
+      m.input(slot, { kind: 'blade', way: { x: 0, y: Math.sin(up), z: -Math.cos(up) }, spin: { x: 0, y: 0, z: 0 }, speed, sweep: null, aimed: true, ageSec, lies: { x: rng() * 8 - 4, y: rng() * 8 - 4 } } as PlayerInput);
     });
     for (const e of m.step(1 / 60)) {
       if (e.type === 'moved') r.moved(e.move);

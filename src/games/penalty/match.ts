@@ -1,5 +1,5 @@
 import type { ArrowPhone, GameConfig, GameView, PlayerInput } from '../../core/game.ts';
-import type { Flick } from '../../core/stage/hand.ts';
+import { Aside, type Flick } from '../../core/stage/hand.ts';
 import { StageMatch } from '../../core/stage/match.ts';
 import { Thumb } from '../../core/stage/thumb.ts';
 import { v3, type Vec3 } from '../../core/vec.ts';
@@ -99,7 +99,11 @@ export class PenaltyMatch extends StageMatch {
   private news: News | null = null;
   private no = 0;
   private readonly hands = [hand(), hand()] as const;
+  private readonly asides = [new Aside(), new Aside()] as const;
   private bent = 0;
+  /** When the finger let go, match time; and a swing to a side since then, for a ball that is not in the air yet. */
+  private setAt: number | null = null;
+  private curl: Flick | null = null;
   private dived: { f: Flick | null; late: number } | null = null;
 
   constructor(cfg: GameConfig) {
@@ -125,11 +129,13 @@ export class PenaltyMatch extends StageMatch {
     super.setPaused(p);
   }
 
+  /** What that hand did, also with a phone that is still held upright. */
+  protected override flick(slot: number): Flick | null { return this.asides[(slot / 2) as Side].or(super.flick(slot), this.clock); }
   private begin(): void {
     const plan = this.person(this.shoots) ? null : theirs(this.level, this.rng);
     Object.assign(this, {
       phase: 'aim', since: 0, t: 0, strikeAt: null, look: plan ? { ...plan.look } : { x: 0, y: 1.1 }, power: 0, held: 0, set: false, ball: ballAt(), step_: 0, dive: null, early: null, guess: null,
-      target: null, caught: false, goal: null, plan, seen: [], string: null, spent: 0, phone: null, closed: false, dived: null, bent: 0,
+      target: null, caught: false, goal: null, plan, seen: [], string: null, spent: 0, phone: null, closed: false, dived: null, bent: 0, setAt: null, curl: null,
     });
     this.hands[this.shoots].fresh = false;
     for (const s of this.slots) this.flick(s);
@@ -148,6 +154,7 @@ export class PenaltyMatch extends StageMatch {
   protected override hears(slot: number, i: PlayerInput): void {
     const side = (slot / 2) as Side;
     const h = this.hands[side];
+    if (i.kind === 'blade') return this.asides[side].hears(i, this.clock);
     if (h.thumb.hears(i)) return;
     if (i.kind === 'keys') {
       if (i.pull && !h.pull) h.fresh = true;
@@ -174,6 +181,7 @@ export class PenaltyMatch extends StageMatch {
     this.power = hardness(pull);
     this.phone = phone;
     this.set = true;
+    this.setAt = this.clock;
   }
   private turns(yaw: number, pitch: number): void {
     const s = this.string!;
@@ -203,7 +211,9 @@ export class PenaltyMatch extends StageMatch {
   private runs(): void { this.phase = 'run'; this.since = 0; this.t = 0; this.shows('run', null); }
   private byHand(dt: number): void {
     const h = this.hands[this.shoots];
-    this.flick(slotOf(this.shoots)); // the keys that aim say that they went down, too
+    const f = this.flick(slotOf(this.shoots)); // the keys that aim say that they went down, too
+    // Swung already in the run-up, once the finger is off: it bends as it flies. Not what the hand does as it lets go.
+    if (this.set && f && this.meantIt(f) && !f.push && Math.abs(f.x) > 0.5) this.curl ??= f;
     this.look = { x: clamp(this.look.x + h.x * KEYS.side * dt, -P.wide, P.wide), y: clamp(this.look.y + h.y * KEYS.up * dt, P.low, P.high) };
     const s = this.string;
     if (s && this.clock - s.at > HAND.lost) { this.string = null; if (this.phase === 'run') return this.again(); }
@@ -221,7 +231,7 @@ export class PenaltyMatch extends StageMatch {
     if (!this.set) {
       this.held += dt;
       this.power = s ? hardness(s.pull) : clamp(this.held / KEYS.full);
-      if ((!s && !h.pull) || this.held > P.most) this.set = true;
+      if ((!s && !h.pull) || this.held > P.most) { this.set = true; this.setAt = this.clock; }
     }
     if (this.set) this.strikeAt ??= Math.max(this.t + P.lead, P.run);
     this.seen.push({ t: this.t, ...this.look });
@@ -304,11 +314,14 @@ export class PenaltyMatch extends StageMatch {
     for (const e of fly(this.ball, dt, this.caught ? null : bodyAt(this.dive, this.step_, this.since))) this.hits(e);
     this.judge();
   }
+  /** It was made, and not only heard, some time after the finger let go. */
+  private meantIt(f: Flick): boolean { return this.setAt !== null && this.clock - f.ageSec - this.setAt > P.lets; }
   /** A swing to a side while it flies bends it; the computer does that at once, before anybody has gone. */
   private bending(): void {
     if (this.bent || this.since < 0.05) return;
     const own = this.person(this.shoots);
-    const f = own ? this.flick(slotOf(this.shoots)) : null;
+    const now = own ? this.flick(slotOf(this.shoots)) : null;
+    const f = own ? (now && this.meantIt(now) ? now : this.curl) : null;
     const side = own ? (f && !f.push && Math.abs(f.x) > 0.5 ? f.x : 0) : this.plan?.bend ?? 0;
     if (!side || !bends(this.ball, side, own ? f!.power : 0.4)) return;
     this.bent = Math.sign(side);

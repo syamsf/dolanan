@@ -25,7 +25,7 @@ export type FieldEvent =
   | { is: 'goes'; m: number; to: number }
   | { is: 'run'; m: number };
 /** How good the field is. `holds`: how often a high ball is held, and `picks`: one on the ground; `turn`: from having it until it is thrown, s; `throws`: m/s. */
-export interface Hands { holds: number; picks: number; turn: number; throws: number; /** a person's: it can wait for them */ person: boolean }
+export interface Hands { holds: number; picks: number; turn: number; throws: number; /** a person's: it can wait for them; and how late they see it, s */ person: boolean; late?: number }
 
 const gap = (a: Flat, b: Flat): number => Math.hypot(a.x - b.x, a.z - b.z);
 const smooth = (x: number): number => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
@@ -146,13 +146,15 @@ export class Field {
     // Somebody is at the base where it is going to be needed.
     const to = ball.is === 'thrown' ? ball.to : goal && !this.high ? 1 : null;
     const holder = ball.is === 'path' ? goal?.by ?? -1 : ball.by;
-    if (to !== null && this.t > 0.3) {
+    // Whoever has it at the base already needs nobody beside them.
+    if (to !== null && this.t > 0.3 && !(ball.is === 'held' && gap(this.men[holder]!, BASES[to]!) < 1.3)) {
       const c = coverOf(to, holder);
       const [m, p] = [this.men[c]!, coverAt(to)];
       const far = gap(m, p);
       const k = far < 1e-6 ? 1 : Math.min(1, (6.2 * dt) / far);
-      m.x += (p.x - m.x) * k;
-      m.z += (p.z - m.z) * k;
+      const next = { x: m.x + (p.x - m.x) * k, z: m.z + (p.z - m.z) * k };
+      // Not into anybody who stands there already.
+      if (!this.men.some((o) => o !== m && gap(o, next) < 0.6 && gap(o, next) < gap(o, m))) Object.assign(m, next);
       if (m.does !== 'has') this.does(c, 'covers');
     }
   }
@@ -161,7 +163,7 @@ export class Field {
   private closes(): void {
     const { goal, hands } = this;
     const by = goal!.by;
-    if (this.hand === null && hands.person && this.t < goal!.t + LATE) return;
+    if (this.hand === null && hands.person && this.t < goal!.t + LATE + (hands.late ?? 0)) return;
     this.waits = false;
     const quick = this.high && goal!.t < 1.2;
     const well = this.hand !== null && Math.abs(this.hand) <= B.grabs;
@@ -177,7 +179,7 @@ export class Field {
     if (this.high) this.push();
   }
   private puts(r: Runner, close: boolean): void {
-    Object.assign(r, { out: true, t: 0 });
+    Object.assign(r, { out: true, t: 0, slides: false });
     this.outs++;
     this.events.push({ is: 'out', m: r.m, at: r.to, close });
     if (r === this.batter && r.to === 1) this.wait.length = 0; // nobody came home on that
@@ -220,7 +222,7 @@ export class Field {
     for (const r of [...this.runners].sort((a, b) => b.at - a.at)) {
       if (r.out || r.home) { r.t += dt; continue; }
       const moves = r.at < r.to && this.t > B.off * (r === this.batter ? 1 : 0.5) && !over;
-      const want = moves ? speed(r) * (this.path.home ? 0.9 : 1) : 0;
+      const want = moves ? (this.path.home ? B.run * B.trot : speed(r)) : 0;
       r.v += Math.max(-26 * dt, Math.min(13 * dt, want - r.v));
       if (moves) {
         r.at = Math.min(r.to, r.at + (r.v * dt) / B.base);

@@ -1,4 +1,5 @@
 import type { ArrowPhone, GameConfig, GameView, PlayerInput } from '../../core/game.ts';
+import type { Reach } from '../../core/reach.ts';
 import { CAST } from '../../core/render/person/cast.ts';
 import { StageMatch } from '../../core/stage/match.ts';
 import { clicked } from '../../core/stage/pick.ts';
@@ -17,6 +18,8 @@ export interface KelerengView {
   rounds: number;
   turn: number;
   people: boolean[];
+  /** who plays by keyboard */
+  keys: readonly number[];
   /** Who has picked a sign; and which, once all have: until then nobody is to know. */
   picked: boolean[];
   signs: number[] | null;
@@ -65,6 +68,8 @@ const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(
 const smooth = (x: number): number => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 const short = (x: number): number => Math.round(x * 1e3) / 1e3 + 0; // + 0: never -0
 const SLOTS = [0, 1, 2, 3] as const;
+/** How old that is, s. */
+const SEEN = 0.05;
 /** From being at one's marble until one is ready to shoot, and the longest way there, s. */
 const SETTLES = 0.36;
 const LATEST = 4;
@@ -146,6 +151,10 @@ export class KelerengMatch extends StageMatch {
     this.game = new RowGame(cfg.length);
   }
 
+  /** At another screen one sees one's own aim as late as it is known (blend.ts), and not with the rest. */
+  private readonly far = new Set<number>();
+  override setReach(slot: number, r: Reach): void { super.setReach(slot, r); if (r.waits) this.far.add(slot); else this.far.delete(slot); }
+
   override setController(slot: number, c: 'human' | 'ai'): void {
     super.setController(slot, c);
     this.hands[slot] = hand();
@@ -198,7 +207,7 @@ export class KelerengMatch extends StageMatch {
     const s = this.string;
     if (!s || !this.aims(slot)) return;
     // Where it was to and fro as the finger lifted, and not as the news of that came.
-    const w = this.swing(this.late(slot, { way: 'up', x: 0, y: 0, power: 0, ageSec: phone?.ageSec ?? 0 }));
+    const w = this.swing(this.far.has(slot) ? SEEN : this.late(slot, { way: 'up', x: 0, y: 0, power: 0, ageSec: phone?.ageSec ?? 0 }));
     this.string = null;
     this.turns(s.aim + aimed(yaw - s.yaw));
     // Put back: the aim stays where it is, for the next pull to go on from.
@@ -500,7 +509,7 @@ export class KelerengMatch extends StageMatch {
     const stand = begun && !over ? this.stands() : { x: 0, z: 0, turn: 0 };
     const at = this.shot?.from ?? g.from;
     const scene: KelerengView = {
-      phase, since, round: g.round, rounds: this.cfg.length, turn: g.turn, people: SLOTS.map((s) => this.human(s)),
+      phase, since, round: g.round, rounds: this.cfg.length, turn: g.turn, people: SLOTS.map((s) => this.human(s)), keys: this.cfg.keys ?? [],
       picked: this.picks.map((p) => p !== null), signs: phase === 'suit' ? null : (this.picks as number[]).slice(), order: [...g.order],
       throws: g.throws, from: { x: short(at.x), z: short(at.z) }, hunt: g.hunt, lay: { x: short(g.lay.x), z: short(g.lay.z), turn: short(g.lay.turn), stones: g.lay.stones.map((s) => ({ x: short(s.x), z: short(s.z), r: short(s.r) })) },
       shown: g.round > 1 && g.round === this.cfg.length && this.cfg.difficulty !== 'easy' ? SWAY.last : 1, last: g.row().length === 1, prey: phase === 'aim' && g.prey().length > 0,

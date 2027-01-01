@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { Quaternion, Vector3 } from 'three';
+import { SwordHand } from '../../../src/core/swordHand.ts';
 import { blendPenalty } from '../../../src/games/penalty/blend.ts';
 import { PenaltyMatch } from '../../../src/games/penalty/match.ts';
 import { HAND, P } from '../../../src/games/penalty/rules.ts';
@@ -70,6 +72,28 @@ describe('a shot with a phone', () => {
   });
 });
 
+describe('a phone that is held upright', () => {
+  /** Turned about one of its own axes (x to the right, y along it, z out of the screen), 72 degrees in 0.14 s, as the page hears it. */
+  const turned = (m: PenaltyMatch, slot: number, tilt: number, axis: readonly [number, number, number]): void => {
+    const hand = new SwordHand(320);
+    const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (tilt * Math.PI) / 180);
+    for (let i = 0; i < 60; i++) {
+      const w = i > 40 && i <= 54 ? 515 : 0;
+      q.multiply(new Quaternion().setFromAxisAngle(new Vector3(...axis), (w * 0.01 * Math.PI) / 180));
+      for (const e of hand.feed({ t: 1000 + i * 10, q: [q.w, q.x, q.y, q.z], step: 10, g: [axis[0] * w, axis[1] * w, axis[2] * w, 0, 0, 0] }, 0.02)) m.input(slot, e);
+      if (i % 2) m.step(1 / FPS);
+    }
+  };
+  it('swings to the left and the right for whoever keeps, as one that points ahead does', () => {
+    for (const tilt of [0, 45, 90]) for (const side of [-1, 1]) for (const axis of tilt === 90 ? [[0, 0, -side], [0, -side, 0]] as const : [[0, 0, -side]] as const) {
+      const m = new PenaltyMatch(setup({ controllers: { 0: 'human', 2: 'human' } }));
+      kick(m, 0, -side * 1.6, 0.8, 0.1); // seen from behind the goal it comes to that side
+      turned(m, 2, tilt, axis);
+      expect(see(m).dive?.side, `${tilt} ${side} ${axis.join()}`).toBe(-side);
+    }
+  });
+});
+
 describe('a ball that is bent', () => {
   const shot = (x: number, side: number | null, power = 0.4): { m: PenaltyMatch; x: number } => {
     const m = new PenaltyMatch(setup({ controllers: { 0: 'human', 2: 'human' } }));
@@ -102,6 +126,21 @@ describe('a ball that is bent', () => {
       return see(m).goal!;
     };
     expect([goal(null), goal(-1)]).toEqual([false, true]);
+  });
+  it('also when the swing came in the run-up; but what the hand does as the finger lifts is no swing', () => {
+    for (const [after, is, age] of [[0.3, true, 0.03], [0.05, false, 0.03], [0.17, false, 0.14]] as const) {
+      const m = new PenaltyMatch(setup());
+      run(m, 0.5);
+      m.input(0, draw(0.05));
+      for (let i = 0; i < 20; i++) { m.input(0, draw(pullFor(0.3))); run(m, 1 / FPS); }
+      m.input(0, loose(pullFor(0.3)));
+      run(m, after);
+      expect(see(m).phase).toBe('run');
+      m.input(0, swing(1, 0, age));
+      until(m, (v) => v.phase === 'fly');
+      run(m, 0.1);
+      expect(see(m).bent, String(after)).toBe(is);
+    }
   });
   it('tells the phone how', () => { expect(shot(0, null).m.view.hows!.get(0)![0]).toMatch(/bends/); });
 });

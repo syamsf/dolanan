@@ -14,8 +14,8 @@ export const B = {
   rings: [14, 24, 34], fence: 40, wall: 2.5, mound: 12, base: 15,
   /** the ball off the bat, m/s: the softest and the hardest; gravity, air, how it bounces and how it rolls */
   soft: 11, hard: 25.8, g: 9.8, air: 0.0052, bounce: 0.45, grip: 0.74, roll: 3.2,
-  /** a runner, a part of that for whoever only has to get there, and a fielder, m/s; until each goes; how far a fielder reaches, and how high, m; a throw, m/s, */
-  run: 5.3, jog: 0.85, field: 3.9, off: 0.4, sees: 0.42, reach: 0.6, high: 2.3, throws: 19,
+  /** a runner, parts of that for whoever only has to get there, and on a home run, and a fielder, m/s; until each goes; how far a fielder reaches, and how high, m; a throw, m/s, */
+  run: 5.3, jog: 0.85, trot: 1.7, field: 3.9, off: 0.4, sees: 0.42, reach: 0.6, high: 2.3, throws: 19,
   /** met just right: so much harder, and so far beside the middle, rad: between those who stand there */
   rocket: 1.07, gaps: [0.16, 0.34],
   /** a hand that closes the glove within so many s of the ball always holds it; and how long it takes to pick one up that was dropped, s */

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAMES } from '../../../src/games/index.ts';
+import { createRng } from '../../../src/core/rng.ts';
 import { saveLang } from '../../../src/core/lang.ts';
 import type { View } from '../../../src/core/follow.ts';
 import type { CameraPose } from '../../../src/core/game.ts';
@@ -9,6 +10,7 @@ import { createKelerengBoard, newsOf, tipOf } from '../../../src/games/kelereng/
 import { KelerengMatch, type KelerengView, type News } from '../../../src/games/kelereng/match.ts';
 import { drawn, toss, TOSS_FOR } from '../../../src/games/kelereng/render/moves.ts';
 import { createKelerengScene } from '../../../src/games/kelereng/render/scene.ts';
+import { laysFor } from '../../../src/games/kelereng/row.ts';
 import { K, TAIL, TIMES } from '../../../src/games/kelereng/rules.ts';
 import { Box, page } from '../shell/page.ts';
 import { draw, FPS, play, see, setup, turnOf, until } from './play.ts';
@@ -28,7 +30,24 @@ function onPicture(c: CameraPose, at: Vector3): { x: number; y: number; ahead: b
 }
 const inIt = (c: CameraPose, at: Vector3, most = 0.97): boolean => { const p = onPicture(c, at); return p.ahead && Math.abs(p.x) < most && Math.abs(p.y) < most; };
 
+/** How far beside the head of whoever throws the camera sees the head of the row, in their own sizes of a head; the two in one line: 0. */
+function beside(c: CameraPose, face: Vector3, row: Vector3): number {
+  const k = (face.z - c.pos.z) / (row.z - c.pos.z);
+  return Math.abs(c.pos.x + (row.x - c.pos.x) * k - face.x) / 0.24;
+}
 describe('the scene', () => {
+  it('never has the row behind the head of whoever throws, however it lies', () => {
+    for (let seed = 1; seed <= 12; seed++) for (const lay of laysFor(3, createRng(seed))) {
+      const m = new KelerengMatch(setup({ seed }));
+      turnOf(m, 0, true);
+      const scene = createKelerengScene();
+      scene.from?.({ side: 0, camera: 'solo', slot: 0 });
+      const p: KelerengView = { ...see(m), lay };
+      scene.update(p, 1 / 60);
+      const c = scene.camera(p, 1 / 60);
+      expect(beside(c, new Vector3(p.stand.x, 1.6, p.stand.z), new Vector3(lay.x, 0, lay.z)), `${seed} ${lay.x}`).toBeGreaterThan(1);
+    }
+  });
   it('draws a whole match, and every number in it is one', () => {
     const scene = createKelerengScene();
     scene.from(SOLO);

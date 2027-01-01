@@ -41,7 +41,7 @@ export function tipOf(p: KelerengView, names: Names, seat: number | null): Say |
   const parts = { name: names.get(p.turn) ?? '' };
   if (!p.people[p.turn] || (seat !== null && seat !== p.turn)) return { key: 'klTipWait', parts };
   if (p.phase !== 'aim') return null;
-  const key: Word = p.power !== null ? (!p.throws ? 'klTipHard' : p.shown < 1 ? 'klTipBlind' : 'klTipFar') : p.throws ? (p.last ? 'klTipLast' : 'klTipThrow') : p.hunt ? 'klTipHunt' : p.prey ? 'klTipPrey' : 'klTipFlick';
+  const key: Word = p.power !== null ? (!p.throws || p.keys.includes(p.turn) ? 'klTipHard' : p.shown < 1 ? 'klTipBlind' : 'klTipFar') : p.throws ? (p.last ? 'klTipLast' : 'klTipThrow') : p.hunt ? 'klTipHunt' : p.prey ? 'klTipPrey' : 'klTipFlick';
   return { key };
 }
 

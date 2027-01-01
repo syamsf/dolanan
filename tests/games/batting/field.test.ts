@@ -22,6 +22,7 @@ describe('a ball in play', () => {
   it('always comes to an end, nobody is ever at two places, and never are two on one base', () => {
     const rng = createRng(8);
     const seen: Record<string, number> = {};
+    let near = 0;
     for (let i = 0; i < 220; i++) {
       const r = bat('fast', (rng() - 0.5) * 0.24, rng(), rng() < 0.4 ? 1 : rng() < 0.7 ? 0 : -1, rng);
       if (r.is !== 'ball') continue;
@@ -32,6 +33,8 @@ describe('a ball in play', () => {
       const all = play(f, 0.85 + rng() * 0.4, (q) => {
         if (was) q.men.forEach((m, k) => expect(Math.hypot(m.x - was![k]!.x, m.z - was![k]!.z)).toBeLessThan(0.35));
         was = q.men.map(({ x, z }) => ({ x, z }));
+        for (const [i, a] of q.men.entries()) for (const b of q.men.slice(i + 1)) if (Math.hypot(a.x - b.x, a.z - b.z) < 0.35) near++;
+        for (const b of q.runners) { if (b.out) expect(b.slides).toBe(false); }
         for (const b of q.runners) expect(b.at).toBeLessThanOrEqual(b.to);
       });
       for (const e of all) seen[e.is] = (seen[e.is] ?? 0) + 1;
@@ -39,12 +42,14 @@ describe('a ball in play', () => {
       if (outs + f.outs < 3) { const stand = f.runners.filter((q) => !q.out && !q.home).map((q) => q.to); expect(new Set(stand).size, JSON.stringify([r.l, on, stand])).toBe(stand.length); }
       if (outs + f.outs < 3 && !f.path.foul) for (const q of f.runners) expect(q.out || q.home || q.at === q.to).toBe(true);
     }
+    expect(near).toBeLessThan(170); // pictures, in all of them: one who runs past another, and nobody who stands inside somebody
     for (const k of ['caught', 'got', 'dropped', 'threw', 'out', 'safe', 'goes', 'run']) expect(seen[k], k).toBeGreaterThan(5);
   }, 30_000);
   it('over the fence brings everybody home', () => {
     const f = field(ball(29, 0.56), [1, 3]);
     expect(f.path.home).toBe(true);
     expect(is(play(f), 'run')).toHaveLength(3);
+    expect(f.t).toBeLessThan(10); // nobody has to do anything meanwhile
   });
   it('high and held is an out, and the others stay until it is', () => {
     const f = field(ball(17, 0.75), [1]);
@@ -91,6 +96,14 @@ describe('a hand in the field', () => {
       let done = false;
       const all = play(f, 1, (q) => { if (off !== null && !done && q.t >= q.goal!.t + off) { done = true; expect(q.press(0)).toBe('catch'); } });
       expect(is(all, 'caught').length, String(off)).toBe(held ? 1 : 0);
+    }
+  });
+  it('of somebody at another screen counts as well: they see it later', () => {
+    for (const late of [0.1, 0.3]) {
+      const f = field(ball(17, 0.75), [], { hands: { ...low, late } });
+      let done = false;
+      const all = play(f, 1, (q) => { if (!done && q.t >= q.goal!.t + late + 0.06) { done = true; expect(q.press(late + 0.06)).toBe('catch'); } });
+      expect(is(all, 'caught'), String(late)).toHaveLength(1);
     }
   });
   it('throws it sooner than it would go by itself', () => {

@@ -19,6 +19,8 @@ export const P = {
   ownPush: 0.08, ownQuick: 8.5,
   /** a ball that is bent after the kick: so far aside at the line, m, with a small swing and a big one; never nearer to the post than this; and not any more when it is so near, s */
   bend: [0.45, 1.15], inside: 0.2, late: 0.1,
+  /** so long after the finger lifts a move of the hand is only that, s */
+  lets: 0.15,
   /** where one may look: to a side, and up, m */
   wide: 3.7, low: 0.12, high: 2.9,
 } as const;

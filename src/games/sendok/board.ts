@@ -51,7 +51,7 @@ export function tipOf(p: SendokView, seat: number | null): Line | null {
   switch (m.does) {
     case 'wait': return 'sdTipWait';
     case 'done': return p.relay ? null : 'sdTipWatch';
-    case 'lost': case 'home': case 'put': return 'sdTipHome';
+    case 'lost': case 'home': case 'put': return keys ? 'sdTipHomeKeys' : 'sdTipHome';
     case 'pass': return 'sdTipPass';
     case 'turn': return 'sdTipTurn';
     default:

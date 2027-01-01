@@ -75,6 +75,8 @@ class Hold {
     if (n > 0) this.level = { x: x / n, y: y / n };
     this.sum = { x: 0, y: 0, n: 0 };
   }
+  /** Nothing is on the spoon yet: level is how it is held. */
+  follows(dt: number): void { if (this.lies) for (const c of ['x', 'y'] as const) this.level[c] += (this.lies[c] - this.level[c]) * (1 - Math.exp(-3 * dt)); }
   /** Begins again with how it is held now. */
   anew(): void { this.sum = { x: 0, y: 0, n: 0 }; }
   input(dt: number, passing: boolean, tiltOf: number): Input {
@@ -176,6 +178,9 @@ export class SendokMatch extends StageMatch {
     for (const s of SLOTS) {
       const r = this.men[s]!;
       const hands = this.relay && s % 2 === 0;
+      // Whoever waits for the marble, or turns with it, holds still: that is level for them.
+      const own = s % 2 === 1 && this.human(s) ? this.holds[s]! : null;
+      if (own && r.does === 'wait') own.follows(dt);
       if (r.does === 'wait' || (hands && r.does === 'done')) continue;
       const by = this.handOf(s);
       const i = by === null ? { ...pilot(r, this.skill(s), dt, this.clock_, this.rng, this.way, this.part), pace: this.relay && this.human(mate(s)) ? 1 : LEVELS[this.cfg.difficulty].pace } : this.hold(by, r).input(dt, r.does === 'pass', SPOONS[this.cfg.difficulty].tilt);

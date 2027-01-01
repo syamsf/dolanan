@@ -62,6 +62,8 @@ export interface BattingView {
   /** what a person who pitches may choose */
   picks: readonly Pitch[];
   people: readonly [boolean, boolean];
+  /** who plays by keyboard */
+  keys: readonly number[];
   alone: number | null;
   winner: Side | null;
   news: News | null;
@@ -172,7 +174,7 @@ export class BattingMatch extends StageMatch {
     const f = this.flick(slotOf(side));
     const card = said?.startsWith('card:') ? this.picks[Number(said.slice(5))] : undefined;
     // A phone that is moved about chooses nothing: only keys have no age.
-    const key = f && f.ageSec === 0 && !f.push ? BY_KEY[f.way] : undefined;
+    const key = f && f.ageSec === 0 && !f.push && this.since > 0.4 ? BY_KEY[f.way] : undefined;
     const k = KINDS.find((x) => x === said) ?? card ?? key;
     if (k && this.picks.includes(k)) this.throws(k);
     else if (this.since > B.picks) this.throws(this.picks[Math.floor(this.rng() * 3)]!);
@@ -276,7 +278,7 @@ export class BattingMatch extends StageMatch {
     const { holds, picks, turn } = own ? OWN : this.level;
     for (const r of this.runners) Object.assign(r, { at: r.to, v: 0, t: 0, slides: false });
     this.runners.push(runnerAt(this.up % 4, 0));
-    this.field = new Field(l, this.runners, this.outs, { holds, picks, turn, throws: B.throws, person: own }, this.rng);
+    this.field = new Field(l, this.runners, this.outs, { holds, picks, turn, throws: B.throws, person: own, late: own ? this.late(slotOf(this.pitching), NONE) : 0 }, this.rng);
     if (this.field.path.foul) this.runners.pop();
     this.flick(slotOf(this.half));
     this.flick(slotOf(this.pitching));
@@ -484,7 +486,7 @@ export class BattingMatch extends StageMatch {
       contest: this.contest, phase, since: short(this.since), half: this.half, inning: this.inning, innings: this.innings, n: this.n, kind: phase === 'pick' || phase === 'swap' ? null : this.kind, fly: this.fly, t: short(this.t),
       threw: this.threw, swing, hit: phase === 'play' ? this.hit : null, run: short(this.run), ball: f && f.ball.is !== 'path' ? { ...f.ball } : null, men: f && f.men.map((m) => ({ ...m, x: short(m.x), z: short(m.z), t: short(m.t) })),
       due: f && f.due !== null ? short(f.due) : null, grab: due !== null && spot ? { x: short(spot.x), y: short(spot.y), z: short(spot.z), in: short(due) } : null, throws: grabs && f.ready, pump: f && !f.path.foul && !f.path.home && this.person(this.half) ? short(this.pumps[this.half]!) : null, walk: this.walked === null ? null : short(this.walked), up: this.up % 4, turn: this.turn, runners: this.runners.map((r) => ({ ...r, at: short(r.at), v: short(r.v), t: short(r.t) })),
-      strikes: this.strikes, balls: this.balls, outs: this.outs, points: [...points], picks: phase === 'pick' ? this.picks : [], people, alone: people[0] !== people[1] ? (people[0] ? 0 : 2) : null, winner: this.winner, news: this.news,
+      strikes: this.strikes, balls: this.balls, outs: this.outs, points: [...points], picks: phase === 'pick' ? this.picks : [], people, keys: this.cfg.keys ?? [], alone: people[0] !== people[1] ? (people[0] ? 0 : 2) : null, winner: this.winner, news: this.news,
     };
     const label = `${points[0]}\u2013${points[1]}`;
     return {
@@ -498,7 +500,7 @@ export class BattingMatch extends StageMatch {
     const [hows, pads] = [new Map<number, readonly [string, string]>(), new Map<number, Pad>()];
     if (this.phase === 'over') return { hows, pads };
     const [b, p] = [slotOf(this.half), slotOf(this.pitching)];
-    const plays = this.phase === 'play' && !this.contest;
+    const plays = this.phase === 'play' && !this.contest && !this.field?.path.home && !this.field?.path.foul;
     if (this.person(this.half)) hows.set(b, plays ? ['Run! Pump your phone as fast as you can.', 'Lari! Ayunkan HP secepat mungkin.'] : this.contest ? ['You bat! Swing when the ring is green. Let a bad one go by.', 'Kamu memukul! Ayun saat lingkaran hijau. Biarkan bola ngawur lewat.'] : ['You bat! Swing up for a high ball, sideways for a flat one. Let a bad one go by.', 'Kamu memukul! Ayun ke atas untuk tinggi, ke samping untuk datar. Biarkan bola ngawur lewat.']);
     if (this.person(this.pitching)) {
       hows.set(p, plays ? ['Swing to catch it, and swing again to throw.', 'Ayun untuk menangkap, ayun lagi untuk melempar.'] : this.phase === 'pick' ? ['You pitch! Touch one. The other one does not see which.', 'Kamu melempar! Sentuh salah satu. Lawan tidak melihat pilihanmu.'] : ['Swing down to throw, when the ring is green.', 'Ayun ke bawah untuk melempar, saat lingkaran hijau.']);

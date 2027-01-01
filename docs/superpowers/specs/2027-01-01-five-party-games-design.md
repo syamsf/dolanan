@@ -1,6 +1,6 @@
 # Five party games: tarik tambang, kelereng, balap kelereng, penalty shoot-out, batting
 
-Date: 2027-01-01. Status: **all five are built (2027-01-01), on `feat/party-games`, not merged; none of the last four has been played with a real hand yet**. What is different from the mockup is under "As built" below. Asked for by the user after the ten games of v1.26: "design the new tarik tambang, kelereng, baseball
+Date: 2027-01-01. Status: **all five are built (2027-01-01) and were changed after the user's first matches (2027-01-02), on `feat/party-games`, not merged**. What is different from the mockup is under "As built" below. Asked for by the user after the ten games of v1.26: "design the new tarik tambang, kelereng, baseball
 batting, penalty shoot out, and kelereng in a spoon". Numbers marked `[A]` are my first guesses, to be changed by playing.
 
 **Why these five belong together:** each is one thing that everybody has done or seen, a round lasts a minute or two, and four of them are best with friends in the room.
@@ -113,21 +113,33 @@ Ten pitches at rings was target practice, so this is now a small match; the ten 
 - **Level:** the penalty goes on one by one; baseball plays another inning with a runner on second; ten pitches go to the longest hit; the race to whoever was ahead in the last heat.
 - **A kick begins as the finger goes down** and may be taken back by sliding up to the dot.
 
+### After the first real hand (2027-01-02)
+
+The user played each game once on 2027-01-01: "kelereng is kinda easy", "balap kelereng is difficult", bisbol "the hand goes to bat, bat goes to body, no running animation, no such effort", penalty "i can't catch". What the
+stored moves said, and what was changed:
+
+- **Penalty.** None of four dives was ever heard: the ball is there after 0.6 s, and seeing it and swinging takes 0.7 s. And from behind the goal the keeper hid the ball and the shooter. Now time slows down from the kick on for a
+  person who keeps, their own dive is quicker, a guess counts up to half a second before the kick, and the camera looks over the keeper's head. New: whoever shot can **bend** the ball in the air, once. Gloves, a longer run-up.
+- **Balap kelereng.** 14 of 20 marbles fell within the first 60 cm, many while standing still: level had to be held to 8 degrees. A pretend hand that wanders 5 degrees, as hands do, came last every time too. Now a degree does less than half as
+  much, the first 2 do nothing, what is level follows the hand and is taken anew with each marble, the marble **hangs at the rim** for 0.6 s and can be saved, and one goes on near where it fell (on Hard from the start).
+- **Kelereng.** The same soft throw just behind the head won 11, 10 and 11 of 12. Now the arm swings (the circle crosses the marble, one has to time it), the head ends the turn at the second hit, the row lies askew and there are
+  stones from the second round on, in the last round one does not see where it lands, and the computers aim better.
+- **Baseball.** Nearly every swing that was met just right was caught: it went straight to whoever stood in the middle. Now it goes between them, faster. The play is no longer worked out as the ball is hit: everybody runs, catches,
+  drops, throws and tags for real (`field.ts`). The phone is **pumped to run**, and whoever pitched **swings to catch and to throw**. Five runs change the sides. A swing that goes round the body, a slide into the base.
+- **For all:** people really run now (`render/person/sprint.ts`): before, nobody went faster than a walk of 1.5 m/s, whatever their speed.
+
 ### Pretend players, on Normal
 
-Wins in 40 to 60 matches each (`scripts/{tambang,penalty,batting,sendok}Balance.ts`). They have a phone's delay; real hands will differ.
+Wins in 20 to 60 matches each (`scripts/{kelereng,tambang,penalty,batting,sendok}Balance.ts`). They have a phone's delay; in balap kelereng a hand that wanders, in penalty they see and swing as a clock on the wall says.
 
 | | Good | So-so | Careless |
 |---|---|---|---|
+| Kelereng (first of four) | 50 to 60 % | 20 to 30 % | 0 % |
 | Tarik tambang 2 v 2 | 100 % | 87 % | 0 % |
 | Tarik tambang 1 v 1 | 100 % | 40 % | 0 % |
-| Penalty | 97 % | 67 % | 13 % |
-| Baseball, 2 innings | 95 % | 68 % | 45 % |
-| Baseball, ten pitches | 95 % | 78 % | 48 % |
-| Balap kelereng, 3 heats (first of four) | 48 % | 27 % | 3 % |
-| Balap kelereng, relay | 52 % | 60 % | 25 % |
-
-Known to be weak: in the relay a very steady hand does not win more than a so-so one; only carelessness costs.
+| Penalty | 100 % | 88 % | 40 % |
+| Baseball, 2 innings | 100 % | 80 % | 37 % |
+| Balap kelereng, 3 heats (first of four) | 73 % | 43 % | 27 % |
 
 ## What each needs that is not there yet
 

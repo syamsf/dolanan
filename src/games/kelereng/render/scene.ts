@@ -333,7 +333,7 @@ class KelerengScene extends StageScene<KelerengView> {
       return line ? { pos: v3(air ? 3.3 : 4.3, 3, air ? 6.2 : 8.2), look: v3(0, 0.2, air ? -0.3 : 1.1), fov: 34, rate: air ? 1.7 : 2.4 } : { pos: v3(3, 2.9, 4.6), look: v3(0, 0.1, -0.75), fov: 36, rate: 2.2 };
     }
     const { from: s } = p;
-    if (line) return air ? { pos: v3(s.x * 0.5 + 0.8, 2.5, 3.9), look: v3(0, 0, -0.75), fov: 38, rate: 1.9 } : { pos: v3(s.x * 0.8 + 0.62, 3.25, K.line + 2.9), look: v3(s.x * 0.3 + 0.05, 0.05, 0.35), fov: 33, rate: 3 };
+    if (line) return air ? { pos: v3(s.x * 0.5 + 0.8, 2.5, 3.9), look: v3(0, 0, -0.75), fov: 38, rate: 1.9 } : { pos: v3(s.x * 0.8 + Math.max(0.62, 0.45 - 0.75 * p.lay.x), 3.25, K.line + 2.9), look: v3(s.x * 0.3 + 0.05 + p.lay.x * 0.25, 0.05, 0.35), fov: 33, rate: 3 };
     // It turns with the aim, but less, so that one sees which way one turns; and all the way once that is far.
     const key = `${p.round} ${p.turn} ${s.x} ${s.z}`;
     if (this.base.key !== key) this.base = { key, turn: p.aim };

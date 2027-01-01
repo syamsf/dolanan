@@ -61,7 +61,7 @@ export function tipOf(p: BattingView, names: Names, seat: number | null): Line |
     const runs = p.pump !== null && p.runners.some((r) => !r.out && !r.home && r.at < r.to);
     const by = (on: Side, one: Word, name: Word): Line | null => (seat === null ? { key: name, parts: { name: names.get(on * 2) ?? '' } } : sideOf(seat) === on ? one : null);
     if (mine !== true && (p.grab || p.throws)) return by(pitcher, p.grab ? 'btTipCatch' : 'btTipOn', p.grab ? 'btTipCatchBy' : 'btTipOnBy');
-    return runs && mine !== false ? by(p.half, 'btTipRun', 'btTipRunBy') : null;
+    return runs && mine !== false ? by(p.half, seat !== null && p.keys.includes(seat) ? 'btTipRunKeys' : 'btTipRun', 'btTipRunBy') : null;
   }
   if (!['pick', 'wind', 'pitch'].includes(p.phase)) return null;
   if (seat === null) return p.people[pitcher] || p.people[p.half] ? { key: p.phase === 'pick' ? 'btTipPicks' : 'btTipBy', parts: { name: names.get(p.half * 2) ?? '', name2: names.get(pitcher * 2) ?? '' } } : null;
