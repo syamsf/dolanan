@@ -19,7 +19,7 @@ vRest = position; vRestN = normal; vPart = part; vShut = shut;
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying float vPart; varying float vShut;
 uniform vec3 cSkin, cHair, cTeam, cEye;
-uniform int uKit; // 0 the bow, 1 the lane, 2 the sword, 3 the courts
+uniform int uKit; // 0 the bow, 1 the lane, 2 the sword, 3 the courts, 4 the ring
 uniform float uShoulder, uLash, uPeak;
 uniform sampler2D uNumber;
 uniform vec2 uEye, uLid, uBrow, uLook, uMouth;
@@ -136,6 +136,10 @@ vec3 paintShirt(vec3 P, float ax, float arm) {
     col = mix(col, cWhite, ink(abs(side) - 0.0035) * step(arm, 0.02) * step(P.y, 1.27) * (1.0 - sleeve));
     col = mix(col, cWhite, ink(abs(seam) - 0.0042) * step(1.2, P.y));
     col = mix(col, cWhite, band(arm, 0.147, 0.0075) * sleeve);
+  } else if (uKit == 4) { // a dark vest, edged at the neck and the arms
+    col = cDark * 1.5;
+    col = mix(col, cTeam, ink(0.012 - arm) * step(1.3, P.y));
+    col = mix(col, cTeam, ink(abs(abs(P.z - 0.004) - 0.03) - 0.004) * step(P.y, 1.25) * step(0.1, ax));
   } else { // most of it is under the vest
     col = mix(cWhite, cTeam, band(arm, 0.159, 0.0085) * sleeve);
   }
@@ -175,9 +179,14 @@ if (id <= 1) {
   isCloth = 1.0; rough = 0.82; paint = paintShirt(P, ax, arm);
   if (uKit != 2 && P.z > 0.03 && P.y > 1.0) paint = paintNumber(paint, P.xy - vec2(0.0, 1.215), 0.2);
 } else if (id == 3) { // shorts with a stripe; plain trousers
-  if (P.y > 0.93) discard; // always under the shirt, and it would come through it in a deep bend
+  if (P.y > (uKit == 4 ? 0.95 : 0.93)) discard; // always under the shirt, and it would come through it in a deep bend
   isCloth = 1.0; rough = 0.85; paint = cDark;
   if (uKit == 1) paint *= 1.0 + 0.1 * noise(P.xy * 300.0);
+  else if (uKit == 4) { // satin
+    rough = 0.36;
+    paint = mix(cTeam * 0.95, cWhite, band(P.z, 0.004, 0.02) * smoothstep(0.12, 0.14, ax));
+    paint = mix(paint, cWhite, ink(P.y - 0.586));
+  }
   else {
     paint = mix(paint, cWhite, band(P.z, 0.004, 0.0125) * smoothstep(0.12, 0.14, ax));
     paint = mix(paint, cTeam, ink(P.y - 0.583));
@@ -187,6 +196,12 @@ if (id <= 1) {
   float top = uKit == 2 ? 0.3 : 0.205;
   paint = mix(cWhite, cTeam, band(P.y, top - 0.034, 0.006));
   paint *= 1.0 - 0.1 * step(0.5, fract(atan(P.z, ax - 0.092) * 7.0)) * smoothstep(top - 0.024, top - 0.02, P.y);
+  if (uKit == 4) { // the shaft of a boot, laced in front
+    isCloth = 0.0; rough = 0.42; paint = mix(cWhite, cTeam, ink(0.238 - P.y));
+    float front = step(P.z, 0.0), lx = ax - 0.092;
+    paint = mix(paint, cDark * 1.6, front * ink(abs(lx) - 0.016) * step(P.y, 0.245));
+    paint = mix(paint, cWhite, front * ink(abs(lx) - 0.018) * ink(abs(mod(P.y + abs(lx) * 0.35, 0.022) - 0.011) - 0.0034) * step(P.y, 0.24));
+  }
 } else if (id == 5) {
   rough = 0.45; paint = paintShoe(P, ax);
 } else if (id == 6) {
@@ -222,6 +237,15 @@ if (id <= 1) {
   paint = mix(cDark, cTeam, band(P.y, 0.69, 0.0075));
   paint = mix(paint, cWhite, band(P.y, 0.7065, 0.003));
   paint *= 1.0 + 0.25 * smoothstep(0.9, 0.75, P.y) * sin(atan(P.x, -P.z) * 26.0 + 1.57);
+} else if (id == 13) { // gloves
+  rough = 0.3; paint = cTeam;
+  paint = mix(paint, cWhite, ink(arm - 0.492));
+  paint = mix(paint, cTeam * 0.7, band(arm, 0.455, 0.006));
+  paint *= 1.0 - 0.45 * band(arm, 0.494, 0.0016);
+  paint *= 1.0 - 0.3 * band(P.z, 0.012, 0.0013) * step(0.5, arm); // the seam round the fist
+  paint *= 0.94 + 0.12 * noise(P.xy * 60.0);
+} else if (id == 14) { // the belt
+  isCloth = 1.0; rough = 0.5; paint = mix(cWhite, cTeam, band(P.y, 0.933, 0.007));
 } else { // leather: the quiver on the right, the guard on the left arm
   rough = 0.5;
   if (P.x > 0.0) paint = mix(vec3(0.21, 0.105, 0.055), cTeam, band(P.y, 0.86, 0.02));

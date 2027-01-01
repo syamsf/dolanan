@@ -8,6 +8,7 @@ const FILES: Record<Kit, () => Promise<{ default: Record<number, string> }>> = {
   bowler: () => import('virtual:people/bowler'),
   fighter: () => import('virtual:people/fighter'),
   court: () => import('virtual:people/court'),
+  boxer: () => import('virtual:people/boxer'),
 };
 
 /** A file that has not come by then never will: better to say so, and ask again. */

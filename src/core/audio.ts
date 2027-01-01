@@ -21,8 +21,8 @@ const FANFARE = { notes: [523, 659, 784, 1047, 1319], apart: 0.09, gain: 0.16 } 
 
 /** What a sport makes its own sounds with. All in s, Hz, and 0..1 for how loud (more for a bang: what is too loud is pressed down). */
 export interface Desk {
-  /** A rush of air round `freq`, the narrower the larger `q`, that ends at `to`. `late`: it begins so much later. */
-  noise(sec: number, freq: number, loud: number, q?: number, late?: number, to?: number): void;
+  /** A rush of air round `freq`, the narrower the larger `q`, that ends at `to`. `late`: it begins so much later. `rise`: it takes so long of `sec` to get loud, as a crowd does. */
+  noise(sec: number, freq: number, loud: number, q?: number, late?: number, to?: number, rise?: number): void;
   tone(from: number, to: number, sec: number, loud: number, late?: number, wave?: OscillatorType): void;
   /** A low hum that goes on until it is 0. */
   hum(level: number): void;
@@ -88,11 +88,11 @@ export class Sfx {
   }
 
   private readonly desk: Desk = {
-    noise: (sec, freq, loud, q = 0.7, late = 0, to = freq) => {
+    noise: (sec, freq, loud, q = 0.7, late = 0, to = freq, rise = 0) => {
       const ctx = this.ctx;
       if (!ctx) return;
       const t = ctx.currentTime + late;
-      const g = this.dying(t, sec, loud);
+      const g = this.dying(t, sec, loud, rise);
       const f = this.filter({ type: 'bandpass', freq, q }, g);
       f.frequency.setValueAtTime(freq, t);
       f.frequency.exponentialRampToValueAtTime(to, t + sec);
@@ -142,9 +142,12 @@ export class Sfx {
     return this.own;
   }
 
-  private dying(t: number, sec: number, loud: number): GainNode {
+  private dying(t: number, sec: number, loud: number, rise = 0): GainNode {
     const g = this.ctx!.createGain();
-    g.gain.setValueAtTime(Math.max(SILENT, loud), t);
+    if (rise > 0) {
+      g.gain.setValueAtTime(SILENT, t);
+      g.gain.linearRampToValueAtTime(Math.max(SILENT, loud), t + rise);
+    } else g.gain.setValueAtTime(Math.max(SILENT, loud), t);
     g.gain.exponentialRampToValueAtTime(SILENT, t + sec);
     g.connect(this.press);
     return g;

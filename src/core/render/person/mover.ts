@@ -90,7 +90,7 @@ export class Mover {
   /** How high above the floor the whole person is, for the shade they throw on it. */
   over = 0;
   private readonly fore: Record<Side, Vector3> = { R: new Vector3(0, -1, 0), L: new Vector3(0, -1, 0) };
-  private readonly loose: Loose;
+  readonly loose: Loose;
   /** Per arm: how firm its hold was, the arm as it was shown last, and what is left of the difference since the hold changed. */
   private readonly held: Record<Side, { turn: number; at: number }> = { R: { turn: 0, at: 0 }, L: { turn: 0, at: 0 } };
   private readonly shown: Record<Side, Reach | null> = { R: null, L: null };
@@ -158,7 +158,7 @@ export class Mover {
     this.look(p);
   }
 
-  private arm(S: Side, p: Channels, hold: Hold | undefined, dt: number): void {
+  arm(S: Side, p: Channels, hold: Hold | undefined, dt: number): void {
     const { chest } = this;
     const firm = { turn: hold?.k ?? 0, at: hold?.at ? hold.k : 0 };
     const [held, shown] = [this.held[S], this.shown[S]];
@@ -276,7 +276,7 @@ export class Mover {
   }
 
   /** `bent`: 0 flat, 1 a fist. */
-  private fingers(S: Side, bent: number): void {
+  fingers(S: Side, bent: number): void {
     const [at, hand] = [this.wrist[S], this.hand[S]];
     const curl = ALONG[S].clone().cross(PALM[S]).normalize();
     const over = AHEAD.clone().cross(PALM[S]).normalize();
@@ -287,7 +287,7 @@ export class Mover {
     this.put(`thumb${S}`, this.from(`hand${S}`, `thumb${S}`).applyQuaternion(hand).add(at), hand.clone().multiply(about(over, 0.75 * bent)).multiply(about(curl, 0.35 * bent)));
   }
 
-  private leg(S: Side, p: Channels): void {
+  leg(S: Side, p: Channels): void {
     const s = signOf(S);
     const [x, y, z, yaw, lift] = S === 'R' ? [p.Rx, p.Ry, p.Rz, p.Rw, p.Rh] : [p.Lx, p.Ly, p.Lz, p.Lw, p.Lh];
     const pelvis = this.who.bones.pelvis;
@@ -326,7 +326,7 @@ export class Mover {
     this.put(`toe${S}`, this.from(`foot${S}`, `toe${S}`).applyQuaternion(foot).add(end), heel > 0 && y < 0.03 ? flat : between(foot, flat, 0.35));
   }
 
-  private look(p: Channels): void {
+  look(p: Channels): void {
     const { uEye, uLid, uBrow, uLook, uMouth } = this.who.face;
     uEye.value.set(clamp(p.eye * 0.87, 0, 1), clamp(p.arc, 0, 1));
     uLid.value.set(clamp(p.focus - p.sad, -1, 1), clamp(p.low, 0, 1));

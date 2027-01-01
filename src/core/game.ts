@@ -104,8 +104,8 @@ export type SwordInput =
   /** How the sword is held: how far its tip is to the side of and above the hand, for a sword of length 1. Goes on until the next one says otherwise. */
   | { kind: 'hold'; x: number; y: number }
   /** A swing, by the way its tip goes. */
-  | { kind: 'cut'; x: number; y: number; strength: number; /** how long before now it was made */ ageSec?: number }
-  | { kind: 'stab'; strength: number; ageSec?: number; /** how far its tip came down meanwhile, deg; less than 0: it went up */ dip?: number }
+  | { kind: 'cut'; x: number; y: number; strength: number; /** how long before now it was made */ ageSec?: number; /** from a key that was held (Game.moves.winds): `strength` is how long */ keyed?: true }
+  | { kind: 'stab'; strength: number; ageSec?: number; /** how far its tip came down meanwhile, deg; less than 0: it went up */ dip?: number; keyed?: true }
   | BladeInput;
 
 /**
@@ -374,6 +374,8 @@ export interface OwnScene extends Scenery {
   readonly film?: { tone: 'aces'; exposure: number; near: number };
   /** From where it is seen from now on, in a scene without `sides`: `solo`, from the seat of the one player in front of this screen; else by all of them. */
   from?(view: View): void;
+  /** It makes the sound of a `hit` itself: what the core has for that is a racket's. */
+  readonly ownHits?: true;
   /** What was heard since it was asked last that no event tells of. */
   noises?(): readonly SoundCue[];
   /** `at`: the picture it is for, in a scene with `sides`: asked for once a frame, just before that picture is drawn. */
@@ -428,7 +430,7 @@ export interface Game {
    * Played with quick moves: up, down, sideways, and ahead. The phone says how it is held and turned as a sword does (SwordInput: a `cut` is such a
    * move, by the way the top of the phone goes), and the keyboard the same and which keys are held (`keys` of BowInput).
    */
-  moves?: { /** a move slower than this, deg/s, is none; 400 where it is left out. Where nobody winds up it may be less */ quick?: number; /** what the phone says of how to hold it */ how: readonly [en: string, id: string]; /** from the keyboard also leaning to a side and a guard (`hold`), with keys of their own */ leans?: true };
+  moves?: { /** a move slower than this, deg/s, is none; 400 where it is left out. Where nobody winds up it may be less */ quick?: number; /** the speed of the strongest push, m/s, where more than a sword needs is to be told apart */ push?: number; /** what the phone says of how to hold it */ how: readonly [en: string, id: string]; /** from the keyboard also leaning to a side and a guard (`hold`), with keys of their own */ leans?: true; /** a key winds up while it is held, and the move is made when it is let go */ winds?: true };
   /** Played at a table: things are chosen on the phone and moved with it (TableInput). `hand`: reads one phone. */
   table?: { hand(): { feed(m: Blade, job: string | null): number | null } };
   /** Two in front of one screen see one picture of it all, not half of the screen each. */

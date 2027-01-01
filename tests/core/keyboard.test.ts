@@ -273,3 +273,29 @@ it('E and P say that the next hit uses the items of the first and the second', (
   for (const code of ['KeyE', 'KeyP', 'KeyR', 'KeyO']) { key('keydown', code); key('keydown', code, true); key('keyup', code); }
   expect(sent).toEqual([[0, { kind: 'use' }], [2, { kind: 'use' }], [0, { kind: 'power' }], [2, { kind: 'power' }]]);
 });
+
+describe('a game where a key winds up', () => {
+  it('makes the move when the key is let go, the harder the longer it was held, and none when the page loses the keyboard', () => {
+    unbind();
+    let now = 1000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    unbind = bindKeyboard((slot, i) => sent.push([slot, i]), () => {}, () => false, () => false, () => null, () => ({ who: [0], leans: true, winds: true }));
+    const moves = (): unknown[] => sent.filter(([, i]) => i.kind === 'cut' || i.kind === 'stab').map(([, i]) => i);
+    const held = (code: string, ms: number): void => { key('keydown', code); now += ms; key('keyup', code); };
+    key('keydown', 'ArrowLeft');
+    expect(moves()).toEqual([]);
+    expect(sent).toContainEqual([0, { kind: 'keys', x: -1, y: 0, pull: false }]);
+    now += 60;
+    key('keyup', 'ArrowLeft');
+    held('ArrowUp', 300);
+    held('Space', 900);
+    expect(moves()).toEqual([{ kind: 'cut', x: -1, y: 0, strength: 0, keyed: true }, { kind: 'cut', x: 0, y: 1, strength: 0.5, keyed: true }, { kind: 'stab', strength: 1, keyed: true }]);
+    key('keydown', 'Space');
+    window.dispatchEvent(new Event('blur'));
+    key('keyup', 'Space');
+    expect(moves()).toHaveLength(3);
+    key('keydown', 'KeyS');
+    expect(sent.at(-1)).toEqual([0, { kind: 'hold', x: 0, y: 1 }]);
+    clock.mockRestore();
+  });
+});

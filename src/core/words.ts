@@ -69,6 +69,7 @@ export const WORDS = {
   cueThrow: ['Throw', 'Lempar'],
   cueSpecial: ['Special!', 'Jurus!'],
   cueLean: ['Lean', 'Hindari'],
+  cueDuck: ['Duck', 'Menunduk'],
   pickCard: ['Touch one on your phone, or click it. On a keyboard: left and right, then down', 'Sentuh di HP-mu, atau klik. Di keyboard: kiri dan kanan, lalu bawah'],
   // Kelereng: the suit, what happened (to you, or to whoever it was), and what to do now
   gajah: ['Elephant', 'Gajah'], orang: ['Person', 'Orang'], semut: ['Ant', 'Semut'],
@@ -134,6 +135,10 @@ export const WORDS = {
   tagPartner: ['Partner', 'Rekan'],
   tagHead: ['Head!', 'Kepala!'],
   tagStomach: ['Stomach!', 'Perut!'],
+  tagHook: ['Hook!', 'Hook!'],
+  tagStraight: ['Straight!', 'Lurus!'],
+  tagNow: ['Now!', 'Sekarang!'],
+  tagHard: ['Hit hard!', 'Pukul keras!'],
   sideOrange: ['Orange team', 'Tim oranye'],
   sideBlue: ['Blue team', 'Tim biru'],
   // Beside the bars of a scoreboard
@@ -143,6 +148,7 @@ export const WORDS = {
   barSpecial: ['Special', 'Jurus'],
   barLife: ['Life', 'Nyawa'],
   barBreath: ['Breath', 'Napas'],
+  barUp: ['Get up!', 'Bangun!'],
   setUp: [
     'To set up: top edge up, its screen to this screen, its camera to you. Keep still until it buzzes, then do what it says.',
     'Untuk bersiap: ujung atas ke atas, layarnya menghadap layar ini, kameranya menghadap kamu. Diam sampai bergetar, lalu ikuti petunjuknya.',

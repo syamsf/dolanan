@@ -162,7 +162,7 @@ export class Display {
 
   /** What a hit, a landing or the net sounds like. */
   private hear(e: GameEvent): void {
-    if (e.type === 'hit') this.sfx.hit(e.quality, e.hard);
+    if (e.type === 'hit' && !this.renderer.ownHits) this.sfx.hit(e.quality, e.hard);
     const cue = e.type === 'fx' ? this.renderer.sound(e) : null;
     if (cue) this.sfx.cue(cue);
   }

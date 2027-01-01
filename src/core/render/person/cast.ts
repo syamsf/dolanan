@@ -2,8 +2,8 @@
 
 export type Hair = 'swept' | 'tail' | 'curls' | 'bob';
 /** What they wear: for the bow, for the lane, for the foam sword, and for tennis and badminton. */
-export type Kit = 'archer' | 'bowler' | 'fighter' | 'court';
-export const KITS: readonly Kit[] = ['archer', 'bowler', 'fighter', 'court'];
+export type Kit = 'archer' | 'bowler' | 'fighter' | 'court' | 'boxer';
+export const KITS: readonly Kit[] = ['archer', 'bowler', 'fighter', 'court', 'boxer'];
 
 /** `tall`: against 1.85 m. The other sizes are against the first one's body. `lash`: 0 or 1, how strong. */
 export interface Who {
@@ -19,4 +19,4 @@ export const CAST: readonly Who[] = [
 ];
 
 /** Who can be met in each outfit: the sword duel has two sides only. */
-export const WEARS: Record<Kit, readonly number[]> = { archer: [0, 1, 2, 3], bowler: [0, 1, 2, 3], fighter: [0, 2], court: [0, 1, 2, 3] };
+export const WEARS: Record<Kit, readonly number[]> = { archer: [0, 1, 2, 3], bowler: [0, 1, 2, 3], fighter: [0, 2], court: [0, 1, 2, 3], boxer: [0, 1, 2, 3] };
