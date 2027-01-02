@@ -6,11 +6,11 @@ import type { Pitch } from '../rules.ts';
  * The batter, seen from above: the plate ahead, the pitcher to the left. -2 the stance, -1 loaded with the front foot down, 0 the ball, 1 the finish, 2 the stance.
  * `g`: where the lower hand holds the bat; `d`: from there along the bat.
  */
-const READY: Nums = { gx: 0.2, gy: 1.27, gz: -0.12, dx: 0.12, dy: 0.95, dz: 0.28, hx: 0.02, hy: -0.1, hz: 0.02, hyaw: -0.08, hbend: 0.2, cyaw: -0.2, cbend: 0.24, ctilt: 0, nyaw: 1.3, nbend: -0.05, Rx: 0.27, Rz: 0.02, Ry: 0, Rw: -0.05, Rh: 0, Lx: -0.24, Lz: 0.0, Ly: 0, Lw: 0.25, Lh: 0, rex: 0.9, rey: -0.5, rez: 0.1, lex: -0.5, ley: -0.8, lez: -0.2 };
+const READY: Nums = { gx: 0.34, gy: 1.22, gz: -0.17, dx: 0.38, dy: 0.68, dz: 0.66, hx: 0.02, hy: -0.1, hz: 0.02, hyaw: -0.12, hbend: 0.2, cyaw: -0.5, cbend: 0.24, ctilt: 0, nyaw: 1.3, nbend: -0.05, Rx: 0.27, Rz: 0.02, Ry: 0, Rw: -0.05, Rh: 0, Lx: -0.24, Lz: 0.0, Ly: 0, Lw: 0.25, Lh: 0, rex: 0.9, rey: -0.5, rez: 0.1, lex: -0.5, ley: -0.8, lez: -0.2 };
 export const BATTER = new Keyed([
   [-2, READY],
-  [-1.5, { gx: 0.28, gy: 1.3, gz: -0.04, dx: 0.0, dy: 0.92, dz: 0.34, hx: 0.1, hy: -0.11, hyaw: -0.28, cyaw: -0.5, nyaw: 1.5, Lx: -0.22, Ly: 0.12, Lw: 0.1, Lh: 0.35, cbend: 0.22 }],
-  [-1, { gx: 0.32, gy: 1.29, gz: -0.02, dx: 0.06, dy: 0.86, dz: 0.45, hx: 0.05, hy: -0.15, hyaw: 0.02, cyaw: -0.55, nyaw: 1.52, Lx: -0.44, Ly: 0, Lw: 0.55, Lh: 0, Rh: 0.05, Rw: -0.05, cbend: 0.24, hbend: 0.2, ctilt: 0 }],
+  [-1.5, { gx: 0.4, gy: 1.25, gz: -0.12, dx: 0.42, dy: 0.66, dz: 0.68, hx: 0.1, hy: -0.11, hyaw: -0.28, cyaw: -0.72, nyaw: 1.5, Lx: -0.22, Ly: 0.12, Lw: 0.1, Lh: 0.35, cbend: 0.22 }],
+  [-1, { gx: 0.4, gy: 1.24, gz: -0.12, dx: 0.34, dy: 0.62, dz: 0.74, hx: 0.05, hy: -0.15, hyaw: 0.02, cyaw: -0.7, nyaw: 1.52, Lx: -0.44, Ly: 0, Lw: 0.55, Lh: 0, Rh: 0.05, Rw: -0.05, cbend: 0.24, hbend: 0.2, ctilt: 0 }],
   [-0.55, { gx: 0.2, gy: 1.12, gz: -0.2, dx: 0.85, dy: 0.25, dz: 0.3, hx: -0.02, hyaw: 0.6, cyaw: 0.05, nyaw: 1.0, Rh: 0.35, Rw: 0.2 }],
   [-0.25, { gx: 0.05, gy: 1.02, gz: -0.32, dx: 0.75, dy: -0.12, dz: -0.6, hyaw: 0.9, cyaw: 0.5, nyaw: 0.6 }],
   [0, { gx: -0.12, gy: 0.99, gz: -0.36, dx: -0.1, dy: -0.25, dz: -0.97, hx: -0.12, hy: -0.15, hyaw: 1.05, cyaw: 0.82, nyaw: 0.25, nbend: 0.12, Rh: 0.7, Rw: 0.55, Lw: 0.7, hbend: 0.14, cbend: 0.24, ctilt: -0.12 }],
@@ -19,8 +19,8 @@ export const BATTER = new Keyed([
   [0.45, { gx: -0.46, gy: 1.2, gz: -0.12, dx: -0.75, dy: 0.25, dz: 0.6, cyaw: 1.42, hyaw: 1.25 }],
   [0.7, { gx: -0.4, gy: 1.38, gz: 0.14, dx: -0.1, dy: 0.45, dz: 0.9, cyaw: 1.58 }],
   [1, { gx: -0.27, gy: 1.46, gz: 0.25, dx: 0.62, dy: 0.18, dz: 0.76, hx: -0.27, hy: -0.07, hyaw: 1.4, cyaw: 1.72, nyaw: -0.25, nbend: -0.16, hbend: -0.04, cbend: -0.06, ctilt: 0.04, Rh: 1.0, Rw: 1.0, Lx: -0.44, Lw: 1.1, rex: 0.3, rey: -0.4, rez: -0.9, lex: -0.6, ley: -0.8, lez: 0.5 }],
-  [1.3, { gx: -0.34, gy: 1.36, gz: 0.1, dx: -0.1, dy: 0.95, dz: 0.5, hyaw: 1.0, cyaw: 1.1, nyaw: 0.2 }],
-  [1.6, { gx: -0.02, gy: 1.28, gz: -0.26, dx: -0.05, dy: 1, dz: 0.0, hx: -0.02, Ry: 0.03, Ly: 0 }],
+  [1.3, { gx: -0.4, gy: 1.26, gz: -0.12, dx: -0.6, dy: 0.75, dz: -0.1, hyaw: 1.0, cyaw: 1.1, nyaw: 0.2 }],
+  [1.6, { gx: 0.02, gy: 1.14, gz: -0.38, dx: 0.0, dy: 0.8, dz: -0.55, hx: -0.02, Ry: 0.03, Ly: 0 }],
   [1.75, { Ly: 0.05, Ry: 0 }],
   [2, READY],
 ]);
