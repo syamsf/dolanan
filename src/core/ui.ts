@@ -489,6 +489,8 @@ export class Hud {
   private readonly chanceBox = el('div', 'chance', 'Chance! Smash it');
   private readonly replayBox = el('div', 'replay', 'Replay');
   private readonly toastBox = el('div', 'toast');
+  /** What only one half of a split screen is told, and until when. */
+  private readonly halves = [0, 1].map((i) => ({ box: el('div', `toast in-${i}`), timer: null as ReturnType<typeof setTimeout> | null }));
   private readonly waitBox = el('div', 'wait');
   private readonly noticeBox = el('div', 'notice');
   /** Fps and ping are shown. */
@@ -512,8 +514,8 @@ export class Hud {
   constructor() {
     // The banner and the rally count share a place under the score: the banner hides the count (style.css).
     this.scoreboard.append(this.board, this.chanceBox, this.rally);
-    this.root.append(this.scoreboard, this.chips, this.labels, this.replayBox, this.toastBox, this.waitBox, this.noticeBox, ...this.tips);
-    for (const t of this.tips) t.hidden = true;
+    this.root.append(this.scoreboard, this.chips, this.labels, this.replayBox, this.toastBox, ...this.halves.map((h) => h.box), this.waitBox, this.noticeBox, ...this.tips);
+    for (const t of [...this.tips, ...this.halves.map((h) => h.box)]) t.hidden = true;
     this.noticeBox.hidden = true;
     this.chanceBox.hidden = true;
     this.replayBox.hidden = true;
@@ -685,6 +687,7 @@ export class Hud {
   /** `team`: whose good news it is, for its colour. `note`: smaller, below it. `big`: a great moment. */
   toast(text: string, team: 0 | 1 | null, note?: string, big = false): void {
     const noted = note !== undefined && !big;
+    for (const h of this.halves) h.box.hidden = true;
     this.toastBox.classList.toggle('big', big);
     this.toastBox.classList.toggle('noted', noted);
     this.toastBox.replaceChildren(el('span', team === null ? '' : `team-${team}`, text), ...(note ? [el('small', '', note)] : [])); // a new element, so its animation starts over
@@ -693,8 +696,19 @@ export class Hud {
     this.toastTimer = setTimeout(() => (this.toastBox.hidden = true), noted ? NOTED_MS : TOAST_MS);
   }
 
-  clearToast(): void {
+  /** ... in one half of a split screen only; the other half keeps what it says. */
+  toastIn(half: 0 | 1, text: string, team: 0 | 1, big = false): void {
     this.toastBox.hidden = true;
+    const h = this.halves[half]!;
+    h.box.classList.toggle('big', big);
+    h.box.replaceChildren(el('span', `team-${team}`, text));
+    h.box.hidden = false;
+    if (h.timer) clearTimeout(h.timer);
+    h.timer = setTimeout(() => (h.box.hidden = true), TOAST_MS);
+  }
+
+  clearToast(): void {
+    for (const box of [this.toastBox, ...this.halves.map((h) => h.box)]) box.hidden = true;
   }
 
   setWaiting(text: string | null): void {

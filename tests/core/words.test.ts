@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Game } from '../../src/core/game.ts';
-import { modeForGame } from '../../src/core/helpers.ts';
+import { gameConfigFrom, modeForGame } from '../../src/core/helpers.ts';
 import { Tongue, type Say, type Words } from '../../src/core/lang.ts';
-import type { Lobby, Mode } from '../../src/core/lobby.ts';
+import type { Lobby, Mode, Special } from '../../src/core/lobby.ts';
 import { readyView, selectorView, type SelectorModel } from '../../src/core/selector.ts';
 import { friendView, messageView, resultsView, warningView, type FriendModel } from '../../src/core/ui.ts';
 import { titleView } from '../../src/core/title.ts';
@@ -38,7 +38,7 @@ it('every sentence is there twice, with the same parts', () => {
 function own(g: Game): string[] {
   const { indonesian: i } = g;
   const special = i.special ?? g.special;
-  return [i.name, i.line, g.lengthTitle ?? '', ...g.lengths.map((l) => l.label), ...(special ? [special.title, special.off, special.on, ...(special.more ? [special.more] : []), ...(special.friends ? [special.friends] : [])] : []), ...(i.guide ?? g.guide?.map((s) => s.text) ?? [])];
+  return [i.name, i.line, g.lengthTitle ?? '', ...g.lengths.map((l) => l.label), ...(special ? [special.title, special.off, ...(special.on ? [special.on] : []), ...(g.special?.foes?.map((f) => f.name) ?? []), ...(special.more ? [special.more] : []), ...(special.friends ? [special.friends] : [])] : []), ...(i.guide ?? g.guide?.map((s) => s.text) ?? [])];
 }
 /** Those that are called the same in both languages say nothing of it. */
 const names = GAMES.filter((g) => g.indonesian.name !== g.name).map((g) => g.name);
@@ -235,7 +235,22 @@ describe('the ways to play', () => {
   it('are three for Last Shell and two for the others, in both languages', () => {
     expect(ways(shell, 'en')).toEqual(['Three rounds', 'Last round only', 'Challenge']);
     expect(ways(shell, 'id')).toEqual(['Tiga babak', 'Babak terakhir saja', 'Tantangan']);
-    for (const g of GAMES) if (g !== shell && g.special) expect(ways(g, 'en'), g.id).toEqual([g.special.off, g.special.on]);
+    for (const g of GAMES) if (g !== shell && g.special?.on) expect(ways(g, 'en'), g.id).toEqual([g.special.off, g.special.on]);
+  });
+  it('are its opponents in boxing, for one player; and it says what beats whoever is chosen', () => {
+    const g = GAMES.find((x) => x.id === 'boxing')!, l = lobbyOf('Ann');
+    const shown = (lang: 'en' | 'id', chosen: Special): Box => shownIn(lang, { ...model(g, l), special: { chosen } }).root;
+    const rows = (lang: 'en' | 'id'): string[] => shown(lang, false).all('rows')[0]!.children.at(-1)!.texts();
+    expect(rows('en')).toEqual(expect.arrayContaining(['Rival', 'Basic', 'Sari', 'Bima', 'Rani', 'All 3']));
+    expect(rows('id')).toEqual(expect.arrayContaining(['Lawan', 'Biasa', 'Sari', 'Bima', 'Rani', 'Semua']));
+    expect(shown('en', false).read('choice-line')).toBe(g.line);
+    expect(shown('en', 'foe-bima').read('choice-line')).toContain('Slow');
+    expect(shown('id', 'foe-bima').read('choice-line')).toContain('Lambat');
+    expect(shown('id', 'more').read('choice-line')).toContain('satu per satu');
+    for (const [chosen, cfg] of [['foe-rani', { foe: 'rani' }], ['more', { challenge: true }]] as const) { l.special = chosen; expect(gameConfigFrom(l, 1, 0, g.special)).toMatchObject(cfg); }
+    l.special = 'foe-rani';
+    l.setMode('versus');
+    expect(gameConfigFrom(l, 1, 0, g.special), 'two people box each other').not.toHaveProperty('foe');
   });
   it('badminton has a guide to its items while they are on, and what matters more is said below it', () => {
     const g = GAMES.find((x) => x.id === 'badminton')!;

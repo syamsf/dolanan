@@ -1,5 +1,5 @@
 import { ITEMS } from '../src/games/shell/rules.ts';
-import { CHALLENGE, FELT, LIMITS, SPECIAL, WITH_ITEMS, type MatchRecord, type SaveMatch } from '../src/shared/matchData.ts';
+import { CHALLENGE, FELT, LIMITS, SPECIAL, WITH_FOE, WITH_ITEMS, type MatchRecord, type SaveMatch } from '../src/shared/matchData.ts';
 import type { Queryable, SeenPhone, Store } from './db.ts';
 import { pgStore } from './db.ts';
 import { writeMatch } from './matches.ts';
@@ -28,7 +28,7 @@ const KINDS = 'smash drop save offBalance';
 const POINT_ENDS = 'in out net doubleFault dead';
 /** Every word there is, by the column it stands in. One that is new in a sport has to be added here, or it is stored as `other`. */
 const WORDS = {
-  match: { ended: 'finished cut', mode: ['solo', 'solo2v2', 'singles', 'doubles', 'friends'].flatMap((m) => [m, m + SPECIAL, m + CHALLENGE, m + WITH_ITEMS]).join(' ') },
+  match: { ended: 'finished cut', mode: ['solo', 'solo2v2', 'singles', 'doubles', 'friends'].flatMap((m) => [m, m + SPECIAL, m + CHALLENGE, m + WITH_ITEMS, m + WITH_FOE]).join(' ') },
   player: { kind: 'phone keyboard ai', felt: FELT.join(' '), line: 'direct relay server' },
   point: { reason: POINT_ENDS },
   shot: {

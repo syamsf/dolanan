@@ -1,5 +1,5 @@
 import { loadFont } from './font.ts';
-import { CHALLENGE, recordNo, SPECIAL, WITH_ITEMS, type SaveMatch } from '../shared/matchData.ts';
+import { CHALLENGE, recordNo, SPECIAL, WITH_FOE, WITH_ITEMS, type SaveMatch } from '../shared/matchData.ts';
 import type { HostMsg, HostToPhone, LineWay, OnlineState, RelayPass, Numbered, PhoneMsg, ServerToHost } from '../shared/protocol.ts';
 import { TEAM_NAME, type Game, type GameConfig, type GameEvent, type GameView, type PlayerInput, type StrikeFacts } from '../core/game.ts';
 import { FULL_VIEW, type View } from '../core/follow.ts';
@@ -523,10 +523,10 @@ function startRecord(cfg: GameConfig): NonNullable<typeof record> {
     return { slot, kind: 'phone', phoneId: p.clientId, name: p.name, aim: aims.get(game.id, p.clientId) };
   }).map((p): RecordedPlayer => (site ? { ...p, phoneId: p.phoneId && String(phoneNo.get(p.phoneId) ?? ''), name: p.kind === 'ai' ? p.name : `Player ${p.slot + 1}`, aim: null } : p));
   const { mode, length, difficulty, seed } = cfg;
-  const apart = { ...(cfg.gentle ? { gentle: true } : {}), ...(cfg.special ? { special: true } : {}), ...(cfg.items ? { items: true } : {}) };
+  const apart = { ...(cfg.gentle ? { gentle: true } : {}), ...(cfg.special ? { special: true } : {}), ...(cfg.items ? { items: true } : {}), ...(cfg.foe ? { foe: cfg.foe } : {}) };
   const rules = Object.keys(apart).length > 0 ? { ...(game.tuning?.(difficulty, cfg.special) as object), ...apart } : game.tuning?.(difficulty) ?? null;
   const match: RecordedMatch = {
-    game: game.id, mode: `${game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode}${cfg.special ? SPECIAL : cfg.challenge ? CHALLENGE : cfg.items ? WITH_ITEMS : ''}`, length, difficulty, seed, rules,
+    game: game.id, mode: `${game.each ? lobby.mode : cfg.pair ? 'solo2v2' : mode}${cfg.special ? SPECIAL : cfg.challenge ? CHALLENGE : cfg.items ? WITH_ITEMS : cfg.foe ? WITH_FOE : ''}`, length, difficulty, seed, rules,
     screenDelayMs: screenDelay, players, ...(game.each ? { each: true } : {}),
   };
   const recorder = game.throws ? new ThrowRecorder(match) : game.bow ? new ArrowRecorder(match) : game.sword ? new StrikeRecorder(match) : game.table ? new ActRecorder(match) : game.moves ? new MoveRecorder(match) : new MatchRecorder(match);

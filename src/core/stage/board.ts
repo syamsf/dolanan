@@ -8,7 +8,7 @@ export type BarWord = Extract<Word, `bar${string}`> extends `bar${infer W}` ? Un
 const wordOf = (w: BarWord): Word => `bar${w[0]!.toUpperCase()}${w.slice(1)}` as Word;
 
 /** Someone on the scoreboard. `bars`: how full each is, 0..1, and what it is; `on`: it is their turn; `hot`: they lead, or have a run. */
-export interface BoardRow { slot: number; /** in place of the player's name */ name?: Word; color: string; points: string; bars?: readonly { k: number; color: string; label?: BarWord }[]; on?: boolean; hot?: boolean; /** a lamp for each try: in, out, or not yet (null) */ lamps?: readonly (boolean | null)[] }
+export interface BoardRow { slot: number; /** in place of the player's name */ name?: Word; /** ... or this, as it is */ text?: string; color: string; points: string; bars?: readonly { k: number; color: string; label?: BarWord }[]; on?: boolean; hot?: boolean; /** a lamp for each try: in, out, or not yet (null) */ lamps?: readonly (boolean | null)[] }
 export interface BoardModel { rows: readonly BoardRow[]; /** the time left, or the round */ middle?: string; /** ... in a hurry */ soon?: boolean }
 
 /** The scoreboard of the newer games: everyone with their colour and points, and with bars where a game has them. */
@@ -37,7 +37,7 @@ export function createStageBoard<V>(of: (v: V) => BoardModel, more?: { root: HTM
       }
       m.rows.forEach((r, i) => {
         const p = parts[i]!;
-        const name = r.name ? tongue().say(r.name) : names.get(r.slot) ?? '';
+        const name = r.text ?? (r.name ? tongue().say(r.name) : names.get(r.slot) ?? '');
         if (p.name.textContent !== name) p.name.textContent = name;
         if (p.points.textContent !== r.points) p.points.textContent = r.points;
         p.box.classList.toggle('turn', r.on === true);

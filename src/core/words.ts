@@ -68,7 +68,8 @@ export const WORDS = {
   cueLower: ['Lower it', 'Turunkan'],
   cueThrow: ['Throw', 'Lempar'],
   cueSpecial: ['Special!', 'Jurus!'],
-  cueLean: ['Lean', 'Hindari'],
+  cueLean: ['Lean', 'Miring'],
+  cueAside: ['Lean aside!', 'Miring!'],
   cueDuck: ['Duck', 'Menunduk'],
   cuePull: ['Pull!', 'Tarik!'],
   cueDig: ['Dig in!', 'Tahan!'],
@@ -307,6 +308,7 @@ export const WORDS = {
   tagStraight: ['Straight!', 'Lurus!'],
   tagNow: ['Now!', 'Sekarang!'],
   tagHard: ['Hit hard!', 'Pukul keras!'],
+  tagBelow: ['Don\u2019t duck!', 'Jangan nunduk!'],
   sideOrange: ['Orange team', 'Tim oranye'],
   sideBlue: ['Blue team', 'Tim biru'],
   // Beside the bars of a scoreboard

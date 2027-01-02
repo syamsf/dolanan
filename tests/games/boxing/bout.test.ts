@@ -55,15 +55,77 @@ describe('a punch', () => {
     expect(go(1).filter((e) => e.type === 'swing')).toEqual([]);
     expect(b.two[0].punch).toBeNull();
   });
-  it('is weak from someone out of breath, until they have it back', () => {
-    const { b, go } = still('tight');
-    b.two[0].breath = 3;
-    go(0.5, throwing('hook', 1));
-    expect(b.two[0].tired).toBe(true);
-    expect(landed(go(0.5, throwing('hook', 1)))[0]!.hurt).toBeLessThan(1.5);
-    go(3);
-    expect(b.two[0].tired).toBe(false);
-    expect(landed(go(0.5, throwing('hook', 1)))[0]!.hurt).toBeGreaterThan(2.5);
+  it('is weaker from someone out of breath, but a hard one is still harder than a soft one', () => {
+    const tired = (power: number): number => { const { b, go } = still('tight'); Object.assign(b.two[0], { breath: 5, tired: true }); return landed(go(0.5, throwing('hook', power)))[0]!.hurt; };
+    const well = (power: number): number => landed(still('tight').go(0.5, throwing('hook', power)))[0]!.hurt;
+    expect(tired(1)).toBeLessThan(well(1) * 0.5);
+    expect(tired(1)).toBeGreaterThan(tired(0.25) * 1.6); // 13 hard swings came to no more than a tap (2027-01-01)
+    expect(tired(1)).toBeLessThan(well(0.6)); // it does pay to have breath
+  });
+  it('that took the last breath is made up for in some seconds, also by whoever goes on punching; not by whoever flails', () => {
+    const until = (every: number): number => {
+      const { b, go } = still('tight');
+      b.two[0].breath = 3;
+      go(0.5, throwing('hook', 1));
+      expect(b.two[0].tired).toBe(true);
+      let t = 0;
+      for (; t < 20 && b.two[0].tired; t += every) go(every, throwing('hook', 0.8));
+      return t;
+    };
+    expect(until(1)).toBeLessThan(10); // it was 20 s
+    expect(until(1)).toBeGreaterThan(2);
+    expect(until(0.5)).toBeGreaterThan(until(1) * 1.5);
+  });
+});
+
+describe('a slow swing', () => {
+  const swing = (way: 'left' | 'right', power: number, keyed = false): Partial<Input> => ({ punch: { kind: 'hook', hand: way === 'left' ? 'R' : 'L', power: 0.3 + power * 0.7, f: { way, x: way === 'left' ? -1 : 1, y: 0, power, ageSec: 0, ...(keyed ? { keyed: true as const } : {}) } } });
+  it('the other way just before a quick one is how one winds up: one punch, and one breath', () => {
+    for (const gap of [0.16, 0.25, 0.34]) { // as in the match of 2027-01-01, 16:51
+      const { b, go } = still('tight');
+      const e = [...go(gap, swing('left', 0.15)), ...go(0.6, swing('right', 0.7))];
+      expect(landed(e).map((x) => x.hand), `${gap}`).toEqual(['L']);
+      const alone = still('tight');
+      alone.go(0.6, swing('right', 0.7));
+      expect(b.two[0].breath).toBeGreaterThanOrEqual(alone.b.two[0].breath);
+      expect(b.two[0].tired).toBe(false);
+    }
+  });
+  it('is a soft punch if nothing follows, and so are two alike, and a quick one and then another', () => {
+    const count = (a: Partial<Input>, c: Partial<Input>, gap: number): number => { const { go } = still('tight'); return landed([...go(gap, a), ...go(1, c)]).length; };
+    expect(landed(still('tight').go(0.6, swing('left', 0.15)))).toHaveLength(1);
+    expect(count(swing('left', 0.15), swing('left', 0.7), 0.35)).toBe(2);
+    expect(count(swing('left', 0.15), swing('right', 0.2), 0.35)).toBe(2);
+    expect(count(swing('left', 0.5), swing('right', 0.75), 0.35)).toBe(2);
+  });
+  it('comes later only from a hand, not from a key', () => {
+    const at = (keyed: boolean): number => { const { go } = still('tight'); const e = go(0.1, swing('left', 0.15, keyed)).find((x) => x.type === 'swing'); return e?.type === 'swing' ? e.secs : 9; };
+    expect(at(true)).toBeLessThan(0.22);
+    expect(at(false)).toBeGreaterThan(0.34);
+  });
+});
+
+describe('the computer', () => {
+  it('covers more often against someone who throws nothing else', () => {
+    const wide = (kinds: readonly Punch[]): number => {
+      let [n, all] = [0, 0];
+      for (let seed = 1; seed <= 12; seed++) {
+        const { b, go } = fresh(1, seed);
+        for (let i = 0; i < 30; i++) {
+          Object.assign(b.two[1], { hp: 100, dizzy: 0 });
+          Object.assign(b.two[0], { hp: 100, breath: 100 });
+          b.brain[1].next = 9;
+          b.left = 50;
+          go(1, throwing(kinds[i % kinds.length]!, 0.3));
+          if (i > 6) { all++; if (b.two[1].guard === 'wide') n++; }
+        }
+      }
+      return n / all;
+    };
+    const [same, mixed] = [wide(['hook']), wide(['hook', 'straight', 'body', 'upper'])];
+    expect(same).toBeGreaterThan(mixed + 0.1);
+    expect(same).toBeGreaterThan(0.5);
+    expect(same).toBeLessThan(0.8); // it stays worth a try
   });
 });
 
@@ -175,6 +237,21 @@ describe('a bout', () => {
   it('is the same from both corners for two people', () => {
     const from = (i: 0 | 1, kind: Punch, does: Partial<Input>): string => { const { b, go } = fresh(2); const p = { ...NONE, ...throwing(kind, 0.9, 'R') }; go(0.3, i ? does : {}, i ? {} : does); const e = i ? go(0.7, does, p) : go(0.7, p, does); return JSON.stringify(e.map((x) => ({ ...x, by: 'by' in x ? (x.by === i ? 'me' : 'other') : null }))) + b.two[1 - i]!.hp.toFixed(6); };
     for (const kind of KINDS) for (const does of [{}, { slip: 1 }, { slip: -1 }, { duck: true }]) expect(from(0, kind, does)).toBe(from(1, kind, does));
+  });
+  it('shows who is out of breath as open, as they cannot guard; and then a soft one gets through', () => {
+    const { b, go } = fresh(2);
+    expect(b.opens(0)).toBeNull();
+    Object.assign(b.two[1], { tired: true, breath: 1 });
+    go(0.1);
+    expect(b.opens(0)).toBe('now');
+    expect(landed(go(0.8, throwing('hook', 0.3)))[0]).toMatchObject({ was: 'hit' });
+  });
+  it('fells whoever only stands there and guards, within a round', () => {
+    const { b, go } = fresh(2);
+    let t = 0;
+    for (; t < 58 && b.two[1].downs === 0; t += 1) go(1, b.two[0].breath > 25 ? throwing('hook', 0.9) : {}); // and gets their breath back in between
+    expect(t).toBeGreaterThan(8);
+    expect(t).toBeLessThan(40);
   });
   it('lets a person see a heavy punch of another person come', () => {
     const { b, go } = fresh(2);

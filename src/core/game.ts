@@ -46,6 +46,8 @@ export interface GameConfig {
   special?: boolean;
   /** ... or its third way, a run for one player (Game.special.more). */
   challenge?: true;
+  /** ... or against one of the sport's named opponents, by `id` (Game.special.foes). */
+  foe?: string;
   /** ... or with items, where that is a way beside the other one (Game.special.plus). */
   items?: true;
   /** Told what happens, for the record; it never changes the match. */
@@ -282,7 +284,7 @@ export type GameEvent =
   | { type: 'hit'; slot: number; quality: Quality; label: string; hard: boolean; pos: Vec3; kind?: HitKind; /** what was used for it: one, or a mix of two */ items?: readonly ItemKind[]; /** the great shot, or one that was answered */ great?: 'shot' | 'back' }
   | { type: 'swingMissed'; slot: number; why: 'early' | 'late' | 'lag' }
   /** `team`: whose good news it is, if anyone's. `other`: what the other team reads at a screen of its own. */
-  | { type: 'toast'; text: string; team?: 0 | 1; other?: string; /** smaller, below it */ note?: string; /** a great moment */ big?: boolean }
+  | { type: 'toast'; text: string; team?: 0 | 1; other?: string; /** on a split screen each half has its own, `text` in the half of `team` and `other` in the other one; '' is nothing */ each?: true; /** smaller, below it */ note?: string; /** a great moment */ big?: boolean }
   | { type: 'point'; team: 0 | 1 }
   | { type: 'match'; team: 0 | 1 }
   /** In a sport of throwing: a throw, now that it is counted. For the record only. */
@@ -402,7 +404,7 @@ export interface Game {
   defaultLength: number;
   lengthTitle?: string;
   /** Another way to play it, to choose in the lobby: what the choice is about, and both its names. `more`: a third way, a run (GameConfig.challenge), only together with `solo`. `friends`: what friends may choose in place of these; `solo`: only for one player; `length`: it always has this one. */
-  special?: { title: string; off: string; on: string; more?: string; friends?: string; solo?: true; length?: number; /** what is played then has items, and the lobby a guide to them (core/itemsCard.ts) */ items?: true; /** one more way beside the other, with items (GameConfig.items) */ plus?: string };
+  special?: { title: string; off: string; on?: string; /** opponents to choose among, each with what to know of them; and the same of the run */ foes?: readonly { id: string; name: string; line: readonly [en: string, id: string] }[]; runLine?: readonly [en: string, id: string]; more?: string; friends?: string; solo?: true; length?: number; /** what is played then has items, and the lobby a guide to them (core/itemsCard.ts) */ items?: true; /** one more way beside the other, with items (GameConfig.items) */ plus?: string };
   serve: 'toss' | 'swing';
   /** All it says, in both languages, for GameView.ending. Among them `again`, for the button below it. */
   words?: Words;
@@ -455,7 +457,7 @@ export interface Game {
   /** How it is played, in three pictures: before the first match of it, and from the lobby. */
   howTo?: readonly HowStep[];
   /** The lobby's words about it in Indonesian; what is left out stays English. `guide`: the text of each step. */
-  indonesian: { name: string; line: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on: string; more?: string; friends?: string; plus?: string } };
+  indonesian: { name: string; line: string; keys?: string; guide?: readonly string[]; special?: { title: string; off: string; on?: string; more?: string; friends?: string; plus?: string } };
   /** Guided calibration for this game, if it has one. */
   calibration?: Calibration;
 }

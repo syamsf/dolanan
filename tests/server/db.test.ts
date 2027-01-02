@@ -18,7 +18,7 @@ import { play } from '../games/play.ts';
 import { MATCH_ID, act, head, move, record, runRow, save, shot, strike, thrown } from '../shared/matchData.ts';
 import { PLAIN, playArchery, seedOf } from '../games/archery/play.ts';
 import { playBowling } from '../games/bowling/play.ts';
-import { SPECIAL } from '../../src/shared/matchData.ts';
+import { CHALLENGE, SPECIAL, WITH_FOE } from '../../src/shared/matchData.ts';
 import { plainMatch } from '../games/plainPlay.ts';
 import { RIVALS } from '../../src/games/sword/challenge.ts';
 import { playSword } from '../games/sword/play.ts';
@@ -647,6 +647,25 @@ describe.runIf(process.env.DB_TESTS === '1')('pgStore (Postgres)', () => {
     const pickle = text.slice(text.indexOf('Pickleball against'), text.indexOf('5. The connection', text.indexOf('Pickleball against')));
     for (const line of [/Pop +0% \(0 of 2/, /Dink +100% \(1 of 1/, /Usually +20 ms early, over 3 moves/, /Too early +33% \(1 of 3/, /Too late +33% \(1 of 3/, /Weak and too soon +1, 0 far too soon, 1 never made/, /Asked up, and did +33% \(1 of 3/, /Moved right +67% \(2 of 3/, /Points lost after: late +100% \(1 of 1/]) expect(pickle).toMatch(line);
     expect(text).toMatch(/Average +[\d.]+, best \d+/);
+    expect(text).not.toMatch(/undefined|null|NaN|\[object/);
+  }, 60_000);
+
+  it('reports on boxing: whom they met, what their punches came to and what helped against the others', async () => {
+    const store = pgStore(pool);
+    const seen = new Map([['aaaa1111', { name: 'Sam', device }]]);
+    const hit = (no: number, o: object, more: object): ReturnType<typeof move> => move(no, { asked: null, way: 'left', timing_ms: null, won: null, ...o, more: { power: 0.9, hurt: 5, ...more } });
+    const moves = [
+      hit(1, { what: 'hook', came: 'hit', strength: 0.8 }, {}), hit(2, { what: 'hook', came: 'blocked', strength: 0.7 }, { hurt: 0 }), hit(3, { what: 'hook', came: 'counter', strength: 0.6 }, { power: 0.4, hurt: 2 }),
+      hit(4, { what: 'straight', came: 'hit', strength: 0.2 }, { power: 0.3, hurt: 1 }), hit(5, { what: 'duck', came: 'struck', faced: 'upper' }, { hurt: 11 }), hit(6, { what: 'lean', came: 'perfect', faced: 'upper' }, { hurt: 0 }),
+      hit(7, { what: 'rise', came: 'good' }, {}), hit(8, { slot: 2, by_ai: true, what: 'upper', came: 'hit' }, {}),
+    ];
+    const head = plainMatch('boxing', 1, 'aaaa1111').head;
+    await store.saveMatch({ id: id(1), age: 60, head: { ...head, mode: `singles${WITH_FOE}`, winner: 0, rules: { foe: 'bima' } }, record: { moves } }, seen, 'v1');
+    await store.saveMatch({ id: id(2), age: 60, head: { ...head, mode: `singles${CHALLENGE}` } }, seen, 'v1');
+    const text = await report(pool);
+    expect(text).toMatch(/Boxing singles against Normal AI, one of the three/);
+    expect(text).toMatch(/Boxing singles against Normal AI, all three in a row/);
+    for (const line of [/against Bima +100% \(1 of 1/, /Hook +75% \(3 of 4[^)]*\) of them; 67% \(2 of 3[^)]*\) hit, 1 blocked, 3.5 each/, /Hard ones +50% \(2 of 4/, /Swung hard, landed soft +33% \(1 of 3/, /Uppercut: ducked +0% \(0 of 1[^)]*\) came to nothing, 11 taken/, /Uppercut: leaned aside +100% \(1 of 1/, /Got up again +100% \(1 of 1/]) expect(text).toMatch(line);
     expect(text).not.toMatch(/undefined|null|NaN|\[object/);
   }, 60_000);
 
