@@ -240,7 +240,7 @@ class SendokScene extends StageScene<SendokView> {
     if (p.phase === 'still' && p.since < 0.7 && !p.relay) return { pos: v3(3.4, 1.5, a.z - 3.4), look: v3(0, 1.1, a.z), fov: 46, rate: 9 };
     const x = a.lane + (a.x - a.lane) * 0.55;
     if (m.does === 'lost' || m.does === 'home') return { pos: v3(x + 1.7, 1.7, a.z + 2.5), look: v3(x - 0.1, 0.75, a.z - 0.5), fov: 48, rate: 5 };
-    return { pos: v3(x + 1.42, 1.92, a.z + 0.86), look: v3(x + 0.02, 1.26, a.z - 1.25), fov: 50, rate: 7 };
+    return { pos: v3(x + 1.2, 1.98, a.z + 0.5), look: v3(x - 0.24, 1.2, a.z - 1.2), fov: 50, rate: 7 };
   }
   /** With several people here: behind the last of them, and high enough to see the first. */
   private all(p: SendokView): Aim {
