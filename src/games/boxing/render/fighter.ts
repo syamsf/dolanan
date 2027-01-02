@@ -1,5 +1,5 @@
 // How a boxer moves. A pose is made of layers: how they stand and cover, a punch that goes from the floor through the hips to the glove, and on top of it what blows do to a body on springs.
-import { Euler, Group, Quaternion, Vector3 } from 'three';
+import { Euler, Group, Quaternion, SkinnedMesh, Vector3, type Material } from 'three';
 import { glad, sad } from '../../../core/render/person/acts.ts';
 import type { BoneName } from '../../../core/render/person/bones.ts';
 import { alive, STAND, type Channels, type Part } from '../../../core/render/person/channels.ts';
@@ -8,6 +8,7 @@ import { Flow } from '../../../core/render/person/flow.ts';
 import { Gaze } from '../../../core/render/person/gaze.ts';
 import { Mover, trunkOf } from '../../../core/render/person/mover.ts';
 import { Person } from '../../../core/render/person/person.ts';
+import type { Foe } from '../foes.ts';
 import type { BoxerView } from '../match.ts';
 import { PUNCHES, RING, type Guard, type Hand, type Punch } from '../rules.ts';
 import { drape, Rise, segOf } from './drape.ts';
@@ -148,8 +149,9 @@ export class Fighter {
   /** How far they are from where the match has them, since they lay. */
   private readonly off = { x: 0, z: 0, turn: 0 };
 
-  constructor(readonly slot: number, color: string) {
-    this.person = new Person(slot, 'boxer');
+  /** `foe`: one of FOES, who looks and moves like themselves. */
+  constructor(readonly slot: number, color: string, private readonly foe: Foe | null = null) {
+    this.person = new Person(foe?.body ?? slot, 'boxer', foe ? { ...foe.look, tall: foe.tall } : {});
     this.person.dye.set(color);
     this.mover = new Mover(this.person);
     this.mover.steady = true;
@@ -203,7 +205,7 @@ export class Fighter {
   /** `o`: as the match has them; `foe`: the other one as drawn; `hitAt`: where their punch lands. */
   show(o: BoxerView, dt: number, foe: Fighter | null, mood: 'glad' | 'sorry' | null, resting: boolean, hitAt: Vector3 | null): void {
     this.time += dt;
-    this.bob += dt * (1.6 + Math.hypot(o.vx, o.vz) * 0.5);
+    this.bob += dt * (this.foe?.pace ?? 1) * (1.6 + Math.hypot(o.vx, o.vz) * 0.5);
     for (const s of [...Object.values(this.springs), ...Object.values(this.squash)]) s.step(dt);
     for (const S of HANDS) {
       const q = clamp(this.squash[S].x, -0.3, 0.34);
@@ -387,6 +389,11 @@ export class Fighter {
     const f = new Ragdoll(this.person.rest, segOf(this.person), null, 0, 'straight', 'R', 1, V(), undefined, this.tall);
     for (let i = 0; i < 20; i++) f.step(1 / 60);
     f.free();
+  }
+  /** They are not seen again. Their surface is everyone's (people.ts). */
+  dispose(): void {
+    this.ended();
+    this.group.traverse((o) => { if (o instanceof SkinnedMesh) { o.skeleton.dispose(); (o.material as Material).dispose(); } });
   }
   /** How hard what just came down on the floor did so, m/s. */
   thud(): number { return Math.max(0, ...(this.fall?.thuds.splice(0) ?? []).map((x) => x.speed * (x.part === 'head' ? 0.7 : 1))); }

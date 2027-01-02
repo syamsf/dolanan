@@ -28,14 +28,14 @@ export type BoutEvent =
   | { type: 'land'; by: 0 | 1; kind: Punch; hand: Hand; power: number; hurt: number; was: Was; counter: boolean; rope: boolean; p: Live; /** the guard it met */ faced: Guard | null }
   | { type: 'past'; by: 0 | 1; kind: Punch; hand: Hand; how: 'slip' | 'duck'; well: boolean; p: Live }
   | { type: 'down'; who: 0 | 1; kind: Punch; hand: Hand; power: number }
-  | { type: 'dizzy' | 'up' | 'tired'; who: 0 | 1 }
+  | { type: 'dizzy' | 'up' | 'tired' | 'spent'; who: 0 | 1 }
   | { type: 'rope'; who: 0 | 1; hard: number }
   | { type: 'count'; n: number }
   | { type: 'bell' | 'round' | 'over' };
 /** Where the other one is open. */
 export type Opening = Guard | 'now' | 'hard';
 
-interface Brain { plan: Blow[]; /** until the next attack, and until the gloves go elsewhere, s */ next: number; look: number; way: 1 | -1 }
+interface Brain { plan: Blow[]; /** until the next attack, and until the gloves go elsewhere, s */ next: number; look: number; way: 1 | -1; /** punches in a row, and whether they need a breath after this one */ row: number; spent: boolean }
 const KINDS = Object.keys(PUNCHES) as Punch[];
 /** To wind up all the way takes so long, s; and a punch that came too soon is kept for so long. */
 const LOAD = 0.5;
@@ -83,7 +83,8 @@ export class Bout {
       load: null, punch: null, idle: 1, state: 'up', since: 0, open: 0, spring: 0, hurt: null, shell: 0, downs: 0, beats: 0, combo: 0, comboAge: 9,
     });
     this.two = [make(0), make(1)];
-    this.brain = [{ plan: [], next: 1.6, look: 1, way: 1 }, { plan: [], next: 1.6, look: 1, way: 1 }];
+    const mind = (): Brain => ({ plan: [], next: 1.6, look: 1, way: 1, row: 0, spent: false });
+    this.brain = [mind(), mind()];
   }
 
   /** How fast the time goes: 1 as the clock does. */
@@ -171,8 +172,17 @@ export class Bout {
       p.t += dt;
       if (p.feint && p.t > -0.16) { k.punch = null; continue; }
       if (!p.done && p.t >= 0) { this.lands(i); if (this.phase !== 'fight') return; }
-      if (p.t > PUNCHES[p.kind].back) k.punch = null;
+      if (p.t > PUNCHES[p.kind].back) { k.punch = null; this.rested(i); }
     }
+  }
+  /** After a flurry the computer may need a breath. */
+  private rested(i: 0 | 1): void {
+    const b = this.brain[i], k = this.two[i];
+    if (!b.spent || this.person(i) || k.state !== 'up') return;
+    b.spent = false;
+    k.open = Math.max(k.open, this.level.spent! + this.late[other(i)]);
+    b.next = Math.max(b.next, k.open + 0.3);
+    this.events.push({ type: 'spent', who: i });
   }
 
   /** A person's: wound up for as long as it is held, and let go. One that comes too soon waits a moment. */
@@ -257,9 +267,9 @@ export class Bout {
       const well = d.dodged < LATE;
       p.done = 'past';
       a.combo = 0;
-      a.open = (theirs ? (well ? 1.5 : 1) : 0.45) + this.late[j];
+      a.open = (theirs ? (well ? 1.5 : 1) * (this.level.reels ?? 1) : 0.45) + this.late[j];
       if (theirs) this.slow = well ? 0.45 : 0.22;
-      Object.assign(this.brain[i], { plan: [], next: 1.1 });
+      Object.assign(this.brain[i], { plan: [], next: 1.1 * (this.level.reels ?? 1), spent: false });
       this.events.push({ type: 'past', by: i, kind: p.kind, hand: p.hand, how: aside ? 'slip' : 'duck', well, p });
       return;
     }
@@ -283,7 +293,7 @@ export class Bout {
       return told(d.hurt.power, 0, d.hurt.was);
     }
 
-    const by = own ? hurtOf(p.power) * (theirs ? DUEL.hurts : 1) : this.level.hurts * (p.heavy ? 2.5 : 1);
+    const by = own ? hurtOf(p.power) * (theirs ? DUEL.hurts : 1) : this.level.hurts * (p.heavy ? 2.5 : this.level.stings ?? 1);
     const hurt = P.hurt * by * (theirs && guarded ? (own ? DUEL.through : 0.6) : 1) * (counter && own ? 1.6 : 1) * (rope ? 1.35 : 1) * (a.tired ? (own && theirs ? DUEL.tired : BREATH.hurts) : 1);
     /** How they take it, as one sees it. */
     const power = clamp(own ? p.power * 0.8 + (counter || rope ? 0.35 : 0) : p.heavy ? 0.95 : 0.4, 0.15, 1.2);
@@ -373,8 +383,9 @@ export class Bout {
     }
     b.next -= dt;
     if (b.next > 0 || k.open > 0 || k.punch || (k.hurt && k.hurt.was !== 'guard' && k.hurt.t < 0.22)) return;
-    if (!b.plan.length) b.plan = foe.state === 'stagger' ? [{ kind: 'hook', hand: 'R', wind: 0.7, heavy: true }] : foe.ducked > LURKS ? [{ kind: this.rng() < 0.6 ? 'upper' : 'body', hand: 'R', wind: 0.74, heavy: true }] : [...level.plans[Math.floor(this.rng() * level.plans.length)]!];
+    if (!b.plan.length) { b.row = 0; b.plan = foe.state === 'stagger' ? [{ kind: 'hook', hand: 'R', wind: 0.7, heavy: true }] : foe.ducked > LURKS ? [{ kind: this.rng() < 0.6 ? 'upper' : 'body', hand: 'R', wind: 0.74, heavy: true }] : [...level.plans[Math.floor(this.rng() * level.plans.length)]!]; }
     const w = b.plan.shift()!;
+    b.spent = ++b.row >= 3 && !b.plan.length && level.spent !== undefined;
     this.throws(i, { ...w, wind: w.wind * level.wind }, w.heavy ? 0.95 : 0.4);
     b.next = b.plan.length ? (w.then ?? 0.15) + 0.2 : level.rest * (0.7 + this.rng() * 0.7) * (foe.tired ? 0.35 : 1);
   }

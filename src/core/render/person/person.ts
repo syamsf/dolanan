@@ -25,7 +25,7 @@ export class Person {
   readonly shoulders: number;
 
   /** `look`: what is different about this one only. */
-  constructor(readonly slot: number, readonly kit: Kit, look: Partial<Pick<Who, 'skin' | 'hair' | 'eyes'>> = {}) {
+  constructor(readonly slot: number, readonly kit: Kit, look: Partial<Pick<Who, 'skin' | 'hair' | 'eyes' | 'tall'>> = {}) {
     const who = this.who = { ...CAST[slot]!, ...look };
     this.shoulders = shouldersOf(who);
     const rest = restOf(who);

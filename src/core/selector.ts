@@ -2,7 +2,7 @@ import { BLADE } from '../shared/logo.ts';
 import type { OnlineState } from '../shared/protocol.ts';
 import type { Game } from './game.ts';
 import { guideView } from './guide/view.ts';
-import { isFull, namesOf, sayOf, seatsOf, waysOf, withItems, type SlotCard, type Sport } from './helpers.ts';
+import { isFull, lineOf, namesOf, sayOf, seatsOf, waysOf, withItems, type SlotCard, type Sport } from './helpers.ts';
 import { KINDS, sportOf } from './items.ts';
 import { howCard, howSteps } from './howTo.ts';
 import { itemsCard, type GuideAt, type GuidePicture } from './itemsCard.ts';
@@ -269,7 +269,7 @@ function choicePart(t: Tongue, h: SelectorHandlers, pictures: Pictures, at: At, 
     if (guided) guide.set(m.settingUp ? SET_UP : m.sport.guide ?? NO_GUIDE, { title: t.say('holdPhone'), mirror: t.say('mirror'), texts: m.settingUp ? [t.say('setUp')] : sport.guide });
     name.textContent = sport.name;
     name.className = `choice-name${sport.name.length > 12 ? ' long' : ''}`;
-    line.textContent = sport.line;
+    line.textContent = lineOf(m.special?.chosen ?? false, m.sport.special, t.lang) ?? sport.line;
     who.textContent = t.say({ key: 'upTo', parts: { n: seatsOf(m.sport) } });
 
     const modes = MODES.filter((x) => (x === 'solo2' ? m.pair : x === 'versus' ? !m.each : x === 'doubles' ? !m.each && !m.two : x === 'friends' ? m.each : true));

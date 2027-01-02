@@ -51,7 +51,14 @@ export function specialNow({ mode, special }: Pick<Lobby, 'mode' | 'special'>, w
 export function waysOf(mode: Mode, way: Game['special']): [Special, string][] {
   if (!way) return [];
   if (mode === 'friends' && way.friends) return [[false, way.off], ['friends', way.friends]];
-  return way.solo && mode !== 'solo' ? [] : [[false, way.off], [true, way.on], ...(way.more ? [['more', way.more] as [Special, string]] : []), ...(way.plus ? [['items', way.plus] as [Special, string]] : [])];
+  return way.solo && mode !== 'solo' ? [] : [[false, way.off], ...(way.on ? [[true, way.on] as [Special, string]] : []), ...(way.foes ?? []).map((f): [Special, string] => [`foe-${f.id}`, f.name]), ...(way.more ? [['more', way.more] as [Special, string]] : []), ...(way.plus ? [['items', way.plus] as [Special, string]] : [])];
+}
+/** Which opponent was chosen, if one was. */
+const foeOf = (s: Special): string | null => (typeof s === 'string' && s.startsWith('foe-') ? s.slice(4) : null);
+/** What to know of what was chosen: of an opponent, or of the run. */
+export function lineOf(chosen: Special, way: Game['special'], lang: Lang): string | null {
+  const line = chosen === 'more' ? way?.runLine : way?.foes?.find((f) => f.id === foeOf(chosen))?.line;
+  return line?.[lang === 'id' ? 1 : 0] ?? null;
 }
 /** Whether what was chosen is played with items. */
 export const withItems = (chosen: Special, way: Game['special']): boolean => chosen === 'items' || (chosen === true && way?.items === true);
@@ -72,7 +79,7 @@ export function gameConfigFrom(lobby: Lobby, seed: number, screenDelayMs: number
     ...(pair ? { pair } : {}),
     ...(friends && !full ? { slots: lobby.activeSlots() } : {}),
     length: on ? way?.length ?? lobby.length : lobby.length,
-    ...(!on ? {} : lobby.special === 'more' ? { challenge: true } : lobby.special === 'items' ? { items: true } : { special: true }),
+    ...(!on ? {} : lobby.special === 'more' ? { challenge: true } : lobby.special === 'items' ? { items: true } : foeOf(lobby.special) ? { foe: foeOf(lobby.special)! } : { special: true }),
     controllers,
     difficulty: lobby.difficulty,
     seed,
@@ -230,8 +237,9 @@ export const seatsOf = (g: Pick<Game, 'two'>): 2 | 4 => (g.two ? 2 : 4);
 export type Sport = Pick<Game, 'id' | 'name' | 'line' | 'keys' | 'guide' | 'howTo' | 'special' | 'indonesian'>;
 
 /** ... in this one. What it has no Indonesian for stays English. */
-export function sayOf(g: Sport, lang: Lang): { name: string; line: string; keys?: string; guide: readonly string[]; special?: NonNullable<Game['indonesian']['special']> } {
-  const { name, line, keys, guide, special } = { ...g, guide: g.guide?.map((s) => s.text) ?? [], ...(lang === 'id' ? g.indonesian : {}) };
+export function sayOf(g: Sport, lang: Lang): { name: string; line: string; keys?: string; guide: readonly string[]; special?: NonNullable<Game['special']> } {
+  const { name, line, keys, guide } = { ...g, guide: g.guide?.map((s) => s.text) ?? [], ...(lang === 'id' ? g.indonesian : {}) };
+  const special = g.special && { ...g.special, ...(lang === 'id' ? g.indonesian.special : {}) };
   return { name, line, guide, ...(keys === undefined ? {} : { keys }), ...(special ? { special } : {}) };
 }
 

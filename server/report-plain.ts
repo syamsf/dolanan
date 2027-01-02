@@ -1,3 +1,4 @@
+import { boxingPart } from './report-boxing.ts';
 import { connection, median, ownRows } from './report-each.ts';
 import { n, share, title, type Lines } from './share.ts';
 
@@ -27,8 +28,9 @@ export async function plainPart(lines: Lines, key: unknown[]): Promise<void> {
     if (r.mean !== null) line('  Average', `${r.mean}, best ${r.best}`);
     if (n(r.easy) + n(r.fair) + n(r.hard)) line('  felt', `too easy ${r.easy}, about right ${r.fair}, too hard ${r.hard}`);
   }
-  await moves(lines, key);
-  head('5. The connection');
+  const boxing = key[1] === 'boxing';
+  await (boxing ? boxingPart : moves)(lines, key);
+  head(`${boxing ? 4 : 5}. The connection`);
   await connection(lines, key);
 }
 

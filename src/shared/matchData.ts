@@ -15,6 +15,8 @@ export const SPECIAL = '-special';
 export const CHALLENGE = '-challenge';
 /** ... and of one played with items beside another way (Game.special.plus). */
 export const WITH_ITEMS = '-items';
+/** ... and against one of the named opponents; whom, is among its rules. */
+export const WITH_FOE = '-foe';
 
 export const MATCH = {
   /** finished, or cut off (the page was closed) */

@@ -4,7 +4,7 @@ import { say } from './words.ts';
 
 /** solo/versus map to GameConfig mode 'singles'; solo2 is one phone playing both of team 0 in a doubles match; friends is two to four people, each for themselves. */
 /** The way a sport is played: false is the usual one (Game.special). */
-export type Special = boolean | 'more' | 'friends' | 'items';
+export type Special = boolean | 'more' | 'friends' | 'items' | `foe-${string}`;
 export type Mode = 'solo' | 'solo2' | 'versus' | 'doubles' | 'friends';
 
 const ALL = [0, 1, 2, 3];

@@ -2,7 +2,7 @@ import { mix } from '../../core/online/blend.ts';
 import type { BoxerView, BoxView } from './match.ts';
 
 export function blendBoxing(a: BoxView, b: BoxView, k: number): BoxView {
-  if (a.phase !== b.phase || a.round !== b.round) return a;
+  if (a.phase !== b.phase || a.round !== b.round || a.foe?.no !== b.foe?.no) return a;
   /** Goes on, and does not begin anew. */
   const on = (p: number | null, q: number | null): number | null => (p !== null && q !== null && q >= p ? mix(p, q, k) : p);
   const one = (p: BoxerView, q: BoxerView): BoxerView => ({

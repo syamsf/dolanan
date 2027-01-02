@@ -11,6 +11,7 @@ import { StageScene, type Aim } from '../../../core/stage/scene.ts';
 import { Tag } from '../../../core/stage/tag.ts';
 import { v3 } from '../../../core/vec.ts';
 import type { BoxerView, BoxView } from '../match.ts';
+import { FOES } from '../foes.ts';
 import { PUNCHES, RING, type Hand, type Punch } from '../rules.ts';
 import { Fighter } from './fighter.ts';
 import { arena, ARENA_SKY } from './place.ts';
@@ -54,6 +55,18 @@ class BoxScene extends StageScene<BoxView> {
     this.men[0].warm();
   }
 
+  /** Who stands at the far side. */
+  private foe: number | null = null;
+  /** Someone else comes into the ring. */
+  private meet(no: number | null): void {
+    const [, old] = this.men, who = no === null ? null : FOES[no]!, now = new Fighter(2, who?.color ?? TEAM_COLORS[1], who);
+    this.foe = no;
+    this.root.remove(old.group);
+    old.dispose();
+    this.men[1] = now;
+    this.root.add(now.group);
+    this.cut();
+  }
   override cut(): void {
     super.cut();
     for (const a of this.men) a.reset();
@@ -116,6 +129,7 @@ class BoxScene extends StageScene<BoxView> {
   }
 
   protected draw(d: BoxView, dt: number): void {
+    if ((d.foe?.no ?? null) !== this.foe) this.meet(d.foe?.no ?? null);
     const [n, f] = d.boxers, slow = dt * d.rate;
     this.angle = Math.atan2(n.x - f.x, n.z - f.z);
     this.gap = Math.hypot(n.x - f.x, n.z - f.z);

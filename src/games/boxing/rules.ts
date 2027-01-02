@@ -68,7 +68,7 @@ const CLEVER: readonly (readonly Blow[])[] = [
  * How good the computer is. `most`: what it can take; `daze`: how soon clean hits make it dizzy; `wind`: how long its punches can be seen, against those above; `rest`: s between attacks; `hurts`: how hard it hits; `learns`: how
  * often it covers what was used most, 0..1, and more often the more of their punches are that one, see `covering`; `slips`: how often it slips a punch that it has seen before.
  */
-export interface Level { most: number; daze: number; wind: number; rest: number; hurts: number; learns: number; slips: number; plans: readonly (readonly Blow[])[] }
+export interface Level { most: number; daze: number; wind: number; rest: number; hurts: number; learns: number; slips: number; plans: readonly (readonly Blow[])[]; /** after three punches in a row or more they need a breath, and stand open for so long, s */ spent?: number; /** a light one takes so many times as much from whoever was punching or stood open */ stings?: number; /** they stand open so many times as long after one that went past */ reels?: number }
 /** How often the computer covers what was used most: that was `share` of their last punches, 0..1. From half of them on it rises, to nearly twice as often for whoever throws nothing else. */
 export const covering = (learns: number, share: number): number => Math.min(0.9, learns * (1 + 1.8 * Math.max(0, share - 0.5)));
 /** Fitted to a pretend player with the habits of the matches of 2027-01-01 (`usual` in scripts/boxBalance.ts): 0.62 punches a second, 45% of the hard ones dodged, and all of them by ducking. They lost both on the Normal of then, where that player wins 5%. */

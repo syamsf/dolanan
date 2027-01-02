@@ -1,4 +1,4 @@
-import { CHALLENGE, SPECIAL, WITH_ITEMS } from '../src/shared/matchData.ts';
+import { CHALLENGE, SPECIAL, WITH_FOE, WITH_ITEMS } from '../src/shared/matchData.ts';
 import type { Queryable } from './db.ts';
 import { archeryComputer, archeryPart } from './report-archery.ts';
 import { bowlingComputer, bowlingPart } from './report-bowling.ts';
@@ -50,9 +50,9 @@ export async function report(db: Queryable, { everyone = false } = {}): Promise<
       : g.who === 'keyboard' ? 'Keyboard' : everyone ? 'Everyone with a phone' : 'Removed phones';
     const [ai, online] = String(g.level).split(' ');
     const against = `against ${ai === 'people' ? 'people' : `${title(ai)} AI${online ? ', online' : ''}`}`;
-    const mode = String(g.mode).replace(SPECIAL, '').replace(CHALLENGE, '').replace(WITH_ITEMS, '');
+    const mode = String(g.mode).replace(SPECIAL, '').replace(CHALLENGE, '').replace(WITH_ITEMS, '').replace(WITH_FOE, '');
     const way = mode === 'friends' ? 'with friends' : mode === 'solo' || g.game === 'sword' ? against : `${mode === 'solo2v2' ? 'solo 2v2' : mode} ${against}`;
-    const how = mode === g.mode ? way : `${way}, ${String(g.mode).endsWith(WITH_ITEMS) || g.game === 'badminton' || g.game === 'archery' ? 'with items' : g.game === 'bowling' ? 'with obstacles' : g.game === 'sword' ? 'the challenge' : g.game === 'shell' ? SHELL[String(g.mode)] ?? 'the special way' : g.game === 'golf' ? 'three holes' : g.game === 'pool' ? 'without charms' : 'the special way'}`;
+    const how = mode === g.mode ? way : `${way}, ${String(g.mode).endsWith(WITH_ITEMS) || g.game === 'badminton' || g.game === 'archery' ? 'with items' : g.game === 'bowling' ? 'with obstacles' : g.game === 'sword' ? 'the challenge' : g.game === 'shell' ? SHELL[String(g.mode)] ?? 'the special way' : g.game === 'golf' ? 'three holes' : g.game === 'pool' ? 'without charms' : g.game === 'boxing' ? (String(g.mode).endsWith(WITH_FOE) ? 'one of the three' : 'all three in a row') : 'the special way'}`;
     out.push('', `=== ${who} \u00b7 ${g.game === 'shell' ? 'Last Shell' : PLAIN[String(g.game)] ?? title(g.game)} ${how} ===`);
     const own = g.game === 'bowling' ? bowlingPart : g.game === 'archery' ? archeryPart : g.game === 'sword' ? swordPart : g.game === 'shell' ? shellPart : String(g.game) in PLAIN ? plainPart : null;
     if (own) {
